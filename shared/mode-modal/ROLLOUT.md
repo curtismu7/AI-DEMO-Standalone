@@ -147,6 +147,10 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 - **OrbStack can hold both of a lab's allowed ports** (pingone-events 7802 and 7803): start the server through a tiny script that calls the lab's `createApp`/`startHttpServer` on port 0, in the same Bash call as the Playwright run.
 - **Do not set `HOME` for the whole command** (hides the user-site Playwright from `python3`); set it on the node server process only. `pgrep -f` inside a Monitor matches its own command line and never ends: wait on a log line instead.
 - **A "MOCK ISSUER" banner on a mock consent page** labels that page itself and stays.
+- **A lab whose default state reads as REAL** (worker-demo's `mode:"local"`): `suppress` until `/api/info` answers, the reverse of the usual MOCK-first flash, or a hosted mock build flashes REAL.
+- **After a mode switch in a test**, `findByTestId('mode-modal')` resolves at once on the still-open old modal: use `waitFor(() => expect(getByTestId(...)).toHaveTextContent(...))`.
+- **vitest 2 server suites:** `--maxWorkers=2` crashes ("minThreads and maxThreads must not conflict"): use only `--testTimeout=90000`.
+- **Dead banner CSS:** check which sheet a `.banner` rule is in before deleting: `app.css` is lab-owned and may go; `standalone-ui.css` stays.
 - **No Air, no node_modules.** If `air-test` exits 3, run locally with `--testTimeout=60000`. A fresh worktree has no `node_modules`: `npm ci` there, or symlink the lab checkout's `node_modules` (same lockfile; the symlink stays untracked). `python3 -I` cannot import playwright: run the browser script without `-I`.
 - **Browser check recipe.** Build (`npm run build`), start the lab server on a free port with `PORT=<n> STANDALONE_ENV=/nonexistent/none node server/src/index.js` (not 7819: OrbStack holds it; if the lab's host guard rejects the host, set `LAB_ALLOWED_HOSTS`), screenshot at 1920x1080 and 1800x1169, close the modal before clicking through the page, then stop the server you started (by pid, never `pkill -f`).
 
@@ -258,9 +262,9 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 | token-workbench-LAB | 20 | - | |
 | trusted-issuers-LAB | 20 | - | |
 | wimse-lab-LAB | 20 | - | |
-| worker-demo-LAB | 21 | - | |
-| workload-cert-lab-LAB | 21 | - | |
-| workload-identity-LAB | 21 | - | |
+| worker-demo-LAB | 21 | built; web 117, server 95, scripts 29, both sizes hosted mock and local (genuine states); modal held until info answers; no /code-review | [#29](https://github.com/curtismu7/worker-demo-LAB/pull/29) |
+| workload-cert-lab-LAB | 21 | built; fixed mock; web 45, server 15, both sizes Mock; CLAUDE.md banner-on-every-page rule reworded; no /code-review | [#9](https://github.com/curtismu7/workload-cert-lab-LAB/pull/9) |
+| workload-identity-LAB | 21 | built; web 161, server 68, both sizes Mock and Real(intercepted); no /code-review | [#44](https://github.com/curtismu7/workload-identity-LAB/pull/44) |
 
 ## Needs a decision
 - **ap-platform-agents-lab, ap-registry-lab, ap-self-hosted-lab, ap-agentic-apps-lab, ap-fed-identity-lab, mcp-demo-client-privilege-LAB, ping-services-stub-LAB** (server-rendered HTML), **privilege-k8-kits-LAB** (and probably other `ap-*` labs): each is one static `public/index.html` plus a tiny `server.js`, with no React, no build and no repo of its own (plain directories in the superproject). The pinned `ModeModal.jsx` cannot be vendored without a bundler. Options: (a) a plain-JS port of the modal in `shared/mode-modal/` with its own pin, (b) leave their fixed `SIMULATED` banner as is. Their tests pin `/SIMULATED/`.
