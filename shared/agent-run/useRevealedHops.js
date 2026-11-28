@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 // (a hold that was answered) carries on from where it stopped.
 //   - A hop with verdict "held" pauses the reveal (a person has to decide). `held` is true until that hop changes; then it resumes.
 //   - In test mode and under prefers-reduced-motion everything is shown at once (up to a hold), so jsdom tests do not stall at hop 1.
-// Returns { shown, revealed, total, playing, done, held, last, toggle, speed, setSpeed }.
+// Returns { shown, revealed, total, playing, done, held, last, toggle, replay, speed, setSpeed }.
 const DEFAULT_MS = 650;
 const instant = () => {
   try {
@@ -73,10 +73,20 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
     setPlaying((p) => { if (!p && revealed >= hops.length) setRevealed(1); return !p; });
   }, [held, revealed, hops.length]);
 
+  // Replay (owner 2026-11-28): play the same run again from the first hop (it stops again at a hold the run still has).
+  const replay = useCallback(() => {
+    if (!hops.length) return;
+    paused.current = false;
+    at.current = 1;
+    if (instant()) { const h = firstHeld(hops); setRevealed(h >= 0 ? h + 1 : hops.length); setPlaying(false); paused.current = h >= 0; return; }
+    setRevealed(1);
+    setPlaying(hops.length > 1);
+  }, [hops]);
+
   return {
     shown: hops.slice(0, revealed), revealed, total: hops.length, playing, held,
     done: hops.length > 0 && revealed >= hops.length && !held, last: hops[revealed - 1] || null,
-    toggle, speed, setSpeed,
+    toggle, replay, speed, setSpeed,
   };
 }
 export default useRevealedHops;

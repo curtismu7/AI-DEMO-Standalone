@@ -1,32 +1,48 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Tag } from "../evidence/Tag";
 import PingSpinner from "./PingSpinner";
+import CopyButton from "./CopyButton";
+import { isParked } from "./smartScroll";
+import { tryNext } from "./tryNext";
 
-// The agent column of the standard agent-run page: header, starter or chat turns, a footer (chips), and the composer. It is presentational and
-// slot-based so a lab keeps everything its own column had: it passes what its engine produced and its own pieces, nothing here decides anything.
+// The agent column of the standard agent-run page: header, the Now line, starter or chat turns, a footer (chips), and the composer. It is presentational
+// and slot-based so a lab keeps everything its own column had: it passes what its engine produced and its own pieces, nothing here decides anything.
 //
 //   agent      { initials, name, actingFor }        header line "<name> acting for <actingFor>"
 //   status     "idle"|"ready"|"running"|"waiting"|"held"|"handoff"|"done"|"refused"   the tag in the header (a word, never colour alone)
+//   now        nowOf(live) from ./nowLine.js, or null  the Now line: one sentence of what the run is doing, read from the hops
 //   starter    node, or { title, blurb }            shown until the first turn
 //   turns      array, and renderTurn(turn) => <li>  the lab's own turn (its replies, hand-off cards, notes); default: one You / AI exchange
-//              default turn fields: { id, you, who, text, outcome, working, workingNode, extra }
-//   scrollKey  anything that changes when the newest turn changes: the column keeps the newest turn in view inside its own scroller
-//   chips      { label, items: [{ id, text, onPick, pressed }] }   the "What to type" chips, or use cases (runner)
+//              default turn fields: { id, you, who, text, outcome, working, workingNode, extra, governance }   governance = governanceOf(hops)
+//   scrollKey  anything that changes when the newest turn changes (smart scroll)
+//   chips      { label, items: [{ id, text, onPick, pressed, stops?, outcome? }], tryNext?: false, nextLabel?, stopsLabel? }   "What to type" chips, or use cases
 //   foot       node                                  the lab's own footer (replaces chips), e.g. prompts grouped by "Runs here" / "Opens its own app"
 //   composer   { kind: "chat", onSubmit(text), running, maxLength, placeholder }          free text + Send (uncontrolled; Enter or Send)
 //              { kind: "chat", value, onChange, onSubmit(), running, placeholder }       controlled
-//              { kind: "run", onSubmit(), running, disabled, label }                      one Run button (testers and runners with no prompt)
-//   Every chat composer also has (owner 2026-11-28, "all agents"):
-//     - Up / Down arrow in the input walks the prompts the visitor used before (history = composer.history, else the turns' you / said); Down past the newest
-//       restores the half-typed draft. Typing leaves the walk. No modifier keys.
-//     - composer.suggestions { label, items: [{ id, text }] }: a drop-down of the possible prompts for the use case just selected; choosing one fills the input
-//       (it does not send), so the visitor can edit it, then Enter.
-//   While the agent works (a turn with working: true) the dancing Ping mark shows in the turn (the lab can pass workingNode to change it).
+//              { kind: "run", onSubmit(), running, disabled, disabledReason, label }      one Run button (testers and runners with no prompt)
+//
+// Every agent has these (owner 2026-11-28, "all agents"; each is built in, a lab only feeds it data):
+//   1. Up / Down arrow in the input walks the prompts the visitor used before (history = composer.history, else the turns' you / said); Down past the
+//      newest restores the half-typed draft. Typing leaves the walk. No modifier keys.
+//   2. composer.suggestions { label, items: [{ id, text }] }: a drop-down of the possible prompts for the use case just selected; choosing one fills the
+//      input (it does not send), so the visitor can edit it, then Enter.
+//   3. The dancing Ping mark while the agent works (a turn with working: true).
+//   4. The Now line (now): what the run is doing, in one sentence.
+//   5. Smart scroll: new turns follow only while the visitor is at the newest end; otherwise a "N new / Jump to latest" pill. The scroller is a labelled,
+//      keyboard-focusable region.
+//   6. Try next: a prompt already used drops out of the chips (it comes back with "Show all"); cases that stop (stops / outcome DENY, HOLD) sit in their
+//      own group. chips.tryNext === false turns this off (runner use cases are run again on purpose).
+//   7. A copy button on every reply, and a governance line under it when the turn carries one.
+//   8. A Send / Run button that says why it is unavailable (aria-disabled + aria-describedby), and stays focusable.
 const STATUS = {
   idle: ["info", "Ready"], ready: ["info", "Ready"], running: ["info", "Running"], waiting: ["warn", "Waiting for you"], held: ["warn", "Waiting for approval"],
   handoff: ["info", "Ready to hand off"], done: ["ok", "Done"], refused: ["bad", "Refused"],
 };
 const OUTCOME = { PERMIT: "ok", DENY: "bad", HOLD: "warn" };
+
+// The prompts used before, oldest first, with repeats in a row dropped.
+export const historyOf = (composer, turns) =>
+  ((composer && composer.history) || turns.map((t) => t.you ?? t.said)).filter((x) => typeof x === "string" && x.trim()).filter((x, i, a) => x !== a[i - 1]);
 
 function DefaultTurn({ t }) {
   return (
@@ -42,7 +58,11 @@ function DefaultTurn({ t }) {
             <div className="turn__answer" data-testid="turn-answer">
               {t.who && <p className="turn__who kicker">{t.who}</p>}
               <p data-testid="turn-answer-text">{t.text}</p>
-              {t.outcome && <span><Tag state={OUTCOME[t.outcome] || "info"}>{t.outcome}</Tag></span>}
+              <div className="turn__tools">
+                {t.outcome && <Tag state={OUTCOME[t.outcome] || "info"}>{t.outcome}</Tag>}
+                {t.text && <CopyButton text={t.text} label="Copy reply" />}
+              </div>
+              {t.governance && <p className="turn__gov" data-testid="turn-governance"><span className="turn__gov-k">Governance</span> {t.governance.text}</p>}
             </div>
           )}
           {t.extra}
@@ -52,24 +72,32 @@ function DefaultTurn({ t }) {
   );
 }
 
-function Composer({ agent, composer, turns }) {
+function Composer({ composer, turns }) {
+  const hintId = useId();
   const [own, setOwn] = useState("");
   const [pos, setPos] = useState(null); // null: a fresh draft; a number: the prompt from history being shown
   const draft = useRef("");
   const input = useRef(null);
   if (composer.kind === "run") {
+    const off = Boolean(composer.running || composer.disabled);
+    const why = composer.running ? "A run is in progress." : composer.disabledReason || "Waiting for your decision first.";
     return (
-      <button type="button" className="primary agentcol__run" disabled={composer.running || composer.disabled} onClick={composer.onSubmit} data-testid="composer-run">
-        {composer.running ? "Running…" : composer.label || "Run"}
-      </button>
+      <>
+        <button type="button" className="primary agentcol__run" aria-disabled={off ? "true" : undefined} aria-describedby={off ? hintId : undefined}
+          onClick={() => { if (!off) composer.onSubmit(); }} data-testid="composer-run">
+          {composer.running ? "Running…" : composer.label || "Run"}
+        </button>
+        <span id={hintId} className="sr-only">{off ? why : ""}</span>
+      </>
     );
   }
   const controlled = composer.value !== undefined;
   const text = controlled ? composer.value : own;
   const setText = (v) => (controlled ? composer.onChange(v) : setOwn(v));
-  const blocked = composer.running || !String(text).trim();
-  // The prompts used before, oldest first, with repeats in a row dropped.
-  const history = (composer.history || turns.map((t) => t.you ?? t.said)).filter((x) => typeof x === "string" && x.trim()).filter((x, i, a) => x !== a[i - 1]);
+  const empty = !String(text).trim();
+  const blocked = Boolean(composer.running) || empty;
+  const why = composer.running ? "The agent is working. Wait for its answer." : empty ? "Type a message to send." : "";
+  const history = historyOf(composer, turns);
   const submit = (e) => {
     e.preventDefault();
     if (blocked) return;
@@ -102,23 +130,76 @@ function Composer({ agent, composer, turns }) {
         <label className="sr-only" htmlFor="composer-input">Message the agent</label>
         <input id="composer-input" ref={input} type="text" value={text} maxLength={composer.maxLength} autoComplete="off" data-testid="composer-input"
           onChange={(e) => { setPos(null); setText(e.target.value); }} onKeyDown={keys} placeholder={composer.placeholder} />
-        <button type="submit" className="primary" aria-disabled={blocked ? "true" : undefined} data-testid="composer-send">{composer.running ? "Running…" : "Send"}</button>
+        <button type="submit" className="primary" aria-disabled={blocked ? "true" : undefined} aria-describedby={blocked ? hintId : undefined} data-testid="composer-send">
+          {composer.running ? "Running…" : "Send"}
+        </button>
+        <span id={hintId} className="sr-only">{blocked ? why : ""}</span>
       </form>
     </>
   );
 }
 
-export default function AgentColumn({ agent, status = "ready", starter, turns = [], renderTurn, scrollKey, chips, foot, composer }) {
+function Chips({ chips, used }) {
+  const [showAll, setShowAll] = useState(false);
+  const on = chips.tryNext !== false;
+  const g = on ? tryNext({ items: chips.items, used, showAll }) : { fresh: chips.items, stops: [], triedCount: 0, allTried: false };
+  const label = on && g.triedCount > 0 && !showAll ? chips.nextLabel || "Try next" : chips.label;
+  const stopsLabel = chips.stopsLabel || "Try a case that stops";
+  const chip = (c) => (
+    <li key={c.id}><button type="button" className="wtt__chip" aria-pressed={c.pressed ? "true" : undefined} onClick={c.onPick}>{c.text}</button></li>
+  );
+  return (
+    <div className="agentcol__foot">
+      <p className="kicker" data-testid="wtt-label">{label}</p>
+      {g.allTried && <p className="ev-muted" data-testid="wtt-all-tried">You have tried every prompt here.</p>}
+      {g.fresh.length > 0 && <ul className="wtt__list" aria-label={label} data-testid="wtt">{g.fresh.map(chip)}</ul>}
+      {g.stops.length > 0 && (
+        <>
+          <p className="wtt__group" data-testid="wtt-stops-label">{stopsLabel}</p>
+          <ul className="wtt__list" aria-label={stopsLabel} data-testid="wtt-stops">{g.stops.map(chip)}</ul>
+        </>
+      )}
+      {g.triedCount > 0 && (
+        <button type="button" className="agentcol__tried" aria-pressed={showAll ? "true" : "false"} onClick={() => setShowAll((v) => !v)} data-testid="wtt-show-all">
+          {showAll ? "Hide the prompts already tried" : `Show all (${g.triedCount} tried)`}
+        </button>
+      )}
+    </div>
+  );
+}
+
+export default function AgentColumn({ agent, status = "ready", now, starter, turns = [], renderTurn, scrollKey, chips, foot, composer }) {
   const [state, label] = STATUS[status] || STATUS.ready;
-  const endRef = useRef(null);
-  // Keep the newest turn in view inside the column's own scroller (never scrollIntoView, which would also scroll the page).
+  const box = useRef(null);
+  const follow = useRef(true);       // the visitor is parked at the newest end
+  const prevLen = useRef(turns.length);
+  const [missed, setMissed] = useState(0);
+  const [behind, setBehind] = useState(false);
+  const newestTop = (b) => { const last = b.querySelector(".turn:last-child"); return last ? last.offsetTop - b.offsetTop : null; };
+  const toNewest = (b) => { const top = newestTop(b); b.scrollTop = top == null ? b.scrollHeight : Math.max(0, top - 8); }; // never scrollIntoView: that would scroll the page too
+  const onScroll = () => {
+    const b = box.current;
+    if (!b) return;
+    const parked = isParked({ scrollTop: b.scrollTop, clientHeight: b.clientHeight, scrollHeight: b.scrollHeight, newestTop: newestTop(b) });
+    follow.current = parked;
+    if (parked) { setMissed(0); setBehind(false); }
+  };
   useEffect(() => {
-    const box = endRef.current && endRef.current.parentElement;
-    const last = box && box.querySelector(".turn:last-child");
-    if (!box || !last || box.scrollHeight <= box.clientHeight) return;
-    box.scrollTop = Math.max(0, last.offsetTop - box.offsetTop - 8);
+    const b = box.current;
+    if (!b) return;
+    const added = turns.length > prevLen.current;
+    prevLen.current = turns.length;
+    if (!turns.length) { follow.current = true; setMissed(0); setBehind(false); return; }
+    const last = turns[turns.length - 1];
+    const mine = added && (last.you != null || last.said != null); // a turn carries the visitor's own words
+    // A turn the visitor just sent is always brought into view. A reply, or a turn the lab added (a note), that lands while they read an earlier turn is not.
+    if (follow.current || mine) { follow.current = true; toNewest(b); setMissed(0); setBehind(false); }
+    else { if (added) setMissed((m) => m + 1); setBehind(true); }
   }, [turns.length, scrollKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const jump = () => { const b = box.current; if (!b) return; follow.current = true; toNewest(b); setMissed(0); setBehind(false); b.focus(); };
+
   const start = starter && !turns.length;
+  const used = historyOf(composer, turns);
   return (
     <section className="agentcol" aria-label="Agent" data-testid="agent-column" data-talking={turns.length ? "true" : undefined}>
       <header className="agentcol__head">
@@ -126,33 +207,35 @@ export default function AgentColumn({ agent, status = "ready", starter, turns = 
         <p className="agentcol__who"><b>{agent.name}</b>{agent.actingFor ? <> acting for {agent.actingFor}</> : null}</p>
         <Tag state={state} testId="agent-status">{label}</Tag>
       </header>
-      <div className="agentcol__scroll">
-        {start ? (
-          starter && starter.title ? (
-            <div className="starters" data-testid="starters">
-              <span className="avatar avatar--agent avatar--big" aria-hidden="true">{agent.initials || "AI"}</span>
-              <h2 className="starters__title"><span className="step-num" aria-hidden="true">1</span>{starter.title}</h2>
-              <p className="ev-muted">{starter.blurb}</p>
-            </div>
-          ) : starter
-        ) : (
-          <ol className="turns" aria-label="Conversation" data-testid="turns">
-            {turns.map((t) => (renderTurn ? renderTurn(t) : <DefaultTurn key={t.id} t={t} />))}
-          </ol>
-        )}
-        <div ref={endRef} />
-      </div>
-      {foot ? <div className="agentcol__foot">{foot}</div> : chips && chips.items.length > 0 && (
-        <div className="agentcol__foot">
-          <p className="kicker">{chips.label}</p>
-          <ul className="wtt__list" aria-label={chips.label} data-testid="wtt">
-            {chips.items.map((c) => (
-              <li key={c.id}><button type="button" className="wtt__chip" aria-pressed={c.pressed ? "true" : undefined} onClick={c.onPick}>{c.text}</button></li>
-            ))}
-          </ul>
-        </div>
+      {now && (
+        <>
+          <p className="agentcol__now" data-state={now.state} data-testid="now-line"><span className="agentcol__now-k">{now.word}</span> <span>{now.text}</span></p>
+          <span className="sr-only" role="status" data-testid="now-announce">{now.announce}</span>
+        </>
       )}
-      {composer && <div className="agentcol__compose"><Composer agent={agent} composer={composer} turns={turns} /></div>}
+      <div className="agentcol__body">
+        <div className="agentcol__scroll" ref={box} role="region" aria-label="Conversation, scrollable" tabIndex={0} onScroll={onScroll} data-testid="conversation">
+          {start ? (
+            starter && starter.title ? (
+              <div className="starters" data-testid="starters">
+                <span className="avatar avatar--agent avatar--big" aria-hidden="true">{agent.initials || "AI"}</span>
+                <h2 className="starters__title"><span className="step-num" aria-hidden="true">1</span>{starter.title}</h2>
+                <p className="ev-muted">{starter.blurb}</p>
+              </div>
+            ) : starter
+          ) : (
+            <ol className="turns" aria-label="Conversation" data-testid="turns">
+              {turns.map((t) => (renderTurn ? renderTurn(t) : <DefaultTurn key={t.id} t={t} />))}
+            </ol>
+          )}
+        </div>
+        {(missed > 0 || behind) && (
+          <button type="button" className="agentcol__jump" onClick={jump} data-testid="jump-latest">{missed > 0 ? `${missed} new` : "New reply"} · Jump to latest</button>
+        )}
+      </div>
+      {foot ? <div className="agentcol__foot">{foot}</div> : chips && chips.items.length > 0 && <Chips chips={chips} used={used} />}
+      {composer && <div className="agentcol__compose"><Composer composer={composer} turns={turns} /></div>}
     </section>
   );
 }
+

@@ -5,6 +5,12 @@ import AgentColumn from "./AgentColumn";
 import EvidenceColumn from "./EvidenceColumn";
 import TokensView from "./TokensView";
 import { useRevealedHops } from "./useRevealedHops";
+import CopyButton from "./CopyButton";
+import { nowOf } from "./nowLine";
+import { tryNext } from "./tryNext";
+import { governanceOf } from "./governance";
+import { isParked } from "./smartScroll";
+import { runToJson, saveRun } from "./runFile";
 import { UC1_RUN, UC1_DENY_RUN } from "../evidence/fixtures";
 
 // React Flow (Topology) measures the DOM; jsdom has no layout, so give it the few browser APIs it reads.
@@ -133,13 +139,35 @@ describe("AgentColumn", () => {
     });
   });
 
-  test("run composer: one Run button, off while running", () => {
+  test("run composer: one Run button; off while running or held, with the reason, and still focusable", () => {
     const run = vi.fn();
     const { rerender } = render(<AgentColumn agent={agent} composer={{ kind: "run", label: "Run use case", onSubmit: run }} />);
     fireEvent.click(screen.getByRole("button", { name: "Run use case" }));
     expect(run).toHaveBeenCalledTimes(1);
     rerender(<AgentColumn agent={agent} composer={{ kind: "run", onSubmit: run, running: true }} />);
-    expect(screen.getByTestId("composer-run")).toBeDisabled();
+    const btn = screen.getByTestId("composer-run");
+    expect(btn).toHaveAttribute("aria-disabled", "true");
+    expect(document.getElementById(btn.getAttribute("aria-describedby"))).toHaveTextContent("A run is in progress.");
+    fireEvent.click(btn);
+    expect(run).toHaveBeenCalledTimes(1);
+    btn.focus(); expect(document.activeElement).toBe(btn);
+    rerender(<AgentColumn agent={agent} composer={{ kind: "run", onSubmit: run, disabled: true, disabledReason: "Approve or decline first." }} />);
+    expect(document.getElementById(screen.getByTestId("composer-run").getAttribute("aria-describedby"))).toHaveTextContent("Approve or decline first.");
+    rerender(<AgentColumn agent={agent} composer={{ kind: "run", onSubmit: run }} />);
+    expect(screen.getByTestId("composer-run")).not.toHaveAttribute("aria-disabled");
+    expect(screen.getByTestId("composer-run")).not.toHaveAttribute("aria-describedby");
+  });
+
+  test("Send says why it is unavailable (aria-describedby), stays focusable, and the reason goes away when it works", () => {
+    const { rerender } = render(<AgentColumn agent={agent} composer={{ kind: "chat", onSubmit() {} }} />);
+    const send = () => screen.getByTestId("composer-send");
+    expect(document.getElementById(send().getAttribute("aria-describedby"))).toHaveTextContent("Type a message to send.");
+    send().focus(); expect(document.activeElement).toBe(send());
+    fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "hi" } });
+    expect(send()).not.toHaveAttribute("aria-disabled");
+    expect(send()).not.toHaveAttribute("aria-describedby");
+    rerender(<AgentColumn agent={agent} composer={{ kind: "chat", onSubmit() {}, running: true }} />);
+    expect(document.getElementById(send().getAttribute("aria-describedby"))).toHaveTextContent("The agent is working. Wait for its answer.");
   });
 });
 
@@ -291,5 +319,306 @@ describe("useRevealedHops", () => {
     const b = renderHook(() => useRevealedHops({ hops: held, runKey: "a" }));
     expect(b.result.current.revealed).toBe(6);
     expect(b.result.current.held).toBe(true);
+  });
+});
+
+// ---- the seven "every agent has" features (owner 2026-11-28) ----------------------------------------------------------------------------------------
+
+describe("1. the Now line", () => {
+  const live = (over) => ({ shown: UC1_RUN.slice(0, 3), total: 8, playing: true, held: false, done: false, last: UC1_RUN[2], ...over });
+  test("nothing run, nothing said", () => { expect(nowOf({ shown: [], total: 0, last: null })).toBeNull(); expect(nowOf(null)).toBeNull(); });
+  test("working: the step and the engine's own words; a running step is not announced to a screen reader", () => {
+    const n = nowOf(live());
+    expect(n).toMatchObject({ state: "working", word: "Now", announce: "" });
+    expect(n.text).toBe("Step 3 of 8: concierge-agent gets its own token");
+  });
+  test("held, paused, done and stopped each say so, and the terminal ones are announced", () => {
+    expect(nowOf(live({ playing: false, held: true }))).toMatchObject({ state: "held", word: "Waiting" });
+    expect(nowOf(live({ playing: false, held: true })).announce).toMatch(/^Waiting: /);
+    expect(nowOf(live({ playing: false }))).toMatchObject({ state: "paused", announce: "" });
+    const done = nowOf(live({ playing: false, done: true, shown: UC1_RUN, last: UC1_RUN[7] }));
+    expect(done).toMatchObject({ state: "done", text: "8 steps ran" });
+    expect(done.announce).toBe("Done: 8 steps ran");
+    const stopped = nowOf(live({ playing: false, done: true, shown: UC1_DENY_RUN, total: UC1_DENY_RUN.length, last: UC1_DENY_RUN[6] }));
+    expect(stopped).toMatchObject({ state: "stopped", word: "Stopped" });
+    expect(stopped.text).toMatch(/^at step 5: /);
+  });
+  test("hops that were not in this path are counted apart, and a long or hostile label is clipped and made visible", () => {
+    const skipped = [...UC1_RUN.slice(0, 2), { ...UC1_RUN[2], verdict: "skip" }];
+    expect(nowOf(live({ playing: false, done: true, shown: skipped, total: 3, last: skipped[2] })).text).toBe("2 steps ran, 1 not in this path");
+    const long = { ...UC1_RUN[0], label: "x".repeat(400) };
+    expect(nowOf(live({ shown: [long], last: long, total: 1 })).text.length).toBeLessThan(170);
+  });
+  test("the column shows the line; only held, done and stopped reach the status region", () => {
+    const { rerender } = render(<AgentColumn agent={agent} now={nowOf(live())} />);
+    expect(screen.getByTestId("now-line")).toHaveTextContent("Now Step 3 of 8: concierge-agent gets its own token");
+    expect(screen.getByTestId("now-announce")).toBeEmptyDOMElement();
+    rerender(<AgentColumn agent={agent} now={nowOf(live({ playing: false, done: true, shown: UC1_RUN, last: UC1_RUN[7] }))} />);
+    expect(screen.getByTestId("now-announce")).toHaveTextContent("Done: 8 steps ran");
+    rerender(<AgentColumn agent={agent} now={null} />);
+    expect(screen.queryByTestId("now-line")).toBeNull();
+  });
+});
+
+describe("2. smart scroll", () => {
+  test("isParked: nothing to scroll, at the bottom, or the newest turn has started on screen", () => {
+    expect(isParked({ scrollTop: 0, clientHeight: 300, scrollHeight: 300, newestTop: 0 })).toBe(true);
+    expect(isParked({ scrollTop: 760, clientHeight: 200, scrollHeight: 1000, newestTop: 900 })).toBe(true);
+    expect(isParked({ scrollTop: 0, clientHeight: 200, scrollHeight: 1000, newestTop: 900 })).toBe(false);
+    expect(isParked({ scrollTop: 600, clientHeight: 200, scrollHeight: 1000, newestTop: 700 })).toBe(true);
+    expect(isParked({ scrollTop: 0, clientHeight: 200, scrollHeight: 1000, newestTop: null })).toBe(false);
+  });
+
+  // jsdom has no layout: every .turn is 300px tall, the scroller shows 200px.
+  let offsetTop;
+  beforeEach(() => { offsetTop = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetTop"); Object.defineProperty(HTMLElement.prototype, "offsetTop", { configurable: true, get() { return this.classList?.contains("turn") ? [...this.parentElement.children].indexOf(this) * 300 : 0; } }); });
+  afterEach(() => { if (offsetTop) Object.defineProperty(HTMLElement.prototype, "offsetTop", offsetTop); else delete HTMLElement.prototype.offsetTop; });
+  const scroller = () => {
+    const el = screen.getByRole("region", { name: "Conversation, scrollable" });
+    let top = 0;
+    Object.defineProperty(el, "scrollHeight", { configurable: true, get: () => el.querySelectorAll(".turn").length * 300 });
+    Object.defineProperty(el, "clientHeight", { configurable: true, get: () => 200 });
+    Object.defineProperty(el, "scrollTop", { configurable: true, get: () => top, set: (v) => { top = v; } });
+    return { el, at: (v) => { top = v; fireEvent.scroll(el); } };
+  };
+  const mk = (n, extra = {}) => Array.from({ length: n }, (_, i) => ({ id: i + 1, you: `q${i + 1}`, text: `a${i + 1}`, ...extra }));
+
+  test("the scroller is a labelled, keyboard-focusable region", () => {
+    render(<AgentColumn agent={agent} turns={mk(1)} />);
+    expect(screen.getByRole("region", { name: "Conversation, scrollable" })).toHaveAttribute("tabindex", "0");
+  });
+  test("a parked visitor follows the newest turn; their own new message always scrolls into view", () => {
+    const { rerender } = render(<AgentColumn agent={agent} turns={mk(2)} scrollKey="a" />);
+    const s = scroller();
+    rerender(<AgentColumn agent={agent} turns={mk(3)} scrollKey="b" />);
+    expect(s.el.scrollTop).toBe(2 * 300 - 8);
+    expect(screen.queryByTestId("jump-latest")).toBeNull();
+    s.at(0); // scrolled up to read q1
+    rerender(<AgentColumn agent={agent} turns={mk(4)} scrollKey="c" />);
+    expect(s.el.scrollTop).toBe(3 * 300 - 8); // they sent q4: it comes into view, no pill
+    expect(screen.queryByTestId("jump-latest")).toBeNull();
+  });
+  test("a reply that lands while they read an earlier turn does not move them: a pill says so, and Jump goes to the newest", () => {
+    const { rerender } = render(<AgentColumn agent={agent} turns={mk(3)} scrollKey="a" />);
+    const s = scroller();
+    s.at(0);
+    rerender(<AgentColumn agent={agent} turns={mk(3)} scrollKey="b" />);
+    expect(s.el.scrollTop).toBe(0);
+    const pill = screen.getByTestId("jump-latest");
+    expect(pill).toHaveTextContent("New reply · Jump to latest");
+    fireEvent.click(pill);
+    expect(s.el.scrollTop).toBe(2 * 300 - 8);
+    expect(screen.queryByTestId("jump-latest")).toBeNull();
+    expect(document.activeElement).toBe(s.el);
+  });
+  test("a turn the lab adds (a note with no words of the visitor's) while they read counts as new", () => {
+    const { rerender } = render(<AgentColumn agent={agent} turns={mk(3)} scrollKey="a" />);
+    const s = scroller();
+    s.at(0);
+    rerender(<AgentColumn agent={agent} turns={[...mk(3), { id: 99, status: "note", text: "Back from a2a-lab" }]} scrollKey="a" renderTurn={(t) => <li key={t.id} className="turn">{t.text || t.you}</li>} />);
+    expect(screen.getByTestId("jump-latest")).toHaveTextContent("1 new · Jump to latest");
+    s.at(4 * 300); // they scroll to the bottom by hand: the pill goes
+    expect(screen.queryByTestId("jump-latest")).toBeNull();
+  });
+  test("Reset (no turns) clears the pill and follows again", () => {
+    const { rerender } = render(<AgentColumn agent={agent} turns={mk(3)} scrollKey="a" />);
+    scroller().at(0);
+    rerender(<AgentColumn agent={agent} turns={mk(3)} scrollKey="b" />);
+    expect(screen.getByTestId("jump-latest")).toBeInTheDocument();
+    rerender(<AgentColumn agent={agent} turns={[]} scrollKey="c" starter={{ title: "t", blurb: "b" }} />);
+    expect(screen.queryByTestId("jump-latest")).toBeNull();
+  });
+});
+
+describe("3. try next", () => {
+  const items = [
+    { id: 1, text: "Show my balance", onPick() {} }, { id: 2, text: "Pay Sam 200", onPick() {} },
+    { id: 3, text: "Move 50,000 abroad", stops: true, onPick() {} }, { id: 4, text: "Wire with no consent", outcome: "DENY", onPick() {} },
+  ];
+  test("pure: tried prompts drop out (case and spacing ignored), cases that stop are their own group, nothing is lost", () => {
+    const g = tryNext({ items, used: ["  show   MY balance "] });
+    expect(g.fresh.map((i) => i.id)).toEqual([2]);
+    expect(g.stops.map((i) => i.id)).toEqual([3, 4]);
+    expect(g.triedCount).toBe(1);
+    expect(tryNext({ items, used: ["show my balance"], showAll: true }).fresh.map((i) => i.id)).toEqual([1, 2]);
+    expect(tryNext({ items, used: items.map((i) => i.text) })).toMatchObject({ fresh: [], stops: [], allTried: true, triedCount: 4 });
+    expect(tryNext({ items: [], used: [] }).allTried).toBe(false);
+  });
+  test("first visit: the old label and every chip, the stop cases in their own group", () => {
+    render(<AgentColumn agent={agent} chips={{ label: "What to type", items }} />);
+    expect(screen.getByTestId("wtt-label")).toHaveTextContent("What to type");
+    expect(within(screen.getByTestId("wtt")).getAllByRole("button")).toHaveLength(2);
+    expect(screen.getByTestId("wtt-stops-label")).toHaveTextContent("Try a case that stops");
+    expect(within(screen.getByTestId("wtt-stops")).getAllByRole("button")).toHaveLength(2);
+    expect(screen.queryByTestId("wtt-show-all")).toBeNull();
+  });
+  test("after a prompt is used the label says Try next and the chip is gone, until Show all brings it back", () => {
+    render(<AgentColumn agent={agent} turns={[{ id: 1, you: "Show my balance", text: "x" }]} chips={{ label: "What to type", items }} />);
+    expect(screen.getByTestId("wtt-label")).toHaveTextContent("Try next");
+    expect(screen.queryByRole("button", { name: "Show my balance" })).toBeNull();
+    fireEvent.click(screen.getByTestId("wtt-show-all"));
+    expect(screen.getByRole("button", { name: "Show my balance" })).toBeInTheDocument();
+    expect(screen.getByTestId("wtt-label")).toHaveTextContent("What to type");
+    expect(screen.getByTestId("wtt-show-all")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByTestId("wtt-show-all"));
+    expect(screen.queryByRole("button", { name: "Show my balance" })).toBeNull();
+  });
+  test("everything tried: it says so and Show all still works; the lab's own history counts too", () => {
+    render(<AgentColumn agent={agent} composer={{ kind: "chat", onSubmit() {}, history: items.map((i) => i.text) }} chips={{ label: "What to type", items }} />);
+    expect(screen.getByTestId("wtt-all-tried")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("wtt-show-all"));
+    expect(within(screen.getByTestId("wtt")).getAllByRole("button")).toHaveLength(2);
+  });
+  test("chips.tryNext = false keeps every chip (runner use cases are run again on purpose); a pick still runs", () => {
+    const pick = vi.fn();
+    render(<AgentColumn agent={agent} turns={[{ id: 1, you: "Show my balance" }]} chips={{ label: "Use cases", tryNext: false, items: [{ id: 1, text: "Show my balance", onPick: pick }] }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Show my balance" }));
+    expect(pick).toHaveBeenCalled();
+    expect(screen.queryByTestId("wtt-show-all")).toBeNull();
+  });
+});
+
+describe("4. save run and replay", () => {
+  const props = { hops: UC1_RUN, shown: UC1_RUN, selected: 4, onSelect() {}, started: true, JsonView };
+  test("runToJson: plain data only (no React nodes, no functions), the hops untouched", () => {
+    const text = runToJson({ turns: [{ id: 1, you: "hi", who: "Agent", text: "ok", outcome: "PERMIT", extra: <b>node</b>, onPick() {} }, { said: "from said" }], hops: UC1_RUN });
+    const d = JSON.parse(text);
+    expect(d.format).toBe("agent-run/1");
+    expect(d.turns[0]).toEqual({ you: "hi", who: "Agent", text: "ok", outcome: "PERMIT" });
+    expect(d.turns[1].you).toBe("from said");
+    expect(d.hops).toEqual(JSON.parse(JSON.stringify(UC1_RUN)));
+  });
+  test("saveRun downloads a .json file named for the hops and frees the URL", async () => {
+    const made = []; const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function () { made.push(this.download); });
+    const create = vi.fn(() => "blob:x"); const revoke = vi.fn();
+    URL.createObjectURL = create; URL.revokeObjectURL = revoke;
+    saveRun({ turns: [{ you: "hi" }], hops: UC1_RUN });
+    expect(made).toEqual(["agent-run-8-hops.json"]);
+    expect(create.mock.calls[0][0].type).toBe("application/json");
+    await new Promise((r) => setTimeout(r, 5));
+    expect(revoke).toHaveBeenCalledWith("blob:x");
+    click.mockRestore();
+  });
+  test("the evidence header offers Replay and Save only once the run is complete", () => {
+    const replay = vi.fn();
+    const { rerender } = render(<EvidenceColumn {...props} shown={UC1_RUN.slice(0, 3)} onReplay={replay} />);
+    expect(screen.queryByTestId("replay-run")).toBeNull();
+    expect(screen.queryByTestId("save-run")).toBeNull();
+    rerender(<EvidenceColumn {...props} onReplay={replay} />);
+    fireEvent.click(screen.getByTestId("replay-run"));
+    expect(replay).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("save-run")).toHaveTextContent("Save run (JSON)");
+    rerender(<EvidenceColumn {...props} />);
+    expect(screen.queryByTestId("replay-run")).toBeNull(); // no replay function given: no button
+    rerender(<EvidenceColumn {...props} started={false} shown={[]} />);
+    expect(screen.queryByTestId("save-run")).toBeNull();
+  });
+});
+
+describe("5. the copy button", () => {
+  afterEach(() => { vi.useRealTimers(); });
+  test("copies the words, says Copied, then goes back", async () => {
+    vi.useFakeTimers();
+    const write = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: write } });
+    render(<CopyButton text="the reply" label="Copy reply" />);
+    await act(async () => { fireEvent.click(screen.getByTestId("copy-btn")); });
+    expect(write).toHaveBeenCalledWith("the reply");
+    expect(screen.getByTestId("copy-btn")).toHaveTextContent("Copied");
+    expect(screen.getByRole("status")).toHaveTextContent("Copied to the clipboard");
+    act(() => { vi.advanceTimersByTime(1600); });
+    expect(screen.getByTestId("copy-btn")).toHaveTextContent("Copy reply");
+  });
+  test("no clipboard: it says Not copied (the original failed silently)", async () => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: () => Promise.reject(new Error("no")) } });
+    render(<CopyButton text="x" />);
+    await act(async () => { fireEvent.click(screen.getByTestId("copy-btn")); });
+    expect(screen.getByTestId("copy-btn")).toHaveTextContent("Not copied");
+  });
+  test("it unmounts mid-timer without setting state afterwards", async () => {
+    vi.useFakeTimers();
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: () => Promise.resolve() } });
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { unmount } = render(<CopyButton text="x" />);
+    await act(async () => { fireEvent.click(screen.getByTestId("copy-btn")); });
+    unmount();
+    act(() => { vi.advanceTimersByTime(2000); });
+    expect(err).not.toHaveBeenCalled();
+    err.mockRestore();
+  });
+  test("every reply in the default turn has one, a working turn does not", () => {
+    const { rerender } = render(<AgentColumn agent={agent} turns={[{ id: 1, you: "q", text: "the answer", who: "Agent", outcome: "PERMIT" }]} />);
+    expect(screen.getByRole("button", { name: "Copy reply" })).toBeInTheDocument();
+    rerender(<AgentColumn agent={agent} turns={[{ id: 1, you: "q", working: true }]} />);
+    expect(screen.queryByTestId("copy-btn")).toBeNull();
+  });
+});
+
+describe("6. the governance line", () => {
+  test("a mock run says it was a simulated check, with the tools it covered, and never says Ping", () => {
+    const g = governanceOf(UC1_RUN);
+    expect(g).toMatchObject({ outcome: "PERMIT", source: "mock", tools: ["get_account_balance"] });
+    expect(g.text).toBe("Simulated check (mock gateway and policy): PERMIT · tools covered: get_account_balance");
+    expect(g.text).not.toMatch(/Ping/);
+  });
+  test("a refusal is DENY, a hold is HOLD, a skipped check does not count", () => {
+    expect(governanceOf(UC1_DENY_RUN).outcome).toBe("DENY");
+    expect(governanceOf(UC1_RUN.map((h) => (h.n === 6 ? { ...h, verdict: "held" } : h))).outcome).toBe("HOLD");
+    expect(governanceOf(UC1_RUN.map((h) => (["gateway-check", "authorize-decision"].includes(h.kind) ? { ...h, verdict: "skip" } : h)))).toBeNull();
+  });
+  test("only real checks say Ping; a hop that does not say which it is gets the neutral wording; no check hop, no line", () => {
+    const real = UC1_RUN.map((h) => ({ ...h, mock: false }));
+    expect(governanceOf(real).text).toMatch(/^Ping checked this run: PERMIT/);
+    const unknown = UC1_RUN.map(({ mock, ...h }) => h);
+    expect(governanceOf(unknown)).toMatchObject({ source: "unknown" });
+    expect(governanceOf(unknown).text).toMatch(/^Checked this run: PERMIT/);
+    const mixed = UC1_RUN.map((h) => ({ ...h, mock: h.n < 6 ? false : true }));
+    expect(governanceOf(mixed).source).toBe("mock");
+    expect(governanceOf(UC1_RUN.filter((h) => !["gateway-check", "authorize-decision"].includes(h.kind)))).toBeNull();
+    expect(governanceOf([])).toBeNull();
+  });
+  test("tools are listed once each and capped at six", () => {
+    const many = Array.from({ length: 9 }, (_, i) => ({ n: i + 1, kind: "tool-dispatched", verdict: "ok", mock: true, request: { body: { params: { name: `tool_${i % 8}` } } } }));
+    const g = governanceOf([{ n: 0, kind: "gateway-check", verdict: "ok", mock: true }, ...many]);
+    expect(g.tools).toHaveLength(6);
+    expect(new Set(g.tools).size).toBe(6);
+  });
+  test("the default turn shows it under the reply", () => {
+    render(<AgentColumn agent={agent} turns={[{ id: 1, you: "q", text: "a", outcome: "PERMIT", governance: governanceOf(UC1_RUN) }]} />);
+    expect(screen.getByTestId("turn-governance")).toHaveTextContent("Governance Simulated check (mock gateway and policy): PERMIT");
+  });
+});
+
+describe("useRevealedHops replay", () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.stubEnv("MODE", "development"); });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
+  test("replay plays the same run again from the first hop and stops at the end", () => {
+    const { result } = renderHook(() => useRevealedHops({ hops: UC1_RUN, runKey: "a", intervalMs: 100 }));
+    act(() => { vi.advanceTimersByTime(3000); });
+    expect(result.current.done).toBe(true);
+    act(() => { result.current.replay(); });
+    expect(result.current.revealed).toBe(1);
+    expect(result.current.playing).toBe(true);
+    act(() => { vi.advanceTimersByTime(3000); });
+    expect(result.current.done).toBe(true);
+    expect(result.current.playing).toBe(false);
+  });
+  test("replay of a run that still has a hold stops at the hold again; an empty run does nothing", () => {
+    const held = UC1_RUN.map((h) => (h.n === 6 ? { ...h, verdict: "held" } : h));
+    const { result } = renderHook(() => useRevealedHops({ hops: held, runKey: "a", intervalMs: 100 }));
+    act(() => { vi.advanceTimersByTime(3000); });
+    act(() => { result.current.replay(); });
+    act(() => { vi.advanceTimersByTime(3000); });
+    expect(result.current.revealed).toBe(6);
+    expect(result.current.held).toBe(true);
+    const empty = renderHook(() => useRevealedHops({ hops: [], runKey: "b" }));
+    act(() => { empty.result.current.replay(); });
+    expect(empty.result.current.revealed).toBe(0);
+  });
+  test("in test mode replay shows everything at once", () => {
+    vi.stubEnv("MODE", "test");
+    const { result } = renderHook(() => useRevealedHops({ hops: UC1_RUN, runKey: "a" }));
+    act(() => { result.current.replay(); });
+    expect(result.current.revealed).toBe(UC1_RUN.length);
   });
 });

@@ -5,6 +5,7 @@ import StepDetailPanel from "../evidence/StepDetailPanel";
 import TopologyView from "./TopologyView";
 import TokensView from "./TokensView";
 import PingSpinner from "./PingSpinner";
+import { saveRun } from "./runFile";
 
 // The evidence column of the standard agent-run page. Four views of ONE run, chosen with small chips: Sequence (the live SequenceView, lanes drawn
 // from the whole run via castHops so nothing shifts when a hop lands), Movie reel, Topology (diagram-kit) and Tokens. The step detail is below, and
@@ -20,6 +21,8 @@ import PingSpinner from "./PingSpinner";
 //   count      node or string beside the title        headerExtra   node at the right of the header (Full page, Play / Pause, spinner)
 //   lead       node above the view chips (go deeper, Why, hop sources)     replace   node instead of lead + chips + views (a hand-off summary)
 //   working    true while the run is still arriving: the dancing Ping mark shows in the header
+//   onReplay   the hook's replay(): adds a Replay button once the run is complete.   saveTurns: the turns to put in the file "Save run (JSON)" writes
+//              (the button shows once the run is complete: { format: "agent-run/1", turns, hops }, plain data only)
 //   hint       text under the view while no hop is selected                children  the lab's own panels, mounted at the bottom
 const ALL = ["sequence", "reel", "topology", "tokens"];
 const LABELS = { sequence: "Sequence", reel: "Movie reel", topology: "Topology", tokens: "Tokens" };
@@ -27,7 +30,7 @@ const BANNER = { PERMIT: ["ALLOWED", "card--ok"], DENY: ["REFUSED", "card--bad"]
 
 export default function EvidenceColumn({
   hops, shown, selected, onSelect, onCloseDetail, decision, started, views = ALL, graph, tokenKinds, view, onView, defaultView = "sequence",
-  viewContent = {}, JsonView, count, headerExtra, lead, replace, hint, working, children,
+  viewContent = {}, JsonView, count, headerExtra, lead, replace, hint, working, onReplay, saveTurns, children,
 }) {
   const shownViews = views.filter((v) => v !== "tokens" || JsonView || viewContent.tokens);
   const [own, setOwn] = useState(defaultView);
@@ -36,6 +39,7 @@ export default function EvidenceColumn({
   const choose = (v) => { if (!controlled) setOwn(v); if (onView) onView(v); };
   const [word, cls] = decision ? BANNER[decision.outcome] || BANNER.PERMIT : [];
   const detail = shown.length > 0 && selected != null;
+  const complete = Boolean(started) && hops.length > 0 && shown.length >= hops.length;
   const content = (v) => {
     if (viewContent[v]) return viewContent[v];
     if (v === "sequence") return <SequenceView hops={shown} castHops={hops} actorStrip={false} selected={selected} onSelect={onSelect} />;
@@ -50,6 +54,8 @@ export default function EvidenceColumn({
         <span className="ev-muted" data-testid="evidence-count">{count !== undefined ? count : started ? `${shown.length} of ${hops.length} hops` : "nothing run yet"}</span>
         {working && <PingSpinner size={22} label="Drawing the run…" className="evcol__spinner" />}
         {headerExtra}
+        {complete && onReplay && <button type="button" className="evcol__act" onClick={onReplay} data-testid="replay-run">Replay</button>}
+        {complete && <button type="button" className="evcol__act" onClick={() => saveRun({ turns: saveTurns || [], hops })} data-testid="save-run">Save run (JSON)</button>}
       </header>
       {replace || (
         <>
