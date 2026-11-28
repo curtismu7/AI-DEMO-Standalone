@@ -2,7 +2,7 @@
 """Step 20: HITL test case on the door `opensearch-hitl2` (stage 1: the hold, no PingID).
 
 What the 2026-11-17 replay left unusable, and what this fixes (names follow privilege/NAMING-CONVENTION.md):
-  * aipolicy `opensearch-hitl2-hold`: State was blank (gateway only shadows it).
+  * aipolicy `lab-opensearch-hitl-hold`: State was blank (gateway only shadows it).
     -> State Active. @approvers takes a GROUP id (the approval object records RefKind Group), NOT a user id: the replayed group
        f3defcdb (PingOne Privilege administrators and HITL approvers: demouser, cmuir@pingidentity.com, ...) is kept. Everything else unchanged.
   * agent key `lab-opensearch-hitl-key` (scope mcp, custodian aidemo, expiry 2027-02-20) and its key-bound grant
@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 T = json.load(open(os.path.join(HERE, "..", "state.json")))["env_id"]
 BASE = f"https://local.procyon.ai:8643/api/{T}/v1"; CTX = ssl._create_unverified_context()
 APPLY = "--apply" in sys.argv
-DOOR, HOLD, KEY, GRANT = "opensearch-hitl2", "opensearch-hitl2-hold", "lab-opensearch-hitl-key", "lab-opensearch-hitl-key-grant"
+DOOR, HOLD, KEY, GRANT = "opensearch-hitl2", "lab-opensearch-hitl-hold", "lab-opensearch-hitl-key", "lab-opensearch-hitl-key-grant"
 APPROVER_GROUP_DESC, CUSTODIAN = "HitlApprovers", "aidemo"  # the group is found by its description prefix (its Name is the PingOne group id)
 EXPIRY = "2027-02-20T00:00:00.000Z"
 OUT_ENV = os.path.expanduser("~/.config/demo-kit/hitl-opensearch.env")
