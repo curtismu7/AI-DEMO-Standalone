@@ -67,6 +67,29 @@ _APP_OBJECT = re.compile(r"^/environments/[0-9a-fA-F-]{36}/applications/[0-9a-fA
 _APP_READONLY = {"_links", "id", "environment", "createdAt", "updatedAt"}
 
 
+_EMPTY = (None, "", [], {})
+
+
+def _dropped_paths(cur, new, prefix=""):
+    """Dotted paths that are non-empty in `cur` but missing or empty in `new`.
+
+    Recurses into nested objects (accessControl.group, ...), so keeping accessControl but removing its group is caught.
+    A list counts only when it is emptied; replacing or shrinking a non-empty list is a change, not a wipe, and is allowed.
+    """
+    out = []
+    for k, v in cur.items():
+        if not prefix and k in _APP_READONLY:
+            continue
+        if v in _EMPTY:
+            continue
+        nv = new.get(k) if isinstance(new, dict) else None
+        if nv in _EMPTY:
+            out.append(prefix + k)
+        elif isinstance(v, dict) and isinstance(nv, dict):
+            out.extend(_dropped_paths(v, nv, prefix + k + "."))
+    return out
+
+
 def _app_put_check(tok, path, body):
     """Refuse a PUT to an application object whose body lacks fields the current object has.
 
@@ -86,15 +109,13 @@ def _app_put_check(tok, path, body):
     if code != 200 or not isinstance(cur, dict):
         raise AppFieldDropRefused(f"refusing PUT {rel}: could not read the current application (GET returned {code}), "
                                   f"so the field-drop check could not be made. {hint}")
-    empty = (None, "", [], {})
-    dropped = sorted(k for k, v in cur.items()
-                     if k not in _APP_READONLY and v not in empty and body.get(k) in empty)
+    dropped = sorted(_dropped_paths(cur, body))
     if dropped:
         raise AppFieldDropRefused(f"refusing PUT {rel}: the body would drop {', '.join(dropped)}. {hint}")
 
 
 def api(tok, path, method="GET", body=None, content_type="application/json"):
-    if method == "PUT" and isinstance(body, dict):
+    if str(method).upper() == "PUT" and isinstance(body, dict):
         _app_put_check(tok, path, body)
     url = path if path.startswith("http") else f"https://api.pingone.{TLD}/v1{path}"
     data = json.dumps(body).encode() if body is not None else None

@@ -147,5 +147,44 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(code, 200)
 
 
+    # --- nested loss (reviewer finding): keeping accessControl but removing what is inside it is the same harm
+
+    def _refused(self, body, expect):
+        fake = Fake()
+        with self.assertRaises(p1lib.AppFieldDropRefused) as cm:
+            self.run_api(fake, PATH, "PUT", body)
+        self.assertIn(expect, str(cm.exception))
+        self.assertEqual(fake.puts(), [])
+
+    def test_access_control_kept_but_group_removed_is_refused(self):
+        self._refused(whole_body(accessControl={"role": {"x": 1}}), "accessControl.group")
+
+    def test_access_control_group_emptied_is_refused(self):
+        self._refused(whole_body(accessControl={"group": {}}), "accessControl.group")
+
+    def test_access_control_group_list_emptied_is_refused(self):
+        self._refused(whole_body(accessControl={"group": {"type": "ANY_GROUP", "groups": []}}), "accessControl.group.groups")
+
+    def test_lowercase_method_is_still_guarded(self):
+        fake = Fake()
+        body = whole_body()
+        del body["accessControl"]
+        with self.assertRaises(p1lib.AppFieldDropRefused):
+            self.run_api(fake, PATH, "put", body)
+        self.assertEqual(fake.puts(), [])
+
+    # --- deliberate limit: changing or shrinking a non-empty list is a change, not a wipe, and is allowed
+
+    def test_replacing_or_shrinking_a_list_is_allowed(self):
+        current_multi = dict(CURRENT, grantTypes=["AUTHORIZATION_CODE", "REFRESH_TOKEN"])
+        shrunk = dict(whole_body(), grantTypes=["AUTHORIZATION_CODE"])
+        for body, cur in ((whole_body(grantTypes=["IMPLICIT"]), CURRENT), (shrunk, current_multi)):
+            with mock.patch.object(sys.modules[__name__], "CURRENT", cur):
+                fake = Fake()
+                code, _ = self.run_api(fake, PATH, "PUT", body)
+                self.assertEqual(code, 200)
+                self.assertEqual(len(fake.puts()), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
