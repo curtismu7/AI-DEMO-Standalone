@@ -87,6 +87,10 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 - **"Banner-bearing surface" tests** (`scripts/repo.test.mjs` pinning `FALLBACK_BANNER` in `App.jsx`): re-point to the `MODE_LINES` text in both modes; keep the server and `web/index.html` pins.
 - **A hosted-only simulation banner** (a lab whose banner shows only with `MOCK_ONLY=1`, learning-hub-LAB) is a skip-and-report: criterion 2 (modal on every fresh load) would make a MOCK modal over real local files misleading.
 - **Clean Mock run:** set `HOME` to an empty dir as well as `STANDALONE_ENV=/nonexistent/none`. `air-test --help` fails (`cd: --: invalid option`): use `air-test . -- <cmd>`.
+- **The open modal autofocuses "Got it" and steals the first Tab.** A skip-link or tab-order test must close the modal first.
+- **Fixed ports** (field-notes 7804, env-map 7805): another process may hold it. Use the lab's test helper that starts the server on an ephemeral port (`web/src/labProcess.mjs` in field-notes, `LAB_ENV='{"MODE":"mock",...}'`) or the lab's own port when free.
+- **Real shot without a Real backend:** intercept `/api/info` in Playwright with `route.fetch()` and set `source: real`; say in the PR that the Real screenshot was intercepted.
+- **Excludes for the symlink** go into each lab's own `$(git rev-parse --git-common-dir)/info/exclude`.
 - **No Air, no node_modules.** If `air-test` exits 3, run locally with `--testTimeout=60000`. A fresh worktree has no `node_modules`: `npm ci` there, or symlink the lab checkout's `node_modules` (same lockfile; the symlink stays untracked). `python3 -I` cannot import playwright: run the browser script without `-I`.
 - **Browser check recipe.** Build (`npm run build`), start the lab server on a free port with `PORT=<n> STANDALONE_ENV=/nonexistent/none node server/src/index.js` (not 7819: OrbStack holds it; if the lab's host guard rejects the host, set `LAB_ALLOWED_HOSTS`), screenshot at 1920x1080 and 1800x1169, close the modal before clicking through the page, then stop the server you started (by pid, never `pkill -f`).
 
@@ -128,11 +132,11 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 | delegation-lab-LAB | 6 | built; web 113, server 64, scripts 18, both sizes Mock/hosted/Real(placeholders); Real line says runs are still mock; no /code-review | [#35](https://github.com/curtismu7/delegation-lab-LAB/pull/35) |
 | demo-map-LAB | 6 | built; web 63, server 81, scripts 14 pass/1 fail (identical on clean main), both sizes Mock and Real(fake shelf); no /code-review | [#18](https://github.com/curtismu7/demo-map-LAB/pull/18) |
 | diagram-prove-lab | 6 | built; web 143, core 52, server 26, scripts 23, e2e pass, both sizes local and hosted, fixed mock (Real unreachable); no /code-review | [#24](https://github.com/curtismu7/diagram-prove-lab-LAB/pull/24) |
-| env-map-LAB | 7 | - | |
-| federated-identity-LAB | 7 | - | |
-| field-notes-LAB | 7 | - | |
-| gateway-claims-LAB | 7 | - | |
-| gateway-suite-LAB | 7 | - | |
+| env-map-LAB | 7 | built; web 65, server 75, scripts 27/28 (identical on clean main), both sizes Mock and Real(sample snapshot); no /code-review | [#26](https://github.com/curtismu7/env-map-LAB/pull/26) |
+| federated-identity-LAB | 7 | built; web 251, server 325, scripts 36, both sizes Mock and Live; claim label now modal + claim-tag (decision); no /code-review | [#41](https://github.com/curtismu7/federated-identity-LAB/pull/41) |
+| field-notes-LAB | 7 | built; web 78, server 40, scripts 12/13 (identical on clean main), both sizes Mock and Real; no /code-review | [#23](https://github.com/curtismu7/field-notes-LAB/pull/23) |
+| gateway-claims-LAB | 7 | built; web 169, server 198, scripts 26, both sizes, fixed mock, claim banners kept; no /code-review | [#38](https://github.com/curtismu7/gateway-claims-LAB/pull/38) |
+| gateway-suite-LAB | 7 | built; web 64, server 35, both sizes Mock and Real(intercepted); talk-track regenerated; no /code-review | [#29](https://github.com/curtismu7/gateway-suite-LAB/pull/29) |
 | hitl-mfa-lab-LAB | 8 | - | |
 | hostile-a2a-LAB | 8 | - | |
 | hostile-mcp-LAB | 8 | - | |
@@ -205,6 +209,6 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 ## Needs a decision
 - **ap-platform-agents-lab, ap-registry-lab, ap-self-hosted-lab, ap-agentic-apps-lab, ap-fed-identity-lab** (and probably other `ap-*` labs): each is one static `public/index.html` plus a tiny `server.js`, with no React, no build and no repo of its own (plain directories in the superproject). The pinned `ModeModal.jsx` cannot be vendored without a bundler. Options: (a) a plain-JS port of the modal in `shared/mode-modal/` with its own pin, (b) leave their fixed `SIMULATED` banner as is. Their tests pin `/SIMULATED/`.
 - **appfire-agent-governance-LAB**: CLAUDE.md records the owner rule "the page never says how it runs (2026-11-16: 'Stop calling out mock, demo watchers do not need to know')", enforced by no-mock-words tests. A MOCK/REAL modal reverses it. Options: exempt this lab, or overrule the 11-16 rule.
-- **Persistent claim labels** (ai-policies-LAB, agent-gateway-inspector-LAB, agent-governance-LAB, data-protection-LAB, intent-purpose-behaviour-LAB): their CLAUDE.md or docs required an UNVERIFIED/claim banner on every tab. It is now in the modal line plus each claim's own tag, so after "Got it" the page-level label is gone. Decision: add a persistent claim strip to these (and any later lab with the same rule), or accept the modal.
+- **Persistent claim labels** (ai-policies-LAB, agent-gateway-inspector-LAB, agent-governance-LAB, data-protection-LAB, intent-purpose-behaviour-LAB, federated-identity-LAB): their CLAUDE.md or docs required an UNVERIFIED/claim banner on every tab. It is now in the modal line plus each claim's own tag, so after "Got it" the page-level label is gone. Decision: add a persistent claim strip to these (and any later lab with the same rule), or accept the modal.
 - **coding-agents-LAB**: three modes. Live is a local real engine (loopback, zero outbound network) that the header toggle labels "Real"; Real is actual AI Gateway enforcement with simulated agents. A REAL modal over the loopback Live engine would overclaim. Options: Live shows MOCK with its own line and a per-mode `storageKey`, or a third label.
 - **learning-hub-LAB**: no simulation banner locally; `MockBanner` shows only with `MOCK_ONLY=1` (hosted). A local run reads real local pack files and says nothing about mock or real. Options: modal only in the hosted state (today's behaviour; fails criterion 2), or a fixed MOCK modal locally (new wording, arguably misleading), or exempt the lab.
