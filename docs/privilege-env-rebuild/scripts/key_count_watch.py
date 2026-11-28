@@ -16,7 +16,7 @@ What it watches, and why (each one bit us):
 Each poll compares with the previous good reading (a key drop between two polls is the trigger; a rename is create + delete, so the count
 does not dip). On an alert it writes one line to key-alerts.jsonl (mode 600), prints it, and shows a macOS notification (--quiet or
 KEY_WATCH_QUIET=1 suppresses the notification, for tests). If the console cannot be read for --blind polls in a row (the console wedges; the
-agent can say "connected" while port 8643 hangs) it says so once (kind "blind"); a PingOne read that fails for --blind polls says so once
+agent can say "connected" while port 8643 hangs) it says so once (kind "blind"; blind-aip / blind-groups only when the key read works but that one does not); a PingOne read that fails for --blind polls says so once
 too (kind "blind-pingone"), counted separately, because a silent watcher is worse than none. Each source (keys, AI policies, groups, PingOne accessControl) is read, compared and counted on its own, so a wedged console never silences the accessControl check and a failing groups read never stops the key-count check. Known noise: renaming an Active policy (create new, delete old) raises ACTIVE AI POLICY LOST once, and adding a group to the app's accessControl raises APP ACCESS CONTROL CHANGED once; both then become the new baseline.
 An old baseline without the aip / groups / ac
 fields never alerts on the first reading; it just records them. State lives in ~/.config/demo-kit/agent-watch/ (key-baseline.json,
@@ -48,6 +48,10 @@ def binding(k):
     return "none"
 
 
+# Keys that mark a reply as an error body even when the HTTP status was 200 (the console is Go-style, so check case-insensitively).
+ERROR_KEYS = {"error", "errors", "message", "code", "status", "reason", "detail", "details"}
+
+
 def console_items(t, path):
     """GET one console list; returns its objects. Raises on any failure so the caller counts it as a blind poll, never as a loss."""
     rq = urllib.request.Request(f"https://local.procyon.ai:8643/api/{t}/v1/{path}?ObjectMeta.Namespace=default",
@@ -55,7 +59,7 @@ def console_items(t, path):
     d = json.load(urllib.request.urlopen(rq, context=CTX, timeout=25))
     if not isinstance(d, dict): raise ValueError(f"unexpected {path} reply")
     if not any(isinstance(v, list) for v in d.values()):
-        if {"error", "message", "code", "Error"} & set(d): raise ValueError(f"{path} reply is an error body")
+        if {str(k).lower() for k in d} & ERROR_KEYS: raise ValueError(f"{path} reply is an error body")
         return []                                       # a valid reply with no list: every object of that kind is gone, which is the worst case, not a wedge
     return [o for v in d.values() if isinstance(v, list) for o in v]
 
@@ -130,6 +134,14 @@ def write_private(path, text, mode="w"):
     with os.fdopen(fd, mode) as f: f.write(text)
 
 
+def write_atomic(path, text):
+    """Write a private file without ever leaving it half-written (a kill mid-write used to reset every baseline silently)."""
+    tmp = path + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f: f.write(text)
+    os.replace(tmp, path)
+
+
 def notify(title, msg):
     try: subprocess.run(["osascript", "-e", f'display notification {json.dumps(msg)} with title {json.dumps(title)} sound name "Basso"'], timeout=5)
     except Exception: pass
@@ -166,6 +178,7 @@ def count_fail(state, suffix, e, quiet, title):
     f, told = "fails" + suffix, "told_blind" + suffix
     state[f] = state.get(f, 0) + 1
     if state[f] >= int(arg("--blind", "6")) and not state.get(told):
+        if suffix in ("-aip", "-groups") and state.get("fails", 0) > 0: return    # the console is blind as a whole; the "blind" alert says so
         state[told] = True
         ev = {"at": now(), "kind": "blind" + suffix, "polls_failed": state[f], "last_error": type(e).__name__, "agent": agent_state()}
         emit(ev, title, f"unreadable for {state[f]} polls; agent {ev['agent']}", quiet)
@@ -216,7 +229,7 @@ def poll(t, state, quiet=False, sources=None):
             emit({"at": now(), "kind": "APP ACCESS CONTROL CHANGED", "app": APP_NAME, **alert, "agent": agent_state()},
                  "Privilege app accessControl changed", f"{APP_NAME}: {alert['before']} -> {alert['after']}", quiet)
         base["ac"] = cur["ac"]
-    if cur: write_private(BASE_FILE, json.dumps(base))
+    if cur: write_atomic(BASE_FILE, json.dumps(base))
     ac = base.get("ac", "n/a")
     ac_txt = "n/a" if "ac" not in base else "none" if ac is None else f"{len(ac.split(':', 1)[1].split(','))} group(s)"
     n = lambda k, word: f"{len(base[k])} {word}" if k in base else f"? {word}"          # "?" = never read successfully
@@ -263,7 +276,8 @@ def selftest():
     # poll(): independence of the sources, with mocked readers and a temp state dir (never the live files)
     import contextlib, io, tempfile, urllib.error
     global BASE_FILE, ALERT_FILE
-    old_files, tmp = (BASE_FILE, ALERT_FILE), tempfile.mkdtemp()
+    old_files, old_state, tmp = (BASE_FILE, ALERT_FILE), agent_state, tempfile.mkdtemp()
+    globals()["agent_state"] = lambda: "selftest"          # no call to the live agent API
     BASE_FILE, ALERT_FILE = os.path.join(tmp, "b.json"), os.path.join(tmp, "a.jsonl")
     try:
         ok = lambda v: (lambda _t: v)
@@ -288,15 +302,29 @@ def selftest():
             assert run(st, keys=ok(a), aip=ok({}), groups=ok({}), ac=boom)[1] == ["blind-pingone"], "PingOne blind alert, alone"
             assert run(st, keys=ok(a), aip=ok({}), groups=ok({}), ac=boom)[1] == [], "told once"
         finally: del sys.argv[-2:]
+        # a wedged console is ONE blind alert, not three; aip / groups speak only when the key read works but that one does not
+        st = {}; sys.argv += ["--blind", "2"]
+        try:
+            run(st, **good)
+            assert run(st, keys=boom, aip=boom, groups=boom, ac=ok("ANY_GROUP:g1"))[1] == []
+            assert run(st, keys=boom, aip=boom, groups=boom, ac=ok("ANY_GROUP:g1"))[1] == ["blind"], "one alert for a wedged console"
+            assert run(st, keys=ok(a), aip=boom, groups=boom, ac=ok("ANY_GROUP:g1"))[1] == ["blind-aip", "blind-groups"], "the console is back but these two still fail"
+        finally: del sys.argv[-2:]
         # an empty valid reply is 'everything of that kind is gone', not 'blind'
         import unittest.mock as mock
         with mock.patch("urllib.request.urlopen", lambda *a, **k: io.BytesIO(json.dumps({"ListMeta": {}}).encode())): assert console_items("T", "aipolicys") == []
         with mock.patch("urllib.request.urlopen", lambda *a, **k: io.BytesIO(json.dumps({"error": "x"}).encode())):
             try: console_items("T", "aipolicys"); raise SystemExit("an error-shaped reply must raise")
             except ValueError: pass
+        for body in ({"Message": "up", "Code": 503}, {"Status": "Failure"}, {"Details": "x"}, {"error": "x"}, {"reason": "x"}):
+            with mock.patch("urllib.request.urlopen", lambda *a, _b=body, **k: io.BytesIO(json.dumps(_b).encode())):
+                try: console_items("T", "groups"); raise SystemExit(f"an error-shaped 200 reply {body} must raise")
+                except ValueError: pass
+        with mock.patch("urllib.request.urlopen", lambda *a, **k: io.BytesIO(b"{}")): assert console_items("T", "groups") == []
         st = {}; run(st, **good); r, kinds = run(st, keys=ok(a), aip=ok({}), groups=ok({}), ac=ok("ANY_GROUP:g1"))
         assert kinds == ["ACTIVE AI POLICY LOST", "GROUP LOST"], (r, kinds)
-    finally: BASE_FILE, ALERT_FILE = old_files
+        assert not os.path.exists(BASE_FILE + ".tmp"), "the baseline is replaced atomically, no .tmp left"
+    finally: BASE_FILE, ALERT_FILE = old_files; globals()["agent_state"] = old_state
     print("selftest ok")
 
 
