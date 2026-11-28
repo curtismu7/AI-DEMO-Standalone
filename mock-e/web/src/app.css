@@ -45,7 +45,7 @@
 
 /* Bottom of the evidence column stays tight: the reel is a one-row horizontal strip and the
    step detail scrolls inside a capped box, so the diagram keeps the screen. */
-.reel-vertical { max-height: 120px; }
+.reel-vertical { max-height: none; } /* never clip: the strip is one row by its own grid, and panels after it must not be overlapped */
 .reel-vertical .rl { grid-auto-flow: column; grid-auto-columns: minmax(150px, 190px); overflow-x: auto; max-height: none; }
 .reel-vertical .rl-f { min-height: 0; }
 .sdp { max-height: 380px; overflow-y: auto; }

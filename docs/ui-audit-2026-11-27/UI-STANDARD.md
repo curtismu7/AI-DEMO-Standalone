@@ -1,12 +1,13 @@
 # The agent-run UI standard (Mock E v2)
 
 **Status: adopted as the fleet standard, 2026-11-28. Owner approved the Mock E v2 design in this session.**
+**Update 2026-11-28 (owner, later): the run lives in a tab, and "Agent run" is the FIRST and DEFAULT tab on every lab that gets it; the lab's existing tabs stay after it, unchanged. The evidence column has four views: Sequence, Movie reel, Topology, Tokens. The components are `shared/agent-run/` (README there). This replaces "no new tab" and "kill the old bits" below; nothing is removed from a lab.**
 Reference implementation: `mock-e/web/` in this branch (`audit/ui-consistency-2026-11-27`, PR #695), live at `http://localhost:5199/` while the mock dev server runs.
 Fleet reference (real engine): appfire-agent-governance-LAB — same layout, and cohort A labs are being converted per `AGENT-TAB-ROLLOUT-PLAN.md`.
 
 ## What this is
 
-One standard page layout and behaviour for every standalone `-LAB` demo where an agent runs use cases. Replaces the old "separate Agent run tab" idea (reverted on customer-agent-LAB, commit `2912d98`) — the evidence lives on the same page as the chat, no second tab, no second page.
+One standard page layout and behaviour for every standalone `-LAB` demo where an agent runs use cases. It is the lab's first tab ("Agent run"); the evidence lives next to the chat or the Run button inside that tab, so there is no separate evidence page to visit. (Before the 2026-11-28 update this section said "no second tab"; the owner chose the tab.)
 
 The design = **appfire-agent-governance's layout** (agent column + evidence column) wearing the **Ping standalone UI standard** (navy shell-bar, Ping red, shared TopMenu), with **one live sequence diagram** that fills in hop by hop during the run.
 
@@ -30,16 +31,17 @@ The design = **appfire-agent-governance's layout** (agent column + evidence colu
 - **Evidence column (right, flexible):**
   - Header: "2 · Evidence" + hop count ("8 hops" / "nothing run yet").
   - Verdict banner after the run: ALLOWED / REFUSED with the one-line reason.
-  - View tabs, small: **Sequence** and **Movie reel** (Topology / Tokens optional per lab). Chips, not big buttons.
+  - View chips, small, one active at a time: **Sequence** (default), **Movie reel**, **Topology**, **Tokens**. A lab with nothing to show in a view drops that chip (`views` prop). Pressed chips use the soft accent tint, not solid red.
+  - **Topology** is the shared `diagram-kit` (React Flow), drawn from the run's hops, or from the lab's diagram-studio document by name (rule 17). **Tokens** shows the tokens issued in order and what each exchange changed, through the shared `JsonPane`.
   - **ONE live `SequenceView`** — the real shared component — that fills in hop by hop as the run progresses. It is drawn from the start with all actor lanes in place (`castHops` prop, below), so nothing appears or shifts when hops land.
-  - Below the diagram: `StepDetailPanel` (capped ~380px, scrolls internally) and the reel as a **one-row horizontal strip**.
+  - Below the view: `StepDetailPanel` (capped ~380px, scrolls internally) and the reel as a **one-row horizontal strip** (hidden while Movie reel is the active view). The strip is not height-capped (a 120px cap clipped the frames out of the card).
 
 ### 3. Behaviour rules
 
 - **No jump**: the actor ladder is drawn before the first hop. Compute the cast from the whole run, not the revealed slice: `SequenceView` accepts `castHops` (default = `hops`, backwards compatible). No separate actor-chip strip above the diagram — the diagram's own lanes are the only actor display.
 - **Live reveal**: hops are revealed on a timer; `useRevealedHops` (customer-agent-LAB `web/src/components/`) is the reference. In test mode (`import.meta.env.MODE === "test"`) and for `prefers-reduced-motion`, reveal instantly or jsdom tests stall at hop 1.
 - **Detail follows selection**: clicking a hop, actor or reel frame opens the same `StepDetailPanel`; selection is shared across sequence, reel and detail.
-- **Bottom stays tight**: reel = horizontal strip (~120px), step detail = capped box. The whole run fits one screen at 1600×950.
+- **Bottom stays tight**: reel = one-row horizontal strip, step detail = capped box.
 - **Reply from evidence only**: the agent's chat reply is derived from the run's hops/verdict (customer-agent rule: nothing the engine did not produce).
 
 ## How to convert a lab (checklist)
@@ -49,14 +51,14 @@ The design = **appfire-agent-governance's layout** (agent column + evidence colu
 3. **Columns**: copy the `agentcol` / `evcol` markup from mock-e `App.jsx` and the CSS from mock-e `app.css` (it is self-contained; lab css only adds tokens).
 4. **Live reveal**: add `useRevealedHops.js` + `PingSpinner.jsx`/`ping-spinner.css` + `web/public/branding/ping-logo.png` from customer-agent-LAB (PR #56); wire `hops={live.shown}`.
 5. **castHops**: pass the full run's hops as `castHops` so the lanes never move.
-6. **Kill the old bits**: any separate evidence page/tab, any actor-chip strip, any hand-drawn diagram, any stacked vertical reel.
+6. **Replace only the duplicates**: any actor-chip strip, hand-drawn diagram or stacked vertical reel goes. The lab's existing pages and panels stay (existing tabs after "Agent run"; lab panels in `EvidenceColumn` children).
 7. **Verify**: lab unit tests pass; Playwright drive — start state (lanes drawn, nothing run), live run (hops fill in, no layout jump), done state (verdict banner, one screen, no overflow); screenshot into this folder.
 
 ## Do-not-break contract
 
 - Shared evidence components stay unmodified (pins must match); lab-specific behaviour goes in lab CSS/App, never in the vendored component.
 - Existing routes/tests: a conversion may not break the lab's own tests; expect `sequence-empty` → never visible (castHops draws lanes), and test-mode instant reveal.
-- No new tabs, no `localhost` URLs (lab-proxy origins only), no hardcoded secrets.
+- "Agent run" is the default tab; every other tab, route and panel stays reachable. No `localhost` URLs (lab-proxy origins only), no hardcoded secrets. The lab's tests that assumed the old default tab are updated in the same PR, and one new test asserts every old tab still opens.
 
 ## Provenance
 
