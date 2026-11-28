@@ -4,6 +4,8 @@ import AgentColumn from "../agent-run/AgentColumn.jsx";
 import EvidenceColumn from "../agent-run/EvidenceColumn.jsx";
 import AgentRunLayout from "../agent-run/AgentRunLayout.jsx";
 import { useRun } from "./useRun.js";
+import { nowOf } from "../agent-run/nowLine.js";
+import { governanceOf } from "../agent-run/governance.js";
 import { Json } from "../json/JsonPane.jsx";
 import { UC1_RUN } from "../evidence/fixtures";
 
@@ -54,7 +56,7 @@ export default function TabMock() {
         <button type="button" onClick={() => decide("declined")}>Decline</button>
       </div>
     </div>) : null;
-  const turns = live.started || live.running ? [{ id: "t", you: `Run: ${chosen.text}`, working: live.running, who: "Approval agent", text, outcome, extra: approval }] : [];
+  const turns = live.started || live.running ? [{ id: "t", you: `Run: ${chosen.text}`, working: live.running, who: "Approval agent", text, outcome, extra: approval, governance: live.done ? governanceOf(live.hops) : null }] : [];
   const status = live.running ? "running" : live.held ? "held" : live.done ? "done" : "ready";
 
   const old = (name) => <p className="empty-state" data-testid="existing-page">The existing <b>{name}</b> page: unchanged, exactly as it is in the lab today (placeholder in this mock).</p>;
@@ -67,12 +69,12 @@ export default function TabMock() {
       {tab !== "agent" ? old({ overview: "Overview", flow: "Flow", tokens: "Tokens", setup: "Setup" }[tab]) : (
         <AgentRunLayout
           agent={<AgentColumn
-            agent={{ initials: "AI", name: "Approval agent", actingFor: "the account owner" }} status={status}
+            agent={{ initials: "AI", name: "Approval agent", actingFor: "the account owner" }} now={nowOf(live)} status={status}
             starter={{ title: "Approval agent", blurb: "Pick a use case and press Run. The evidence column draws every hop, and a hold waits for a person here." }}
             turns={turns}
-            chips={{ label: "Use cases", items: CASES.map((c) => ({ id: c.id, text: c.text, pressed: chosen.id === c.id, onPick: () => setChosen(c) })) }}
+            chips={{ label: "Use cases", tryNext: false, items: CASES.map((c) => ({ id: c.id, text: c.text, pressed: chosen.id === c.id, onPick: () => setChosen(c) })) }}
             composer={{ kind: "run", label: "Run use case", running: live.running, disabled: live.held, onSubmit: () => run(chosen) }} />}
-          evidence={<EvidenceColumn JsonView={Json} working={live.running} hops={live.hops.length ? live.hops : HELD} shown={live.shown} started={live.started} selected={live.selected} onSelect={live.setSelected}
+          evidence={<EvidenceColumn JsonView={Json} working={live.running} onReplay={live.replay} saveTurns={turns} hops={live.hops.length ? live.hops : HELD} shown={live.shown} started={live.started} selected={live.selected} onSelect={live.setSelected}
             decision={outcome && { outcome, text: outcome === "HOLD" ? "Policy held the call for a person. Nothing has reached the tool yet." : outcome === "DENY" ? "The approver declined. Nothing reached the tool." : "Allowed" + (verdict ? " after the owner approved." : ".") }} />} />
       )}
     </Frame>

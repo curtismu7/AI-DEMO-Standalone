@@ -18,7 +18,7 @@ Owner rules this guide implements:
 | "Agent run" is the first and default tab | Existing tabs stay after it, unchanged and reachable. |
 | Never lose functionality | Lab panels go into slots (`children`, `lead`, `headerExtra`, `viewContent`, `renderTurn`). A conversion that cannot keep something does not ship. |
 | Real components only | Shared evidence, JsonPane, diagram-kit, TopMenu. No hand-drawn diagrams, no hand-rolled JSON. |
-| Every agent has | Up/Down arrow prompt history; a drop-down of possible prompts for the selected use case; the dancing Ping mark while waiting. Built in; you only feed them data. |
+| Every agent has | Up/Down arrow prompt history; a drop-down of possible prompts for the selected use case; the dancing Ping mark while waiting; a Now line; smart scroll with a Jump-to-latest pill; Try next chips; Save run and Replay; a copy button on replies; a governance line; an accessible Send. Built in; you only feed them data (section 7). |
 | The reply comes from the evidence | The agent's answer is derived from the run's hops and verdict. Nothing the engine did not produce. |
 
 ## 2. Does this lab get the tab?
@@ -132,6 +132,8 @@ import AgentColumn from "./agent-run/AgentColumn.jsx";
 import EvidenceColumn from "./agent-run/EvidenceColumn.jsx";
 import AgentRunLayout from "./agent-run/AgentRunLayout.jsx";
 import useRevealedHops from "./agent-run/useRevealedHops.js";
+import { nowOf } from "./agent-run/nowLine.js";
+import { governanceOf } from "./agent-run/governance.js";
 import { Json } from "./components/JsonPane.jsx";          // your own pinned JsonPane (rule 24)
 import { postRun } from "./api";
 
@@ -157,7 +159,7 @@ export default function AgentRunTab({ agent, prompts, ucId }) {
     setSelected(null);
     const res = await postRun({ said: text, uc: ucId });          // the lab's existing API; hops are demo-hop/1
     setRun((r) => ({ hops: res.hops, key: r.key + 1 }));
-    setTurns((t) => t.map((x) => (x.id === id ? { id, you: text, ...replyOf(res) } : x)));
+    setTurns((t) => t.map((x) => (x.id === id ? { id, you: text, ...replyOf(res), governance: governanceOf(res.hops) } : x)));
   };
 
   const last = turns[turns.length - 1];
@@ -166,11 +168,12 @@ export default function AgentRunTab({ agent, prompts, ucId }) {
     <AgentRunLayout
       agent={<AgentColumn
         agent={{ initials: "AI", name: agent.name, actingFor: `${agent.user} · ${agent.company}` }}
+        now={nowOf(live)}                                          // the Now line, read from the hops
         status={live.playing || last?.working ? "running" : live.held ? "held" : reply ? (reply.outcome === "DENY" ? "refused" : "done") : "ready"}
         starter={{ title: `${agent.name} at ${agent.company}`, blurb: "Type what a customer would say. Each prompt runs one use case and the evidence column draws every hop." }}
         turns={turns}
         scrollKey={last?.id}
-        chips={{ label: "What to type", items: prompts.map((p) => ({ id: p.id, text: p.text, onPick: () => say(p.text) })) }}
+        chips={{ label: "What to type", items: prompts.map((p) => ({ id: p.id, text: p.text, stops: p.expectedOutcome === "DENY", onPick: () => say(p.text) })) }}
         composer={{
           kind: "chat", onSubmit: say, running: live.playing || !!last?.working, maxLength: 400,
           placeholder: "Type what a customer would say",
@@ -178,7 +181,7 @@ export default function AgentRunTab({ agent, prompts, ucId }) {
         }} />}
       evidence={<EvidenceColumn
         hops={run.hops} shown={live.shown} started={live.revealed > 0} selected={selected} onSelect={setSelected} onCloseDetail={() => setSelected(null)}
-        working={live.playing} JsonView={Json}
+        working={live.playing} JsonView={Json} onReplay={live.replay} saveTurns={turns}
         decision={reply && { outcome: reply.outcome, text: reply.text }}>
         {/* the lab's own panels stay: the raw result, GatewayTrace (rule 25), RunObservability (rule 27), hand-off card ... */}
         <GatewayTracePanel run={run} />
@@ -196,6 +199,7 @@ Things worth knowing:
 - `status` accepts `idle | ready | running | waiting | held | handoff | done | refused` (always a word, never colour alone).
 - **History** (Up/Down) is built from `turns` (`you` or `said`). If your lab persists conversations, pass `composer.history` (oldest first) instead.
 - **Suggestions**: `composer.suggestions = { label, items: [{ id, text }] }`, the possible prompts for the use case the visitor just selected. Choosing one fills the box; the visitor edits it and presses Enter. With no alternatives the drop-down is hidden. **Add at least three phrasings per use case to the lab's data**: that is lab content work, not component work.
+- **The seven built-in extras** (feed them, do not rebuild them): `now={nowOf(live)}` (the Now line, from the hops); `turn.governance = governanceOf(hops)` (the governance line; it claims only what the hops show, so Mock reads "Simulated check" and only real hops say "Ping checked this run"); `chips.items[].stops` (or `outcome: "DENY" | "HOLD"`) for the "Try a case that stops" group, and `chips.tryNext = false` for runner use cases; `onReplay={live.replay}` and `saveTurns={turns}` on `EvidenceColumn` for Replay and Save run (JSON); `scrollKey` on `AgentColumn` (anything that changes when the newest turn changes) for smart scroll; `composer.disabledReason` for a Run button that is off. The copy button and the accessible Send are automatic. A lab with its own `foot` or `renderTurn` can import `CopyButton`, `tryNext` and `governanceOf` and use them itself.
 - `composer.onSubmit(text)` is uncontrolled and clears the box; pass `value` + `onChange` for a controlled one (then `onSubmit()` takes no argument).
 
 ## 8. Wire the page: runner lab (the "Run button" pattern, with a hold)
@@ -401,23 +405,23 @@ with sync_playwright() as p:
 | The PR | `curtismu7/AI-DEMO-Standalone` #724 (stacked on #695) |
 | Rulebook | `~/Development/STANDALONE-RULES.md` (rules 4, 9, 17, 19, 22, 24, 24b, 25, 26, 27) |
 
-## 17. Candidate features for the default chat agent (from AI-DEMO2)
+## 17. Features taken from AI-DEMO2's agents
 
-A survey of AI-DEMO2's agents (the main chat `components/AIAgent.js`, the A2A client `features/privilegeA2aClient/PrivilegeA2aTab.jsx`, `AgentClientSkin.jsx`, and others, under `demo_api_ui/src`) found these. They are **proposals, not decisions**: the owner picks. Anything chosen is built in the canonical `shared/agent-run` first, with tests, and every lab picks it up by re-vendoring.
+A survey of AI-DEMO2's agents (the main chat `components/AIAgent.js`, the A2A client `features/privilegeA2aClient/PrivilegeA2aTab.jsx`, `AgentClientSkin.jsx`, and others, under `demo_api_ui/src`) found the items below. **All seven recommended ones are built in** (owner, 2026-11-28, "do all 7"); the rest are proposals for the owner to pick. New features go into the canonical `shared/agent-run` first, with tests, and every lab picks them up by re-vendoring.
 
-**Recommended to add (small, fit a presentational column, need nothing from the engine beyond hops):**
+**Built in (README "Every agent has these", items 4 to 10):**
 
-| # | Feature | What the visitor gets | Where it is in AI-DEMO2 |
-|---|---|---|---|
-| 1 | "Now" narration line | One plain sentence of what is happening ("The agent is calling the tool through the gateway…"), with Done and Stopped states. Derived from the newest hop. | `PrivilegeA2aTab.jsx:313-322` |
-| 2 | Smart scroll | The chat follows new messages only when parked at the bottom; otherwise a "N new / Jump to latest" pill appears. | `AIAgent.js:3173-3213`, `:13801-13812` |
-| 3 | "Try next" chips | Prompts already used disappear from the suggestions; a "try a case that stops" group makes a refusal a deliberate demo path. | `AgentClientSkin.jsx:468-482`, `config/dotSuggestions.js:72`, `PrivilegeA2aTab.jsx:51-65` |
-| 4 | Save run as JSON, Replay run | Download `{ turns, hops }`; replay the steps for a presenter. | `PrivilegeA2aTab.jsx:95-114`, `:562-563` |
-| 5 | Copy button on a reply | Copy, then Copied, silent fallback with no clipboard. Already built in `standalone/pf-array-claims-LAB/web/src/copyButton.jsx` (14 lines): promote, do not rebuild. | AI-DEMO-Standalone |
-| 6 | Governance chip under a reply | "Ping checked this run: PERMIT" with the tools it covered. The outcome tag already exists; this adds the sentence. | `AgentClientSkin.jsx:366-388` |
-| 7 | Accessible disabled Send | `aria-disabled` plus `aria-describedby` so a keyboard user hears why Send is unavailable (the shared Send already uses `aria-disabled`). | `AgentConsentModal.js:104-125` |
+| # | Feature | Where it came from |
+|---|---|---|
+| 1 | "Now" narration line | `PrivilegeA2aTab.jsx:313-322` |
+| 2 | Smart scroll with a "N new / Jump to latest" pill | `AIAgent.js:3173-3213`, `:13801-13812` |
+| 3 | "Try next" chips and a "try a case that stops" group | `AgentClientSkin.jsx:468-482`, `config/dotSuggestions.js:72`, `PrivilegeA2aTab.jsx:51-65` |
+| 4 | Save run as JSON, Replay run | `PrivilegeA2aTab.jsx:95-114`, `:562-563` |
+| 5 | Copy button on a reply | promoted from `standalone/pf-array-claims-LAB/web/src/copyButton.jsx` |
+| 6 | Governance line under a reply | `AgentClientSkin.jsx:366-388` |
+| 7 | Accessible disabled Send | `AgentConsentModal.js:104-125` |
 
-**Worth adding, but the lab's engine must help:**
+**Still proposals (the lab's engine must help):**
 
 | # | Feature | What the engine must provide | Where |
 |---|---|---|---|
@@ -425,6 +429,6 @@ A survey of AI-DEMO2's agents (the main chat `components/AIAgent.js`, the A2A cl
 | 9 | Token and cost per step and per run | token counts in the hops | `PrivilegeA2aTab.jsx:37-45`, `:649-653` |
 | 10 | Presenter fallback "Show the expected result (REPLAY)", always labelled as a replay with its capture date | captured golden runs per use case | `AIAgent.js:7185-7210` |
 
-**Not recommended:** chat text-size zoom (a TopMenu setting already exists), drag / resize / pop-out chat (our column is a fixed layout), the consent / MFA / CIBA modals (they are tied to that app's login; our approval card covers it), streaming text (needs a token-emitting engine; our replies are derived from hops), markdown rendering (optional, only if a lab's replies carry markdown), the engine-mode selector, summaries, slash commands, voice, attachments, thumbs, regenerate and chat export (the survey found none of these in AI-DEMO2's chats either).
+**Not recommended:** chat text-size zoom (a TopMenu setting already exists), drag / resize / pop-out chat (our column is a fixed layout), the consent / MFA / CIBA modals (tied to that app's login; our approval card covers it), streaming text (needs a token-emitting engine; our replies are derived from hops), markdown rendering (optional, only if a lab's replies carry markdown), the engine-mode selector, summaries, slash commands, voice, attachments, thumbs, regenerate and chat export (the survey found none of these in AI-DEMO2's chats either).
 
-**Already in the shared column** (the survey confirmed AI-DEMO2 has them too): Up/Down prompt history (AI-DEMO2 caps it at 10; the shared one is unbounded, a cap of 50 is a candidate), a 400-character limit, auto-scroll to the newest turn, approval cards.
+**Candidate tweak:** AI-DEMO2 caps the Up/Down history at 10 prompts; the shared one is unbounded (a cap of 50 is a candidate).
