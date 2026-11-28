@@ -1,6 +1,6 @@
 # Rolling the Real-or-mock modal out to the labs (runbook and status)
 
-Spec: `docs/specs/2026-11-28-real-or-mock-modal.md` (read it first; its acceptance criteria are the definition of done). Component: this folder (`README.md`). Reference lab and worked example: `cedar-in-privilege-LAB`, branch `feat/real-or-mock-modal` (commit `fd0da35` on `curtismu7/cedar-in-privilege-LAB`).
+Spec: `docs/specs/2026-11-28-real-or-mock-modal.md` (read it first; its acceptance criteria are the definition of done). Component: this folder (`README.md`). Reference lab and worked example: `cedar-in-privilege-LAB`, branch `feat/real-or-mock-modal` (PR #29): diff it with `git -C <lab> diff origin/main...origin/feat/real-or-mock-modal` (the whole branch, not one commit: the pinned vendoring is the last commit). A second worked example with Story, a Real panel and renamed talk-track step: `cedar-act-sub-LAB` PR #22.
 
 ## Paste this to the agent that does a batch
 
@@ -9,7 +9,7 @@ You are adding the Real-or-mock modal to the labs named below, in ~/Development/
 Read, in this order, before any code:
   1. docs/specs/2026-11-28-real-or-mock-modal.md   (the spec: acceptance criteria 1-8 and the unhappy paths) in /Users/cmuir/Development/AI-DEMO-Standalone-wt/mode-modal-shared
   2. shared/mode-modal/README.md and ROLLOUT.md (this file) in the same worktree
-  3. the reference lab's diff: git -C /Users/cmuir/Development/AI-DEMO-Standalone/standalone/cedar-in-privilege-LAB show fd0da35 (fetch first)
+  3. the reference lab's diff: git -C /Users/cmuir/Development/AI-DEMO-Standalone/standalone/cedar-in-privilege-LAB fetch origin && git -C .../cedar-in-privilege-LAB diff origin/main...origin/feat/real-or-mock-modal (the whole branch)
   4. ~/Development/STANDALONE-RULES.md rule 2 (amended) and the global ~/.claude/CLAUDE.md
 Check the available skills and use the applicable ones (story-mode for the Story step, webapp-testing for the browser check, verification-before-completion before you claim done).
 Per lab, in short:
@@ -25,12 +25,20 @@ Rules that bite: one worktree and one PR per lab; never git add -A (stage explic
 A lab that needs a design decision (for example no Mock/Real notion at all, or a banner that carries something the spec does not cover): stop, do not guess, and report it.
 ```
 
+## Lessons from the pilots (read before you start)
+- **The line.** Two short sentences. If the old banner carried hedges that tests pin ("not a Cedar engine", "was not measured", "decides nothing real", "measured on a real tenant"), keep the hedge sentence and re-point the test's regex to the modal text (`lines` in App.jsx); never drop a required honesty sentence to be short. A lab with a Real mode but a Mock-only banner needs a Real line too: write it from the Real panel's own text. A lab with a fixed mode passes it as `mode`; do not invent a switch.
+- **Banner CSS.** `.banner` lives in the byte-pinned `standalone-ui.css`: leave it and say so in the PR. Remove only lab-owned CSS.
+- **Tests.** Add `afterEach(() => sessionStorage.clear())` (or clear in `beforeEach`) in every test file that renders the app: once one test dismisses the modal, later tests that assert it find none. Use a unique `storageKey` per lab (for example `cas-mode`). Hard-coded step lists and counts in `story.test.js` and a stale "this lab has no Real mode" comment in `storyScript.js` may need touching; leave unrelated comments alone.
+- **Talk track.** If the lab's talk track says "Point at the banner", rename that step ("Read the Mock modal") in the doc and re-point the title assertions.
+- **No Air, no node_modules.** If `air-test` exits 3, run locally with `--testTimeout=60000`. A fresh worktree has no `node_modules`: `npm ci` there, or symlink the lab checkout's `node_modules` (same lockfile; the symlink stays untracked). `python3 -I` cannot import playwright: run the browser script without `-I`.
+- **Browser check recipe.** Build (`npm run build`), start the lab server on a free port with `PORT=<n> STANDALONE_ENV=/nonexistent/none node server/src/index.js` (not 7819: OrbStack holds it; if the lab's host guard rejects the host, set `LAB_ALLOWED_HOSTS`), screenshot at 1920x1080 and 1800x1169, close the modal before clicking through the page, then stop the server you started (by pid, never `pkill -f`).
+
 ## Status
 
 | Lab | Wave | State | PR |
 |---|---|---|---|
-| cedar-in-privilege-LAB | 0 pilot | built, PR not opened (branch `feat/real-or-mock-modal`, tests 131 web / 196 server, browser-checked) | |
-| cedar-act-sub-LAB | 0 pilot | - | |
+| cedar-in-privilege-LAB | 0 pilot | built; web 131, server 195, repo-checks PASS, browser-checked 1920x1080 | [#29](https://github.com/curtismu7/cedar-in-privilege-LAB/pull/29) |
+| cedar-act-sub-LAB | 0 pilot | built; web 133, server 171, repo-checks PASS, browser-checked both sizes, Story walked, no /code-review | [#22](https://github.com/curtismu7/cedar-act-sub-LAB/pull/22) |
 | agent-audit-trail-LAB | 0 pilot | - | |
 | ai-guard-demo-LAB | 0 pilot | - | |
 | a2a-lab-LAB | 1 | - | |
