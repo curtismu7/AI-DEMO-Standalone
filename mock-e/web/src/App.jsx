@@ -128,12 +128,9 @@ export default function App() {
         <div className="agno">
           {setupOpen && (
             <aside className="setup" aria-label="Setup" data-testid="setup">
-              <p className="kicker">What to type</p>
-              <ul className="setup__prompts">
-                {PROMPTS.map((p) => (
-                  <li key={p.text}><button type="button" className="wtt__chip" onClick={() => say(p)}>{p.text}</button></li>
-                ))}
-              </ul>
+              <p className="kicker">Scenario</p>
+              <button type="button" className="wtt__chip" onClick={() => setScenario("uc1")}>UC1 · balance read (PERMIT)</button>
+              <button type="button" className="wtt__chip" onClick={() => setScenario("deny")}>UC1 · wrong scope (DENY)</button>
               <p className="kicker">New chat</p>
               <button type="button" onClick={reset}>+ New chat</button>
             </aside>
@@ -145,59 +142,82 @@ export default function App() {
           </button>
           <div className="work">
 
-        <section className="prompt-card card" aria-label="Prompt">
-          <div className="prompt-row">
-            <input value={prompt} onChange={(e) => setPrompt(e.target.value)} aria-label="Prompt" />
-            <button className="primary" type="button" onClick={run}>{running ? "Running…" : done ? "Replay" : "Send"}</button>
-            <select value={scenario} onChange={(e) => { setScenario(e.target.value); setRevealed(0); setSelected(null); }} aria-label="Scenario">
-              <option value="uc1">UC1 · balance read (PERMIT)</option>
-              <option value="deny">UC1 · wrong scope (DENY)</option>
-            </select>
-          </div>
-          {started ? (
-            <div className="turns" aria-label="Conversation">
-              <div className="turn">
-                <div className="turn__you">
-                  <span className="avatar" aria-hidden="true">You</span>
-                  <p className="turn__said">{prompt}</p>
-                </div>
-                <div className="turn__agent">
-                  <span className="avatar avatar--agent" aria-hidden="true">AI</span>
-                  <div className="turn__body">
-                    {!done
-                      ? <PingSpinner size={28} label="Working on it…" />
-                      : <div className="turn__answer" data-testid="turn-answer">
-                          <p className="turn__who kicker">{reply.who}</p>
-                          <p data-testid="turn-answer-text">{reply.text}</p>
-                          <span><Tag state={reply.outcome === "PERMIT" ? "ok" : "bad"}>{reply.outcome}</Tag> <button type="button" className="turn__ev" onClick={() => setSelected(hops[0].n)}>See evidence →</button></span>
-                        </div>}
+            {/* ===== 1 · the agent column: chat turns, what-to-type chips, composer pinned at the bottom ===== */}
+            <section className="agentcol" aria-label="Agent" data-testid="agent-column">
+              <header className="agentcol__head">
+                <span className="avatar avatar--agent" aria-hidden="true">AI</span>
+                <p className="agentcol__who"><b>Meridian agent</b> acting for Alex · Meridian Air</p>
+                <Tag state={running ? "info" : done ? "ok" : "info"} data-testid="agent-status">{running ? "Running" : done ? "Done" : "Ready"}</Tag>
+              </header>
+              <div className="agentcol__scroll">
+                {started ? (
+                  <ol className="turns" aria-label="Conversation" data-testid="turns">
+                    <li className="turn">
+                      <div className="turn__you">
+                        <span className="avatar" aria-hidden="true">You</span>
+                        <p className="turn__said">{prompt}</p>
+                      </div>
+                      <div className="turn__agent">
+                        <span className="avatar avatar--agent" aria-hidden="true">AI</span>
+                        <div className="turn__body">
+                          {!done
+                            ? <PingSpinner size={28} label="Working on it…" />
+                            : <div className="turn__answer" data-testid="turn-answer">
+                                <p className="turn__who kicker">{reply.who}</p>
+                                <p data-testid="turn-answer-text">{reply.text}</p>
+                                <span><Tag state={reply.outcome === "PERMIT" ? "ok" : "bad"}>{reply.outcome}</Tag></span>
+                              </div>}
+                        </div>
+                      </div>
+                    </li>
+                  </ol>
+                ) : (
+                  <div className="starters" data-testid="starters">
+                    <span className="avatar avatar--agent avatar--big" aria-hidden="true">AI</span>
+                    <h2 className="starters__title"><span className="step-num" aria-hidden="true">1</span>Meridian agent at Meridian Air</h2>
+                    <p className="ev-muted">Type what a traveller would say. Each prompt runs one use case and the evidence column draws every hop.</p>
                   </div>
-                </div>
+                )}
               </div>
-            </div>
-          ) : null}
-        </section>
+              <div className="agentcol__foot">
+                <p className="kicker">What to type</p>
+                <ul className="wtt__list" aria-label="Prompts" data-testid="wtt">
+                  {PROMPTS.map((p) => (
+                    <li key={p.text}><button type="button" className="wtt__chip" onClick={() => say(p)}>{p.text}</button></li>
+                  ))}
+                </ul>
+              </div>
+              <div className="agentcol__compose">
+                <form className="composer" onSubmit={(e) => { e.preventDefault(); run(); }}>
+                  <input type="text" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Type what a traveller would say" aria-label="Message the agent" />
+                  <button type="submit" className="primary">{running ? "Running…" : "Send"}</button>
+                </form>
+              </div>
+            </section>
 
-        {/* ===== the run: sequence (live, full width of the main column) + vertical reel on the right; detail below ===== */}
-        <div className="evidence">
-          <div className="ev-main">
-            <SequenceView hops={shown} castHops={hops} selected={selected} onSelect={setSelected} />
-            <StepDetailPanel hops={shown} selected={selected} onSelect={setSelected} />
-          </div>
-          <aside className="ev-side" aria-label="Movie reel, top to bottom">
-            {/* The vertical reel: the REAL MovieReel component; this page's CSS re-flows .rl to one top-to-bottom column. */}
-            <div className="reel-vertical">
-              <MovieReel hops={shown} selected={selected} onSelect={setSelected} />
-            </div>
-          </aside>
-        </div>
-
-        <h2>What the run proved</h2>
-        <div className="card card--neutral">
-          {!done
-            ? <p className="ev-muted">Run a prompt: the verdict, the policy decision and the token evidence appear here.</p>
-            : <p><strong>The delegated token carried the right scope; the gateway filter chain passed; the policy answered PERMIT at call time.</strong> Click any hop above for its full evidence.</p>}
-        </div>
+            {/* ===== 2 · the evidence column: tabs, decision, the live sequence ===== */}
+            <section className="evcol" aria-label="Evidence" data-testid="evidence-column">
+              <header className="evcol__head">
+                <h2 className="evcol__title"><span className="step-num" aria-hidden="true">2</span>Evidence</h2>
+                <span className="ev-muted" data-testid="evidence-count">{done ? `${hops.length} hops` : "nothing run yet"}</span>
+              </header>
+              {done && (
+                <div className={`decision card ${reply.outcome === "PERMIT" ? "card--ok" : "card--bad"}`} data-testid="decision">                  <strong>{reply.outcome === "PERMIT" ? "ALLOWED" : "REFUSED"}</strong>
+                  <p className="ev-muted">{reply.outcome === "PERMIT" ? "The delegated token carried the right scope; the gateway passed; the policy permitted at call time." : "The gateway refused the tool call: insufficient scope. Nothing reached the tool."}</p>
+                </div>
+              )}
+              <div className="evtabs" role="group" aria-label="Evidence view" data-testid="evidence-tabs">
+                <button type="button" aria-pressed="true">Sequence</button>
+                <button type="button" aria-pressed="false" onClick={() => setSelected(selected == null ? hops[0].n : null)}>Movie reel</button>
+              </div>
+              <div className="evcol__panel" data-testid="evpanel">
+                <SequenceView hops={shown} castHops={hops} selected={selected} onSelect={setSelected} />
+                <StepDetailPanel hops={shown} selected={selected} onSelect={setSelected} />
+                <aside className="reel-vertical" aria-label="Movie reel, top to bottom">
+                  <MovieReel hops={shown} selected={selected} onSelect={setSelected} />
+                </aside>
+              </div>
+            </section>
           </div>
         </div>
       </main>
