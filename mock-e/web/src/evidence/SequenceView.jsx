@@ -26,7 +26,9 @@ const rowLabel = (h) => `${h.n} · ${txt(h.title)}${h.verdict && h.verdict !== "
 const labelW = (s) => s.length * CHAR_W + 18;
 const noteW = (s) => Math.max(150, s.length * CHAR_W + 32);
 
-export default function SequenceView({ hops = [], castHops = null, selected = null, onSelect }) {
+// castHops: the whole run, so the actor lanes are drawn before the first hop lands and never move (default: the lanes of `hops`).
+// actorStrip: false drops the row of actor chips above the diagram, so the diagram's own lanes are the only actor display (default true).
+export default function SequenceView({ hops = [], castHops = null, selected = null, onSelect, actorStrip = true }) {
   const uid = useId().replace(/[^A-Za-z0-9]/g, "");
   const [zoom, setZoom] = useState(() => { const v = readPref(K.zoom, (x) => x === "fit" || (Number(x) >= ZOOM_MIN && Number(x) <= ZOOM_MAX), ZOOM_DEFAULT); return v === "fit" ? v : Number(v); });
   const [boxW, setBoxW] = useState(0);
@@ -177,7 +179,21 @@ export default function SequenceView({ hops = [], castHops = null, selected = nu
       </div>
 
       <div className="sq-stage">
-        {actor && <ActorCard actorId={actor} hops={shown} onSelect={(n) => { setActor(null); onSelect?.(n); }} onClose={() => setActor(null)} />}
+        {actorStrip && (
+          <div className="sq-actors" role="group" aria-label="Actors, click one for its details">
+            {cast.map((id) => {
+              const a = actorOf(id);
+              const st = actorState(id);
+              return (
+                <button type="button" key={id} className="sq-actor" data-state={st} style={{ "--lane": laneVar(id) }} aria-pressed={actor === id}
+                  aria-label={`${a.label}, ${STATE_WORD[st]}, details`} data-testid={`actor-${id}`} onClick={() => openActor(id)}>
+                  <span className="ev-ini" aria-hidden="true">{a.initials}</span>
+                  <span className="sq-actor__txt"><b>{a.label}</b><span className="sq-actor__st">{STATE_WORD[st]}</span></span>
+                </button>
+              );
+            })}
+          </div>
+        )}
         <div className="sq-prog" aria-label={`Progress ${Math.min(revealed, total)} of ${total}`} role="img">
           {shown.map((h, i) => <span key={h.n} data-state={h.n === focusN ? "on" : i < revealed ? "done" : "pending"} />)}
         </div>

@@ -3,8 +3,7 @@ import Frame from "./Frame.jsx";
 import AgentColumn from "../agent-run/AgentColumn.jsx";
 import EvidenceColumn from "../agent-run/EvidenceColumn.jsx";
 import AgentRunLayout from "../agent-run/AgentRunLayout.jsx";
-import { useRevealedHops } from "../agent-run/useRevealedHops.js";
-import PingSpinner from "../customer-agent/PingSpinner";
+import { useRun } from "./useRun.js";
 import { Json } from "../json/JsonPane.jsx";
 import { UC1_RUN, UC1_DENY_RUN } from "../evidence/fixtures";
 
@@ -12,10 +11,12 @@ import { UC1_RUN, UC1_DENY_RUN } from "../evidence/fixtures";
 // FIRST and DEFAULT tab (owner 2026-11-28); the lab's existing Chat, Run history and Diagram tabs stay after it. The lab's own panels
 // (here: the tool result in the real JsonPane) ride in EvidenceColumn's children, so nothing the lab had is dropped.
 const PROMPTS = [
-  { id: "bal", text: "Show Alex's account balance", run: UC1_RUN },
-  { id: "mort", text: "Show my mortgage balance", run: UC1_RUN },
-  { id: "deny", text: "Transfer with the wrong scope (refused)", run: UC1_DENY_RUN },
+  { id: "bal", text: "Show Alex's account balance", run: UC1_RUN, more: ["What is in my checking account?", "How much money do I have right now?"] },
+  { id: "mort", text: "Show my mortgage balance", run: UC1_RUN, more: ["How much do I still owe on the house?", "What is my mortgage payoff amount?"] },
+  { id: "deny", text: "Transfer with the wrong scope (refused)", run: UC1_DENY_RUN, more: ["Move 5,000 to savings", "Send 200 to Sam"] },
 ];
+// every phrasing of a use case runs that use case
+const PHRASES = PROMPTS.flatMap((p) => [p.text, ...p.more].map((t) => ({ text: t, run: p.run })));
 const TALK = [
   { id: "t1", title: "Set the scene", say: "A customer asks the agent for their balance. The agent never holds a password; everything is delegated." },
   { id: "t2", title: "Watch the chain build", say: "Each hop lands in the diagram as it happens. Click any hop for what it carried." },
@@ -30,13 +31,15 @@ const replyOf = (hops) => {
 };
 
 export default function ChatMock() {
-  const live = useRevealedHops();
-  const [prompt, setPrompt] = useState(PROMPTS[0].text);
+  const live = useRun();
   const [said, setSaid] = useState(null);
-  const send = (text, run) => { setPrompt(text); setSaid(text); live.start(run); };
-  const submit = () => send(prompt, (PROMPTS.find((p) => p.text === prompt) || PROMPTS[0]).run);
+  const [sel, setSel] = useState(PROMPTS[0]); // the use case just selected: its possible prompts are in the drop-down
+  const [history, setHistory] = useState([]);
+  const send = (text, run) => { setSaid(text); setHistory((h) => [...h, text]); live.start(run); };
+  const pick = (p) => { setSel(p); send(p.text, p.run); };
+  const submit = (text) => { const hit = PHRASES.find((x) => x.text === text) || PHRASES[0]; setSel(PROMPTS.find((p) => p.run === hit.run && [p.text, ...p.more].includes(hit.text)) || sel); send(text, hit.run); };
   const reply = live.done ? replyOf(live.hops) : null;
-  const turns = said ? [{ id: "t", you: said, working: !live.done, workingNode: <PingSpinner size={28} label="Working on it…" />, ...(reply || {}) }] : [];
+  const turns = said ? [{ id: "t", you: said, working: !live.done, ...(reply || {}) }] : [];
   const [tab, setTab] = useState("agent");
   const toolResult = live.shown.find((h) => h.kind === "tool-dispatched" && h.verdict === "ok");
 
@@ -52,10 +55,10 @@ export default function ChatMock() {
           status={live.running ? "running" : live.done ? "done" : "ready"}
           starter={{ title: "Meridian agent at Meridian Air", blurb: "Type what a traveller would say. Each prompt runs one use case and the evidence column draws every hop." }}
           turns={turns}
-          chips={{ label: "What to type", items: PROMPTS.map((p) => ({ id: p.id, text: p.text, onPick: () => send(p.text, p.run) })) }}
-          composer={{ kind: "chat", value: prompt, onChange: setPrompt, onSubmit: submit, running: live.running, placeholder: "Type what a traveller would say" }} />}
+          chips={{ label: "What to type", items: PROMPTS.map((p) => ({ id: p.id, text: p.text, onPick: () => pick(p), pressed: sel.id === p.id })) }}
+          composer={{ kind: "chat", onSubmit: submit, running: live.running, maxLength: 400, placeholder: "Type what a traveller would say", history, suggestions: { label: `Possible prompts: ${sel.text}`, items: [sel.text, ...sel.more].map((t) => ({ id: t, text: t })) } }} />}
         evidence={
-          <EvidenceColumn hops={live.hops.length ? live.hops : UC1_RUN} shown={live.shown} started={live.started} selected={live.selected} onSelect={live.setSelected}
+          <EvidenceColumn JsonView={Json} working={live.running} hops={live.hops.length ? live.hops : UC1_RUN} shown={live.shown} started={live.started} selected={live.selected} onSelect={live.setSelected}
             decision={reply && { outcome: reply.outcome, text: reply.outcome === "PERMIT" ? "The delegated token carried the right scope; the gateway passed; the policy permitted at call time." : "The gateway refused the tool call: insufficient scope. Nothing reached the tool." }}>
             {toolResult && (
               <section className="card card--neutral" aria-label="Tool result (lab panel, kept)" data-testid="kept-panel">

@@ -16,8 +16,21 @@ Never edit a lab's copy: change it here, re-pin (`agent-run.sha256`, added at ap
 | `TopologyView.jsx` | who talks to whom, on the shared `diagram-kit` + React Flow, drawn from the run's hops. |
 | `TokensView.jsx` | the tokens issued in order and what each exchange changed, through the shared `JsonPane` (rule 24). |
 | `AgentRunLayout.jsx` | the two-column frame. |
-| `useRevealedHops.js` | live reveal; pauses on a `held` hop and `resume`s; instant in test mode and under reduced motion. |
+| `useRevealedHops.js` | `useRevealedHops({ hops, runKey })`: live reveal keyed by the run; pauses on a `held` hop and carries on when it is answered; Play / Pause / Replay and speed; instant in test mode and under reduced motion. |
+| `PingSpinner.jsx`, `ping-spinner.css`, `branding/ping-logo.png` | the dancing Ping mark. Copy the logo to the lab's `web/public/branding/`. |
+| `agent-run.test.jsx` | the component tests; they run in the lab (vitest + Testing Library + jsdom). |
 | `agent-run.css` | tokens only. Includes the quiet look of the evidence column (soft pressed buttons, muted lane colours). |
+
+## Every agent has these (owner 2026-11-28)
+- **Up / Down arrow** in the composer walks the prompts used before (Down past the newest restores the half-typed draft).
+- **A drop-down of possible prompts** for the use case just selected (`composer.suggestions`); choosing one fills the box, the visitor edits it and presses Enter.
+- **The dancing Ping mark** while the agent works (in the turn) and while the run is still arriving (in the evidence header).
+
+## One interface everywhere (owner 2026-11-28)
+Going from one agent demo to another, the agent interface is the same: same columns, same chips, same composer, same four views, same colours. A lab supplies data and its own panels through the slots; it does not restyle or rebuild the page. A fleet check enforces it (rule AR1 in `scripts/check-ui-patterns.mjs`, planned): a lab with an agent-run view vendors `agent-run/` with a matching pin and defines no `.agentcol` / `.evcol` rules of its own.
+
+## Needs from the canonical `shared/evidence`
+`SequenceView` `castHops` and `actorStrip={false}` (added with this folder). A lab re-vendors `evidence/` first.
 
 ## Rules the components keep
 - Presentational: they show what the engine produced. The agent's reply, the verdict and every view are derived from the hops; nothing is invented.

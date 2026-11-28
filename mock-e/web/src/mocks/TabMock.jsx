@@ -3,8 +3,8 @@ import Frame from "./Frame.jsx";
 import AgentColumn from "../agent-run/AgentColumn.jsx";
 import EvidenceColumn from "../agent-run/EvidenceColumn.jsx";
 import AgentRunLayout from "../agent-run/AgentRunLayout.jsx";
-import { useRevealedHops } from "../agent-run/useRevealedHops.js";
-import PingSpinner from "../customer-agent/PingSpinner";
+import { useRun } from "./useRun.js";
+import { Json } from "../json/JsonPane.jsx";
 import { UC1_RUN } from "../evidence/fixtures";
 
 // MOCK 2 — a runner / tester lab (hitl-mfa, id-jag, delegation class), NO chat: the left column is a use-case picker + one Run button,
@@ -36,12 +36,12 @@ const TALK = [
 const HELP = [{ heading: "Mock 2", body: "Agent run is the first and default tab. Every existing tab stays after it and opens what it did." }];
 
 export default function TabMock() {
-  const live = useRevealedHops();
+  const live = useRun();
   const [tab, setTab] = useState("agent");
   const [chosen, setChosen] = useState(CASES[0]);
   const [verdict, setVerdict] = useState(null); // "approved" | "declined"
   const run = (c) => { setChosen(c); setVerdict(null); live.start(c.run); };
-  const decide = (v) => { setVerdict(v); live.resume(v === "approved" ? APPROVED : DENIED); };
+  const decide = (v) => { setVerdict(v); live.update(v === "approved" ? APPROVED : DENIED); };
   const outcome = live.done ? (live.hops.some((h) => h.verdict === "deny") ? "DENY" : "PERMIT") : live.held ? "HOLD" : null;
   const text = outcome === "HOLD" ? "I stopped before the tool call: policy held this read for the account owner to approve."
     : outcome === "DENY" ? "The approver declined, so I did not run the tool. Nothing was read." : outcome === "PERMIT" ? "Done. The read ran through the gateway with the delegated token" + (verdict ? " after the owner approved it." : ".") : null;
@@ -54,7 +54,7 @@ export default function TabMock() {
         <button type="button" onClick={() => decide("declined")}>Decline</button>
       </div>
     </div>) : null;
-  const turns = live.started || live.running ? [{ id: "t", you: `Run: ${chosen.text}`, working: live.running, workingNode: <PingSpinner size={28} label="Working on it…" />, who: "Approval agent", text, outcome, extra: approval }] : [];
+  const turns = live.started || live.running ? [{ id: "t", you: `Run: ${chosen.text}`, working: live.running, who: "Approval agent", text, outcome, extra: approval }] : [];
   const status = live.running ? "running" : live.held ? "held" : live.done ? "done" : "ready";
 
   const old = (name) => <p className="empty-state" data-testid="existing-page">The existing <b>{name}</b> page: unchanged, exactly as it is in the lab today (placeholder in this mock).</p>;
@@ -72,7 +72,7 @@ export default function TabMock() {
             turns={turns}
             chips={{ label: "Use cases", items: CASES.map((c) => ({ id: c.id, text: c.text, pressed: chosen.id === c.id, onPick: () => setChosen(c) })) }}
             composer={{ kind: "run", label: "Run use case", running: live.running, disabled: live.held, onSubmit: () => run(chosen) }} />}
-          evidence={<EvidenceColumn hops={live.hops.length ? live.hops : HELD} shown={live.shown} started={live.started} selected={live.selected} onSelect={live.setSelected}
+          evidence={<EvidenceColumn JsonView={Json} working={live.running} hops={live.hops.length ? live.hops : HELD} shown={live.shown} started={live.started} selected={live.selected} onSelect={live.setSelected}
             decision={outcome && { outcome, text: outcome === "HOLD" ? "Policy held the call for a person. Nothing has reached the tool yet." : outcome === "DENY" ? "The approver declined. Nothing reached the tool." : "Allowed" + (verdict ? " after the owner approved." : ".") }} />} />
       )}
     </Frame>

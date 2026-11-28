@@ -1,6 +1,6 @@
 # Agent-run pilot: customer-agent-LAB (chat) and hitl-mfa-lab (runner) spec
 
-**Status:** draft (scope needs owner answers, section "Decisions")   **Owner:** curtismu7   **Tier:** 2 (colleagues and the SE cluster use these labs; spec, tests, independent review, owner go before any merge or deploy)
+**Status:** agreed on decisions 1–3 (owner answered 2026-11-28: shared first then replace; reuse hitl controls; push PR #724); building   **Owner:** curtismu7   **Tier:** 2 (colleagues and the SE cluster use these labs; spec, tests, independent review, owner go before any merge or deploy)
 
 Inputs: `docs/ui-audit-2026-11-27/UI-STANDARD.md` (updated 2026-11-28), `AGENT-TAB-ROLLOUT-PLAN.md`, `shared/agent-run/README.md`, the approved mocks (`mock-e/web`, `#1` chat, `#2` runner).
 
@@ -19,6 +19,13 @@ Make the first two real labs follow the agent-run standard: "Agent run" is the f
 | Live reveal | **open PR #56** (`feat/agent-run-tab`: `useRevealedHops`, spinner, smaller view buttons); CI: e2e FAILING (a `locator.click` timeout), build/test/doctor/image pass | none |
 
 Consequence: customer-agent-LAB must NOT have its columns replaced by the shared ones (that would drop features). It adopts only what it lacks. hitl-mfa-lab is a cohort B conversion (engine work first), the largest part of this spec.
+
+## Requirements added by the owner during the build (2026-11-28)
+1. **One interface everywhere:** every agent-based demo has the same agent interface, so moving from one demo to another looks and behaves the same. Labs differ only in data and in their own panels (slots). Enforced by fleet check AR1 (a lab with an agent-run view vendors `agent-run/` with a matching pin and defines no `.agentcol` / `.evcol` rules).
+2. **All agents have:** Up / Down arrow walks prior prompts; a drop-down of possible prompts for the use case just selected; the dancing Ping mark while waiting. Built into `shared/agent-run/AgentColumn`, tested in `agent-run.test.jsx`.
+3. **"Same theme, AirGuard aligns"** — read as: the AI Guard demos (ai-guard-demo-LAB, ai-guard-sidecar-LAB) wear the same theme and the same agent interface. UNCONFIRMED: ask the owner (they are scenario / gateway demos, closer to the runner pattern; or did "AirGuard" mean meridian-air-LAB?).
+4. **customer-agent-LAB (owner answer to Decision 1):** build the shared components first, then replace the lab's own columns with them. The shared components therefore have to be a superset of the lab's columns (slots for its Turn, starters, What-to-type groups, go deeper, Why list, hop sources, hand-off summary, Quick Config views, full-page button, run panel), with its test ids kept.
+5. **Canonical `shared/evidence` first:** `SequenceView` gains `castHops` and `actorStrip={false}` (backwards compatible, tests added); customer-agent-LAB's `evidence/` is older than the canonical and has path edits, so it re-vendors before the swap.
 
 ## Work, in order
 

@@ -1,54 +1,82 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-// Reveals a run's hops one by one so the sequence diagram fills in live. The parent owns nothing but the call to
-// start(hops): this hook keeps the full run, how many hops are shown, the selected hop and the held state.
-//   - A hop with verdict "held" pauses the reveal (a human has to decide); resume(fullHops) carries on from there.
-//   - In test mode and under prefers-reduced-motion every hop is shown at once, so jsdom tests do not stall at hop 1.
-// It never invents a hop: shown is always a slice of what the engine produced.
-const instantNow = () => {
+// Reveals a run's hops one at a time so the evidence views fill in live. It paces hops the engine already produced (mock or real alike):
+// it never invents, reorders or drops one. `runKey` identifies the run: a new key plays from the first hop; the same key with new `hops`
+// (a hold that was answered) carries on from where it stopped.
+//   - A hop with verdict "held" pauses the reveal (a person has to decide). `held` is true until that hop changes; then it resumes.
+//   - In test mode and under prefers-reduced-motion everything is shown at once (up to a hold), so jsdom tests do not stall at hop 1.
+// Returns { shown, revealed, total, playing, done, held, last, toggle, speed, setSpeed }.
+const DEFAULT_MS = 650;
+const instant = () => {
   try {
     if (import.meta.env && import.meta.env.MODE === "test") return true;
-    return typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    return typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   } catch { return false; }
 };
+const firstHeld = (hops) => hops.findIndex((h) => h && h.verdict === "held");
 
-export function useRevealedHops({ intervalMs = 700 } = {}) {
-  const [hops, setHops] = useState([]);
-  const [revealed, setRevealed] = useState(0);
-  const [running, setRunning] = useState(false);
-  const [held, setHeld] = useState(false);
-  const [selected, setSelected] = useState(null);
+export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_MS } = {}) {
+  const [revealed, setRevealed] = useState(hops.length);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(intervalMs);
   const timer = useRef(null);
+  const at = useRef(hops.length); // the position as the ticks see it, so a tick never runs past a hold or the end before React re-renders
+  const paused = useRef(false); // stopped on a hold, so a later change of that hop resumes
+  const justReset = useRef(false); // the run just (re)started in this commit: the hops-changed effect must not mistake it for an answered hold
   const stop = () => clearInterval(timer.current);
-
-  const play = useCallback((full, from) => {
-    stop();
-    setHops(full); setHeld(false);
-    if (instantNow()) {
-      const heldAt = full.findIndex((h) => h.verdict === "held");
-      const upto = heldAt >= 0 ? heldAt + 1 : full.length;
-      setRevealed(upto); setSelected(full[upto - 1]?.n ?? null); setRunning(false); setHeld(heldAt >= 0);
-      return;
-    }
-    setRunning(true);
-    let i = from;
-    timer.current = setInterval(() => {
-      i += 1;
-      setRevealed(i); setSelected(full[i - 1].n);
-      if (full[i - 1].verdict === "held") { stop(); setRunning(false); setHeld(true); }
-      else if (i >= full.length) { stop(); setRunning(false); }
-    }, intervalMs);
-  }, [intervalMs]);
-
-  const start = useCallback((full) => { setRevealed(0); setSelected(null); play(full, 0); }, [play]);
-  const resume = useCallback((full) => play(full, revealed), [play, revealed]);
-  const reset = useCallback(() => { stop(); setHops([]); setRevealed(0); setSelected(null); setRunning(false); setHeld(false); }, []);
   useEffect(() => stop, []);
 
+  at.current = revealed;
+  const held = revealed > 0 && hops[revealed - 1]?.verdict === "held";
+
+  // A new run (or the first) plays from the first hop; a cleared run shows nothing.
+  useEffect(() => {
+    stop(); paused.current = false; justReset.current = true;
+    if (!hops.length) { setRevealed(0); setPlaying(false); return; }
+    if (instant()) { const h = firstHeld(hops); setRevealed(h >= 0 ? h + 1 : hops.length); setPlaying(false); paused.current = h >= 0; return; }
+    setRevealed(1);
+    setPlaying(hops.length > 1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runKey]);
+
+  // The same run, new hops: a hold that was answered carries on from where it stopped.
+  useEffect(() => {
+    if (justReset.current) { justReset.current = false; return; }
+    if (!paused.current || held) return;
+    paused.current = false;
+    if (instant()) { const h = firstHeld(hops.slice(revealed)); setRevealed(h >= 0 ? revealed + h + 1 : hops.length); paused.current = h >= 0; return; }
+    if (revealed < hops.length) setPlaying(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hops, runKey]);
+
+  // Stop on a hold, and stop the moment the last hop is shown (no extra tick, so the spinner goes away with it).
+  useEffect(() => {
+    if (playing && held) { setPlaying(false); paused.current = true; }
+    else if (playing && hops.length > 0 && revealed >= hops.length) setPlaying(false);
+  }, [playing, held, revealed, hops.length]);
+
+  useEffect(() => {
+    if (!playing) return undefined;
+    timer.current = setInterval(() => {
+      if (at.current >= hops.length) { stop(); setPlaying(false); return; }
+      const n = at.current + 1;
+      at.current = n;
+      setRevealed(n);
+      const onHold = hops[n - 1]?.verdict === "held";
+      if (onHold || n >= hops.length) { stop(); setPlaying(false); paused.current = onHold; }
+    }, speed);
+    return () => stop();
+  }, [playing, speed, hops.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const toggle = useCallback(() => {
+    if (held) return;
+    setPlaying((p) => { if (!p && revealed >= hops.length) setRevealed(1); return !p; });
+  }, [held, revealed, hops.length]);
+
   return {
-    hops, shown: hops.slice(0, revealed), revealed, running, held, selected, setSelected,
-    started: revealed > 0, done: revealed >= hops.length && revealed > 0 && !held,
-    start, resume, reset,
+    shown: hops.slice(0, revealed), revealed, total: hops.length, playing, held,
+    done: hops.length > 0 && revealed >= hops.length && !held, last: hops[revealed - 1] || null,
+    toggle, speed, setSpeed,
   };
 }
 export default useRevealedHops;
