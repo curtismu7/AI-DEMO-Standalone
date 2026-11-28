@@ -48,6 +48,10 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 - **Clear sessionStorage once.** If the lab has a shared `testSetup.js` with an `afterEach`, clear sessionStorage there instead of editing every test file.
 - **Reuse pinned wording verbatim.** A banner sentence pinned by a regex (for example `/mocks/`) goes into the modal line word for word; reword and the test fails.
 - **No `timeout` command on macOS.** Run `node scripts/e2e.mjs` plainly (it starts its own server on `E2E_PORT`).
+- **A Mock-only banner does not mean no Real mode.** Look for `mode-select` or `TopMenu mode=` before choosing a fixed `mode`; if the mode state is trapped in a child (for example `ShellBar`), lift it with a small callback prop (worked example: ai-demo-standalone-LAB PR #52). A lab that names its mode "Live" maps `live` to the modal's `real`; the REAL line opens with the lab's own word and says if the engine is still a simulation.
+- **A persistent claim label.** If the old banner was the only place that said "UNVERIFIED on our tenant" on every tab (ai-policies-LAB), carry it in both lines, keep every per-card claim tag, re-point docs that promised a persistent banner, and name the loss in the PR so the owner can decide on a claim strip. Do not add a strip yourself.
+- **Git traps.** `git add` with a path already staged by `git rm` aborts the whole add; the following commit then holds only the deletion. Run `git status --short` before every commit. A `node_modules` symlink is not ignored by `.gitignore`'s `node_modules/` (trailing slash): add it to `.git/info/exclude` of the worktree, and move it aside for tests that walk the tree (a `no-ai-demo2`-style test hits EISDIR).
+- **Multi-page e2e.** A lab's e2e that opens more than one page needs the modal closed (or pre-dismissed) on each.
 - **No Air, no node_modules.** If `air-test` exits 3, run locally with `--testTimeout=60000`. A fresh worktree has no `node_modules`: `npm ci` there, or symlink the lab checkout's `node_modules` (same lockfile; the symlink stays untracked). `python3 -I` cannot import playwright: run the browser script without `-I`.
 - **Browser check recipe.** Build (`npm run build`), start the lab server on a free port with `PORT=<n> STANDALONE_ENV=/nonexistent/none node server/src/index.js` (not 7819: OrbStack holds it; if the lab's host guard rejects the host, set `LAB_ALLOWED_HOSTS`), screenshot at 1920x1080 and 1800x1169, close the modal before clicking through the page, then stop the server you started (by pid, never `pkill -f`).
 
@@ -69,11 +73,11 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 | agent-privilege-guide-lab-LAB | 2 | - | |
 | agent-registry-demo-LAB | 2 | - | |
 | agentcore-pingone-demo-LAB | 2 | - | |
-| ai-demo-standalone-LAB | 3 | - | |
-| ai-guard-sidecar-LAB | 3 | - | |
-| ai-policies-LAB | 3 | - | |
-| ap-agentic-apps-lab | 3 | - | |
-| ap-fed-identity-lab | 3 | - | |
+| ai-demo-standalone-LAB | 3 | built; web 275, server 192, scripts 29, e2e 72 checks, both sizes Mock and Real(fake-configured), no /code-review | [#52](https://github.com/curtismu7/ai-demo-standalone-LAB/pull/52) |
+| ai-guard-sidecar-LAB | 3 | built; web 98, server 165, scripts 50, e2e pass, both sizes local/hosted/Real, no /code-review | [#26](https://github.com/curtismu7/ai-guard-sidecar-LAB/pull/26) |
+| ai-policies-LAB | 3 | built; web 314, server 342, scripts 34, both sizes Mock and Live; persistent UNVERIFIED label now only in the modal line and per-card tags (decision for owner); no /code-review | [#42](https://github.com/curtismu7/ai-policies-LAB/pull/42) |
+| ap-agentic-apps-lab | 3 | skipped: static page, no React/build, no repo of its own; needs a decision | |
+| ap-fed-identity-lab | 3 | skipped: static page, no React/build, no repo of its own; needs a decision | |
 | ap-platform-agents-lab | 4 | skipped: static page, no React/build and no repo of its own; needs a decision | |
 | ap-registry-lab | 4 | skipped: static page, no React/build and no repo of its own; needs a decision | |
 | ap-self-hosted-lab | 4 | skipped: static page, no React/build and no repo of its own; needs a decision | |
@@ -164,5 +168,5 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 | workload-identity-LAB | 21 | - | |
 
 ## Needs a decision
-- **ap-platform-agents-lab, ap-registry-lab, ap-self-hosted-lab** (and probably other `ap-*` labs): each is one static `public/index.html` plus a tiny `server.js`, with no React, no build and no repo of its own (plain directories in the superproject). The pinned `ModeModal.jsx` cannot be vendored without a bundler. Options: (a) a plain-JS port of the modal in `shared/mode-modal/` with its own pin, (b) leave their fixed `SIMULATED` banner as is. Their tests pin `/SIMULATED/`.
+- **ap-platform-agents-lab, ap-registry-lab, ap-self-hosted-lab, ap-agentic-apps-lab, ap-fed-identity-lab** (and probably other `ap-*` labs): each is one static `public/index.html` plus a tiny `server.js`, with no React, no build and no repo of its own (plain directories in the superproject). The pinned `ModeModal.jsx` cannot be vendored without a bundler. Options: (a) a plain-JS port of the modal in `shared/mode-modal/` with its own pin, (b) leave their fixed `SIMULATED` banner as is. Their tests pin `/SIMULATED/`.
 - **appfire-agent-governance-LAB**: CLAUDE.md records the owner rule "the page never says how it runs (2026-11-16: 'Stop calling out mock, demo watchers do not need to know')", enforced by no-mock-words tests. A MOCK/REAL modal reverses it. Options: exempt this lab, or overrule the 11-16 rule.
