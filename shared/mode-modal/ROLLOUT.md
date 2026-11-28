@@ -81,6 +81,12 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 - **Holding a fetch for the Real-on-load race** where the harness's delay hook cannot return a promise: wrap `globalThis.fetch` for the `/api/info` call around `render`.
 - **Second tab or page in an e2e** needs its own pre-dismiss init script. In zsh an inline `( ... # full-output)` is a parse error: redirect to a log file and grep `^ℹ` for node --test counts.
 - **Server-side banner text** (`BANNER`, `HOSTED_BANNER`, `/api/story` banner) pinned by server tests or `deploy.sh` stays; the served HTML may still carry the hosted banner until React replaces it: name it in the PR.
+- **Mount the modal where it will not remount.** Render it once at the App root. A lab with a "loading" return and a "loaded" return remounts a modal that lives inside either one, losing a click or focus mid-load (flaky "closes on Got it"). Where the two returns are separate fragments, build one `<ModeModal key="mode-modal" .../>` and put it in both.
+- **Do not use `mode-badge` as the info-loaded signal on a loading page** that has no badge.
+- **Generated talk-track docs.** If the talk-track intro says "the banner stays on screen", edit `TALK_INTRO` in `server/src/talkTrack.js`, then run `npm run talk-track` so `docs/talk-track.md` matches (a repo test checks it).
+- **"Banner-bearing surface" tests** (`scripts/repo.test.mjs` pinning `FALLBACK_BANNER` in `App.jsx`): re-point to the `MODE_LINES` text in both modes; keep the server and `web/index.html` pins.
+- **A hosted-only simulation banner** (a lab whose banner shows only with `MOCK_ONLY=1`, learning-hub-LAB) is a skip-and-report: criterion 2 (modal on every fresh load) would make a MOCK modal over real local files misleading.
+- **Clean Mock run:** set `HOME` to an empty dir as well as `STANDALONE_ENV=/nonexistent/none`. `air-test --help` fails (`cd: --: invalid option`): use `air-test . -- <cmd>`.
 - **No Air, no node_modules.** If `air-test` exits 3, run locally with `--testTimeout=60000`. A fresh worktree has no `node_modules`: `npm ci` there, or symlink the lab checkout's `node_modules` (same lockfile; the symlink stays untracked). `python3 -I` cannot import playwright: run the browser script without `-I`.
 - **Browser check recipe.** Build (`npm run build`), start the lab server on a free port with `PORT=<n> STANDALONE_ENV=/nonexistent/none node server/src/index.js` (not 7819: OrbStack holds it; if the lab's host guard rejects the host, set `LAB_ALLOWED_HOSTS`), screenshot at 1920x1080 and 1800x1169, close the modal before clicking through the page, then stop the server you started (by pid, never `pkill -f`).
 
@@ -132,11 +138,11 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 | hostile-mcp-LAB | 8 | - | |
 | idjag-runner-LAB | 8 | - | |
 | intent-console-lab-LAB | 8 | - | |
-| intent-par-inspector-LAB | 9 | - | |
-| intent-purpose-behaviour-LAB | 9 | - | |
-| jev-lab-LAB | 9 | - | |
-| jit-lab-LAB | 9 | - | |
-| learning-hub-LAB | 9 | - | |
+| intent-par-inspector-LAB | 9 | built; web 85, server 73, scripts 26, both sizes Mock, fixed mock (server 409s Real); no /code-review | [#32](https://github.com/curtismu7/intent-par-inspector-LAB/pull/32) |
+| intent-purpose-behaviour-LAB | 9 | built; web 171, server 189, scripts 24, both sizes Mock and Live (Live maps to REAL, new wording); claim label now modal + per-card tags (decision); no /code-review | [#33](https://github.com/curtismu7/intent-purpose-behaviour-LAB/pull/33) |
+| jev-lab-LAB | 9 | built; web 59, server 31, scripts 27, both sizes Mock and Real(intercepted); no /code-review | [#25](https://github.com/curtismu7/jev-lab-LAB/pull/25) |
+| jit-lab-LAB | 9 | built; web 57, server 18, scripts 27, both sizes Mock and Real(intercepted); no /code-review | [#26](https://github.com/curtismu7/jit-lab-LAB/pull/26) |
+| learning-hub-LAB | 9 | skipped: simulation banner only in the hosted MOCK_ONLY state; needs a decision | |
 | mcp-auth-conformance-LAB | 10 | - | |
 | mcp-demo-client-privilege-LAB | 10 | - | |
 | mcp-discovery-LAB | 10 | - | |
@@ -199,5 +205,6 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 ## Needs a decision
 - **ap-platform-agents-lab, ap-registry-lab, ap-self-hosted-lab, ap-agentic-apps-lab, ap-fed-identity-lab** (and probably other `ap-*` labs): each is one static `public/index.html` plus a tiny `server.js`, with no React, no build and no repo of its own (plain directories in the superproject). The pinned `ModeModal.jsx` cannot be vendored without a bundler. Options: (a) a plain-JS port of the modal in `shared/mode-modal/` with its own pin, (b) leave their fixed `SIMULATED` banner as is. Their tests pin `/SIMULATED/`.
 - **appfire-agent-governance-LAB**: CLAUDE.md records the owner rule "the page never says how it runs (2026-11-16: 'Stop calling out mock, demo watchers do not need to know')", enforced by no-mock-words tests. A MOCK/REAL modal reverses it. Options: exempt this lab, or overrule the 11-16 rule.
-- **Persistent claim labels** (ai-policies-LAB, agent-gateway-inspector-LAB, agent-governance-LAB, data-protection-LAB): their CLAUDE.md or docs required an UNVERIFIED/claim banner on every tab. It is now in the modal line plus each claim's own tag, so after "Got it" the page-level label is gone. Decision: add a persistent claim strip to these (and any later lab with the same rule), or accept the modal.
+- **Persistent claim labels** (ai-policies-LAB, agent-gateway-inspector-LAB, agent-governance-LAB, data-protection-LAB, intent-purpose-behaviour-LAB): their CLAUDE.md or docs required an UNVERIFIED/claim banner on every tab. It is now in the modal line plus each claim's own tag, so after "Got it" the page-level label is gone. Decision: add a persistent claim strip to these (and any later lab with the same rule), or accept the modal.
 - **coding-agents-LAB**: three modes. Live is a local real engine (loopback, zero outbound network) that the header toggle labels "Real"; Real is actual AI Gateway enforcement with simulated agents. A REAL modal over the loopback Live engine would overclaim. Options: Live shows MOCK with its own line and a per-mode `storageKey`, or a third label.
+- **learning-hub-LAB**: no simulation banner locally; `MockBanner` shows only with `MOCK_ONLY=1` (hosted). A local run reads real local pack files and says nothing about mock or real. Options: modal only in the hosted state (today's behaviour; fails criterion 2), or a fixed MOCK modal locally (new wording, arguably misleading), or exempt the lab.
