@@ -177,12 +177,10 @@ export default function App() {
           )}
         </section>
 
-        {/* ===== the ONE sequence diagram — the real SequenceView, live ===== */}
-        <SequenceView hops={shown} selected={selected} onSelect={setSelected} />
-
-        {/* ===== the reel + detail: real components, same selection ===== */}
+        {/* ===== the run: sequence (live, full width of the main column) + vertical reel on the right; detail below ===== */}
         <div className="evidence">
           <div className="ev-main">
+            <SequenceView hops={shown} selected={selected} onSelect={setSelected} />
             <StepDetailPanel hops={shown} selected={selected} onSelect={setSelected} />
           </div>
           <aside className="ev-side" aria-label="Movie reel, top to bottom">

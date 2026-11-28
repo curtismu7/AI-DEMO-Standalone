@@ -22,9 +22,9 @@ h2 { color: var(--text); font-size: 1.05rem; margin: 1.4rem 0 0.5rem; }
 .prompt-row input { flex: 1; font: inherit; padding: 0.5rem 0.7rem; border: 1.5px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); min-width: 0; }
 .prompt-row select { font: inherit; padding: 0.4rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
 
-/* ===== evidence layout: sequence+detail left, vertical reel right ===== */
-.evidence { display: grid; grid-template-columns: 1fr minmax(240px, 290px); gap: 1rem; align-items: start; }
-@media (max-width: 1000px) { .evidence { grid-template-columns: 1fr; } }
+/* ===== evidence layout: sequence+detail left (full width), vertical reel right ===== */
+.evidence { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 290px); gap: 1rem; align-items: start; }
+@media (max-width: 1000px) { .evidence { grid-template-columns: minmax(0, 1fr); } }
 .ev-main { display: grid; gap: 0.9rem; min-width: 0; }
 .ev-side { min-width: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); border-top: 4px solid var(--status-info); padding: 0.8rem; }
 
