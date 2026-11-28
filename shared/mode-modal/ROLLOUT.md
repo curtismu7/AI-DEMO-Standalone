@@ -157,6 +157,13 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 - **Banner wrapper that also rendered a notice** (api-explorer, bulk-users): rename the component and test id (`WritesNotice.jsx`, `writes-notice`) and update contract test-id lists (`scripts/scripts.test.mjs` fails if `e2e.mjs` still uses `t('banner')`).
 - **Generic pin loops:** a `repo.test.mjs` that pin-checks every `*.sha256` under `web/src` already covers `mode-modal.sha256`; the identical pin test adds the "exactly two files" check.
 - **Browser runs write `.data/` and `e2e-output/`**: git-ignored in these labs, but check `git status` before committing.
+- **Lab-owned margin under the banner.** If the banner sat above the header, the header may carry a margin that only existed for it (session-LAB `.shell-bar { margin: 0.75rem -16px 0 }`): a visible strip once the banner is gone. Check the header's top margin by reading a screenshot.
+- **e2e that overwrites tracked screenshots** (session-LAB writes root `desktop.png`, `dark.png`, `mobile.png`): set `E2E_SHOTS` to a scratch folder; set `PLAYWRIGHT_DIR` if the lab lacks Playwright.
+- **Pin test location:** the identical pin test goes at `web/src/mode-modal.pin.test.js` when vitest picks up `src/**/*.test.js`, or `web/test/mode-modal.pin.test.js` for labs with `web/test/`.
+- **`@playwright/test` fresh-session specs:** `browser.newContext()` does not inherit `use.baseURL`: pass `{ baseURL }` from the fixture.
+- **Real-when-configured labs** (salesforce-privilege): mode is null until `/api/info` answers, so `suppress={!source}` means MOCK is never guessed; the race test becomes "held info shows no modal, then REAL"; a harness `overrides` can return a promise to hold it.
+- **Slow server suites under load** (5 to 10 minutes): run in the background to a log with a trailing `exit` line.
+- **Forks differ:** salesforce-privilege (a fork of saas-access) removed the claim chips by design; check each fork's CLAUDE.md for the persistent-label rule separately. Chip-based tests that used the banner as the "mode switched" signal should wait on the header mode chip (`data-testid="mode"`).
 - **No Air, no node_modules.** If `air-test` exits 3, run locally with `--testTimeout=60000`. A fresh worktree has no `node_modules`: `npm ci` there, or symlink the lab checkout's `node_modules` (same lockfile; the symlink stays untracked). `python3 -I` cannot import playwright: run the browser script without `-I`.
 - **Browser check recipe.** Build (`npm run build`), start the lab server on a free port with `PORT=<n> STANDALONE_ENV=/nonexistent/none node server/src/index.js` (not 7819: OrbStack holds it; if the lab's host guard rejects the host, set `LAB_ALLOWED_HOSTS`), screenshot at 1920x1080 and 1800x1169, close the modal before clicking through the page, then stop the server you started (by pid, never `pkill -f`).
 
@@ -258,11 +265,11 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 | privilege-rate-limit-LAB | 18 | built; web 220, server 134, scripts 36, both sizes Mock and Real(intercepted); no /code-review | [#7](https://github.com/curtismu7/privilege-rate-limit-LAB/pull/7) |
 | privilege-semantic-cache-LAB | 18 | built; web 191, server 160, scripts 35/37 (same 2 as model-fallback), both sizes Mock and Real(intercepted); no /code-review | [#6](https://github.com/curtismu7/privilege-semantic-cache-LAB/pull/6) |
 | privilege-shelf-LAB | 18 | built; fixed mock; node:test 83 (4 new), 3 sizes incl 375x812, presenter overlay checked; dismiss/Escape browser-checked only; no /code-review | [#5](https://github.com/curtismu7/privilege-shelf-LAB/pull/5) |
-| progressive-trust-ladder-LAB | 19 | - | |
-| saas-access-LAB | 19 | - | |
-| salesforce-privilege-LAB | 19 | - | |
-| secrets-vault-LAB | 19 | - | |
-| session-LAB | 19 | - | |
+| progressive-trust-ladder-LAB | 19 | built; fixed mock; web 72, core 46, server 100/101 (1 identical on clean main), e2e 19, both sizes Mock; no /code-review | [#28](https://github.com/curtismu7/progressive-trust-ladder-LAB/pull/28) |
+| saas-access-LAB | 19 | built; web 171, server 269, scripts 29, both sizes Mock and Live; Live maps to REAL (decision); ClaimTag on 7 tabs asserted; no /code-review | [#35](https://github.com/curtismu7/saas-access-LAB/pull/35) |
+| salesforce-privilege-LAB | 19 | built; web 234, server 184, scripts 55, both sizes Mock and Real(intercepted); no persistent label now (decision); new REAL wording; no /code-review | [#11](https://github.com/curtismu7/salesforce-privilege-LAB/pull/11) |
+| secrets-vault-LAB | 19 | built; web 180, server 275, scripts 31, both sizes Mock and Live; Live maps to REAL (decision); ClaimTag on 6 tabs asserted; no /code-review | [#34](https://github.com/curtismu7/secrets-vault-LAB/pull/34) |
+| session-LAB | 19 | built; web 52, server 83, scripts 19, e2e 40, both sizes local and hosted(intercepted); header margin fixed; no persistent label now (decision); no /code-review | [#28](https://github.com/curtismu7/session-LAB/pull/28) |
 | spiffe-issuer-LAB | 20 | - | |
 | stolen-token-LAB | 20 | - | |
 | token-workbench-LAB | 20 | - | |
