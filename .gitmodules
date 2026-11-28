@@ -348,3 +348,6 @@
 [submodule "standalone/poppy-demo-LAB"]
 	path = standalone/poppy-demo-LAB
 	url = https://github.com/curtismu7/poppy-demo-LAB
+[submodule "standalone/observability-run-LAB"]
+	path = standalone/observability-run-LAB
+	url = https://github.com/curtismu7/observability-run-LAB.git
