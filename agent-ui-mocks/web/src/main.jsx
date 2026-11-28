@@ -6,7 +6,7 @@ import TabMock from "./mocks/TabMock";
 import "./standalone-ui.css";
 import "./layout.css";
 import "./app.css";
-import "./json/JsonPane.css";
+import "./components/JsonPane.css";
 import "./mocks/mocks.css";
 
 // #1 / default = Mock 1 (replace the page), #2 = Mock 2 (new tab), #e = Mock E v2 as adopted (reference).

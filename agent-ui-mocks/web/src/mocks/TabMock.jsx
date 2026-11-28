@@ -6,7 +6,7 @@ import AgentRunLayout from "../agent-run/AgentRunLayout.jsx";
 import { useRun } from "./useRun.js";
 import { nowOf } from "../agent-run/nowLine.js";
 import { governanceOf } from "../agent-run/governance.js";
-import { Json } from "../json/JsonPane.jsx";
+import { Json } from "../components/JsonPane.jsx";
 import { UC1_RUN } from "../evidence/fixtures";
 
 // MOCK 2 — a runner / tester lab (hitl-mfa, id-jag, delegation class), NO chat: the left column is a use-case picker + one Run button,

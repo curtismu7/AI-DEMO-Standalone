@@ -6,7 +6,7 @@ import AgentRunLayout from "../agent-run/AgentRunLayout.jsx";
 import { useRun } from "./useRun.js";
 import { nowOf } from "../agent-run/nowLine.js";
 import { governanceOf } from "../agent-run/governance.js";
-import { Json } from "../json/JsonPane.jsx";
+import { Json } from "../components/JsonPane.jsx";
 import { UC1_RUN, UC1_DENY_RUN } from "../evidence/fixtures";
 
 // MOCK 1 — a chat-agent lab (customer-agent, meridian-air, appfire class): the same tab pattern with the chat composer. "Agent run" is the
