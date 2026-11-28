@@ -1,6 +1,6 @@
 # Real-or-mock modal across the labs: spec
 
-**Status:** agreed (owner, 2026-11-28, in chat); pilot built in cedar-in-privilege-LAB (branch `feat/real-or-mock-modal`)   **Owner:** curtismu7
+**Status:** built in the pilots and about 90 labs (one open PR each, none merged); component revised 2026-11-28 after an independent code review (document-level Escape and Tab trap, `mode={null}` = not known yet, focus restore, stricter P2 check)   **Owner:** curtismu7
 
 ## Goal
 Every lab opens on a short modal that says **MOCK** or **REAL**, instead of a long red "Simulation —" paragraph plus a Story step that repeats it. The owner finds the paragraph and the Story step ("What is simulated here") heavy to read and present. Rule 2 of STANDALONE-RULES.md (a banner on every tab) is amended to this.

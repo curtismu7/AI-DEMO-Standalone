@@ -1787,8 +1787,15 @@ const CONTENT_TAG = /^(?:h[1-6]|section|article|form|table|p|pre|ul|ol|dl|button
 function ruleP2(u, tier) {
   const R = 'P2';
   // Rule 2 (owner, 2026-11-28): the real-or-mock modal replaces the simulation banner. It is an overlay, so its position in the tree does not matter.
+  // Only the pinned component counts: the element must be imported from mode-modal/ModeModal (a local stub named ModeModal does not pass), and an old banner
+  // still rendered next to it is flagged, because the modal replaces the banner rather than adding to it.
   const modal = u.els.find((e) => e.name === 'ModeModal');
-  if (modal) return PASS(R, `real-or-mock modal at ${fmt(loc(modal))}`);
+  const pinnedImport = u.texts.some((x) => !x.vendored && /\bimport\s+ModeModal\b[^;]*\bfrom\s+["'][^"']*\bmode-modal\/ModeModal(?:\.jsx)?["']/.test(x.text));
+  if (modal && pinnedImport) {
+    const oldBanner = u.els.find(isBannerEl);
+    if (oldBanner) return mk(R, 'WARN', `the real-or-mock modal is mounted (${fmt(loc(modal))}) but an old banner is still rendered at ${fmt(loc(oldBanner))}; the modal replaces it`, [loc(oldBanner, 'old banner')]);
+    return PASS(R, `real-or-mock modal at ${fmt(loc(modal))}`);
+  }
   const list = u.order.length ? u.order : u.els;
   const bi = list.findIndex(isBannerEl);
   let banner = bi >= 0 ? list[bi] : null;

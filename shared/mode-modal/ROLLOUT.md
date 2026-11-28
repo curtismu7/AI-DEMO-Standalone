@@ -7,8 +7,8 @@ Spec: `docs/specs/2026-11-28-real-or-mock-modal.md` (read it first; its acceptan
 ```
 You are adding the Real-or-mock modal to the labs named below, in ~/Development/AI-DEMO-Standalone/standalone/ (AI-DEMO-Standalone apps only).
 Read, in this order, before any code:
-  1. docs/specs/2026-11-28-real-or-mock-modal.md   (the spec: acceptance criteria 1-8 and the unhappy paths) in /Users/cmuir/Development/AI-DEMO-Standalone-wt/mode-modal-shared
-  2. shared/mode-modal/README.md and ROLLOUT.md (this file) in the same worktree
+  1. docs/specs/2026-11-28-real-or-mock-modal.md   (the spec: acceptance criteria 1-8 and the unhappy paths) in the AI-DEMO-Standalone checkout on branch feat/mode-modal-shared (PR #728)
+  2. shared/mode-modal/README.md and ROLLOUT.md (this file) in the same checkout
   3. the reference lab's diff: git -C /Users/cmuir/Development/AI-DEMO-Standalone/standalone/cedar-in-privilege-LAB fetch origin && git -C .../cedar-in-privilege-LAB diff origin/main...origin/feat/real-or-mock-modal (the whole branch)
   4. ~/Development/STANDALONE-RULES.md rule 2 (amended) and the global ~/.claude/CLAUDE.md
 Check the available skills and use the applicable ones (story-mode for the Story step, webapp-testing for the browser check, verification-before-completion before you claim done).
@@ -38,7 +38,7 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 - **Leftovers you leave alone, and name in the PR:** a `banner` string a server test pins in `/api/info`, and the word "banner" in vendored pinned files.
 - **Scripts that click the page** (`take.py`, `scripts/e2e.mjs`, any walk) pre-dismiss the modal: set sessionStorage `<storageKey>-seen-mock` and `<storageKey>-seen-real` to `"1"` in an init script (Playwright `add_init_script`), or click `mode-modal-ok` first. `storageKey` convention: a short lab prefix plus `-mode` (`cip-mode`, `cas-mode`, `ai-guard-mode`), unique per lab.
 - **Hosted or other states.** The old banner may have had states beyond mock/real (hosted/se-mock, unknown, failed). Give each its own line client-side in a `MODE_LINES`-style map in the app; `mode` stays `"mock"` for always-mock hosted builds. Leave a server-sent `banner` field in `/api/info` if server tests pin it, and name it in the PR.
-- **Flash for Real labs.** Until `/api/info` answers the modal says MOCK, then REAL appears when it does; a browser script waits for `data-mode="real"` before it screenshots.
+- **Flash for Real labs (fixed in component v2, 2026-11-28).** Pass `mode={null}` (or `suppress`) until `/api/info` has answered, and also when it fails; the modal then shows nothing instead of a wrong MOCK. A browser script still waits for `data-mode="real"` before it screenshots.
 - **Pre-existing failures are not yours.** Check any failing script or CI job against a clean `origin/main` before touching it (examples seen: content-pack and talk-track script tests, an e2e that dies at a select, the attribution check failing on old commits); report them, do not fix them in this PR.
 - **Counting test results.** The test-output hook filters `npm test`; append `# full-output` and read the log file for server and script counts.
 - **Bash calls do not share background processes.** Start the lab server and run Playwright in the same call; the scratchpad is shared between sessions, so use your own subfolder for screenshots.
@@ -296,3 +296,8 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 - **muse-LAB** (React views done, PR #56): `web/public/clients.html` (a true simulation banner), `how-agent-connect-works.html` and `cimd.html` are plain HTML with their own `<p class="banner">`, like the `ap-*` labs; the lab is in an in-between state. Also the sign-in page `/connector/signin` (where a real assistant sends a person): exclude it from the modal, or accept the modal over the dialog.
 - **mcp-skills-LAB**: its banner is a persistent honesty label ("Simulated and UNVERIFIED" plus a dated MEASURED gateway fact on every tab, presenter mode included), required by its CLAUDE.md and tested; no per-tab tag exists, only the Overview `measured-card`. Options: add a per-tab tag or claim strip first, or accept the modal line plus the Overview card.
 - **Live-as-REAL overclaim** (mcp-surface-LAB, intent-purpose-behaviour-LAB, federated-identity-LAB, agent-governance-LAB chose MOCK): where a lab's "Live" is a local simulation, which word does the modal show? Fleet rule wanted.
+
+
+## Component revision v2 (2026-11-28, after the independent code review of 9 PRs)
+
+Changed in `ModeModal.jsx` only (`mode-modal.css` is unchanged, so its pin is the same): Escape and Tab are handled on `document` while the modal is open (they used to work only with focus inside it), every other key is stopped from reaching the page behind (presenter hotkeys, tab arrows), focus returns to where it was on close, the dialog has `aria-describedby`, `mode={null}` shows nothing (not known yet), the dismissed flag is derived during render (no stale frame after a mode change) and an in-memory fallback holds it when sessionStorage is blocked. Re-vendor into a lab: copy `ModeModal.jsx` and `mode-modal.sha256` byte for byte over the old ones, `shasum -c`, run the lab's tests, and where the lab reads its mode from `/api/info` pass `null` until it answers. `scripts/check-ui-patterns.mjs` P2 now needs the element to be imported from `mode-modal/ModeModal` and warns about an old banner next to it.

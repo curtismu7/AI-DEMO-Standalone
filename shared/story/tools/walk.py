@@ -39,7 +39,9 @@ with sync_playwright() as p:
     page.on("pageerror", lambda e: report["console_errors"].append("pageerror: " + str(e)))
     page.goto(a.base + "/"); page.wait_for_selector("[data-testid=story-toggle]")
     # the Real-or-mock modal (shared/mode-modal) opens on load and takes focus: close it as a viewer would
-    if page.locator("[data-testid=mode-modal-ok]").count(): page.click("[data-testid=mode-modal-ok]")
+    # it may mount only after /api/info answers, so wait briefly for it; a lab that never shows it (already seen, or Story on) just times out
+    try: page.wait_for_selector("[data-testid=mode-modal-ok]", timeout=2500); page.click("[data-testid=mode-modal-ok]")
+    except Exception: pass
     wording = page.evaluate("fetch('/api/story').then(r => r.json())")
     import re
     # step key from the displayed title: titles may hold {live} placeholders (shown filled in) and a sample_* step may share its live twin's title, so build a pattern per

@@ -68,6 +68,7 @@ test('the clean fixtures have no DRIFT at all', () => {
   assert.equal(check(make('clean-react').app).pages.length, 2);
 });
 
+const dropBanner = (src) => src.replace('import ModeBanner from "./components/ModeBanner";\n', '').replace('      <ModeBanner />\n', '');
 const HTML = 'public/index.html';
 const CSS = 'public/app.css';
 
@@ -109,7 +110,9 @@ const CASES = [
   // ---- React fixture: ordering, early-return states, loops
   ['P1', 'clean-react', { 'web/src/AppShell.jsx': sub('<header className="shell-bar">', '<header className="top">') }, {}, 'DRIFT', 'react: legacy header class', ['P3']],
   ['P2', 'clean-react', { 'web/src/AppShell.jsx': sub('      <ModeBanner />\n      <div id="main">{children}</div>', '      <div id="main">{children}</div>\n      <ModeBanner />') }, {}, 'DRIFT', 'react: banner mounted after the view (the {children} slot is the JSX one, not the parameter)'],
-  ['P2', 'clean-react', { 'web/src/AppShell.jsx': sub('      <ModeBanner />\n      <div id="main">{children}</div>', '      <div id="main">{children}</div>\n      <ModeModal mode="mock" />') }, {}, 'PASS', 'react: the real-or-mock modal satisfies P2 wherever it is mounted'],
+  ['P2', 'clean-react', { 'web/src/AppShell.jsx': (src) => `import ModeModal from "./mode-modal/ModeModal";\n${dropBanner(sub('<div id="main">{children}</div>', '<div id="main">{children}</div>\n      <ModeModal mode="mock" />')(src))}` }, {}, 'PASS', 'react: the pinned real-or-mock modal satisfies P2 wherever it is mounted'],
+  ['P2', 'clean-react', { 'web/src/AppShell.jsx': (src) => dropBanner(sub('<div id="main">{children}</div>', '<div id="main">{children}</div>\n      <ModeModal mode="mock" />')(src)) }, {}, 'DRIFT', 'react: a ModeModal that is not imported from mode-modal/ModeModal does not satisfy P2'],
+  ['P2', 'clean-react', { 'web/src/AppShell.jsx': (src) => `import ModeModal from "./mode-modal/ModeModal";\n${sub('      <ModeBanner />\n      <div id="main">{children}</div>', '      <ModeBanner />\n      <div id="main">{children}</div>\n      <ModeModal mode="mock" />')(src)}` }, {}, 'WARN', 'react: the modal next to a surviving banner is flagged'],
   ['P9', 'clean-react', { 'web/src/pages/Home.jsx': sub('<button type="button" className="primary">Run</button>', '<button type="button" className="primary">Run</button><button type="button" className="primary">Again</button>') }, {}, 'DRIFT', 'react: two primary buttons'],
   ['P9', 'clean-react', { 'web/src/pages/Other.jsx': sub('<ul>{["x", "y"].map((n) => <li key={n}>{n}</li>)}</ul>', '<ul>{["x", "y"].map((n) => <li key={n}><button type="button" className="primary">{n}</button></li>)}</ul>') }, {}, 'DRIFT', 'react: primary button inside a .map() loop'],
   ['H1', 'clean-react', { 'web/src/pages/Home.jsx': sub('<h1>Home</h1>', '<h1>Home</h1><main>nested</main>') }, {}, 'DRIFT', 'react: a second main outside any early-return state'],
