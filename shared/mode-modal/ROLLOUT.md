@@ -36,6 +36,12 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 - **Real-on-load race.** A test that expects MOCK first and REAL after `/api/info` answers: hold `/api/info` on a promise, assert MOCK, release it, then assert REAL.
 - **Limited Real.** If Real means one live check and the rest stays seeded or synthetic, the REAL line says what stays synthetic. If the lab can never reach Real (its `/api/info` hard-codes mock), say so in the PR; do not change server behaviour.
 - **Leftovers you leave alone, and name in the PR:** a `banner` string a server test pins in `/api/info`, and the word "banner" in vendored pinned files.
+- **Scripts that click the page** (`take.py`, `scripts/e2e.mjs`, any walk) pre-dismiss the modal: set sessionStorage `<storageKey>-seen-mock` and `<storageKey>-seen-real` to `"1"` in an init script (Playwright `add_init_script`), or click `mode-modal-ok` first. `storageKey` convention: a short lab prefix plus `-mode` (`cip-mode`, `cas-mode`, `ai-guard-mode`), unique per lab.
+- **Hosted or other states.** The old banner may have had states beyond mock/real (hosted/se-mock, unknown, failed). Give each its own line client-side in a `MODE_LINES`-style map in the app; `mode` stays `"mock"` for always-mock hosted builds. Leave a server-sent `banner` field in `/api/info` if server tests pin it, and name it in the PR.
+- **Flash for Real labs.** Until `/api/info` answers the modal says MOCK, then REAL appears when it does; a browser script waits for `data-mode="real"` before it screenshots.
+- **Pre-existing failures are not yours.** Check any failing script or CI job against a clean `origin/main` before touching it (examples seen: content-pack and talk-track script tests, an e2e that dies at a select, the attribution check failing on old commits); report them, do not fix them in this PR.
+- **Counting test results.** The test-output hook filters `npm test`; append `# full-output` and read the log file for server and script counts.
+- **Bash calls do not share background processes.** Start the lab server and run Playwright in the same call; the scratchpad is shared between sessions, so use your own subfolder for screenshots.
 - **No Air, no node_modules.** If `air-test` exits 3, run locally with `--testTimeout=60000`. A fresh worktree has no `node_modules`: `npm ci` there, or symlink the lab checkout's `node_modules` (same lockfile; the symlink stays untracked). `python3 -I` cannot import playwright: run the browser script without `-I`.
 - **Browser check recipe.** Build (`npm run build`), start the lab server on a free port with `PORT=<n> STANDALONE_ENV=/nonexistent/none node server/src/index.js` (not 7819: OrbStack holds it; if the lab's host guard rejects the host, set `LAB_ALLOWED_HOSTS`), screenshot at 1920x1080 and 1800x1169, close the modal before clicking through the page, then stop the server you started (by pid, never `pkill -f`).
 
@@ -46,7 +52,7 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 | cedar-in-privilege-LAB | 0 pilot | built; web 131, server 195, repo-checks PASS, browser-checked 1920x1080 | [#29](https://github.com/curtismu7/cedar-in-privilege-LAB/pull/29) |
 | cedar-act-sub-LAB | 0 pilot | built; web 133, server 171, repo-checks PASS, browser-checked both sizes, Story walked, no /code-review | [#22](https://github.com/curtismu7/cedar-act-sub-LAB/pull/22) |
 | agent-audit-trail-LAB | 0 pilot | built; web 96, server 160, scripts 45, e2e pass, check-ui-standard OK, browser-checked both sizes in Mock and (intercepted) Real, no /code-review | [#32](https://github.com/curtismu7/agent-audit-trail-LAB/pull/32) |
-| ai-guard-demo-LAB | 0 pilot | - | |
+| ai-guard-demo-LAB | 0 pilot | built; web 131, server 180, scripts 47/50 (3 failures identical on clean main), browser-checked both sizes in Mock, Real and hosted, e2e dies at an existing select break, no /code-review | [#14](https://github.com/curtismu7/ai-guard-demo-LAB/pull/14) |
 | a2a-lab-LAB | 1 | - | |
 | agent-gateway-inspector-LAB | 1 | - | |
 | agent-governance-LAB | 1 | - | |
