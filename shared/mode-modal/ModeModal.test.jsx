@@ -61,3 +61,74 @@ describe("ModeModal", () => {
     expect(screen.getByTestId("mode-modal")).toBeTruthy();
   });
 });
+
+describe("ModeModal keyboard, unknown mode and focus", () => {
+  test("mode={null} (not known yet) shows nothing; the modal appears when the mode arrives, and no Got it is spent on a wrong label", () => {
+    const { rerender } = render(<ModeModal mode={null} />);
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+    rerender(<ModeModal mode="real" />);
+    expect(screen.getByTestId("mode-modal").dataset.mode).toBe("real");
+    expect(sessionStorage.getItem("mode-modal-seen-mock")).toBeNull();
+  });
+  test("Escape closes it even after focus has left the dialog (a click on the backdrop)", () => {
+    render(<ModeModal mode="mock" />);
+    document.body.focus();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+  });
+  test("keys do not reach a page-level handler while it is open, and do again after", () => {
+    const seen = [];
+    const onKey = (e) => seen.push(e.key);
+    window.addEventListener("keydown", onKey);
+    try {
+      render(<ModeModal mode="mock" />);
+      fireEvent.keyDown(document.body, { key: "p" });
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(seen).toEqual([]);
+      fireEvent.keyDown(document.body, { key: "p" });
+      expect(seen).toEqual(["p"]);
+    } finally { window.removeEventListener("keydown", onKey); }
+  });
+  test("Tab keeps focus on Got it", () => {
+    render(<ModeModal mode="mock" />);
+    document.body.focus();
+    fireEvent.keyDown(document.body, { key: "Tab" });
+    expect(document.activeElement).toBe(screen.getByTestId("mode-modal-ok"));
+  });
+  test("focus lands on Got it on open, and goes back to where it was on close", () => {
+    const opener = document.createElement("button");
+    document.body.appendChild(opener);
+    opener.focus();
+    render(<ModeModal mode="mock" />);
+    expect(document.activeElement).toBe(screen.getByTestId("mode-modal-ok"));
+    fireEvent.click(screen.getByTestId("mode-modal-ok"));
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+  test("the dialog names the word and describes the line", () => {
+    render(<ModeModal mode="mock" lines={{ mock: "Nothing is real." }} />);
+    const d = screen.getByTestId("mode-modal");
+    expect(document.getElementById(d.getAttribute("aria-labelledby")).textContent).toBe("MOCK");
+    expect(document.getElementById(d.getAttribute("aria-describedby")).textContent).toBe("Nothing is real.");
+  });
+  test("going from an unseen mode to a seen one renders no modal for the seen one", () => {
+    sessionStorage.setItem("mode-modal-seen-mock", "1");
+    const { rerender } = render(<ModeModal mode="real" />);
+    expect(screen.getByTestId("mode-modal").dataset.mode).toBe("real");
+    rerender(<ModeModal mode="mock" />);
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+  });
+  test("blocked sessionStorage: a Got it holds across a mode change in the same page load", () => {
+    const orig = Object.getOwnPropertyDescriptor(window, "sessionStorage");
+    Object.defineProperty(window, "sessionStorage", { get() { throw new Error("blocked"); }, configurable: true });
+    try {
+      const { rerender } = render(<ModeModal mode="mock" storageKey="blocked-a" />);
+      fireEvent.click(screen.getByTestId("mode-modal-ok"));
+      rerender(<ModeModal mode="real" storageKey="blocked-a" />);
+      expect(screen.getByTestId("mode-modal").dataset.mode).toBe("real");
+      fireEvent.click(screen.getByTestId("mode-modal-ok"));
+      rerender(<ModeModal mode="mock" storageKey="blocked-a" />);
+      expect(screen.queryByTestId("mode-modal")).toBeNull();
+    } finally { Object.defineProperty(window, "sessionStorage", orig); }
+  });
+});
