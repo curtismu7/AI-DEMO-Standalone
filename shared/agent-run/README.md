@@ -1,5 +1,7 @@
 # agent-run: the standard agent-run page, as components
 
+**How to adopt it in a lab: `docs/AGENT-RUN-ADOPTION-GUIDE.md`** (steps, engine contract, code examples, tests, checklist).
+
 The page every standalone `-LAB` with a run engine uses: an agent column (left) and an evidence column (right) in the Ping shell.
 Owner decisions 2026-11-28: **"Agent run" is the first and default tab**; the lab's existing tabs stay after it, unchanged;
 the evidence column has four views (Sequence, Movie reel, Topology, Tokens). Spec and decisions: `docs/ui-audit-2026-11-27/UI-STANDARD.md`.
