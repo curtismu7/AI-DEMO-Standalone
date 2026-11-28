@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import TopMenu from "./top-menu/TopMenu.jsx";
 import TalkTrackDialog from "./talk-track/TalkTrackDialog.jsx";
+import PingSpinner from "./customer-agent/PingSpinner";
 import HelpDialog from "./help-dialog/HelpDialog.jsx";
 import SequenceView from "./evidence/SequenceView";
 import MovieReel from "./evidence/MovieReel";
@@ -153,7 +154,7 @@ export default function App() {
               <option value="deny">UC1 · wrong scope (DENY)</option>
             </select>
           </div>
-          {started && (
+          {started ? (
             <div className="turns" aria-label="Conversation">
               <div className="turn">
                 <div className="turn__you">
@@ -164,7 +165,7 @@ export default function App() {
                   <span className="avatar avatar--agent" aria-hidden="true">AI</span>
                   <div className="turn__body">
                     {!done
-                      ? <p className="ev-muted" data-testid="turn-running">Working on it{running ? "…" : ""}</p>
+                      ? <PingSpinner size={28} label="Working on it…" />
                       : <div className="turn__answer" data-testid="turn-answer">
                           <p className="turn__who kicker">{reply.who}</p>
                           <p data-testid="turn-answer-text">{reply.text}</p>
@@ -174,13 +175,21 @@ export default function App() {
                 </div>
               </div>
             </div>
+          ) : (
+            <div className="hello" aria-label="Welcome">
+              <span className="avatar avatar--agent avatar--big" aria-hidden="true">AI</span>
+              <div>
+                <p className="hello__title">Hi, I'm the Meridian Air booking agent.</p>
+                <p className="ev-muted">Ask me something — I'll work through the bank's security machinery live, and you'll watch every hop on the diagram below. Try a chip in the left panel, or type here.</p>
+              </div>
+            </div>
           )}
         </section>
 
         {/* ===== the run: sequence (live, full width of the main column) + vertical reel on the right; detail below ===== */}
         <div className="evidence">
           <div className="ev-main">
-            <SequenceView hops={shown} selected={selected} onSelect={setSelected} />
+            <SequenceView hops={shown} castHops={hops} selected={selected} onSelect={setSelected} />
             <StepDetailPanel hops={shown} selected={selected} onSelect={setSelected} />
           </div>
           <aside className="ev-side" aria-label="Movie reel, top to bottom">
