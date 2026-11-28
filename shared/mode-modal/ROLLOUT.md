@@ -61,6 +61,11 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 - **`role="dialog"`.** The modal is a dialog; a test that does `getByRole("dialog")` for Help or the talk track can become ambiguous while it is open. Dismiss it first or scope the query.
 - **Mode held until both calls answer.** A lab that loads story and info together has no MOCK-then-REAL flash; test the mode switch instead of the held-`/api/info` race.
 - **New REAL wording needs the owner's eye.** Where the old banner had no Real text or said the wrong thing, say in the PR that the REAL line is new wording.
+- **Port-restricted labs.** Some labs guard their port (ciba-approval-sequence needs `CIBALAB_ALLOW_SPARE_PORT=1`; ciba-hitl-lab only 7580-7589). Bind port 0 (or check with `lsof -i`) so you never curl another lab that already holds the port.
+- **Three-way modes** (Mock, Live, Real; coding-agents-LAB): skip and list under "Needs a decision". A cheap option if the owner agrees: several banner states sharing `mode="mock"` with a `storageKey` that varies per state, so the modal re-shows on a switch without editing the component.
+- **Tests that used the banner as the "info loaded" signal or as "first in main"** need a new signal (a `mode-badge` that renders once catalog and info are loaded; "ReturnLink strip first"). Tests finding it by `getByRole('note')` need rewriting.
+- **A mixed lab on purpose** (real PingFederate + teaching server + a simulated tab): keep the real/simulated/UNVERIFIED facts in `MODE_LINES` and keep a tab's own claim banner (cimd-LAB's `h2-banner`).
+- **See Real and hosted cheaply** with Playwright `page.route` on `/api/info` or `/api/config`; reusable script in the batch-5 scratchpad (`modal-batch5/check.py`, env `INFO_OVERRIDE` and `INFO_PATH`) is in the session scratchpad only, not a repo file.
 - **No Air, no node_modules.** If `air-test` exits 3, run locally with `--testTimeout=60000`. A fresh worktree has no `node_modules`: `npm ci` there, or symlink the lab checkout's `node_modules` (same lockfile; the symlink stays untracked). `python3 -I` cannot import playwright: run the browser script without `-I`.
 - **Browser check recipe.** Build (`npm run build`), start the lab server on a free port with `PORT=<n> STANDALONE_ENV=/nonexistent/none node server/src/index.js` (not 7819: OrbStack holds it; if the lab's host guard rejects the host, set `LAB_ALLOWED_HOSTS`), screenshot at 1920x1080 and 1800x1169, close the modal before clicking through the page, then stop the server you started (by pid, never `pkill -f`).
 
@@ -92,11 +97,11 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 | ap-self-hosted-lab | 4 | skipped: static page, no React/build and no repo of its own; needs a decision | |
 | appfire-agent-governance-LAB | 4 | skipped: its CLAUDE.md records an owner rule (2026-11-16) that the page never says mock; needs a decision | |
 | attack-gallery-LAB | 4 | built; web 158, server 138, scripts 26, e2e pass, check-ui-standard OK, browser-checked both sizes local and hosted, no /code-review | [#30](https://github.com/curtismu7/attack-gallery-LAB/pull/30) |
-| chatgpt-mcp-flow-LAB | 5 | - | |
-| ciba-approval-sequence-LAB | 5 | - | |
-| ciba-hitl-lab | 5 | - | |
-| cimd-LAB | 5 | - | |
-| coding-agents-LAB | 5 | - | |
+| chatgpt-mcp-flow-LAB | 5 | built; web 53, server 125, scripts 55/56 (1 pre-existing: neutrality, real hostname in ci.yml), e2e pass, both sizes, Mock only; no /code-review | [#27](https://github.com/curtismu7/chatgpt-mcp-flow-LAB/pull/27) |
+| ciba-approval-sequence-LAB | 5 | built; web 21, server 27, repo.test 6/6, both sizes Mock and Real(intercepted); no /code-review | [#9](https://github.com/curtismu7/ciba-approval-sequence-LAB/pull/9) |
+| ciba-hitl-lab | 5 | built; web 144, server 32, scripts 30/32 (2 pre-existing: hygiene EISDIR, forbidden-strings), both sizes Mock and Real(intercepted); no /code-review | [#40](https://github.com/curtismu7/ciba-hitl-lab-LAB/pull/40) |
+| cimd-LAB | 5 | built; web 267, server 266, both sizes Mock/Real/hosted, Story walked 10 of 10 no modal; one Story caption reworded; no /code-review | [#42](https://github.com/curtismu7/cimd-LAB/pull/42) |
+| coding-agents-LAB | 5 | skipped: three-way mode (Mock, Live, Real); needs a decision | |
 | customer-agent-LAB | 6 | - | |
 | data-protection-LAB | 6 | - | |
 | delegation-lab-LAB | 6 | - | |
@@ -179,3 +184,4 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 ## Needs a decision
 - **ap-platform-agents-lab, ap-registry-lab, ap-self-hosted-lab, ap-agentic-apps-lab, ap-fed-identity-lab** (and probably other `ap-*` labs): each is one static `public/index.html` plus a tiny `server.js`, with no React, no build and no repo of its own (plain directories in the superproject). The pinned `ModeModal.jsx` cannot be vendored without a bundler. Options: (a) a plain-JS port of the modal in `shared/mode-modal/` with its own pin, (b) leave their fixed `SIMULATED` banner as is. Their tests pin `/SIMULATED/`.
 - **appfire-agent-governance-LAB**: CLAUDE.md records the owner rule "the page never says how it runs (2026-11-16: 'Stop calling out mock, demo watchers do not need to know')", enforced by no-mock-words tests. A MOCK/REAL modal reverses it. Options: exempt this lab, or overrule the 11-16 rule.
+- **coding-agents-LAB**: three modes. Live is a local real engine (loopback, zero outbound network) that the header toggle labels "Real"; Real is actual AI Gateway enforcement with simulated agents. A REAL modal over the loopback Live engine would overclaim. Options: Live shows MOCK with its own line and a per-mode `storageKey`, or a third label.
