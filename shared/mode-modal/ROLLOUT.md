@@ -115,6 +115,11 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 - **Always verify the port serves your lab:** `lsof -iTCP:<port> -sTCP:LISTEN` and check the served text, since a guessed port can already be another lab and the screenshots still look plausible. mfa-admin-mcp-lab accepts only 7815 (OrbStack holds it): `node --import ./scripts/e2e-guard.mjs server/src/index.js` with `E2E_GUARD_FILE` and `MFAADM_DATA_DIR` set.
 - **Repo name mismatches** (dir vs repo): mcp-scanner-lab-LAB's PRs live at `mcp-scanner-lab-LAB`; mfa-admin-mcp-lab's at `mfa-admin-mcp-LAB`. Check `git remote -v` and `gh repo view`.
 - **A "Live" toggle that shows "Real" in the header** over a pure local simulation (mcp-surface-LAB): REAL over a simulation can be read as an overclaim; the alternative is Live shows MOCK with its own line (`mode` prop change). Flagged for the owner (see the Live-as-MOCK decision).
+- **`shared/story/tools/walk.py` and `play.py` now close the modal** after load (fixed in the shared PR); a lab that vendors or copies its own walk script must do the same. Check any other Playwright script that clicks right after load.
+- **A build can dirty tracked files** (pf-privilege-obo-LAB: `npm run build` rewrote the tracked `dist/index.html`): `git status --short` after the browser build and `git checkout --` the generated file before committing.
+- **`LAB_ALLOWED_HOSTS`** may default to one port only (pf-privilege-obo 7812): on another port set `LAB_ALLOWED_HOSTS=127.0.0.1:<port>`. Read the lab's own `srv.log` before trusting a `curl /api/info`.
+- **A test that mounts App with Story on** leaves lazy-loaded state behind that breaks later tests in the same vitest file: put it in its own test file (`test/modal-story.test.jsx`).
+- **Labs whose vitest includes only `test/*.test.jsx`** cannot run a `.test.js` pin through vitest: use a `node:test` pin (`test/mode-modal.pin.test.js`, pf-privilege-obo-LAB) or the repo-checks `VENDORED` list.
 - **No Air, no node_modules.** If `air-test` exits 3, run locally with `--testTimeout=60000`. A fresh worktree has no `node_modules`: `npm ci` there, or symlink the lab checkout's `node_modules` (same lockfile; the symlink stays untracked). `python3 -I` cannot import playwright: run the browser script without `-I`.
 - **Browser check recipe.** Build (`npm run build`), start the lab server on a free port with `PORT=<n> STANDALONE_ENV=/nonexistent/none node server/src/index.js` (not 7819: OrbStack holds it; if the lab's host guard rejects the host, set `LAB_ALLOWED_HOSTS`), screenshot at 1920x1080 and 1800x1169, close the modal before clicking through the page, then stop the server you started (by pid, never `pkill -f`).
 
@@ -186,11 +191,11 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 | obo-lab-LAB | 12 | built; web 95, server 41, scripts 30, both sizes Mock and Real(intercepted); new REAL wording; no /code-review | [#33](https://github.com/curtismu7/obo-lab-LAB/pull/33) |
 | observability-LAB | 12 | built; web 112, server 123, scripts 31, both sizes Mock and Real(intercepted); no /code-review | [#69](https://github.com/curtismu7/observability-LAB/pull/69) |
 | p1-third-party-exchange-LAB | 12 | built; web 134, server 111, scripts 29, both sizes local/hosted, Real and live-gate intercepted; REAL line reuses old text, reword suggested; no /code-review | [#32](https://github.com/curtismu7/p1-third-party-exchange-LAB/pull/32) |
-| p1az-inspector-LAB | 13 | - | |
-| personal-agent-demo-LAB | 13 | - | |
-| pf-agent-client-sync-lab | 13 | - | |
-| pf-array-claims-LAB | 13 | - | |
-| pf-privilege-obo-LAB | 13 | - | |
+| p1az-inspector-LAB | 13 | built; web 75, server 81, scripts 18, e2e pass, both sizes Mock and Real(intercepted); Live maps to REAL; persistent UNVERIFIED label now modal + docs only (decision); no /code-review | [#31](https://github.com/curtismu7/p1az-inspector-LAB/pull/31) |
+| personal-agent-demo-LAB | 13 | built; web 106, server 64, scripts 27, both sizes local and hosted, fixed mock; no /code-review | [#31](https://github.com/curtismu7/personal-agent-demo-LAB/pull/31) |
+| pf-agent-client-sync-lab | 13 | built; web 42, server 32, both sizes Mock and Real(intercepted); check-ui-standard DRIFT on untouched standalone-ui.css; new REAL wording; no /code-review | [#6](https://github.com/curtismu7/pf-agent-client-sync-LAB/pull/6) |
+| pf-array-claims-LAB | 13 | built; server 102, web 123, both sizes Mock and Real(intercepted); repo-checks exits 1 on an existing App.jsx identity match (main's CI red too), new pin passes; no /code-review | [#9](https://github.com/curtismu7/pf-array-claims-LAB/pull/9) |
+| pf-privilege-obo-LAB | 13 | built; web 138, server 109, repo-checks PASS, Story walked in Mock both sizes (9 steps), Real intercepted; take.py compiles only; no /code-review | [#36](https://github.com/curtismu7/pf-privilege-obo-LAB/pull/36) |
 | ping-gateway-route-LAB | 14 | - | |
 | ping-services-stub-LAB | 14 | - | |
 | pingcli-LAB | 14 | - | |

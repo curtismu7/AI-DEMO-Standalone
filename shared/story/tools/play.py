@@ -13,7 +13,9 @@ def shown(pg):
 with sync_playwright() as p:
     br = p.chromium.launch(headless=True); pg = br.new_context(viewport={"width": 1920, "height": 1080}).new_page()
     pg.on("console", lambda m: rep["console_errors"].append(m.text) if m.type == "error" else None); pg.on("pageerror", lambda e: rep["console_errors"].append(str(e)))
-    pg.goto(a.base + "/"); pg.wait_for_selector("[data-testid=story-toggle]"); pg.click("[data-testid=story-toggle-story]"); pg.wait_for_selector(BAR)
+    pg.goto(a.base + "/"); pg.wait_for_selector("[data-testid=story-toggle]")
+    if pg.locator("[data-testid=mode-modal-ok]").count(): pg.click("[data-testid=mode-modal-ok]")  # the Real-or-mock modal opens on load
+    pg.click("[data-testid=story-toggle-story]"); pg.wait_for_selector(BAR)
     first = shown(pg); pg.wait_for_timeout(14000); rep["next_mode_stays_put"] = shown(pg) == first
     pg.select_option("[data-testid=story-speed]", "normal"); t0 = time.time(); pg.click("[data-testid=story-play]")
     while shown(pg) == first and time.time() - t0 < 16: pg.wait_for_timeout(100)

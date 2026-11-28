@@ -38,6 +38,8 @@ with sync_playwright() as p:
     page.on("console", lambda m: report["console_errors"].append(m.text) if m.type == "error" else None)
     page.on("pageerror", lambda e: report["console_errors"].append("pageerror: " + str(e)))
     page.goto(a.base + "/"); page.wait_for_selector("[data-testid=story-toggle]")
+    # the Real-or-mock modal (shared/mode-modal) opens on load and takes focus: close it as a viewer would
+    if page.locator("[data-testid=mode-modal-ok]").count(): page.click("[data-testid=mode-modal-ok]")
     wording = page.evaluate("fetch('/api/story').then(r => r.json())")
     import re
     # step key from the displayed title: titles may hold {live} placeholders (shown filled in) and a sample_* step may share its live twin's title, so build a pattern per
