@@ -181,7 +181,7 @@ export default function AgentRunTab({ agent, prompts, ucId }) {
         }} />}
       evidence={<EvidenceColumn
         hops={run.hops} shown={live.shown} started={live.revealed > 0} selected={selected} onSelect={setSelected} onCloseDetail={() => setSelected(null)}
-        working={live.playing} JsonView={Json} onReplay={live.replay} saveTurns={turns}
+        working={live.playing} JsonView={Json} onReplay={live.replay} saveTurns={turns.slice(-1)}
         decision={reply && { outcome: reply.outcome, text: reply.text }}>
         {/* the lab's own panels stay: the raw result, GatewayTrace (rule 25), RunObservability (rule 27), hand-off card ... */}
         <GatewayTracePanel run={run} />
@@ -199,7 +199,7 @@ Things worth knowing:
 - `status` accepts `idle | ready | running | waiting | held | handoff | done | refused` (always a word, never colour alone).
 - **History** (Up/Down) is built from `turns` (`you` or `said`). If your lab persists conversations, pass `composer.history` (oldest first) instead.
 - **Suggestions**: `composer.suggestions = { label, items: [{ id, text }] }`, the possible prompts for the use case the visitor just selected. Choosing one fills the box; the visitor edits it and presses Enter. With no alternatives the drop-down is hidden. **Add at least three phrasings per use case to the lab's data**: that is lab content work, not component work.
-- **The seven built-in extras** (feed them, do not rebuild them): `now={nowOf(live)}` (the Now line, from the hops); `turn.governance = governanceOf(hops)` (the governance line; it claims only what the hops show, so Mock reads "Simulated check" and only real hops say "Ping checked this run"); `chips.items[].stops` (or `outcome: "DENY" | "HOLD"`) for the "Try a case that stops" group, and `chips.tryNext = false` for runner use cases; `onReplay={live.replay}` and `saveTurns={turns}` on `EvidenceColumn` for Replay and Save run (JSON); `scrollKey` on `AgentColumn` (anything that changes when the newest turn changes) for smart scroll; `composer.disabledReason` for a Run button that is off. The copy button and the accessible Send are automatic. A lab with its own `foot` or `renderTurn` can import `CopyButton`, `tryNext` and `governanceOf` and use them itself.
+- **The seven built-in extras** (feed them, do not rebuild them): `now={nowOf(live)}` (the Now line, from the hops); `turn.governance = governanceOf(hops)` (the governance line; it claims only what the hops show: Mock reads "Simulated check", only real hops say "Ping checked this run", PERMIT needs every check to say ok, an obligation is a HOLD, a check that could not complete is ERROR, anything else claims nothing); `chips.items[].stops` (or `outcome: "DENY" | "HOLD"`) for the "Try a case that stops" group, and `chips.tryNext = false` for runner use cases; `onReplay={live.replay}` and `saveTurns={turns.slice(-1)}` on `EvidenceColumn` for Replay and Save run (JSON) (both stay in the header once a run has started and say "Available when the run is complete." until it is); `scrollKey` on `AgentColumn` (anything that changes when the newest turn changes) for smart scroll; `composer.disabledReason` for a Run button that is off. The copy button and the accessible Send are automatic. A lab with its own `foot` or `renderTurn` can import `CopyButton`, `tryNext` and `governanceOf` and use them itself.
 - `composer.onSubmit(text)` is uncontrolled and clears the box; pass `value` + `onChange` for a controlled one (then `onSubmit()` takes no argument).
 
 ## 8. Wire the page: runner lab (the "Run button" pattern, with a hold)
@@ -386,6 +386,10 @@ with sync_playwright() as p:
 - **Showing a lab panel's data for a hop that never ran.** Show tool results only from hops with `verdict: "ok"`.
 - **Stopping on a hold in a React effect.** Several timer ticks can run before a re-render and pass the hold. The hook now stops inside the tick; do not copy an older version.
 - **`aria-disabled` on Send** (it stays focusable): Playwright will not click it until the box has text. Fill the input first.
+- **A lab's own copy of the column CSS overrides the shared one.** The lab's `layout.css` / `app.css` usually still carry `.agentcol`, `.evcol`, `.turn`, `.composer`, `.wtt*`, `.avatar*`, `.decision`, `.reel-vertical` rules (copied from appfire), and they load after `agent-run.css`, so they silently win (a sticky composer overlapped the chips; a 520px max-height ignored the fix). **Delete every such rule from the lab's stylesheets when you convert**; the planned check AR1 fails a lab that keeps them.
+- **`running` is not enough to stop a double send.** Two Enter presses in one breath both see `running: false`. The column therefore treats any turn with `working: true` as busy (Send, Run and the chat chips are off); so mark the turn `working` in the same event as the send, as the examples do.
+- **`composer.history` must be cleared on Reset.** "Tried" prompts are derived from it; a lab that keeps it across Reset keeps hiding chips.
+- **`saveTurns` is the turn of the run on screen** (`turns.slice(-1)`), not the whole chat: the file's `hops` are that one run's.
 - **`.sr-only` was not in the shared stylesheet**; it is in `agent-run.css` now.
 - **Node 26 `localStorage`** breaks jsdom tests without the `testSetup.js` above.
 - **React warnings about `selectable` / `deletable`** come from the shared `diagram-kit` arrow. They are known and harmless; do not patch the vendored file.

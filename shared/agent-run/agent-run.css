@@ -40,7 +40,7 @@
 .agentcol__foot { padding: 10px 12px; border-top: 1px solid var(--border); }
 .agentcol__compose { padding: 8px 12px 10px; }
 @media (min-width: 900px) {
-  .agentcol { position: sticky; top: 8px; max-height: max(440px, calc(100vh - 176px)); }
+  .agentcol { position: sticky; top: 8px; max-height: max(440px, calc(100vh - 208px)); }
   .agentcol__scroll { flex: 1 1 auto; overflow-y: auto; }
   .agentcol__compose { background: var(--surface); border-top: 1px solid var(--border); border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; }
 }
