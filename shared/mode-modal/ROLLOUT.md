@@ -30,6 +30,12 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 - **Banner CSS.** `.banner` lives in the byte-pinned `standalone-ui.css`: leave it and say so in the PR. Remove only lab-owned CSS.
 - **Tests.** Add `afterEach(() => sessionStorage.clear())` (or clear in `beforeEach`) in every test file that renders the app: once one test dismisses the modal, later tests that assert it find none. Use a unique `storageKey` per lab (for example `cas-mode`). Hard-coded step lists and counts in `story.test.js` and a stale "this lab has no Real mode" comment in `storyScript.js` may need touching; leave unrelated comments alone.
 - **Talk track.** If the lab's talk track says "Point at the banner", rename that step ("Read the Mock modal") in the doc and re-point the title assertions.
+- **Find every banner mention, not just the element.** Also `rg -in banner` over tests, `scripts/e2e.mjs`, README.md, CLAUDE.md, `helpContent` and `docs/`. Tests that waited on the banner text as the "info loaded" signal need a new signal (for example the header version button). Help, README and CLAUDE.md sentences that point at the banner get a minimal edit to point at the modal (allowed, despite "out of scope" for other wording).
+- **Where the pin lives.** In `scripts/repo-checks.mjs` if the lab has one; otherwise a vitest pin test beside the vendored folder (worked example: `web/src/test/mode-modal.pin.test.js` in agent-audit-trail-LAB PR #32).
+- **e2e and walk scripts.** A lab's `scripts/e2e.mjs` (or any Playwright walk) must close the modal first: required, not optional. Assert no banner and no modal after a same-session reload.
+- **Real-on-load race.** A test that expects MOCK first and REAL after `/api/info` answers: hold `/api/info` on a promise, assert MOCK, release it, then assert REAL.
+- **Limited Real.** If Real means one live check and the rest stays seeded or synthetic, the REAL line says what stays synthetic. If the lab can never reach Real (its `/api/info` hard-codes mock), say so in the PR; do not change server behaviour.
+- **Leftovers you leave alone, and name in the PR:** a `banner` string a server test pins in `/api/info`, and the word "banner" in vendored pinned files.
 - **No Air, no node_modules.** If `air-test` exits 3, run locally with `--testTimeout=60000`. A fresh worktree has no `node_modules`: `npm ci` there, or symlink the lab checkout's `node_modules` (same lockfile; the symlink stays untracked). `python3 -I` cannot import playwright: run the browser script without `-I`.
 - **Browser check recipe.** Build (`npm run build`), start the lab server on a free port with `PORT=<n> STANDALONE_ENV=/nonexistent/none node server/src/index.js` (not 7819: OrbStack holds it; if the lab's host guard rejects the host, set `LAB_ALLOWED_HOSTS`), screenshot at 1920x1080 and 1800x1169, close the modal before clicking through the page, then stop the server you started (by pid, never `pkill -f`).
 
@@ -39,7 +45,7 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 |---|---|---|---|
 | cedar-in-privilege-LAB | 0 pilot | built; web 131, server 195, repo-checks PASS, browser-checked 1920x1080 | [#29](https://github.com/curtismu7/cedar-in-privilege-LAB/pull/29) |
 | cedar-act-sub-LAB | 0 pilot | built; web 133, server 171, repo-checks PASS, browser-checked both sizes, Story walked, no /code-review | [#22](https://github.com/curtismu7/cedar-act-sub-LAB/pull/22) |
-| agent-audit-trail-LAB | 0 pilot | - | |
+| agent-audit-trail-LAB | 0 pilot | built; web 96, server 160, scripts 45, e2e pass, check-ui-standard OK, browser-checked both sizes in Mock and (intercepted) Real, no /code-review | [#32](https://github.com/curtismu7/agent-audit-trail-LAB/pull/32) |
 | ai-guard-demo-LAB | 0 pilot | - | |
 | a2a-lab-LAB | 1 | - | |
 | agent-gateway-inspector-LAB | 1 | - | |
