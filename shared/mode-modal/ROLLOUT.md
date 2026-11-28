@@ -151,6 +151,12 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 - **After a mode switch in a test**, `findByTestId('mode-modal')` resolves at once on the still-open old modal: use `waitFor(() => expect(getByTestId(...)).toHaveTextContent(...))`.
 - **vitest 2 server suites:** `--maxWorkers=2` crashes ("minThreads and maxThreads must not conflict"): use only `--testTimeout=90000`.
 - **Dead banner CSS:** check which sheet a `.banner` rule is in before deleting: `app.css` is lab-owned and may go; `standalone-ui.css` stays.
+- **An open modal can make timing tests fail** (gateway-client's `toolsFresh.test.jsx`, a 6 s timer): when a full run fails only with the modal open, close it in the mount helper rather than blaming load.
+- **Python Playwright suites with many contexts:** wrap `browser.new_context` once after launch so each context gets `add_init_script` setting `<key>-seen-mock` and `<key>-seen-real`; keep the unwrapped function for the one check that asserts the modal. Same trick in Node with `browser.newContext` / `browser.newPage`.
+- **A lab e2e's default port can be taken by another lab** (api-explorer 7814): the symptom is a timeout waiting for `mode-modal`. `lsof` and set `E2E_PORT`.
+- **Banner wrapper that also rendered a notice** (api-explorer, bulk-users): rename the component and test id (`WritesNotice.jsx`, `writes-notice`) and update contract test-id lists (`scripts/scripts.test.mjs` fails if `e2e.mjs` still uses `t('banner')`).
+- **Generic pin loops:** a `repo.test.mjs` that pin-checks every `*.sha256` under `web/src` already covers `mode-modal.sha256`; the identical pin test adds the "exactly two files" check.
+- **Browser runs write `.data/` and `e2e-output/`**: git-ignored in these labs, but check `git status` before committing.
 - **No Air, no node_modules.** If `air-test` exits 3, run locally with `--testTimeout=60000`. A fresh worktree has no `node_modules`: `npm ci` there, or symlink the lab checkout's `node_modules` (same lockfile; the symlink stays untracked). `python3 -I` cannot import playwright: run the browser script without `-I`.
 - **Browser check recipe.** Build (`npm run build`), start the lab server on a free port with `PORT=<n> STANDALONE_ENV=/nonexistent/none node server/src/index.js` (not 7819: OrbStack holds it; if the lab's host guard rejects the host, set `LAB_ALLOWED_HOSTS`), screenshot at 1920x1080 and 1800x1169, close the modal before clicking through the page, then stop the server you started (by pid, never `pkill -f`).
 
@@ -237,11 +243,11 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 | poppy-agent-tester-LAB | 15 | built (same repo as poppy-demo-LAB, one PR covers both); web 274, server 152, scripts 121, company 124, hosted/Real/failed-info, Story walked with no modal; no /code-review | [#63](https://github.com/curtismu7/poppy-demo-LAB/pull/63) |
 | poppy-demo-LAB | 15 | covered by poppy-agent-tester-LAB's PR (same repo; the superproject should drop the stale dir) | [#63](https://github.com/curtismu7/poppy-demo-LAB/pull/63) |
 | poppy-verification-LAB | 15 | built; web 194, server 216, scripts 26, both sizes Mock/Real/failed-info, Story walked with no modal; take.py pre-dismiss; no /code-review | [#27](https://github.com/curtismu7/poppy-verification-LAB/pull/27) |
-| privilege-api-explorer-LAB | 16 | - | |
-| privilege-bedrock-assume-role-LAB | 16 | - | |
-| privilege-bulk-users-LAB | 16 | - | |
-| privilege-demo-LAB | 16 | - | |
-| privilege-gateway-client-LAB | 16 | - | |
+| privilege-api-explorer-LAB | 16 | built; web 67, server 43, scripts 33, e2e pass, both sizes Mock and Real(intercepted); Banner.jsx became WritesNotice.jsx; REAL wording reworded; no /code-review | [#28](https://github.com/curtismu7/privilege-api-explorer-LAB/pull/28) |
+| privilege-bedrock-assume-role-LAB | 16 | built; fixed mock; web 212, server 227, scripts 30/32 (2 identical on clean main); persistent UNVERIFIED label now nav + per-panel notes (decision); no /code-review | [#6](https://github.com/curtismu7/privilege-bedrock-assume-role-LAB/pull/6) |
+| privilege-bulk-users-LAB | 16 | built; web 185/186 (1 identical on clean main), server 127, scripts 59, e2e 47, both sizes Mock and Real(intercepted); no /code-review | [#23](https://github.com/curtismu7/privilege-bulk-users-LAB/pull/23) |
+| privilege-demo-LAB | 16 | built; web 363, server 653, e2e 9/9 and utility 13, both sizes Mock and Live(intercepted, Live maps to REAL); no /code-review | [#46](https://github.com/curtismu7/privilege-demo-LAB/pull/46) |
+| privilege-gateway-client-LAB | 16 | built; web 401, server 233/234, scripts 27, e2e/demo.py checks 174, both sizes Mock and Real(stub gateway); 4 e2e scripts patched but not run; S01 story tell reworded; no /code-review | [#32](https://github.com/curtismu7/privilege-gateway-client-LAB/pull/32) |
 | privilege-google-secrets-LAB | 17 | built; web 80, server 51, scripts 15, both sizes Mock and Real(static snapshot); two commits (first deletion-only); no /code-review | [#11](https://github.com/curtismu7/privilege-google-secrets-LAB/pull/11) |
 | privilege-k8-kits-LAB | 17 | skipped: static page, no React/build; needs a decision | |
 | privilege-logging-LAB | 17 | built; web 259, server 220, scripts 21, e2e 101, both sizes Mock and Real; mode-unknown alert and prompts-banner kept; no /code-review | [#46](https://github.com/curtismu7/privilege-logging-LAB/pull/46) |
