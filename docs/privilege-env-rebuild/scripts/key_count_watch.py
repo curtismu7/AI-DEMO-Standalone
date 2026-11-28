@@ -17,7 +17,8 @@ Each poll compares with the previous good reading (a key drop between two polls 
 does not dip). On an alert it writes one line to key-alerts.jsonl (mode 600), prints it, and shows a macOS notification (--quiet or
 KEY_WATCH_QUIET=1 suppresses the notification, for tests). If the console cannot be read for --blind polls in a row (the console wedges; the
 agent can say "connected" while port 8643 hangs) it says so once (kind "blind"); a PingOne read that fails for --blind polls says so once
-too (kind "blind-pingone"), counted separately, because a silent watcher is worse than none. An old baseline without the aip / groups / ac
+too (kind "blind-pingone"), counted separately, because a silent watcher is worse than none. Each source (keys, AI policies, groups, PingOne accessControl) is read, compared and counted on its own, so a wedged console never silences the accessControl check and a failing groups read never stops the key-count check. Known noise: renaming an Active policy (create new, delete old) raises ACTIVE AI POLICY LOST once, and adding a group to the app's accessControl raises APP ACCESS CONTROL CHANGED once; both then become the new baseline.
+An old baseline without the aip / groups / ac
 fields never alerts on the first reading; it just records them. State lives in ~/.config/demo-kit/agent-watch/ (key-baseline.json,
 key-alerts.jsonl); KEY_WATCH_DIR relocates it (tests must, so they never touch the live files).
 Usage:  nohup python3 -I key_count_watch.py [--every 300] [--blind 6] [--tenant <env id>] [--quiet] &      one reading: --once      test: --selftest
@@ -52,16 +53,16 @@ def console_items(t, path):
     rq = urllib.request.Request(f"https://local.procyon.ai:8643/api/{t}/v1/{path}?ObjectMeta.Namespace=default",
                                 headers={"x-procyon-session-id": str(uuid.uuid4()), "accept": "application/json"})
     d = json.load(urllib.request.urlopen(rq, context=CTX, timeout=25))
-    if not any(isinstance(v, list) for v in d.values()): raise ValueError(f"no {path} list in the reply")
+    if not isinstance(d, dict): raise ValueError(f"unexpected {path} reply")
+    if not any(isinstance(v, list) for v in d.values()):
+        if {"error", "message", "code", "Error"} & set(d): raise ValueError(f"{path} reply is an error body")
+        return []                                       # a valid reply with no list: every object of that kind is gone, which is the worst case, not a wedge
     return [o for v in d.values() if isinstance(v, list) for o in v]
 
 
-def read_console(t):
-    """({key name: binding}, {AI policy name: State}, {group id: name}). Raises if any of the three reads fails."""
-    keys = {o["ObjectMeta"]["Name"]: binding(o) for o in console_items(t, "agentaccesskeys")}
-    aip = {o["ObjectMeta"]["Name"]: o.get("State") or "" for o in console_items(t, "aipolicys")}
-    groups = {o["ObjectMeta"]["Name"]: (o.get("Spec") or {}).get("Description") or "" for o in console_items(t, "groups")}
-    return keys, aip, groups
+def read_keys(t): return {o["ObjectMeta"]["Name"]: binding(o) for o in console_items(t, "agentaccesskeys")}
+def read_aip(t): return {o["ObjectMeta"]["Name"]: o.get("State") or "" for o in console_items(t, "aipolicys")}
+def read_groups(t): return {o["ObjectMeta"]["Name"]: (o.get("Spec") or {}).get("Description") or "" for o in console_items(t, "groups")}
 
 
 def ac_str(app):
@@ -150,61 +151,77 @@ def emit(ev, title, msg, quiet):
 def short_list(names): return ", ".join(names[:4]) + (" ..." if len(names) > 4 else "")
 
 
-def count_fail(state, kind, e, quiet, title):
-    """Count one failed read of source kind ("" console, "-pingone"); say so once after --blind in a row."""
-    f, told = "fails" + kind, "told_blind" + kind
-    state[f] += 1
-    if state[f] >= int(arg("--blind", "6")) and not state[told]:
+# Each source is read, compared and counted on its own, so one failing read never blinds another (the PingOne accessControl check must
+# keep working while the console is wedged, and a failing groups read must not stop the key-count check).
+SOURCES = {  # name: (reader, blind-kind suffix, title when blind)
+    "keys": (read_keys, "", "Key watcher is blind"),
+    "aip": (read_aip, "-aip", "Key watcher cannot read AI policies"),
+    "groups": (read_groups, "-groups", "Key watcher cannot read groups"),
+    "ac": (read_ac, "-pingone", "Key watcher cannot read PingOne"),
+}
+
+
+def count_fail(state, suffix, e, quiet, title):
+    """Count one failed read of a source; say so once after --blind in a row."""
+    f, told = "fails" + suffix, "told_blind" + suffix
+    state[f] = state.get(f, 0) + 1
+    if state[f] >= int(arg("--blind", "6")) and not state.get(told):
         state[told] = True
-        ev = {"at": now(), "kind": "blind" + kind, "polls_failed": state[f], "last_error": type(e).__name__, "agent": agent_state()}
+        ev = {"at": now(), "kind": "blind" + suffix, "polls_failed": state[f], "last_error": type(e).__name__, "agent": agent_state()}
         emit(ev, title, f"unreadable for {state[f]} polls; agent {ev['agent']}", quiet)
 
 
-def count_ok(state, kind):
-    if state["told_blind" + kind]: print(json.dumps({"at": now(), "kind": "recovered" + kind}), flush=True)
-    state["fails" + kind], state["told_blind" + kind] = 0, False
+def count_ok(state, suffix):
+    if state.get("told_blind" + suffix): print(json.dumps({"at": now(), "kind": "recovered" + suffix}), flush=True)
+    state["fails" + suffix], state["told_blind" + suffix] = 0, False
 
 
-def poll(t, state, quiet=False):
-    """One reading. state = {"fails", "told_blind", "fails-pingone", "told_blind-pingone"}. Returns a short status string."""
+def poll(t, state, quiet=False, sources=None):
+    """One reading of every source. state is a dict the caller keeps between polls. Returns a short status string."""
+    sources = sources or SOURCES
     pb = load_baseline()
-    try: keys, aip, groups = read_console(t)
-    except Exception as e:
-        count_fail(state, "", e, quiet, "Key watcher is blind")
-        return f"unreadable ({type(e).__name__}) x{state['fails']}"
-    count_ok(state, "")
-    base = {"at": now(), "keys": keys, "aip": sorted(n for n, s in aip.items() if s == "Active"), "groups": groups}
-    notes = []
-    alert = compare(pb["keys"] if pb and "keys" in pb else None, keys)
-    if alert:
-        notes.append("DROP")
-        emit({"at": now(), "kind": "KEY COUNT DROPPED", **alert, "agent": agent_state()}, "Privilege key count dropped",
-             f"{alert['count_before']} -> {alert['count_after']}: {short_list(alert['gone'])}", quiet)
-    alert = compare_aip(pb, aip)
-    if alert:
-        notes.append("AIP LOST")
-        emit({"at": now(), "kind": "ACTIVE AI POLICY LOST", **alert, "agent": agent_state()}, "Active AI policy lost", short_list(alert["lost"]), quiet)
-    alert = compare_groups(pb, groups)
-    if alert:
-        notes.append("GROUP LOST")
-        emit({"at": now(), "kind": "GROUP LOST", **alert, "agent": agent_state()}, "Privilege group lost",
-             short_list([f"{g['id']} {g['name']}".strip() for g in alert["lost"]]), quiet)
-    try: ac = read_ac(t)
-    except Exception as e:
-        count_fail(state, "-pingone", e, quiet, "Key watcher cannot read PingOne")
-        if pb and "ac" in pb: base["ac"] = pb["ac"]          # keep the last good value; do not forget it
-        notes.append(f"pingone unreadable ({type(e).__name__}) x{state['fails-pingone']}")
-    else:
-        count_ok(state, "-pingone")
-        base["ac"] = ac
-        alert = compare_ac(pb, ac)
+    base = dict(pb) if pb else {}                       # a field is replaced only when its own read succeeded
+    cur, notes = {}, []
+    for name, (reader, suffix, title) in sources.items():
+        try: cur[name] = reader(t)
+        except Exception as e:
+            count_fail(state, suffix, e, quiet, title)
+            notes.append(f"{name} unreadable ({type(e).__name__}) x{state['fails' + suffix]}")
+        else: count_ok(state, suffix)
+    base["at"] = now()
+    if "keys" in cur:
+        alert = compare(pb["keys"] if pb and "keys" in pb else None, cur["keys"])
+        if alert:
+            notes.append("DROP")
+            emit({"at": now(), "kind": "KEY COUNT DROPPED", **alert, "agent": agent_state()}, "Privilege key count dropped",
+                 f"{alert['count_before']} -> {alert['count_after']}: {short_list(alert['gone'])}", quiet)
+        base["keys"] = cur["keys"]
+    if "aip" in cur:
+        alert = compare_aip(pb, cur["aip"])
+        if alert:
+            notes.append("AIP LOST")
+            emit({"at": now(), "kind": "ACTIVE AI POLICY LOST", **alert, "agent": agent_state()}, "Active AI policy lost", short_list(alert["lost"]), quiet)
+        base["aip"] = sorted(n for n, s in cur["aip"].items() if s == "Active")
+    if "groups" in cur:
+        alert = compare_groups(pb, cur["groups"])
+        if alert:
+            notes.append("GROUP LOST")
+            emit({"at": now(), "kind": "GROUP LOST", **alert, "agent": agent_state()}, "Privilege group lost",
+                 short_list([f"{g['id']} {g['name']}".strip() for g in alert["lost"]]), quiet)
+        base["groups"] = cur["groups"]
+    if "ac" in cur:
+        alert = compare_ac(pb, cur["ac"])
         if alert:
             notes.append("ACCESS CONTROL")
             emit({"at": now(), "kind": "APP ACCESS CONTROL CHANGED", "app": APP_NAME, **alert, "agent": agent_state()},
                  "Privilege app accessControl changed", f"{APP_NAME}: {alert['before']} -> {alert['after']}", quiet)
-    write_private(BASE_FILE, json.dumps(base))
-    ac_txt = "n/a" if "ac" not in base else "none" if base["ac"] is None else f"{len(base['ac'].split(':', 1)[1].split(','))} group(s)"
-    return f"{len(keys)} keys, {len(base['aip'])} active AI policies, {len(groups)} groups, accessControl {ac_txt}" + "".join(" " + n for n in notes)
+        base["ac"] = cur["ac"]
+    if cur: write_private(BASE_FILE, json.dumps(base))
+    ac = base.get("ac", "n/a")
+    ac_txt = "n/a" if "ac" not in base else "none" if ac is None else f"{len(ac.split(':', 1)[1].split(','))} group(s)"
+    n = lambda k, word: f"{len(base[k])} {word}" if k in base else f"? {word}"          # "?" = never read successfully
+    summary = f"{n('keys', 'keys')}, {n('aip', 'active AI policies')}, {n('groups', 'groups')}, accessControl {ac_txt}"
+    return summary + "".join(" " + n for n in notes)
 
 
 def selftest():
@@ -243,6 +260,43 @@ def selftest():
     r = compare_ac({"ac": s}, ac_str(app(["77777777-bbbb"]))); assert r["after"] == {"type": "ANY_GROUP", "groups": ["77777777"]}, r
     r = compare_ac({"ac": s}, ac_str(app(["1f0b2141-aaaa", "77777777-bbbb"]))); assert r and len(r["after"]["groups"]) == 2, "a changed set alerts"
     assert "aaaa" not in json.dumps(compare_ac({"ac": s}, None)), "only the first 8 chars of a group id are printed"
+    # poll(): independence of the sources, with mocked readers and a temp state dir (never the live files)
+    import contextlib, io, tempfile, urllib.error
+    global BASE_FILE, ALERT_FILE
+    old_files, tmp = (BASE_FILE, ALERT_FILE), tempfile.mkdtemp()
+    BASE_FILE, ALERT_FILE = os.path.join(tmp, "b.json"), os.path.join(tmp, "a.jsonl")
+    try:
+        ok = lambda v: (lambda _t: v)
+        def boom(_t): raise urllib.error.URLError("wedged")
+        def src(keys, aip, groups, ac): return {"keys": (keys, "", "k"), "aip": (aip, "-aip", "a"), "groups": (groups, "-groups", "g"), "ac": (ac, "-pingone", "p")}
+        def run(st, **kw):
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf): r = poll("T", st, True, src(**kw))
+            return r, [json.loads(l[6:])["kind"] for l in buf.getvalue().splitlines() if l.startswith("ALERT ")]
+        good = dict(keys=ok(a), aip=ok({"hold": "Active"}), groups=ok({"g1id-xxxx": "G"}), ac=ok("ANY_GROUP:g1"))
+        st = {}; assert run(st, **good)[1] == [], "first reading is a baseline"
+        # the reviewer's scenario: console wedged AND accessControl wiped: the PingOne alarm still fires
+        r, kinds = run(st, keys=boom, aip=boom, groups=boom, ac=ok(None)); assert kinds == ["APP ACCESS CONTROL CHANGED"], (r, kinds)
+        assert load_baseline()["keys"] == a and load_baseline()["aip"] == ["hold"], "failed reads keep the last good values"
+        # a failing groups read does not stop the key-count check
+        r, kinds = run(st, keys=ok(w("n1")), aip=ok({"hold": "Active"}), groups=boom, ac=ok(None)); assert kinds == ["KEY COUNT DROPPED"], (r, kinds)
+        # each source has its own blind counter and says so once
+        st = {}; sys.argv += ["--blind", "2"]
+        try:
+            run(st, keys=ok(a), aip=ok({}), groups=ok({}), ac=ok("ANY_GROUP:g1"))
+            assert run(st, keys=ok(a), aip=ok({}), groups=ok({}), ac=boom)[1] == []
+            assert run(st, keys=ok(a), aip=ok({}), groups=ok({}), ac=boom)[1] == ["blind-pingone"], "PingOne blind alert, alone"
+            assert run(st, keys=ok(a), aip=ok({}), groups=ok({}), ac=boom)[1] == [], "told once"
+        finally: del sys.argv[-2:]
+        # an empty valid reply is 'everything of that kind is gone', not 'blind'
+        import unittest.mock as mock
+        with mock.patch("urllib.request.urlopen", lambda *a, **k: io.BytesIO(json.dumps({"ListMeta": {}}).encode())): assert console_items("T", "aipolicys") == []
+        with mock.patch("urllib.request.urlopen", lambda *a, **k: io.BytesIO(json.dumps({"error": "x"}).encode())):
+            try: console_items("T", "aipolicys"); raise SystemExit("an error-shaped reply must raise")
+            except ValueError: pass
+        st = {}; run(st, **good); r, kinds = run(st, keys=ok(a), aip=ok({}), groups=ok({}), ac=ok("ANY_GROUP:g1"))
+        assert kinds == ["ACTIVE AI POLICY LOST", "GROUP LOST"], (r, kinds)
+    finally: BASE_FILE, ALERT_FILE = old_files
     print("selftest ok")
 
 
@@ -251,7 +305,7 @@ if __name__ == "__main__":
     os.makedirs(OUT_DIR, mode=0o700, exist_ok=True)
     quiet = "--quiet" in sys.argv or os.environ.get("KEY_WATCH_QUIET") == "1"
     T, every = tenant(), int(arg("--every", "300"))
-    st = {"fails": 0, "told_blind": False, "fails-pingone": 0, "told_blind-pingone": False}
+    st = {}
     print(f"key watcher on {T[:8]}: every {every}s; baseline {BASE_FILE}; alerts {ALERT_FILE}", flush=True)
     while True:
         print(time.strftime("%H:%M:%S"), poll(T, st, quiet), flush=True)
