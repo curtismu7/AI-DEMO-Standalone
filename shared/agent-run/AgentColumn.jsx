@@ -19,7 +19,8 @@ import { tryNext } from "./tryNext";
 //   foot       node                                  the lab's own footer (replaces chips), e.g. prompts grouped by "Runs here" / "Opens its own app"
 //   composer   { kind: "chat", onSubmit(text), running, maxLength, placeholder }          free text + Send (uncontrolled; Enter or Send)
 //              { kind: "chat", value, onChange, onSubmit(), running, placeholder }       controlled
-//              { kind: "run", onSubmit(), running, disabled, disabledReason, label }      one Run button (testers and runners with no prompt)
+//              { kind: "run", onSubmit(), running, disabled, disabledReason, label }      one Run button (testers and runners with no prompt); say WHY it is off in disabledReason
+//   composer.inputId  the input's id (default "composer-input"); give each column its own when a page has two
 //
 // Every agent has these (owner 2026-11-28, "all agents"; each is built in, a lab only feeds it data):
 //   1. Up / Down arrow in the input walks the prompts the visitor used before (history = composer.history, else the turns' you / said); Down past the
@@ -28,8 +29,8 @@ import { tryNext } from "./tryNext";
 //      input (it does not send), so the visitor can edit it, then Enter.
 //   3. The dancing Ping mark while the agent works (a turn with working: true).
 //   4. The Now line (now): what the run is doing, in one sentence.
-//   5. Smart scroll: new turns follow only while the visitor is at the newest end; otherwise a "N new / Jump to latest" pill. The scroller is a labelled,
-//      keyboard-focusable region.
+//   5. Smart scroll: new turns follow only while the visitor is at the newest end (the newest turn comes into view whole when it fits); otherwise a
+//      "N new / Jump to latest" pill. The scroller is a labelled, keyboard-focusable region, and the turn list is a polite live region, so a reply is spoken.
 //   6. Try next: a prompt already used drops out of the chips (it comes back with "Show all"); cases that stop (stops / outcome DENY, HOLD) sit in their
 //      own group. chips.tryNext === false turns this off (runner use cases are run again on purpose). Chat chips are locked while the agent works, and a
 //      pick hands keyboard focus to the composer. The lab must clear composer.history on Reset (that is what "tried" means).
@@ -77,16 +78,18 @@ function DefaultTurn({ t }) {
 // same breath is blocked by the next render and cannot start a second run on top of the first.
 const busyOf = (composer, turns) => Boolean((composer && composer.running) || turns.some((t) => t && t.working));
 
-function Composer({ composer, turns }) {
+function Composer({ composer, turns, inputRef }) {
   const hintId = useId();
   const busy = busyOf(composer, turns);
   const [own, setOwn] = useState("");
   const [pos, setPos] = useState(null); // null: a fresh draft; a number: the prompt from history being shown
   const draft = useRef("");
-  const input = useRef(null);
+  const own_ = useRef(null);
+  const input = inputRef || own_;
+  const inputId = composer.inputId || "composer-input"; // two agent columns on one page pass different ids
   if (composer.kind === "run") {
     const off = Boolean(busy || composer.disabled);
-    const why = busy ? "A run is in progress." : composer.disabledReason || "Waiting for your decision first.";
+    const why = busy ? "A run is in progress." : composer.disabledReason || "Not available right now.";
     return (
       <>
         <button type="button" className="primary agentcol__run" aria-disabled={off ? "true" : undefined} aria-describedby={off ? hintId : undefined}
@@ -133,8 +136,8 @@ function Composer({ composer, turns }) {
         </select>
       )}
       <form className="composer" onSubmit={submit}>
-        <label className="sr-only" htmlFor="composer-input">Message the agent</label>
-        <input id="composer-input" ref={input} type="text" value={text} maxLength={composer.maxLength} autoComplete="off" data-testid="composer-input"
+        <label className="sr-only" htmlFor={inputId}>Message the agent</label>
+        <input id={inputId} ref={input} type="text" value={text} maxLength={composer.maxLength} autoComplete="off" data-testid="composer-input"
           onChange={(e) => { setPos(null); setText(e.target.value); }} onKeyDown={keys} placeholder={composer.placeholder} />
         <button type="submit" className="primary" aria-disabled={blocked ? "true" : undefined} aria-describedby={blocked ? hintId : undefined} data-testid="composer-send">
           {busy ? "Running…" : "Send"}
@@ -191,14 +194,32 @@ export default function AgentColumn({ agent, status = "ready", now, starter, tur
   const seen = useRef(turns.length);  // how many turns the visitor has had in view
   const [missed, setMissed] = useState(0);
   const [behind, setBehind] = useState(false);
+  const [arrivals, setArrivals] = useState(0); // replies that landed while the visitor was away: the announcement text changes with each, so each is spoken
   const newestTop = (b) => { const last = b.querySelector(".turn:last-child"); return last ? last.offsetTop - b.offsetTop : null; };
-  const toNewest = (b) => { const top = newestTop(b); b.scrollTop = top == null ? b.scrollHeight : Math.max(0, top - 8); }; // never scrollIntoView: that would scroll the page too
+  // The newest turn comes into view so the part the visitor needs is on screen: an approval card first (it asks for a decision), else the whole turn when
+  // it fits, else the whole reply (they know what they asked), else it is read from its top. Never scrollIntoView: that would scroll the page too.
+  const toNewest = (b) => {
+    const last = b.querySelector(".turn:last-child");
+    if (!last) { b.scrollTop = b.scrollHeight; return; }
+    const room = b.clientHeight;
+    const top = last.offsetTop - b.offsetTop;
+    const bottomAt = (el) => Math.max(0, el.offsetTop - b.offsetTop + el.offsetHeight + 8 - room);
+    const approval = last.querySelector(".approval");
+    const reply = last.querySelector(".turn__agent");
+    if (approval && approval.offsetHeight + 16 <= room) b.scrollTop = bottomAt(approval);
+    else if (last.offsetHeight + 16 <= room) b.scrollTop = Math.max(0, top + last.offsetHeight + 8 - room);
+    else if (reply && reply.offsetHeight + 16 <= room) b.scrollTop = bottomAt(reply);
+    else b.scrollTop = Math.max(0, top - 8);
+  };
+  // What changes in the newest turn without a new turn: its reply arrives, an approval card appears, a governance line is added.
+  const tail = turns[turns.length - 1];
+  const autoKey = tail ? [tail.working ? 1 : 0, typeof tail.text === "string" ? tail.text.length : 0, tail.extra ? 1 : 0, tail.governance ? 1 : 0].join(":") : "";
   const onScroll = () => {
     const b = box.current;
     if (!b) return;
     const parked = isParked({ scrollTop: b.scrollTop, clientHeight: b.clientHeight, scrollHeight: b.scrollHeight, newestTop: newestTop(b) });
     follow.current = parked;
-    if (parked) { seen.current = turns.length; setMissed(0); setBehind(false); }
+    if (parked) { seen.current = turns.length; setMissed(0); setBehind(false); setArrivals(0); }
   };
   useEffect(() => { window.addEventListener("resize", onScroll); return () => window.removeEventListener("resize", onScroll); }); // a resize can leave the visitor parked: clear a stale pill
   useEffect(() => {
@@ -211,16 +232,17 @@ export default function AgentColumn({ agent, status = "ready", now, starter, tur
     const mine = added && (last.you != null || last.said != null); // a turn carries the visitor's own words
     // A turn the visitor just sent is always brought into view. A reply, or a turn the lab added (a note), that lands while they read an earlier turn is not.
     if (follow.current || mine) { follow.current = true; seen.current = turns.length; toNewest(b); setMissed(0); setBehind(false); }
-    else { setMissed(Math.max(0, turns.length - seen.current)); setBehind(true); }
-  }, [turns.length, scrollKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    else { setMissed(Math.max(0, turns.length - seen.current)); setBehind(true); setArrivals((n) => n + 1); }
+  }, [turns.length, scrollKey, autoKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const jump = () => {
     const b = box.current;
     if (!b) return;
-    follow.current = true; seen.current = turns.length; toNewest(b); setMissed(0); setBehind(false);
+    follow.current = true; seen.current = turns.length; toNewest(b); setMissed(0); setBehind(false); setArrivals(0);
     const newest = b.querySelector(".turn:last-child");   // focus lands on the newest turn, so the next Tab goes on from there, not back to the oldest reply
     if (newest) { newest.setAttribute("tabindex", "-1"); newest.focus({ preventScroll: true }); } else b.focus({ preventScroll: true });
   };
-  const focusInput = () => { const i = document.getElementById("composer-input"); if (i) i.focus(); };
+  const inputRef = useRef(null);
+  const focusInput = () => { if (inputRef.current) inputRef.current.focus(); };
 
   const start = starter && !turns.length;
   const used = historyOf(composer, turns);
@@ -245,18 +267,18 @@ export default function AgentColumn({ agent, status = "ready", now, starter, tur
               </div>
             ) : starter
           ) : (
-            <ol className="turns" aria-label="Conversation" data-testid="turns">
+            <ol className="turns" aria-label="Conversation" aria-live="polite" aria-relevant="additions" data-testid="turns">
               {turns.map((t) => (renderTurn ? renderTurn(t) : <DefaultTurn key={t.id} t={t} />))}
             </ol>
           )}
         </div>
-        <span className="sr-only" role="status" data-testid="jump-announce">{missed > 0 || behind ? "New reply. Jump to latest is available." : ""}</span>
+        <span className="sr-only" role="status" data-testid="jump-announce">{missed > 0 || behind ? `New reply${arrivals > 1 ? ` (${arrivals})` : ""}. Jump to latest is available.` : ""}</span>
         {(missed > 0 || behind) && (
           <button type="button" className="agentcol__jump" onClick={jump} data-testid="jump-latest">{missed > 0 ? `${missed} new` : "New reply"} · Jump to latest</button>
         )}
       </div>
       {foot ? <div className="agentcol__foot">{foot}</div> : chips && chips.items.length > 0 && <Chips chips={chips} used={used} busy={composer && composer.kind !== "run" ? busyOf(composer, turns) : false} focusInput={composer && composer.kind !== "run" ? focusInput : null} />}
-      {composer && <div className="agentcol__compose"><Composer composer={composer} turns={turns} /></div>}
+      {composer && <div className="agentcol__compose"><Composer composer={composer} turns={turns} inputRef={inputRef} /></div>}
     </section>
   );
 }

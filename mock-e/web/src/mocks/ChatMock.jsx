@@ -18,6 +18,7 @@ const PROMPTS = [
   { id: "deny", text: "Transfer with the wrong scope (refused)", run: UC1_DENY_RUN, answer: null, more: ["Move 5,000 to savings", "Send 200 to Sam"] },
 ];
 // every phrasing of a use case runs that use case
+const norm = (s) => String(s).trim().replace(/\s+/g, " ").toLowerCase();
 const PHRASES = PROMPTS.flatMap((p) => [p.text, ...p.more].map((t) => ({ text: t, run: p.run, answer: p.answer })));
 const TALK = [
   { id: "t1", title: "Set the scene", say: "A customer asks the agent for their balance. The agent never holds a password; everything is delegated." },
@@ -41,7 +42,11 @@ export default function ChatMock() {
   const busy = turns.some((t) => t.working);
   const send = (text, run, ans) => { if (busy) return; setAnswer(ans); setHistory((h) => [...h, text]); setTurns((t) => [...t, { id: t.length + 1, you: text, working: true }]); live.start(run); };
   const pick = (p) => { setSel(p); send(p.text, p.run, p.answer); };
-  const submit = (text) => { const hit = PHRASES.find((x) => x.text === text) || PHRASES[0]; setSel(PROMPTS.find((p) => p.run === hit.run && [p.text, ...p.more].includes(hit.text)) || sel); send(text, hit.run, hit.answer); };
+  const submit = (text) => {
+    const hit = PHRASES.find((x) => norm(x.text) === norm(text));
+    // Words the scripted agent does not know get an honest answer, not another prompt's reply (the answer must come from a run).
+    if (!hit) { if (!busy) { setHistory((h) => [...h, text]); setTurns((t) => [...t, { id: t.length + 1, you: text, who: "Agent", text: "I have no scripted answer for that. Try one of the prompts under What to type, or pick one from the drop-down." }]); } return; }
+    setSel(PROMPTS.find((p) => p.run === hit.run && [p.text, ...p.more].includes(hit.text)) || sel); send(text, hit.run, hit.answer); };
   const reply = live.done ? replyOf(live.hops, answer) : null;
   // when the run is complete the newest turn gets its reply, derived from the run's own hops
   useEffect(() => { if (live.done) setTurns((t) => t.map((x, i) => (i === t.length - 1 && x.working ? { id: x.id, you: x.you, ...replyOf(live.hops, answer), governance: governanceOf(live.hops) } : x))); }, [live.done]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -57,11 +62,11 @@ export default function ChatMock() {
       {tab !== "agent" ? <p className="empty-state" data-testid="existing-page">The existing <b>{{ chat: "Chat", history: "Run history", diagram: "Diagram" }[tab]}</b> page: unchanged, exactly as it is in the lab today (placeholder in this mock).</p> : <AgentRunLayout
         agent={<AgentColumn
           agent={{ initials: "AI", name: "Meridian agent", actingFor: "Alex · Meridian Air" }}
-          now={nowOf(live)} status={live.running ? "running" : live.done ? "done" : "ready"}
+          now={nowOf(live)} status={live.running ? "running" : live.done ? (reply && reply.outcome === "DENY" ? "refused" : "done") : "ready"}
           starter={{ title: "Meridian agent at Meridian Air", blurb: "Type what a traveller would say. Each prompt runs one use case and the evidence column draws every hop." }}
           turns={turns} scrollKey={turns.map((t) => (t.working ? 1 : 0)).join("")}
           chips={{ label: "What to type", items: PROMPTS.map((p) => ({ id: p.id, text: p.text, onPick: () => pick(p), pressed: sel.id === p.id, stops: p.id === "deny" })) }}
-          composer={{ kind: "chat", onSubmit: submit, maxLength: 400, placeholder: "Type what a traveller would say", history, suggestions: { label: `Possible prompts: ${sel.text}`, items: [sel.text, ...sel.more].map((t) => ({ id: t, text: t })) } }} />}
+          composer={{ kind: "chat", onSubmit: submit, running: live.running, maxLength: 400, placeholder: "Type what a traveller would say", history, suggestions: { label: `Possible prompts: ${sel.text}`, items: [sel.text, ...sel.more].map((t) => ({ id: t, text: t })) } }} />}
         evidence={
           <EvidenceColumn JsonView={Json} working={live.running} onReplay={live.replay} saveTurns={turns.slice(-1)} hops={live.hops.length ? live.hops : UC1_RUN} shown={live.shown} started={live.started} selected={live.selected} onSelect={live.setSelected}
             decision={reply && { outcome: reply.outcome, text: reply.outcome === "PERMIT" ? "The delegated token carried the right scope; the gateway passed; the policy permitted at call time." : "The gateway refused the tool call: insufficient scope. Nothing reached the tool." }}>

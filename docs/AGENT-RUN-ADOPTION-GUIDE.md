@@ -389,6 +389,8 @@ with sync_playwright() as p:
 - **A lab's own copy of the column CSS overrides the shared one.** The lab's `layout.css` / `app.css` usually still carry `.agentcol`, `.evcol`, `.turn`, `.composer`, `.wtt*`, `.avatar*`, `.decision`, `.reel-vertical` rules (copied from appfire), and they load after `agent-run.css`, so they silently win (a sticky composer overlapped the chips; a 520px max-height ignored the fix). **Delete every such rule from the lab's stylesheets when you convert**; the planned check AR1 fails a lab that keeps them.
 - **`running` is not enough to stop a double send.** Two Enter presses in one breath both see `running: false`. The column therefore treats any turn with `working: true` as busy (Send, Run and the chat chips are off); so mark the turn `working` in the same event as the send, as the examples do.
 - **`composer.history` must be cleared on Reset.** "Tried" prompts are derived from it; a lab that keeps it across Reset keeps hiding chips.
+- **Freeze what a run was started from.** A runner lab's use-case chips stay clickable during a run; build the turn text and the saved file from the use case the run STARTED with (a `ran` state set when Run is pressed), not from the currently selected chip.
+- **Unknown typed words get an honest answer**, not another prompt's reply (the reply must come from a run).
 - **`saveTurns` is the turn of the run on screen** (`turns.slice(-1)`), not the whole chat: the file's `hops` are that one run's.
 - **`.sr-only` was not in the shared stylesheet**; it is in `agent-run.css` now.
 - **Node 26 `localStorage`** breaks jsdom tests without the `testSetup.js` above.

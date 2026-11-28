@@ -3,7 +3,7 @@
 // it was a simulated check (rule 19: Mock is never presented as Real); a hop that does not say which it is gets the neutral wording.
 //   governanceOf(hops) -> { outcome: "PERMIT" | "DENY" | "HOLD" | "ERROR", source: "real" | "mock" | "unknown", tools: [name], text } or null
 //   DENY: any hop was refused. HOLD: a check held the call or needs approval (held, obligation). ERROR: a check could not complete. PERMIT only with positive evidence:
-//   every check that ran said ok. Any other verdict says nothing (null) rather than guess. A tool that failed after the check passed does not change what the check decided.
+//   every check that ran said ok (no verdict at all means ok, as the demo-hop/1 contract says). Any other verdict says nothing (null) rather than guess. A tool that failed after the check passed does not change what the check decided.
 import { txt } from "../evidence/lanes";
 
 const CHECKS = new Set(["gateway-check", "authorize-decision", "policy-check", "privilege-gateway-leg", "hitl-receipt", "step-up", "tool-held", "tool-refused"]);

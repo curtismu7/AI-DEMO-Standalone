@@ -40,9 +40,10 @@ const HELP = [{ heading: "Mock 2", body: "Agent run is the first and default tab
 export default function TabMock() {
   const live = useRun();
   const [tab, setTab] = useState("agent");
-  const [chosen, setChosen] = useState(CASES[0]);
+  const [chosen, setChosen] = useState(CASES[0]);   // what the NEXT Run press will start
+  const [ran, setRan] = useState(null);                // the use case the run on screen was started from (fixed when it starts)
   const [verdict, setVerdict] = useState(null); // "approved" | "declined"
-  const run = (c) => { setChosen(c); setVerdict(null); live.start(c.run); };
+  const run = (c) => { setChosen(c); setRan(c); setVerdict(null); live.start(c.run); };
   const decide = (v) => { setVerdict(v); live.update(v === "approved" ? APPROVED : DENIED); };
   const outcome = live.done ? (live.hops.some((h) => h.verdict === "deny") ? "DENY" : "PERMIT") : live.held ? "HOLD" : null;
   const text = outcome === "HOLD" ? "I stopped before the tool call: policy held this read for the account owner to approve."
@@ -56,12 +57,12 @@ export default function TabMock() {
         <button type="button" onClick={() => decide("declined")}>Decline</button>
       </div>
     </div>) : null;
-  const turns = live.started || live.running ? [{ id: "t", you: `Run: ${chosen.text}`, working: live.running, who: "Approval agent", text, outcome, extra: approval, governance: live.done ? governanceOf(live.hops) : null }] : [];
+  const turns = (live.started || live.running) && ran ? [{ id: "t", you: `Run: ${ran.text}`, working: live.running, who: "Approval agent", text, outcome, extra: approval, governance: live.done ? governanceOf(live.hops) : null }] : [];
   const status = live.running ? "running" : live.held ? "held" : live.done ? "done" : "ready";
 
   const old = (name) => <p className="empty-state" data-testid="existing-page">The existing <b>{name}</b> page: unchanged, exactly as it is in the lab today (placeholder in this mock).</p>;
   return (
-    <Frame logo="HM" name="HITL MFA lab" tag="Mock 2 · runner lab: Agent run is the default tab, every existing page kept" onReset={() => { live.reset(); setVerdict(null); }} talk={TALK} help={HELP}
+    <Frame logo="HM" name="HITL MFA lab" tag="Mock 2 · runner lab: Agent run is the default tab, every existing page kept" onReset={() => { live.reset(); setVerdict(null); setRan(null); }} talk={TALK} help={HELP}
       banner="SIMULATED, Mock mode: the hops come from the shared evidence fixtures, with a hold added at the policy step. No tenant, gateway or identity provider is touched."
       nav={<>
         <button type="button" aria-current={tab === "agent" ? "page" : undefined} onClick={() => setTab("agent")}>Agent run <span className="newdot" aria-label="new">new</span></button>
@@ -73,7 +74,7 @@ export default function TabMock() {
             starter={{ title: "Approval agent", blurb: "Pick a use case and press Run. The evidence column draws every hop, and a hold waits for a person here." }}
             turns={turns}
             chips={{ label: "Use cases", tryNext: false, items: CASES.map((c) => ({ id: c.id, text: c.text, pressed: chosen.id === c.id, onPick: () => setChosen(c) })) }}
-            composer={{ kind: "run", label: "Run use case", running: live.running, disabled: live.held, onSubmit: () => run(chosen) }} />}
+            composer={{ kind: "run", label: "Run use case", running: live.running, disabled: live.held, disabledReason: "Approve or decline first.", onSubmit: () => run(chosen) }} />}
           evidence={<EvidenceColumn JsonView={Json} working={live.running} onReplay={live.replay} saveTurns={turns.slice(-1)} hops={live.hops.length ? live.hops : HELD} shown={live.shown} started={live.started} selected={live.selected} onSelect={live.setSelected}
             decision={outcome && { outcome, text: outcome === "HOLD" ? "Policy held the call for a person. Nothing has reached the tool yet." : outcome === "DENY" ? "The approver declined. Nothing reached the tool." : "Allowed" + (verdict ? " after the owner approved." : ".") }} />} />
       )}

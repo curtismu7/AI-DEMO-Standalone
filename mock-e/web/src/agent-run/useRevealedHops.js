@@ -28,7 +28,8 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
   useEffect(() => stop, []);
 
   at.current = revealed;
-  const held = revealed > 0 && hops[revealed - 1]?.verdict === "held";
+  const fresh = settled === runKey; // false only on the one render in which a new run starts, before the reset effect has run
+  const held = fresh && revealed > 0 && hops[revealed - 1]?.verdict === "held";
 
   // A new run (or the first) plays from the first hop; a cleared run shows nothing.
   useEffect(() => {
@@ -86,9 +87,10 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
     setPlaying(hops.length > 1);
   }, [hops]);
 
+  // On the render in which a new run starts nothing of the run before is shown (no flash of all its hops, no stale Now line, no Replay / Save enabled).
   return {
-    shown: hops.slice(0, revealed), revealed, total: hops.length, playing, held,
-    done: settled === runKey && hops.length > 0 && revealed >= hops.length && !held, last: hops[revealed - 1] || null,
+    shown: fresh ? hops.slice(0, revealed) : [], revealed: fresh ? revealed : 0, total: hops.length, playing: fresh && playing, held,
+    done: fresh && hops.length > 0 && revealed >= hops.length && !held, last: fresh ? hops[revealed - 1] || null : null,
     toggle, replay, speed, setSpeed,
   };
 }

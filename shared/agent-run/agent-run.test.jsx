@@ -231,7 +231,7 @@ describe("EvidenceColumn", () => {
   test("a hint shows while no hop is selected; the dancing mark shows while the run arrives; the banner says the outcome in words", () => {
     render(<EvidenceColumn {...props} selected={null} hint="Click a step for its detail" working decision={{ outcome: "DENY", text: "Nothing reached the tool." }} />);
     expect(screen.getByText("Click a step for its detail")).toBeInTheDocument();
-    expect(within(screen.getByTestId("evidence-column")).getByRole("status")).toHaveAttribute("aria-label", "Drawing the run…");
+    expect(within(screen.getByTestId("evidence-column")).getByTestId("ping-spinner")).toHaveAttribute("aria-label", "Drawing the run…");
     expect(screen.getByTestId("decision")).toHaveTextContent("REFUSED");
   });
 
@@ -391,11 +391,11 @@ describe("2. smart scroll", () => {
     const { rerender } = render(<AgentColumn agent={agent} turns={mk(2)} scrollKey="a" />);
     const s = scroller();
     rerender(<AgentColumn agent={agent} turns={mk(3)} scrollKey="b" />);
-    expect(s.el.scrollTop).toBe(2 * 300 - 8);
+    expect(s.el.scrollTop).toBe(2 * 300 - 112);
     expect(screen.queryByTestId("jump-latest")).toBeNull();
     s.at(0); // scrolled up to read q1
     rerender(<AgentColumn agent={agent} turns={mk(4)} scrollKey="c" />);
-    expect(s.el.scrollTop).toBe(3 * 300 - 8); // they sent q4: it comes into view, no pill
+    expect(s.el.scrollTop).toBe(3 * 300 - 112); // they sent q4: it comes into view, no pill
     expect(screen.queryByTestId("jump-latest")).toBeNull();
   });
   test("a reply that lands while they read an earlier turn does not move them: a pill says so, and Jump goes to the newest", () => {
@@ -407,7 +407,7 @@ describe("2. smart scroll", () => {
     const pill = screen.getByTestId("jump-latest");
     expect(pill).toHaveTextContent("New reply · Jump to latest");
     fireEvent.click(pill);
-    expect(s.el.scrollTop).toBe(2 * 300 - 8);
+    expect(s.el.scrollTop).toBe(2 * 300 - 112);
     expect(screen.queryByTestId("jump-latest")).toBeNull();
     expect(document.activeElement.classList.contains("turn")).toBe(true); // the newest turn, so Tab goes on from there
     expect(document.activeElement).toBe(s.el.querySelector(".turn:last-child"));
@@ -762,10 +762,10 @@ describe("review fixes: smart scroll (counts, resize, the mutations no test caug
   test("a parked visitor follows a reply that lands in the turn they are reading (the turn count did not change)", () => {
     const { rerender } = render(<AgentColumn agent={agent} turns={mk(3)} scrollKey="a" />);
     const s = scroller();
-    s.at(2 * 300 - 8); // parked on the newest turn
+    s.at(2 * 300 - 112); // parked on the newest turn
     s.el.scrollTop = 0; // (as if something moved it) the follow rule, not the scroll position, decides
     rerender(<AgentColumn agent={agent} turns={mk(3)} scrollKey="b" />);
-    expect(s.el.scrollTop).toBe(2 * 300 - 8);
+    expect(s.el.scrollTop).toBe(2 * 300 - 112);
     expect(screen.queryByTestId("jump-latest")).toBeNull();
   });
   test("a turn sent and then answered while the visitor reads an earlier turn: no yank, a New reply pill", () => {
@@ -858,5 +858,214 @@ describe("review fixes: Try next mutations", () => {
     const g = tryNext({ items: [{ id: 1, text: "a", outcome: "hold" }, { id: 2, text: "b", outcome: "Refused" }, { id: 3, text: "c", outcome: "DENY", stops: false }, { id: 4, text: "d", outcome: "PERMIT" }] });
     expect(g.stops.map((i) => i.id)).toEqual([1, 2]);
     expect(g.fresh.map((i) => i.id)).toEqual([3, 4]);
+  });
+});
+
+
+// ---- round 2 of the independent review ------------------------------------------------------------------------------------------------------------------
+
+describe("round 2: the newest turn comes into view whole when it fits, from its top when it does not", () => {
+  let top, height;
+  beforeEach(() => {
+    top = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetTop"); height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
+    Object.defineProperty(HTMLElement.prototype, "offsetTop", { configurable: true, get() { return this.classList?.contains("turn") ? [...this.parentElement.children].indexOf(this) * 300 : 0; } });
+  });
+  afterEach(() => {
+    if (top) Object.defineProperty(HTMLElement.prototype, "offsetTop", top); else delete HTMLElement.prototype.offsetTop;
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", height);
+  });
+  const metrics = () => {
+    const el = screen.getByRole("region", { name: "Conversation, scrollable" });
+    let t = 0;
+    Object.defineProperty(el, "scrollHeight", { configurable: true, get: () => el.querySelectorAll(".turn").length * 300 });
+    Object.defineProperty(el, "clientHeight", { configurable: true, get: () => 200 });
+    Object.defineProperty(el, "scrollTop", { configurable: true, get: () => t, set: (v) => { t = v; } });
+    return el;
+  };
+  const mk = (n) => Array.from({ length: n }, (_, i) => ({ id: i + 1, you: `q${i + 1}`, text: `a${i + 1}` }));
+  test("a turn that fits shows its bottom too (the copy row, governance line, approval buttons)", () => {
+    const { rerender } = render(<AgentColumn agent={agent} turns={mk(1)} scrollKey="a" />);
+    const el = metrics();
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get() { return 150; } });
+    rerender(<AgentColumn agent={agent} turns={mk(3)} scrollKey="b" />);
+    expect(el.scrollTop).toBe(600 + 150 + 8 - 200); // bottom of the newest turn at the bottom edge
+  });
+  test("a turn taller than the scroller is read from its top", () => {
+    const { rerender } = render(<AgentColumn agent={agent} turns={mk(1)} scrollKey="a" />);
+    const el = metrics();
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get() { return 500; } });
+    rerender(<AgentColumn agent={agent} turns={mk(3)} scrollKey="b" />);
+    expect(el.scrollTop).toBe(600 - 8);
+  });
+  test("a reply, an approval card or a governance line appearing in the newest turn (no new turn, no scrollKey from the lab) scrolls it into view", () => {
+    const base = [{ id: 1, you: "q1", text: "a1" }, { id: 2, you: "q2", working: true }];
+    const { rerender } = render(<AgentColumn agent={agent} turns={base} />);
+    const el = metrics();
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get() { return 150; } });
+    el.scrollTop = 0;
+    rerender(<AgentColumn agent={agent} turns={[base[0], { id: 2, you: "q2", text: "the reply", extra: <p>card</p> }]} />);
+    expect(el.scrollTop).toBe(300 + 150 + 8 - 200);
+  });
+  test("the turn list is a polite live region that announces additions, so a reply is spoken", () => {
+    render(<AgentColumn agent={agent} turns={mk(1)} />);
+    expect(screen.getByTestId("turns")).toHaveAttribute("aria-live", "polite");
+    expect(screen.getByTestId("turns")).toHaveAttribute("aria-relevant", "additions");
+  });
+  test("the pill announcement changes with each reply that lands while the visitor is away", () => {
+    const { rerender } = render(<AgentColumn agent={agent} turns={mk(3)} scrollKey="a" />);
+    const el = metrics();
+    el.scrollTop = 0; fireEvent.scroll(el);
+    rerender(<AgentColumn agent={agent} turns={mk(3)} scrollKey="b" />);
+    const first = screen.getByTestId("jump-announce").textContent;
+    expect(first).toBe("New reply. Jump to latest is available.");
+    rerender(<AgentColumn agent={agent} turns={mk(3)} scrollKey="c" />);
+    expect(screen.getByTestId("jump-announce").textContent).toBe("New reply (2). Jump to latest is available.");
+  });
+});
+
+describe("round 2: the hook shows nothing of the run before on the render a new run starts", () => {
+  test("shown, last, revealed and playing are empty on that render, and settle on the next", () => {
+    vi.stubEnv("MODE", "test");
+    const seen = [];
+    const { result, rerender } = renderHook((p) => { const l = useRevealedHops(p); seen.push({ key: p.runKey, shown: l.shown.length, last: l.last && l.last.n, revealed: l.revealed, done: l.done }); return l; }, { initialProps: { hops: UC1_RUN, runKey: "a" } });
+    seen.length = 0;
+    rerender({ hops: UC1_RUN, runKey: "b" });   // a run of the same length: the case where the stale count looked complete
+    expect(seen[0]).toEqual({ key: "b", shown: 0, last: null, revealed: 0, done: false });
+    expect(result.current.shown).toHaveLength(UC1_RUN.length);
+    expect(result.current.done).toBe(true);
+    vi.unstubAllEnvs();
+  });
+});
+
+describe("round 2: Replay is acknowledged to a screen reader even when nothing visibly changes", () => {
+  const props = { hops: UC1_RUN, shown: UC1_RUN, selected: 4, onSelect() {}, started: true, JsonView };
+  test("pressing Replay says so for a moment", () => {
+    vi.useFakeTimers();
+    render(<EvidenceColumn {...props} onReplay={() => {}} />);
+    const region = screen.getByTestId("replay-announce");
+    expect(region).toHaveAttribute("role", "status");
+    expect(region).toBeEmptyDOMElement();
+    fireEvent.click(screen.getByTestId("replay-run"));
+    expect(region).toHaveTextContent("Replaying the run.");
+    act(() => { vi.advanceTimersByTime(1600); });
+    expect(region).toBeEmptyDOMElement();
+    vi.useRealTimers();
+  });
+  test("Save does nothing while the run is not complete, even when it is clicked", () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    render(<EvidenceColumn {...props} shown={UC1_RUN.slice(0, 3)} />);
+    fireEvent.click(screen.getByTestId("save-run"));
+    expect(click).not.toHaveBeenCalled();
+    click.mockRestore();
+  });
+});
+
+describe("round 2: wording and ids", () => {
+  test("a Run button that is off for a reason the lab did not give says only that it is not available", () => {
+    render(<AgentColumn agent={agent} composer={{ kind: "run", onSubmit() {}, disabled: true }} />);
+    const b = screen.getByTestId("composer-run");
+    expect(document.getElementById(b.getAttribute("aria-describedby"))).toHaveTextContent("Not available right now.");
+  });
+  test("two agent columns on one page: each has its own input id, and a chip pick focuses its own column's input", () => {
+    render(<><AgentColumn agent={agent} composer={{ kind: "chat", onSubmit() {}, inputId: "a-input" }} chips={{ label: "A", items: [{ id: 1, text: "chip A", onPick() {} }] }} />
+      <AgentColumn agent={agent} composer={{ kind: "chat", onSubmit() {}, inputId: "b-input" }} chips={{ label: "B", items: [{ id: 1, text: "chip B", onPick() {} }] }} /></>);
+    expect(document.getElementById("a-input")).not.toBeNull();
+    expect(document.getElementById("b-input")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "chip B" }));
+    expect(document.activeElement.id).toBe("b-input");
+    fireEvent.click(screen.getByRole("button", { name: "chip A" }));
+    expect(document.activeElement.id).toBe("a-input");
+  });
+});
+
+describe("round 2: the Now line texts, exactly", () => {
+  const live = (over) => ({ shown: UC1_RUN.slice(0, 6), total: 8, playing: false, held: false, done: false, last: UC1_RUN[5], ...over });
+  test("held, paused, stopped and the not-in-this-path suffix", () => {
+    expect(nowOf(live({ held: true })).text).toBe("Authorize decides on the call (step 6 of 8)");
+    expect(nowOf(live()).text).toBe("at step 6 of 8: Authorize decides on the call");
+    expect(nowOf(live({ playing: true })).text).toBe("Step 6 of 8: Authorize decides on the call");
+    const skip = { ...UC1_RUN[6], verdict: "skip", label: "The MCP tool runs" };
+    expect(nowOf(live({ playing: true, last: skip, shown: [...UC1_RUN.slice(0, 6), skip] })).text).toBe("Step 7 of 8: The MCP tool runs (not in this path)");
+    const denied = UC1_DENY_RUN;
+    expect(nowOf({ shown: denied, total: denied.length, playing: false, held: false, done: true, last: denied[6] }).text).toBe("at step 5: The gateway checks the delegated token");
+  });
+});
+
+describe("round 2: governance with mixed outcomes and every tool kind", () => {
+  const base = [{ n: 1, kind: "gateway-check", verdict: "ok", mock: true }];
+  test("precedence: DENY over HOLD over ERROR over PERMIT, whatever the order the hops arrive in", () => {
+    const hold = { n: 2, kind: "authorize-decision", verdict: "held", mock: true };
+    const err = { n: 3, kind: "policy-check", verdict: "error", mock: true };
+    const deny = { n: 4, kind: "tool-refused", verdict: "deny", mock: true };
+    expect(governanceOf([...base, hold, err]).outcome).toBe("HOLD");
+    expect(governanceOf([...base, err, hold]).outcome).toBe("HOLD");
+    expect(governanceOf([...base, err]).outcome).toBe("ERROR");
+    expect(governanceOf([...base, hold, err, deny]).outcome).toBe("DENY");
+    expect(governanceOf([deny, ...base, hold]).outcome).toBe("DENY");
+  });
+  test("every tool kind is listed, from the request or from the result", () => {
+    for (const kind of ["tool-dispatched", "tool-held", "tool-refused", "tool-call", "api-call"]) {
+      expect(governanceOf([...base, { n: 2, kind, verdict: "ok", mock: true, request: { body: { params: { name: `via_${kind}` } } } }]).tools, kind).toContain(`via_${kind}`);
+    }
+    expect(governanceOf([...base, { n: 2, kind: "tool-dispatched", verdict: "ok", mock: true, response: { body: { result: { tool: "from_result" } } } }]).tools).toEqual(["from_result"]);
+  });
+});
+
+describe("round 2: Replay locks the composer (the lab passes running while a replay plays)", () => {
+  test("Send and the chat chips are off while composer.running is true", () => {
+    const pick = vi.fn(); const send = vi.fn();
+    render(<AgentColumn agent={agent} turns={[{ id: 1, you: "q", text: "a" }]} composer={{ kind: "chat", onSubmit: send, running: true }} chips={{ label: "x", items: [{ id: 1, text: "A chip", onPick: pick }] }} />);
+    fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "more" } });
+    fireEvent.submit(screen.getByTestId("composer-input").closest("form"));
+    fireEvent.click(screen.getByRole("button", { name: "A chip" }));
+    expect(send).not.toHaveBeenCalled();
+    expect(pick).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("round 2b: which part of the newest turn comes into view when the whole turn does not fit", () => {
+  let top, height;
+  beforeEach(() => {
+    top = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetTop"); height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
+    Object.defineProperty(HTMLElement.prototype, "offsetTop", { configurable: true, get() { return this.classList?.contains("turn") ? [...this.parentElement.children].indexOf(this) * 300 : 0; } });
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get() { return 500; } }); // every element is "tall"; individual nodes are set below
+  });
+  afterEach(() => {
+    if (top) Object.defineProperty(HTMLElement.prototype, "offsetTop", top); else delete HTMLElement.prototype.offsetTop;
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", height);
+  });
+  const el = () => {
+    const e = screen.getByRole("region", { name: "Conversation, scrollable" });
+    let t = 0;
+    Object.defineProperty(e, "scrollHeight", { configurable: true, get: () => 3000 });
+    Object.defineProperty(e, "clientHeight", { configurable: true, get: () => 200 });
+    Object.defineProperty(e, "scrollTop", { configurable: true, get: () => t, set: (v) => { t = v; } });
+    return e;
+  };
+  const set = (node, props) => Object.entries(props).forEach(([k, v]) => Object.defineProperty(node, k, { configurable: true, get: () => v }));
+  const turns = (extra) => [{ id: 1, you: "q1", text: "a1" }, { id: 2, you: "q2", text: "a2", extra }];
+
+  test("the turn does not fit but its reply does: the whole reply is shown (the visitor knows what they asked)", () => {
+    const { rerender } = render(<AgentColumn agent={agent} turns={turns()} scrollKey="a" />);
+    const e = el();
+    const reply = screen.getAllByText("a2")[0].closest(".turn__agent");
+    set(reply, { offsetTop: 340, offsetHeight: 150 });
+    rerender(<AgentColumn agent={agent} turns={turns()} scrollKey="b" />);
+    expect(e.scrollTop).toBe(340 + 150 + 8 - 200);
+  });
+  test("an approval card is brought fully into view first, even when the reply around it does not fit", () => {
+    const card = <div className="approval">Approve?</div>;
+    const { rerender } = render(<AgentColumn agent={agent} turns={turns(card)} scrollKey="a" />);
+    const e = el();
+    set(screen.getByText("Approve?"), { offsetTop: 520, offsetHeight: 90 });
+    rerender(<AgentColumn agent={agent} turns={turns(card)} scrollKey="b" />);
+    expect(e.scrollTop).toBe(520 + 90 + 8 - 200);
+  });
+  test("a reply too tall for the scroller is read from the top of the turn", () => {
+    const { rerender } = render(<AgentColumn agent={agent} turns={turns()} scrollKey="a" />);
+    const e = el();
+    rerender(<AgentColumn agent={agent} turns={turns()} scrollKey="b" />);
+    expect(e.scrollTop).toBe(300 - 8);
   });
 });
