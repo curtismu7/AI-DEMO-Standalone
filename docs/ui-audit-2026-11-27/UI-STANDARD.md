@@ -2,7 +2,7 @@
 
 **Status: adopted as the fleet standard, 2026-11-28. Owner approved the Mock E v2 design in this session.**
 **Update 2026-11-28 (owner, later): the run lives in a tab, and "Agent run" is the FIRST and DEFAULT tab on every lab that gets it; the lab's existing tabs stay after it, unchanged. The evidence column has four views: Sequence, Movie reel, Topology, Tokens. The components are `shared/agent-run/` (README there). This replaces "no new tab" and "kill the old bits" below; nothing is removed from a lab.**
-Reference implementation: `mock-e/web/` in this branch (`audit/ui-consistency-2026-11-27`, PR #695), live at `http://localhost:5199/` while the mock dev server runs.
+Reference implementation: `agent-ui-mocks/web/` in this branch (`audit/ui-consistency-2026-11-27`, PR #695), live at `http://localhost:5199/` while the mock dev server runs.
 Fleet reference (real engine): appfire-agent-governance-LAB — same layout, and cohort A labs are being converted per `AGENT-TAB-ROLLOUT-PLAN.md`.
 
 ## What this is

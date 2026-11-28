@@ -2,7 +2,7 @@
 
 **Status:** agreed on decisions 1–3 (owner answered 2026-11-28: shared first then replace; reuse hitl controls; push PR #724); building   **Owner:** curtismu7   **Tier:** 2 (colleagues and the SE cluster use these labs; spec, tests, independent review, owner go before any merge or deploy)
 
-Inputs: `docs/ui-audit-2026-11-27/UI-STANDARD.md` (updated 2026-11-28), `AGENT-TAB-ROLLOUT-PLAN.md`, `shared/agent-run/README.md`, the approved mocks (`mock-e/web`, `#1` chat, `#2` runner).
+Inputs: `docs/ui-audit-2026-11-27/UI-STANDARD.md` (updated 2026-11-28), `AGENT-TAB-ROLLOUT-PLAN.md`, `shared/agent-run/README.md`, the approved mocks (`agent-ui-mocks/web`, `#1` chat, `#2` runner).
 
 ## Goal
 Make the first two real labs follow the agent-run standard: "Agent run" is the first and default tab, the agent column on the left, the evidence column on the right with four views (Sequence, Movie reel, Topology, Tokens), the live hop-by-hop reveal, the quiet look. Nothing a lab does today is lost. These two pilots prove the reusable components (`shared/agent-run/`) before the rest of the fleet.

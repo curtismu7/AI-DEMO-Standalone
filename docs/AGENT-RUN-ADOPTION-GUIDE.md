@@ -123,7 +123,7 @@ Engine rules (enforced by `hopDetail.mjs` and its tests):
 
 ## 7. Wire the page: chat lab (the "Chat" pattern)
 
-This is the runnable `mock-e/web/src/mocks/ChatMock.jsx`, with the engine call made real. Run the mocks to see it: `cd mock-e/web && npm install && npm run dev`, then `/#1` (chat lab) and `/#2` (runner lab).
+This is the runnable `agent-ui-mocks/web/src/mocks/ChatMock.jsx`, with the engine call made real. Run the mocks to see it: `cd agent-ui-mocks/web && npm install && npm run dev`, then `/#1` (chat lab) and `/#2` (runner lab).
 
 ```jsx
 // web/src/AgentRunTab.jsx
@@ -204,7 +204,7 @@ Things worth knowing:
 
 ## 8. Wire the page: runner lab (the "Run button" pattern, with a hold)
 
-For labs with no free-text prompt (testers, approval/MFA labs). The left column is a **use-case picker + one Run button**; a hold waits for a person **inside the turn**. This is `mock-e/web/src/mocks/TabMock.jsx`.
+For labs with no free-text prompt (testers, approval/MFA labs). The left column is a **use-case picker + one Run button**; a hold waits for a person **inside the turn**. This is `agent-ui-mocks/web/src/mocks/TabMock.jsx`.
 
 ```jsx
 const live = useRevealedHops({ hops: run.hops, runKey: run.key });
@@ -405,7 +405,7 @@ with sync_playwright() as p:
 | Components, README, pin, tests | `AI-DEMO-Standalone/shared/agent-run/` |
 | Canonical evidence (with `castHops`, `actorStrip`) | `shared/evidence/` |
 | Hop format, catalog, `enrichHop` / `validateHop` | `shared/hop-detail/` |
-| Runnable reference pages (chat, runner with a hold) | `mock-e/web/src/mocks/ChatMock.jsx`, `TabMock.jsx` (`npm run dev`, `/#1`, `/#2`) |
+| Runnable reference pages (chat, runner with a hold) | `agent-ui-mocks/web/src/mocks/ChatMock.jsx`, `TabMock.jsx` (`npm run dev`, `/#1`, `/#2`) |
 | The standard and the rollout plan | `docs/ui-audit-2026-11-27/UI-STANDARD.md`, `AGENT-TAB-ROLLOUT-PLAN.md` |
 | Pilot spec (customer-agent, hitl-mfa) | `docs/specs/2026-11-28-agent-run-pilot-customer-agent-hitl-mfa.md` |
 | The PR | `curtismu7/AI-DEMO-Standalone` #724 (stacked on #695) |

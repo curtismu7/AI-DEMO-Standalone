@@ -1,7 +1,7 @@
 # Rollout plan: live "Agent" evidence tab across the -LAB fleet
 
 Owner draft, 2026-11-28 · branch `audit/ui-consistency-2026-11-27` (PR #695) ·
-Reference implementation: `mock-e/web/` in this branch (open questions from the owner are marked **Q**).
+Reference implementation: `agent-ui-mocks/web/` in this branch (open questions from the owner are marked **Q**).
 
 ## 0. What the feature is (and is not)
 

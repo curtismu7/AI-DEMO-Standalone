@@ -45,7 +45,7 @@ They sit beside `shared/evidence/` and import it by sibling path, so a lab vendo
 
 ## Defects found while building
 
-- **Reel overflow (also in the adopted Mock E):** `.reel-vertical { max-height: 120px }` made the movie-reel frames spill out of the evidence card, so anything placed after the reel was overlapped. Fixed in `mock-e/web/src/app.css` and `agent-run.css`. `UI-STANDARD.md` still says "reel ~120px": the wording should become "one row".
+- **Reel overflow (also in the adopted Mock E):** `.reel-vertical { max-height: 120px }` made the movie-reel frames spill out of the evidence card, so anything placed after the reel was overlapped. Fixed in `agent-ui-mocks/web/src/app.css` and `agent-run.css`. `UI-STANDARD.md` still says "reel ~120px": the wording should become "one row".
 - **`card--bad` had no style anywhere:** a refusal banner had no red edge. Defined in `agent-run.css`.
 - **A kept lab panel showed data from a hop that never ran** (a skipped hop's response): fixed in the mock by showing only `verdict: "ok"` results; labs must do the same.
 - Mock E's "Movie reel" chip did nothing useful: it is now a show/hide toggle for the strip.
