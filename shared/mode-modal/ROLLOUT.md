@@ -91,6 +91,14 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 - **Fixed ports** (field-notes 7804, env-map 7805): another process may hold it. Use the lab's test helper that starts the server on an ephemeral port (`web/src/labProcess.mjs` in field-notes, `LAB_ENV='{"MODE":"mock",...}'`) or the lab's own port when free.
 - **Real shot without a Real backend:** intercept `/api/info` in Playwright with `route.fetch()` and set `source: real`; say in the PR that the Real screenshot was intercepted.
 - **Excludes for the symlink** go into each lab's own `$(git rev-parse --git-common-dir)/info/exclude`.
+- **A banner component that also renders the intro paragraph** (intent-console): keep the intro on the page as a plain `<p className="intro" data-testid="intro">` and use that testid as the "page loaded" signal.
+- **Tab-order and first-Tab e2e checks** must click Got it first (hostile-mcp "skip link is the first tab stop").
+- **OrbStack can hold a lab's only allowed port** (intent-console 7825): use the lab's bind override (`INTC_BIND=::1`, browse `http://[::1]:7825/`) and `lsof -i :<port>` first.
+- **Dist-dependent server tests** (idjag-runner `ship.test.js`) need `npm run build` first or fail with "web/dist missing"; not a regression.
+- **Dead banner CSS in the lab's own sheet** (a class only that banner used, such as `.banner-real` or `.page > .banner`): remove it. A static HTML page in the lab (`web/public/*.html`) keeps its own `.banner`: name it in the PR.
+- **Server tests pinning source words** (hostile-mcp's `mockonly.test.js` greps `App.jsx` for "deliberately hostile" and "mock-only"): keep those words in `App.jsx`. Server `banner` fields the page no longer reads now drift from the modal line: name it; a follow-up PR can remove the fields and tests together.
+- **An always-real lab with no Mock** (idjag-runner): pass `mode="real"` and write a line that says what is true; invent no switch.
+- **Story intro step that was not banner-only** (hitl-mfa-lab): keep it; retarget its bubble to the header mode pill with a live `mode: Mock|Real` line; step keys and order unchanged.
 - **No Air, no node_modules.** If `air-test` exits 3, run locally with `--testTimeout=60000`. A fresh worktree has no `node_modules`: `npm ci` there, or symlink the lab checkout's `node_modules` (same lockfile; the symlink stays untracked). `python3 -I` cannot import playwright: run the browser script without `-I`.
 - **Browser check recipe.** Build (`npm run build`), start the lab server on a free port with `PORT=<n> STANDALONE_ENV=/nonexistent/none node server/src/index.js` (not 7819: OrbStack holds it; if the lab's host guard rejects the host, set `LAB_ALLOWED_HOSTS`), screenshot at 1920x1080 and 1800x1169, close the modal before clicking through the page, then stop the server you started (by pid, never `pkill -f`).
 
@@ -137,11 +145,11 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 | field-notes-LAB | 7 | built; web 78, server 40, scripts 12/13 (identical on clean main), both sizes Mock and Real; no /code-review | [#23](https://github.com/curtismu7/field-notes-LAB/pull/23) |
 | gateway-claims-LAB | 7 | built; web 169, server 198, scripts 26, both sizes, fixed mock, claim banners kept; no /code-review | [#38](https://github.com/curtismu7/gateway-claims-LAB/pull/38) |
 | gateway-suite-LAB | 7 | built; web 64, server 35, both sizes Mock and Real(intercepted); talk-track regenerated; no /code-review | [#29](https://github.com/curtismu7/gateway-suite-LAB/pull/29) |
-| hitl-mfa-lab-LAB | 8 | - | |
-| hostile-a2a-LAB | 8 | - | |
-| hostile-mcp-LAB | 8 | - | |
-| idjag-runner-LAB | 8 | - | |
-| intent-console-lab-LAB | 8 | - | |
+| hitl-mfa-lab-LAB | 8 | built; web 311, server 175, scripts 33, take.py rehearsal ok (10 stills), Story walked to step 2, Mock both sizes, Real intercepted; video not re-recorded; no /code-review | [#81](https://github.com/curtismu7/hitl-mfa-lab-LAB/pull/81) |
+| hostile-a2a-LAB | 8 | built; web 109, server 113, scripts 21, e2e 54, Mock both sizes, Real intercepted; new REAL wording; no /code-review | [#36](https://github.com/curtismu7/hostile-a2a-LAB/pull/36) |
+| hostile-mcp-LAB | 8 | built; web 123, server 258, scripts 19, e2e 27, local and hosted both sizes; check-forbidden-strings flags docker-compose.yml (untouched); no /code-review | [#32](https://github.com/curtismu7/hostile-mcp-LAB/pull/32) |
+| idjag-runner-LAB | 8 | built; fixed mode real (no Mock exists); web 97, server 30, both sizes REAL; new wording; no /code-review | [#26](https://github.com/curtismu7/idjag-runner-LAB/pull/26) |
+| intent-console-lab-LAB | 8 | built; web 67, server 57, scripts 15, Mock both sizes, Real intercepted; no /code-review | [#10](https://github.com/curtismu7/intent-console-LAB/pull/10) |
 | intent-par-inspector-LAB | 9 | built; web 85, server 73, scripts 26, both sizes Mock, fixed mock (server 409s Real); no /code-review | [#32](https://github.com/curtismu7/intent-par-inspector-LAB/pull/32) |
 | intent-purpose-behaviour-LAB | 9 | built; web 171, server 189, scripts 24, both sizes Mock and Live (Live maps to REAL, new wording); claim label now modal + per-card tags (decision); no /code-review | [#33](https://github.com/curtismu7/intent-purpose-behaviour-LAB/pull/33) |
 | jev-lab-LAB | 9 | built; web 59, server 31, scripts 27, both sizes Mock and Real(intercepted); no /code-review | [#25](https://github.com/curtismu7/jev-lab-LAB/pull/25) |
