@@ -164,6 +164,14 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 - **Real-when-configured labs** (salesforce-privilege): mode is null until `/api/info` answers, so `suppress={!source}` means MOCK is never guessed; the race test becomes "held info shows no modal, then REAL"; a harness `overrides` can return a promise to hold it.
 - **Slow server suites under load** (5 to 10 minutes): run in the background to a log with a trailing `exit` line.
 - **Forks differ:** salesforce-privilege (a fork of saas-access) removed the claim chips by design; check each fork's CLAUDE.md for the persistent-label rule separately. Chip-based tests that used the banner as the "mode switched" signal should wait on the header mode chip (`data-testid="mode"`).
+- **Pre-dismiss in the test setup file:** `beforeEach(sessionStorage.setItem(<key>-seen-*))` and `afterEach(sessionStorage.clear())` in `web/src/testSetup.js` keeps every page test clean; the modal's own tests `sessionStorage.clear()` in their `beforeEach`.
+- **Hosted text as the MOCK line:** keep `mode="mock"` with a separate `storageKey` (`tw-mode-hosted`) and test that a local-build dismissal does not hide the hosted line.
+- **Tests waiting on banner text as "page loaded"** (`findByText(/REAL: Decode/)`): search for `REAL:` and `MOCK:` prefixes and re-point to `waitFor(mode-badge)`.
+- **Keyed modal across two returns:** `<ModeModal key="mode-modal">` in both the loading/error fragment and the loaded one; assert it is the same element before and after load.
+- **A checkout without usable deps** (`Cannot find package 'vite'`): `npm ci` in the worktree, and in `web/` for a lab with its own lockfile there.
+- **OrbStack on a lab's only port** (spiffe-issuer 7828): `SPIFFE_BIND=::1 PORT=7828 LAB_ALLOWED_HOSTS='[::1]:7828'` and browse `http://[::1]:7828`.
+- **Keyboard-driven pages** (Escape, `p`): pre-dismiss the modal first or it consumes the key.
+- **A single-page lab whose CLAUDE.md says "banner on every page"** is the old family rule 2, which this spec amends: re-point minimally and say persistence is weaker.
 - **No Air, no node_modules.** If `air-test` exits 3, run locally with `--testTimeout=60000`. A fresh worktree has no `node_modules`: `npm ci` there, or symlink the lab checkout's `node_modules` (same lockfile; the symlink stays untracked). `python3 -I` cannot import playwright: run the browser script without `-I`.
 - **Browser check recipe.** Build (`npm run build`), start the lab server on a free port with `PORT=<n> STANDALONE_ENV=/nonexistent/none node server/src/index.js` (not 7819: OrbStack holds it; if the lab's host guard rejects the host, set `LAB_ALLOWED_HOSTS`), screenshot at 1920x1080 and 1800x1169, close the modal before clicking through the page, then stop the server you started (by pid, never `pkill -f`).
 
@@ -270,11 +278,11 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 | salesforce-privilege-LAB | 19 | built; web 234, server 184, scripts 55, both sizes Mock and Real(intercepted); no persistent label now (decision); new REAL wording; no /code-review | [#11](https://github.com/curtismu7/salesforce-privilege-LAB/pull/11) |
 | secrets-vault-LAB | 19 | built; web 180, server 275, scripts 31, both sizes Mock and Live; Live maps to REAL (decision); ClaimTag on 6 tabs asserted; no /code-review | [#34](https://github.com/curtismu7/secrets-vault-LAB/pull/34) |
 | session-LAB | 19 | built; web 52, server 83, scripts 19, e2e 40, both sizes local and hosted(intercepted); header margin fixed; no persistent label now (decision); no /code-review | [#28](https://github.com/curtismu7/session-LAB/pull/28) |
-| spiffe-issuer-LAB | 20 | - | |
-| stolen-token-LAB | 20 | - | |
-| token-workbench-LAB | 20 | - | |
-| trusted-issuers-LAB | 20 | - | |
-| wimse-lab-LAB | 20 | - | |
+| spiffe-issuer-LAB | 20 | built; Story 11 to 10 steps (intro step pointed only at the banner), take.py pre-dismiss (py_compile only, video not re-recorded); web 130, server 101, scripts 26, video unittest 46, both sizes Mock and Real(intercepted); no /code-review | [#41](https://github.com/curtismu7/spiffe-issuer-LAB/pull/41) |
+| stolen-token-LAB | 20 | built; fixed mock; web 86, server 103, scripts 28, both sizes; README/talk-track promised banner everywhere (flagged); no /code-review | [#33](https://github.com/curtismu7/stolen-token-LAB/pull/33) |
+| token-workbench-LAB | 20 | built; web 115, server 134, scripts 44, e2e 51, e2e:real 33, both sizes Mock/Real/hosted(intercepted); no /code-review | [#37](https://github.com/curtismu7/token-workbench-LAB/pull/37) |
+| trusted-issuers-LAB | 20 | built; web 55, server 94, both sizes Mock and Real(intercepted); new REAL wording; no /code-review | [#9](https://github.com/curtismu7/trusted-issuers-LAB/pull/9) |
+| wimse-lab-LAB | 20 | built; fixed mock; web 44 (4 new), server 25, both sizes; single-page lab, persistence weaker (confirm); no /code-review | [#12](https://github.com/curtismu7/wimse-lab-LAB/pull/12) |
 | worker-demo-LAB | 21 | built; web 117, server 95, scripts 29, both sizes hosted mock and local (genuine states); modal held until info answers; no /code-review | [#29](https://github.com/curtismu7/worker-demo-LAB/pull/29) |
 | workload-cert-lab-LAB | 21 | built; fixed mock; web 45, server 15, both sizes Mock; CLAUDE.md banner-on-every-page rule reworded; no /code-review | [#9](https://github.com/curtismu7/workload-cert-lab-LAB/pull/9) |
 | workload-identity-LAB | 21 | built; web 161, server 68, both sizes Mock and Real(intercepted); no /code-review | [#44](https://github.com/curtismu7/workload-identity-LAB/pull/44) |
