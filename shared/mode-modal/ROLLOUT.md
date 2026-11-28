@@ -74,6 +74,13 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 - **Lab docs that require the banner on every tab** (CLAUDE.md, README, safety): re-point to the modal and flag the weaker persistence in the PR (see "Needs a decision": persistent claim labels).
 - **Health or error alert paragraphs** that use `className="banner"` are not the simulation paragraph: leave them and their `.banner[data-state]` CSS, and say so.
 - **A flaky "no free port in N-M" in a lab's server tests** on a busy machine is a clash with other sessions, not a regression: rerun that file alone.
+- **Persistent honesty label rule.** If a lab's CLAUDE.md requires a label "on every tab, presenter mode too", check that a per-tab tag exists (data-protection's `ClaimTag`) before dropping the banner and assert it per tab in a test; if none does, stop and ask. Re-word the doc and flag it in the PR.
+- **Per-lab env and ports** (data-protection 7200-7249 with `DPL_LAB_MODE=live`, a bare `MODE` is ignored; delegation 7690-7699 and `MODE=real` needs all three `DLB_REAL_*`; demo-map only 7808 so Mock and Real shots run one after the other, with `SHELF_URL` at a fake loopback shelf): read `server/src/safety.js` or `config.js` before the browser step.
+- **A worktree named `<lab>-modal` can fail tests that expect the checkout dir `<lab>`** (customer-agent's doctor test): check against clean main before blaming the change.
+- **One identical pin test** (`web/src/mode-modal.pin.test.js`, cwd `web/`, reads `src/mode-modal`) works in every lab without a repo-checks script: copy it from customer-agent-LAB PR #59.
+- **Holding a fetch for the Real-on-load race** where the harness's delay hook cannot return a promise: wrap `globalThis.fetch` for the `/api/info` call around `render`.
+- **Second tab or page in an e2e** needs its own pre-dismiss init script. In zsh an inline `( ... # full-output)` is a parse error: redirect to a log file and grep `^ℹ` for node --test counts.
+- **Server-side banner text** (`BANNER`, `HOSTED_BANNER`, `/api/story` banner) pinned by server tests or `deploy.sh` stays; the served HTML may still carry the hosted banner until React replaces it: name it in the PR.
 - **No Air, no node_modules.** If `air-test` exits 3, run locally with `--testTimeout=60000`. A fresh worktree has no `node_modules`: `npm ci` there, or symlink the lab checkout's `node_modules` (same lockfile; the symlink stays untracked). `python3 -I` cannot import playwright: run the browser script without `-I`.
 - **Browser check recipe.** Build (`npm run build`), start the lab server on a free port with `PORT=<n> STANDALONE_ENV=/nonexistent/none node server/src/index.js` (not 7819: OrbStack holds it; if the lab's host guard rejects the host, set `LAB_ALLOWED_HOSTS`), screenshot at 1920x1080 and 1800x1169, close the modal before clicking through the page, then stop the server you started (by pid, never `pkill -f`).
 
@@ -110,11 +117,11 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 | ciba-hitl-lab | 5 | built; web 144, server 32, scripts 30/32 (2 pre-existing: hygiene EISDIR, forbidden-strings), both sizes Mock and Real(intercepted); no /code-review | [#40](https://github.com/curtismu7/ciba-hitl-lab-LAB/pull/40) |
 | cimd-LAB | 5 | built; web 267, server 266, both sizes Mock/Real/hosted, Story walked 10 of 10 no modal; one Story caption reworded; no /code-review | [#42](https://github.com/curtismu7/cimd-LAB/pull/42) |
 | coding-agents-LAB | 5 | skipped: three-way mode (Mock, Live, Real); needs a decision | |
-| customer-agent-LAB | 6 | - | |
-| data-protection-LAB | 6 | - | |
-| delegation-lab-LAB | 6 | - | |
-| demo-map-LAB | 6 | - | |
-| diagram-prove-lab | 6 | - | |
+| customer-agent-LAB | 6 | built; web 287, server 294/296 (2 unrelated: load timeout, doctor dir name), scripts 89, e2e 563/569 (6 identical on clean main), both sizes Mock/hosted/Real(intercepted); no /code-review | [#59](https://github.com/curtismu7/customer-agent-LAB/pull/59) |
+| data-protection-LAB | 6 | built; web 132, server 372, scripts 21, both sizes Mock and Live; UNVERIFIED label now modal + ClaimTag on every tab (docs re-worded; owner call); no /code-review | [#28](https://github.com/curtismu7/data-protection-LAB/pull/28) |
+| delegation-lab-LAB | 6 | built; web 113, server 64, scripts 18, both sizes Mock/hosted/Real(placeholders); Real line says runs are still mock; no /code-review | [#35](https://github.com/curtismu7/delegation-lab-LAB/pull/35) |
+| demo-map-LAB | 6 | built; web 63, server 81, scripts 14 pass/1 fail (identical on clean main), both sizes Mock and Real(fake shelf); no /code-review | [#18](https://github.com/curtismu7/demo-map-LAB/pull/18) |
+| diagram-prove-lab | 6 | built; web 143, core 52, server 26, scripts 23, e2e pass, both sizes local and hosted, fixed mock (Real unreachable); no /code-review | [#24](https://github.com/curtismu7/diagram-prove-lab-LAB/pull/24) |
 | env-map-LAB | 7 | - | |
 | federated-identity-LAB | 7 | - | |
 | field-notes-LAB | 7 | - | |
@@ -192,5 +199,5 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 ## Needs a decision
 - **ap-platform-agents-lab, ap-registry-lab, ap-self-hosted-lab, ap-agentic-apps-lab, ap-fed-identity-lab** (and probably other `ap-*` labs): each is one static `public/index.html` plus a tiny `server.js`, with no React, no build and no repo of its own (plain directories in the superproject). The pinned `ModeModal.jsx` cannot be vendored without a bundler. Options: (a) a plain-JS port of the modal in `shared/mode-modal/` with its own pin, (b) leave their fixed `SIMULATED` banner as is. Their tests pin `/SIMULATED/`.
 - **appfire-agent-governance-LAB**: CLAUDE.md records the owner rule "the page never says how it runs (2026-11-16: 'Stop calling out mock, demo watchers do not need to know')", enforced by no-mock-words tests. A MOCK/REAL modal reverses it. Options: exempt this lab, or overrule the 11-16 rule.
-- **Persistent claim labels** (ai-policies-LAB, agent-gateway-inspector-LAB, agent-governance-LAB): their CLAUDE.md or docs required an UNVERIFIED/claim banner on every tab. It is now in the modal line plus each claim's own tag, so after "Got it" the page-level label is gone. Decision: add a persistent claim strip to these (and any later lab with the same rule), or accept the modal.
+- **Persistent claim labels** (ai-policies-LAB, agent-gateway-inspector-LAB, agent-governance-LAB, data-protection-LAB): their CLAUDE.md or docs required an UNVERIFIED/claim banner on every tab. It is now in the modal line plus each claim's own tag, so after "Got it" the page-level label is gone. Decision: add a persistent claim strip to these (and any later lab with the same rule), or accept the modal.
 - **coding-agents-LAB**: three modes. Live is a local real engine (loopback, zero outbound network) that the header toggle labels "Real"; Real is actual AI Gateway enforcement with simulated agents. A REAL modal over the loopback Live engine would overclaim. Options: Live shows MOCK with its own line and a per-mode `storageKey`, or a third label.
