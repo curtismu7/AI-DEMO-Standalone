@@ -22,7 +22,7 @@
  *
  * Rules (stable ids; status PASS / DRIFT / WARN / INFO; DRIFT is what an enforced page may not have):
  *   P1  app shell: exactly one shell-bar (or InspectorShell) and one page header, styled
- *   P2  simulation banner is the FIRST content element, has text, and is not a hardcoded "live"
+ *   P2  simulation banner is the FIRST content element, has text, and is not a hardcoded "live" (or the page renders the shared <ModeModal>, which replaces it)
  *   P3  page content sits in <main> inside a centred max-width frame
  *   P4  cards: bordered, token top edge (accent edge optional)
  *   P6  inspector layout (Tester tier): three parts when used
@@ -1786,6 +1786,9 @@ const isBannerEl = (e) => BANNER_NAME.test(e.name) || hasClass(e, /^banner$|(?:^
 const CONTENT_TAG = /^(?:h[1-6]|section|article|form|table|p|pre|ul|ol|dl|button|input|select|textarea|details|img)$/;
 function ruleP2(u, tier) {
   const R = 'P2';
+  // Rule 2 (owner, 2026-11-28): the real-or-mock modal replaces the simulation banner. It is an overlay, so its position in the tree does not matter.
+  const modal = u.els.find((e) => e.name === 'ModeModal');
+  if (modal) return PASS(R, `real-or-mock modal at ${fmt(loc(modal))}`);
   const list = u.order.length ? u.order : u.els;
   const bi = list.findIndex(isBannerEl);
   let banner = bi >= 0 ? list[bi] : null;
