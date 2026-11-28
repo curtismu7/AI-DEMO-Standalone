@@ -103,6 +103,12 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 - **`findByRole("dialog")`** (drawers, ClientDialog) also goes ambiguous while the modal is open: dismiss it first.
 - **Is a failing script test pre-existing?** `git worktree add --detach <scratch>/clean origin/main`, run just that test file, then remove the worktree.
 - **Never bypass a repo hook** (`-c core.hooksPath=/dev/null`, `--no-verify`). If a hook fails in a fresh worktree, stop and report it; do not work around it. (Wave 10's first lab bypassed one once and ran gitleaks by hand instead; no leaks found.)
+- **Multi-view bundles** that render through one shared `Frame` (muse): one modal in the Frame with a per-view `modeKey` and `modeLines`; `mode === null` means "no modal yet" and `?? 'mock'` means "unknown", so the loading return never shows a guessed MOCK. A page a real assistant or person is sent to (a sign-in dialog) may need excluding: the modal can sit over it and Escape will not reach it (decision).
+- **Banner text from the server** (`/api/vendors`, `/api/scenarios`, `/api/info`): move the lines client-side into an exported `MODE_LINES` or `STATE_LINES`; leave the server `BANNER` and `banner` fields alone (tests pin them). Vary `storageKey` per state (hosted, local, unknown, live gate) so the modal re-shows when the state resolves, no component edit.
+- **A lab whose live gate is open starts in `source: real`** by default: test the default as well as the toggle. Reused old live text that says "NOT a simulation" can read oddly under a REAL headline: reword and flag it.
+- **Render the modal after `</main>`**, not inside it: a modal in `main` breaks "remounts the page" tests that read `main.lastElementChild`.
+- **Shell traps:** in zsh `path` is tied to `PATH` (a loop variable named `path` breaks every command; use `pg`). `HOME=<tmpdir>` on a command that also runs Playwright breaks the browser lookup: set `HOME` only on the server process. Use `textContent`, not `innerText`, for badges that CSS upper-cases.
+- **Check static `public/*.html` pages** in React labs as well (muse): they hold banners the pinned `.jsx` cannot replace; do the React views, list the static pages under "Needs a decision".
 - **No Air, no node_modules.** If `air-test` exits 3, run locally with `--testTimeout=60000`. A fresh worktree has no `node_modules`: `npm ci` there, or symlink the lab checkout's `node_modules` (same lockfile; the symlink stays untracked). `python3 -I` cannot import playwright: run the browser script without `-I`.
 - **Browser check recipe.** Build (`npm run build`), start the lab server on a free port with `PORT=<n> STANDALONE_ENV=/nonexistent/none node server/src/index.js` (not 7819: OrbStack holds it; if the lab's host guard rejects the host, set `LAB_ALLOWED_HOSTS`), screenshot at 1920x1080 and 1800x1169, close the modal before clicking through the page, then stop the server you started (by pid, never `pkill -f`).
 
@@ -169,11 +175,11 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 | mcp-surface-LAB | 11 | - | |
 | meridian-air-LAB | 11 | - | |
 | mfa-admin-mcp-lab | 11 | - | |
-| mock-authorize-LAB | 12 | - | |
-| muse-LAB | 12 | - | |
-| obo-lab-LAB | 12 | - | |
-| observability-LAB | 12 | - | |
-| p1-third-party-exchange-LAB | 12 | - | |
+| mock-authorize-LAB | 12 | built; web 120, server 50, scripts 26/27 (host check flags ci.yml and TopMenu.jsx, not in diff, not rerun on clean main), e2e 17, both sizes Mock and Real(intercepted); no /code-review | [#34](https://github.com/curtismu7/mock-authorize-LAB/pull/34) |
+| muse-LAB | 12 | built, React views only (static pages left: decision); web 126, server 427, both sizes 3 views, hosted, Real(intercepted); modal over the sign-in dialog (decision); no /code-review | [#56](https://github.com/curtismu7/muse-LAB/pull/56) |
+| obo-lab-LAB | 12 | built; web 95, server 41, scripts 30, both sizes Mock and Real(intercepted); new REAL wording; no /code-review | [#33](https://github.com/curtismu7/obo-lab-LAB/pull/33) |
+| observability-LAB | 12 | built; web 112, server 123, scripts 31, both sizes Mock and Real(intercepted); no /code-review | [#69](https://github.com/curtismu7/observability-LAB/pull/69) |
+| p1-third-party-exchange-LAB | 12 | built; web 134, server 111, scripts 29, both sizes local/hosted, Real and live-gate intercepted; REAL line reuses old text, reword suggested; no /code-review | [#32](https://github.com/curtismu7/p1-third-party-exchange-LAB/pull/32) |
 | p1az-inspector-LAB | 13 | - | |
 | personal-agent-demo-LAB | 13 | - | |
 | pf-agent-client-sync-lab | 13 | - | |
@@ -224,3 +230,4 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 - **Persistent claim labels** (ai-policies-LAB, agent-gateway-inspector-LAB, agent-governance-LAB, data-protection-LAB, intent-purpose-behaviour-LAB, federated-identity-LAB, mcp-discovery-LAB LIVE strip): their CLAUDE.md or docs required an UNVERIFIED/claim banner on every tab. It is now in the modal line plus each claim's own tag, so after "Got it" the page-level label is gone. Decision: add a persistent claim strip to these (and any later lab with the same rule), or accept the modal.
 - **coding-agents-LAB**: three modes. Live is a local real engine (loopback, zero outbound network) that the header toggle labels "Real"; Real is actual AI Gateway enforcement with simulated agents. A REAL modal over the loopback Live engine would overclaim. Options: Live shows MOCK with its own line and a per-mode `storageKey`, or a third label.
 - **learning-hub-LAB**: no simulation banner locally; `MockBanner` shows only with `MOCK_ONLY=1` (hosted). A local run reads real local pack files and says nothing about mock or real. Options: modal only in the hosted state (today's behaviour; fails criterion 2), or a fixed MOCK modal locally (new wording, arguably misleading), or exempt the lab.
+- **muse-LAB** (React views done, PR #56): `web/public/clients.html` (a true simulation banner), `how-agent-connect-works.html` and `cimd.html` are plain HTML with their own `<p class="banner">`, like the `ap-*` labs; the lab is in an in-between state. Also the sign-in page `/connector/signin` (where a real assistant sends a person): exclude it from the modal, or accept the modal over the dialog.
