@@ -6,7 +6,7 @@ They draw `demo-hop/1` hops (see `../hop-detail/README.md`): the server enriches
 
 ## Use
 
-Copy every file in this folder into `web/src/evidence/` unchanged. Needs React 18 and the shared `standalone-ui.css` (the `--lane-*` tokens and the base tokens). No other dependency.
+Copy every file in this folder into `web/src/evidence/` unchanged. Needs React 18, the shared `standalone-ui.css` (the `--lane-*` tokens and the base tokens) and the vendored shared JSON pane at `web/src/components/JsonPane.jsx` (Rule 24: the step detail shows a hop's request, response and claim objects through it, and decodes tokens under it, Rule 24b). Import path is `../components/JsonPane.jsx`; no lab edits it.
 
 ```jsx
 import SequenceView from "./evidence/SequenceView";
