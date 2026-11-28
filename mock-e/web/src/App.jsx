@@ -175,15 +175,7 @@ export default function App() {
                 </div>
               </div>
             </div>
-          ) : (
-            <div className="hello" aria-label="Welcome">
-              <span className="avatar avatar--agent avatar--big" aria-hidden="true">AI</span>
-              <div>
-                <p className="hello__title">Hi, I'm the Meridian Air booking agent.</p>
-                <p className="ev-muted">Ask me something — I'll work through the bank's security machinery live, and you'll watch every hop on the diagram below. Try a chip in the left panel, or type here.</p>
-              </div>
-            </div>
-          )}
+          ) : null}
         </section>
 
         {/* ===== the run: sequence (live, full width of the main column) + vertical reel on the right; detail below ===== */}
