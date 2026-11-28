@@ -42,6 +42,12 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 - **Pre-existing failures are not yours.** Check any failing script or CI job against a clean `origin/main` before touching it (examples seen: content-pack and talk-track script tests, an e2e that dies at a select, the attribution check failing on old commits); report them, do not fix them in this PR.
 - **Counting test results.** The test-output hook filters `npm test`; append `# full-output` and read the log file for server and script counts.
 - **Bash calls do not share background processes.** Start the lab server and run Playwright in the same call; the scratchpad is shared between sessions, so use your own subfolder for screenshots.
+- **Check the lab is workable before making a worktree.** `gh repo view curtismu7/<lab>` must exist, and the lab must have `web/src` (React). A lab that is a plain directory in the superproject with a static `public/index.html` and no build cannot vendor the pinned `.jsx` without a new dependency: skip it and list it under "Needs a decision".
+- **Read the lab's CLAUDE.md for "mock", "simulat" and "banner" first.** An owner rule such as "never say mock" (appfire-agent-governance-LAB) is a stop condition: skip and report.
+- **A second banner stays.** A non-simulation banner that uses the `.banner` class (a claim or UNVERIFIED label, for example attack-gallery's `ClaimBanner`) is not removed. Assert on the simulation banner's `data-testid` being gone, not on the class.
+- **Clear sessionStorage once.** If the lab has a shared `testSetup.js` with an `afterEach`, clear sessionStorage there instead of editing every test file.
+- **Reuse pinned wording verbatim.** A banner sentence pinned by a regex (for example `/mocks/`) goes into the modal line word for word; reword and the test fails.
+- **No `timeout` command on macOS.** Run `node scripts/e2e.mjs` plainly (it starts its own server on `E2E_PORT`).
 - **No Air, no node_modules.** If `air-test` exits 3, run locally with `--testTimeout=60000`. A fresh worktree has no `node_modules`: `npm ci` there, or symlink the lab checkout's `node_modules` (same lockfile; the symlink stays untracked). `python3 -I` cannot import playwright: run the browser script without `-I`.
 - **Browser check recipe.** Build (`npm run build`), start the lab server on a free port with `PORT=<n> STANDALONE_ENV=/nonexistent/none node server/src/index.js` (not 7819: OrbStack holds it; if the lab's host guard rejects the host, set `LAB_ALLOWED_HOSTS`), screenshot at 1920x1080 and 1800x1169, close the modal before clicking through the page, then stop the server you started (by pid, never `pkill -f`).
 
@@ -68,11 +74,11 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 | ai-policies-LAB | 3 | - | |
 | ap-agentic-apps-lab | 3 | - | |
 | ap-fed-identity-lab | 3 | - | |
-| ap-platform-agents-lab | 4 | - | |
-| ap-registry-lab | 4 | - | |
-| ap-self-hosted-lab | 4 | - | |
-| appfire-agent-governance-LAB | 4 | - | |
-| attack-gallery-LAB | 4 | - | |
+| ap-platform-agents-lab | 4 | skipped: static page, no React/build and no repo of its own; needs a decision | |
+| ap-registry-lab | 4 | skipped: static page, no React/build and no repo of its own; needs a decision | |
+| ap-self-hosted-lab | 4 | skipped: static page, no React/build and no repo of its own; needs a decision | |
+| appfire-agent-governance-LAB | 4 | skipped: its CLAUDE.md records an owner rule (2026-11-16) that the page never says mock; needs a decision | |
+| attack-gallery-LAB | 4 | built; web 158, server 138, scripts 26, e2e pass, check-ui-standard OK, browser-checked both sizes local and hosted, no /code-review | [#30](https://github.com/curtismu7/attack-gallery-LAB/pull/30) |
 | chatgpt-mcp-flow-LAB | 5 | - | |
 | ciba-approval-sequence-LAB | 5 | - | |
 | ciba-hitl-lab | 5 | - | |
@@ -158,4 +164,5 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 | workload-identity-LAB | 21 | - | |
 
 ## Needs a decision
-(none yet)
+- **ap-platform-agents-lab, ap-registry-lab, ap-self-hosted-lab** (and probably other `ap-*` labs): each is one static `public/index.html` plus a tiny `server.js`, with no React, no build and no repo of its own (plain directories in the superproject). The pinned `ModeModal.jsx` cannot be vendored without a bundler. Options: (a) a plain-JS port of the modal in `shared/mode-modal/` with its own pin, (b) leave their fixed `SIMULATED` banner as is. Their tests pin `/SIMULATED/`.
+- **appfire-agent-governance-LAB**: CLAUDE.md records the owner rule "the page never says how it runs (2026-11-16: 'Stop calling out mock, demo watchers do not need to know')", enforced by no-mock-words tests. A MOCK/REAL modal reverses it. Options: exempt this lab, or overrule the 11-16 rule.
