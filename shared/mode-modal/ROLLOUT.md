@@ -132,6 +132,15 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 - **No-DOM-runner labs** (node:test only, no jsdom; privilege-shelf-LAB PR #5): compile the vendored component with Vite's `transformWithOxc`, drop the CSS import, shim `react` via `createRequire`, render with `react-dom/server`; keep the lines in a plain `web/src/modeLines.js` Node can import. Add no dependency.
 - **Mount after state:** where a server-down state should show its error rather than MOCK (privilege-shelf), mount the modal only after `/api/state` answers.
 - **Presenter overlay:** a full-screen presenter overlay that used to carry the banner now carries nothing: name it in the PR.
+- **zsh does not word-split an unquoted variable:** `EXTRA="A=1 B=2"; env $EXTRA node ...` passes one bogus argument, the lab silently runs Mock, and Real screenshots look plausible. Put assignments inline or use an array.
+- **A React lab with `src/` at the repo root** (privilege-map-LAB) is fine: vendor into `src/mode-modal/` and use a `node --test` pin. The "must have `web/src`" pre-flight means "has a React/Vite app", not that exact path.
+- **Vitest setup without `globals: true`** cannot call a bare `afterEach`: `import { afterEach } from "vitest"` in `testSetup.js`. A bare `vitest run` may also collect `node --test` files: use `vitest run src`.
+- **Stale checkout `node_modules`:** check the lockfile diff vs `origin/main` first, or just `npm ci` in the worktree.
+- **e2e that rewrites tracked evidence** (privilege-logging-LAB overwrites `docs/evidence/` screenshots): `git checkout -- docs/evidence` afterwards.
+- **High load (~70):** `--maxWorkers=2 --testTimeout=90000` makes suites pass without loosening a test (testing-library `asyncUtilTimeout` is separate from vitest's `--testTimeout`).
+- **A "mode unknown" error alert** stays under its own testid; suppress the modal until the mode is known (it would have to say MOCK, which the old text refused to claim); cover with a held-`/api/info` test. A claim banner per tab stays too. Several unrelated honesty states fit the modal only for mock and real.
+- **A shared test `mount()` that closes the modal by default** (`keepModal` option) fixes ambiguous dialog and focus assertions across a suite (the modal autofocuses "Got it").
+- **First `git add` aborting on a `git rm`'d file** leaves a deletion-only first commit (privilege-google-secrets-LAB PR #11 has two commits); no force-push, so say so in the PR.
 - **No Air, no node_modules.** If `air-test` exits 3, run locally with `--testTimeout=60000`. A fresh worktree has no `node_modules`: `npm ci` there, or symlink the lab checkout's `node_modules` (same lockfile; the symlink stays untracked). `python3 -I` cannot import playwright: run the browser script without `-I`.
 - **Browser check recipe.** Build (`npm run build`), start the lab server on a free port with `PORT=<n> STANDALONE_ENV=/nonexistent/none node server/src/index.js` (not 7819: OrbStack holds it; if the lab's host guard rejects the host, set `LAB_ALLOWED_HOSTS`), screenshot at 1920x1080 and 1800x1169, close the modal before clicking through the page, then stop the server you started (by pid, never `pkill -f`).
 
@@ -223,11 +232,11 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 | privilege-bulk-users-LAB | 16 | - | |
 | privilege-demo-LAB | 16 | - | |
 | privilege-gateway-client-LAB | 16 | - | |
-| privilege-google-secrets-LAB | 17 | - | |
-| privilege-k8-kits-LAB | 17 | - | |
-| privilege-logging-LAB | 17 | - | |
-| privilege-map-LAB | 17 | - | |
-| privilege-model-armor-LAB | 17 | - | |
+| privilege-google-secrets-LAB | 17 | built; web 80, server 51, scripts 15, both sizes Mock and Real(static snapshot); two commits (first deletion-only); no /code-review | [#11](https://github.com/curtismu7/privilege-google-secrets-LAB/pull/11) |
+| privilege-k8-kits-LAB | 17 | skipped: static page, no React/build; needs a decision | |
+| privilege-logging-LAB | 17 | built; web 259, server 220, scripts 21, e2e 101, both sizes Mock and Real; mode-unknown alert and prompts-banner kept; no /code-review | [#46](https://github.com/curtismu7/privilege-logging-LAB/pull/46) |
+| privilege-map-LAB | 17 | built; src/ at repo root; npm test 209, vitest 33, Mock only fixed; no /code-review | [#24](https://github.com/curtismu7/privilege-map-LAB/pull/24) |
+| privilege-model-armor-LAB | 17 | built; web 200, server 146/147, scripts 34/36 (3 identical on clean main), Mock fixed; no /code-review | [#7](https://github.com/curtismu7/privilege-model-armor-LAB/pull/7) |
 | privilege-model-fallback-LAB | 18 | built; web 207, server 109, scripts 36/38 (2 + check-ui-standard pin DRIFT identical on clean main), both sizes Mock and Real(intercepted); no /code-review | [#8](https://github.com/curtismu7/privilege-model-fallback-LAB/pull/8) |
 | privilege-owasp-lab-LAB | 18 | built; web 147, server 119, scripts 18, e2e 12, both sizes Mock and Real(intercepted); no /code-review | [#21](https://github.com/curtismu7/privilege-owasp-lab-LAB/pull/21) |
 | privilege-rate-limit-LAB | 18 | built; web 220, server 134, scripts 36, both sizes Mock and Real(intercepted); no /code-review | [#7](https://github.com/curtismu7/privilege-rate-limit-LAB/pull/7) |
@@ -248,7 +257,7 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 | workload-identity-LAB | 21 | - | |
 
 ## Needs a decision
-- **ap-platform-agents-lab, ap-registry-lab, ap-self-hosted-lab, ap-agentic-apps-lab, ap-fed-identity-lab, mcp-demo-client-privilege-LAB, ping-services-stub-LAB** (server-rendered HTML) (and probably other `ap-*` labs): each is one static `public/index.html` plus a tiny `server.js`, with no React, no build and no repo of its own (plain directories in the superproject). The pinned `ModeModal.jsx` cannot be vendored without a bundler. Options: (a) a plain-JS port of the modal in `shared/mode-modal/` with its own pin, (b) leave their fixed `SIMULATED` banner as is. Their tests pin `/SIMULATED/`.
+- **ap-platform-agents-lab, ap-registry-lab, ap-self-hosted-lab, ap-agentic-apps-lab, ap-fed-identity-lab, mcp-demo-client-privilege-LAB, ping-services-stub-LAB** (server-rendered HTML), **privilege-k8-kits-LAB** (and probably other `ap-*` labs): each is one static `public/index.html` plus a tiny `server.js`, with no React, no build and no repo of its own (plain directories in the superproject). The pinned `ModeModal.jsx` cannot be vendored without a bundler. Options: (a) a plain-JS port of the modal in `shared/mode-modal/` with its own pin, (b) leave their fixed `SIMULATED` banner as is. Their tests pin `/SIMULATED/`.
 - **appfire-agent-governance-LAB**: CLAUDE.md records the owner rule "the page never says how it runs (2026-11-16: 'Stop calling out mock, demo watchers do not need to know')", enforced by no-mock-words tests. A MOCK/REAL modal reverses it. Options: exempt this lab, or overrule the 11-16 rule.
 - **Persistent claim labels** (ai-policies-LAB, agent-gateway-inspector-LAB, agent-governance-LAB, data-protection-LAB, intent-purpose-behaviour-LAB, federated-identity-LAB, mcp-discovery-LAB LIVE strip): their CLAUDE.md or docs required an UNVERIFIED/claim banner on every tab. It is now in the modal line plus each claim's own tag, so after "Got it" the page-level label is gone. Decision: add a persistent claim strip to these (and any later lab with the same rule), or accept the modal.
 - **coding-agents-LAB**: three modes. Live is a local real engine (loopback, zero outbound network) that the header toggle labels "Real"; Real is actual AI Gateway enforcement with simulated agents. A REAL modal over the loopback Live engine would overclaim. Options: Live shows MOCK with its own line and a per-mode `storageKey`, or a third label.
