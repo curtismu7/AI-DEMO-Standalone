@@ -1,5 +1,7 @@
 // Save run as JSON (owner 2026-11-28): the turns and the hops of the run on screen, as a file a presenter can keep or replay later.
 // Plain data only: no React nodes, no functions. The hops are what the server already sent (Mock tokens raw and labelled, Real redacted on the server).
+export const REVOKE_MS = 10000;
+
 export function runToJson({ turns = [], hops = [] }) {
   const plain = (v) => (typeof v === "string" ? v : null);
   return JSON.stringify({
@@ -14,5 +16,5 @@ export function saveRun({ turns, hops, filename }) {
   const a = document.createElement("a");
   a.href = url; a.download = filename || `agent-run-${hops.length}-hops.json`;
   document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  setTimeout(() => URL.revokeObjectURL(url), REVOKE_MS); // not at once: some browsers start the download after click() returns
 }

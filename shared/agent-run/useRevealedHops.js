@@ -19,6 +19,7 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
   const [revealed, setRevealed] = useState(hops.length);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(intervalMs);
+  const [settled, setSettled] = useState(runKey); // the run whose reveal state is on screen: `done` is never true for a run that has only just started (a stale 'done' from the run before)
   const timer = useRef(null);
   const at = useRef(hops.length); // the position as the ticks see it, so a tick never runs past a hold or the end before React re-renders
   const paused = useRef(false); // stopped on a hold, so a later change of that hop resumes
@@ -32,8 +33,10 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
   // A new run (or the first) plays from the first hop; a cleared run shows nothing.
   useEffect(() => {
     stop(); paused.current = false; justReset.current = true;
-    if (!hops.length) { setRevealed(0); setPlaying(false); return; }
-    if (instant()) { const h = firstHeld(hops); setRevealed(h >= 0 ? h + 1 : hops.length); setPlaying(false); paused.current = h >= 0; return; }
+    setSettled(runKey);
+    if (!hops.length) { at.current = 0; setRevealed(0); setPlaying(false); return; }
+    if (instant()) { const h = firstHeld(hops); at.current = h >= 0 ? h + 1 : hops.length; setRevealed(at.current); setPlaying(false); paused.current = h >= 0; return; }
+    at.current = 1;
     setRevealed(1);
     setPlaying(hops.length > 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -66,7 +69,7 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
       if (onHold || n >= hops.length) { stop(); setPlaying(false); paused.current = onHold; }
     }, speed);
     return () => stop();
-  }, [playing, speed, hops.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [playing, speed, hops.length, runKey]); // eslint-disable-line react-hooks/exhaustive-deps  (runKey: a new run of the same length restarts the interval)
 
   const toggle = useCallback(() => {
     if (held) return;
@@ -85,7 +88,7 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
 
   return {
     shown: hops.slice(0, revealed), revealed, total: hops.length, playing, held,
-    done: hops.length > 0 && revealed >= hops.length && !held, last: hops[revealed - 1] || null,
+    done: settled === runKey && hops.length > 0 && revealed >= hops.length && !held, last: hops[revealed - 1] || null,
     toggle, replay, speed, setSpeed,
   };
 }

@@ -1,5 +1,5 @@
 /* review aids only (not part of the standard): the mock switcher and the "new" marker on the added tab */
-.mock-switch { position: fixed; left: 12px; bottom: 12px; z-index: 50; display: flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); box-shadow: 0 2px 8px var(--border); font-size: 12px; }
+.mock-switch { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; margin: 16px auto 24px; width: fit-content; padding: 6px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); box-shadow: 0 2px 8px var(--border); font-size: 12px; }
 .mock-switch span { color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; font-size: 11px; }
 .mock-switch a { padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; color: var(--text); text-decoration: none; }
 .mock-switch a[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }

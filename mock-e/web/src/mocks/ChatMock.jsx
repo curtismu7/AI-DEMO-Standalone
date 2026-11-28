@@ -13,12 +13,12 @@ import { UC1_RUN, UC1_DENY_RUN } from "../evidence/fixtures";
 // FIRST and DEFAULT tab (owner 2026-11-28); the lab's existing Chat, Run history and Diagram tabs stay after it. The lab's own panels
 // (here: the tool result in the real JsonPane) ride in EvidenceColumn's children, so nothing the lab had is dropped.
 const PROMPTS = [
-  { id: "bal", text: "Show Alex's account balance", run: UC1_RUN, more: ["What is in my checking account?", "How much money do I have right now?"] },
-  { id: "mort", text: "Show my mortgage balance", run: UC1_RUN, more: ["How much do I still owe on the house?", "What is my mortgage payoff amount?"] },
-  { id: "deny", text: "Transfer with the wrong scope (refused)", run: UC1_DENY_RUN, more: ["Move 5,000 to savings", "Send 200 to Sam"] },
+  { id: "bal", text: "Show Alex's account balance", run: UC1_RUN, answer: "Here is Alex's account balance, read through the gateway with the delegated token. The policy permitted it at call time.", more: ["What is in my checking account?", "How much money do I have right now?"] },
+  { id: "mort", text: "Show my mortgage balance", run: UC1_RUN, answer: "Here is the mortgage balance, read through the gateway with the delegated token. The policy permitted it at call time.", more: ["How much do I still owe on the house?", "What is my mortgage payoff amount?"] },
+  { id: "deny", text: "Transfer with the wrong scope (refused)", run: UC1_DENY_RUN, answer: null, more: ["Move 5,000 to savings", "Send 200 to Sam"] },
 ];
 // every phrasing of a use case runs that use case
-const PHRASES = PROMPTS.flatMap((p) => [p.text, ...p.more].map((t) => ({ text: t, run: p.run })));
+const PHRASES = PROMPTS.flatMap((p) => [p.text, ...p.more].map((t) => ({ text: t, run: p.run, answer: p.answer })));
 const TALK = [
   { id: "t1", title: "Set the scene", say: "A customer asks the agent for their balance. The agent never holds a password; everything is delegated." },
   { id: "t2", title: "Watch the chain build", say: "Each hop lands in the diagram as it happens. Click any hop for what it carried." },
@@ -26,10 +26,10 @@ const TALK = [
 const HELP = [{ heading: "Mock 1", body: "Agent run is the first and default tab. Chat, Run history and Diagram stay after it, and every panel the lab had stays under the reel." }];
 
 // The reply comes from the run's own hops and verdict (nothing the engine did not produce).
-const replyOf = (hops) => {
+const replyOf = (hops, answer) => {
   const denied = hops.find((h) => h.verdict === "deny");
   if (denied) return { who: "Gateway", outcome: "DENY", text: `I could not complete that. The gateway refused the tool call (${denied.response?.body?.error || "refused"}). Nothing was sent to the tool.` };
-  return { who: "Agent", outcome: "PERMIT", text: "Here is Alex's account balance, read through the gateway with the delegated token. The policy permitted it at call time." };
+  return { who: "Agent", outcome: "PERMIT", text: answer };
 };
 
 export default function ChatMock() {
@@ -37,17 +37,19 @@ export default function ChatMock() {
   const [turns, setTurns] = useState([]);   // a real chat keeps every turn, so the conversation scrolls
   const [sel, setSel] = useState(PROMPTS[0]); // the use case just selected: its possible prompts are in the drop-down
   const [history, setHistory] = useState([]);
-  const send = (text, run) => { setHistory((h) => [...h, text]); setTurns((t) => [...t, { id: t.length + 1, you: text, working: true }]); live.start(run); };
-  const pick = (p) => { setSel(p); send(p.text, p.run); };
-  const submit = (text) => { const hit = PHRASES.find((x) => x.text === text) || PHRASES[0]; setSel(PROMPTS.find((p) => p.run === hit.run && [p.text, ...p.more].includes(hit.text)) || sel); send(text, hit.run); };
-  const reply = live.done ? replyOf(live.hops) : null;
+  const [answer, setAnswer] = useState(null);   // the answer of the run on screen (from the prompt that started it)
+  const busy = turns.some((t) => t.working);
+  const send = (text, run, ans) => { if (busy) return; setAnswer(ans); setHistory((h) => [...h, text]); setTurns((t) => [...t, { id: t.length + 1, you: text, working: true }]); live.start(run); };
+  const pick = (p) => { setSel(p); send(p.text, p.run, p.answer); };
+  const submit = (text) => { const hit = PHRASES.find((x) => x.text === text) || PHRASES[0]; setSel(PROMPTS.find((p) => p.run === hit.run && [p.text, ...p.more].includes(hit.text)) || sel); send(text, hit.run, hit.answer); };
+  const reply = live.done ? replyOf(live.hops, answer) : null;
   // when the run is complete the newest turn gets its reply, derived from the run's own hops
-  useEffect(() => { if (live.done) setTurns((t) => t.map((x, i) => (i === t.length - 1 && x.working ? { id: x.id, you: x.you, ...replyOf(live.hops), governance: governanceOf(live.hops) } : x))); }, [live.done]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (live.done) setTurns((t) => t.map((x, i) => (i === t.length - 1 && x.working ? { id: x.id, you: x.you, ...replyOf(live.hops, answer), governance: governanceOf(live.hops) } : x))); }, [live.done]); // eslint-disable-line react-hooks/exhaustive-deps
   const [tab, setTab] = useState("agent");
   const toolResult = live.shown.find((h) => h.kind === "tool-dispatched" && h.verdict === "ok");
 
   return (
-    <Frame logo="MA" name="Meridian Air — agent demo" tag="Mock 1 · chat lab: Agent run is the default tab, every existing page kept" onReset={() => { live.reset(); setTurns([]); }} talk={TALK} help={HELP}
+    <Frame logo="MA" name="Meridian Air — agent demo" tag="Mock 1 · chat lab: Agent run is the default tab, every existing page kept" onReset={() => { live.reset(); setTurns([]); setHistory([]); }} talk={TALK} help={HELP}
       banner="SIMULATED, Mock mode: the hops come from the shared evidence fixtures. No tenant, gateway or identity provider is touched."
       nav={<>
         <button type="button" aria-current={tab === "agent" ? "page" : undefined} onClick={() => setTab("agent")}>Agent run <span className="newdot" aria-label="new">new</span></button>
@@ -59,9 +61,9 @@ export default function ChatMock() {
           starter={{ title: "Meridian agent at Meridian Air", blurb: "Type what a traveller would say. Each prompt runs one use case and the evidence column draws every hop." }}
           turns={turns} scrollKey={turns.map((t) => (t.working ? 1 : 0)).join("")}
           chips={{ label: "What to type", items: PROMPTS.map((p) => ({ id: p.id, text: p.text, onPick: () => pick(p), pressed: sel.id === p.id, stops: p.id === "deny" })) }}
-          composer={{ kind: "chat", onSubmit: submit, running: live.running, maxLength: 400, placeholder: "Type what a traveller would say", history, suggestions: { label: `Possible prompts: ${sel.text}`, items: [sel.text, ...sel.more].map((t) => ({ id: t, text: t })) } }} />}
+          composer={{ kind: "chat", onSubmit: submit, maxLength: 400, placeholder: "Type what a traveller would say", history, suggestions: { label: `Possible prompts: ${sel.text}`, items: [sel.text, ...sel.more].map((t) => ({ id: t, text: t })) } }} />}
         evidence={
-          <EvidenceColumn JsonView={Json} working={live.running} onReplay={live.replay} saveTurns={turns} hops={live.hops.length ? live.hops : UC1_RUN} shown={live.shown} started={live.started} selected={live.selected} onSelect={live.setSelected}
+          <EvidenceColumn JsonView={Json} working={live.running} onReplay={live.replay} saveTurns={turns.slice(-1)} hops={live.hops.length ? live.hops : UC1_RUN} shown={live.shown} started={live.started} selected={live.selected} onSelect={live.setSelected}
             decision={reply && { outcome: reply.outcome, text: reply.outcome === "PERMIT" ? "The delegated token carried the right scope; the gateway passed; the policy permitted at call time." : "The gateway refused the tool call: insufficient scope. Nothing reached the tool." }}>
             {toolResult && (
               <section className="card card--neutral" aria-label="Tool result (lab panel, kept)" data-testid="kept-panel">

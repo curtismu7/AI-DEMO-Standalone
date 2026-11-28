@@ -10,7 +10,7 @@ import { nowOf } from "./nowLine";
 import { tryNext } from "./tryNext";
 import { governanceOf } from "./governance";
 import { isParked } from "./smartScroll";
-import { runToJson, saveRun } from "./runFile";
+import { runToJson, saveRun, REVOKE_MS } from "./runFile";
 import { UC1_RUN, UC1_DENY_RUN } from "../evidence/fixtures";
 
 // React Flow (Topology) measures the DOM; jsdom has no layout, so give it the few browser APIs it reads.
@@ -409,7 +409,8 @@ describe("2. smart scroll", () => {
     fireEvent.click(pill);
     expect(s.el.scrollTop).toBe(2 * 300 - 8);
     expect(screen.queryByTestId("jump-latest")).toBeNull();
-    expect(document.activeElement).toBe(s.el);
+    expect(document.activeElement.classList.contains("turn")).toBe(true); // the newest turn, so Tab goes on from there
+    expect(document.activeElement).toBe(s.el.querySelector(".turn:last-child"));
   });
   test("a turn the lab adds (a note with no words of the visitor's) while they read counts as new", () => {
     const { rerender } = render(<AgentColumn agent={agent} turns={mk(3)} scrollKey="a" />);
@@ -460,6 +461,7 @@ describe("3. try next", () => {
     expect(screen.getByRole("button", { name: "Show my balance" })).toBeInTheDocument();
     expect(screen.getByTestId("wtt-label")).toHaveTextContent("What to type");
     expect(screen.getByTestId("wtt-show-all")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("wtt-show-all")).toHaveTextContent("Show all (1 tried)"); // the label does not change with the state: aria-pressed says it
     fireEvent.click(screen.getByTestId("wtt-show-all"));
     expect(screen.queryByRole("button", { name: "Show my balance" })).toBeNull();
   });
@@ -488,23 +490,32 @@ describe("4. save run and replay", () => {
     expect(d.turns[1].you).toBe("from said");
     expect(d.hops).toEqual(JSON.parse(JSON.stringify(UC1_RUN)));
   });
-  test("saveRun downloads a .json file named for the hops and frees the URL", async () => {
+  test("saveRun downloads a .json file named for the hops and frees the URL later, not before the download can start", () => {
+    vi.useFakeTimers();
     const made = []; const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function () { made.push(this.download); });
     const create = vi.fn(() => "blob:x"); const revoke = vi.fn();
     URL.createObjectURL = create; URL.revokeObjectURL = revoke;
     saveRun({ turns: [{ you: "hi" }], hops: UC1_RUN });
     expect(made).toEqual(["agent-run-8-hops.json"]);
     expect(create.mock.calls[0][0].type).toBe("application/json");
-    await new Promise((r) => setTimeout(r, 5));
+    vi.advanceTimersByTime(100);
+    expect(revoke).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(REVOKE_MS);
     expect(revoke).toHaveBeenCalledWith("blob:x");
-    click.mockRestore();
+    click.mockRestore(); vi.useRealTimers();
   });
-  test("the evidence header offers Replay and Save only once the run is complete", () => {
+  test("Replay and Save stay in the header once a run has started and say why they are off until it is complete", () => {
     const replay = vi.fn();
+    const why = (b) => document.getElementById(b.getAttribute("aria-describedby")).textContent;
     const { rerender } = render(<EvidenceColumn {...props} shown={UC1_RUN.slice(0, 3)} onReplay={replay} />);
-    expect(screen.queryByTestId("replay-run")).toBeNull();
-    expect(screen.queryByTestId("save-run")).toBeNull();
+    for (const id of ["replay-run", "save-run"]) {
+      expect(screen.getByTestId(id)).toHaveAttribute("aria-disabled", "true");
+      expect(why(screen.getByTestId(id))).toBe("Available when the run is complete.");
+    }
+    fireEvent.click(screen.getByTestId("replay-run"));
+    expect(replay).not.toHaveBeenCalled();
     rerender(<EvidenceColumn {...props} onReplay={replay} />);
+    expect(screen.getByTestId("replay-run")).not.toHaveAttribute("aria-disabled");
     fireEvent.click(screen.getByTestId("replay-run"));
     expect(replay).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("save-run")).toHaveTextContent("Save run (JSON)");
@@ -512,6 +523,24 @@ describe("4. save run and replay", () => {
     expect(screen.queryByTestId("replay-run")).toBeNull(); // no replay function given: no button
     rerender(<EvidenceColumn {...props} started={false} shown={[]} />);
     expect(screen.queryByTestId("save-run")).toBeNull();
+  });
+  test("not complete while the run is still arriving (working) or waiting at a hold, even when every hop is shown", () => {
+    const held = UC1_RUN.map((h) => (h.n === 8 ? { ...h, verdict: "held" } : h));
+    const { rerender } = render(<EvidenceColumn {...props} onReplay={() => {}} working />);
+    expect(screen.getByTestId("save-run")).toHaveAttribute("aria-disabled", "true");
+    rerender(<EvidenceColumn {...props} hops={held} shown={held} onReplay={() => {}} />);
+    expect(screen.getByTestId("save-run")).toHaveAttribute("aria-disabled", "true");
+  });
+  test("a click on Save writes the turns and the hops it was given", async () => {
+    const text = async (blob) => (blob.text ? blob.text() : new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsText(blob); }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const blobs = []; URL.createObjectURL = (b) => { blobs.push(b); return "blob:x"; }; URL.revokeObjectURL = () => {};
+    render(<EvidenceColumn {...props} saveTurns={[{ you: "the prompt", text: "the reply", outcome: "PERMIT" }]} />);
+    fireEvent.click(screen.getByTestId("save-run"));
+    const d = JSON.parse(await text(blobs[0]));
+    expect(d.turns).toEqual([{ you: "the prompt", who: null, text: "the reply", outcome: "PERMIT" }]);
+    expect(d.hops).toHaveLength(UC1_RUN.length);
+    click.mockRestore();
   });
 });
 
@@ -535,16 +564,22 @@ describe("5. the copy button", () => {
     await act(async () => { fireEvent.click(screen.getByTestId("copy-btn")); });
     expect(screen.getByTestId("copy-btn")).toHaveTextContent("Not copied");
   });
-  test("it unmounts mid-timer without setting state afterwards", async () => {
+  test("it clears its timer when it goes away", async () => {
     vi.useFakeTimers();
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: () => Promise.resolve() } });
-    const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const { unmount } = render(<CopyButton text="x" />);
     await act(async () => { fireEvent.click(screen.getByTestId("copy-btn")); });
+    expect(vi.getTimerCount()).toBe(1); // the Copied -> Copy timer is pending
     unmount();
-    act(() => { vi.advanceTimersByTime(2000); });
-    expect(err).not.toHaveBeenCalled();
-    err.mockRestore();
+    expect(vi.getTimerCount()).toBe(0); // and it is cleared with the button
+  });
+  test("the button on a reply copies that reply's words and nothing else", async () => {
+    const write = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: write } });
+    render(<AgentColumn agent={agent} turns={[{ id: 1, you: "q1", text: "first reply", who: "Agent" }, { id: 2, you: "q2", text: "second reply", who: "Agent", governance: { text: "gov text" } }]} />);
+    await act(async () => { fireEvent.click(screen.getAllByRole("button", { name: "Copy reply" })[1]); });
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(write).toHaveBeenCalledWith("second reply");
   });
   test("every reply in the default turn has one, a working turn does not", () => {
     const { rerender } = render(<AgentColumn agent={agent} turns={[{ id: 1, you: "q", text: "the answer", who: "Agent", outcome: "PERMIT" }]} />);
@@ -620,5 +655,208 @@ describe("useRevealedHops replay", () => {
     const { result } = renderHook(() => useRevealedHops({ hops: UC1_RUN, runKey: "a" }));
     act(() => { result.current.replay(); });
     expect(result.current.revealed).toBe(UC1_RUN.length);
+  });
+});
+
+// ---- found by the independent review (2026-11-28): each of these failed before the fix, or no test caught the mutation ---------------------------------
+
+describe("review fixes: the agent is busy while a turn works (double send, chips mid-run)", () => {
+  const send = () => screen.getByTestId("composer-send");
+  test("a working turn blocks Send even when the lab did not pass running, so two sends in one breath start one run", () => {
+    const onSubmit = vi.fn();
+    const { rerender } = render(<AgentColumn agent={agent} turns={[]} composer={{ kind: "chat", onSubmit }} />);
+    fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "first" } });
+    fireEvent.submit(screen.getByTestId("composer-input").closest("form"));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    rerender(<AgentColumn agent={agent} turns={[{ id: 1, you: "first", working: true }]} composer={{ kind: "chat", onSubmit }} />); // the lab marked the turn working in the same event
+    fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "second" } });
+    fireEvent.submit(screen.getByTestId("composer-input").closest("form"));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(send()).toHaveAttribute("aria-disabled", "true");
+    expect(document.getElementById(send().getAttribute("aria-describedby"))).toHaveTextContent("The agent is working. Wait for its answer.");
+    expect(send()).toHaveTextContent("Running…");
+  });
+  test("a Run button is off while a turn works too", () => {
+    const run = vi.fn();
+    render(<AgentColumn agent={agent} turns={[{ id: 1, you: "Run: x", working: true }]} composer={{ kind: "run", onSubmit: run }} />);
+    fireEvent.click(screen.getByTestId("composer-run"));
+    expect(run).not.toHaveBeenCalled();
+  });
+  test("chat chips are locked while the agent works (a pick would orphan the working turn); runner use-case chips are not", () => {
+    const pick = vi.fn();
+    const chips = { label: "What to type", items: [{ id: 1, text: "Show my balance", onPick: pick }] };
+    const { rerender } = render(<AgentColumn agent={agent} turns={[{ id: 1, you: "q", working: true }]} chips={chips} composer={{ kind: "chat", onSubmit() {} }} />);
+    const chip = screen.getByRole("button", { name: "Show my balance" });
+    expect(chip).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(chip);
+    expect(pick).not.toHaveBeenCalled();
+    rerender(<AgentColumn agent={agent} turns={[{ id: 1, you: "q", text: "a" }]} chips={chips} composer={{ kind: "chat", onSubmit() {} }} />);
+    expect(screen.getByRole("button", { name: "Show my balance" })).not.toHaveAttribute("aria-disabled");
+    rerender(<AgentColumn agent={agent} turns={[{ id: 1, you: "q", working: true }]} chips={{ ...chips, tryNext: false }} composer={{ kind: "run", onSubmit() {} }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Show my balance" }));
+    expect(pick).toHaveBeenCalledTimes(1);
+  });
+  test("a chip pick hands keyboard focus to the composer (the chip may vanish)", () => {
+    render(<AgentColumn agent={agent} turns={[]} chips={{ label: "What to type", items: [{ id: 1, text: "Show my balance", onPick() {} }] }} composer={{ kind: "chat", onSubmit() {} }} />);
+    const chip = screen.getByRole("button", { name: "Show my balance" });
+    chip.focus();
+    fireEvent.click(chip);
+    expect(document.activeElement).toBe(screen.getByTestId("composer-input"));
+  });
+  test("chips say pressed or not pressed when they are toggles, and say nothing when they are plain actions", () => {
+    const { rerender } = render(<AgentColumn agent={agent} chips={{ label: "Use cases", tryNext: false, items: [{ id: 1, text: "A", pressed: true, onPick() {} }, { id: 2, text: "B", pressed: false, onPick() {} }] }} />);
+    expect(screen.getByRole("button", { name: "A" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "B" })).toHaveAttribute("aria-pressed", "false");
+    rerender(<AgentColumn agent={agent} chips={{ label: "What to type", items: [{ id: 1, text: "A", onPick() {} }] }} />);
+    expect(screen.getByRole("button", { name: "A" })).not.toHaveAttribute("aria-pressed");
+  });
+  test("Reset (the history is empty again): the tried prompts come back and Show all is off", () => {
+    const items = [{ id: 1, text: "Show my balance", onPick() {} }, { id: 2, text: "Pay Sam", onPick() {} }];
+    const { rerender } = render(<AgentColumn agent={agent} composer={{ kind: "chat", onSubmit() {}, history: ["Show my balance"] }} chips={{ label: "What to type", items }} />);
+    fireEvent.click(screen.getByTestId("wtt-show-all"));
+    expect(screen.getByTestId("wtt-show-all")).toHaveAttribute("aria-pressed", "true");
+    rerender(<AgentColumn agent={agent} composer={{ kind: "chat", onSubmit() {}, history: [] }} chips={{ label: "What to type", items }} />);
+    expect(screen.getByTestId("wtt-label")).toHaveTextContent("What to type");
+    expect(screen.queryByTestId("wtt-show-all")).toBeNull();
+    expect(within(screen.getByTestId("wtt")).getAllByRole("button")).toHaveLength(2);
+  });
+});
+
+describe("review fixes: the Now line region and the pill are announced", () => {
+  test("the status region is mounted before there is anything to say, so the first announcement is spoken", () => {
+    const { rerender } = render(<AgentColumn agent={agent} now={null} />);
+    const region = screen.getByTestId("now-announce");
+    expect(region).toHaveAttribute("role", "status");
+    expect(region).toBeEmptyDOMElement();
+    rerender(<AgentColumn agent={agent} now={nowOf({ shown: UC1_RUN, total: 8, playing: false, held: false, done: true, last: UC1_RUN[7] })} />);
+    expect(screen.getByTestId("now-announce")).toBe(region); // the same node, its text changed
+    expect(region).toHaveTextContent("Done: 8 steps ran");
+  });
+  test("an error on a step stops the run just as a refusal does", () => {
+    const err = UC1_RUN.map((h) => (h.n === 5 ? { ...h, verdict: "error" } : h));
+    expect(nowOf({ shown: err, total: 8, playing: false, held: false, done: true, last: err[7] })).toMatchObject({ state: "stopped" });
+  });
+});
+
+describe("review fixes: smart scroll (counts, resize, the mutations no test caught)", () => {
+  let offsetTop;
+  beforeEach(() => { offsetTop = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetTop"); Object.defineProperty(HTMLElement.prototype, "offsetTop", { configurable: true, get() { return this.classList?.contains("turn") ? [...this.parentElement.children].indexOf(this) * 300 : 0; } }); });
+  afterEach(() => { if (offsetTop) Object.defineProperty(HTMLElement.prototype, "offsetTop", offsetTop); else delete HTMLElement.prototype.offsetTop; });
+  const scroller = () => {
+    const el = screen.getByRole("region", { name: "Conversation, scrollable" });
+    let top = 0;
+    Object.defineProperty(el, "scrollHeight", { configurable: true, get: () => el.querySelectorAll(".turn").length * 300 });
+    Object.defineProperty(el, "clientHeight", { configurable: true, get: () => 200 });
+    Object.defineProperty(el, "scrollTop", { configurable: true, get: () => top, set: (v) => { top = v; } });
+    return { el, at: (v) => { top = v; fireEvent.scroll(el); } };
+  };
+  const mk = (n) => Array.from({ length: n }, (_, i) => ({ id: i + 1, you: `q${i + 1}`, text: `a${i + 1}` }));
+  const note = (id) => ({ id, status: "note", text: `note ${id}` });
+  const row = (t) => <li key={t.id} className="turn">{t.text || t.you}</li>;
+
+  test("isParked: the 48px threshold is exact, and with no newest turn to look at an away visitor is not parked", () => {
+    expect(isParked({ scrollTop: 752, clientHeight: 200, scrollHeight: 1000, newestTop: 5000 })).toBe(true);  // 48 from the bottom
+    expect(isParked({ scrollTop: 751, clientHeight: 200, scrollHeight: 1000, newestTop: 5000 })).toBe(false); // 49
+    expect(isParked({ scrollTop: 0, clientHeight: 200, scrollHeight: 1000, newestTop: null })).toBe(false);
+  });
+  test("a parked visitor follows a reply that lands in the turn they are reading (the turn count did not change)", () => {
+    const { rerender } = render(<AgentColumn agent={agent} turns={mk(3)} scrollKey="a" />);
+    const s = scroller();
+    s.at(2 * 300 - 8); // parked on the newest turn
+    s.el.scrollTop = 0; // (as if something moved it) the follow rule, not the scroll position, decides
+    rerender(<AgentColumn agent={agent} turns={mk(3)} scrollKey="b" />);
+    expect(s.el.scrollTop).toBe(2 * 300 - 8);
+    expect(screen.queryByTestId("jump-latest")).toBeNull();
+  });
+  test("a turn sent and then answered while the visitor reads an earlier turn: no yank, a New reply pill", () => {
+    const { rerender } = render(<AgentColumn agent={agent} turns={mk(2)} scrollKey="a" />);
+    const s = scroller();
+    rerender(<AgentColumn agent={agent} turns={mk(3)} scrollKey="b" />); // their own message: followed
+    s.at(0);                                                             // then they scroll up to read q1
+    rerender(<AgentColumn agent={agent} turns={mk(3)} scrollKey="c" />); // the reply lands
+    expect(screen.getByTestId("jump-latest")).toHaveTextContent("New reply · Jump to latest");
+    expect(s.el.scrollTop).toBe(0);
+    expect(screen.getByTestId("jump-announce")).toHaveTextContent("New reply. Jump to latest is available.");
+  });
+  test("the pill counts turns, not events: two lab turns in one render say 2 new, and another effect does not add to it", () => {
+    const render3 = (turns, key) => <AgentColumn agent={agent} turns={turns} scrollKey={key} renderTurn={row} />;
+    const { rerender } = render(render3(mk(3), "a"));
+    const s = scroller();
+    s.at(0);
+    rerender(render3([...mk(3), note(90), note(91)], "a"));
+    expect(screen.getByTestId("jump-latest")).toHaveTextContent("2 new · Jump to latest");
+    rerender(render3([...mk(3), note(90), note(91)], "b")); // a re-render with a changed key, nothing new
+    expect(screen.getByTestId("jump-latest")).toHaveTextContent("2 new · Jump to latest");
+    rerender(render3([...mk(3), note(90), note(91), note(92)], "b"));
+    expect(screen.getByTestId("jump-latest")).toHaveTextContent("3 new · Jump to latest");
+  });
+  test("a resize that leaves the visitor parked clears a stale pill", () => {
+    const { rerender } = render(<AgentColumn agent={agent} turns={mk(3)} scrollKey="a" />);
+    const s = scroller();
+    s.at(0);
+    rerender(<AgentColumn agent={agent} turns={mk(3)} scrollKey="b" />);
+    expect(screen.getByTestId("jump-latest")).toBeInTheDocument();
+    Object.defineProperty(s.el, "clientHeight", { configurable: true, get: () => 2000 }); // the window got tall: everything fits
+    fireEvent(window, new Event("resize"));
+    expect(screen.queryByTestId("jump-latest")).toBeNull();
+  });
+});
+
+describe("review fixes: the hook (a stale done, a run of the same length)", () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.stubEnv("MODE", "development"); });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
+  test("a new run of the same length, started while the first is still playing, plays through (the interval restarts)", () => {
+    const { result, rerender } = renderHook((p) => useRevealedHops(p), { initialProps: { hops: UC1_RUN, runKey: "a", intervalMs: 100 } });
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(result.current.playing).toBe(true);
+    rerender({ hops: UC1_RUN, runKey: "b", intervalMs: 100 });
+    expect(result.current.revealed).toBe(1);
+    act(() => { vi.advanceTimersByTime(3000); });
+    expect(result.current.revealed).toBe(UC1_RUN.length);
+    expect(result.current.done).toBe(true);
+    expect(result.current.playing).toBe(false);
+  });
+  test("done is false on the render a new run starts, even in instant mode where the run before had finished", () => {
+    vi.stubEnv("MODE", "test");
+    const seen = [];
+    const { result, rerender } = renderHook((p) => { const l = useRevealedHops(p); seen.push([p.runKey, l.done]); return l; }, { initialProps: { hops: UC1_RUN, runKey: "a" } });
+    expect(result.current.done).toBe(true);
+    seen.length = 0;
+    rerender({ hops: UC1_DENY_RUN, runKey: "b" });
+    expect(seen[0]).toEqual(["b", false]);          // the start render: not done yet
+    expect(result.current.done).toBe(true);          // then settled
+    expect(result.current.revealed).toBe(UC1_DENY_RUN.length);
+  });
+});
+
+describe("review fixes: governance says only what is proven", () => {
+  test("obligation (needs approval) is a HOLD, an unrecognised verdict claims nothing, PERMIT needs every check to say ok", () => {
+    expect(governanceOf(UC1_RUN.map((h) => (h.kind === "authorize-decision" ? { ...h, verdict: "obligation" } : h))).outcome).toBe("HOLD");
+    expect(governanceOf(UC1_RUN.map((h) => (h.kind === "authorize-decision" ? { ...h, verdict: "weird" } : h)))).toBeNull();
+    expect(governanceOf(UC1_RUN.map(({ verdict, ...h }) => h)).outcome).toBe("PERMIT"); // no verdict = ok
+  });
+  test("a check that could not complete is ERROR (not a refusal); a tool that failed after the check passed does not change what the check decided", () => {
+    expect(governanceOf(UC1_RUN.map((h) => (h.kind === "gateway-check" ? { ...h, verdict: "error" } : h))).outcome).toBe("ERROR");
+    expect(governanceOf(UC1_RUN.map((h) => (h.kind === "tool-dispatched" ? { ...h, verdict: "error" } : h))).outcome).toBe("PERMIT");
+  });
+  test("every kind in the check list counts as a check", () => {
+    for (const kind of ["gateway-check", "authorize-decision", "policy-check", "privilege-gateway-leg", "hitl-receipt", "step-up", "tool-held", "tool-refused"]) {
+      expect(governanceOf([{ n: 1, kind, verdict: "ok", mock: true }]), kind).not.toBeNull();
+    }
+    expect(governanceOf([{ n: 1, kind: "sign-in", verdict: "ok", mock: true }])).toBeNull();
+  });
+  test("tool names are made visible and capped (an engine may fill them from input)", () => {
+    const hostile = { n: 2, kind: "tool-dispatched", verdict: "ok", mock: true, request: { body: { params: { name: `evil\u0007‮tool${"x".repeat(200)}` } } } };
+    const g = governanceOf([{ n: 1, kind: "gateway-check", verdict: "ok", mock: true }, hostile]);
+    expect(g.tools[0].length).toBeLessThanOrEqual(60);
+    expect(g.tools[0]).not.toMatch(/[\u0007‮]/);
+  });
+});
+
+describe("review fixes: Try next mutations", () => {
+  test("HOLD and REFUSED outcomes, in any case, are cases that stop; an explicit stops:false wins", () => {
+    const g = tryNext({ items: [{ id: 1, text: "a", outcome: "hold" }, { id: 2, text: "b", outcome: "Refused" }, { id: 3, text: "c", outcome: "DENY", stops: false }, { id: 4, text: "d", outcome: "PERMIT" }] });
+    expect(g.stops.map((i) => i.id)).toEqual([1, 2]);
+    expect(g.fresh.map((i) => i.id)).toEqual([3, 4]);
   });
 });

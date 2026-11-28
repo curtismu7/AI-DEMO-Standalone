@@ -21,8 +21,9 @@ import { saveRun } from "./runFile";
 //   count      node or string beside the title        headerExtra   node at the right of the header (Full page, Play / Pause, spinner)
 //   lead       node above the view chips (go deeper, Why, hop sources)     replace   node instead of lead + chips + views (a hand-off summary)
 //   working    true while the run is still arriving: the dancing Ping mark shows in the header
-//   onReplay   the hook's replay(): adds a Replay button once the run is complete.   saveTurns: the turns to put in the file "Save run (JSON)" writes
-//              (the button shows once the run is complete: { format: "agent-run/1", turns, hops }, plain data only)
+//   onReplay   the hook's replay(): adds a Replay button.   saveTurns: the turns of the run on screen, for the file "Save run (JSON)" writes
+//              ({ format: "agent-run/1", turns, hops }, plain data only; hops are the run on screen, so pass that run's turn, not the whole chat).
+//              Both buttons stay mounted once a run has started (keyboard focus stays on them) and say "Available when the run is complete." until it is.
 //   hint       text under the view while no hop is selected                children  the lab's own panels, mounted at the bottom
 const ALL = ["sequence", "reel", "topology", "tokens"];
 const LABELS = { sequence: "Sequence", reel: "Movie reel", topology: "Topology", tokens: "Tokens" };
@@ -39,7 +40,9 @@ export default function EvidenceColumn({
   const choose = (v) => { if (!controlled) setOwn(v); if (onView) onView(v); };
   const [word, cls] = decision ? BANNER[decision.outcome] || BANNER.PERMIT : [];
   const detail = shown.length > 0 && selected != null;
-  const complete = Boolean(started) && hops.length > 0 && shown.length >= hops.length;
+  const lastHeld = shown.length > 0 && shown[shown.length - 1].verdict === "held";
+  const complete = Boolean(started) && !working && !lastHeld && hops.length > 0 && shown.length >= hops.length;
+  const actions = Boolean(started) && hops.length > 0;
   const content = (v) => {
     if (viewContent[v]) return viewContent[v];
     if (v === "sequence") return <SequenceView hops={shown} castHops={hops} actorStrip={false} selected={selected} onSelect={onSelect} />;
@@ -54,8 +57,9 @@ export default function EvidenceColumn({
         <span className="ev-muted" data-testid="evidence-count">{count !== undefined ? count : started ? `${shown.length} of ${hops.length} hops` : "nothing run yet"}</span>
         {working && <PingSpinner size={22} label="Drawing the run…" className="evcol__spinner" />}
         {headerExtra}
-        {complete && onReplay && <button type="button" className="evcol__act" onClick={onReplay} data-testid="replay-run">Replay</button>}
-        {complete && <button type="button" className="evcol__act" onClick={() => saveRun({ turns: saveTurns || [], hops })} data-testid="save-run">Save run (JSON)</button>}
+        {actions && onReplay && <button type="button" className="evcol__act" aria-disabled={complete ? undefined : "true"} aria-describedby={complete ? undefined : "evcol-act-why"} onClick={() => { if (complete) onReplay(); }} data-testid="replay-run">Replay</button>}
+        {actions && <button type="button" className="evcol__act" aria-disabled={complete ? undefined : "true"} aria-describedby={complete ? undefined : "evcol-act-why"} onClick={() => { if (complete) saveRun({ turns: saveTurns || [], hops }); }} data-testid="save-run">Save run (JSON)</button>}
+        {actions && <span id="evcol-act-why" className="sr-only">{complete ? "" : "Available when the run is complete."}</span>}
       </header>
       {replace || (
         <>

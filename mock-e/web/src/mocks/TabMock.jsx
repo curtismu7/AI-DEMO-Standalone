@@ -74,7 +74,7 @@ export default function TabMock() {
             turns={turns}
             chips={{ label: "Use cases", tryNext: false, items: CASES.map((c) => ({ id: c.id, text: c.text, pressed: chosen.id === c.id, onPick: () => setChosen(c) })) }}
             composer={{ kind: "run", label: "Run use case", running: live.running, disabled: live.held, onSubmit: () => run(chosen) }} />}
-          evidence={<EvidenceColumn JsonView={Json} working={live.running} onReplay={live.replay} saveTurns={turns} hops={live.hops.length ? live.hops : HELD} shown={live.shown} started={live.started} selected={live.selected} onSelect={live.setSelected}
+          evidence={<EvidenceColumn JsonView={Json} working={live.running} onReplay={live.replay} saveTurns={turns.slice(-1)} hops={live.hops.length ? live.hops : HELD} shown={live.shown} started={live.started} selected={live.selected} onSelect={live.setSelected}
             decision={outcome && { outcome, text: outcome === "HOLD" ? "Policy held the call for a person. Nothing has reached the tool yet." : outcome === "DENY" ? "The approver declined. Nothing reached the tool." : "Allowed" + (verdict ? " after the owner approved." : ".") }} />} />
       )}
     </Frame>
