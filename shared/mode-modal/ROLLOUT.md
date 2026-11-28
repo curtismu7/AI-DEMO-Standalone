@@ -126,6 +126,12 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 - **Playwright route globs and query strings:** `**/api/info` does not match `/api/info?vertical=airlines`; use a trailing `*`.
 - **Regex trap:** the modal's `textContent` is "MOCK" immediately followed by the line with no whitespace; use `/^MOCK/`, not `/^MOCK\b/`.
 - **Hung servers.** Never pipe `node scripts/e2e.mjs | tail`; run it from a small script that starts the server, writes e2e output to a log with an exit-code line, and kills the server by the PID it started; wait with an `until grep -q` loop. Kill by the PID `ps` shows, not by pattern.
+- **Hand-rolled dialog scans:** a vendored-pins test that fails any `.jsx` containing `role="dialog"` or `aria-modal` outside floating-dialog, talk-track, top-menu and diagram-kit needs `mode-modal` added to its exclusion regex (model-fallback, semantic-cache).
+- **Generated content pack / talk track:** if a presenter card or `docs/talk-track.md` says "the simulation banner stays", fix the builder (`scripts/build-content-pack.mjs`, `npm run content-pack`, needs `npm ci` for ajv) and regenerate. A server banner that still feeds the generated talk track and doctor checks stays; re-point only the web side.
+- **Test harness shortcut:** for labs with a `useLabHarness()`-style `mount()`, pre-set `<storageKey>-seen-mock` and `-seen-real` by default and add a `modal: true` option for the modal's own tests.
+- **No-DOM-runner labs** (node:test only, no jsdom; privilege-shelf-LAB PR #5): compile the vendored component with Vite's `transformWithOxc`, drop the CSS import, shim `react` via `createRequire`, render with `react-dom/server`; keep the lines in a plain `web/src/modeLines.js` Node can import. Add no dependency.
+- **Mount after state:** where a server-down state should show its error rather than MOCK (privilege-shelf), mount the modal only after `/api/state` answers.
+- **Presenter overlay:** a full-screen presenter overlay that used to carry the banner now carries nothing: name it in the PR.
 - **No Air, no node_modules.** If `air-test` exits 3, run locally with `--testTimeout=60000`. A fresh worktree has no `node_modules`: `npm ci` there, or symlink the lab checkout's `node_modules` (same lockfile; the symlink stays untracked). `python3 -I` cannot import playwright: run the browser script without `-I`.
 - **Browser check recipe.** Build (`npm run build`), start the lab server on a free port with `PORT=<n> STANDALONE_ENV=/nonexistent/none node server/src/index.js` (not 7819: OrbStack holds it; if the lab's host guard rejects the host, set `LAB_ALLOWED_HOSTS`), screenshot at 1920x1080 and 1800x1169, close the modal before clicking through the page, then stop the server you started (by pid, never `pkill -f`).
 
@@ -222,11 +228,11 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 | privilege-logging-LAB | 17 | - | |
 | privilege-map-LAB | 17 | - | |
 | privilege-model-armor-LAB | 17 | - | |
-| privilege-model-fallback-LAB | 18 | - | |
-| privilege-owasp-lab-LAB | 18 | - | |
-| privilege-rate-limit-LAB | 18 | - | |
-| privilege-semantic-cache-LAB | 18 | - | |
-| privilege-shelf-LAB | 18 | - | |
+| privilege-model-fallback-LAB | 18 | built; web 207, server 109, scripts 36/38 (2 + check-ui-standard pin DRIFT identical on clean main), both sizes Mock and Real(intercepted); no /code-review | [#8](https://github.com/curtismu7/privilege-model-fallback-LAB/pull/8) |
+| privilege-owasp-lab-LAB | 18 | built; web 147, server 119, scripts 18, e2e 12, both sizes Mock and Real(intercepted); no /code-review | [#21](https://github.com/curtismu7/privilege-owasp-lab-LAB/pull/21) |
+| privilege-rate-limit-LAB | 18 | built; web 220, server 134, scripts 36, both sizes Mock and Real(intercepted); no /code-review | [#7](https://github.com/curtismu7/privilege-rate-limit-LAB/pull/7) |
+| privilege-semantic-cache-LAB | 18 | built; web 191, server 160, scripts 35/37 (same 2 as model-fallback), both sizes Mock and Real(intercepted); no /code-review | [#6](https://github.com/curtismu7/privilege-semantic-cache-LAB/pull/6) |
+| privilege-shelf-LAB | 18 | built; fixed mock; node:test 83 (4 new), 3 sizes incl 375x812, presenter overlay checked; dismiss/Escape browser-checked only; no /code-review | [#5](https://github.com/curtismu7/privilege-shelf-LAB/pull/5) |
 | progressive-trust-ladder-LAB | 19 | - | |
 | saas-access-LAB | 19 | - | |
 | salesforce-privilege-LAB | 19 | - | |
