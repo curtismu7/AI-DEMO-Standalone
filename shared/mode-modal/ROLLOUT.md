@@ -120,6 +120,12 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 - **`LAB_ALLOWED_HOSTS`** may default to one port only (pf-privilege-obo 7812): on another port set `LAB_ALLOWED_HOSTS=127.0.0.1:<port>`. Read the lab's own `srv.log` before trusting a `curl /api/info`.
 - **A test that mounts App with Story on** leaves lazy-loaded state behind that breaks later tests in the same vitest file: put it in its own test file (`test/modal-story.test.jsx`).
 - **Labs whose vitest includes only `test/*.test.jsx`** cannot run a `.test.js` pin through vitest: use a `node:test` pin (`test/mode-modal.pin.test.js`, pf-privilege-obo-LAB) or the repo-checks `VENDORED` list.
+- **Server-computed mode that falls back to Live** (pingfederate-LAB, pingone-LAB: a missing `config.mode` read as `live`): derive the modal mode as `config && config.mode !== 'mock' ? 'real' : 'mock'` and give the unloaded state its own "mode not known yet" line. A third "Live, not connected" state maps to REAL with the old sentence (MOCK would be false); one line to change.
+- **A test helper that cannot hold a response** (`mockServer` in `testApi.js`: an async route function breaks it silently): wrap `globalThis.fetch` after `mockServer()` and hold the call on a promise (a small `holdConfig()` helper).
+- **Pre-dismiss where tests count dialogs:** a `beforeEach` setting `<key>-seen-mock` and `<key>-seen-real` in sessionStorage is simpler than scoping every query.
+- **Playwright route globs and query strings:** `**/api/info` does not match `/api/info?vertical=airlines`; use a trailing `*`.
+- **Regex trap:** the modal's `textContent` is "MOCK" immediately followed by the line with no whitespace; use `/^MOCK/`, not `/^MOCK\b/`.
+- **Hung servers.** Never pipe `node scripts/e2e.mjs | tail`; run it from a small script that starts the server, writes e2e output to a log with an exit-code line, and kills the server by the PID it started; wait with an `until grep -q` loop. Kill by the PID `ps` shows, not by pattern.
 - **No Air, no node_modules.** If `air-test` exits 3, run locally with `--testTimeout=60000`. A fresh worktree has no `node_modules`: `npm ci` there, or symlink the lab checkout's `node_modules` (same lockfile; the symlink stays untracked). `python3 -I` cannot import playwright: run the browser script without `-I`.
 - **Browser check recipe.** Build (`npm run build`), start the lab server on a free port with `PORT=<n> STANDALONE_ENV=/nonexistent/none node server/src/index.js` (not 7819: OrbStack holds it; if the lab's host guard rejects the host, set `LAB_ALLOWED_HOSTS`), screenshot at 1920x1080 and 1800x1169, close the modal before clicking through the page, then stop the server you started (by pid, never `pkill -f`).
 
@@ -196,11 +202,11 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 | pf-agent-client-sync-lab | 13 | built; web 42, server 32, both sizes Mock and Real(intercepted); check-ui-standard DRIFT on untouched standalone-ui.css; new REAL wording; no /code-review | [#6](https://github.com/curtismu7/pf-agent-client-sync-LAB/pull/6) |
 | pf-array-claims-LAB | 13 | built; server 102, web 123, both sizes Mock and Real(intercepted); repo-checks exits 1 on an existing App.jsx identity match (main's CI red too), new pin passes; no /code-review | [#9](https://github.com/curtismu7/pf-array-claims-LAB/pull/9) |
 | pf-privilege-obo-LAB | 13 | built; web 138, server 109, repo-checks PASS, Story walked in Mock both sizes (9 steps), Real intercepted; take.py compiles only; no /code-review | [#36](https://github.com/curtismu7/pf-privilege-obo-LAB/pull/36) |
-| ping-gateway-route-LAB | 14 | - | |
-| ping-services-stub-LAB | 14 | - | |
-| pingcli-LAB | 14 | - | |
-| pingfederate-LAB | 14 | - | |
-| pingone-LAB | 14 | - | |
+| ping-gateway-route-LAB | 14 | built; web 97, server 192, scripts 33, both sizes Mock and Real(intercepted); header badge and mode chip keep the label (docs re-worded); no /code-review | [#28](https://github.com/curtismu7/ping-gateway-route-LAB/pull/28) |
+| ping-services-stub-LAB | 14 | skipped: server-rendered HTML (no React); needs a decision | |
+| pingcli-LAB | 14 | built; web 158, server 121, scripts 19, e2e 12, both sizes Mock and Real(intercepted); no /code-review | [#27](https://github.com/curtismu7/pingcli-LAB/pull/27) |
+| pingfederate-LAB | 14 | built; web 172, server 130, e2e 44, both sizes Mock and Real(intercepted); Live-not-connected maps to REAL; no /code-review | [#31](https://github.com/curtismu7/pingfederate-LAB/pull/31) |
+| pingone-LAB | 14 | built; web 156, server 126, smoke 28, both sizes Mock and Real(intercepted); Live-not-connected maps to REAL; no /code-review | [#30](https://github.com/curtismu7/pingone-LAB/pull/30) |
 | pingone-events-LAB | 15 | - | |
 | pingone-signin-LAB | 15 | - | |
 | poppy-agent-tester-LAB | 15 | - | |
@@ -236,7 +242,7 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 | workload-identity-LAB | 21 | - | |
 
 ## Needs a decision
-- **ap-platform-agents-lab, ap-registry-lab, ap-self-hosted-lab, ap-agentic-apps-lab, ap-fed-identity-lab, mcp-demo-client-privilege-LAB** (and probably other `ap-*` labs): each is one static `public/index.html` plus a tiny `server.js`, with no React, no build and no repo of its own (plain directories in the superproject). The pinned `ModeModal.jsx` cannot be vendored without a bundler. Options: (a) a plain-JS port of the modal in `shared/mode-modal/` with its own pin, (b) leave their fixed `SIMULATED` banner as is. Their tests pin `/SIMULATED/`.
+- **ap-platform-agents-lab, ap-registry-lab, ap-self-hosted-lab, ap-agentic-apps-lab, ap-fed-identity-lab, mcp-demo-client-privilege-LAB, ping-services-stub-LAB** (server-rendered HTML) (and probably other `ap-*` labs): each is one static `public/index.html` plus a tiny `server.js`, with no React, no build and no repo of its own (plain directories in the superproject). The pinned `ModeModal.jsx` cannot be vendored without a bundler. Options: (a) a plain-JS port of the modal in `shared/mode-modal/` with its own pin, (b) leave their fixed `SIMULATED` banner as is. Their tests pin `/SIMULATED/`.
 - **appfire-agent-governance-LAB**: CLAUDE.md records the owner rule "the page never says how it runs (2026-11-16: 'Stop calling out mock, demo watchers do not need to know')", enforced by no-mock-words tests. A MOCK/REAL modal reverses it. Options: exempt this lab, or overrule the 11-16 rule.
 - **Persistent claim labels** (ai-policies-LAB, agent-gateway-inspector-LAB, agent-governance-LAB, data-protection-LAB, intent-purpose-behaviour-LAB, federated-identity-LAB, mcp-discovery-LAB LIVE strip): their CLAUDE.md or docs required an UNVERIFIED/claim banner on every tab. It is now in the modal line plus each claim's own tag, so after "Got it" the page-level label is gone. Decision: add a persistent claim strip to these (and any later lab with the same rule), or accept the modal.
 - **coding-agents-LAB**: three modes. Live is a local real engine (loopback, zero outbound network) that the header toggle labels "Real"; Real is actual AI Gateway enforcement with simulated agents. A REAL modal over the loopback Live engine would overclaim. Options: Live shows MOCK with its own line and a per-mode `storageKey`, or a third label.
