@@ -141,6 +141,12 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 - **A "mode unknown" error alert** stays under its own testid; suppress the modal until the mode is known (it would have to say MOCK, which the old text refused to claim); cover with a held-`/api/info` test. A claim banner per tab stays too. Several unrelated honesty states fit the modal only for mock and real.
 - **A shared test `mount()` that closes the modal by default** (`keepModal` option) fixes ambiguous dialog and focus assertions across a suite (the modal autofocuses "Got it").
 - **First `git add` aborting on a `git rm`'d file** leaves a deletion-only first commit (privilege-google-secrets-LAB PR #11 has two commits); no force-push, so say so in the PR.
+- **Playwright `test.beforeEach` in a shared e2e helper** attaches only to the first spec file that imports it, so pre-dismissing the modal there times out every later spec. Use a `context` fixture with a `freshSession` option instead.
+- **One GitHub repo under two superproject directories** (`poppy-agent-tester-LAB` and `poppy-demo-LAB` are the same repo at the same commit): check each dir's `git remote -v` and its `origin/main` sha before making a second worktree and PR. The superproject should drop the stale directory.
+- **A stale checkout's `node_modules` can be incomplete** (missing `express`, `ajv`: false server failures with `ERR_MODULE_NOT_FOUND`): run `npm ci` in the worktree instead of symlinking.
+- **OrbStack can hold both of a lab's allowed ports** (pingone-events 7802 and 7803): start the server through a tiny script that calls the lab's `createApp`/`startHttpServer` on port 0, in the same Bash call as the Playwright run.
+- **Do not set `HOME` for the whole command** (hides the user-site Playwright from `python3`); set it on the node server process only. `pgrep -f` inside a Monitor matches its own command line and never ends: wait on a log line instead.
+- **A "MOCK ISSUER" banner on a mock consent page** labels that page itself and stays.
 - **No Air, no node_modules.** If `air-test` exits 3, run locally with `--testTimeout=60000`. A fresh worktree has no `node_modules`: `npm ci` there, or symlink the lab checkout's `node_modules` (same lockfile; the symlink stays untracked). `python3 -I` cannot import playwright: run the browser script without `-I`.
 - **Browser check recipe.** Build (`npm run build`), start the lab server on a free port with `PORT=<n> STANDALONE_ENV=/nonexistent/none node server/src/index.js` (not 7819: OrbStack holds it; if the lab's host guard rejects the host, set `LAB_ALLOWED_HOSTS`), screenshot at 1920x1080 and 1800x1169, close the modal before clicking through the page, then stop the server you started (by pid, never `pkill -f`).
 
@@ -222,11 +228,11 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 | pingcli-LAB | 14 | built; web 158, server 121, scripts 19, e2e 12, both sizes Mock and Real(intercepted); no /code-review | [#27](https://github.com/curtismu7/pingcli-LAB/pull/27) |
 | pingfederate-LAB | 14 | built; web 172, server 130, e2e 44, both sizes Mock and Real(intercepted); Live-not-connected maps to REAL; no /code-review | [#31](https://github.com/curtismu7/pingfederate-LAB/pull/31) |
 | pingone-LAB | 14 | built; web 156, server 126, smoke 28, both sizes Mock and Real(intercepted); Live-not-connected maps to REAL; no /code-review | [#30](https://github.com/curtismu7/pingone-LAB/pull/30) |
-| pingone-events-LAB | 15 | - | |
-| pingone-signin-LAB | 15 | - | |
-| poppy-agent-tester-LAB | 15 | - | |
-| poppy-demo-LAB | 15 | - | |
-| poppy-verification-LAB | 15 | - | |
+| pingone-events-LAB | 15 | built; web 78, server 154, scripts 40, both sizes Mock and Real(intercepted); no /code-review | [#31](https://github.com/curtismu7/pingone-events-LAB/pull/31) |
+| pingone-signin-LAB | 15 | built; fixed mock; web 143, core 74, server 87, scripts 38/39, e2e 25 pass/3 fail (identical on clean main); no /code-review | [#31](https://github.com/curtismu7/pingone-signin-LAB/pull/31) |
+| poppy-agent-tester-LAB | 15 | built (same repo as poppy-demo-LAB, one PR covers both); web 274, server 152, scripts 121, company 124, hosted/Real/failed-info, Story walked with no modal; no /code-review | [#63](https://github.com/curtismu7/poppy-demo-LAB/pull/63) |
+| poppy-demo-LAB | 15 | covered by poppy-agent-tester-LAB's PR (same repo; the superproject should drop the stale dir) | [#63](https://github.com/curtismu7/poppy-demo-LAB/pull/63) |
+| poppy-verification-LAB | 15 | built; web 194, server 216, scripts 26, both sizes Mock/Real/failed-info, Story walked with no modal; take.py pre-dismiss; no /code-review | [#27](https://github.com/curtismu7/poppy-verification-LAB/pull/27) |
 | privilege-api-explorer-LAB | 16 | - | |
 | privilege-bedrock-assume-role-LAB | 16 | - | |
 | privilege-bulk-users-LAB | 16 | - | |
