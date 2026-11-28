@@ -52,6 +52,15 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 - **A persistent claim label.** If the old banner was the only place that said "UNVERIFIED on our tenant" on every tab (ai-policies-LAB), carry it in both lines, keep every per-card claim tag, re-point docs that promised a persistent banner, and name the loss in the PR so the owner can decide on a claim strip. Do not add a strip yourself.
 - **Git traps.** `git add` with a path already staged by `git rm` aborts the whole add; the following commit then holds only the deletion. Run `git status --short` before every commit. A `node_modules` symlink is not ignored by `.gitignore`'s `node_modules/` (trailing slash): add it to `.git/info/exclude` of the worktree, and move it aside for tests that walk the tree (a `no-ai-demo2`-style test hits EISDIR).
 - **Multi-page e2e.** A lab's e2e that opens more than one page needs the modal closed (or pre-dismissed) on each.
+- **node_modules: symlink or `npm ci`?** A lab with hygiene or scan tests that read `git ls-files --others` (agent-registry-demo-LAB's `repo.test.mjs`) fails with EISDIR on the untracked symlink: run `npm ci` in the worktree instead. A lab with no checkout `node_modules` needs `npm ci` anyway (a symlink to a missing dir dangles).
+- **`STANDALONE_ENV=/nonexistent/none` is not always enough for a Mock run.** A lab whose `real.js` also reads `~/Development/.env` via `os.homedir()` (agentcore-pingone-demo-LAB) starts in Real on this Mac: also set `HOME` to an empty dir for a clean Mock run or a clean server suite.
+- **Port guards differ per lab** (`safety.js`: preferences 7660-7669, privilege-guide 7826 only, registry 5010-5049, agentcore 7601-7649): check before picking a browser-check port.
+- **Scope "banner gone" assertions** to the simulation banner's `data-testid` or `main > .banner`; never forbid `.banner` globally (release-claim banners and status notices legitimately keep it).
+- **Pin location varies.** `scripts/repo-checks.mjs`, a vitest pin test beside the vendored folder, or an extension of an existing vendored-pins test in `scripts/*.test.mjs` (privilege-guide).
+- **CSS-standard tests** (for example `repo.test.mjs` in agent-mcp-door-demo-LAB) must skip the vendored `mode-modal.css` (hex fallbacks, rgba backdrop) like the other vendored sheets.
+- **`role="dialog"`.** The modal is a dialog; a test that does `getByRole("dialog")` for Help or the talk track can become ambiguous while it is open. Dismiss it first or scope the query.
+- **Mode held until both calls answer.** A lab that loads story and info together has no MOCK-then-REAL flash; test the mode switch instead of the held-`/api/info` race.
+- **New REAL wording needs the owner's eye.** Where the old banner had no Real text or said the wrong thing, say in the PR that the REAL line is new wording.
 - **No Air, no node_modules.** If `air-test` exits 3, run locally with `--testTimeout=60000`. A fresh worktree has no `node_modules`: `npm ci` there, or symlink the lab checkout's `node_modules` (same lockfile; the symlink stays untracked). `python3 -I` cannot import playwright: run the browser script without `-I`.
 - **Browser check recipe.** Build (`npm run build`), start the lab server on a free port with `PORT=<n> STANDALONE_ENV=/nonexistent/none node server/src/index.js` (not 7819: OrbStack holds it; if the lab's host guard rejects the host, set `LAB_ALLOWED_HOSTS`), screenshot at 1920x1080 and 1800x1169, close the modal before clicking through the page, then stop the server you started (by pid, never `pkill -f`).
 
@@ -68,11 +77,11 @@ A lab that needs a design decision (for example no Mock/Real notion at all, or a
 | agent-governance-LAB | 1 | - | |
 | agent-identity-academy-LAB | 1 | - | |
 | agent-kill-switch-LAB | 1 | - | |
-| agent-mcp-door-demo-LAB | 2 | - | |
-| agent-preferences-lab | 2 | - | |
-| agent-privilege-guide-lab-LAB | 2 | - | |
-| agent-registry-demo-LAB | 2 | - | |
-| agentcore-pingone-demo-LAB | 2 | - | |
+| agent-mcp-door-demo-LAB | 2 | built; web 83, server 69, scripts 22+1 skip, both sizes Mock; mock-only lab, fixed mode; no /code-review | [#31](https://github.com/curtismu7/agent-mcp-door-demo-LAB/pull/31) |
+| agent-preferences-lab | 2 | built; web 72, server 59, scripts 19, both sizes local/hosted/Real; new REAL wording; no /code-review | [#28](https://github.com/curtismu7/agent-preferences-lab-LAB/pull/28) |
+| agent-privilege-guide-lab-LAB | 2 | built; web 96, server 43, scripts 19, both sizes Mock and Real; no /code-review | [#9](https://github.com/curtismu7/agent-privilege-guide-LAB/pull/9) |
+| agent-registry-demo-LAB | 2 | built; web 108, server 148, scripts 29 pass/2 fail (same on clean main), both sizes Mock, Real with /api/info intercepted; new REAL wording; no /code-review | [#33](https://github.com/curtismu7/agent-registry-demo-LAB/pull/33) |
+| agentcore-pingone-demo-LAB | 2 | built; web 134, server 119 (4 fail only with this Mac's shared env, same on clean main), scripts 23, both sizes Mock and Real page load; no /code-review | [#36](https://github.com/curtismu7/agentcore-pingone-demo-LAB/pull/36) |
 | ai-demo-standalone-LAB | 3 | built; web 275, server 192, scripts 29, e2e 72 checks, both sizes Mock and Real(fake-configured), no /code-review | [#52](https://github.com/curtismu7/ai-demo-standalone-LAB/pull/52) |
 | ai-guard-sidecar-LAB | 3 | built; web 98, server 165, scripts 50, e2e pass, both sizes local/hosted/Real, no /code-review | [#26](https://github.com/curtismu7/ai-guard-sidecar-LAB/pull/26) |
 | ai-policies-LAB | 3 | built; web 314, server 342, scripts 34, both sizes Mock and Live; persistent UNVERIFIED label now only in the modal line and per-card tags (decision for owner); no /code-review | [#42](https://github.com/curtismu7/ai-policies-LAB/pull/42) |
