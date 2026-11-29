@@ -3,7 +3,7 @@ import { Tag } from "../evidence/Tag";
 import PingSpinner from "./PingSpinner";
 import CopyButton from "./CopyButton";
 import { isParked } from "./smartScroll";
-import { tryNext } from "./tryNext";
+import { norm, tryNext } from "./tryNext";
 
 // The agent column of the standard agent-run page: header, the Now line, starter or chat turns, a footer (chips), and the composer. It is presentational
 // and slot-based so a lab keeps everything its own column had: it passes what its engine produced and its own pieces, nothing here decides anything.
@@ -16,7 +16,10 @@ import { tryNext } from "./tryNext";
 //              default turn fields: { id, you, who, text, outcome, working, workingNode, extra, governance }   governance = governanceOf(hops)
 //   scrollKey  anything that changes when the newest turn changes (smart scroll)
 //   chips      { label, items: [{ id, text, onPick, pressed, stops?, outcome? }], tryNext?: false, nextLabel?, stopsLabel? }   "What to type" chips, or use cases
-//   foot       node                                  the lab's own footer (replaces chips), e.g. prompts grouped by "Runs here" / "Opens its own app"
+//   picker     { heading, label, groups: [{ label, items: [{ id, text, title?, testId?, onPick }] }] }   "What to type" as a drop-down (owner amendment 2) above
+//              the composer, one <optgroup> per group (e.g. "Runs here" / "Opens its own app"). Choosing an option calls its onPick() (it sends, like a chip click),
+//              puts the select back on its heading and hands focus to the composer. Locked while the agent works. A prompt already used reads "· tried".
+//   foot       node                                  the lab's own footer (replaces chips), e.g. a "no demo pack yet" note
 //   composer   { kind: "chat", onSubmit(text), running, maxLength, placeholder }          free text + Send (uncontrolled; Enter or Send)
 //              { kind: "chat", value, onChange, onSubmit(), running, placeholder }       controlled
 //              { kind: "run", onSubmit(), running, disabled, disabledReason, label }      one Run button (testers and runners with no prompt); say WHY it is off in disabledReason
@@ -148,6 +151,32 @@ function Composer({ composer, turns, inputRef }) {
   );
 }
 
+function Picker({ picker, used, busy, focusInput }) {
+  const groups = (picker.groups || []).map((g) => ({ ...g, items: (g.items || []).filter((i) => i && i.id != null) })).filter((g) => g.items.length > 0);
+  if (!groups.length) return null;
+  const seen = new Set(used.map(norm));
+  const pick = (e) => {
+    const id = e.target.value;
+    e.target.value = "";               // back on the heading, so the same prompt can be picked again
+    if (busy) return;
+    const hit = groups.flatMap((g) => g.items).find((i) => String(i.id) === id);
+    if (hit && typeof hit.onPick === "function") { hit.onPick(); if (focusInput) focusInput(); }
+  };
+  return (
+    <div className="wtt__picker" data-testid="what-to-type">
+      {picker.heading && <p className="kicker" data-testid="wtt-heading">{picker.heading}</p>}
+      <select className="wtt__select" aria-label={picker.label || picker.heading || "What to type"} aria-disabled={busy ? "true" : undefined} defaultValue="" onChange={pick} data-testid="wtt-select">
+        <option value="" disabled>{picker.label || "Pick a prompt to run"}</option>
+        {groups.map((g, gi) => (
+          <optgroup key={g.label || gi} label={g.label || ""}>
+            {g.items.map((i) => <option key={i.id} value={i.id} title={i.title} data-testid={i.testId}>{i.text}{seen.has(norm(i.text)) ? " · tried" : ""}</option>)}
+          </optgroup>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 function Chips({ chips, used, busy, focusInput }) {
   const [showAll, setShowAll] = useState(false);
   const on = chips.tryNext !== false;
@@ -186,7 +215,7 @@ function Chips({ chips, used, busy, focusInput }) {
   );
 }
 
-export default function AgentColumn({ agent, status = "ready", now, starter, turns = [], renderTurn, scrollKey, chips, foot, composer }) {
+export default function AgentColumn({ agent, status = "ready", now, starter, turns = [], renderTurn, scrollKey, chips, picker, foot, composer }) {
   const [state, label] = STATUS[status] || STATUS.ready;
   const box = useRef(null);
   const follow = useRef(true);       // the visitor is parked at the newest end
@@ -250,7 +279,7 @@ export default function AgentColumn({ agent, status = "ready", now, starter, tur
     <section className="agentcol" aria-label="Agent" data-testid="agent-column" data-talking={turns.length ? "true" : undefined}>
       <header className="agentcol__head">
         <span className="avatar avatar--agent" aria-hidden="true">{agent.initials || "AI"}</span>
-        <p className="agentcol__who"><b>{agent.name}</b>{agent.actingFor ? <> acting for {agent.actingFor}</> : null}</p>
+        <p className="agentcol__who"><b>{agent.name || "agent"}</b>{agent.actingFor ? <> acting for {agent.actingFor}</> : null}</p>
         <Tag state={state} testId="agent-status">{label}</Tag>
       </header>
       {/* the status region is always mounted, so the first announcement (the text appearing in an existing region) is spoken */}
@@ -277,8 +306,12 @@ export default function AgentColumn({ agent, status = "ready", now, starter, tur
           <button type="button" className="agentcol__jump" onClick={jump} data-testid="jump-latest">{missed > 0 ? `${missed} new` : "New reply"} · Jump to latest</button>
         )}
       </div>
-      {foot ? <div className="agentcol__foot">{foot}</div> : chips && chips.items.length > 0 && <Chips chips={chips} used={used} busy={composer && composer.kind !== "run" ? busyOf(composer, turns) : false} focusInput={composer && composer.kind !== "run" ? focusInput : null} />}
-      {composer && <div className="agentcol__compose"><Composer composer={composer} turns={turns} inputRef={inputRef} /></div>}
+      {/* the foot (chips or the lab's note), the picker and the composer sit in one dock, pinned to the window's bottom edge on the tall column, so none can cover another */}
+      <div className="agentcol__dock">
+        {foot ? <div className="agentcol__foot">{foot}</div> : chips && chips.items.length > 0 && <Chips chips={chips} used={used} busy={composer && composer.kind !== "run" ? busyOf(composer, turns) : false} focusInput={composer && composer.kind !== "run" ? focusInput : null} />}
+        {picker && <Picker picker={picker} used={used} busy={composer && composer.kind !== "run" ? busyOf(composer, turns) : false} focusInput={composer && composer.kind !== "run" ? focusInput : null} />}
+        {composer && <div className="agentcol__compose"><Composer composer={composer} turns={turns} inputRef={inputRef} /></div>}
+      </div>
     </section>
   );
 }

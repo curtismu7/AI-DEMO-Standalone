@@ -42,6 +42,14 @@ Going from one agent demo to another, the agent interface is the same: same colu
 ## Needs from the canonical `shared/evidence`
 `SequenceView` `castHops` and `actorStrip={false}` (added with this folder). A lab re-vendors `evidence/` first.
 
+## Added for the lab adoption (owner 2026-11-28; UI-STANDARD amendments 1-3)
+- **Prompt picker** (`AgentColumn picker={{ heading, label, groups:[{ label, items:[{ id, text, title, testId, onPick }] }] }}`): "What to type" as a drop-down with one group per kind ("Runs here" / "Opens its own app"). Choosing sends (calls `onPick`), the select returns to its heading, focus goes to the composer; locked while the agent works; a prompt already used reads "· tried". Use it instead of a chip wall; `chips` (Try next) stays for labs with a short list.
+- **Evidence starter** (`EvidenceColumn starterCast`): before the first run the column shows a starter card (the cast) and one line under each view chip (`evidence-starter`, `<view>-starter`); a `viewContent` view keeps its own content. Never a blank column.
+- **Tall column**: at >=900px `.agentcol` is `height: max(840px, calc(200vh - 392px))`, not sticky; the transcript scrolls inside; the dock (chips or note, picker, composer) is one block pinned to the window's bottom edge. A lab's own `.agentcol` height rules must go.
+- **`useRevealedHops({ animate, holds })`**: `animate: false` shows a finished run at once (use it for any run the lab is only re-showing: an old result picked again, a persona or Mock | Real switch; animate only the run just received). `holds: "terminal"` (with `EvidenceColumn holds="terminal"`) is for a simulated hold nobody answers: it is shown, the reveal does not stop, Replay and Save come at the end. Not-run (`skip`) hops are not paced.
+- **Decision banner**: an outcome other than PERMIT / DENY / HOLD shows its own word on a neutral card (never ALLOWED); pass `decision={null}` when the lab has no verdict to claim (guided, identity-provider-only runs).
+- **Lab turns with `renderTurn`** replace the default turn, so the spinner, the Copy button and the governance line are NOT automatic: import `PingSpinner`, `CopyButton` and `governanceOf` and put them in the lab's turn.
+
 ## Rules the components keep
 - Presentational: they show what the engine produced. The agent's reply, the verdict and every view are derived from the hops; nothing is invented.
 - The shared evidence, JsonPane and diagram-kit components are used unmodified; the quiet look is scoped override CSS in `agent-run.css`.

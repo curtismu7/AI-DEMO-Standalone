@@ -242,7 +242,11 @@ If the lab already has human-beat components (a consent modal, an MFA code box, 
 |---|---|
 | Your own turn rendering (hand-off cards, notes, restored turns) | `AgentColumn` `renderTurn={(t) => <MyTurn key={t.id} turn={t} />}` (return an `<li className="turn">`) |
 | First-open starter cards | `starter={<MyStarters />}` (a node instead of `{ title, blurb }`) |
-| "What to type" grouped (Runs here / Opens its own app) | `foot={<WhatToType ... />}` (replaces the chips) |
+| "What to type" grouped (Runs here / Opens its own app) | `picker={{ heading, label, groups: [{ label: "Runs here", items: [{ id, text, title, testId, onPick }] }, { label: "Opens its own app", items }] }}`: a drop-down above the composer (owner amendment 2); choosing sends. `foot={<p>No demo pack yet</p>}` for a stub or loading state. |
+| A finished run shown again (an old result, a persona or Mock \| Real switch) | `useRevealedHops({ animate: false })`; animate only the run just received (set a `freshKey` when the run arrives and pass `animate: runKey === freshKey`) |
+| A simulated hold nobody answers | `useRevealedHops({ holds: "terminal" })` and `EvidenceColumn holds="terminal"` |
+| A run with no verdict to claim (guided, identity-provider-only) | `decision={null}` (an unknown outcome shows its own word on a neutral card, never ALLOWED) |
+| Before the first run | nothing to do: the evidence column shows its starter card and a line per view; pass `starterCast` to change the actors |
 | Setup sidebar, use-case picker, Quick Config | Outside the two columns (the page around `AgentRunLayout`); they are lab chrome |
 | "Go deeper", Why list, hop-source tags | `EvidenceColumn` `lead={<>...</>}` (above the view chips) |
 | A hand-off summary shown instead of the views | `replace={<HandoffSummary ... />}` |
