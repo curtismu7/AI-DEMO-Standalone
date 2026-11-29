@@ -60,6 +60,13 @@ for app in "${apps[@]}"; do
   check "no italics" 'font-style:[[:space:]]*italic' fail
   check "id selectors (gap, reported only)" '(^|[ ,>+~])#[A-Za-z][A-Za-z0-9_-]*' report
   check "camelCase class names (gap, reported only)" '\.[a-z]+[A-Z][A-Za-z0-9]*[ ,{:.>]' report
+  # A token that no stylesheet defines falls back to its light literal in both themes (the white gateway card in dark mode).
+  # Reads of var(--x) where --x is defined nowhere in the app's CSS, standalone-ui.css included. Set from JS, they show up here
+  # too, so this is reported, not failed.
+  allcss=(); while IFS= read -r f; do allcss+=("$f"); done < <(find "$app" -name '*.css' -not -path '*/node_modules/*' -not -path '*/dist/*' -not -path '*/.git/*' 2>/dev/null)
+  defined="$(cat "${allcss[@]}" | grep -o -E -- '--[A-Za-z0-9_-]+[[:space:]]*:' | tr -d ': ' | sort -u)"
+  undef="$(cat "${files[@]}" | grep -o -E 'var\([[:space:]]*--[A-Za-z0-9_-]+' | sed -E 's/var\([[:space:]]*//' | sort -u | grep -v -x -F -f <(printf '%s\n' "$defined") || true)"
+  if [ -n "$undef" ]; then echo "$undef" | head -20 | sed 's/^/    /'; echo "  note  tokens read but defined in no stylesheet (falls back to the light literal in dark; reported only) ($(echo "$undef" | wc -l | tr -d ' '))"; else echo "  ok    every token read is defined"; fi
   jsf=("${files[@]}"); files=(); while IFS= read -r f; do files+=("$f"); done < <(js_files "$app")
   check "colour literals in JS/JSX/TSX (reported only; use var(--token) or a CSS class)" "['\"]#[0-9a-fA-F]{3,8}['\"]" report
 done
