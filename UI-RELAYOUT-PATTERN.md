@@ -81,7 +81,7 @@ The old layout used `grid-template-columns: repeat(auto-fit, minmax(...))` mosai
 | aggregate-entitlement | `aggregate-entitlement-LAB` | Decision sections numbered; `.hops-grid` for hop cards |
 | ai-demo-standalone | `ai-demo-standalone-LAB` | Landing page sections numbered; grid stacks <900px |
 | ai-guard-sidecar | `ai-guard-sidecar-LAB` | Talk-track component numbered 1–4; `.duo` pairing |
-| appfire-agent-governance | `aeroguard-agent-governance-LAB` | Governance sections numbered; mosaic → stacked full-width sections |
+| aeroguard-agent-governance | `aeroguard-agent-governance-LAB` | Governance sections numbered; mosaic → stacked full-width sections |
 | cimd | `cimd-LAB` | Flow sections numbered 1–5; `@media` stacking |
 | coding-agents | `coding-agents-LAB` | Agent sections numbered; `.cols` → paired 2-col grids |
 | customer-agent | `customer-agent-LAB` | Story sections numbered via `data-n`/`::before` |
