@@ -1,6 +1,12 @@
 # Wiring the remaining kit labs' diagram pop-ups (batches 5+) spec
 
-**Status:** draft — owner decisions marked **[owner]**   **Owner:** the owner
+**Status:** agreed (owner decisions 2026-11-29)   **Owner:** the owner
+
+**Owner decisions 2026-11-29:**
+- Class C: **C1** — a url→box table per lab, no engine change.
+- Class B plumbing labs: **wire them all** (consistency wins; every lab with hops gets the pop-up).
+- Class A: **start batch 5 immediately** with agent-preferences-lab.
+- token-workbench-LAB (Class D): **design a diagram for it** — a batch of its own, after B and C.
 
 ## Goal
 
@@ -46,7 +52,7 @@ The hops use *actor* ids from the shared evidence lanes; the diagram uses *place
 `data-protection-LAB`, `federated-identity-LAB`, `mcp-surface-LAB` (7 labs; the platform-call class
 from the earlier survey).
 
-**Proposed design [owner decision needed]:** the hops are platform calls (`controller → aws.api`,
+**Agreed design (C1, owner 2026-11-29):** the hops are platform calls (`controller → aws.api`,
 `approver console`, `Workload Scanner poll`) that do not run between diagram boxes. Two options:
 
 - **C1 (recommended): endpoint-derived placement.** Each `engine.hop` call names a URL; a small
@@ -120,6 +126,4 @@ Per lab: the lab's full suites + build (diffed against a stash-baseline for pre-
 failures), the PR body carrying the mapping table, and one Playwright pass on the running lab
 (expand a box that took part in the run: Sent/Received populated, verdict chip correct, a call
 expands to the wire). Meta-repo pin PR after each batch, checks green, owner merges.
-**Owner go-ahead needed on:** C1 vs C2 for Class C, and whether Class B's "different vocabulary"
-labs are worth wiring at all (their hops are browser/lab/mock-store plumbing, low teaching value
-on the diagram).
+All owner decisions are in (header). Build order: agent-preferences (A) → Class B (all 10) → Class C with C1 (7 labs) → token-workbench diagram. Meta pin PR per batch.
