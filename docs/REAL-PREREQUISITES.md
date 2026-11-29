@@ -38,7 +38,7 @@ simulation with zero outbound calls (README "Mock and live modes" or "Mock and R
   `privilege-owasp-lab-LAB` (Real runs the live-evidence card against a Privilege console the owner points it at; Mock streams the recorded deck table).
   `pf-privilege-obo-LAB` (Real answers 409: the chain is simulated by design; Mock mirrors measured gateway log lines),
   `agent-identity-academy-LAB` (13 lessons, one per agent type and per control, over the discover/register/authenticate/authorize/govern lifecycle; Mock only, every token a labelled mock sample, no live mode),
-  `meridian-air-LAB` (the airline day as 11 chat-first scenes; Mock runs offline, Real needs a llama.cpp brain and is owner-run),
+  `airguard-LAB` (the airline day as 11 chat-first scenes; Mock runs offline, Real needs a llama.cpp brain and is owner-run; renamed from meridian-air-LAB 2026-11-29),
    `ciba-approval-sequence-LAB` (the 71-message CIBA booking sequence as a clickable diagram; Mock only).
 - Real asks a Privilege agent gateway, owner-run, Mock otherwise: `observability-run-LAB` (run an airline
   agent, see what each layer logged; `OBSRUN_GW_URL`, `OBSRUN_GW_APPS`, optional `OBSRUN_GW_VERSION` and one
