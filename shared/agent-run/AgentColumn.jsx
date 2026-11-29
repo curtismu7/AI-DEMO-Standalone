@@ -244,7 +244,7 @@ export default function AgentColumn({ agent, status = "ready", now, starter, tur
   const [arrivals, setArrivals] = useState(0); // replies that landed while the visitor was away: the announcement text changes with each, so each is spoken
   const newestTop = (b) => { const last = b.querySelector(".turn:last-child"); return last ? last.offsetTop - b.offsetTop : null; };
   // The newest turn comes into view so the part the visitor needs is on screen: an approval card first (it asks for a decision), else the whole turn when
-  // it fits, else the whole reply (they know what they asked), else it is read from its top. Never scrollIntoView: that would scroll the page too.
+  // it fits, else the approval card (it asks for a decision), else the whole reply (they know what they asked), else it is read from its top. Never scrollIntoView: that would scroll the page too.
   const toNewest = (b) => {
     const last = b.querySelector(".turn:last-child");
     if (!last) { b.scrollTop = b.scrollHeight; return; }
@@ -253,8 +253,8 @@ export default function AgentColumn({ agent, status = "ready", now, starter, tur
     const bottomAt = (el) => Math.max(0, el.offsetTop - b.offsetTop + el.offsetHeight + 8 - room);
     const approval = last.querySelector(".approval");
     const reply = last.querySelector(".turn__agent");
-    if (approval && approval.offsetHeight + 16 <= room) b.scrollTop = bottomAt(approval);
-    else if (last.offsetHeight + 16 <= room) b.scrollTop = Math.max(0, top + last.offsetHeight + 8 - room);
+    if (last.offsetHeight + 16 <= room) b.scrollTop = Math.max(0, top + last.offsetHeight + 8 - room);   // the whole turn fits: show it whole (its copy row, governance line, See evidence)
+    else if (approval && approval.offsetHeight + 16 <= room) b.scrollTop = bottomAt(approval);          // too tall for that: the approval card asks for a decision, so it is whole
     else if (reply && reply.offsetHeight + 16 <= room) b.scrollTop = bottomAt(reply);
     else b.scrollTop = Math.max(0, top - 8);
     keepInWindow(b);

@@ -1517,3 +1517,38 @@ describe("review fixes: the newest reply stays above the dock when the column's 
     expect(ok.state).toBe("done");
   });
 });
+
+describe("review fix: a turn with an approval card shows whole when it fits (the card does not take priority over the lines under it)", () => {
+  let top, height;
+  beforeEach(() => {
+    top = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetTop"); height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
+    Object.defineProperty(HTMLElement.prototype, "offsetTop", { configurable: true, get() { return this.classList?.contains("turn") ? [...this.parentElement.children].indexOf(this) * 400 : 0; } });
+  });
+  afterEach(() => {
+    if (top) Object.defineProperty(HTMLElement.prototype, "offsetTop", top); else delete HTMLElement.prototype.offsetTop;
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", height);
+  });
+  const metrics = (room) => {
+    const el = screen.getByRole("region", { name: "Conversation, scrollable" });
+    let t = 0;
+    Object.defineProperty(el, "scrollHeight", { configurable: true, get: () => 2000 });
+    Object.defineProperty(el, "clientHeight", { configurable: true, get: () => room });
+    Object.defineProperty(el, "scrollTop", { configurable: true, get: () => t, set: (v) => { t = v; } });
+    return el;
+  };
+  const card = <div className="approval" data-testid="card">approve?</div>;
+  const turns = (n) => Array.from({ length: n }, (_, i) => (i === n - 1 ? { id: i + 1, you: "q", text: "a", extra: card } : { id: i + 1, you: "q", text: "a" }));
+  const sized = (turn, approval, reply) => Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get() { return this.classList?.contains("approval") ? approval : this.classList?.contains("turn__agent") ? reply : turn; } });
+  test("the whole turn fits: its bottom (not the card's bottom) is at the scroller's bottom", () => {
+    const { rerender } = render(<AgentColumn agent={agent} turns={turns(1)} scrollKey="a" />);
+    const el = metrics(500); sized(300, 120, 200);
+    rerender(<AgentColumn agent={agent} turns={turns(2)} scrollKey="b" />);
+    expect(el.scrollTop).toBe(400 + 300 + 8 - 500);
+  });
+  test("the turn is too tall but the card fits: the card is whole", () => {
+    const { rerender } = render(<AgentColumn agent={agent} turns={turns(1)} scrollKey="a" />);
+    const el = metrics(250); sized(500, 120, 200);
+    rerender(<AgentColumn agent={agent} turns={turns(2)} scrollKey="b" />);
+    expect(el.scrollTop).toBe(Math.max(0, 0 + 120 + 8 - 250)); // the card's bottom at the scroller's bottom (the approval element sits at offsetTop 0 in jsdom)
+  });
+});
