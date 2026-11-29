@@ -85,7 +85,7 @@ export default function EvidenceColumn({
       {replace || (
         <>
           {decision && (
-            <div className={`decision card ${cls}`} data-testid="decision">
+            <div className={`decision card ${cls}`} data-testid="verdict-banner">
               <strong>{word}</strong>
               <p className="ev-muted">{decision.text}</p>
             </div>

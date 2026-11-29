@@ -232,7 +232,7 @@ describe("EvidenceColumn", () => {
     render(<EvidenceColumn {...props} selected={null} hint="Click a step for its detail" working decision={{ outcome: "DENY", text: "Nothing reached the tool." }} />);
     expect(screen.getByText("Click a step for its detail")).toBeInTheDocument();
     expect(within(screen.getByTestId("evidence-column")).getByTestId("ping-spinner")).toHaveAttribute("aria-label", "Drawing the run…");
-    expect(screen.getByTestId("decision")).toHaveTextContent("REFUSED");
+    expect(screen.getByTestId("verdict-banner")).toHaveTextContent("REFUSED");
   });
 
   test("nothing run yet: lanes are drawn from the whole run, no empty-state text, the count says so", () => {
@@ -1159,22 +1159,22 @@ describe("amendment: the decision banner never claims ALLOWED for an outcome it 
   const props = { hops: UC1_RUN, shown: UC1_RUN, selected: null, onSelect() {}, started: true, JsonView };
   test("PERMIT, DENY and HOLD keep their words", () => {
     const { rerender } = render(<EvidenceColumn {...props} decision={{ outcome: "PERMIT", text: "t" }} />);
-    expect(screen.getByTestId("decision")).toHaveTextContent("ALLOWED");
+    expect(screen.getByTestId("verdict-banner")).toHaveTextContent("ALLOWED");
     rerender(<EvidenceColumn {...props} decision={{ outcome: "DENY", text: "t" }} />);
-    expect(screen.getByTestId("decision")).toHaveTextContent("REFUSED");
+    expect(screen.getByTestId("verdict-banner")).toHaveTextContent("REFUSED");
     rerender(<EvidenceColumn {...props} decision={{ outcome: "HOLD", text: "t" }} />);
-    expect(screen.getByTestId("decision")).toHaveTextContent("WAITING FOR APPROVAL");
+    expect(screen.getByTestId("verdict-banner")).toHaveTextContent("WAITING FOR APPROVAL");
   });
   test("an unknown outcome shows its own word on a neutral card, never ALLOWED; no decision shows no banner", () => {
     const { rerender } = render(<EvidenceColumn {...props} decision={{ outcome: "STEP_UP", text: "Needs a second factor." }} />);
-    const d = screen.getByTestId("decision");
+    const d = screen.getByTestId("verdict-banner");
     expect(d).toHaveTextContent("STEP_UP");
     expect(d).not.toHaveTextContent("ALLOWED");
     expect(d.className).toContain("card--neutral");
     rerender(<EvidenceColumn {...props} decision={{ text: "x" }} />);
-    expect(screen.getByTestId("decision")).toHaveTextContent("RESULT");
+    expect(screen.getByTestId("verdict-banner")).toHaveTextContent("RESULT");
     rerender(<EvidenceColumn {...props} decision={null} />);
-    expect(screen.queryByTestId("decision")).toBeNull();
+    expect(screen.queryByTestId("verdict-banner")).toBeNull();
   });
 });
 
@@ -1310,5 +1310,56 @@ describe("amendment 3: the tall column (the CSS is pinned)", () => {
   test("the header says 'agent' when the lab has no name yet", () => {
     render(<AgentColumn agent={{}} />);
     expect(screen.getByTestId("agent-column").querySelector(".agentcol__who b")).toHaveTextContent("agent");
+  });
+});
+
+describe("amendment 3, follow-up: the newest turn is kept above the pinned dock when the column is taller than the window", () => {
+  let scrollBy, rect, inner;
+  beforeEach(() => {
+    scrollBy = vi.fn(); window.scrollBy = scrollBy;
+    inner = Object.getOwnPropertyDescriptor(window, "innerHeight");
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 700 });
+    rect = Element.prototype.getBoundingClientRect;
+  });
+  afterEach(() => {
+    Object.defineProperty(window, "innerHeight", inner);
+    Element.prototype.getBoundingClientRect = rect;
+    delete window.scrollBy;
+  });
+  // the newest turn at (top..bottom) in the window, the dock pinned at dockTop
+  const layout = ({ top, bottom, dockTop }) => {
+    Element.prototype.getBoundingClientRect = function () {
+      const on = (t, b) => ({ top: t, bottom: b, height: b - t, left: 0, right: 100, width: 100, x: 0, y: t });
+      if (this.classList?.contains("turn")) return on(top, bottom);
+      if (this.classList?.contains("agentcol__dock")) return on(dockTop, dockTop + 120);
+      return on(0, 0);
+    };
+  };
+  const mk = (n) => Array.from({ length: n }, (_, i) => ({ id: i + 1, you: `q${i + 1}`, text: `a${i + 1}` }));
+  const send = () => { const { rerender } = render(<AgentColumn agent={agent} turns={mk(1)} scrollKey="a" composer={{ kind: "chat", onSubmit() {} }} />); rerender(<AgentColumn agent={agent} turns={mk(2)} scrollKey="b" composer={{ kind: "chat", onSubmit() {} }} />); };
+
+  test("a reply that ends below the dock's top edge scrolls the page by just what is hidden", () => {
+    layout({ top: 500, bottom: 640, dockTop: 580 });
+    send();
+    expect(scrollBy).toHaveBeenCalledWith({ top: 640 + 8 - 580, behavior: "auto" });
+  });
+  test("the page never scrolls the top of the turn out of the window", () => {
+    layout({ top: 100, bottom: 900, dockTop: 580 });
+    send();
+    expect(scrollBy).toHaveBeenCalledWith({ top: 40, behavior: "auto" }); // top 100 - 60, not the 328 that would hide it
+  });
+  test("nothing moves when the turn is already above the dock", () => {
+    layout({ top: 200, bottom: 400, dockTop: 580 });
+    send();
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+  test("a window shorter than the dock's position is the floor (the column is not pinned yet)", () => {
+    layout({ top: 500, bottom: 700, dockTop: 2000 });
+    send();
+    expect(scrollBy).toHaveBeenCalledWith({ top: 700 + 8 - 700, behavior: "auto" });
+  });
+  test("no layout (jsdom, a hidden column) means no page scroll", () => {
+    send();
+    expect(scrollBy).not.toHaveBeenCalled();
   });
 });

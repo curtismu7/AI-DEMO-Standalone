@@ -1,13 +1,13 @@
 # vendored byte for byte from curtismu7/AI-DEMO-Standalone shared/agent-run (main); re-vendor, do not edit. Regenerate: cd shared/agent-run && shasum -a 256 $(ls | grep -v -E '^(README.md|agent-run.sha256)$' | grep -v /) branding/ping-logo.png > agent-run.sha256 (keep this line first)
-5e7bcbdb09e700e041c0a4b52787b45214b582d79dfa1f3d63b999836b65198a  AgentColumn.jsx
+e89d26b7572c531cef77d73a87696c8daa88799b67734f6a41368817da98bf6b  AgentColumn.jsx
 d961ea96d3f644e3080571c90a375531c913fc530183a1c6ce9c64403c3ca502  AgentRunLayout.jsx
 e7945827eefb8d5f6a962c59b8aac51722d85a01757ba0ee4eb9374e3019b5c4  CopyButton.jsx
-d0c30bb087eafdc87295b317b819c4d9f87ca29aba2a24e5e8d58de298ead547  EvidenceColumn.jsx
+1b83f6d73e95e6c26a4a476ddded7dd0620c37d382e5841c057316639f9d35ce  EvidenceColumn.jsx
 347ae4f26d0efd3b148c6cf271662f011eb643fa8ec28e2faa2616c090aa5181  PingSpinner.jsx
 ac801b29ee0371b1b22168f341c7938b154728121b3bf26511fbd2c5cffa47f1  TokensView.jsx
 4ac35f26e2c7717df1edd554c26967a4525151eab748f6a8dd17444dc9ca81f4  TopologyView.jsx
 307f7cf70fea79087f4ba2c5996a756a097b8723d4ba6ccca52a3a79ea7460ba  agent-run.css
-c877d6237446a89008a7091ca4406dc7b9959580365f42491cba6dc02662d8c2  agent-run.test.jsx
+356aa7be6bd29d44171e25d5e0a7194f32af6629a81cce73cf1a702ed34c4dc5  agent-run.test.jsx
 8df91b462605cee325fc1008a53b40898e3eba66d86513217262a9f02e8c62ec  governance.js
 1bf168b0bd3346019aa64aa8ffcd0ef63906d1d78942c4421498b1c7124f83b2  nowLine.js
 fbf197ce408c2d594695ad8101e6b56756ae32280483cef628030b2b369ecbfd  ping-spinner.css

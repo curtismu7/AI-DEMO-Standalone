@@ -239,6 +239,20 @@ export default function AgentColumn({ agent, status = "ready", now, starter, tur
     else if (last.offsetHeight + 16 <= room) b.scrollTop = Math.max(0, top + last.offsetHeight + 8 - room);
     else if (reply && reply.offsetHeight + 16 <= room) b.scrollTop = bottomAt(reply);
     else b.scrollTop = Math.max(0, top - 8);
+    keepInWindow(b);
+  };
+  // The tall column (owner amendment 3) is taller than the window, and its dock is pinned to the window's bottom edge, so the newest turn can sit below the fold
+  // or behind the dock even when it is at the end of its own scroller. Bring it above the dock by scrolling the PAGE the little that is needed (never so far that
+  // the top of the turn leaves the window). Only where the column is taller than the window; nothing moves when the turn is already in view.
+  const keepInWindow = (b) => {
+    const last = b.querySelector(".turn:last-child");
+    if (!last || typeof window === "undefined") return;
+    const r = last.getBoundingClientRect();
+    if (!(r.height > 0)) return;
+    const dock = b.closest(".agentcol")?.querySelector(".agentcol__dock");
+    const floor = Math.min(window.innerHeight, dock ? dock.getBoundingClientRect().top : window.innerHeight);
+    const over = r.bottom + 8 - floor;
+    if (over > 0 && typeof window.scrollBy === "function") window.scrollBy({ top: Math.min(over, Math.max(0, r.top - 60)), behavior: "auto" });
   };
   // What changes in the newest turn without a new turn: its reply arrives, an approval card appears, a governance line is added.
   const tail = turns[turns.length - 1];
