@@ -2323,27 +2323,86 @@ function ruleT3(u) {
 }
 
 // ---- T4
-// Custom properties that carry the family palette. A literal colour on one of these in an app's own CSS is a second palette.
-// Aliasing (`--th-bg-page: var(--bg)`) and derived values (`color-mix(in srgb, var(--surface) 90%, white)`) are fine: only a value with
-// a colour literal and no var() is flagged.
+// Custom properties that carry the family palette. A literal colour on one of these in an app's own CSS (its own files and <style> blocks;
+// vendored shared sheets and components are judged by their pins, inline style= attributes by H3) is a second palette.
+// Aliasing (`--th-bg-page: var(--bg)`) is fine, and so is a light-dark()/color-mix() whose colour arguments are ALL var(). Any literal colour
+// argument fails, and so does a literal fallback inside var(): `var(--a, #0b1220)` is a literal.
 const PALETTE_PROP = [
   /^--(?:bg|surface|control-bg|muted|border|text|panel|card)(?:-[a-z0-9]+)*$/,
   /^--th-(?:bg|text|border)[a-z0-9-]*$/,
-  /^--[a-z0-9-]*(?:bg|surface|panel|card)[a-z0-9-]*-(?:dk|dark)$/,
+  /^--(?:[a-z0-9]+-)*(?:bg|surface|panel|card)(?:-[a-z0-9]+)*-(?:dk|dark)$/, // whole name segments: --pcard-box-dark is not a card surface
 ];
-const PAGE_BG_SELECTOR = /^(?:html|body|#root)(?:[.[:#][^\s>+~]*)?$/i;
+// A shadow, image, gradient, width, radius, size ... token that happens to start with a palette name is not a palette colour.
+const NON_COLOUR_PROP = /-(?:shadow|image|width|gradient|radius|style|size|weight|opacity|height|family|offset|blur|spread|filter|transition|duration|index|position|repeat)$/;
+// Pinned shared components: their sheets are judged by their own byte-for-byte pins, never by T4 (privilege-check.css carries `var(--box-dark, #16181f)`).
+const T4_PINNED_DIRS = new Set([...VENDORED_DIRS, 'privilege-check', 'top-menu', 'agent-run', 'talk-track', 'verify-mark', 'signin-dialog', 'help-dialog', 'token-view', 'trace', 'rail', 'error-boundary']);
+const isPinnedSheet = (s) => s.file.split(/[\\/ ]/).some((seg) => T4_PINNED_DIRS.has(seg)) || VENDORED_FILES.has(s.name);
+const isPaletteProp = (name) => name.startsWith('--') && !NON_COLOUR_PROP.test(name) && PALETTE_PROP.some((re) => re.test(name));
+
+/** The colour literals in a palette value: var(--x) is dropped, var(--x, fallback) keeps its fallback, light-dark()/color-mix() are unwrapped. */
+function paletteLiterals(value) {
+  let v = value;
+  for (let guard = 0; guard < 20; guard += 1) {
+    const m = /var\(/i.exec(v);
+    if (!m) break;
+    const open = m.index + m[0].length - 1;
+    const end = closeBracket(v, open);
+    const inner = v.slice(open + 1, end - 1);
+    const comma = inner.indexOf(',');
+    v = `${v.slice(0, m.index)} ${comma === -1 ? '' : inner.slice(comma + 1)} ${v.slice(end)}`;
+  }
+  v = v.replace(/\b(?:light-dark|color-mix)\s*\(/gi, '(');
+  return scanColourLiterals(v);
+}
+
+/** Split on a top-level separator, ignoring any inside () or []: `body:not(.a, .b), html` -> two parts. */
+function splitTop(str, sep) {
+  const out = [];
+  let depth = 0;
+  let cur = '';
+  for (const c of str) {
+    if (c === '(' || c === '[') depth += 1;
+    else if (c === ')' || c === ']') depth -= 1;
+    if (depth === 0 && (sep === ' ' ? /[\s>+~]/.test(c) : c === sep)) {
+      out.push(cur);
+      cur = '';
+    } else cur += c;
+  }
+  out.push(cur);
+  return out.map((x) => x.trim()).filter(Boolean);
+}
+const STATE_PSEUDO = /:(?:hover|focus|focus-visible|focus-within|active|visited|link|any-link|target|checked|disabled|enabled|valid|invalid|placeholder-shown|fullscreen|selection)(?![\w-])/i;
+/** True when a selector part's subject (its last compound) is the page itself: html, body, #root or :root, with classes, attributes and :not()/:is(). */
+function isPageSubject(part) {
+  const subject = splitTop(part, ' ').pop() || '';
+  if (/::/.test(subject) || /:(?:before|after|first-line|first-letter)(?![\w-])/i.test(subject)) return false;
+  let rest = subject;
+  for (let guard = 0; guard < 20; guard += 1) {
+    const m = /\[|:(?:not|is|where|has)\(/i.exec(rest);
+    if (!m) break;
+    const open = m[0] === '[' ? m.index : m.index + m[0].length - 1;
+    rest = rest.slice(0, m.index) + rest.slice(closeBracket(rest, open));
+  }
+  if (STATE_PSEUDO.test(rest)) return false;
+  return /^(?:html|body|#root|:root)(?:\.[\w-]+)*(?::[\w-]+)*$/i.test(rest);
+}
 function ruleT4(u) {
   const R = 'T4';
   const bad = [];
   for (const s of ownSheets(u)) {
+    if (isPinnedSheet(s)) continue;
     for (const r of s.parsed.rules) {
       if (/@keyframes/.test(r.selector)) continue;
-      const pageBg = selParts(r.selector).some((p) => PAGE_BG_SELECTOR.test(p));
+      const pageBg = splitTop(r.selector, ',').some(isPageSubject);
       for (const d of r.decls) {
-        if (/var\(/.test(d.value) || !scanColourLiterals(d.value).length) continue;
+        const family = isPaletteProp(d.prop);
+        const bgProp = pageBg && /^background(?:-color|-image)?$/.test(d.prop);
+        if (!family && !bgProp) continue;
+        const lits = paletteLiterals(d.value);
+        if (!lits.length) continue;
         const where = { file: r.file, line: d.line };
-        if (d.prop.startsWith('--') && PALETTE_PROP.some((re) => re.test(d.prop))) bad.push({ ...where, msg: `${d.prop}: ${d.value.trim().slice(0, 40)} is a second palette (read or alias the shared token)` });
-        else if (pageBg && /^background(?:-color)?$/.test(d.prop)) bad.push({ ...where, msg: `${r.selector.trim()} ${d.prop}: ${d.value.trim().slice(0, 40)} (use var(--bg))` });
+        if (family) bad.push({ ...where, msg: `${d.prop}: ${d.value.trim().slice(0, 40)} is a second palette (read or alias the shared token)` });
+        else bad.push({ ...where, msg: `${r.selector.trim().slice(0, 30)} ${d.prop}: ${d.value.trim().slice(0, 40)} (use var(--bg))` });
       }
     }
   }
@@ -2855,7 +2914,8 @@ export function runCheck({ root = DEFAULT_ROOT, appDirs = [], only = [], allowli
 
 const pad = (s, n) => String(s).padEnd(n);
 function printRow(r) {
-  console.log(`    ${pad(r.status, 5)} ${r.rule} ${RULES[r.rule] ? `${RULES[r.rule].split(':')[0].split(',')[0].slice(0, 44)} - ` : ''}${r.detail}`.trimEnd());
+  const rule = r.status === 'DRIFT' && ADVISORY_RULES.has(r.rule) ? `${r.rule} (advisory)` : r.rule;
+  console.log(`    ${pad(r.status, 5)} ${rule} ${RULES[r.rule] ? `${RULES[r.rule].split(':')[0].split(',')[0].slice(0, 44)} - ` : ''}${r.detail}`.trimEnd());
 }
 
 function main() {

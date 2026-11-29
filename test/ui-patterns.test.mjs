@@ -156,10 +156,12 @@ test('T4 (one palette) is advisory by default and fails an enforced page with T4
   const advisory = go({});
   assert.equal(advisory.status, 0, advisory.stdout + advisory.stderr);
   assert.match(advisory.stdout, /ENFORCED PASS good-LAB\/index/);
+  assert.match(advisory.stdout, /DRIFT T4 \(advisory\)/, 'advisory drift is labelled in the per-page output');
   const enforced = go({ T4_ENFORCE: '1' });
   assert.equal(enforced.status, 1, enforced.stdout + enforced.stderr);
   assert.match(enforced.stdout, /ENFORCED FAIL good-LAB\/index/);
   assert.match(enforced.stdout, /T4/);
+  assert.doesNotMatch(enforced.stdout, /T4 \(advisory\)/, 'an enforced T4 is not labelled advisory');
 });
 
 test('every rule id has a description and is documented in shared/STANDALONE-UI-PATTERNS.md', () => {

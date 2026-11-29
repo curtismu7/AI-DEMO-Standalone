@@ -8,7 +8,8 @@ Generated with:
   node scripts/check-ui-patterns.mjs --list-advisory --root <AI-DEMO-Standalone>/standalone --canonical <the stylesheet the labs carry today>
 Source: the lab versions pinned in the meta repo on 2026-11-29 (they may be behind each lab's own main). The canonical used is the pre-lighter-dark-theme
 copy of shared/standalone-ui.css (origin/main before PR #741), so V1 here means "genuinely stale or missing", not "not yet re-vendored for the new colours".
-T4 (one palette) is advisory: it shows in the rule list but does not fail an enforced page until the offenders below are migrated.
+T4 (one palette) is advisory: it prints as "DRIFT T4 (advisory)" and does not fail an enforced page until the offenders below are migrated.
+T4 reads the app's own CSS files and <style> blocks only; pinned shared components (privilege-check, top-menu, ...) are exempt.
 
 T4 offenders (20 labs carry their own palette literals in their own CSS; 14 more --th-* labs already alias to the shared tokens and are not flagged)
   8 with a full own hex palette:  a2a-lab-LAB, agent-preferences-lab, ai-demo-standalone-LAB, delegation-lab-LAB, hitl-mfa-lab-LAB,
@@ -129,29 +130,20 @@ Columns: number of DRIFT rules, page key (lab/page), the rules that drift.
 1   privilege-semantic-cache-LAB/cache                   P9
 1   privilege-semantic-cache-LAB/limits                  P9
 1   privilege-semantic-cache-LAB/stories                 P9
+2   aeroguard-agent-governance-LAB/agent                 P9, P10
+2   aeroguard-agent-governance-LAB/agent-rail            P9, P10
+2   aeroguard-agent-governance-LAB/compare               P9, P10
+2   aeroguard-agent-governance-LAB/diagram               P9, P10
+2   aeroguard-agent-governance-LAB/running               P9, P10
+2   aeroguard-agent-governance-LAB/runs                  P9, P10
 2   agent-privilege-guide-lab-LAB/compare                P2, H1
 2   agent-privilege-guide-lab-LAB/diagram                P2, H1
-2   appfire-agent-governance-LAB/agent                   P9, P10
-2   appfire-agent-governance-LAB/agent-rail              P9, P10
-2   appfire-agent-governance-LAB/compare                 P9, P10
-2   appfire-agent-governance-LAB/diagram                 P9, P10
-2   appfire-agent-governance-LAB/running                 P9, P10
-2   appfire-agent-governance-LAB/runs                    P9, P10
+2   cedar-in-privilege-LAB-wt/evidence-2                 P2, P9
 2   cedar-in-privilege-LAB-wt/evidence-3                 P2, P9
-2   cedar-in-privilege-LAB-wt/evidence-4                 P2, P9
+2   cedar-in-privilege-LAB-wt/is-2                       P2, P9
 2   cedar-in-privilege-LAB-wt/is-3                       P2, P9
-2   cedar-in-privilege-LAB-wt/is-4                       P2, P9
+2   cedar-in-privilege-LAB-wt/real-2                     P2, P9
 2   cedar-in-privilege-LAB-wt/real-3                     P2, P9
-2   cedar-in-privilege-LAB-wt/real-4                     P2, P9
-2   cedar-in-privilege-LAB/evidence                      P2, P9
-2   cedar-in-privilege-LAB/is                            P2, P9
-2   cedar-in-privilege-LAB/real                          P2, P9
-2   customer-agent-LAB/agent                             P3, P9
-2   customer-agent-LAB/agent-setup-sidebar               P3, P9
-2   customer-agent-LAB/diagram                           P3, P9
-2   customer-agent-LAB/running                           P3, P9
-2   customer-agent-LAB/runs                              P3, P9
-2   customer-agent-LAB/talk                              P3, P9
 2   demo-map-LAB/index                                   P9, A2
 2   idjag-runner-LAB/diagram                             P9, H1
 2   idjag-runner-LAB/jwks                                P2, P9
@@ -163,8 +155,20 @@ Columns: number of DRIFT rules, page key (lab/page), the rules that drift.
 2   poppy-verification-LAB/verify                        P2, P9
 2   token-workbench-LAB/checker                          P2, P9
 2   token-workbench-LAB/talk                             P2, P9
+3   aeroguard-agent-governance-LAB/compare-compare-page  P1, P9, P10
 3   agent-gateway-inspector-LAB/diagram                  P1, P9, A2
-3   appfire-agent-governance-LAB/compare-compare-page    P1, P9, P10
+3   customer-agent-LAB-wt/agent                          P3, P9, P10
+3   customer-agent-LAB-wt/agent-setup-sidebar            P3, P9, P10
+3   customer-agent-LAB-wt/diagram                        P3, P9, P10
+3   customer-agent-LAB-wt/running                        P3, P9, P10
+3   customer-agent-LAB-wt/runs                           P3, P9, P10
+3   customer-agent-LAB-wt/talk                           P3, P9, P10
+3   customer-agent-LAB/agent                             P3, P9, P10
+3   customer-agent-LAB/agent-setup-sidebar               P3, P9, P10
+3   customer-agent-LAB/diagram                           P3, P9, P10
+3   customer-agent-LAB/running                           P3, P9, P10
+3   customer-agent-LAB/runs                              P3, P9, P10
+3   customer-agent-LAB/talk                              P3, P9, P10
 3   env-map-LAB/map                                      P9, H1, A2
 3   field-notes-LAB/about                                P9, H1, A2
 3   field-notes-LAB/page                                 P9, H1, A2
@@ -198,11 +202,11 @@ Columns: number of DRIFT rules, page key (lab/page), the rules that drift.
 3   token-workbench-LAB/decode                           P2, P9, P10
 3   trusted-issuers-LAB/index                            P3, P10, A1
 4   cedar-in-privilege-LAB-wt/evidence                   P2, P9, P10, H1
-4   cedar-in-privilege-LAB-wt/evidence-2                 P2, P9, P10, H1
 4   cedar-in-privilege-LAB-wt/is                         P2, P9, P10, H1
-4   cedar-in-privilege-LAB-wt/is-2                       P2, P9, P10, H1
 4   cedar-in-privilege-LAB-wt/real                       P2, P9, P10, H1
-4   cedar-in-privilege-LAB-wt/real-2                     P2, P9, P10, H1
+4   cedar-in-privilege-LAB/evidence                      P2, P9, P10, H1
+4   cedar-in-privilege-LAB/is                            P2, P9, P10, H1
+4   cedar-in-privilege-LAB/real                          P2, P9, P10, H1
 4   hitl-mfa-lab-LAB/agent                               P4, P9, P10, T4
 4   id-jag-standalone-LAB/account-requests               P2, P9, P10, C1
 4   id-jag-standalone-LAB/cimd                           P4, P9, P10, C1
@@ -218,12 +222,12 @@ Columns: number of DRIFT rules, page key (lab/page), the rules that drift.
 5   ai-demo-standalone-LAB/observability                 P9, P10, H1, T4, C1
 5   ai-demo-standalone-LAB/use-cases                     P9, P10, H1, T4, C1
 5   ai-demo-standalone-LAB/welcome                       P9, P10, H1, T4, C1
-5   demo-shelf-LAB/index                                 P1, P9, P10, H1, H3
 5   diagram-studio-LAB/index                             P1, P2, P9, T1, A2
 5   mfa-admin-mcp-lab/audit                              P1, P9, H1, A2, V1
 5   mfa-admin-mcp-lab/stories                            P1, P9, H1, A2, V1
 5   pdf-to-md-LAB/index                                  P2, P10, T4, M1, C1
 5   wimse-lab-LAB/index                                  P3, P10, H1, T4, J1
+6   demo-shelf-LAB/index                                 P1, P9, P10, H1, H3, V1
 6   mfa-admin-mcp-lab/connections                        P1, P9, H1, A1, A2, V1
 6   mfa-admin-mcp-lab/mcp-first                          P1, P2, P9, H1, A2, V1
 6   mfa-admin-mcp-lab/tools                              P1, P9, H1, A1, A2, V1
@@ -236,4 +240,4 @@ Columns: number of DRIFT rules, page key (lab/page), the rules that drift.
 9   learning-hub-LAB/sources                             P2, P9, P10, H1, T4, A2, V1, M1, B1
 10  ap-fed-identity-lab/index                            P1, P3, P9, P10, H1, H3, T4, J1, V1, M1
 10  ap-registry-lab/index                                P1, P3, P9, P10, H1, H3, T4, J1, V1, M1
-216 advisory pages (fewest DRIFT rules first)
+219 advisory pages (fewest DRIFT rules first)
