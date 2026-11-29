@@ -108,7 +108,7 @@ const saveState = (f, s) => { fs.mkdirSync(path.dirname(f), { recursive: true })
 function revendor(o, root, labs, apply) {
   const args = [path.join(HERE, 'revendor-all.mjs'), '--root', root, '--shared', o.shared, '--since', o.since, '--json', ...(apply ? ['--apply'] : []), ...labs.flatMap((l) => ['--lab', l])];
   const r = spawnSync('node', args, { encoding: 'utf8', maxBuffer: 1 << 28 });
-  if (r.status === 2) throw new Error(`revendor-all: ${r.stderr.trim()}`);
+  if (r.status === 2 || !r.stdout.trim()) throw new Error(`revendor-all failed (exit ${r.status}): ${(r.stderr || '').trim().split('\n').slice(-4).join(' | ')}`);
   return { code: r.status, json: JSON.parse(r.stdout) };
 }
 
