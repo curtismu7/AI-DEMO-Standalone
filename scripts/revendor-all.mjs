@@ -24,6 +24,7 @@
  *   - copy matches no past version     -> "diverged": the lab edited it. Reported, never touched.
  *   - a *.sha256 line that names the old hash in a format it does not recognise -> BLOCKED: that file is not updated in
  *     that lab (a new copy with an old pin would break the lab's check). Reported, not guessed.
+ * To roll a change out to every lab (branch, commit, push, PR, merge, pin), use scripts/rollout-palette.mjs, which runs this.
  * It never adds a file a lab does not already carry, skips labs that are not checked out or have uncommitted tracked
  * changes, and never commits or pushes. Exit 1 if anything was BLOCKED, 2 on a usage error.
  */
@@ -52,7 +53,9 @@ function isEarlierVersion(item, hash) {
 }
 
 const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
-const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'buffer', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 28 });
+// GIT_OPTIONAL_LOCKS=0: `git status` must not refresh the index, so a dry run leaves a lab's .git untouched
+const GIT_ENV = { ...process.env, GIT_OPTIONAL_LOCKS: '0' };
+const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'buffer', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 28, env: GIT_ENV });
 const gitText = (cwd, ...args) => git(cwd, ...args).toString('utf8');
 
 function parseArgs(argv) {

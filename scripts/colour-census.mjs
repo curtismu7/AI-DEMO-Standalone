@@ -14,6 +14,8 @@
  * (hex). --from-shelf builds https://local.ping-devops.com:8443/<lab>/ (the lab-proxy hostname; never a raw loopback
  * port). --timeout <ms> per page (default 20000). Exit: 0 all yes, 1 any no, 2 usage, 3 only unknowns (no mismatch).
  *
+ * Run it after a rollout (scripts/rollout-palette.mjs) to confirm the labs really follow the shared palette.
+ *
  * Browser: python3 with the `playwright` package and its Chromium (the webapp-testing skill's toolchain; node
  * playwright is not installed here). It is used through a subprocess, so the repo gains no dependency. If python3
  * playwright is missing the script says so and exits 2.
