@@ -254,7 +254,7 @@ Rules:
 - Aliasing is fine (`--th-bg-page: var(--bg)`); a literal is not (`--th-bg-page-dk: #0b1220`). Rule T4 flags the literal.
 - A lab that carries the `--th-*` diagram family aliases it to the shared tokens by importing the bridge,
   `shared/th-bridge/th-bridge.css`, instead of defining hex values in its own `tokens.css`.
-- Nothing sets a literal `background` on `html`, `body` or `#root`; use `var(--bg)`.
+- Nothing sets a literal `background` on `html`, `body` or `#root`; use `var(--bg-lab)` (it resolves to `--bg`).
 - A new app vendors `standalone-ui.css` as it is and writes layout only. It gets these colours with no further work.
 - Rule T4 is advisory until every lab has migrated; the queue is `docs/specs/2026-11-29-conformance-queue.txt`.
 
