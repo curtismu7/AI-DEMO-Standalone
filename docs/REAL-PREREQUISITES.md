@@ -39,7 +39,11 @@ simulation with zero outbound calls (README "Mock and live modes" or "Mock and R
   `pf-privilege-obo-LAB` (Real answers 409: the chain is simulated by design; Mock mirrors measured gateway log lines),
   `agent-identity-academy-LAB` (13 lessons, one per agent type and per control, over the discover/register/authenticate/authorize/govern lifecycle; Mock only, every token a labelled mock sample, no live mode),
   `meridian-air-LAB` (the airline day as 11 chat-first scenes; Mock runs offline, Real needs a llama.cpp brain and is owner-run),
-  `ciba-approval-sequence-LAB` (the 71-message CIBA booking sequence as a clickable diagram; Mock only).
+   `ciba-approval-sequence-LAB` (the 71-message CIBA booking sequence as a clickable diagram; Mock only).
+- Real asks a Privilege agent gateway, owner-run, Mock otherwise: `observability-run-LAB` (run an airline
+  agent, see what each layer logged; `OBSRUN_GW_URL`, `OBSRUN_GW_APPS`, optional `OBSRUN_GW_VERSION` and one
+  `OBSRUN_GW_KEY_<NAME>` per caller — the key write-only, never returned or logged; unset keeps Real refused
+  with the missing names listed). `.env.example`.
 - Mock only, Real not built (the toggle is disabled with the reason): `privilege-model-fallback-LAB` (an ordered model chain with fallback; nine scenarios) and `privilege-rate-limit-LAB` (refilling bucket, in-flight cap, cluster-shared and app-wide limits; seven scenarios). Both are simulated and UNVERIFIED beyond the 2026-11-21 release notes.
 - Mock only, Real not built (the toggle is disabled with the reason): `privilege-bedrock-assume-role-LAB` (an LLM key reaches Bedrock under an assumed IAM role with no stored cloud credential; thirteen scenarios and a Vertex tab) and `privilege-model-armor-LAB` (one external inspector per key and the authority cap; eleven scenarios; a fork of `ai-guard-sidecar-LAB`). Both are simulated and UNVERIFIED beyond the 2026-11-21 release notes.
 - Mock only, Real not built (the toggle is disabled with the reason): `privilege-semantic-cache-LAB` (the embedding score against the strictness decides hit or miss; a hit is answered from the cache and never reaches the model; the Similarity card shows the score that decided). Simulated and UNVERIFIED beyond the 2026-11-21 release notes.
