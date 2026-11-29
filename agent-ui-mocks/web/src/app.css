@@ -1,0 +1,19 @@
+/* Mock E page styles — layout only. Visuals come from standalone-ui.css, layout.css,
+   top-menu.css, evidence.css, floating-dialog.css. Layout follows the appfire-agent-governance
+   agent-column + evidence-column arrangement (owner pick 2026-11-28), Ping standard skin. */
+
+.frame { max-width: 2200px; margin: 0 auto; padding: 0 1.5rem 3rem; width: 100%; }
+
+/* setup sidebar: collapsed by default; the chevron icon toggle sits to its right */
+.agno { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+.frame--setup .agno { grid-template-columns: 270px 20px minmax(0, 1fr); }
+@media (max-width: 900px) { .frame--setup .agno { grid-template-columns: minmax(0, 1fr); } .setup-toggle { display: none; } }
+.setup { display: grid; gap: 6px; align-content: start; min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); position: sticky; top: 8px; }
+.setup .wtt__chip { text-align: left; }
+.setup-toggle { display: inline-grid; place-items: center; width: 20px; height: 32px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); color: var(--muted); cursor: pointer; }
+.setup-toggle:hover { color: var(--text); border-color: var(--muted); }
+.setup-toggle.open svg { transform: rotate(180deg); }
+
+/* The agent and evidence columns (agent-run) are styled by ../agent-run/agent-run.css only: a lab keeps NO .agentcol / .evcol / .turn / .composer rules of its own. */
+
+.empty-state { border: 1.5px dashed var(--border); border-radius: 10px; padding: 1.25rem 1.5rem; color: var(--muted); font-size: 0.9rem; }

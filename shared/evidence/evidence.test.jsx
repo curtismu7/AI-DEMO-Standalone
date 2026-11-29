@@ -472,3 +472,28 @@ describe("verdict words: a failure is not a refusal", () => {
     expect(verdictState("skip")).toBe("info");
   });
 });
+
+describe("SequenceView castHops and actorStrip (the agent-run page)", () => {
+  test("castHops draws every lane before the first hop lands, and nothing shifts when hops arrive", () => {
+    const { rerender } = render(<SequenceView hops={[]} castHops={UC1_RUN} selected={null} onSelect={() => {}} />);
+    expect(screen.queryByTestId("sequence-empty")).toBeNull();
+    const lanes = () => [...document.querySelectorAll(".sq-lane")].map((l) => l.dataset.actor);
+    expect(lanes()).toEqual(actorsIn(UC1_RUN));
+    rerender(<SequenceView hops={UC1_RUN.slice(0, 2)} castHops={UC1_RUN} selected={null} onSelect={() => {}} />);
+    expect(lanes()).toEqual(actorsIn(UC1_RUN));
+  });
+  test("without castHops nothing changes: no hops is the empty state, lanes follow the hops shown", () => {
+    const { rerender } = render(<SequenceView hops={[]} selected={null} onSelect={() => {}} />);
+    expect(screen.getByTestId("sequence-empty")).toBeInTheDocument();
+    rerender(<SequenceView hops={UC1_RUN.slice(0, 2)} selected={null} onSelect={() => {}} />);
+    expect([...document.querySelectorAll(".sq-lane")].map((l) => l.dataset.actor)).toEqual(actorsIn(UC1_RUN.slice(0, 2)));
+  });
+  test("actorStrip={false} drops the actor chips; the lane boxes still open the actor card", () => {
+    const { rerender } = render(<SequenceView hops={UC1_RUN} selected={null} onSelect={() => {}} />);
+    expect(document.querySelectorAll(".sq-actor").length).toBe(actorsIn(UC1_RUN).length);
+    rerender(<SequenceView hops={UC1_RUN} selected={null} onSelect={() => {}} actorStrip={false} />);
+    expect(document.querySelectorAll(".sq-actor").length).toBe(0);
+    fireEvent.click(screen.getAllByRole("button", { name: /actor details/ })[0]);
+    expect(document.querySelector(".ev-actorcard-dialog, [data-testid=actor-card]")).not.toBeNull();
+  });
+});
