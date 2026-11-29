@@ -309,9 +309,9 @@
 [submodule "standalone/agent-identity-academy-LAB"]
 	path = standalone/agent-identity-academy-LAB
 	url = https://github.com/curtismu7/agent-identity-academy-LAB.git
-[submodule "standalone/meridian-air-LAB"]
-	path = standalone/meridian-air-LAB
-	url = https://github.com/curtismu7/meridian-air-LAB.git
+[submodule "standalone/airguard-LAB"]
+	path = standalone/airguard-LAB
+	url = https://github.com/curtismu7/airguard-LAB.git
 [submodule "standalone/ciba-approval-sequence-LAB"]
 	path = standalone/ciba-approval-sequence-LAB
 	url = https://github.com/curtismu7/ciba-approval-sequence-LAB.git
