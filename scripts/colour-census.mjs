@@ -21,6 +21,7 @@
  * playwright is missing the script says so and exits 2.
  */
 import { spawnSync } from 'node:child_process';
+import { takeValue, assertLab } from './lib/cli.mjs';
 
 const DEFAULTS = { bg: '#0b2238', surface: '#1b3450', control: '#3b4149' };
 
@@ -69,21 +70,24 @@ export function verdict(row, expect) {
 
 export const shelfUrl = (lab) => `https://local.ping-devops.com:8443/${lab}/`; // the lab-proxy hostname, never a raw loopback port
 
+const USAGE = 'usage: node scripts/colour-census.mjs (--url <name>=<url>)... | (--from-shelf --lab <name>...) [--json] [--timeout <ms>] [--expect-bg <hex>] [--expect-surface <hex>] [--expect-control <hex>]';
+
 function parseArgs(argv) {
   const o = { urls: [], labs: [], fromShelf: false, json: false, timeout: 20000, expect: { ...DEFAULTS } };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
+    const val = () => { const v = takeValue(argv, i, a); i += 1; return v; };
     if (a === '--json') o.json = true;
     else if (a === '--from-shelf') o.fromShelf = true;
-    else if (a === '--lab') o.labs.push(argv[(i += 1)]);
-    else if (a === '--timeout') o.timeout = Number(argv[(i += 1)]);
-    else if (a === '--expect-bg') o.expect.bg = argv[(i += 1)];
-    else if (a === '--expect-surface') o.expect.surface = argv[(i += 1)];
-    else if (a === '--expect-control') o.expect.control = argv[(i += 1)];
+    else if (a === '--lab') o.labs.push(assertLab(val()));
+    else if (a === '--timeout') o.timeout = Number(val());
+    else if (a === '--expect-bg') o.expect.bg = val();
+    else if (a === '--expect-surface') o.expect.surface = val();
+    else if (a === '--expect-control') o.expect.control = val();
     else if (a === '--url') {
-      const [name, ...rest] = argv[(i += 1)].split('=');
+      const [name, ...rest] = val().split('=');
       if (!name || !rest.length) throw new Error('--url needs name=url');
-      o.urls.push([name, rest.join('=')]);
+      o.urls.push([assertLab(name), rest.join('=')]);
     } else throw new Error(`unknown option ${a}`);
   }
   if (o.fromShelf) for (const l of o.labs) o.urls.push([l, shelfUrl(l)]);
@@ -94,7 +98,7 @@ function parseArgs(argv) {
 
 function main() {
   let o;
-  try { o = parseArgs(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(2); }
+  try { o = parseArgs(process.argv.slice(2)); } catch (e) { console.error(`${e.message}\n${USAGE}`); process.exit(2); }
   const r = spawnSync('python3', ['-c', PY], { encoding: 'utf8', env: { ...process.env, CENSUS_URLS: JSON.stringify(o.urls), CENSUS_TIMEOUT: String(o.timeout) } });
   if (r.status !== 0) {
     console.error(/No module named 'playwright'/.test(r.stderr) ? 'python3 playwright is not installed (pip install playwright; playwright install chromium)' : r.stderr.trim().split('\n').slice(-3).join('\n'));

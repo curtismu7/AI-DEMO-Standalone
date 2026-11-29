@@ -7,7 +7,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tmp, repo, git, write, sha, metaRepo, labFiles, V1, V2 } from './lib/git-fixtures.mjs';
 
-const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'revendor-all.mjs');
+const SCRIPT = path.join(process.env.PALETTE_SCRIPTS_DIR || path.dirname(fileURLToPath(import.meta.url)), 'revendor-all.mjs'); // PALETTE_SCRIPTS_DIR: run the tests against another copy of the script
 let meta; let labs;
 
 before(() => {
@@ -56,13 +56,15 @@ test('a stale-but-unmodified copy is updated, a locally edited one is reported a
   assert.equal(by(out, 'labDiverged').updates.length, 1); // its menu css is still updated
 });
 
-test('an unrecognised pin format is BLOCKED: neither the copy nor any pin of that file changes; exit 1', () => {
+test('an unrecognised pin format is BLOCKED: nothing is written for that lab, not even its other files; exit 1', () => {
   const r = run('--lab', 'labWeird', '--apply');
   assert.equal(r.code, 1);
   assert.match(by(r.out, 'labWeird').blocked[0], /standalone-ui\.sha256: unrecognised pin format/);
   assert.equal(read('labWeird', 'web/src/standalone-ui.css'), V1.sheet);
   assert.equal(read('labWeird', 'scripts/standalone-ui.sha256'), `${sha(V1.sheet)}\n`);
-  assert.equal(by(r.out, 'labWeird').updates.some((u) => u.file.endsWith('top-menu.css')), true); // other files still proceed
+  assert.deepEqual(by(r.out, 'labWeird').updates, []); // one blocked file: NOTHING is written for the lab
+  assert.equal(read('labWeird', 'web/src/top-menu/top-menu.css'), V1.menu);
+  assert.equal(read('labWeird', 'web/src/top-menu/top-menu.css.sha256'), `${sha(V1.menu)}  top-menu.css\n`);
 });
 
 test('apply updates the copies and every pin format: bare hash, "hash  path", comments kept, test constants', () => {
@@ -102,4 +104,73 @@ test('a large --json result through a pipe is not truncated (exitCode, not proce
   const r = spawnSync('node', [SCRIPT, '--root', big, '--shared', meta.shared, '--since', meta.base, '--json'], { encoding: 'utf8', maxBuffer: 1 << 26 });
   assert.ok(r.stdout.length > 70000, `output only ${r.stdout.length} bytes, the test no longer exercises the 64 KB pipe limit`);
   assert.equal(JSON.parse(r.stdout).results.length, 900);
+});
+
+/** A lab with the usual pins plus `files`, in its own temp repo under a fresh root. Returns { root, name }. */
+function oneLab(name, files) {
+  const root = tmp('revendor-one');
+  repo(path.join(root, name), { ...labFiles(name), ...files });
+  return { root, name };
+}
+const runIn = ({ root, name }, ...extra) => {
+  const r = spawnSync('node', [SCRIPT, '--root', root, '--shared', meta.shared, '--since', meta.base, '--json', '--lab', name, ...extra], { encoding: 'utf8' });
+  return { code: r.status, out: JSON.parse(r.stdout), root, name };
+};
+const untouched = (l) => {
+  assert.equal(fs.readFileSync(path.join(l.root, l.name, 'web/src/standalone-ui.css'), 'utf8'), V1.sheet);
+  assert.equal(fs.readFileSync(path.join(l.root, l.name, 'web/src/top-menu/top-menu.css'), 'utf8'), V1.menu);
+  assert.equal(git(path.join(l.root, l.name), 'status', '--porcelain', '--untracked-files=no').trim(), '');
+};
+
+test('F7 the old hash in a yaml, a python test or a Dockerfile BLOCKS the lab and nothing is written', () => {
+  for (const [file, text] of [['ci/pins.yaml', `top_menu: ${sha(V1.menu)}\n`], ['tests/test_ui.py', `PIN = "${sha(V1.menu)}"\n`], ['Dockerfile', `RUN echo ${sha(V1.menu)}\n`], ['docs/pins.md', `old pin ${sha(V1.menu)}\n`]]) {
+    const l = oneLab('labX', { [file]: text });
+    const r = runIn(l, '--apply');
+    assert.equal(r.code, 1, file);
+    assert.match(by(r.out, 'labX').blocked[0], new RegExp(file.replace('.', '\\.')), file);
+    assert.deepEqual(by(r.out, 'labX').updates, [], file);
+    untouched(l);
+  }
+});
+
+test('F7 upper-case hex of the old hash is found too: in a code file and in a bare pin it BLOCKS, it is not silently skipped', () => {
+  const inJs = oneLab('labX', { 'web/src/__tests__/upper.test.js': `const CANON = '${sha(V1.menu).toUpperCase()}';\n` });
+  const r = runIn(inJs, '--apply');
+  assert.equal(r.code, 1);
+  assert.match(by(r.out, 'labX').blocked[0], /upper\.test\.js/);
+  untouched(inJs);
+  const inPin = oneLab('labY', { 'web/src/top-menu/top-menu.css.sha256': `${sha(V1.menu).toUpperCase()}  top-menu.css\n` });
+  const r2 = runIn(inPin, '--apply');
+  assert.equal(r2.code, 1);
+  assert.match(by(r2.out, 'labY').blocked[0], /top-menu\.css\.sha256/);
+  untouched(inPin);
+});
+
+test('a reference in a comment line of a .sha256 file is left alone and does not block (the lab fixture has one)', () => {
+  const l = oneLab('labX', {});
+  const r = runIn(l, '--apply');
+  assert.equal(r.code, 0);
+  assert.match(fs.readFileSync(path.join(l.root, l.name, 'web/src/top-menu/top-menu.sha256'), 'utf8'), new RegExp(`^# vendored from shared/top-menu; old ${sha(V1.menu)}`));
+});
+
+test('two copies of the same shared file in one lab are both updated (one pin edit), and a locally edited second copy is reported, not touched', () => {
+  const l = oneLab('labX', { 'docs/demo/standalone-ui.css': V1.sheet });
+  const r = runIn(l, '--apply');
+  assert.equal(r.code, 0);
+  assert.deepEqual(by(r.out, 'labX').updates.map((u) => u.file).filter((f) => f.endsWith('standalone-ui.css')).sort(), ['docs/demo/standalone-ui.css', 'web/src/standalone-ui.css']);
+  assert.equal(fs.readFileSync(path.join(l.root, l.name, 'docs/demo/standalone-ui.css'), 'utf8'), V2.sheet);
+  assert.equal(fs.readFileSync(path.join(l.root, l.name, 'scripts/standalone-ui.sha256'), 'utf8'), `${sha(V2.sheet)}\n`); // the pin names the hash once
+  const l2 = oneLab('labY', { 'docs/demo/standalone-ui.css': 'body{background:hotpink}\n' });
+  const r2 = runIn(l2, '--apply');
+  assert.deepEqual(by(r2.out, 'labY').diverged, ['docs/demo/standalone-ui.css']);
+  assert.equal(fs.readFileSync(path.join(l2.root, l2.name, 'docs/demo/standalone-ui.css'), 'utf8'), 'body{background:hotpink}\n');
+  assert.equal(fs.readFileSync(path.join(l2.root, l2.name, 'web/src/standalone-ui.css'), 'utf8'), V2.sheet);
+});
+
+test('usage errors exit 2 with a usage line: --lab or --since without a value, an unsafe lab name, a ref that looks like an option', () => {
+  for (const bad of [['--lab'], ['--lab', '../x'], ['--lab', 'a b'], ['--since'], ['--since', '-x'], ['--since', '--apply'], ['--root']]) {
+    const r = spawnSync('node', [SCRIPT, ...bad], { encoding: 'utf8' });
+    assert.equal(r.status, 2, bad.join(' '));
+    assert.match(r.stderr, /usage:/);
+  }
 });

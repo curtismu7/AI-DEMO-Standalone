@@ -22,8 +22,9 @@
  *     test files (.js .mjs .cjs .jsx .ts .tsx .json .sh .yml). A reference in any other file type is listed, not edited.
  *   - copy equals the current file     -> already in sync, nothing to do.
  *   - copy matches no past version     -> "diverged": the lab edited it. Reported, never touched.
- *   - a *.sha256 line that names the old hash in a format it does not recognise -> BLOCKED: that file is not updated in
- *     that lab (a new copy with an old pin would break the lab's check). Reported, not guessed.
+ *   - any file that still names the old hash (any letter case) and is not a recognised pin or a code file (.py, .yaml,
+ *     .md, Dockerfile, an unrecognised *.sha256 line, ...) -> BLOCKED: NOTHING is written for that lab (a new copy with
+ *     a stale reference would break it). Reported, not guessed.
  * To roll a change out to every lab (branch, commit, push, PR, merge, pin), use scripts/rollout-palette.mjs, which runs this.
  * It never adds a file a lab does not already carry, skips labs that are not checked out or have uncommitted tracked
  * changes, and never commits or pushes. Exit 1 if anything was BLOCKED, 2 on a usage error.
@@ -33,6 +34,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { takeValue, assertLab, assertRef } from './lib/cli.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CODE_EXT = new Set(['.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.json', '.sh', '.yml']);
@@ -58,16 +60,18 @@ const GIT_ENV = { ...process.env, GIT_OPTIONAL_LOCKS: '0' };
 const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'buffer', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 28, env: GIT_ENV });
 const gitText = (cwd, ...args) => git(cwd, ...args).toString('utf8');
 
+const USAGE = 'usage: node scripts/revendor-all.mjs [--since <ref>] [--lab <name>]... [--root <dir>] [--shared <dir>] [--apply] [--json]';
+
 function parseArgs(argv) {
   const o = { root: path.join(REPO, 'standalone'), shared: path.join(REPO, 'shared'), since: 'origin/main', labs: [], apply: false, json: false };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--apply') o.apply = true;
     else if (a === '--json') o.json = true;
-    else if (a === '--lab') o.labs.push(argv[(i += 1)]);
-    else if (a === '--root') o.root = path.resolve(argv[(i += 1)]);
-    else if (a === '--shared') o.shared = path.resolve(argv[(i += 1)]);
-    else if (a === '--since') o.since = argv[(i += 1)];
+    else if (a === '--lab') { o.labs.push(assertLab(takeValue(argv, i, a))); i += 1; }
+    else if (a === '--root') { o.root = path.resolve(takeValue(argv, i, a)); i += 1; }
+    else if (a === '--shared') { o.shared = path.resolve(takeValue(argv, i, a)); i += 1; }
+    else if (a === '--since') { o.since = assertRef(takeValue(argv, i, a), a); i += 1; }
     else throw new Error(`unknown option ${a}`);
   }
   return o;
@@ -89,7 +93,7 @@ function changedSharedFiles(shared, since) {
   walk(dir);
   // two git calls instead of one per file: blob ids at <since>, and blob ids of the files as they are now
   const before = new Map();
-  for (const line of gitText(top, 'ls-tree', '-r', since, '--', path.relative(top, dir)).split('\n').filter(Boolean)) {
+  for (const line of gitText(top, 'ls-tree', '-r', '--end-of-options', since, '--', path.relative(top, dir)).split('\n').filter(Boolean)) {
     const [meta, rel] = line.split('\t');
     before.set(rel, meta.split(' ')[2]);
   }
@@ -98,36 +102,42 @@ function changedSharedFiles(shared, since) {
   files.forEach((rel, i) => {
     if (!before.has(rel) || before.get(rel) === nowIds[i]) return; // new file (no lab carries it) or unchanged
     const cur = fs.readFileSync(path.join(top, rel));
-    out.push({ name: path.basename(rel), rel, top, cur, old: sha(git(top, 'show', `${since}:${rel}`)), now: sha(cur) });
+    out.push({ name: path.basename(rel), rel, top, cur, old: sha(git(top, 'show', '--end-of-options', `${since}:${rel}`)), now: sha(cur) });
   });
   return out;
 }
 
-/** Plan the pin edits for one old hash in one lab. Returns { edits: Map(file -> text), blocked: [..], notes: [..] }. */
+/**
+ * Plan the pin edits for one old hash in one lab. Returns { edits: Map(file -> text), blocked: [..], notes: [..] }.
+ * Every file that still names the old hash (any letter case) must be a recognised pin or a code/test file we can
+ * rewrite; anything else BLOCKS the lab, because a new copy with a stale reference would break that lab.
+ */
 function planPins(lab, item, read) {
   const edits = new Map();
   const blocked = [];
   const notes = [];
   let hits = [];
-  try { hits = gitText(lab, 'grep', '-l', '-F', item.old).split('\n').filter(Boolean); } catch { /* none */ }
+  try { hits = gitText(lab, 'grep', '-l', '-i', '-F', '-e', item.old).split('\n').filter(Boolean); } catch { /* none */ }
+  const oldRe = new RegExp(item.old, 'i');
   for (const f of hits) {
     const ext = path.extname(f);
     const text = read(f);
+    if (!oldRe.test(text)) continue; // an earlier copy in this lab already rewrote this pin
     if (f.endsWith('.sha256')) {
-      let bad = false;
-      const lines = text.split('\n').map((line) => {
+      const out = text.split('\n').map((line) => {
         if (!line.includes(item.old) || line.startsWith('#')) return line;
         if (line.trim() === item.old) return line.replace(item.old, item.now); // bare hash
         if (new RegExp(`^${item.old}[ ]+\\*?\\S`).test(line)) return line.replace(item.old, item.now); // "hash  path"
-        bad = true;
         return line;
-      });
-      if (bad) blocked.push(`${f}: unrecognised pin format`);
-      else edits.set(f, lines.join('\n'));
+      }).join('\n');
+      if (out.split('\n').some((l) => !l.startsWith('#') && oldRe.test(l))) blocked.push(`${f}: unrecognised pin format`);
+      else edits.set(f, out);
     } else if (CODE_EXT.has(ext)) {
-      edits.set(f, text.split(item.old).join(item.now));
+      const out = text.split(item.old).join(item.now);
+      if (oldRe.test(out)) blocked.push(`${f}: the old hash appears in a form that cannot be rewritten safely (upper-case?)`);
+      else edits.set(f, out);
     } else {
-      notes.push(`${f}: names the old hash but is not a pin or code file, not edited`);
+      blocked.push(`${f}: names the old hash but is not a recognised pin (.sha256) or code file (${ext || 'no extension'})`);
     }
   }
   return { edits, blocked, notes };
@@ -161,13 +171,14 @@ function processLab(name, lab, changed, opts) {
       if (!res.pins.includes(pf)) res.pins.push(pf);
     }
   }
+  if (res.blocked.length) { res.updates = []; res.pins = []; return res; } // one blocked file: nothing is written for this lab
   if (opts.apply) for (const [f, data] of writes) fs.writeFileSync(path.join(lab, f), data);
   return res;
 }
 
 function main() {
   let opts;
-  try { opts = parseArgs(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(2); }
+  try { opts = parseArgs(process.argv.slice(2)); } catch (e) { console.error(`${e.message}\n${USAGE}`); process.exit(2); }
   let changed;
   try { changed = changedSharedFiles(opts.shared, opts.since); } catch (e) { console.error(`cannot compare shared/ with ${opts.since}: ${e.message}`); process.exit(2); }
   const names = opts.labs.length ? opts.labs : fs.readdirSync(opts.root, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith('.') && !e.name.endsWith('-wt')).map((e) => e.name).sort();
