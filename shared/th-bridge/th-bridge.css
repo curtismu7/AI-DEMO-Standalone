@@ -1,0 +1,28 @@
+/* th-bridge: maps the --th-* theme tokens that the diagram components read onto the shared stylesheet's tokens.
+   Vendor it beside standalone-ui.css and load it after it. It holds no colour literals and no media query, so a
+   palette change is one edit to shared/standalone-ui.css plus a re-vendor (rule T4, one palette).
+   This is the block the already migrated labs (observability-LAB, pingcli-LAB, privilege-logging-LAB, ...) carry in their
+   tokens.css today; it replaces the hex palette (--th-bg-page-dk #0b1220 and friends) in the labs that still have one. */
+:root {
+  --th-bg-page: var(--bg-lab, var(--bg));
+  --th-bg-card: var(--surface);
+  --th-bg-inset: var(--surface-2);
+  --th-bg-hover: var(--surface-2);
+  --th-text: var(--text);
+  --th-text-muted: var(--muted);
+  --th-border: color-mix(in srgb, var(--border) 40%, var(--surface));
+  --th-border-strong: var(--border);
+  --th-status-info: var(--status-info);
+  --th-status-info-text: var(--status-info);
+  --th-status-info-bg: color-mix(in srgb, var(--status-info) 12%, var(--surface));
+  --th-status-warning: var(--status-warn);
+  --th-status-warning-text: var(--status-warn);
+  --th-status-warning-bg: color-mix(in srgb, var(--status-warn) 14%, var(--surface));
+  --th-accent: var(--accent);
+  --th-ok: var(--status-ok);
+  --th-ok-text: var(--status-ok);
+  --th-ok-bg: color-mix(in srgb, var(--status-ok) 14%, var(--surface));
+  --th-deny: var(--accent);
+  --th-deny-text: var(--danger-text);
+  --th-deny-bg: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
