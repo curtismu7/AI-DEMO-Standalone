@@ -109,7 +109,7 @@ function main() {
     console.log(`expected: page ${rgb(o.expect.bg)}, card ${rgb(o.expect.surface)}, control ${rgb(o.expect.control)}`);
   }
   const no = rows.some((x) => x.follows === 'no');
-  process.exit(no ? 1 : rows.some((x) => x.follows === 'unknown') ? 3 : 0);
+  process.exitCode = no ? 1 : rows.some((x) => x.follows === 'unknown') ? 3 : 0;
 }
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) main();

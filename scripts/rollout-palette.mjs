@@ -216,7 +216,7 @@ async function main() {
     for (const r of rows) console.log(r.lab.padEnd(36) + String(r.files).padEnd(7) + `worktree, revendor, check-ui-standard, commit, push, gh pr create${o.merge ? ', wait for green CI, squash-merge' : ''}`);
     for (const s of skipped) console.log(`${s.lab.padEnd(36)}skipped: ${s.why}`);
     console.log(`then: meta worktree, bump ${batch.length} submodule pointer(s), one meta PR${o.mergeMeta ? ', merge when green' : ' (not merged)'}.`);
-    process.exit(0);
+    return;
   }
 
   try { checkGhAccount(); } catch (e) { console.error(e.message); process.exit(2); }
@@ -259,7 +259,7 @@ async function main() {
   }
   if (state.meta.pr) console.log(`meta PR: ${state.meta.pr}${state.meta.merged ? ' (merged)' : ''}`);
   for (const n of batch) if (state.labs[n].error) console.log(`FAILED ${n}: ${state.labs[n].error}`);
-  process.exit(failed ? 1 : 0);
+  process.exitCode = failed ? 1 : 0;
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) main();

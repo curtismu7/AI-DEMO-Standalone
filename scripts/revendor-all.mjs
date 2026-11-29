@@ -196,7 +196,8 @@ function main() {
     }
     console.log(`total: ${total.labs} labs, ${total.updated} with changes, ${total.skipped} skipped, files ${JSON.stringify(total.files)}, ${total.pinFiles} pin/constant files, ${total.diverged} diverged, ${total.blocked} blocked`);
   }
-  process.exit(total.blocked ? 1 : 0);
+  // exitCode, not process.exit(): exiting right after a large write to a pipe truncates it at 64 KB
+  process.exitCode = total.blocked ? 1 : 0;
 }
 
 main();

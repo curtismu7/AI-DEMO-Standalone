@@ -95,3 +95,11 @@ test('a usage error exits 2', () => {
   const r = spawnSync('node', [SCRIPT, '--bogus'], { encoding: 'utf8' });
   assert.equal(r.status, 2);
 });
+
+test('a large --json result through a pipe is not truncated (exitCode, not process.exit)', () => {
+  const big = tmp('revendor-big');
+  for (let i = 0; i < 900; i += 1) fs.mkdirSync(path.join(big, `lab-${String(i).padStart(4, '0')}`)); // 900 labs that are not checked out
+  const r = spawnSync('node', [SCRIPT, '--root', big, '--shared', meta.shared, '--since', meta.base, '--json'], { encoding: 'utf8', maxBuffer: 1 << 26 });
+  assert.ok(r.stdout.length > 70000, `output only ${r.stdout.length} bytes, the test no longer exercises the 64 KB pipe limit`);
+  assert.equal(JSON.parse(r.stdout).results.length, 900);
+});
