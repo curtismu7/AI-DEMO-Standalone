@@ -1,0 +1,7 @@
+import { defineConfig } from "vitest/config";
+import react from "@vitejs/plugin-react";
+// The component tests of the vendored shared folders (agent-run, evidence) run here, where every sibling they import is vendored.
+export default defineConfig({
+  plugins: [react()],
+  test: { environment: "jsdom", include: ["src/agent-run/*.test.jsx", "src/evidence/*.test.jsx"], css: false, setupFiles: ["src/testSetup.js"] },
+});

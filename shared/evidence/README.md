@@ -6,7 +6,7 @@ They draw `demo-hop/1` hops (see `../hop-detail/README.md`): the server enriches
 
 ## Use
 
-Copy every file in this folder into `web/src/evidence/` unchanged. Needs React 18 and the shared `standalone-ui.css` (the `--lane-*` tokens and the base tokens). No other dependency.
+Copy every file in this folder into `web/src/evidence/` unchanged. Needs React 18, the shared `standalone-ui.css` (the `--lane-*` tokens and the base tokens) and the vendored shared JSON pane at `web/src/components/JsonPane.jsx` (Rule 24: the step detail shows a hop's request, response and claim objects through it, and decodes tokens under it, Rule 24b). Import path is `../components/JsonPane.jsx`; no lab edits it.
 
 ```jsx
 import SequenceView from "./evidence/SequenceView";
@@ -18,7 +18,9 @@ import StepDetailPanel from "./evidence/StepDetailPanel";
 <StepDetailPanel hops={run.hops} selected={n} onSelect={setN} onClose={() => setN(null)} />
 ```
 
-Hops with `verdict: 'skip'` (steps not in this run) are hidden by default behind a "+N hops not in this run" button (`aria-expanded`); shown, they are drawn faint after every hop that ran. Arrow keys, slow mode and the step detail's Prev / Next never land on a hidden one. All components are presentational and never fetch. Every actor tile, lifeline box, step row and reel frame is a button; arrow keys, Home and End move between steps; Escape closes the actor card and the step detail. The actor card is a `FloatingDialog` (`../floating-dialog/`): drag, resize or pop it out; vendor that folder next to this one. Every status is a word, never colour alone.
+Hops with `verdict: 'skip'` (steps not in this run) are hidden by default behind a "+N hops not in this run" button (`aria-expanded`); shown, they are drawn faint after every hop that ran. Arrow keys, slow mode and the step detail's Prev / Next never land on a hidden one. `SequenceView` also takes `castHops` (the whole run, so the actor lanes are drawn before the first hop and never move while hops arrive live) and `actorStrip={false}` (drops the actor chips above the diagram; the diagram's own lanes are the only actor display). Both default to the old behaviour.
+
+All components are presentational and never fetch. Every actor tile, lifeline box, step row and reel frame is a button; arrow keys, Home and End move between steps; Escape closes the actor card and the step detail. The actor card is a `FloatingDialog` (`../floating-dialog/`): drag, resize or pop it out; vendor that folder next to this one. Every status is a word, never colour alone.
 
 `evidence.test.jsx` and `fixtures.js` are the tests a copy must keep passing (vitest + Testing Library + jsdom).
 

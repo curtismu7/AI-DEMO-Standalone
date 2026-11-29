@@ -106,9 +106,6 @@
 [submodule "standalone/session-LAB"]
 	path = standalone/session-LAB
 	url = https://github.com/curtismu7/session-LAB.git
-[submodule "standalone/poppy-agent-tester-LAB"]
-	path = standalone/poppy-agent-tester-LAB
-	url = https://github.com/curtismu7/poppy-agent-tester-LAB.git
 [submodule "standalone/intent-purpose-behaviour-LAB"]
 	path = standalone/intent-purpose-behaviour-LAB
 	url = https://github.com/curtismu7/intent-purpose-behaviour-LAB.git
@@ -312,9 +309,9 @@
 [submodule "standalone/agent-identity-academy-LAB"]
 	path = standalone/agent-identity-academy-LAB
 	url = https://github.com/curtismu7/agent-identity-academy-LAB.git
-[submodule "standalone/meridian-air-LAB"]
-	path = standalone/meridian-air-LAB
-	url = https://github.com/curtismu7/meridian-air-LAB.git
+[submodule "standalone/airguard-LAB"]
+	path = standalone/airguard-LAB
+	url = https://github.com/curtismu7/airguard-LAB.git
 [submodule "standalone/ciba-approval-sequence-LAB"]
 	path = standalone/ciba-approval-sequence-LAB
 	url = https://github.com/curtismu7/ciba-approval-sequence-LAB.git
@@ -345,3 +342,12 @@
 [submodule "standalone/learning-hub-LAB"]
 	path = standalone/learning-hub-LAB
 	url = https://github.com/curtismu7/learning-hub-LAB.git
+[submodule "standalone/ai-guard-demo-LAB"]
+	path = standalone/ai-guard-demo-LAB
+	url = https://github.com/curtismu7/ai-guard-demo-LAB
+[submodule "standalone/poppy-demo-LAB"]
+	path = standalone/poppy-demo-LAB
+	url = https://github.com/curtismu7/poppy-demo-LAB
+[submodule "standalone/observability-run-LAB"]
+	path = standalone/observability-run-LAB
+	url = https://github.com/curtismu7/observability-run-LAB.git

@@ -38,8 +38,12 @@ simulation with zero outbound calls (README "Mock and live modes" or "Mock and R
   `privilege-owasp-lab-LAB` (Real runs the live-evidence card against a Privilege console the owner points it at; Mock streams the recorded deck table).
   `pf-privilege-obo-LAB` (Real answers 409: the chain is simulated by design; Mock mirrors measured gateway log lines),
   `agent-identity-academy-LAB` (13 lessons, one per agent type and per control, over the discover/register/authenticate/authorize/govern lifecycle; Mock only, every token a labelled mock sample, no live mode),
-  `meridian-air-LAB` (the airline day as 11 chat-first scenes; Mock runs offline, Real needs a llama.cpp brain and is owner-run),
-  `ciba-approval-sequence-LAB` (the 71-message CIBA booking sequence as a clickable diagram; Mock only).
+  `airguard-LAB` (the airline day as 11 chat-first scenes; Mock runs offline, Real needs a llama.cpp brain and is owner-run; renamed from meridian-air-LAB 2026-11-29),
+   `ciba-approval-sequence-LAB` (the 71-message CIBA booking sequence as a clickable diagram; Mock only).
+- Real asks a Privilege agent gateway, owner-run, Mock otherwise: `observability-run-LAB` (run an airline
+  agent, see what each layer logged; `OBSRUN_GW_URL`, `OBSRUN_GW_APPS`, optional `OBSRUN_GW_VERSION` and one
+  `OBSRUN_GW_KEY_<NAME>` per caller — the key write-only, never returned or logged; unset keeps Real refused
+  with the missing names listed). `.env.example`.
 - Mock only, Real not built (the toggle is disabled with the reason): `privilege-model-fallback-LAB` (an ordered model chain with fallback; nine scenarios) and `privilege-rate-limit-LAB` (refilling bucket, in-flight cap, cluster-shared and app-wide limits; seven scenarios). Both are simulated and UNVERIFIED beyond the 2026-11-21 release notes.
 - Mock only, Real not built (the toggle is disabled with the reason): `privilege-bedrock-assume-role-LAB` (an LLM key reaches Bedrock under an assumed IAM role with no stored cloud credential; thirteen scenarios and a Vertex tab) and `privilege-model-armor-LAB` (one external inspector per key and the authority cap; eleven scenarios; a fork of `ai-guard-sidecar-LAB`). Both are simulated and UNVERIFIED beyond the 2026-11-21 release notes.
 - Mock only, Real not built (the toggle is disabled with the reason): `privilege-semantic-cache-LAB` (the embedding score against the strictness decides hit or miss; a hit is answered from the cache and never reaches the model; the Similarity card shows the score that decided). Simulated and UNVERIFIED beyond the 2026-11-21 release notes.
@@ -49,7 +53,7 @@ simulation with zero outbound calls (README "Mock and live modes" or "Mock and R
 - Mock scaffolds of a product contract (the README says what is real and what is not): `appfire-agent-governance-LAB`
   (Appfire agentic-AI demo; Ping governs the agent-facing front end over a simulated HIVE back end — no tenant), `a2a-lab-LAB`,
   `delegation-lab-LAB`, `hitl-mfa-lab-LAB`, `mcp-gateway-lab-LAB`, `agent-preferences-lab`, `ai-demo-standalone-LAB`.
-- Testers and tools: `hostile-a2a-LAB`, `attack-gallery-LAB`, `ai-guard-sidecar-LAB`, `diagram-studio-LAB`,
+- Testers and tools: `hostile-a2a-LAB`, `attack-gallery-LAB`, `ai-guard-sidecar-LAB`, `ai-guard-demo-LAB` (the released AI Guard demo: agent gateway, Agentic Apps and a mock Agent Registry with per-key guardrails; offline), `diagram-studio-LAB`,
   `diagram-prove-lab`, `deploy-test-LAB`, `demo-shelf-LAB`, `privilege-k8-kits-LAB` (serves packaged zips and a PDF
   from its own folders; offline, no tenant), `privilege-owasp-lab-LAB` (OWASP Agentic AI Top 10 with Privilege
   coverage; Mock is static deck wording offline, Real is one read-only PingOne call), `privilege-api-explorer-LAB` (Privilege console API explorer; Mock is the in-process mock console, Real signs in with the owner's user API key/secret — see its docs/live-checks.md),
@@ -107,7 +111,7 @@ licence or the YES is missing. See `shared/ping-shared/README.md`, "Getting a lo
 - `cimd-LAB`: `PF_BASE_URL` for direction 1 only; the other tabs work offline. README "Prerequisites".
 - `privilege-demo-LAB`: `PF_URL` and `PF_AUDIENCE` (tokens verified against that PingFederate's JWKS); the family's
   `scripts/pingfederate-setup.sh` installs a local one. README "Settings file".
-- `poppy-agent-tester-LAB`: a PingFederate CIMD policy for the agent URL and the app reachable over https.
+- `poppy-demo-LAB`: a PingFederate CIMD policy for the agent URL and the app reachable over https.
   `docs/setup.md`.
 - `token-workbench-LAB`: can use a PingFederate as the issuer (see section B).
 - **NOT YET STANDALONE: needs a repoint.** `jit-lab-LAB` PF path: `JIT_LAB_PF_CLIENT_SECRET` for client

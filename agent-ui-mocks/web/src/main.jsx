@@ -1,0 +1,18 @@
+import React, { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import App from "./App";
+import ChatMock from "./mocks/ChatMock";
+import TabMock from "./mocks/TabMock";
+import "./standalone-ui.css";
+import "./layout.css";
+import "./app.css";
+import "./components/JsonPane.css";
+import "./mocks/mocks.css";
+
+// #1 / default = Mock 1 (replace the page), #2 = Mock 2 (new tab), #e = Mock E v2 as adopted (reference).
+function Root() {
+  const [h, setH] = useState(location.hash);
+  useEffect(() => { const f = () => { setH(location.hash); location.reload(); }; window.addEventListener("hashchange", f); return () => window.removeEventListener("hashchange", f); }, []);
+  return h === "#2" ? <TabMock /> : h === "#e" ? <App /> : <ChatMock />;
+}
+createRoot(document.getElementById("root")).render(<Root />);
