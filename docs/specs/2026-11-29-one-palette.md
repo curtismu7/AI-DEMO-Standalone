@@ -1,9 +1,11 @@
 # One palette, one standard: every lab on the shared UI spec
 
-**Status:** draft   **Owner:** curtismu7 (decides the open questions in section 7)
+**Status:** draft   **Owner:** curtismu7 (decides the open questions at the end)
 
-Survey date 2026-11-29 over the 123 folders under `standalone/` at the meta repo's pinned versions. Counts come from file scans and
-`scripts/check-ui-patterns.mjs`; no lab except privilege-demo-LAB was rendered in a browser.
+**Tooling status:** the scripts named below (`revendor-all.mjs`, `colour-census.mjs`, `rollout-palette.mjs`), rule T4, the standards section 10b and `docs/specs/2026-11-29-conformance-queue.txt` are on the sibling branches `one-palette-scripts` and `one-palette-t4` (PRs stacked on #741). They are not in this branch; merge the three PRs together. Until then the acceptance criteria that name them are not runnable from this branch alone.
+
+Survey date 2026-11-29 over the 123 directories under `standalone/` of the main checkout that are not `-wt` worktrees (`ls standalone | grep -v -e '-wt$' | wc -l`), at the meta repo's pinned versions. Counts come from file scans of each lab's tracked files
+(`git -C <lab> ls-files`) and from `scripts/check-ui-patterns.mjs`; no lab except privilege-demo-LAB was rendered in a browser. A vendored copy counts as identical when its sha256 equals that of `origin/main:shared/standalone-ui.css` before #741.
 
 ## Goal
 A change to the family's colours is one edit to `shared/standalone-ui.css` plus a re-vendor, and every lab follows it. Today it is not:
@@ -20,7 +22,8 @@ Triggered by PR #741 (lighter dark theme, grey control fill) and pilot PR privil
   `mfa-admin-mcp-lab` and `pf-agent-client-sync-lab` (stale vendored copy; the latter also has its own `--bg #16181c`, `--surface #22252b`).
 - Group B, own `--th-*` hex palette (8): `a2a-lab-LAB`, `agent-preferences-lab`, `ai-demo-standalone-LAB`, `delegation-lab-LAB`, `hitl-mfa-lab-LAB`,
   `mcp-gateway-lab-LAB`, `pf-agent-client-sync-lab`, `learning-hub-LAB`. Page `#0b1220`, card `#131c2e`. 14 other labs define `--th-*` but already
-  alias it to shared tokens; they follow the sheet.
+  alias it to shared tokens; they follow the sheet. `pf-agent-client-sync-lab` and `learning-hub-LAB` are in both group A and group B: they are counted once
+  in the totals (the groups are not disjoint) and done once, in W4, which also moves them onto the bridge.
 - Group C, load the sheet and override page colours in their own CSS (about 8): `demo-field-guide-LAB`, `mcp-demo-client-privilege-LAB`,
   `muse-LAB`, `diagram-studio-LAB`, `poppy-agent-tester-LAB` (a mock page, probably not served), `privilege-a2a-anthropic-demo-LAB` (setup guide),
   `id-jag-standalone-LAB`, `privilege-rate-limit-LAB` (own dark rules, to confirm in a browser).
@@ -36,9 +39,10 @@ Triggered by PR #741 (lighter dark theme, grey control fill) and pilot PR privil
 2. **Rule T4** in `check-ui-patterns.mjs` reports 0 offenders. The allowlist starts with today's offenders and ends empty.
 3. **Track 2:** `node scripts/check-ui-patterns.mjs --strict` reports 0 pages with DRIFT in every lab (the 157 advisory pages are fixed or removed).
 4. **New apps:** scaffolding a new lab and running the checker gives 0 DRIFT without touching colours (it gets the palette by vendoring the sheet).
-5. **One-edit test:** change `--bg` in `shared/standalone-ui.css`, run `scripts/revendor-all.mjs --apply` on a copy of three labs, and the census
+5. **No leftover pairs:** in every lab moved onto the bridge, `git grep -nE 'var\(--th-[a-z-]+-(lt|dk)\)'` finds nothing (known direct users today: `ai-demo-standalone-LAB`, `hitl-mfa-lab-LAB`).
+6. **One-edit test:** change `--bg` in `shared/standalone-ui.css`, run `scripts/revendor-all.mjs --apply` on a copy of three labs, and the census
    reports the new value for those three. No other file edited.
-6. **Light theme unchanged** for every control: computed fills before and after match (verified on the pilot: Presenter `#eff0f1`, inputs `#ffffff`).
+7. **Light theme unchanged** for every control: computed fills before and after match (verified on the pilot: Presenter `#eff0f1`, inputs `#ffffff`).
 
 ## Unhappy paths (each needs a check too)
 - **Stale vendored copy:** the lab's CI fails (today's behaviour). Check: re-vendor script reports the lab and its CI turns green after it.
@@ -58,8 +62,8 @@ Triggered by PR #741 (lighter dark theme, grey control fill) and pilot PR privil
 4. **Waves** (one PR per lab, each with the census line, a dark and light screenshot, no merge without the owner's go):
    - W1 pilot: privilege-demo-LAB (#47). Merge #741 only when W2 is ready (it turns CI red in every other lab until re-vendored).
    - W2 about 84 labs that follow the sheet: re-vendor sheet, top-menu, privilege-check, JsonPane, floating-dialog; spot check 5 in a browser.
-   - W3 group B: move onto the bridge; pilot a2a-lab-LAB first.
-   - W4 group A: the five `ap-*` labs share one template, fix once; then learning-hub-LAB, mfa-admin-mcp-lab, pf-agent-client-sync-lab.
+   - W3 group B (six labs not also in group A): move onto the bridge; pilot a2a-lab-LAB first. Lab-local names the bridge does not define (`--th-text-body`, `--th-text-invert` in ai-demo-standalone-LAB) are fixed in the lab.
+   - W4 group A: the five `ap-*` labs share one template, fix once (they are not git checkouts in the main checkout yet, so they need a clone first); then learning-hub-LAB, mfa-admin-mcp-lab and pf-agent-client-sync-lab, the last two on the bridge as well.
    - W5 group C by hand: muse-LAB and diagram-studio-LAB are the largest.
    - W6 group D per the owner's decision.
 
