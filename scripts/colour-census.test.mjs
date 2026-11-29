@@ -9,7 +9,7 @@ import { execFile, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { verdict, shelfUrl } from './colour-census.mjs';
 
-const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'colour-census.mjs');
+const SCRIPT = path.join(process.env.PALETTE_SCRIPTS_DIR || path.dirname(fileURLToPath(import.meta.url)), 'colour-census.mjs'); // PALETTE_SCRIPTS_DIR: run against another copy
 const hasPlaywright = spawnSync('python3', ['-c', 'import playwright'], { stdio: 'ignore' }).status === 0;
 
 // light by default, the shared dark palette only under prefers-color-scheme: dark, so a pass proves the dark scheme was used
@@ -43,6 +43,8 @@ test('verdict(): yes when everything found matches, no on a mismatch, unknown wi
 test('usage errors exit 2', async () => {
   assert.equal((await run()).code, 2);
   assert.equal((await run('--lab', 'x')).code, 2);
+  assert.equal((await run('--from-shelf', '--lab')).code, 2); // a missing value
+  assert.equal((await run('--from-shelf', '--lab', '-x')).code, 2); // a lab name never starts with '-'
   assert.equal((await run('--bogus')).code, 2);
 });
 

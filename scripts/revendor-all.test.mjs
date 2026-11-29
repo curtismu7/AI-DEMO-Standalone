@@ -168,7 +168,7 @@ test('two copies of the same shared file in one lab are both updated (one pin ed
 });
 
 test('usage errors exit 2 with a usage line: --lab or --since without a value, an unsafe lab name, a ref that looks like an option', () => {
-  for (const bad of [['--lab'], ['--lab', '../x'], ['--lab', 'a b'], ['--since'], ['--since', '-x'], ['--since', '--apply'], ['--root']]) {
+  for (const bad of [['--lab'], ['--lab', '../x'], ['--lab', 'a b'], ['--lab', '-x'], ['--lab', '.hidden'], ['--since'], ['--since', '-x'], ['--since', '--apply'], ['--root']]) {
     const r = spawnSync('node', [SCRIPT, ...bad], { encoding: 'utf8' });
     assert.equal(r.status, 2, bad.join(' '));
     assert.match(r.stderr, /usage:/);

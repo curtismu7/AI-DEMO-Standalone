@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tmp, repo, git, metaRepo, labFiles, sha, V1 } from './lib/git-fixtures.mjs';
 
@@ -42,18 +42,24 @@ function world(labNames, { cfg = {}, extra = {}, dirty = [] } = {}) {
   setCfg(cfg);
   const work = path.join(root, 'work');
   const env = { PATH: `${bin}${path.delimiter}${process.env.PATH}`, STUB_CFG: cfgFile, STUB_LOG: log, STUB_REMOTES: path.join(root, 'remotes'), ROLLOUT_POLL_MS: '5', TMPDIR: tmpDir,
-    GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 't@example.invalid' };
-  /** run(args, { env, noPr, noWork }) */
+    GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 't@example.invalid',
+    PALETTE_ALLOW_LOCAL_REMOTES: '1', // the fake remotes are local paths
+    // belt and braces: even a run of the OLD scripts cannot reach a network (ssh is `false`, https goes to a closed port)
+    GIT_SSH_COMMAND: 'false', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.proxy', GIT_CONFIG_VALUE_0: 'http://127.0.0.1:9' };
+  /** run(args, { env, noPr, noWork, noExpect }): --merge gets --expect-checks 1 unless the test names its own (or opts out) */
   const run = (args, o = {}) => spawnSync('node', [SCRIPT, '--since', m.base, '--root', labsRoot, '--meta', m.meta, '--shared', m.shared,
-    ...(o.noWork ? [] : ['--work-dir', work]), ...(o.noPr ? [] : ['--shared-pr', 'https://github.com/curtismu7/AI-DEMO-Standalone/pull/1']), ...args],
+    ...(o.noWork ? [] : ['--work-dir', work]), ...(o.noPr ? [] : ['--shared-pr', 'https://github.com/curtismu7/AI-DEMO-Standalone/pull/1']),
+    ...((args.includes('--merge') || args.includes('--merge-meta')) && !o.noExpect && !args.includes('--expect-checks') && !args.includes('--expect-check') ? ['--expect-checks', '1'] : []), ...args],
   { encoding: 'utf8', env: { ...process.env, ...env, ...(o.env || {}) } });
   const go = (...args) => run(args);
   const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
   const callsOf = (...w) => calls().filter((c) => w.every((x, i) => c[i] === x));
   const refs = (n) => git(remotes[n], 'for-each-ref', '--format=%(refname) %(objectname)').trim();
   const state = (dir = work) => JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8'));
+  const editState = (fn, dir = work) => { const f = path.join(dir, 'state.json'); const st = JSON.parse(fs.readFileSync(f, 'utf8')); fn(st); fs.writeFileSync(f, JSON.stringify(st)); };
+  const dropPr = (url) => { const f = `${log}.prs`; const r = JSON.parse(fs.readFileSync(f, 'utf8')); delete r[url]; fs.writeFileSync(f, JSON.stringify(r)); };
   const markMerged = (url) => { const f = `${log}.prs`; const r = JSON.parse(fs.readFileSync(f, 'utf8')); r[url].merged = true; fs.writeFileSync(f, JSON.stringify(r)); };
-  return { root, labsRoot, remotes, metaRemote, work, go, run, calls, callsOf, refs, setCfg, state, markMerged, meta: m, log, tmpDir };
+  return { root, labsRoot, remotes, metaRemote, work, go, run, calls, callsOf, refs, setCfg, state, markMerged, editState, dropPr, meta: m, log, tmpDir };
 }
 const mergesFor = (w, name) => w.callsOf('pr', 'merge').filter((c) => c[2].includes(`/${name}/`));
 const hasBranch = (w, n) => /refs\/heads\/palette-rollout-/.test(w.refs(n));
@@ -68,15 +74,10 @@ test('ciState(): green only when every check passes; no checks is pending; failu
   assert.equal(mod.ciState([{ bucket: 'skipping' }, { bucket: 'skipping' }]), 'pending');
 });
 
-test('repoSlug(): github https and ssh urls, and a local path falls back to owner/name', () => {
-  assert.equal(mod.repoSlug('https://github.com/curtismu7/x-LAB.git'), 'curtismu7/x-LAB');
-  assert.equal(mod.repoSlug('git@github.com:curtismu7/x-LAB.git'), 'curtismu7/x-LAB');
-  assert.equal(mod.repoSlug('/tmp/remotes/x-LAB.git'), 'curtismu7/x-LAB');
-});
-
 test('F4 assertOwner(): accepts the expected owner, refuses any other', () => {
   assert.doesNotThrow(() => mod.assertOwner('curtismu7/x', 'curtismu7', 'x'));
   assert.throws(() => mod.assertOwner('cmuir_pingcorp/x', 'curtismu7', "x's origin"), /belongs to cmuir_pingcorp, not curtismu7/);
+  assert.doesNotThrow(() => mod.assertOwner('CurtisMu7/x', 'curtismu7', 'x')); // GitHub owners are case-insensitive
 });
 
 test('F2 checkRevendorResult(): a skipped lab, a blocked lab and unaccepted notes are failures, never "nothing to change"', () => {
@@ -199,12 +200,12 @@ test('a cancelled check is red and is not merged', () => {
   assert.equal(w.state().labs.labA.ci, 'red');
 });
 
-test('pending CI is not merged', () => {
+test('pending CI is not merged, and --merge then exits 1 (a PR was left unmerged)', () => {
   const w = world(['labA'], { cfg: { checks: { labA: [{ name: 'ci', bucket: 'pending' }] } } });
   const r = w.go('--yes', '--merge', '--max-polls', '2');
   assert.equal(w.callsOf('pr', 'merge').length, 0);
   assert.equal(w.state().labs.labA.ci, 'pending');
-  assert.equal(r.status, 0);
+  assert.equal(r.status, 1); // asked to merge, left unmerged: a script or a person must notice
 });
 
 test('a PR that is really not mergeable (CONFLICTING) is not merged', () => {
@@ -295,13 +296,13 @@ test('F3 shared checkout must be clean, equal to origin/main, and its PR MERGED 
 
 test('F4 a lab owned by another account is refused before anything is fetched or pushed; the others go on; a foreign meta repo stops the run', () => {
   const w = world(['labA', 'labB']);
-  git(path.join(w.labsRoot, 'labB'), 'remote', 'set-url', 'origin', 'file:///nonexistent/github.com/cmuir_pingcorp/labB.git'); // never contacted
+  git(path.join(w.labsRoot, 'labB'), 'remote', 'set-url', 'origin', 'https://github.com/cmuir_pingcorp/labB.git'); // refused before anything is contacted
   const r = w.go('--yes');
   assert.equal(r.status, 1);
   assert.match(w.state().labs.labB.error, /belongs to cmuir_pingcorp/);
   assert.equal(hasBranch(w, 'labA'), true);
   const w2 = world(['labA']);
-  git(w2.meta.meta, 'remote', 'set-url', 'origin', 'file:///nonexistent/github.com/cmuir_pingcorp/meta.git');
+  git(w2.meta.meta, 'remote', 'set-url', 'origin', 'https://github.com/cmuir_pingcorp/meta.git');
   const r2 = w2.go('--yes');
   assert.equal(r2.status, 2);
   assert.match(r2.stderr, /the meta repo belongs to cmuir_pingcorp/);
@@ -339,7 +340,7 @@ test('--merge-meta: a green meta PR is merged; a red one is not (exit 1); a pend
   assert.equal(go('mB').status, 1);
   assert.equal(metaMerges(), 1); // unchanged: red is not merged
   w.setCfg({ checks: { meta: [{ name: 'ci', bucket: 'pending' }] } });
-  assert.equal(go('mC').status, 0);
+  assert.equal(go('mC').status, 1); // pending is left unmerged and reported
   assert.equal(metaMerges(), 1); // unchanged: pending is not merged
 });
 
@@ -383,10 +384,203 @@ test('usage errors exit 2 with a usage message: --merge without --yes, a missing
   const w = world(['labA']);
   assert.equal(w.go('--merge').status, 2);
   assert.equal(spawnSync('node', [SCRIPT], { encoding: 'utf8' }).status, 2);
-  for (const bad of [['--lab'], ['--lab', '../x'], ['--lab', 'a b'], ['--branch', '-x'], ['--branch', 'a..b'], ['--run-id', 'x/y'], ['--since']]) {
+  for (const bad of [['--lab'], ['--lab', '../x'], ['--lab', 'a b'], ['--lab', '-x'], ['--lab', '.hidden'], ['--branch', '-x'], ['--branch', 'a..b'], ['--run-id', 'x/y'], ['--run-id', 'a..b'], ['--since'],
+    ['--shared-pr', 'https://github.com/other/AI-DEMO-Standalone/pull/1'], ['--shared-pr', 'https://github.com/curtismu7/other-repo/pull/1'], ['--shared-pr', '-x'], ['--yes', '--merge'], ['--yes', '--merge-meta']]) {
     const r = spawnSync('node', [SCRIPT, ...(bad[0] === '--since' ? [] : ['--since', 'main']), ...bad], { encoding: 'utf8' });
     assert.equal(r.status, 2, `${bad.join(' ')} -> ${r.status} ${r.stderr}`);
     assert.match(r.stderr, /usage:/);
   }
   assert.equal(spawnSync('node', [SCRIPT, '--since', '-x'], { encoding: 'utf8' }).status, 2); // a ref may not look like an option
+});
+
+// ---- second review round ---------------------------------------------------------------------------------------------
+
+test('A the meta pin step is resumable: a crash after the meta commit (state never saved) is picked up and the existing PR is adopted', () => {
+  const w = world(['labA']);
+  assert.equal(w.go('--yes', '--merge').status, 0);
+  const metaPr = w.state().meta.pr;
+  const creates = w.callsOf('pr', 'create').length; // the lab PR and the meta PR
+  // the process died after commit + push + PR but before saving: the lab is merged but not pinned, the meta PR is unknown
+  w.editState((st) => { st.labs.labA.step = 'merged'; delete st.meta.pr; delete st.meta.commit; delete st.meta.step; st.meta.error = 'stale'; });
+  const r = w.go('--yes', '--merge');
+  assert.equal(r.status, 0, r.stdout + r.stderr); // before the fix: "nothing to commit", the pin PR is never completed
+  const st = w.state();
+  assert.equal(st.labs.labA.step, 'pinned');
+  assert.equal(st.meta.pr, metaPr); // adopted, not a second PR
+  assert.equal(st.meta.error, undefined); // a stale error does not outlive a good run
+  assert.equal(w.callsOf('pr', 'create').length, creates);
+});
+
+test('A a crash after the meta commit but before the push and the PR: the rerun pushes and creates the PR', () => {
+  const w = world(['labA']);
+  assert.equal(w.go('--yes', '--merge').status, 0);
+  const metaPr = w.state().meta.pr;
+  w.dropPr(metaPr); // as if the PR had never been created
+  w.editState((st) => { st.labs.labA.step = 'merged'; delete st.meta.pr; });
+  const r = w.go('--yes', '--merge');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(w.state().meta.pr);
+  assert.equal(w.state().labs.labA.step, 'pinned');
+});
+
+test('B a crash after `git commit` or after `gh pr create` does not wedge the lab: the commit is reused, the existing PR is adopted', () => {
+  const w = world(['labA', 'labB']);
+  assert.equal(w.go('--yes').status, 0);
+  const prs = { labA: w.state().labs.labA.pr, labB: w.state().labs.labB.pr };
+  const creates = w.callsOf('pr', 'create').length;
+  w.editState((st) => { st.labs.labA.step = 'applied'; delete st.labs.labA.commit; delete st.labs.labA.pr; }); // died after the commit, before saving "committed"
+  w.editState((st) => { st.labs.labB.step = 'pushed'; delete st.labs.labB.pr; }); // died after the PR was created, before saving it
+  const r = w.go('--yes');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  for (const n of ['labA', 'labB']) { assert.equal(w.state().labs[n].step, 'pr', n); assert.equal(w.state().labs[n].pr, prs[n], n); assert.equal(w.state().labs[n].error, undefined, n); }
+  assert.equal(w.callsOf('pr', 'create').length, creates); // no duplicate PRs
+});
+
+test('C repoSlug(): github.com URLs in every form parse; an ssh alias, another host, a file URL and a local path THROW (nothing is assumed)', () => {
+  for (const [url, slug] of [['https://github.com/curtismu7/x.git', 'curtismu7/x'], ['git@github.com:curtismu7/x.git', 'curtismu7/x'], ['ssh://git@github.com:22/curtismu7/x.git', 'curtismu7/x'],
+    ['https://user@github.com:443/curtismu7/x', 'curtismu7/x'], ['https://GitHub.com/CurtisMu7/x/', 'CurtisMu7/x']]) assert.equal(mod.repoSlug(url), slug, url);
+  for (const url of ['git@work-alias:cmuir_pingcorp/x.git', 'https://gitlab.com/curtismu7/x.git', 'file:///srv/github.com/curtismu7/x.git', '/tmp/remotes/x.git', 'https://github.com.evil.example/curtismu7/x.git']) {
+    assert.throws(() => mod.repoSlug(url), /cannot tell who owns/, url);
+  }
+});
+
+test('C a lab with an ssh host alias, another host, or a push URL of another account is refused; an upper-case owner is accepted', () => {
+  const w = world(['labAlias', 'labGitlab', 'labPush', 'labCase']);
+  const set = (n, ...args) => git(path.join(w.labsRoot, n), ...args);
+  set('labAlias', 'remote', 'set-url', 'origin', 'git@work-alias:cmuir_pingcorp/labAlias.git');
+  set('labGitlab', 'remote', 'set-url', 'origin', 'https://gitlab.com/curtismu7/labGitlab.git');
+  set('labPush', 'config', 'remote.origin.pushurl', 'git@github.com:cmuir_pingcorp/labPush.git'); // fetch is ours, push goes elsewhere
+  set('labCase', 'remote', 'set-url', 'origin', 'https://github.com/CurtisMu7/labCase.git'); // same owner, other letter case: accepted (the fetch then fails offline)
+  const r = w.go('--yes');
+  assert.equal(r.status, 1);
+  const st = w.state().labs;
+  assert.match(st.labAlias.error, /cannot tell who owns/);
+  assert.match(st.labGitlab.error, /cannot tell who owns/);
+  assert.match(st.labPush.error, /belongs to cmuir_pingcorp/);
+  assert.doesNotMatch(st.labCase.error || '', /belongs to|cannot tell/); // it got past the owner check
+  for (const n of ['labAlias', 'labGitlab', 'labPush']) assert.equal(hasBranch(w, n), false);
+});
+
+test('C a local-path remote is refused unless the test-only PALETTE_ALLOW_LOCAL_REMOTES is set; a non-github meta repo stops the run', () => {
+  const w = world(['labA']);
+  const r = w.run(['--yes'], { env: { PALETTE_ALLOW_LOCAL_REMOTES: '' } });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /cannot tell who owns/);
+  assert.equal(w.callsOf('pr', 'create').length, 0);
+  git(w.meta.meta, 'remote', 'set-url', 'origin', 'https://gitlab.com/curtismu7/meta.git');
+  const r2 = w.go('--yes');
+  assert.equal(r2.status, 2);
+  assert.match(r2.stderr, /cannot tell who owns/);
+});
+
+test('D a work dir that sits inside another checkout is never reset or cleaned: the enclosing repo and its untracked file survive', () => {
+  const w = world(['labA']);
+  const enclosing = repo(path.join(w.root, 'enclosing'), { 'tracked.txt': 'x\n' });
+  fs.writeFileSync(path.join(enclosing, 'keep.txt'), 'untracked, must survive\n');
+  const workDir = path.join(enclosing, 'wd');
+  fs.mkdirSync(path.join(workDir, 'labA'), { recursive: true });
+  fs.writeFileSync(path.join(workDir, 'labA', 'junk.txt'), 'a half-made directory\n');
+  const r = w.go('--yes', '--work-dir', workDir);
+  assert.equal(r.status, 1);
+  assert.match(w.state(workDir).labs.labA.error, /refusing to touch it/);
+  assert.equal(fs.readFileSync(path.join(enclosing, 'keep.txt'), 'utf8'), 'untracked, must survive\n');
+  assert.ok(fs.existsSync(path.join(workDir, 'labA', 'junk.txt')));
+  assert.equal(hasBranch(w, 'labA'), false);
+});
+
+test('D a --work-dir inside the meta repo or a lab checkout is refused; a worktree on the wrong branch is refused untouched', () => {
+  const w = world(['labA']);
+  for (const inside of [path.join(w.meta.meta, 'wd'), path.join(w.labsRoot, 'labA', 'wd')]) {
+    const r = w.go('--yes', '--work-dir', inside);
+    assert.equal(r.status, 2, inside);
+    assert.match(r.stderr, /is inside/);
+  }
+  git(path.join(w.labsRoot, 'labA'), 'worktree', 'add', path.join(w.work, 'labA'), '-b', 'someone-elses-branch', 'origin/main');
+  fs.writeFileSync(path.join(w.work, 'labA', 'precious.txt'), 'mine\n');
+  const r2 = w.go('--yes');
+  assert.equal(r2.status, 1);
+  assert.match(w.state().labs.labA.error, /is on someone-elses-branch/);
+  assert.ok(fs.existsSync(path.join(w.work, 'labA', 'precious.txt')));
+});
+
+test('D a worktree directory that was deleted is re-attached to its existing branch (prune, then attach), not an error', () => {
+  const w = world(['labA'], { extra: { labA: { 'scripts/check-ui-standard.sh': '#!/bin/bash\n[ -n "$CHECK_OK" ] || exit 1\n' } } });
+  assert.equal(w.go('--yes').status, 1); // check fails: the branch and the worktree exist, nothing pushed
+  fs.rmSync(path.join(w.work, 'labA'), { recursive: true, force: true }); // the work dir is cleaned up under us
+  const r = w.run(['--yes'], { env: { CHECK_OK: '1' } });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(w.state().labs.labA.step, 'pr');
+});
+
+test('E "nochange" labs are terminal: they do not take batch slots again, so a real lab beyond --batch is reached', () => {
+  const w = world(['n1', 'n2', 'n3', 'zreal']);
+  // n1..n3 were already re-vendored on their remote main, while the local checkouts are stale: the plan says "needs the change", the fresh worktree says "nothing"
+  const adv = tmp('advance');
+  for (const n of ['n1', 'n2', 'n3']) {
+    execFileSync('git', ['clone', '-q', w.remotes[n], path.join(adv, n)]);
+    const rv = spawnSync('node', [path.join(DIR, 'revendor-all.mjs'), '--root', adv, '--lab', n, '--shared', w.meta.shared, '--since', w.meta.base, '--apply'], { encoding: 'utf8' });
+    assert.equal(rv.status, 0, rv.stdout + rv.stderr);
+    git(path.join(adv, n), 'add', '--all'); git(path.join(adv, n), 'commit', '-qm', 'already re-vendored'); git(path.join(adv, n), 'push', '-q', 'origin', 'HEAD:main');
+  }
+  assert.equal(w.go('--yes', '--batch', '2').status, 0);
+  assert.deepEqual(['n1', 'n2'].map((n) => w.state().labs[n].step), ['nochange', 'nochange']);
+  assert.equal(w.go('--yes', '--batch', '2').status, 0); // before the fix n1 and n2 come first again and zreal is never reached
+  assert.equal(w.state().labs.n3.step, 'nochange');
+  assert.equal(w.state().labs.zreal.step, 'pr');
+  assert.equal(hasBranch(w, 'zreal'), true);
+});
+
+test('F --merge and --merge-meta refuse to run without the required checks named; a skipped check does not satisfy an expected one; the checks seen are printed', () => {
+  const w = world(['labA']);
+  for (const flag of ['--merge', '--merge-meta']) {
+    const r = w.run(['--yes', flag], { noExpect: true });
+    assert.equal(r.status, 2, flag);
+    assert.match(r.stderr, /need the required checks named/);
+  }
+  assert.equal(w.callsOf('pr', 'create').length, 0);
+  w.setCfg({ checks: { labA: [{ name: 'ci', bucket: 'pass' }, { name: 'lint', bucket: 'skipping' }] } });
+  const named = w.go('--yes', '--merge', '--expect-check', 'lint', '--max-polls', '3');
+  assert.equal(named.status, 1);
+  assert.equal(w.callsOf('pr', 'merge').length, 0); // lint was skipped, not passed
+  assert.match(named.stdout, /checks seen for \S+\/labA\/pull\/1: ci=pass, lint=skipping/);
+  const counted = w.go('--yes', '--merge', '--expect-checks', '2', '--max-polls', '3');
+  assert.equal(counted.status, 1);
+  assert.equal(w.callsOf('pr', 'merge').length, 0); // one pass + one skipped is not two passes
+  w.setCfg({ checks: { labA: [{ name: 'ci', bucket: 'pass' }, { name: 'lint', bucket: 'pass' }] } });
+  assert.equal(w.go('--yes', '--merge', '--expect-check', 'lint', '--expect-checks', '2').status, 0);
+  assert.equal(w.callsOf('pr', 'merge').length, 1);
+});
+
+test('nit: `gh api user` decides who is logged in (the status text is only a fallback)', () => {
+  const w = world(['labA'], { cfg: { accounts: [['curtismu7', true]], login: 'cmuir_pingcorp' } }); // the status text says curtismu7, the API says otherwise
+  const r = w.go('--yes');
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /active account is cmuir_pingcorp/);
+  w.setCfg({ accounts: [['curtismu7', true]], apiFails: true }); // the API call fails: fall back to the status text
+  assert.equal(w.go('--yes').status, 0);
+});
+
+test('nit: --shared-pr must name this owner\'s AI-DEMO-Standalone PR; --since must be an ancestor of origin/main', () => {
+  const w = world(['labA']);
+  const side = git(w.meta.meta, 'commit-tree', '-p', 'HEAD', '-m', 'not on main', 'HEAD^{tree}').trim(); // a commit that origin/main does not contain
+  const r = w.go('--yes', '--since', side);
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /is not an ancestor of origin\/main/);
+  assert.equal(w.callsOf('pr', 'create').length, 0);
+});
+
+test('nit: an explicit --branch that differs from the series branch in the state is refused', () => {
+  const w = world(['labA', 'labB']);
+  assert.equal(w.go('--yes', '--branch', 'series-one', '--batch', '1').status, 0);
+  const r = w.go('--yes', '--branch', 'series-two', '--batch', '1');
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /differs from the branch of this rollout \(series-one\)/);
+  assert.equal(w.state().labs.labA.branch, 'series-one');
+});
+
+test('nit: a revendor-all failure while planning exits 2, as documented', () => {
+  const w = world(['labA']);
+  const r = w.go('--shared', '/nonexistent/shared');
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /revendor-all failed|cannot compare shared/);
 });

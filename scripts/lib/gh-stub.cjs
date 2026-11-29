@@ -3,7 +3,7 @@
 // touches the network. Copy it to <bin>/gh (executable) and put <bin> first on PATH.
 //
 // env: STUB_CFG (config file), STUB_LOG (call log; state files live beside it), STUB_REMOTES (dir of <repo>.git bare repos)
-// config: { active, activeSecond, sharedState, checks: {repo: [checks] | [[snapshot], ...]}, mergeable: str | {repo: str | [seq]},
+// config: { active, activeSecond, accounts, login, apiFails, sharedState, checks: {repo: [checks] | [[snapshot], ...]}, mergeable: str | {repo: str | [seq]},
 //           headOverride: {repo: sha}, mergeCommitNull }
 const fs = require('fs');
 const cp = require('child_process');
@@ -24,9 +24,18 @@ const pick = (v, repo) => (v && typeof v === 'object' && !Array.isArray(v) ? v[r
 if (a[0] === 'auth') {
   const accounts = cfg.accounts || (cfg.activeSecond ? [['someone-else', false], [cfg.active, true]] : [[cfg.active, true], ['someone-else', false]]);
   console.log(`github.com\n${accounts.map(([n, on]) => `  ✓ Logged in to github.com account ${n} (keyring)\n  - Active account: ${on}`).join('\n')}`);
+} else if (a[0] === 'api' && a[1] === 'user') {
+  if (cfg.apiFails) { console.error('gh: api failed'); process.exit(1); }
+  const accounts = cfg.accounts || [[cfg.active, true]];
+  console.log(cfg.login || (accounts.find(([, on]) => on) || [])[0] || '');
+} else if (a[0] === 'pr' && a[1] === 'list') {
+  const repo = arg('--repo').split('/')[1];
+  const head = arg('--head');
+  console.log(JSON.stringify(Object.entries(reg).filter(([, r]) => r.repo === repo && r.head === head).map(([url, r]) => ({ url, state: r.merged ? 'MERGED' : 'OPEN' }))));
 } else if (a[0] === 'pr' && a[1] === 'create') {
-  const n = counter('n') + 1;
   const slug = arg('--repo');
+  if (Object.values(reg).some((r) => r.repo === slug.split('/')[1] && r.head === arg('--head'))) { console.error(`a pull request for branch "${arg('--head')}" already exists`); process.exit(1); }
+  const n = counter('n') + 1;
   const url = `https://github.com/${slug}/pull/${n}`;
   reg[url] = { repo: slug.split('/')[1], head: arg('--head') };
   save();

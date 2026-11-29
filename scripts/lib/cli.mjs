@@ -1,7 +1,7 @@
 // Small argument checks shared by revendor-all, colour-census and rollout-palette.
 import { spawnSync } from 'node:child_process';
 
-export const LAB_RE = /^[A-Za-z0-9._-]+$/;
+export const LAB_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/; // never a leading '-' or '.': a name is also a path segment
 
 /** The value after option `opt` at argv[i+1]; a usage Error when it is missing or looks like another option. */
 export function takeValue(argv, i, opt) {
@@ -11,7 +11,7 @@ export function takeValue(argv, i, opt) {
 }
 
 export function assertLab(name) {
-  if (!LAB_RE.test(name) || name === '.' || name === '..') throw new Error(`invalid lab name "${name}" (letters, digits, . _ - only)`);
+  if (!LAB_RE.test(name)) throw new Error(`invalid name "${name}" (letters, digits, . _ - only, starting with a letter or digit)`);
   return name;
 }
 
