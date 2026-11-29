@@ -1,6 +1,6 @@
 // ModeModal tests (vitest + Testing Library + jsdom).
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import ModeModal, { DEFAULT_LINES } from "./ModeModal";
 
 beforeEach(() => sessionStorage.clear());
@@ -47,7 +47,8 @@ describe("ModeModal", () => {
     const orig = Object.getOwnPropertyDescriptor(window, "sessionStorage");
     Object.defineProperty(window, "sessionStorage", { get() { throw new Error("blocked"); }, configurable: true });
     try {
-      render(<ModeModal mode="mock" />);
+      // own storageKey: a blocked-storage dismissal lives in module memory for the page load, so it must not leak into the default key
+      render(<ModeModal mode="mock" storageKey="blocked-b" />);
       expect(screen.getByTestId("mode-modal")).toBeTruthy();
       fireEvent.click(screen.getByTestId("mode-modal-ok"));
       expect(screen.queryByTestId("mode-modal")).toBeNull();
@@ -130,5 +131,25 @@ describe("ModeModal keyboard, unknown mode and focus", () => {
       rerender(<ModeModal mode="mock" storageKey="blocked-a" />);
       expect(screen.queryByTestId("mode-modal")).toBeNull();
     } finally { Object.defineProperty(window, "sessionStorage", orig); }
+  });
+  test("storage that reads fine but refuses writes: Got it still closes the modal", () => {
+    const set = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("QuotaExceededError"); });
+    try {
+      const { rerender } = render(<ModeModal mode="mock" storageKey="quota-a" />);
+      fireEvent.click(screen.getByTestId("mode-modal-ok"));
+      expect(screen.queryByTestId("mode-modal")).toBeNull();
+      rerender(<ModeModal mode="real" storageKey="quota-a" />);
+      expect(screen.getByTestId("mode-modal").dataset.mode).toBe("real");
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(screen.queryByTestId("mode-modal")).toBeNull();
+    } finally { set.mockRestore(); }
+  });
+  test("a dismissal kept in storage is cleared with it (tests that clear sessionStorage get a fresh modal)", () => {
+    const { unmount } = render(<ModeModal mode="mock" storageKey="clear-a" />);
+    fireEvent.click(screen.getByTestId("mode-modal-ok"));
+    unmount();
+    sessionStorage.clear();
+    render(<ModeModal mode="mock" storageKey="clear-a" />);
+    expect(screen.getByTestId("mode-modal")).toBeTruthy();
   });
 });

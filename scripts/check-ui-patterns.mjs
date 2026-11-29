@@ -925,7 +925,7 @@ const over = (fg, bg) => (fg.length > 3 && fg[3] < 1 ? fg.slice(0, 3).map((c, i)
 // ============================== files and imports ==============================
 
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', '.vite', '.next', '__tests__', 'tests', 'test', 'fixtures', 'docs', 'mocks', 'mock', 'e2e', 'playwright-report', 'data', '.data', 'storybook-static']);
-const VENDORED_DIRS = new Set(['floating-dialog', 'evidence', 'return-link', 'hop-detail', 'shelf-link', 'gateway-trace', 'diagram-kit', 'phone', 'story', 'run-observability']);
+const VENDORED_DIRS = new Set(['floating-dialog', 'evidence', 'return-link', 'hop-detail', 'shelf-link', 'gateway-trace', 'diagram-kit', 'phone', 'story', 'run-observability', 'mode-modal']);
 // Single vendored files (shared/json): pinned byte for byte by their sha256 files, so the rules do not judge them.
 const VENDORED_FILES = new Set(['JsonPane.jsx', 'JsonPane.css', 'Json.jsx']);
 const isVendoredPath = (appDir, p) => VENDORED_FILES.has(path.basename(p)) || path.relative(appDir, p).split(path.sep).some((s) => VENDORED_DIRS.has(s));
@@ -1790,7 +1790,8 @@ function ruleP2(u, tier) {
   // Only the pinned component counts: the element must be imported from mode-modal/ModeModal (a local stub named ModeModal does not pass), and an old banner
   // still rendered next to it is flagged, because the modal replaces the banner rather than adding to it.
   const modal = u.els.find((e) => e.name === 'ModeModal');
-  const pinnedImport = u.texts.some((x) => !x.vendored && /\bimport\s+ModeModal\b[^;]*\bfrom\s+["'][^"']*\bmode-modal\/ModeModal(?:\.jsx)?["']/.test(x.text));
+  // The import must be in the same file as the rendered element: an import elsewhere (a pin test) does not prove the rendered one is not a local stub.
+  const pinnedImport = !!modal && u.texts.some((x) => !x.vendored && x.file === modal.file && /\bimport\s+ModeModal\b[^;]*\bfrom\s+["'][^"']*\bmode-modal\/ModeModal(?:\.jsx)?["']/.test(x.text));
   if (modal && pinnedImport) {
     const oldBanner = u.els.find(isBannerEl);
     if (oldBanner) return mk(R, 'WARN', `the real-or-mock modal is mounted (${fmt(loc(modal))}) but an old banner is still rendered at ${fmt(loc(oldBanner))}; the modal replaces it`, [loc(oldBanner, 'old banner')]);

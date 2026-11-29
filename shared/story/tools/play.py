@@ -11,12 +11,12 @@ def shown(pg):
     s, b = pg.locator(".story-slide h1"), pg.locator(".story-bub h3")
     return ("slide:" + s.first.inner_text()) if s.count() else (("bubble:" + b.first.inner_text()) if b.count() else None)
 with sync_playwright() as p:
-    br = p.chromium.launch(headless=True); pg = br.new_context(viewport={"width": 1920, "height": 1080}).new_page()
+    br = p.chromium.launch(headless=True); ctx = br.new_context(viewport={"width": 1920, "height": 1080})
+    # pre-dismiss the Real-or-mock modal for every lab (seen flags are "<storageKey>-seen-mock|real" in sessionStorage), whenever it would mount
+    ctx.add_init_script("(() => { const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return /-seen-(mock|real)$/.test(String(k)) ? '1' : g.call(this, k); }; })();")
+    pg = ctx.new_page()
     pg.on("console", lambda m: rep["console_errors"].append(m.text) if m.type == "error" else None); pg.on("pageerror", lambda e: rep["console_errors"].append(str(e)))
     pg.goto(a.base + "/"); pg.wait_for_selector("[data-testid=story-toggle]")
-    # it may mount only after /api/info answers, so wait briefly for it; a lab that never shows it (already seen, or Story on) just times out
-    try: pg.wait_for_selector("[data-testid=mode-modal-ok]", timeout=2500); pg.click("[data-testid=mode-modal-ok]")
-    except Exception: pass
     pg.click("[data-testid=story-toggle-story]"); pg.wait_for_selector(BAR)
     first = shown(pg); pg.wait_for_timeout(14000); rep["next_mode_stays_put"] = shown(pg) == first
     pg.select_option("[data-testid=story-speed]", "normal"); t0 = time.time(); pg.click("[data-testid=story-play]")

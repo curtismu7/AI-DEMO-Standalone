@@ -27,7 +27,7 @@ After "Got it", nothing on screen says Mock or Real except the lab's own Mode co
 
 ## Unhappy paths (each needs a check)
 - **sessionStorage blocked** (private window): the modal still shows and closes for that render (shared component test).
-- **Unknown or missing mode**: reads as MOCK, the cautious label (shared test). A lab whose mode comes from `/api/info` shows MOCK until it answers, then REAL if it is Real; the modal for the first mode must not block a Real lab from showing REAL after load (lab test).
+- **Unknown or missing mode**: reads as MOCK, the cautious label (shared test). A lab whose mode comes from `/api/info` passes `mode={null}` until it answers (and when the call fails), so no modal shows and a Real lab never flashes MOCK (lab test); it then shows the true one.
 - **Mode switched Mock to Real** in the same session: REAL appears even though MOCK was dismissed (shared test).
 - **Escape / keyboard**: focus lands on "Got it" when it opens; Escape closes it.
 - **Story on at load** (localStorage says story or `?story`): no modal.
@@ -47,7 +47,7 @@ After "Got it", nothing on screen says Mock or Real except the lab's own Mode co
 Demo mode looks exactly as before except the banner is replaced; Mock/Real switching and the 409 "Real is owner-gated" behaviour; Story, Play for me and the parity tests; the UI-standard and conformance checks (`check-ui-standard.sh`); vendored pins (`standalone-ui.css`, floating-dialog, help-dialog, talk-track, story); no secrets or tenant values in a public repo.
 
 ## Verification plan
-- Shared: `shared/mode-modal/ModeModal.test.jsx` (8 tests) run by vendoring into a lab with vitest; pin file matches.
+- Shared: `shared/mode-modal/ModeModal.test.jsx` (18 tests) run by vendoring into a lab with vitest; pin file matches.
 - Per lab: the lab's `npm test` (Air first, else local, say which), `npm run build`, a Playwright walk with screenshots read, then `/code-review` on the diff.
 - Process: one worktree and one branch per lab (`feat/real-or-mock-modal`), PR per lab, no force-push, no merge until the owner says "merge N" (or a list). Status table in `shared/mode-modal/ROLLOUT.md`, updated by a docs PR as labs land. After merges, the AI-DEMO-Standalone superproject pins are bumped by the usual pin PRs.
 

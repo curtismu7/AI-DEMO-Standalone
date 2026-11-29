@@ -34,14 +34,13 @@ def overlap(x, y):
     return w * h
 
 with sync_playwright() as p:
-    br = p.chromium.launch(headless=True); page = br.new_context(viewport={"width": SIZE[0], "height": SIZE[1]}).new_page()
+    br = p.chromium.launch(headless=True); ctx = br.new_context(viewport={"width": SIZE[0], "height": SIZE[1]})
+    # pre-dismiss the Real-or-mock modal for every lab (its seen flags are "<storageKey>-seen-mock|real" in sessionStorage), whenever it would mount
+    ctx.add_init_script("(() => { const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return /-seen-(mock|real)$/.test(String(k)) ? '1' : g.call(this, k); }; })();")
+    page = ctx.new_page()
     page.on("console", lambda m: report["console_errors"].append(m.text) if m.type == "error" else None)
     page.on("pageerror", lambda e: report["console_errors"].append("pageerror: " + str(e)))
     page.goto(a.base + "/"); page.wait_for_selector("[data-testid=story-toggle]")
-    # the Real-or-mock modal (shared/mode-modal) opens on load and takes focus: close it as a viewer would
-    # it may mount only after /api/info answers, so wait briefly for it; a lab that never shows it (already seen, or Story on) just times out
-    try: page.wait_for_selector("[data-testid=mode-modal-ok]", timeout=2500); page.click("[data-testid=mode-modal-ok]")
-    except Exception: pass
     wording = page.evaluate("fetch('/api/story').then(r => r.json())")
     import re
     # step key from the displayed title: titles may hold {live} placeholders (shown filled in) and a sample_* step may share its live twin's title, so build a pattern per
