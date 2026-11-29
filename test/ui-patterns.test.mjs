@@ -164,6 +164,29 @@ test('T4 (one palette) is advisory by default and fails an enforced page with T4
   assert.doesNotMatch(enforced.stdout, /T4 \(advisory\)/, 'an enforced T4 is not labelled advisory');
 });
 
+test('advisory rules print "DRIFT J1" on non-enforced pages and "DRIFT J1 (advisory)" only on enforced pages', () => {
+  const css = '\n.json-out { max-height: 20rem; overflow: auto; }\n:root { --surface: #ffffff; }\n';
+  const w = world(['good-LAB/index']);
+  fs.appendFileSync(path.join(w.root, 'good-LAB', 'public', 'app.css'), css);
+  fs.appendFileSync(path.join(w.root, 'bad-LAB', 'public', 'app.css'), css);
+  const r = run(w, '--verbose');
+  assert.equal(r.code, 0, r.out);
+  const section = (header) => {
+    const lines = r.stdout.split('\n');
+    const i = lines.findIndex((l) => l.startsWith(header));
+    assert.ok(i >= 0, `${header} not in the output`);
+    const rows = [];
+    for (let j = i + 1; j < lines.length && /^\s/.test(lines[j]); j += 1) rows.push(lines[j]);
+    return rows;
+  };
+  const enforcedRows = section('ENFORCED PASS good-LAB/index');
+  const advisoryRows = section('DRIFT [advisory] bad-LAB/index');
+  assert.ok(enforcedRows.some((l) => /^\s+DRIFT J1 \(advisory\)/.test(l)), 'enforced page: J1 labelled');
+  assert.ok(enforcedRows.some((l) => /^\s+DRIFT T4 \(advisory\)/.test(l)), 'enforced page: T4 labelled');
+  assert.ok(advisoryRows.some((l) => /^\s+DRIFT J1 /.test(l) && !/\(advisory\)/.test(l)), 'non-enforced page keeps the old "DRIFT J1" token');
+  assert.ok(advisoryRows.some((l) => /^\s+DRIFT T4 /.test(l) && !/\(advisory\)/.test(l)), 'non-enforced page keeps the plain "DRIFT T4" token');
+});
+
 test('every rule id has a description and is documented in shared/STANDALONE-UI-PATTERNS.md', () => {
   const doc = fs.readFileSync(path.join(REPO, 'shared', 'STANDALONE-UI-PATTERNS.md'), 'utf8');
   for (const id of RULE_IDS) {

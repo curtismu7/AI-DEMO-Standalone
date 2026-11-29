@@ -129,8 +129,16 @@ const CASES = [
   ['T4', 'clean-static', { [CSS]: append('body { background: var(--bg); }') }, {}, 'PASS', 'body reads the shared token'],
   ['T4', 'clean-static', { [CSS]: append(':root { --brand-accent: #123456; }') }, {}, 'PASS', 'a non-palette custom property may hold a literal'],
   ['T4', 'clean-static', { [CSS]: append(':root { --pcard-box-dark: var(--box-dark, #16181f); }') }, {}, 'PASS', 'a --pcard-* box token is not a card surface (whole name segments)'],
-  ['T4', 'clean-static', { [CSS]: (x) => `@import url("privilege-check/privilege-check.css");\n${x}` }, { 'public/privilege-check/privilege-check.css': ':root { --pcard-box-dark: var(--box-dark, #16181f); --card: #ffffff; }\n' }, 'PASS', 'a pinned shared component sheet (privilege-check) is exempt'],
   ['T4', 'clean-static', { [CSS]: (x) => `@import url("own/palette.css");\n${x}` }, { 'public/own/palette.css': ':root { --card: #ffffff; }\n' }, 'DRIFT', 'an own imported sheet is judged (the exemption is by directory, not by import)'],
+  ['T4', 'clean-static', { [CSS]: (x) => `@import url("rail/palette.css");\n${x}` }, { 'public/rail/palette.css': ':root { --card: #ffffff; }\n' }, 'DRIFT', 'an own sheet in a rail/ directory is judged (no shared copy)'],
+  ['T4', 'clean-static', { [CSS]: append(':root { --card-shadow-dark: 0 1px 2px rgba(0, 0, 0, 0.4); --text-shadow-lt: 0 0 1px #000000; }') }, {}, 'PASS', 'a shadow token with a theme suffix is not a palette'],
+  ['T4', 'clean-static', { [CSS]: append(':root { --bg-image-dark: linear-gradient(#000000, #111111); --panel-gradient-dk: linear-gradient(#000000, #111111); }') }, {}, 'PASS', 'an image or gradient token with a theme suffix is not a palette'],
+  ['T4', 'clean-static', { [CSS]: append(':is(html, body) { background: #000000; }') }, {}, 'DRIFT', ':is(html, body) with a literal background'],
+  ['T4', 'clean-static', { [CSS]: append(':where(html) { background-image: linear-gradient(#000000, #111111); }') }, {}, 'DRIFT', ':where(html) with a gradient background-image'],
+  ['T4', 'clean-static', { [CSS]: append('[data-theme="dark"] { background: #000000; }') }, {}, 'PASS', 'a bare [data-theme=dark] is not the page'],
+  ['T4', 'clean-static', { [CSS]: append('.dark { background: #000000; }') }, {}, 'PASS', 'a bare class (.dark) is not the page'],
+  ['T4', 'clean-static', { [CSS]: append(':root { --bg-gradient: linear-gradient(#000000, #222222); }\nbody { background: var(--bg-gradient); }') }, {}, 'DRIFT', 'a custom property read by the page background carries a literal gradient'],
+  ['T4', 'clean-static', { [CSS]: append(':root { --bg-gradient: linear-gradient(#000000, #222222); }') }, {}, 'PASS', 'a gradient custom property that no page background reads is exempt'],
   ['T2', 'clean-static', { [CSS]: append('p { font-size: 8px; }') }, {}, 'DRIFT', 'font under 10px'],
   ['A1', 'clean-static', { [HTML]: sub('<p>Body text.</p>', '<input type="text">') }, {}, 'DRIFT', 'unlabelled input'],
   ['A1', 'clean-static', { [HTML]: sub('<p>Body text.</p>', '<button type="button"></button>') }, {}, 'DRIFT', 'empty button'],
@@ -197,6 +205,52 @@ test('T4 is advisory for enforcement: an enforced page whose only drift is T4 do
   } finally {
     fs.rmSync(path.dirname(app), { recursive: true, force: true });
   }
+});
+
+/** Run the clean-static fixture with edits and extra files, with the shared/ directory the exemption compares against set to `sharedDir`. */
+function t4With(sharedDir, edits, extra) {
+  const before = process.env.UI_PATTERNS_SHARED_DIR;
+  if (sharedDir === undefined) delete process.env.UI_PATTERNS_SHARED_DIR;
+  else process.env.UI_PATTERNS_SHARED_DIR = sharedDir;
+  try {
+    return check(make('clean-static', edits, extra).app).drift;
+  } finally {
+    if (before === undefined) delete process.env.UI_PATTERNS_SHARED_DIR;
+    else process.env.UI_PATTERNS_SHARED_DIR = before;
+  }
+}
+const importFrom = (file) => (x) => `@import url("${file}");\n${x}`;
+
+test('T4 exempts a sheet only when it is a byte-for-byte copy of a stylesheet under shared/', () => {
+  const sharedDir = fs.mkdtempSync(path.join(os.tmpdir(), 'uishared-'));
+  fs.mkdirSync(path.join(sharedDir, 'rail'));
+  const X = ':root { --card: #ffffff; }\n';
+  fs.writeFileSync(path.join(sharedDir, 'rail', 'palette.css'), X);
+  try {
+    const edits = { [CSS]: importFrom('rail/palette.css') };
+    assert.deepEqual([...t4With(sharedDir, edits, { 'public/rail/palette.css': X })], [], 'an identical copy is exempt');
+    assert.ok(t4With(sharedDir, edits, { 'public/rail/palette.css': `${X}/* edited */\n` }).has('T4'), 'one changed byte is judged');
+    assert.ok(t4With(sharedDir, edits, { 'public/other/palette.css': X, 'public/rail/palette.css': ':root { --surface: #fefefe; }\n' }).has('T4'), 'the same name with other content is judged');
+    assert.ok(t4With(path.join(sharedDir, 'missing'), edits, { 'public/rail/palette.css': X }).has('T4'), 'no shared copy found: no exemption');
+  } finally {
+    fs.rmSync(sharedDir, { recursive: true, force: true });
+  }
+});
+
+test('T4 on the real shared/privilege-check/privilege-check.css: identical copy exempt, one appended literal judged', () => {
+  const real = fs.readFileSync(path.resolve(HERE, '..', 'shared', 'privilege-check', 'privilege-check.css'), 'utf8');
+  const edits = { [CSS]: importFrom('privilege-check/privilege-check.css') };
+  assert.deepEqual([...t4With(undefined, edits, { 'public/privilege-check/privilege-check.css': real })], []);
+  assert.ok(t4With(undefined, edits, { 'public/privilege-check/privilege-check.css': `${real}\n:root { --card: #ffffff; }\n` }).has('T4'), 'a changed copy loses the exemption');
+});
+
+test('T4 judges an inline <style> on a page under a directory named rail/ (path segments are not an exemption)', () => {
+  const page = fs.readFileSync(path.join(FIX, 'clean-static', 'public', 'index.html'), 'utf8')
+    .replace('href="standalone-ui.css"', 'href="../standalone-ui.css"')
+    .replace('href="app.css"', 'href="../app.css"')
+    .replace('</head>', '<style>:root { --card: #ffffff; }</style>\n</head>');
+  const drift = t4With(undefined, {}, { 'public/rail/index.html': page });
+  assert.ok(drift.has('T4'), `an inline style under rail/ must be judged; DRIFT=[${[...drift]}]`);
 });
 
 test('every rule id has at least one mutation test', () => {
