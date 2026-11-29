@@ -1,6 +1,6 @@
 # Real-or-mock modal across the labs: spec
 
-**Status:** built in the pilots and about 90 labs (one open PR each, none merged); component revised 2026-11-28 after an independent code review (document-level Escape and Tab trap, `mode={null}` = not known yet, focus restore, stricter P2 check)   **Owner:** curtismu7
+**Status:** built in the pilots and about 90 labs (one open PR each, none merged); component revised twice after independent code reviews: v2 on 2026-11-28 (document-level Escape and Tab trap, `mode={null}` = not known yet, focus restore, stricter P2 check) and v3 on 2026-11-29 ("Got it" closes even when storage writes throw, the dialog scrolls on short screens, P2 needs the import in the rendering file); all labs on v3   **Owner:** curtismu7
 
 ## Goal
 Every lab opens on a short modal that says **MOCK** or **REAL**, instead of a long red "Simulation —" paragraph plus a Story step that repeats it. The owner finds the paragraph and the Story step ("What is simulated here") heavy to read and present. Rule 2 of STANDALONE-RULES.md (a banner on every tab) is amended to this.
@@ -26,8 +26,8 @@ After "Got it", nothing on screen says Mock or Real except the lab's own Mode co
 8. No new dependency. No AI attribution anywhere. `curtismu7` account.
 
 ## Unhappy paths (each needs a check)
-- **sessionStorage blocked** (private window): the modal still shows and closes for that render (shared component test).
-- **Unknown or missing mode**: reads as MOCK, the cautious label (shared test). A lab whose mode comes from `/api/info` passes `mode={null}` until it answers (and when the call fails), so no modal shows and a Real lab never flashes MOCK (lab test); it then shows the true one.
+- **sessionStorage blocked or write-protected** (private window, full quota): the modal still shows, and "Got it" closes it for the rest of the page load (an in-memory flag, filled when the write throws; shared component tests).
+- **Unknown or missing mode**: a mode that is not MOCK/REAL reads as MOCK, the cautious label (shared test); `mode={null}` shows nothing, and a lab passes it while its mode is not yet known and also when the call that supplies it fails, so a failed `/api/info` shows no label at all (deliberate: a wrong label is worse than none). This also means a Real lab never flashes MOCK while `/api/info` is in flight (lab test).
 - **Mode switched Mock to Real** in the same session: REAL appears even though MOCK was dismissed (shared test).
 - **Escape / keyboard**: focus lands on "Got it" when it opens; Escape closes it.
 - **Story on at load** (localStorage says story or `?story`): no modal.

@@ -1791,7 +1791,7 @@ function ruleP2(u, tier) {
   // still rendered next to it is flagged, because the modal replaces the banner rather than adding to it.
   const modal = u.els.find((e) => e.name === 'ModeModal');
   // The import must be in the same file as the rendered element: an import elsewhere (a pin test) does not prove the rendered one is not a local stub.
-  const pinnedImport = !!modal && u.texts.some((x) => !x.vendored && x.file === modal.file && /\bimport\s+ModeModal\b[^;]*\bfrom\s+["'][^"']*\bmode-modal\/ModeModal(?:\.jsx)?["']/.test(x.text));
+  const pinnedImport = !!modal && u.texts.some((x) => !x.vendored && x.file === modal.file && /\bimport\s+(?:ModeModal\b|\{[^}]*\bdefault\s+as\s+ModeModal\b[^}]*\})[^;]*\bfrom\s+["'][^"']*(?<![\w-])mode-modal\/ModeModal(?:\.jsx?)?["']/.test(x.text));
   if (modal && pinnedImport) {
     const oldBanner = u.els.find(isBannerEl);
     if (oldBanner) return mk(R, 'WARN', `the real-or-mock modal is mounted (${fmt(loc(modal))}) but an old banner is still rendered at ${fmt(loc(oldBanner))}; the modal replaces it`, [loc(oldBanner, 'old banner')]);

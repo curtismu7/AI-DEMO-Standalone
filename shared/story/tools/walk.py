@@ -86,7 +86,18 @@ with sync_playwright() as p:
         report["back_after_done_shows"] = page.locator(".story-slide h1").first.inner_text() if page.locator(".story-slide h1").count() else "?"
     page.keyboard.press("Escape"); page.wait_for_timeout(600)
     report["after_escape"] = {"bar": page.locator(BAR).count(), "overlay": page.locator(".story-slide,.story-bub,.story-hl").count(), "demo_pressed": page.get_attribute("[data-testid=story-toggle-demo]", "aria-pressed")}
-    page.screenshot(path=str(out / "99-after-exit.png")); br.close()
+    page.screenshot(path=str(out / "99-after-exit.png"))
+    # the pre-dismiss script above hides the Real-or-mock modal from every check, so prove once, in a clean context, that Story mode suppresses it
+    ctx2 = br.new_context(viewport={"width": SIZE[0], "height": SIZE[1]}); pg2 = ctx2.new_page()
+    pg2.goto(a.base + "/"); pg2.wait_for_selector("[data-testid=story-toggle]")
+    try: pg2.wait_for_selector("[data-testid=mode-modal]", timeout=6000); modal_up = True
+    except Exception: modal_up = False
+    if modal_up:
+        pg2.evaluate("document.querySelector('[data-testid=story-toggle-story]').click()"); pg2.wait_for_timeout(800)   # a script click: the open modal would intercept a pointer click
+        report["modal_suppressed_in_story"] = pg2.locator("[data-testid=mode-modal]").count() == 0
+        if not report["modal_suppressed_in_story"]: report["problems"].append("the Real-or-mock modal is still open after Story mode was switched on (suppress is not wired)")
+    else: report["modal_suppressed_in_story"] = None   # this lab showed no modal on load: nothing to check
+    ctx2.close(); br.close()
 flags = [(s["n"], s.get("key"), f) for s in report["steps"] for f in ("clipped", "off_screen", "bubble_covers_target", "bubble_under_bar") if s.get(f)]
 warns = [(s["n"], s.get("key"), s["warn"]) for s in report["steps"] if s.get("warn")]
 report.update(bubbles=sum(s.get("kind") == "bubble" for s in report["steps"]), slides=sum(s.get("kind") == "slide" for s in report["steps"]), flags=flags, warnings=len(warns))
