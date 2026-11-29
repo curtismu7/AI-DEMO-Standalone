@@ -1,4 +1,4 @@
-# gateway-trace: "What Privilege did" — the family's one trace panel (Rule 25)
+# gateway-trace: "What the agent gateway did" — the family's one trace panel (Rule 25)
 
 For each call a lab makes to the Privilege gateway, the panel shows the exact request, the exact response, and
 the decisions the gateway made in between, in the page, under the lab's Run. One component and one data builder,

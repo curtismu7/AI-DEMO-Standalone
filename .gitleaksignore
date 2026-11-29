@@ -7,3 +7,5 @@ d47da853475bf4ce44d5bbbc7993632e53010f11:HANDOFF-TW-SIGNIN-FLEET-2026-11-15.md:g
 
 # agent_control_watch.py self-test fixture: a made-up "Authorization: Bearer eyJ..." string used to prove mask() hides tokens (not a credential)
 91b7df71698aed8c3bb59c6b5f5c1da079369c0a:docs/privilege-env-rebuild/scripts/agent_control_watch.py:curl-auth-header:79
+# Same agent_control_watch.py self-test fixture as above (made-up bearer string, not a credential), seen again under the squash commit of #724 that carried main's copy of the file onto the audit branch
+95c4df0e401ce25b6c09dbfe0b303a27bf9ea100:docs/privilege-env-rebuild/scripts/agent_control_watch.py:curl-auth-header:79

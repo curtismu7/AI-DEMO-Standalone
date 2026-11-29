@@ -1,7 +1,7 @@
 # Rollout plan: live "Agent" evidence tab across the -LAB fleet
 
 Owner draft, 2026-11-28 · branch `audit/ui-consistency-2026-11-27` (PR #695) ·
-Reference implementation: `mock-e/web/` in this branch (open questions from the owner are marked **Q**).
+Reference implementation: `agent-ui-mocks/web/` in this branch (open questions from the owner are marked **Q**).
 
 ## 0. What the feature is (and is not)
 
@@ -31,7 +31,7 @@ MOCK tags make the mode unmistakable. A lab with no real mode simply has a mock-
 
 | Cohort | Count | Labs | Verdict |
 |---|---|---|---|
-| **A. Ready now** | 7 | ai-demo-standalone, appfire-agent-governance, customer-agent, meridian-air, pingcli, privilege-gateway-client, privilege-owasp-lab | Already vendor `evidence/` + `hopDetail.mjs` + TopMenu. The tab is a new view over data they already produce. Low risk. |
+| **A. Ready now** | 7 | ai-demo-standalone, aeroguard-agent-governance, customer-agent, meridian-air, pingcli, privilege-gateway-client, privilege-owasp-lab | Already vendor `evidence/` + `hopDetail.mjs` + TopMenu. The tab is a new view over data they already produce. Low risk. |
 | **B. Ready with an engine hop feed** | ~10 | id-jag-standalone, idjag-runner, ciba-approval-sequence, hitl-mfa-lab, delegation-lab, obo-lab, meridian-a2a-hop, a2a-lab, hostile-mcp, mcp-gateway-lab (TBC per lab) | Have run engines and TopMenu but vendor no `evidence/`. Need: vendor `shared/evidence/` + emit `demo-hop/1` hops from their existing engine steps (the catalog covers most hop kinds already). Medium effort, medium risk — the engine change is the only invasive part. |
 | **C. Diagram-only labs** | ~51 | diagram-studio, ciba-*, gateway-*, cedar-*, stolen-token, wimse, workload-*, session, spiffe, … | Draw `diagram-kit` box/edge diagrams, not hop chains. The Agent tab works if the engine can name hops; otherwise **do not force it** — these get the tab only when their engine is extended, never by faking hops. |
 | **D. Not applicable** | ~35 | demo-shelf, demo-map, learning-hub, demo-field-guide, field-notes, coding-agents, pdf-to-md, deploy-test, privilege-map, mcp-discovery, muse, attack-gallery, ping-services-stub, … | Reference/catalog/no-run pages. No engine, nothing to stream. **Excluded** — adding a run tab would be a fake. |

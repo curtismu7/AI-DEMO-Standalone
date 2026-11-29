@@ -57,7 +57,7 @@ One PR per lab, each from its own worktree on its own branch, `curtismu7` only, 
 | 3 rename-only | agent-mcp-door-demo, intent-par-inspector, stolen-token, ping-gateway-route, pingone-signin, cimd, session, agent-registry-demo |
 | 4 pinned, last | hitl-mfa-lab, ai-guard-demo, pf-privilege-obo, poppy-demo, p1az-inspector, worker-demo, privilege-gateway-client (Mock cast only), mcp-resource-server (added vertical) |
 | rename (own PRs) | privilege-a2a-anthropic-demo (Meridian Air to AirGuard Airlines; then cluster image, re-record, new release, each gated), and the merged or open pilots gateway-suite, attack-gallery, privilege-demo |
-| not in this change | meridian-air, muse, appfire-agent-governance, meridian-a2a-hop (each needs its own decision), and the domain-free tool, launcher and protocol labs |
+| not in this change | meridian-air, muse, aeroguard-agent-governance, meridian-a2a-hop (each needs its own decision), and the domain-free tool, launcher and protocol labs |
 
 ## Verification plan
 Per lab: the acceptance checks above with the test output pasted in the PR, plus a browser check of the default page (screenshot read, empty state, a long name). Fleet level: a final sweep listing every lab's default vertical, and the rule 10 text amended in `~/Development/STANDALONE-RULES.md` in the same change set. Nothing is deployed or re-recorded without the owner's go.
