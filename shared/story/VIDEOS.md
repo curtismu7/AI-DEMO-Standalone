@@ -28,7 +28,7 @@
 | meridian-air-LAB | **partly** (has `guarded_take.py` + `onscreen_mask.py` + tests — the most standards-ready pipeline — but take.py is not confirmed on the shared story bridge) | §9 migration check; then a rehearsal | Verify bridge status, rehearse, record |
 | cimd-LAB | n/a (no video; Story only, lab #35) | — | Decide if it ever gets a video (needs the owner's PingFederate for a real walk) |
 | cedar-act-sub-LAB | **sample recorded** (2026-11-25, engine-driving take.py, 3:15 SAMPLE cut; pipeline merged in lab #18; the recorded films live on the owner's Desktop, a release cut is the owner's call) | Nothing blocking; the release cut when the owner wants one | Owner watches the sample, says re-record or release |
-| cedar-in-privilege-LAB | **sample recorded** (2026-11-28, engine-driving take.py, 7:34 SAMPLE cut with the Ask the agent steps, nine cases, a Case dropdown and the app header kept on screen, lab #28; the film is `cedar-in-privilege-sample-v5.mp4` on the owner's Desktop; v2 to v4 are earlier cuts; pipeline merged in lab #13) | Nothing blocking; the release cut when the owner wants one | Owner watches the sample, says re-record or release |
+| cedar-in-privilege-LAB | **sample recorded** (2026-11-29, engine-driving take.py, 6:54 SAMPLE cut on the new Agent run tab (agent column and evidence column, the page split into tabs), nine cases, lab #30; the film is `cedar-in-privilege-sample-v6.mp4` on the owner's Desktop; v2 to v5 are earlier cuts; pipeline merged in lab #13) | Nothing blocking; the release cut when the owner wants one | Owner watches the sample, says re-record or release |
 | all other labs | n/a | No Story yet (see ROLLOUT.md order) | Story rollout first; videos follow |
 
 ## Rules for this file
