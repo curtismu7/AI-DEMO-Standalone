@@ -230,6 +230,34 @@ pinned by `return-link.sha256`).
   diagram boxes — only layout. New pattern-level styles that would be reused across
   apps belong in the shared stylesheet, not in each app.
 
+## 10b. One palette: colour tokens (owner, 2026-11-29)
+
+Every page in every lab draws its page, card, surface and control colours from one place: `shared/standalone-ui.css`.
+Changing the palette is one edit to that file plus a re-vendor, nothing else.
+
+Dark theme values (light theme values are in the same file):
+
+| Token | Dark value | Used for |
+| --- | --- | --- |
+| `--bg` | `#0b2238` | page background |
+| `--surface` | `#1b3450` | cards, panels, banners |
+| `--surface-2` | `#142c45` | insets, code blocks, table headers |
+| `--muted`, `--border`, `--primary-edge` | `#a3b0b6` | muted text, borders, the primary button edge (5.7:1 on `--surface`) |
+| `--control-bg` | `#3b4149` | fill of buttons, inputs and selects. Dark only: light keeps `--surface`. |
+| `--box-dark` | `#051727` | shell bar and diagram boxes. Dark in both themes, unchanged. |
+
+Rules:
+
+- An app's own CSS, and any shared component, never defines its own page, card, surface or control colour. It reads the tokens
+  above. A shared component reads `--control-bg` in the form `var(--control-bg, <old fill>)` so it still works with an older
+  vendored sheet.
+- Aliasing is fine (`--th-bg-page: var(--bg)`); a literal is not (`--th-bg-page-dk: #0b1220`). Rule T4 flags the literal.
+- A lab that carries the `--th-*` diagram family aliases it to the shared tokens by importing the bridge,
+  `shared/th-bridge/th-bridge.css`, instead of defining hex values in its own `tokens.css`.
+- Nothing sets a literal `background` on `html`, `body` or `#root`; use `var(--bg)`.
+- A new app vendors `standalone-ui.css` as it is and writes layout only. It gets these colours with no further work.
+- Rule T4 is advisory until every lab has migrated; the queue is `docs/specs/2026-11-29-conformance-queue.txt`.
+
 ## 11. The static check: rules and allowlist
 
 `node scripts/check-ui-patterns.mjs` (options: `--root <dir>`, `--app <name>`, `--json`, `--strict`,
@@ -254,6 +282,7 @@ inline styles are judged together. A status is PASS, DRIFT, WARN or INFO; only D
 | T1 | Theme tokens only in the app's own CSS; no purple, violet or indigo hues |
 | T2 | Font-size floor of 10px |
 | T3 | Dark and light themes both defined |
+| T4 | One palette: no literal colour on a palette token (`--bg`, `--surface*`, `--panel*`, `--card*`, `--th-bg-*`, `--muted`, `--border`, `--text*`, `--control-bg`, `*-dk` surface names) or on the `html`/`body`/`#root` background in the app's own CSS (section 10b); advisory until the labs migrate |
 | A1 | Buttons, links and form controls have an accessible name |
 | A2 | No `outline: none` without a replacement focus style |
 | A3 | Every `img` has `alt` |

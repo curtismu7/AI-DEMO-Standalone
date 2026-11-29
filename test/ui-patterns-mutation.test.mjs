@@ -94,6 +94,16 @@ const CASES = [
   ['T1', 'clean-static', { [CSS]: append('.x { color: #3b82f6; }') }, {}, 'WARN', 'colour literal in own CSS'],
   ['T1', 'clean-static', { [CSS]: append('.x { color: #8000ff; }') }, {}, 'DRIFT', 'purple hex'],
   ['T1', 'clean-static', { [CSS]: append('.x { background: hsl(280 70% 50%); }') }, {}, 'DRIFT', 'purple hsl'],
+  ['T4', 'clean-static', { [CSS]: append(':root { --surface: #ffffff; }') }, {}, 'DRIFT', 'a palette token given a literal colour'],
+  ['T4', 'clean-static', { [CSS]: append(':root { --th-bg-page-dk: #0b1220; }') }, {}, 'DRIFT', 'a --th-bg-* dark value with a literal'],
+  ['T4', 'clean-static', { [CSS]: append(':root { --card: light-dark(#ffffff, #0c2338); }') }, {}, 'DRIFT', 'a light-dark() literal on --card'],
+  ['T4', 'clean-static', { [CSS]: append(':root { --panel-dk: #15181d; }') }, {}, 'DRIFT', 'a -dk surface name with a literal'],
+  ['T4', 'clean-static', { [CSS]: append('body { background: #101010; }') }, {}, 'DRIFT', 'a literal background on body', [], true],
+  ['T4', 'clean-static', { [CSS]: append('#root { background-color: rgb(10 10 10); }') }, {}, 'DRIFT', 'a literal background on #root'],
+  ['T4', 'clean-static', { [CSS]: append(':root { --th-bg-page: var(--bg); --surface-note: var(--surface); }') }, {}, 'PASS', 'aliasing a palette token to a shared token is fine'],
+  ['T4', 'clean-static', { [CSS]: append(':root { --surface: color-mix(in srgb, var(--bg) 90%, white); }') }, {}, 'PASS', 'a value derived from a shared token is fine'],
+  ['T4', 'clean-static', { [CSS]: append('body { background: var(--bg); }') }, {}, 'PASS', 'body reads the shared token'],
+  ['T4', 'clean-static', { [CSS]: append(':root { --brand-accent: #123456; }') }, {}, 'PASS', 'a non-palette custom property may hold a literal'],
   ['T2', 'clean-static', { [CSS]: append('p { font-size: 8px; }') }, {}, 'DRIFT', 'font under 10px'],
   ['A1', 'clean-static', { [HTML]: sub('<p>Body text.</p>', '<input type="text">') }, {}, 'DRIFT', 'unlabelled input'],
   ['A1', 'clean-static', { [HTML]: sub('<p>Body text.</p>', '<button type="button"></button>') }, {}, 'DRIFT', 'empty button'],
@@ -142,6 +152,20 @@ test('J1 is advisory for enforcement: an enforced page whose only drift is J1 do
     assert.ok(first.pages.some((pg) => pg.results.some((r) => r.rule === 'J1' && r.status === 'DRIFT')), 'the mutation must produce J1 DRIFT');
     const enforced = runCheck({ appDirs: [app], allowlist: keys, canonicalCss: CANON });
     assert.equal(enforced.summary.failing, 0, 'J1 alone must not fail an enforced page');
+    assert.ok(enforced.pages.every((pg) => pg.enforced && pg.clean));
+  } finally {
+    fs.rmSync(path.dirname(app), { recursive: true, force: true });
+  }
+});
+
+test('T4 is advisory for enforcement: an enforced page whose only drift is T4 does not fail', () => {
+  const { app } = make('clean-static', { [CSS]: append(':root { --surface: #ffffff; }') });
+  try {
+    const first = runCheck({ appDirs: [app], allowlist: [], canonicalCss: CANON });
+    const keys = first.pages.map((pg) => pg.key);
+    assert.ok(first.pages.some((pg) => pg.results.some((r) => r.rule === 'T4' && r.status === 'DRIFT')), 'the mutation must produce T4 DRIFT');
+    const enforced = runCheck({ appDirs: [app], allowlist: keys, canonicalCss: CANON });
+    assert.equal(enforced.summary.failing, 0, 'T4 alone must not fail an enforced page');
     assert.ok(enforced.pages.every((pg) => pg.enforced && pg.clean));
   } finally {
     fs.rmSync(path.dirname(app), { recursive: true, force: true });

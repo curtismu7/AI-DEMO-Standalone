@@ -36,6 +36,9 @@
  *   T1  theme tokens only: no colour literals in the app's own CSS outside token definitions; no purple hues
  *   T2  font-size floor 10px
  *   T3  dark and light both defined
+ *   T4  one palette: no literal colour on a palette token (--bg, --surface*, --panel*, --card*, --th-bg-*, --muted, --border, --text*,
+ *       --control-bg, *-dk/-dark surface names) or on the html/body/#root background in own CSS; read or alias the shared tokens
+ *       (advisory until the labs are migrated)
  *   A1  buttons, links and form controls have an accessible name
  *   A2  no outline:none without a replacement focus style
  *   A3  every img has alt
@@ -96,6 +99,7 @@ export const RULES = {
   T1: 'theme tokens only: no colour literals in own CSS outside token definitions; purple/violet/indigo hues drift',
   T2: 'font-size floor of 10px',
   T3: 'dark and light themes are both defined',
+  T4: 'one palette: no literal colour on a palette token (--bg, --surface*, --panel*, --card*, --th-bg-*, --muted, --border, --text*, --control-bg, *-dk surface names) or on the html/body/#root background in own CSS; read or alias the shared tokens (advisory until the labs are migrated)',
   B1: 'brand font sizes come from the shared stylesheet: no font-size on .shell-brand* in the app own CSS (advisory until the header rollout completes)',
   A1: 'buttons, links and form controls have an accessible name',
   A2: 'no outline:none without a replacement focus style',
@@ -109,7 +113,9 @@ export const RULE_IDS = Object.keys(RULES);
 // Rules reported as DRIFT but NOT yet failing an enforced page (owner, 2026-11-14): J1 (JSON panes, Rule 24) lands before the labs have migrated and
 // their pins are bumped, so it must not turn the family's CI red. Remove J1 from this set (or run with J1_ENFORCE=1) to enforce it.
 // B1 (brand font-size in app CSS, header standard 2026-11-24) was WARN-only during the rollout; enforced (DRIFT) since 2026-11-25 — the rollout is complete and every vendored copy matches the canonical.
-const ADVISORY_RULES = new Set(process.env.J1_ENFORCE === '1' ? [] : ['J1']);
+// T4 (one palette, owner 2026-11-29) is advisory while the labs migrate onto the shared tokens: every lab that carries its own palette would turn CI red
+// at once. Remove T4 from this set (or run with T4_ENFORCE=1) when the offender list in docs/specs/2026-11-29-conformance-queue.txt is empty.
+const ADVISORY_RULES = new Set([...(process.env.J1_ENFORCE === '1' ? [] : ['J1']), ...(process.env.T4_ENFORCE === '1' ? [] : ['T4'])]);
 
 // ============================== text helpers ==============================
 
@@ -2316,6 +2322,34 @@ function ruleT3(u) {
   return mk(R, 'DRIFT', `${!dark ? 'no dark theme (prefers-color-scheme: dark or [data-theme="dark"])' : 'no light theme / :root tokens'} in the loaded CSS`);
 }
 
+// ---- T4
+// Custom properties that carry the family palette. A literal colour on one of these in an app's own CSS is a second palette.
+// Aliasing (`--th-bg-page: var(--bg)`) and derived values (`color-mix(in srgb, var(--surface) 90%, white)`) are fine: only a value with
+// a colour literal and no var() is flagged.
+const PALETTE_PROP = [
+  /^--(?:bg|surface|control-bg|muted|border|text|panel|card)(?:-[a-z0-9]+)*$/,
+  /^--th-(?:bg|text|border)[a-z0-9-]*$/,
+  /^--[a-z0-9-]*(?:bg|surface|panel|card)[a-z0-9-]*-(?:dk|dark)$/,
+];
+const PAGE_BG_SELECTOR = /^(?:html|body|#root)(?:[.[:#][^\s>+~]*)?$/i;
+function ruleT4(u) {
+  const R = 'T4';
+  const bad = [];
+  for (const s of ownSheets(u)) {
+    for (const r of s.parsed.rules) {
+      if (/@keyframes/.test(r.selector)) continue;
+      const pageBg = selParts(r.selector).some((p) => PAGE_BG_SELECTOR.test(p));
+      for (const d of r.decls) {
+        if (/var\(/.test(d.value) || !scanColourLiterals(d.value).length) continue;
+        const where = { file: r.file, line: d.line };
+        if (d.prop.startsWith('--') && PALETTE_PROP.some((re) => re.test(d.prop))) bad.push({ ...where, msg: `${d.prop}: ${d.value.trim().slice(0, 40)} is a second palette (read or alias the shared token)` });
+        else if (pageBg && /^background(?:-color)?$/.test(d.prop)) bad.push({ ...where, msg: `${r.selector.trim()} ${d.prop}: ${d.value.trim().slice(0, 40)} (use var(--bg))` });
+      }
+    }
+  }
+  return bad.length ? mk(R, 'DRIFT', first(bad), bad) : PASS(R);
+}
+
 // ---- A1
 function ruleA1(u) {
   const R = 'A1';
@@ -2699,7 +2733,7 @@ function ruleB1(u) {
   return PASS(R);
 }
 
-const RULE_FUNCS = [ruleP1, ruleP2, ruleP3, ruleP4, ruleP6, ruleP7, ruleP9, ruleP10, ruleP11, ruleH1, ruleH2, ruleH3, ruleT1, ruleT2, ruleT3, ruleA1, ruleA2, ruleA3, ruleJ1, ruleV1, ruleM1, ruleC1, ruleB1];
+const RULE_FUNCS = [ruleP1, ruleP2, ruleP3, ruleP4, ruleP6, ruleP7, ruleP9, ruleP10, ruleP11, ruleH1, ruleH2, ruleH3, ruleT1, ruleT2, ruleT3, ruleT4, ruleA1, ruleA2, ruleA3, ruleJ1, ruleV1, ruleM1, ruleC1, ruleB1];
 
 /** Apply the `ui-pattern: allow` escapes: a finding on the escape's line or the line below is let through. */
 function applyEscapes(results, u) {

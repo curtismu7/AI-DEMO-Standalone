@@ -148,6 +148,20 @@ test('the real allowlist file is well formed: header comment, one app/page per l
   assert.equal(new Set(entries).size, entries.length, 'duplicate allowlist line');
 });
 
+test('T4 (one palette) is advisory by default and fails an enforced page with T4_ENFORCE=1', () => {
+  const w = world(['good-LAB/index']);
+  const css = path.join(w.root, 'good-LAB', 'public', 'app.css');
+  fs.appendFileSync(css, '\n:root { --surface: #ffffff; }\n');
+  const go = (env) => spawnSync('node', [CHECK, '--root', w.root, '--allowlist', w.list], { encoding: 'utf8', env: { ...process.env, ...env } });
+  const advisory = go({});
+  assert.equal(advisory.status, 0, advisory.stdout + advisory.stderr);
+  assert.match(advisory.stdout, /ENFORCED PASS good-LAB\/index/);
+  const enforced = go({ T4_ENFORCE: '1' });
+  assert.equal(enforced.status, 1, enforced.stdout + enforced.stderr);
+  assert.match(enforced.stdout, /ENFORCED FAIL good-LAB\/index/);
+  assert.match(enforced.stdout, /T4/);
+});
+
 test('every rule id has a description and is documented in shared/STANDALONE-UI-PATTERNS.md', () => {
   const doc = fs.readFileSync(path.join(REPO, 'shared', 'STANDALONE-UI-PATTERNS.md'), 'utf8');
   for (const id of RULE_IDS) {
