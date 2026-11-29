@@ -10,7 +10,7 @@ Fleet reference (real engine): aeroguard-agent-governance-LAB — same layout, a
 
 One standard page layout and behaviour for every standalone `-LAB` demo where an agent runs use cases. It is the lab's first tab ("Agent run"); the evidence lives next to the chat or the Run button inside that tab, so there is no separate evidence page to visit. (Before the 2026-11-28 update this section said "no second tab"; the owner chose the tab.)
 
-The design = **appfire-agent-governance's layout** (agent column + evidence column) wearing the **Ping standalone UI standard** (navy shell-bar, Ping red, shared TopMenu), with **one live sequence diagram** that fills in hop by hop during the run.
+The design = **aeroguard-agent-governance's layout** (agent column + evidence column) wearing the **Ping standalone UI standard** (navy shell-bar, Ping red, shared TopMenu), with **one live sequence diagram** that fills in hop by hop during the run.
 
 ## The standard, piece by piece
 
