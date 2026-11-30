@@ -1,0 +1,19 @@
+<!doctype html>
+<!-- ui-walk good fixture: the walker must pass (neutral selected state, one red primary, worded chips). -->
+<html lang="en">
+<head><meta charset="utf-8"><title>ui-walk good fixture</title>
+<style>
+  :root { --accent-gradient: linear-gradient(90deg, #d20e0f 55%, #aa0005); --surface-2: #eff0f1; --accent-line: #d20e0f; }
+  body { font-family: sans-serif; }
+  button { padding: 8px 12px; }
+  button.primary { background: var(--accent-gradient); color: #fff; }
+  button[aria-pressed="true"] { background: var(--surface-2); color: #123; box-shadow: inset 0 -3px 0 var(--accent-line); font-weight: 700; }
+</style></head>
+<body>
+  <main>
+    <button type="button" class="primary">Run</button>
+    <button type="button" aria-pressed="true">Sequence (selected, neutral)</button>
+    <span class="chip" data-tone="ok">Allowed</span>
+  </main>
+</body>
+</html>

@@ -189,21 +189,17 @@ textarea {
   caret-color: var(--accent-line);
 }
 
-/* Simulation or status banner, shown on every page. */
+/* Legacy simulation banner: rule 2 (2026-11-28) replaces it with the mode modal, but five shipped
+   in-repo apps (standalone/ap-*) still render it. Kept one more wave, stripeless (rule S1), until
+   those apps migrate; labs that removed the banner are unaffected. */
 .banner {
   margin: 12px 0 0;
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-left: 4px solid var(--accent);
   border-radius: 8px;
   background: var(--surface-2);
   color: var(--text);
   font-size: 0.8125rem;
-}
-
-/* Live mode: the banner edge changes colour so a live page never looks simulated. */
-.banner[data-state="live"] {
-  border-left-color: var(--focus);
 }
 
 /* Controls: every unselected control has a visible border. */
@@ -390,7 +386,7 @@ button[aria-pressed="true"] {
   border-left-width: var(--dg-stripe);
 }
 .dg-node strong { font-weight: 700; }
-.dg-node span { font-size: 0.75rem; overflow-wrap: anywhere; color: var(--text-body); }
+.dg-node span { font-size: 0.8125rem; overflow-wrap: anywhere; color: var(--text-body); }
 .dg-node.hot { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .dg-dark  { border-left-color: var(--dg-dark); }
 .dg-blue  { border-left-color: var(--dg-blue); }
@@ -401,7 +397,8 @@ button[aria-pressed="true"] {
 .dg-now {
   background: var(--surface-2);
   color: var(--text);
-  border-left: 4px solid var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
   padding: 6px 10px;
 }
 .dg-now b { color: var(--accent); }
@@ -433,7 +430,7 @@ button[aria-pressed="true"] {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--text);
 }
@@ -485,7 +482,7 @@ button[aria-pressed="true"] {
   border-radius: 999px;
   background: var(--surface-2);
   color: var(--text);
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   font-weight: 700;
   margin-left: 0.25rem;
 }
@@ -514,7 +511,6 @@ button[aria-pressed="true"] {
   margin: 0 0 1rem;
   padding: 0.9rem 1.1rem;
   border: 1px solid var(--border);
-  border-left: 5px solid var(--accent);
   border-radius: 10px;
   background: var(--surface);
 }
@@ -528,7 +524,7 @@ button[aria-pressed="true"] {
 
 .story__eyebrow {
   margin: 0;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 700;
   letter-spacing: 0.06em;
   color: var(--danger-text);
@@ -593,7 +589,7 @@ button[aria-pressed="true"] {
   border-radius: 999px;
   background: var(--accent);
   color: var(--on-accent);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
 }
 
 .story__step[aria-pressed="true"] .story__n {
@@ -607,7 +603,7 @@ button[aria-pressed="true"] {
   border-radius: 999px;
   border: 1px solid var(--status-warn);
   color: var(--status-warn);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 700;
 }
 
@@ -622,9 +618,9 @@ button[aria-pressed="true"] {
 
 .story__say {
   padding: 0.4rem 0.7rem;
-  border-left: 4px solid var(--accent);
+  border: 1px solid var(--hairline);
   background: var(--surface-2);
-  border-radius: 0 6px 6px 0;
+  border-radius: var(--r-sm);
 }
 
 .story__why {
@@ -648,7 +644,7 @@ button[aria-pressed="true"] {
   border-radius: 4px;
   background: var(--accent-soft);
   color: var(--danger-text);
-  font: 0.8em var(--font-mono);
+  font: 0.8125rem var(--font-mono);
 }
 
 .story__body {

@@ -1,0 +1,21 @@
+<!doctype html>
+<!-- ui-walk bad fixture: the walker MUST fail on this page (two red controls, one of them selected;
+     an empty tone chip; role=alert on a non-error notice). -->
+<html lang="en">
+<head><meta charset="utf-8"><title>ui-walk bad fixture</title>
+<style>
+  :root { --accent: #d20e0f; --accent-gradient: linear-gradient(90deg, #d20e0f 55%, #aa0005); --surface-2: #eff0f1; --accent-line: #d20e0f; }
+  body { font-family: sans-serif; }
+  button { padding: 8px 12px; }
+  button.primary { background: var(--accent-gradient); color: #fff; }
+  button[aria-pressed="true"] { background: var(--accent); color: #fff; }  /* DRIFT: red fills a selection */
+</style></head>
+<body>
+  <main>
+    <button type="button" class="primary">Run</button>
+    <button type="button" class="primary" aria-pressed="true">Run too (selected, red)</button>
+    <span class="chip" data-tone="ok"></span>
+    <div class="notice" data-tone="info" role="alert">Info notice misusing role=alert</div>
+  </main>
+</body>
+</html>

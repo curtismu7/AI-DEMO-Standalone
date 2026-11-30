@@ -23,7 +23,9 @@ function mix(a, b, pct) { // pct = weight of a, as a number 0..1 or a "25%" stri
   return a.map((c, i) => clamp(c * w + b[i] * (1 - w)));
 }
 function resolveColour(value, tokens) {
-  let v = resolveVars(`var(--probe, ${value.trim()})`, tokens).replace(/^var\(--probe,\s*/, '').replace(/\)$/, '');
+  let v = resolveVars(`var(--probe, ${value.trim()})`, tokens);
+  const unwrapped = /^var\(--probe,\s*([\s\S]*)\)\s*$/.exec(v);
+  v = unwrapped && unwrapped[1].includes('var(--probe') === false ? unwrapped[1] : resolveVars(value, tokens);
   // Rewrite innermost color-mix(in srgb, C1 [p%]?, C2) -> rgb(), repeatedly (C may be rgb() from an earlier pass).
   const MIX = /color-mix\(\s*in\s+srgb\s*,\s*(.*?)\)/i;
   for (let guard = 0; guard < 24; guard += 1) {
@@ -47,8 +49,14 @@ function resolveColour(value, tokens) {
     let aTxt = left;
     const pm = /\s+([0-9.]+)%$/.exec(left);
     if (pm) { pct = parseFloat(pm[1]) / 100; aTxt = left.slice(0, pm.index).trim(); }
-    const a = parseColour(aTxt);
-    const b = parseColour(right);
+    const alpha = (txt) => {
+      if (/^transparent$/i.test(txt.trim())) return [0, 0, 0, 0];
+      const c = parseColour(txt);
+      if (c && c.length === 3) c.push(1);
+      return c;
+    };
+    const a = alpha(aTxt);
+    const b = alpha(right);
     if (!a || !b) return v;
     v = v.slice(0, outer.index) + `rgb(${mix(a, b, pct).join(',')})` + v.slice(outer.index + outer[0].length);
   }
@@ -75,12 +83,6 @@ function blockMap(source) {
 
 const COLOUR_RE = /#|rgb|hsl|color-mix|light-dark/;
 
-function colourTokens(map) {
-  const out = {};
-  for (const [k, v] of map) if (COLOUR_RE.test(v) || COLOUR_RE.test(String(resolveVars(`var(${k})`, map)))) out[k] = v;
-  return out;
-}
-
 // ---- §2.3 PAIRS: [fg, bg, kind] with the spec's informational numbers as a floor-of-truth sanity bound ----
 const PAIRS = [
   ['--text', '--surface', 'text'], ['--text-body', '--surface', 'text'], ['--muted', '--surface', 'text'],
@@ -94,6 +96,7 @@ const PAIRS = [
   ['--on-box', '--box-dark', 'text'], ['--on-box', '--box-blue', 'text'], ['--on-box', '--box-grey', 'text'], ['--on-box', '--box-red', 'text'],
   ['--text', '--bg', 'text'], ['--muted', '--bg', 'text'],
   ['--on-accent', '--accent', 'text'], ['--on-accent', '--accent-deep', 'text'],
+  ['--on-accent-border', '--accent', 'ui'], ['--on-accent-border', '--accent-deep', 'ui'],
   ['--danger-text', '--accent-soft', 'text'],
   // the shell bar's focus ring is --on-box there (§2.4: --focus is 2.3:1 on navy, kept via .shell-bar :focus-visible)
   ['--on-box', '--box-dark', 'ui'],
@@ -120,8 +123,15 @@ function audit(themeMap, label) {
   for (const [k, v] of themeMap) {
     if (NON_COLOUR.test(k)) continue;
     if (GRADIENT.test(k)) { seen.set(k, 'gradient'); continue; }
+    if (KNOWN_EXEMPT.has(k)) continue; // decorative-only tokens are outside the gate entirely
     const rgb = rgbOf(v, themeMap);
-    if (!rgb) continue; // not a colour (spacing, easing, a %, a var chain already resolved)
+    if (!rgb) {
+      const resolved = resolveColour(v, themeMap);
+      // a token that still carries a var() chain or an unparseable colour is a gate failure, not a skip:
+      // the "no unpaired colour token" guarantee only holds when every colour token resolves.
+      if (/#|rgba?\(|hsla?\(|color-mix/i.test(resolved)) assert.fail(`${label}: colour token ${k} (${v.trim().slice(0, 60)}) does not resolve to a colour`);
+      continue; // genuinely not a colour (spacing, easing, a %)
+    }
     seen.set(k, rgb);
   }
   // 1. every PAIRS entry holds AA
@@ -164,17 +174,23 @@ test('both dark blocks define the same values', () => {
 
 // ---- mock parity: every token in the mock stylesheet resolves to the same value in the shared sheet ----
 const MOCK_ONLY = new Set(['--control-bg']); // mock sets a light value; the shared sheet deliberately leaves light --control-bg unset (falls back to --surface)
-test('mock stylesheet tokens match the shared sheet (except MOCK_ONLY)', () => {
-  const shared = blockMap(fs.readFileSync(SHEET, 'utf8')).light;
-  const mockParsed = parseCss(fs.readFileSync(MOCK, 'utf8'), 'final-ui.css');
-  const mockRoot = mockParsed.rules.find((r) => r.selector.trim() === ':root');
-  for (const d of mockRoot.decls) {
-    if (!d.prop.startsWith('--')) continue;
-    if (MOCK_ONLY.has(d.prop)) continue;
-    assert.ok(shared.has(d.prop), `mock defines ${d.prop} but the shared sheet does not`);
-    const mv = resolveVars(d.value, shared);
-    const sv = resolveVars(shared.get(d.prop), shared);
-    const norm = (x) => x.replace(/\s+/g, '').toLowerCase();
-    assert.equal(norm(mv), norm(sv), `mock ${d.prop}=${d.value} != shared ${shared.get(d.prop)}`);
-  }
-});
+for (const theme of ['light', 'dark']) {
+  test(`mock stylesheet tokens match the shared sheet, ${theme} (except MOCK_ONLY)`, () => {
+    const blocks = blockMap(fs.readFileSync(SHEET, 'utf8'));
+    const shared = theme === 'light' ? blocks.light : new Map([...blocks.light, ...blocks.darks[0]]);
+    const mockParsed = parseCss(fs.readFileSync(MOCK, 'utf8'), 'final-ui.css');
+    const mockRules = mockParsed.rules.filter((r) => /:\s*root/.test(r.selector));
+    const mockRoots = theme === 'light' ? mockRules.filter((r) => r.selector.trim() === ':root') : mockRules.filter((r) => r.selector.trim() !== ':root');
+    for (const root of mockRoots) {
+      for (const d of root.decls) {
+        if (!d.prop.startsWith('--')) continue;
+        if (MOCK_ONLY.has(d.prop)) continue;
+        assert.ok(shared.has(d.prop), `mock defines ${d.prop} but the shared sheet does not`);
+        const mv = resolveVars(d.value, shared);
+        const sv = resolveVars(shared.get(d.prop), shared);
+        const norm = (x) => x.replace(/\s+/g, '').toLowerCase();
+        assert.equal(norm(mv), norm(sv), `mock ${d.prop}=${d.value} != shared ${shared.get(d.prop)}`);
+      }
+    }
+  });
+}
