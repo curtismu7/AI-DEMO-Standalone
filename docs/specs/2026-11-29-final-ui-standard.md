@@ -712,6 +712,27 @@ These stay as today (or marked UNVERIFIED) until the owner answers:
 7. **agent-kill-switch-LAB "Token service".** Does it depict PingOne (label "PingOne · mock") or stay a generic teaching stub?
 8. **Mock marker format.** "PingOne · mock" (middle dot, lower case, from `hop.mock` or the mode) or "PingOne (mock)"? And should aeroguard-agent-governance-LAB's diverged `lanes.js` copy be folded back into shared?
 
+### 9.5 A feature has a real name, never a release label (owner 2026-11-30)
+
+A visitor does not know what "H2 2026" is. **Nothing a visitor can see names a feature by a release or a date**: no "H2 2026", "H1 2027", "Q4", "the new release" or "release tab". Name the thing it does, with the Ping product name where there is one (§9.2). This covers tabs, headings, buttons, modal lines, messages, diagrams, stories and captions, the talk track, help, the README, `content-pack.json`, the shelf entry and Postman collection names.
+
+1. **The names.** Use these; they are the labs' own headings without the label.
+
+   | Lab | Today | Real name |
+   |---|---|---|
+   | cimd-LAB | "H2 2026: gateway and CIMD", "The H2 2026 tab" | **CIMD on the MCP gateway** |
+   | ai-guard-demo-LAB, ai-guard-sidecar-LAB | "H2 2026 release", "AIGuard data protection, H2 2026" | **AIGuard data protection** |
+   | ai-guard content packs | "H2 2026: personal-data kinds and secret detectors" (and the two like it) | the same words without the prefix: **Personal-data kinds and secret detectors**, **Prompt logging sealed to your key**, **Your own gitleaks-format rules** |
+   | gateway-claims-LAB, agentcore-pingone-demo-LAB | "the two H2 2026 release tabs" | **the On-behalf-of and AgentCore governance tabs** |
+   | Postman | "H2 2026 gateway-sim (MOCK ONLY)" | **MCP gateway simulation (MOCK ONLY)** |
+
+   A lab not in the table uses its own heading without the label. If that leaves no name, write BLOCKED with the question.
+2. **A claim keeps its source and its date.** A citation says where it comes from without the label: `Ping ID4AI Workforce deck, slide 36 (release dated 2026-11-02)`. "Ping release claim" and "UNVERIFIED on our tenant" stay: this rule changes a name, never how honest a page is.
+3. **The modal line** in cimd-LAB becomes: "The CIMD on the MCP gateway tab is a local simulation of a Ping release claim, UNVERIFIED on our tenant."
+4. **Ids stay.** A route, hash, file, test id, story key or run kind such as `#h2`, `H2View.jsx` or `h2` is not shown, so links, recorded takes and tests keep working. Renaming one is a separate change.
+5. **Check, per lab, with a test that fails first:** `git grep -nIE 'H[12] ?20[0-9][0-9]'` finds nothing in text a visitor can see. Released videos are not re-recorded for this; a take that names the tab changes its wording with the lab.
+6. **Where it is (2026-11-30):** 23 labs. Three name a tab or heading by it (cimd, ai-guard-demo, ai-guard-sidecar); the others cite the deck or use it in prose: agent-governance, agent-privilege-guide-lab, agentcore-pingone-demo, aggregate-entitlement, ai-demo-standalone, ai-policies, attack-gallery, coding-agents, data-protection, demo-shelf, federated-identity, gateway-claims, hostile-mcp, intent-purpose-behaviour, mcp-surface, mcp-tools, privilege-shelf, saas-access, secrets-vault and trusted-issuers. Also this repo's `postman/` and `shared/postman/README.md`.
+
 ## 10. Business story: AirGuard Airlines is the default (owner 2026-11-28, widened 2026-11-30)
 
 Every lab that tells a business story tells the same one: **AirGuard Airlines**, a fictional airline. The detail, the canonical vocabulary, the acceptance checks and the per-lab remaining work are in `docs/specs/2026-11-28-airline-default-fleet.md`. The rules a reviewer checks on every page:
