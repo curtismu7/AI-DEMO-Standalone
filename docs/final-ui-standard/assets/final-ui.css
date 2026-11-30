@@ -47,7 +47,7 @@
   --status-deny: var(--danger-text); /* NEW alias: deny is its own red text token, never --accent */
   /* status backgrounds (NEW): tints over the surface, text on them stays 4.5:1 */
   --ok-bg: color-mix(in srgb, var(--status-ok) 8%, var(--surface));
-  --warn-bg: color-mix(in srgb, var(--status-warn) 12%, var(--surface));
+  --warn-bg: var(--surface-2);      /* owner 2026-11-29, option A: the waiting state is the column's own surface; amber edge, icon, chip and word carry it */
   --info-bg: color-mix(in srgb, var(--status-info) 10%, var(--surface));
   --deny-bg: var(--accent-soft);
   /* flow diagram (NEW) */
@@ -88,7 +88,7 @@
     --link: #8fbcff; --accent-soft: #3a1213; --accent-line: #fca5a5; --focus: #fcfcfc; --danger-text: #fca5a5;
     --status-ok: #7fd1a0; --status-warn: #f0b34c; --status-info: #8fbcff;
     --ok-bg: color-mix(in srgb, var(--status-ok) 18%, var(--surface-2));
-    --warn-bg: #33291a;   /* amber mixed into navy turns grey: dark gets its own warm tint (amber text 7.6, body 11.0) */
+    --warn-bg: var(--surface-2);   /* option A (owner 2026-11-29): navy card, amber edge; amber 7.6, text 13.9, muted 6.4 */
     --info-bg: color-mix(in srgb, var(--status-info) 18%, var(--surface-2));
     --deny-bg: var(--accent-soft);   /* a red mixed into navy turns violet (no-purple rule): deny keeps the maroon tint */
     --shell-edge: color-mix(in srgb, var(--on-box) 18%, transparent);
@@ -104,7 +104,7 @@
   --link: #8fbcff; --accent-soft: #3a1213; --accent-line: #fca5a5; --focus: #fcfcfc; --danger-text: #fca5a5;
   --status-ok: #7fd1a0; --status-warn: #f0b34c; --status-info: #8fbcff;
   --ok-bg: color-mix(in srgb, var(--status-ok) 18%, var(--surface-2));
-  --warn-bg: #33291a;   /* amber mixed into navy turns grey: dark gets its own warm tint (amber text 7.6, body 11.0) */
+  --warn-bg: var(--surface-2);   /* option A (owner 2026-11-29): navy card, amber edge; amber 7.6, text 13.9, muted 6.4 */
   --info-bg: color-mix(in srgb, var(--status-info) 18%, var(--surface-2));
   --deny-bg: var(--accent-soft);   /* a red mixed into navy turns violet (no-purple rule): deny keeps the maroon tint */
   --shell-edge: color-mix(in srgb, var(--on-box) 18%, transparent);
