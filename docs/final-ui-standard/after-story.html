@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Story and video effects</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="assets/final-ui.css">
+<style>
+  /* Page-local rules (tokens only; no hex, no rgba literal). The frames mirror shared/story/overlay.js on main (#784). */
+  .review__links { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); }
+  .review__pages { display: none; position: relative; }
+  .review__pages summary { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; font-size: var(--fs-xs); border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--control-bg); color: var(--text); font-weight: var(--w-semi); cursor: pointer; list-style: none; }
+  .review__pages summary::-webkit-details-marker { display: none; }
+  .review__menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: var(--z-dock); min-width: 15rem; display: grid; gap: 2px; padding: var(--s-2); background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-md); box-shadow: var(--shadow-1); }
+  .review__menu a { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: var(--r-sm); }
+  .review__menu a[aria-current="page"] { background: var(--surface-2); color: var(--text); text-decoration: none; box-shadow: inset 0 -3px 0 var(--accent-line); }
+  @media (max-width: 599px) {
+    .review__in { flex-wrap: nowrap; gap: 4px; }
+    .review__links, .review__spacer { display: none; }
+    .review__pages { display: block; margin-right: auto; }
+    .review .seg { flex-wrap: nowrap; }
+    .review .seg button { padding-inline: 8px; }
+  }
+
+  .block { display: grid; gap: var(--s-4); padding-top: var(--s-6); border-top: 1px solid var(--hairline); scroll-margin-top: var(--s-4); }
+  .block > p, .facts li { color: var(--text-body); }
+  .facts { display: grid; gap: var(--s-2); padding-left: 1.2em; max-width: 78ch; }
+  .tags { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+  figure { margin: 0; display: grid; gap: var(--s-2); }
+  figcaption { color: var(--text-body); font-size: var(--fs-sm); max-width: 78ch; }
+
+  /* A stage is a miniature live lab: a shell bar, a page area, and the overlay on top. It stays light or dark with the theme; the overlay parts stay dark in both. */
+  .stage { position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg); min-height: 20rem; display: grid; grid-template-rows: auto 1fr; isolation: isolate; }
+  .stage__bar { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-4); background: var(--box-dark); color: var(--on-box); font-size: var(--fs-sm); font-weight: var(--w-semi); border-bottom: 3px solid var(--accent); min-height: 44px; flex-wrap: wrap; }
+  .stage__bar .grow { flex: 1; }
+  .stage__body { position: relative; padding: var(--s-4); display: grid; gap: var(--s-3); align-content: start; }
+  .stage__body .card { display: grid; gap: var(--s-2); }
+  .stage__body .card h4 { margin: 0; font-size: var(--fs-md); color: var(--text); }
+  .stage__body .card p { margin: 0; color: var(--text-body); font-size: var(--fs-sm); }
+
+  /* Overlay vocabulary (what the real overlay draws), tokens only */
+  .ov-bar { display: inline-flex; align-items: center; gap: var(--s-2); background: var(--box-dark); color: var(--on-box); border: 1px solid color-mix(in srgb, var(--on-box) 30%, transparent); border-radius: var(--r-md); padding: 6px 10px; font-size: var(--fs-sm); font-weight: var(--w-semi); }
+  .ov-bar b { font-weight: var(--w-bold); }
+  .ov-bubble { background: var(--box-dark); color: var(--on-box); border: 1px solid color-mix(in srgb, var(--on-box) 30%, transparent); border-radius: var(--r-md); padding: var(--s-3) var(--s-4); box-shadow: 0 10px 28px var(--shadow-ink); display: grid; gap: var(--s-2); max-width: 24rem; font-size: var(--fs-sm); }
+  .ov-bubble h4 { margin: 0; font-size: var(--fs-md); color: var(--on-box); }
+  .ov-bubble p { margin: 0; color: color-mix(in srgb, var(--on-box) 85%, transparent); }
+  .ov-bubble .src { font-size: var(--fs-xs); color: color-mix(in srgb, var(--on-box) 75%, transparent); }
+
+  /* 1. Spotlight: the dim is a shadow around the target; the target grows and carries the red box. */
+  .spot-dim { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+  .spot-target { position: relative; z-index: 2; box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--box-dark) 80%, transparent); outline: 3px solid var(--accent); outline-offset: 3px; border-radius: var(--r-md); transform: scale(1.3); transform-origin: left center; width: 70%; background: var(--surface); }
+  .spot-bubble { position: absolute; right: var(--s-4); bottom: var(--s-4); z-index: 3; }
+  @media (max-width: 599px) { .spot-bubble { position: static; z-index: 3; } .spot-target { width: 80%; } }
+
+  /* 2. Proof counter: a strip along the top, under the shell bar in a live app. */
+  .proof { display: flex; flex-wrap: wrap; align-items: stretch; background: var(--box-dark); color: var(--on-box); border-bottom: 1px solid color-mix(in srgb, var(--on-box) 25%, transparent); }
+  .proof__cell { display: grid; gap: 2px; padding: var(--s-2) var(--s-4); border-right: 1px solid color-mix(in srgb, var(--on-box) 20%, transparent); min-width: 7rem; }
+  .proof__cell b { font-size: var(--fs-xl); line-height: 1; font-variant-numeric: tabular-nums; }
+  .proof__cell span { font-size: var(--fs-xs); color: color-mix(in srgb, var(--on-box) 80%, transparent); }
+  .proof__tag { margin-left: auto; align-self: center; margin-right: var(--s-3); }
+
+  /* 3. Chapter rail: the bottom edge; the Story bar sits above it, never under it. */
+  .rail { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; padding: var(--s-2) var(--s-4); background: color-mix(in srgb, var(--box-dark) 95%, transparent); color: var(--on-box); border-top: 2px solid color-mix(in srgb, var(--on-box) 25%, transparent); display: grid; gap: 6px; }
+  .rail__now { display: flex; justify-content: space-between; gap: var(--s-3); font-weight: var(--w-bold); font-size: var(--fs-sm); }
+  .rail__now .t { font-family: var(--font-mono); font-weight: var(--w-regular); }
+  .rail__trk, .rail__lbl { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+  .rail__seg { position: relative; height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--on-box) 30%, transparent); overflow: hidden; }
+  .rail__seg i { position: absolute; inset: 0; background: var(--on-box); transform-origin: left; }
+  .rail__seg.cur { height: 8px; margin-top: -1px; outline: 1px solid color-mix(in srgb, var(--on-box) 90%, transparent); outline-offset: 1px; }
+  .rail__lbl span { font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: color-mix(in srgb, var(--on-box) 78%, transparent); }
+  .rail__lbl span.cur { color: var(--on-box); font-weight: var(--w-bold); }
+  .stage--rail .stage__body { padding-bottom: 6.5rem; }
+  .stage--rail .ov-bar--story { position: absolute; right: var(--s-4); bottom: 5.4rem; z-index: 6; }
+  .stage--rail .ov-bubble { max-width: 22rem; }
+  @media (max-width: 599px) { .rail__lbl span:not(.cur) { display: none; } .rail__lbl { grid-template-columns: 1fr; } .stage--rail .ov-bar--story { position: static; justify-self: end; } .stage--rail .stage__body { padding-bottom: 7rem; } }
+
+  /* Slide cards are dark in BOTH themes (owner D2). */
+  .slide { background: var(--box-dark); color: var(--on-box); border-radius: var(--r-md); padding: var(--s-5); display: grid; gap: var(--s-4); }
+  .slide h3 { margin: 0; font-size: var(--fs-xl); color: var(--on-box); }
+  .slide .lead { margin: 0; color: color-mix(in srgb, var(--on-box) 85%, transparent); }
+  .slide .lead, .slide .verdict-line { max-width: none; }
+  .slide .verdict-line { margin: 0; padding-top: var(--s-3); border-top: 1px solid color-mix(in srgb, var(--on-box) 25%, transparent); color: var(--on-box); font-weight: var(--w-semi); }
+
+  /* 4. Allow | Refuse */
+  .cmp { position: relative; display: grid; grid-template-columns: 1fr 1fr; border-radius: var(--r-md); overflow: hidden; }
+  .cmp__side { padding: 3.25rem var(--s-4) var(--s-4); display: grid; gap: var(--s-3); align-content: start; color: var(--on-box); }
+  .cmp__side--ok { background: color-mix(in srgb, var(--status-ok) 26%, var(--box-dark)); }
+  .cmp__side--no { background: color-mix(in srgb, var(--danger-text) 30%, var(--box-dark)); border-left: 3px solid var(--on-box); }
+  .cmp__side h4 { margin: 0; display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-lg); color: var(--on-box); }
+  .cmp__box { border: 1px solid color-mix(in srgb, var(--on-box) 22%, transparent); background: color-mix(in srgb, var(--on-box) 8%, transparent); border-radius: var(--r-md); padding: var(--s-3); font-family: var(--font-mono); font-size: var(--fs-sm); display: grid; gap: 4px; overflow-wrap: anywhere; }
+  .cmp__box b { color: color-mix(in srgb, var(--status-warn) 35%, var(--on-box)); }
+  .cmp__pill { position: absolute; left: 50%; top: var(--s-2); transform: translateX(-50%); z-index: 1; background: var(--on-box); color: var(--box-dark); border-radius: 99px; padding: 4px 14px; font-size: var(--fs-xs); font-weight: var(--w-bold); white-space: nowrap; }
+  @media (max-width: 599px) { .cmp { grid-template-columns: 1fr; } .cmp__side--no { border-left: 0; border-top: 3px solid var(--on-box); } .cmp__pill { position: static; transform: none; justify-self: center; margin-block: var(--s-2); } }
+
+  /* 5. Claim chips: shape + word, never colour alone. */
+  .basis { display: inline-flex; align-items: center; gap: 6px; width: fit-content; padding: 2px 10px; border-radius: 99px; font-size: var(--fs-xs); font-weight: var(--w-bold); color: var(--tg); background: color-mix(in srgb, var(--tg) 14%, var(--box-dark)); border: 1px solid color-mix(in srgb, var(--tg) 55%, transparent); }
+  .basis--proven { --tg: var(--on-box-real); }
+  .basis--spec { --tg: color-mix(in srgb, var(--status-info) 40%, var(--on-box)); }   /* the plain info token is dark blue in the light theme: unreadable on the navy bubble */
+  .basis--sim { --tg: var(--on-box-mock); }
+  .basis .ic { width: 1em; height: 1em; }
+  .bubbles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: var(--s-4); align-items: start; }
+
+  /* 6. Run receipt: paper follows the theme; tags are word + glyph. */
+  .rcpt { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--s-5); align-items: center; }
+  @media (max-width: 799px) { .rcpt { grid-template-columns: 1fr; } }
+  .paper { transform: rotate(1.2deg); filter: drop-shadow(0 18px 24px var(--shadow-ink)); }
+  .receipt { width: 100%; border-collapse: collapse; background: var(--surface); color: var(--text); font: var(--fs-sm)/1.35 var(--font-mono); border-radius: 4px; }
+  .receipt caption { caption-side: top; text-align: center; background: var(--surface); color: var(--text); font: var(--w-bold) var(--fs-lg)/1.2 var(--font-primary); padding: var(--s-4) var(--s-3) 2px; }
+  .receipt th.sub { font-weight: var(--w-regular); color: var(--muted); text-align: center; padding: 0 var(--s-3) var(--s-3); }
+  .receipt td { padding: 8px 12px; border-top: 1px dashed color-mix(in srgb, var(--muted) 45%, transparent); vertical-align: top; }
+  .receipt td.t { color: var(--muted); white-space: nowrap; width: 1%; }
+  .receipt td.m b { display: block; }
+  .receipt td.m span { display: block; color: var(--text-body); font-size: var(--fs-xs); }
+  .receipt td.tg { text-align: right; white-space: nowrap; width: 1%; }
+  .receipt tfoot td { border-top: 3px solid var(--text); font-weight: var(--w-bold); padding: var(--s-3) 12px var(--s-2); }
+  .tag { display: inline-flex; align-items: center; gap: 4px; font: var(--w-bold) var(--fs-xs)/1.2 var(--font-primary); padding: 2px 8px; border-radius: 5px; color: var(--tg); background: color-mix(in srgb, var(--tg) 12%, var(--surface)); border: 1px solid color-mix(in srgb, var(--tg) 45%, transparent); }
+  .tag--logged { --tg: var(--status-ok); } .tag--sim { --tg: var(--status-warn); } .tag--reply { --tg: var(--status-info); } .tag--none { --tg: var(--muted); }
+  .tag .ic { width: 1em; height: 1em; }
+
+  /* Z-order diagram */
+  .zstack { display: grid; gap: 2px; max-width: 34rem; }
+  .zstack li { list-style: none; display: flex; justify-content: space-between; gap: var(--s-3); padding: var(--s-2) var(--s-3); border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); color: var(--text); font-size: var(--fs-sm); }
+  .zstack li b { font-family: var(--font-mono); font-weight: var(--w-semi); }
+  .zstack li.top { background: var(--surface-2); box-shadow: inset 0 -3px 0 var(--accent-line); }
+
+  table.lens { border-collapse: collapse; max-width: 40rem; width: 100%; }
+  table.lens th, table.lens td { text-align: left; padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--hairline); font-size: var(--fs-sm); color: var(--text-body); }
+  table.lens th { color: var(--text); }
+</style>
+</head>
+<body>
+<nav class="review" aria-label="Review pack"><div class="review__in">
+  <div class="review__links">
+    <a href="index.html">Overview</a>
+    <a href="after-agent-run.html">Agent run</a>
+    <a href="after-transfer-gate.html">Transfer gate</a>
+    <a href="after-diagram.html">Diagram</a>
+    <a href="after-talk-track.html">Talk track</a>
+    <a href="after-shell.html">Header and messages</a>
+    <a href="after-dialogs.html">Dialogs</a>
+    <a href="after-components.html">Components</a>
+    <a href="after-story.html" aria-current="page">Story and video</a>
+    <a href="alt-hallmark.html">Hallmark alternate</a>
+  </div>
+  <details class="review__pages">
+    <summary>Pages</summary>
+    <div class="review__menu">
+      <a href="index.html">Overview</a>
+      <a href="after-agent-run.html">Agent run</a>
+      <a href="after-transfer-gate.html">Transfer gate</a>
+      <a href="after-diagram.html">Diagram</a>
+      <a href="after-talk-track.html">Talk track</a>
+      <a href="after-shell.html">Header and messages</a>
+      <a href="after-dialogs.html">Dialogs</a>
+      <a href="after-components.html">Components</a>
+      <a href="after-story.html" aria-current="page">Story and video</a>
+      <a href="alt-hallmark.html">Hallmark alternate</a>
+    </div>
+  </details>
+  <span class="review__spacer"></span>
+  <div class="seg" role="group" aria-label="Theme">
+    <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+    <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+  </div>
+</div></nav>
+
+<main class="page" id="top">
+  <header class="page-head">
+    <h1>Story and video effects</h1>
+    <p>Seven opt-in effects the Story overlay can draw on a lab. Each frame below is a miniature live lab (the dark bar is the shell header) with the effect on top, in the theme you pick. The rules, tokens and open decisions are in section 3.8 of the standard.</p>
+    <div class="notice" data-tone="info" role="note">
+      <svg class="notice__icon" aria-hidden="true"><use href="assets/icons.svg#i-info"/></svg>
+      <div class="notice__title">Mock frames, not recordings</div>
+      <p class="notice__body">The values are illustrative. The real overlay is <code class="code-tag">shared/story/overlay.js</code> (merged in #784); these frames follow its CSS with the page's own type rules. A slide card stays dark in both themes (owner decision 2026-11-29).</p>
+    </div>
+  </header>
+
+  <!-- ===== 0. Z-order ===== -->
+  <section class="block" id="zorder" aria-labelledby="h-z">
+    <h2 id="h-z">Layers and edges</h2>
+    <p>Top to bottom. The rail (bottom) and the proof strip (top) count as the edges of the viewport: a highlight or bubble never sits under them, and a target is scrolled clear of them.</p>
+    <ol class="zstack" aria-label="Layers from top to bottom">
+      <li class="top"><span>Story bar</span><b>z+7</b></li>
+      <li><span>Slide cards (opening, closing, scene intro, compare, receipt)</span><b>z+6</b></li>
+      <li><span>Bubble, and the chapter rail (the rail is drawn first so the bubble stays on top)</span><b>z+5</b></li>
+      <li><span>Highlight and dim</span><b>z+4</b></li>
+      <li><span>The proof strip (above the page, below the bubble)</span><b>between page and bubble</b></li>
+      <li><span>The lab page</span><b>page</b></li>
+    </ol>
+  </section>
+
+  <!-- ===== 1. Spotlight ===== -->
+  <section class="block" id="spotlight" aria-labelledby="h-spot">
+    <h2 id="h-spot">1. Spotlight</h2>
+    <p>Everything but the target is dimmed to 80% and the target is magnified up to 1.7x, with the red box on it. The zoom is instant. In live Story it must not stop the viewer scrolling (see the decisions in the standard).</p>
+    <figure>
+      <div class="stage" id="stage-spot">
+        <div class="stage__bar"><b>HITL MFA Lab</b><span class="grow"></span><span class="chip" data-tone="neutral">Mock</span></div>
+        <div class="stage__body">
+          <div class="card"><h4>Use cases</h4><p>HITL: $300 needs human consent</p></div>
+          <div class="card spot-target" id="spot-target"><h4>Waiting for approval</h4><p>The gateway held the call. Approve to let the transfer run.</p></div>
+          <div class="ov-bubble spot-bubble"><h4>The hold</h4><p>Nothing runs until a person answers.</p></div>
+        </div>
+      </div>
+      <figcaption>Opt-in per call: <code class="code-tag">cap({ ..., spot: true })</code>, or a number for the largest zoom. A caption without <code class="code-tag">spot</code> is unchanged.</figcaption>
+    </figure>
+  </section>
+
+  <!-- ===== 2. Proof counter ===== -->
+  <section class="block" id="proof" aria-labelledby="h-proof">
+    <h2 id="h-proof">2. Proof counter</h2>
+    <p>A strip of counts that grow as the run goes. In a live app it sits <b>under the shell header</b> so Mode, Present and the Story toggle stay visible. A cell whose value cannot be computed is left out, never drawn as 0. There is no "keys held by the agent" cell: it has no honest data source.</p>
+    <figure>
+      <div class="stage">
+        <div class="stage__bar"><b>HITL MFA Lab</b><span class="grow"></span><span class="chip" data-tone="neutral">Mock</span><span class="ov-bar">Story · step 4 of 9</span></div>
+        <div>
+          <div class="proof" role="group" aria-label="Proof counter">
+            <div class="proof__cell"><b>4</b><span>Hops run</span></div>
+            <div class="proof__cell"><b>3</b><span>Allowed</span></div>
+            <div class="proof__cell"><b>1</b><span>Refused</span></div>
+            <div class="proof__cell"><b>1</b><span>Not run</span></div>
+            <span class="chip proof__tag" data-tone="wait">Simulated</span>
+          </div>
+          <div class="stage__body">
+            <div class="card"><h4>Evidence</h4><p>4 of 5 hops. The refused hop is the deny at the gateway.</p></div>
+          </div>
+        </div>
+      </div>
+      <figcaption><code class="code-tag">proof({ cells, tag, elapsed })</code>. Pure helpers <code class="code-tag">proofCounts</code> and <code class="code-tag">proofCells</code> in <code class="code-tag">proof.js</code>. The Simulated tag shows in Mock.</figcaption>
+    </figure>
+  </section>
+
+  <!-- ===== 3. Chapter rail ===== -->
+  <section class="block" id="rail" aria-labelledby="h-rail">
+    <h2 id="h-rail">3. Chapter rail</h2>
+    <p>A bar along the bottom: one segment per scene, the current scene named, and the clock. In live Story the Story bar sits <b>above</b> the rail, never under it. A slide card hides the rail.</p>
+    <figure>
+      <div class="stage stage--rail">
+        <div class="stage__bar"><b>HITL MFA Lab</b><span class="grow"></span><span class="chip" data-tone="neutral">Mock</span></div>
+        <div class="stage__body">
+          <div class="card"><h4>Transfer gate</h4><p>The scene on screen is the third of six.</p></div>
+          <div class="ov-bubble"><h4>Policy decides</h4><p>The amount band picks the outcome.</p></div>
+          <span class="ov-bar ov-bar--story"><b>Story</b> · step 4 of 9</span>
+        </div>
+        <div class="rail" role="group" aria-label="Chapter rail">
+          <div class="rail__now"><span>3 · Policy decides</span><span class="t">01:24 / 05:00</span></div>
+          <div class="rail__trk" aria-hidden="true">
+            <div class="rail__seg"><i></i></div><div class="rail__seg"><i></i></div>
+            <div class="rail__seg cur"><i style="transform: scaleX(0.55)"></i></div>
+            <div class="rail__seg"></div><div class="rail__seg"></div><div class="rail__seg"></div>
+          </div>
+          <div class="rail__lbl" aria-hidden="true"><span>1 Intro</span><span>2 Consent</span><span class="cur">3 Policy decides</span><span>4 MFA</span><span>5 Deny</span><span>6 Receipt</span></div>
+        </div>
+      </div>
+      <figcaption><code class="code-tag">rail({ scenes, index, step, steps, elapsed })</code>. A take also writes <code class="code-tag">chapters.txt</code> and the scene start times.</figcaption>
+    </figure>
+  </section>
+
+  <!-- ===== 4. Allow | Refuse ===== -->
+  <section class="block" id="compare" aria-labelledby="h-cmp">
+    <h2 id="h-cmp">4. Allow | Refuse</h2>
+    <p>Two halves on a dark slide card: the allowed call left, the refused call right, the same fields side by side, and a pill for what differs. The overlay does not resolve hops: the caller passes resolved records, and the pair must be allowed then refused.</p>
+    <figure>
+      <div class="slide">
+        <h3>Same request, different amount</h3>
+        <p class="lead">The only thing that changed is the amount.</p>
+        <div class="cmp">
+          <span class="cmp__pill">amount: $300 vs $2,500</span>
+          <div class="cmp__side cmp__side--ok">
+            <h4><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-ok"/></svg>Allowed</h4>
+            <div class="cmp__box"><span>tool: transfer</span><span>amount: <b>$300</b></span><span>decision: PERMIT after consent</span></div>
+          </div>
+          <div class="cmp__side cmp__side--no">
+            <h4><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-deny"/></svg>Refused</h4>
+            <div class="cmp__box"><span>tool: transfer</span><span>amount: <b>$2,500</b></span><span>decision: DENY above the ceiling</span></div>
+          </div>
+        </div>
+        <p class="verdict-line">The ceiling, not the user, made the difference.</p>
+      </div>
+      <figcaption><code class="code-tag">slide({ style: 'compare', left, right, diff })</code>, with <code class="code-tag">## Style</code> = compare, <code class="code-tag">## Left hop</code> and <code class="code-tag">## Right hop</code> in <code class="code-tag">captions.md</code>. Each half carries a word and a mark, never colour alone.</figcaption>
+    </figure>
+  </section>
+
+  <!-- ===== 5. Claim chips ===== -->
+  <section class="block" id="chips" aria-labelledby="h-chips">
+    <h2 id="h-chips">5. Claim chips</h2>
+    <p>A chip and a source line in the bubble say how a claim is known. <b>Proven</b> needs a hop that exists in the run and is refused in a Mock run. <b>Spec</b> needs a versioned citation. <b>Simulated</b> says the lab made it up.</p>
+    <div class="bubbles">
+      <figure><div class="ov-bubble"><h4>The deny is final</h4><p>The gateway refused before any tool ran.</p><span class="basis basis--proven"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-ok"/></svg>Proven in this run</span><span class="src">Source: hop 4, gateway decision</span></div><figcaption>Real take only.</figcaption></figure>
+      <figure><div class="ov-bubble"><h4>The token is exchanged</h4><p>The agent's token is swapped for a delegated one.</p><span class="basis basis--spec"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-info"/></svg>From the spec</span><span class="src">Source: RFC 8693, section 2.1</span></div><figcaption>A versioned citation is required.</figcaption></figure>
+      <figure><div class="ov-bubble"><h4>The phone approves</h4><p>The approval comes from the mock phone.</p><span class="basis basis--sim"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-warn"/></svg>Simulated</span><span class="src">Source: this lab's mock engine</span></div><figcaption>What every Mock run shows.</figcaption></figure>
+    </div>
+    <p><code class="code-tag">cap({ ..., basis: { kind, source } })</code>, <code class="code-tag">## Basis</code> and <code class="code-tag">## Source</code> on a <code class="code-tag"># Step:</code>; <code class="code-tag"># Basis: required</code> makes it mandatory. <code class="code-tag">basisCheck(step, { mode, hops })</code> refuses a claim it cannot support.</p>
+  </section>
+
+  <!-- ===== 6. Run receipt ===== -->
+  <section class="block" id="receipt" aria-labelledby="h-rcpt">
+    <h2 id="h-rcpt">6. Run receipt</h2>
+    <p>The observability slide drawn as a tilted receipt beside the headline: timestamped rows, an origin tag on each, and a total. A row is only a line the lab recorded. <b>Logged</b> is never used for a simulated row. Tag colours are semantic and never red.</p>
+    <figure>
+      <div class="slide">
+        <div class="rcpt">
+          <div>
+            <h3>What this run left behind</h3>
+            <p class="lead">Every row is a line the lab recorded. Nothing here was added for the slide.</p>
+            <p class="verdict-line">5 rows: 2 logged, 2 simulated, 1 reply.</p>
+          </div>
+          <div class="paper">
+            <table class="receipt">
+              <caption>RUN RECEIPT</caption>
+              <thead><tr><th class="sub" colspan="3">run 7 · Mock engine</th></tr></thead>
+              <tbody>
+                <tr><td class="t">10:02:11</td><td class="m"><b>gateway</b><span>held for approval</span></td><td class="tg"><span class="tag tag--logged"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-ok"/></svg>logged</span></td></tr>
+                <tr><td class="t">10:02:14</td><td class="m"><b>phone</b><span>push approved</span></td><td class="tg"><span class="tag tag--sim"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-warn"/></svg>simulated</span></td></tr>
+                <tr><td class="t">10:02:14</td><td class="m"><b>gateway</b><span>receipt minted</span></td><td class="tg"><span class="tag tag--logged"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-ok"/></svg>logged</span></td></tr>
+                <tr><td class="t">10:02:15</td><td class="m"><b>tool</b><span>transfer executed</span></td><td class="tg"><span class="tag tag--reply"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-info"/></svg>reply</span></td></tr>
+                <tr><td class="t">-</td><td class="m"><b>audit sink</b><span>not written in Mock</span></td><td class="tg"><span class="tag tag--none"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-empty"/></svg>not logged</span></td></tr>
+              </tbody>
+              <tfoot><tr><td colspan="2">Total rows</td><td class="tg">5</td></tr></tfoot>
+            </table>
+          </div>
+        </div>
+      </div>
+      <figcaption><code class="code-tag">slide({ style: 'receipt' })</code>, with <code class="code-tag">## Style</code> = receipt and lines <code class="code-tag">HH:MM:SS  layer  [tag]  message</code> in the slide's columns. The lab builds the lines from its rule 27 record.</figcaption>
+    </figure>
+  </section>
+
+  <!-- ===== 7. Three lengths ===== -->
+  <section class="block" id="lengths" aria-labelledby="h-len">
+    <h2 id="h-len">7. Three lengths</h2>
+    <p>Not an overlay effect: the lab recorder picks the cut. Video only.</p>
+    <table class="lens">
+      <thead><tr><th scope="col">Cut</th><th scope="col">Length</th><th scope="col">Recorder setting</th></tr></thead>
+      <tbody>
+        <tr><td>Short</td><td>1:30</td><td><code class="code-tag">LENGTH=short</code> (uses the <code class="code-tag">opening-short</code> slide)</td></tr>
+        <tr><td>Medium</td><td>5:00</td><td><code class="code-tag">LENGTH=medium</code></td></tr>
+        <tr><td>Full</td><td>11:30</td><td><code class="code-tag">LENGTH=full</code></td></tr>
+      </tbody>
+    </table>
+  </section>
+</main>
+
+<p class="sr-only" role="status" id="sr-status"></p>
+<script>
+(function () {
+  var root = document.documentElement;
+  var store = {
+    get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked */ } }
+  };
+  function setTheme(t) {
+    if (t === 'system') delete root.dataset.theme; else root.dataset.theme = t;
+    document.querySelectorAll('[data-theme-set]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeSet === t)); });
+    store.set('final-ui:theme', t);
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-theme-set]'); if (b) setTheme(b.dataset.themeSet);
+  });
+  var saved = store.get('final-ui:theme');
+  if (saved === 'light' || saved === 'dark') setTheme(saved);
+  else document.querySelectorAll('[data-theme-set]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeSet === (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))); });
+})();
+</script>
+</body>
+</html>

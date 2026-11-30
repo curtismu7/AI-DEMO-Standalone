@@ -342,7 +342,15 @@ Read first: [`docs/specs/2026-11-29-video-program.md`](2026-11-29-video-program.
    - **Receipt tag colours are semantic and never red:** logged is ok, simulated is warn, reply is info, not logged is muted. Their text and background pairs, and the dark-card pairs (title, lead, column headings and verdict on the card), join the pairs in `test/palette-contrast.test.mjs` when that gate is extended. The test does not cover them today.
    - **Motion:** only the rail's fill and the spotlight's instant zoom move. Nothing blinks.
    - **Honesty:** a receipt row is only a line the lab recorded. `logged` is never used for a simulated row. A `proven` chip needs a hop that exists in the run, and is refused in a Mock run. A counter never shows a number it cannot compute: a cell with no data is left out, never drawn as 0. There is no "keys held by the agent" cell, because it has no honest data source.
-   - **Live Story does not draw any of these yet.** `engine.js` passes none of the new fields to the overlay. Wiring them into live Story needs owner decisions that are still open (the spotlight blocks scrolling while it is up; the proof strip would hide Mode, Present and the Story toggle in a live app without a top offset; receipt and compare need a finished run on the page). Until the owner decides, the effects are video-only.
+   - **Live Story (owner 2026-11-30): the spotlight, the proof counter and the chapter rail are ON in Story mode in a live app.** They are not built yet: `engine.js` passes none of the new fields to the overlay today. The build must meet these conditions, each with a test:
+     - **Spotlight:** the page stays scrollable and usable while the spotlight is up. Today the zoom is a transform on `<body>` plus `overflow:hidden` on `<html>`, which stops scrolling; that must change before it can run live. Test: scroll the page under the dim.
+     - **Proof counter:** the strip sits **under the shell header**, never over it, so Mode, Present and the Story toggle stay visible (a top-offset option on `proof()`). It appears once a run has hops. A cell with no data stays out. The host supplies `runHops()` returning `{ id, ran, decision, origin }`, and `engine.js` calls `proof()` after each run.
+     - **Chapter rail:** the Story bar sits **above** the rail, never under it (see the mock). The host supplies the scenes. A slide card hides the rail.
+     - **Every live effect** is checked in a real browser in the **light** theme (the dark-card regression was a light-theme bug), with a long lab name and the empty state (no run yet), and the screenshots are read.
+   - **Still video-only (not decided):** the receipt, Allow | Refuse, claim chips and three lengths. Receipt and Allow | Refuse need a finished run on the page, so a live version must define the "no run yet" state first. Claim chips need the host to expose the run's hops so `basisCheck` can run.
+   - **Visual reference:** `docs/final-ui-standard/after-story.html` (light and dark; mirrors `shared/story/overlay.js`).
+   - **Open (owner):** the overlay's slide CSS is sized in `px` and scaled by the viewport, and its receipt tags, compare stamp and response label are uppercase with tracking. The type and caps rules (§3.6, §3.7) and checker rule T5 do not scan `overlay.js`, because its CSS lives in a JS template. Either exempt slide cards as a video surface or convert them to the scale. The mock page follows the page rules (rem, no caps).
+   - **Class names:** the overlay's `.story-slide .verdict` is scoped, but a lab's own global `.verdict` rule leaks into it (hitl draws a box around the verdict line). Prefix the overlay's class (`story-verdict`) when the live wiring is built.
    - **Checker gates to add when built:** no hex or `rgba()` in `shared/story/overlay.js` and `story.css`; every vendored `shared/story` file hashes to `main`; a lab's `captions.md` that uses `## Style` passes `parseCaptions`.
 
 **Glossary: three different things are called "rail".** Always write the full name.
@@ -500,6 +508,7 @@ Every wave:
 | 4: header, mode modal, story overlay tokens | Merged: #782. |
 | 4: story chapter rail, run receipt, light-theme slide fix | Merged: #784. `shared/story` is final and gained a vendored file, `proof.js`. |
 | 4: shared diagram control bar (D7) and the pin tests | Not built. |
+| 4: spotlight, proof counter and chapter rail on in live Story mode | Decided 2026-11-30 (§3.8), not built. A change to `shared/story` plus a host contract in each lab. |
 | 5 | Only `observability-run-LAB`. |
 
 The fleet re-vendor pass (§6b) starts only after the W3 CSS merges and its `standalone-ui.css` hash is final.
