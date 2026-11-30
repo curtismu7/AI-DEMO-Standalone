@@ -325,6 +325,26 @@ Read first: [`docs/specs/2026-11-29-video-program.md`](2026-11-29-video-program.
    - A change to `overlay.js` regenerates `story.sha256` in the same commit (`node shared/story/checkPin.mjs --write`).
    - The Story contract docs (`shared/story/README.md`, `ROLLOUT.md`, `ADDING-TO-A-LAB.md`) change in the same PR as any change to the "Your turn" style (an amber wait chip, no blink).
 
+5. **The other overlay effects** (built on `main` in #784; the table is from `docs/HANDOFF-2026-11-30-video-effects-into-ui-standard.md`, which has the detail). Each is opt-in per call, so a lab that uses none renders as before, and each reads tokens only.
+
+   | Effect | API (`shared/story/overlay.js` unless noted) | Where it runs today |
+   |---|---|---|
+   | Spotlight (dims all but the target, magnifies it up to 1.7x) | `cap({..., spot})` | Video only |
+   | Proof counter (a strip along the top: hops run, allowed, refused, not run) | `proof({cells, tag, elapsed})`; `proofCounts`, `proofCells` in `proof.js` | Video only |
+   | Chapter rail | `rail({scenes, index, step, steps, elapsed})` | Video only (decision) |
+   | Allow \| Refuse (two halves, same fields, a "what differs" pill) | `slide({style:'compare', left, right, diff})` | Video only |
+   | Claim chips (proven in this run, from the spec, simulated) | `cap({..., basis:{kind, source}})`; `basisCheck` | Video only |
+   | Run receipt | `slide({style:'receipt'})` | Video only |
+   | Three lengths | the lab recorder (`LENGTH=short\|medium\|full`) | airguard-LAB only |
+
+   - **Z-order:** slide cards (z+6) over the bubble and chapter rail (z+5; the rail is drawn first so the bubble stays on top) over the highlight and dim (z+4) over the page. The Story bar is z+7. The proof strip is above the page and below the bubble.
+   - **Viewport edges:** the chapter rail (bottom) and the proof strip (top) count as the edge of the viewport. A highlight or bubble never sits under them, and a target is scrolled clear of them.
+   - **Receipt tag colours are semantic and never red:** logged is ok, simulated is warn, reply is info, not logged is muted. Their text and background pairs, and the dark-card pairs (title, lead, column headings and verdict on the card), join the pairs in `test/palette-contrast.test.mjs` when that gate is extended. The test does not cover them today.
+   - **Motion:** only the rail's fill and the spotlight's instant zoom move. Nothing blinks.
+   - **Honesty:** a receipt row is only a line the lab recorded. `logged` is never used for a simulated row. A `proven` chip needs a hop that exists in the run, and is refused in a Mock run. A counter never shows a number it cannot compute: a cell with no data is left out, never drawn as 0. There is no "keys held by the agent" cell, because it has no honest data source.
+   - **Live Story does not draw any of these yet.** `engine.js` passes none of the new fields to the overlay. Wiring them into live Story needs owner decisions that are still open (the spotlight blocks scrolling while it is up; the proof strip would hide Mode, Present and the Story toggle in a live app without a top offset; receipt and compare need a finished run on the page). Until the owner decides, the effects are video-only.
+   - **Checker gates to add when built:** no hex or `rgba()` in `shared/story/overlay.js` and `story.css`; every vendored `shared/story` file hashes to `main`; a lab's `captions.md` that uses `## Style` passes `parseCaptions`.
+
 **Glossary: three different things are called "rail".** Always write the full name.
 - **Chapter rail (video only)**: the scene bar drawn by the Story overlay (`.story-rail`).
 - **Shared rail**: `shared/rail`, the setup sidebar.
@@ -339,6 +359,7 @@ Read first: [`docs/specs/2026-11-29-video-program.md`](2026-11-29-video-program.
 - New shared component rules are keyed on a data attribute, never on a bare class: `.chip[data-tone]`, `.notice[data-tone]`, `.verdict[data-verdict]`, and the same for any later component.
 - Why: 45 to 76 labs already define `.verdict`, `.chip` and `.step-num` in their own CSS, and a bare-class rule in the shared sheet would restyle all of them.
 - A bare `.chip` (no `data-tone`) keeps today's code-tag look (§3.2).
+- The same collision hits the Story overlay: hitl-mfa-lab-LAB draws its verdict line in its own boxed `.verdict`, which collides with the overlay's class of that name. Prefix the overlay's classes (`story-verdict`) when the owner agrees.
 
 ---
 
@@ -560,6 +581,7 @@ Where things live: `th-bridge` and the one-palette spec are on PR #758; rule T4 
 | `docs/specs/2026-11-29-video-program.md` | USE | The video program spec. §3.8 links it. Its header still names the branch `feat/video-rail-receipt`; update the line when its owner next edits it. |
 | `shared/story/VIDEO.md` | UPDATE | Add "Takes keep working" (§1 Protected) and the glossary line for the three rails (§3.8). The slide-card, chapter-rail and receipt rules are already in "Standards added 2026-11-29". |
 | `shared/story/VIDEO-ROLLOUT.md` | UPDATE | It says the video branch merges before wave 4 converts hex. Wave 4 merged first (#782) and the video work followed (#784). It also names the lab `meridian-air-LAB`; the path is `airguard-LAB`. |
+| `docs/HANDOFF-2026-11-30-video-effects-into-ui-standard.md` | USE | Source for the effects in §3.8 item 5 and the live-Story wiring that is still open. RETIRE it (add "Superseded by") once §3.8 is built out and the mock page exists. |
 | `shared/story/README.md`, `ROLLOUT.md`, `ADDING-TO-A-LAB.md` | UPDATE | Change in the same PR as the "Your turn" style (§3.8). |
 | `shared/evidence/lanes.js`, `shared/run-observability/RunObservability.jsx` | UPDATE | Actor and layer labels follow §9. The per-lab override is a shared-kit change, built only on the owner's go (§9 questions 1 and 2). |
 | `docs/AGENT-RUN-ADOPTION-GUIDE.md` | UPDATE | §9 count example keeps "n of N hops". §10 points at the "Takes keep working" rule. |
