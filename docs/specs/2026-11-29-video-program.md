@@ -83,12 +83,15 @@ Each caption wears a basis chip (proven in this run, from the spec, simulated) a
 - Unhappy: a spec citation without a version (refused); a basis that contradicts the mode (a `proven` tag in a Mock take: refused).
 - Cost: medium; the real cost is wording discipline, which the standard already asks for on paper.
 
-### 7. Three lengths from one recording
+### 7. Three lengths from one script: **built in meridian-air-LAB (prototype), short cut recorded**
 1:30, 5:00 and 11:30 cuts.
-- AC1: each cut's length within 10% of its target; each passes every existing gate on its own file (mask leaks 0, frame review, contact sheet read by a person).
-- AC2: no slide over 10 s, and the 1:30 opening slide has a short variant in `captions.md`.
-- Unhappy: a scene failed in the take (the cuts that use it are not produced); per-scene start/end times missing (the rail work in idea 3 is the prerequisite: it writes them).
-- Cost: medium, and it multiplies the review load by three.
+- **Design decision (2026-11-30): one script, three recipes, each its own take (option a), not a cut of the long recording (option b).** The chapter rail is baked into the recorded frames (one segment per recorded scene): cutting scenes out of a recording leaves a rail naming scenes the viewer never sees, and re-drawing it over a cut means re-encoding plus a second rail code path for no gain, because a take costs minutes. A recipe (`video/lengths.py`, `LENGTH=short|medium|full`, default full = unchanged) is a scene set, whether each scene also shows the movie reel, a speed name from the shared `hold.js` (never a number of ours) and, for the short cut, a shorter opening slide (`# Slide: opening-short`, new wording for the owner to approve). Each length passes every gate on its own file.
+- Recipes: short = MA1 (permit), MA3 (refusal with its reason), MA6 (a person approves big money), speed faster, no reel step; medium = MA1, MA2, MA3, MA6, MA7, MA10, normal; full = all eleven, normal.
+- AC1 (built): `result.json` carries `length`, `speed`, `hold_factor`, `target_s`, `duration_s`, `run_wait_s` (waiting for the lab to answer: reported, not counted) and `net_s`; the take is `ok: false` when `net_s` is outside 10% of the target (full has a Real-only target of 690 s; a mock sample of it is reported, not gated; `SCENES_ONLY` and the detail cuts are not gated). A rehearsal writes `holds_s` and `predicted_s`. `video/test_lengths.py`, 12 tests.
+- AC2 (built): no slide over 10 s (the shared formula, times the speed), and the short opening slide is in `captions.md`.
+- Unhappy: a scene that fails in a take makes that take not ok, so no cut that needs it is produced; per-scene start times come from the rail work (idea 3); a short first chapter (the short cut's opening, under 10 s) merges forward so the first scene keeps its name (`chapters.py`, tested), and the short cut's `chapters.txt` has three chapters.
+- Evidence: short recorded as a mock SAMPLE at the monitor profile: **91.2 s** (net 90.3 s, target 90 s, `ok: true`, `mask_leaks: 0`; an earlier take 90.5 s); rehearsal predicted 89.5 s. Medium and full were **not recorded**: medium is predicted at 297.5 s (target 300) and full at 508.7 s (the 2026-11-29 mock sample was 508.2 s), both from the shared holds plus a per-scene overhead calibrated on recordings, so the medium figure is an interpolation, not a measurement.
+- Open: record a medium take and re-calibrate `SCENE_OVERHEAD_S`; a Real short take (the gate counts the scripted length, so gateway latency does not fail it, but it has not been run); the owner approves the opening-short wording. Cost: medium, and it multiplies the review load by three (three files to review per lab).
 
 ## Out of scope
 Audio and narration; changing hop data or lab behaviour for a video; translating; publishing anything; changing the final-UI sheets or tokens (another session owns them); AI-DEMO2 videos.
