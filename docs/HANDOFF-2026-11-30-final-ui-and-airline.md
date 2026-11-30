@@ -2,7 +2,7 @@
 
 **The new UI is the job.** The AirGuard Airlines default is a short side task at the end (section 9).
 
-Written for: the GLM 5.3 agent (or any implementing agent) that builds alone, either **one app at a time** or as a **sweep**, and cannot ask the author questions. This page is the entry point: every UI work item, its spec section, its status, its gate, the order, the decisions, and what you must not decide. The detail lives in the documents it links. Read them; do not build from this summary alone.
+Written for: the building agent (Kimi Pro, GLM 5.3 or any other) that builds alone, either **one app at a time** or as a **sweep**, and cannot ask the author questions. This page is the entry point: every UI work item, its spec section, its status, its gate, the order, the decisions, and what you must not decide. The detail lives in the documents it links. Read them; do not build from this summary alone.
 
 **Owner:** curtismu7. **Who builds:** you. The coordinating session writes these documents; it does not build lab changes. This file supersedes `~/Development/HANDOFF-2026-11-29-final-ui-standard.md` and `~/Development/HANDOFF-2026-11-30-final-ui-missing-components.md`; where they disagree with this file, this file wins.
 
@@ -15,6 +15,7 @@ Written for: the GLM 5.3 agent (or any implementing agent) that builds alone, ei
 | "Build the wave 4 leftovers" | D | 8.3 |
 | "Build the live Story effects" | E | 8.4 |
 | "Update the standards documents" | H | 8.5 |
+| **"Build HITL"** (the first test app) | `docs/HITL-FINAL-UI-TARGET.md` | 8.6b |
 | "Convert `<lab>`" | the runbook, one lab | 8.6 |
 | "Sweep" (all, or a list) | the runbook, section 6 | 8.7 |
 | "Airline only: `<lab>`" or "Airline sweep" | section 9 | 8.8 |
@@ -82,8 +83,11 @@ Each component PR updates the §7 documents its wave touches, in the same PR or 
 ### I. Labs (the runbook)
 - **Proved on a real lab:** a2a-lab-LAB (#41, 2026-11-30) is the first conversion and the worked example for palette, header, type and selection. It also found two defects in the shared header (fixed in #801).
 - **Still missing from §6a:** `test/ui-patterns-final-ui.test.mjs` (the S1, T5, C2 and P10 fixtures) is not on `main`. A version is on branch `final-ui/w1-tests`; add it with track B.
-- **Pilots first:** `hitl-mfa-lab-LAB` (after its PR #94 is merged or closed) and `customer-agent-LAB`. They need wave 2 for their agent-run steps; until it merges, those steps park.
+- **Pilots first:** `hitl-mfa-lab-LAB` (by section J, which builds the shared pieces it needs and takes in PR #94) and `customer-agent-LAB`. They need wave 2 for their agent-run steps; until it merges, those steps park.
 - Then conversions and sweeps by the runbook (`docs/CONVERT-A-LAB-TO-FINAL-UI.md`). No lab has a `docs/FINAL-UI-CONVERSION.md` yet.
+
+### J. HITL, the first pilot: the approved target
+The owner approved a working mock of the whole lab (2026-11-30). Build to [`docs/HITL-FINAL-UI-TARGET.md`](HITL-FINAL-UI-TARGET.md): what is normative, what in the mock is not, what HITL has today that the mock does not draw and that must survive, the order, and the acceptance checks. Visual reference: `docs/final-ui-standard/after-hitl-full-app.html`. The same assembly (chat drives the flow, the beat docked in the chat, one evidence view at a time, the Story strip and rail) is the pattern for every other agent-run lab.
 
 ## 2. UI rules every PR is checked against
 
@@ -104,6 +108,8 @@ Each component PR updates the §7 documents its wave touches, in the same PR or 
 **2026-11-29 (owner):** the Flow view is an opt-in fifth view; a soft glow on the packet; `motion@14.14.0` lives in shared; red is only the primary button and deny; the waiting card is navy with an amber edge (`--warn-bg: var(--surface-2)` in both themes; brown was rejected); Transfer gate, Diagram and Talk track are lab tabs, each with its own mock page; one theme control, the header View menu (built in #782; only lab work remains); slide cards stay dark in both themes; the chapter rail is on by default in the video. **Standard §8 (adopted):** the Impeccable trials (the stale-evidence guard into the shared column, neutral selection fleet-wide, a 1px border instead of side stripes, 44px targets below 600px; rejected: the 110ch `.intro`, and committing `PRODUCT.md` or `.impeccable/` into labs) and the Hallmark rules (accent under 5% of the viewport, word plus shape, 120/220/420ms motion, three weights, the 13px floor, no eyebrows or tracked capitals, hairline before card, four data states; not adopted: no-glow). Never install Hallmark into a lab.
 
 **2026-11-30 (owner):** BUILD-MAP **D1** sticky chat column (supersedes UI-STANDARD amendment 3), **D2** the approval stepper is shared, **D3** a separate motion check script, **D4** beam and badge rules in Flow only, **D5** a pin for `shared/evidence`, **D6** the TopMenu nav slot (built), **D7** the shared diagram control bar in wave 4. Criteria 13 to 16 (above). Picker headings blue (§3.9). Class names keyed on data attributes (§3.10). Ping names (§9). Live Story effects on in Story mode (§3.8). Wave 4's removed test ids get no compatibility ids. The airline default (§10, section 9 here). **You build; sweep or one app at a time.**
+
+**2026-11-30 (owner), HITL:** the whole-app mock is approved as the target; **Flow is the default evidence view in `hitl-mfa-lab-LAB`** (the per-lab go that §1 decision 1 asks for; every other lab still defaults to Sequence); HITL's airline story is an agent that **refunds passengers**.
 
 ## 4. Order of UI work
 
@@ -187,6 +193,7 @@ Then add one of these:
 - **8.4 Live Story:** `Build track E: S1+S2+S3 as one meta PR. The owner has said go for shared/story: <yes | no>.`
 - **8.5 Documents:** `Do track H for the in-repo documents of waves <list>; list the owner's out-of-repo files in your report.`
 - **8.6 One lab:** `Convert <lab> (the runbook, single mode).`
+- **8.6b HITL, start to finish (the first test app):** `Build docs/HITL-FINAL-UI-TARGET.md from section 1a, step 0 to step <3 | 7 | 9>. The owner has said go for shared/story: <yes | no>.`
 - **8.7 Sweep:** `Sweep <all | the labs> (the runbook, section 6). A sweep never builds components.`
 - **8.8 Airline:** `Airline sweep (section 9 of this handoff).`
 

@@ -9,6 +9,7 @@ The visual reference for `docs/specs/2026-11-29-final-ui-standard.md`. Open `ind
 - `after-dialogs.html`: human beats docked in the chat, floating help, and the destructive confirm modal.
 - `after-components.html`: palette with measured contrast, type scale, buttons and selection, chips, cards, forms and data states.
 - `after-story.html`: the seven Story and video effects (spotlight, proof counter, chapter rail, Allow | Refuse, claim chips, run receipt, three lengths) in light and dark, mirroring `shared/story/overlay.js`.
+- `after-hitl-full-app.html`: the whole HITL MFA Lab as one working app (four tabs, nine scenarios, five evidence views, Story with spotlight, proof counter and chapter rail). Approved by the owner 2026-11-30; `docs/HITL-FINAL-UI-TARGET.md` says what is normative.
 - `alt-hallmark.html`: the same agent page under Hallmark's restraint, for comparison.
 - `DESIGN-BRIEF.md`: the brief the pages were built from (direction contract, owner decisions, scenario data).
 
