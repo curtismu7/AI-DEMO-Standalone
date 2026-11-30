@@ -84,3 +84,10 @@ done
 ## Done means
 
 The gates pass. Both cuts have every segment `ok` with `mask_leaks: 0`. The stills of every image slide and pop-out have been read. The owner approved both cuts in the conversation. The release is published with both files, the README links it, and `ROLLOUT.md` is updated.
+
+## Standards added 2026-11-29 (owner)
+
+- **Slide cards stay dark.** The "light by default" rule is about the app theme; the shared overlay's slide cards are dark and that is intended.
+- **Chapter rail on by default** in every lab's take (the shared overlay's `rail()`; `RAIL=0` turns it off), under the bubbles and under every slide so the opening and closing slides stay clean. A take also writes `chapters.txt` and the scene start times (`scenes` in `result.json`).
+- **Run receipt:** the observability slide may use `## Style` / `receipt` in `captions.md`; it is drawn as a timestamped receipt, one row per log line with its origin tag. Same data and same rule 27; only the presentation changes.
+- Spec for the rest (spotlight, proof counter, allow/refuse, claim-to-proof, three lengths) and the fresh start: `docs/specs/2026-11-29-video-program.md`.

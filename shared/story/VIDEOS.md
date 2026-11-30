@@ -8,6 +8,8 @@
 
 ## Recorded videos
 
+> **2026-11-29: fresh start (owner).** Every file listed below was moved to `~/Movies/_video-archive-2026-11-29/` (nothing deleted; the published GitHub releases are still up). Re-record each lab under `docs/specs/2026-11-29-video-program.md`; rows stay as history until each lab's new cut is recorded.
+
 | Lab | Video | When | Kind | Standards | Where | Notes |
 |---|---|---|---|---|---|---|
 | privilege-a2a-anthropic-demo-LAB | `a2a-two-part-LIVE-headless.mp4` + `a2a-two-part-SAMPLE.mp4` (two-part A2A/Bedrock demo) | 2026-11-22 (SAMPLE), 2026-11-21 (aws-a2a LIVE) | SAMPLE + LIVE (headless) | **pass** — published | GitHub release `privilege-a2a-anthropic-demo-lab-video-2026-11-24` (2026-11-24) | The reference lab: masking + leak counter, redacted screenshots, both cuts, owner-approved. Earlier cuts (`aws-a2a-*`, 11-21) superseded by the 11-24 release |

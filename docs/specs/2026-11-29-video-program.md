@@ -1,6 +1,6 @@
 # Video program spec: a fresh start on every lab video, and seven ideas to build into it
 
-**Status:** draft (ideas 3 and 6 built as a prototype, not yet reviewed by the owner; everything else not started)   **Owner:** Curtis (decides every gate below)
+**Status:** agreed on decisions D1-D3 and D5 (2026-11-29); ideas 3 and 6 built (prototype, rail on by default), not yet reviewed by the owner; archive step done; everything else not started   **Owner:** Curtis (decides every gate below)
 **Written:** 2026-11-29. Mocks: [2026-11-29-video-program-mock.html](2026-11-29-video-program-mock.html) (seven animated frames, open in a browser).
 **Branches (local, not pushed):** AI-DEMO-Standalone `feat/video-rail-receipt` (shared overlay, this spec); meridian-air-LAB `feat/video-chapter-rail` (recorder wiring).
 
@@ -8,24 +8,24 @@
 
 Start every lab video again from one improved standard, instead of patching cuts recorded under three generations of rules. The standard keeps what already works (script with sources first, sample before real take, masking and frame review, both enforcement outcomes, no slide over 10 s, opening header per rule 29) and adds seven things that fix what the 11:32 Meridian Air overview shows: dense unreadable screens, a refusal far from its success, no orientation in a long film, an easy-to-skim observability slide, claims the viewer cannot check, and one length for every audience.
 
-## Decisions the owner must make (nothing below runs until answered)
+## Decisions (owner, 2026-11-29)
 
-| # | Decision | Default I would take |
-|---|---|---|
-| D1 | **What "wipe all videos" covers.** Inventory (2026-11-29): published GitHub releases `privilege-a2a-anthropic-demo-LAB` (2026-11-24, 2026-11-28), `poppy-demo-LAB` (`video-2026-11-27`, `poppy-videos-2026-11-17`), `pf-privilege-obo-LAB` (2026-11-25); local take folders `~/Development/a2a-video-out`, `poppy-video-out`, `ai-guard-video-out`; `~/Movies/meridian-air-videos`, `~/Movies/poppy-demo.mp4`; Desktop films `cedar-in-privilege-sample-v2..v7`, `cedar-act-sub-sample`; and **non-lab files on the Desktop** (`A&F demo/` folder, `IMG_1298.mov`, `privilege-owasp-demo.mp4`, `pgc-mock-demo.mp4`) that may be customer or colleague material | Lab recordings only, local files moved to a dated archive folder first; **published releases only when each is named**; the Desktop non-lab files are left alone |
-| D2 | Slide theme: the 2026-11-21 standard says light by default, the shared slide cards are dark | Keep dark cards, record the decision in `VIDEO-BEST-PRACTICES.md` |
-| D3 | Does the rail (idea 3) become default-on, or stay `RAIL=1` until a sample is approved | Opt-in until the owner approves a sample |
-| D4 | Order of re-recording | Meridian Air (most standards-ready pipeline), A2A (reference), Poppy, OBO, HITL, AI Guard, Cedar x2; SPIFFE after its take.py migration |
-| D5 | Where the receipt (idea 6) gets its data in labs that have no run-observability panel (Meridian Air has none: rule 27 was never rolled out to it) | Roll rule 27 into Meridian Air first (its own PR), then adopt the receipt |
+| # | Decision | Answer | State |
+|---|---|---|---|
+| D1 | What "wipe all videos" covers | **Lab recordings, archive first.** Published releases (A2A x2, Poppy x2, OBO x1) are NOT deleted; Desktop non-lab files (`A&F demo/`, `IMG_1298.mov`, `privilege-owasp-demo.mp4`, `pgc-mock-demo.mp4`) are left alone | **Done 2026-11-29:** 55 files (1.2 GB) moved to `~/Movies/_video-archive-2026-11-29/` with `MANIFEST.txt`; no take was running; nothing deleted |
+| D2 | Slide theme | **Keep dark cards.** The written "light by default" applies to the app theme; slide cards are dark | Recorded in `shared/story/VIDEO.md` |
+| D3 | Rail default | **On by default** (`RAIL=0` turns it off) | Done in meridian-air-LAB; each other lab gets it when its take.py adopts the shared bridge |
+| D4 | Re-record order | Not asked; default stands: Meridian Air, A2A, Poppy, OBO, HITL, AI Guard, Cedar x2; SPIFFE after its take.py migration | Open, owner may change |
+| D5 | Receipt data in Meridian Air | **Roll rule 27 into Meridian first** (its own PR), then adopt the receipt | Not started (see "Next") |
 
 ## The fresh start, as steps (each needs its gate)
 
 1. **Inventory frozen.** Table of every video file and release, size, date, lab, whether public (done above; refresh before deleting).
-2. **Archive, then remove (D1).** Local lab files move to `~/Movies/_video-archive-2026-11-29/` with a manifest; a release is deleted only by name, with `gh release delete <tag> --repo curtismu7/<lab> --cleanup-tag`, after the owner says "delete <tag>" in the conversation. Release deletion is not reversible (links break, assets gone unless a local copy exists), so the local copy is archived first.
+2. **Archive (D1, done).** Local lab files moved to `~/Movies/_video-archive-2026-11-29/` with a manifest. Removing the archive, and deleting any release, are separate steps: a release is deleted only by name, with `gh release delete <tag> --repo curtismu7/<lab> --cleanup-tag`, after the owner says "delete <tag>" in the conversation. Release deletion is not reversible (links break, assets gone unless a local copy exists), so the local copy is archived first.
 3. **Trackers reset.** `shared/story/VIDEOS.md` rows become "none recorded; re-record under this spec"; each lab README that links a release drops the link in the same PR as the delete.
 4. **Re-record in the D4 order**, one lab per PR, each through the gates in `shared/story/VIDEO.md` (masking, redacted stills, frame review, owner approval of both cuts, then release).
 
-Acceptance: after step 2, `find` over the D1 scope finds nothing outside the archive; `gh release list` for each named lab shows none of the named tags; the archive manifest lists every moved file with its size. Unhappy: a file in use by a running take (check `pgrep -f 'video/take.py|guarded_take'` first, never stop another session's take); a release a colleague link points to (ask before deleting); a Desktop file not matching a lab (leave it).
+Acceptance (archive step, verified): the D1 folders and files are no longer at their old paths and every one is listed in `MANIFEST.txt` (55 entries); `gh release list` still shows the five published releases. Later, if releases are deleted: `gh release list` for each named lab shows none of the named tags; the archive manifest lists every moved file with its size. Unhappy: a file in use by a running take (check `pgrep -f 'video/take.py|guarded_take'` first, never stop another session's take); a release a colleague link points to (ask before deleting); a Desktop file not matching a lab (leave it).
 
 ## The seven ideas
 
@@ -34,12 +34,12 @@ Each: what it is, acceptance criteria (runnable), unhappy paths, cost, state.
 ### 3. Chapter rail: **built (prototype)**
 One segment per scene along the bottom, current scene named with the video's own clock; the same marks written to `chapters.txt`.
 - AC1: overlay unit tests pass (rail fills done/current/later, survives captions and slides, clamps, replaces rather than stacks, labels are text). `story.test.jsx`, 56 pass in the Meridian worktree.
-- AC2: `RAIL=1 REHEARSE=1 ... take.py` finishes `ok: true`, `mask_leaks: 0`, `result.json` lists `scenes` with start times and short labels.
+- AC2: `REHEARSE=1 ... take.py` (rail on by default; `RAIL=0` off) finishes `ok: true`, `mask_leaks: 0`, `result.json` lists `scenes` with start times and short labels.
 - AC3: a still shows the rail with no page text bleeding through, no red box or bubble under it, and the SAMPLE pill above it (read at 2400 px wide: done, `step-04.png` of the rehearsal).
 - AC4: `chapters.txt` begins `0:00`, every chapter at least 10 s, at least 3 chapters, else the file is empty. `video/test_chapters.py`, 9 tests.
 - Unhappy: a scene with no intro slide uses its id as the label; label longer than 28 characters is cut at a word; fewer than 3 usable chapters writes nothing; the stills cut uses synthetic time (live opening plus held stills), the live cut real time; the rail never takes clicks; it is hidden under every slide card so the opening and closing slides stay clean (rule 29).
 - Collision avoided: the live Story bar sits bottom-right at the highest z-index, so the rail is video-only (only `take.py` calls it).
-- Not yet done: a recorded sample (not a rehearsal), and the 0:00 offset check against a real `ffprobe` of a recorded file.
+- Default changed to ON on 2026-11-29 (owner). Not yet done: a recorded sample (not a rehearsal), and the 0:00 offset check against a real `ffprobe` of a recorded file.
 
 ### 6. Run receipt: **built (prototype)**
 The observability slide as a timestamped receipt, each row tagged logged / simulated / reply / not logged, with a total.
