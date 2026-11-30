@@ -1631,6 +1631,23 @@ function existConds(n) {
     const d = f && flagDef(o.src, f[1]);
     if (d) out = [d];
   }
+  // A React `hidden={X === "lit"}` / `hidden={X !== "lit"}` attribute is an existence condition: the element
+  // renders only while the expression takes the other literal. Tab panels use this (one visible at a time),
+  // so two panels hidden on complementary literals never render together.
+  const h = attrOf(o, 'hidden');
+  if (h && h.type === 'expr') {
+    const hm = new RegExp(String.raw`^\s*([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*(?<![!=<>])([!=]==?)\s*${LIT}\s*$`).exec(h.text);
+    if (hm) out = [...out, { expr: hm[1], lit: litValue(hm[3]), neg: hm[2] !== '==' }];
+  }
+  // `{X && (<el/>)}` renders el only while X is truthy; `{!X && (<el/>)}` only while X is falsy. An element in
+  // the X arm and an element in the !X arm never render together.
+  if (!out.length) {
+    // Bound the scan: a `{X && (` gate opens with a brace; look only from the gap's last `{`.
+    const brace = gap.lastIndexOf('{');
+    const tail = brace < 0 ? '' : gap.slice(brace);
+    const am = /^\{\s*(!?)\s*\(?\s*([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*\)?\s*&&\s*\(?\s*$/.exec(tail);
+    if (am) out = [{ expr: am[2], lit: am[1] !== '!' }];
+  }
   o._ec = out;
   return out;
 }
@@ -1678,7 +1695,7 @@ function condsExclusive(pa, pb, withClass) {
   });
   const ca = collect(pa);
   const cb = collect(pb);
-  return ca.some((x) => cb.some((y) => x.inst === y.inst && x.expr === y.expr && x.lit !== y.lit));
+  return ca.some((x) => cb.some((y) => x.inst === y.inst && x.expr === y.expr && (x.lit !== y.lit || Boolean(x.neg) !== Boolean(y.neg))));
 }
 /** True when two siblings of one parent are different states: arms of one ternary, different early returns, a component's early-return states vs what it passes through. */
 function siblingsExclusive(x, y) {
