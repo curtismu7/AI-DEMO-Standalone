@@ -351,3 +351,9 @@
 [submodule "standalone/observability-run-LAB"]
 	path = standalone/observability-run-LAB
 	url = https://github.com/curtismu7/observability-run-LAB.git
+[submodule "standalone/personal-agents-LAB"]
+	path = standalone/personal-agents-LAB
+	url = https://github.com/curtismu7/personal-agents-LAB.git
+[submodule "standalone/q4-targets-LAB"]
+	path = standalone/q4-targets-LAB
+	url = https://github.com/curtismu7/q4-targets-LAB.git

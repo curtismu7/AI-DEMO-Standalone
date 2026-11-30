@@ -20,6 +20,13 @@ whenever you bump VERSION; never edit an old entry.
 
 <!-- SHELF RELEASES BELOW — newest first, one "## version" heading per release -->
 
+## 3.19 (2026-11-30)
+
+**New labs**
+
+- personal-agents-LAB (Demo, D152, port 7850): Personal Agents discovery and enforcement on an invented fleet. Six sensors, artifact scanning, enforcement per surface (Windows, macOS, browsers, Kubernetes), modes off, audit and enforce, actions warn, allow, monitor and deny, and zero-touch onboarding links. Enforcement starts in audit mode and is opt-in. Mock only; Real needs an Endpoint Controller and is locked. Every product claim is UNVERIFIED.
+- q4-targets-LAB (Demo, D153, port 7851): the seven Q4 2026 roadmap targets (AgentCard JIT brokering, credentials from your own vault, Open Policy Agent, deeper cloud agent coverage, EDR and endpoint-management integration, GraphQL-aware authorization, voice and image content inspection) as mock previews with invented data. Each card says "Target, not shipped"; nothing is measured. Mock only.
+
 ## 3.18 (2026-11-26)
 
 **New labs**
