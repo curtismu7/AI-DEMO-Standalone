@@ -6,7 +6,7 @@
 
 Written for: implementing agents (builders and reviewers) who have not seen the design conversation. Read all of section 1 before touching code. Sections 2 to 6 say exactly what to build. Section 7 lists the standards documents that change.
 
-**Visual reference:** the approved mock pack (before/after pages), built from one stylesheet (`assets/final-ui.css` + `assets/icons.svg`). A copy is in `docs/final-ui-standard/` on this branch. That stylesheet is the **normative reference for values**: when this text and the stylesheet disagree, the stylesheet wins, and you report the gap.
+**Visual reference:** the mock pack (before/after pages), built from one stylesheet (`assets/final-ui.css` + `assets/icons.svg`). The after pages, stylesheet and brief are in `docs/final-ui-standard/` on this branch. The before screenshots are not committed (owner rule); they are in the owner's private review artifact. That stylesheet is the **normative reference for values**: when this text and the stylesheet disagree, the stylesheet wins, and you report the gap.
 
 ---
 
@@ -112,7 +112,7 @@ Every lab tells one run as a story a room can follow: the chat asks, the flow sh
 | `--hairline` NEW | `color-mix(in srgb, var(--muted) 28%, transparent)` | same formula | Decorative separators only. Never a control's only edge. |
 | `--status-deny` NEW alias | `var(--danger-text)` | same | Deny text, strokes and packet. Deny never uses `--accent`. |
 | `--ok-bg` NEW | `color-mix(in srgb, var(--status-ok) 8%, var(--surface))` | `color-mix(in srgb, var(--status-ok) 18%, var(--surface-2))` | Allow tint. Light 8% keeps ok text 4.8:1; dark: status 5.3, body 7.4 |
-| `--warn-bg` NEW | 12% mix of `--status-warn` over `--surface` | 18% over `--surface-2` | Wait tint. Dark: status 5.3, body 7.7 |
+| `--warn-bg` NEW | 12% mix of `--status-warn` over `--surface` | `#33291a` (its own warm tint: amber mixed into navy turns grey) | Wait tint. Dark: amber text 7.6, body 11.0, muted 6.4 |
 | `--info-bg` NEW | 10% mix of `--status-info` over `--surface` | 18% over `--surface-2` | Info tint. Dark: status 5.0, body 7.5 |
 | `--deny-bg` NEW | `var(--accent-soft)` | `var(--accent-soft)` | Deny tint. A red mixed into navy turns violet (no-purple rule), so deny keeps the maroon. Dark: danger-text 8.7, body 12.7 |
 | `--shell-edge` NEW | `transparent` | 18% `--on-box` | 1px line under the navy shell bar, so it separates from the navy page in dark |

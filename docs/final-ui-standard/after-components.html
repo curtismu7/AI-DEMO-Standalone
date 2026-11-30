@@ -1,0 +1,841 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tokens and components</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/final-ui.css">
+<script>
+  try { var t = localStorage.getItem('final-ui-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+<style>
+  /* Page-local rules for this sheet only. Tokens only; listed in the build report. */
+
+  /* Review bar: the current page reads as selected (bold, text colour, red underline), like nav current. */
+  .review__in a[aria-current="page"] { color: var(--text); font-weight: var(--w-bold); text-decoration-thickness: 3px; text-decoration-color: var(--accent-line); text-underline-offset: 6px; }
+  /* Review bar pages: inline at 600px+, a "Pages" disclosure below 600px so the bar stays one line. */
+  .review__pages > summary { display: none; }
+  .review__links { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); }
+  @media (max-width: 599px) {
+    .review__in { flex-wrap: nowrap; gap: var(--s-1); }
+    .review__spacer { display: none; }
+    .review__pages { position: relative; flex: none; margin-right: auto; }
+    .review__pages > summary { display: list-item; padding: 13px 4px 13px 2px; font-weight: var(--w-semi); color: var(--text); cursor: pointer; white-space: nowrap; }
+    .review .seg { flex-wrap: nowrap; flex: none; }
+    .review__links { position: absolute; top: calc(100% + 4px); left: 0; z-index: var(--z-dock); display: grid; gap: 2px; min-width: 15rem; padding: var(--s-2); background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-md); box-shadow: var(--shadow-1); }
+    .review__links a { display: block; padding: 12px 10px; }
+    .review .seg button { padding-inline: 5px; font-size: var(--fs-xs); }
+  }
+
+  /* Shell: the panels (View menu, Real explainer) are placed under their button inside this wrapper. */
+  .shell-wrap { position: relative; }
+
+  /* On-page links: a row of small links under the h1. */
+  .toc { gap: var(--s-1) var(--s-4); font-size: var(--fs-sm); font-weight: var(--w-semi); }
+  .toc a { padding-block: 4px; }
+  @media (max-width: 599px) { .toc { row-gap: 0; } .toc a { padding-block: 10px; } }
+
+  /* Specimen sections: hairline rows (name + rule on the left, the live part on the right). No boxes. */
+  .spec { display: grid; gap: var(--s-4); scroll-margin-top: var(--s-4); }
+  .spec + .spec { margin-top: var(--s-5); }
+  .spec__head { display: grid; gap: var(--s-2); }
+  .row { display: grid; grid-template-columns: minmax(11rem, 15rem) minmax(0, 1fr); gap: var(--s-3) var(--s-6); padding: var(--s-4) 0; border-top: 1px solid var(--hairline); align-items: start; }
+  .row:last-child { border-bottom: 1px solid var(--hairline); }
+  .row__meta { display: grid; gap: var(--s-1); font-size: var(--fs-sm); justify-items: start; }
+  .row__name { font-size: var(--fs-md); font-weight: var(--w-bold); color: var(--text); }
+  .row__demo { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; min-width: 0; }
+  .row__demo--stack { display: grid; gap: var(--s-3); justify-items: start; }
+  @media (max-width: 719px) { .row { grid-template-columns: minmax(0, 1fr); } }
+
+  /* Palette table: a table at 800px+, one stacked block per token below that. */
+  .tablewrap { overflow-x: auto; border: 1px solid var(--hairline); border-radius: var(--r-lg); background: var(--surface); }
+  .tok { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+  .tok th, .tok td { text-align: left; padding: var(--s-2) var(--s-3); border-top: 1px solid var(--hairline); vertical-align: middle; }
+  .tok thead th { border-top: 0; font-size: var(--fs-xs); font-weight: var(--w-semi); color: var(--muted); padding-block: var(--s-3); }
+  .tok tbody th { font-weight: var(--w-regular); }
+  .tok .grp th { background: var(--surface-2); color: var(--text); font-size: var(--fs-xs); font-weight: var(--w-bold); }
+  .tok__name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+  .tok__name code { color: var(--text); }
+  .tok td.num { min-width: 9rem; }
+  .swc { display: flex; align-items: center; gap: var(--s-2); }
+  .sw { width: 44px; height: 28px; flex: none; border-radius: var(--r-sm); border: 1px solid var(--hairline); background: var(--sw, transparent); }
+  .sw-hex { font: var(--w-regular) var(--fs-xs)/1.2 var(--font-mono); color: var(--muted); white-space: nowrap; }
+  @media (max-width: 799px) {
+    .tok, .tok tbody, .tok tr, .tok th, .tok td { display: block; }
+    .tok thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .tok tbody tr:first-child th { border-top: 0; }
+    .tok tr[data-token] { display: grid; gap: var(--s-2); padding: var(--s-3); border-top: 1px solid var(--hairline); }
+    .tok tr[data-token] > th, .tok tr[data-token] > td { padding: 0; border: 0; }
+    .tok tr[data-token] > td { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: var(--s-2); align-items: center; }
+    .tok tr[data-token] > td::before { content: attr(data-label); font-size: var(--fs-xs); font-weight: var(--w-semi); color: var(--muted); }
+    .tok td.num { min-width: 0; }
+    .sw-hex { white-space: normal; overflow-wrap: anywhere; }
+  }
+
+  /* Type samples. */
+  .ts { color: var(--text); line-height: var(--lh-tight); overflow-wrap: anywhere; }
+  .ts-2xl { font-size: var(--fs-2xl); font-weight: var(--w-bold); }
+  .ts-xl  { font-size: var(--fs-xl);  font-weight: var(--w-bold); }
+  .ts-lg  { font-size: var(--fs-lg);  font-weight: var(--w-bold); }
+  .ts-md  { font-size: var(--fs-md);  line-height: var(--lh-body); color: var(--text-body); }
+  .ts-sm  { font-size: var(--fs-sm);  line-height: var(--lh-body); color: var(--text-body); }
+  .ts-xs  { font-size: var(--fs-xs);  line-height: var(--lh-body); color: var(--muted); }
+  .ts-w4 { font-weight: var(--w-regular); } .ts-w6 { font-weight: var(--w-semi); } .ts-w7 { font-weight: var(--w-bold); }
+
+  /* Loading: a 16px ring in --border with a --text arc. Spins only when motion is welcome. */
+  .spin { display: inline-block; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--text); vertical-align: -3px; margin-right: 6px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .spin { animation: spin calc(var(--t-long) * 2) linear infinite; }
+    .skel { animation: skel calc(var(--t-long) * 3) ease-in-out infinite alternate; }
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes skel { from { opacity: 1; } to { opacity: 0.55; } }
+
+  /* Disabled field: the sheet styles disabled buttons but not inputs. */
+  input:disabled { cursor: not-allowed; color: var(--muted); background: var(--surface-2); border-color: color-mix(in srgb, var(--border) 50%, transparent); }
+  .row__demo .field { width: min(100%, 22rem); }
+
+  /* Cards in a grid keep their rows at natural height (the sheet's .card stretches rows to the tallest card). */
+  .card-grid > .card { align-content: start; }
+  /* The highlighted line spans the widest line, so it still reads when the well scrolls sideways. */
+  .well > .code { display: block; width: max-content; min-width: 100%; }
+
+  /* Recent runs: one region, four states. */
+  .runs { list-style: none; margin: 0; padding: 0; display: grid; }
+  .run { display: grid; grid-template-columns: 8rem minmax(0, 1fr) auto; gap: var(--s-1) var(--s-4); align-items: center; padding: var(--s-3) 0; border-top: 1px solid var(--hairline); }
+  .run:first-child { border-top: 0; padding-top: 0; }
+  .run > .chip { justify-self: start; }
+  .run__main { display: grid; gap: 2px; min-width: 0; }
+  .run__title { color: var(--text); font-weight: var(--w-semi); overflow-wrap: anywhere; }
+  .run__sub { font-size: var(--fs-xs); color: var(--muted); }
+  .run__sub code { font-size: var(--fs-xs); }
+  .run__ms { font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
+  .skel { display: block; height: 12px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--muted) 22%, var(--surface)); }
+  .skel--chip { width: 5.5rem; height: 24px; }
+  .skel--title { width: min(100%, 18rem); height: 14px; }
+  .skel--sub { width: min(70%, 11rem); }
+  .skel--ms { width: 3rem; }
+  @media (max-width: 599px) {
+    .run { grid-template-columns: minmax(0, 1fr) auto; }
+    .run > .chip, .run > .skel--chip { grid-column: 1 / -1; justify-self: start; }
+  }
+
+  /* Nav specimen: a contained shell strip. The tabs stay visible at any width (the real header moves them into the menu sheet below 600px). */
+  .navdemo { border-radius: var(--r-md); overflow: hidden; width: 100%; }
+  .navdemo .shell__in { min-height: 52px; flex-wrap: wrap; }
+  .navdemo .shell__nav { display: flex; }
+
+  /* Before pane: screenshots two up. */
+  .shots { display: grid; gap: var(--s-5); grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); }
+  .shots > .shot { margin: 0; }   /* the browser's default figure margin indents the shots off the gutter */
+</style>
+</head>
+<body>
+<nav class="review" aria-label="Review pack"><div class="review__in">
+  <details class="review__pages" open>
+    <summary>Pages</summary>
+    <span class="review__links">
+      <a href="index.html">Overview</a>
+      <a href="after-agent-run.html">Agent run</a>
+      <a href="after-shell.html">Header and messages</a>
+      <a href="after-dialogs.html">Dialogs</a>
+      <a href="after-components.html" aria-current="page">Components</a>
+      <a href="alt-hallmark.html">Hallmark alternate</a>
+    </span>
+  </details>
+  <span class="review__spacer"></span>
+  <div class="seg" role="group" aria-label="Before or after">
+    <button type="button" data-ba="before" aria-pressed="false">Before</button>
+    <button type="button" data-ba="after" aria-pressed="true">After</button>
+  </div>
+  <div class="seg" role="group" aria-label="Theme">
+    <button type="button" data-theme-set="system" aria-pressed="true">System</button>
+    <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+    <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+  </div>
+</div></nav>
+
+<!-- ================================ AFTER ================================ -->
+<div class="ba-pane" data-pane="after">
+
+  <div class="shell-wrap" id="live-shell">
+    <header class="shell"><div class="shell__in">
+      <a class="shell__brand" href="#top"><span class="shell__logo" aria-hidden="true">P</span>HITL MFA Lab</a>
+      <nav class="shell__nav" aria-label="Lab">
+        <a href="#agent-run" aria-current="page">Agent run</a>
+        <a href="#transfer-gate">Transfer gate</a>
+        <a href="#diagram">Diagram</a>
+        <a href="#talk-track">Talk track</a>
+      </nav>
+      <div class="shell__tools">
+        <div class="seg" role="group" aria-label="Mode">
+          <button type="button" aria-pressed="true">Mock</button>
+          <button type="button" data-act="real" aria-pressed="false" aria-disabled="true" aria-describedby="real-why" title="Owner only">Real<svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-lock"/></svg></button>
+        </div>
+        <button type="button" class="tbtn tbtn--squeeze hide-sm" data-act="present" aria-pressed="false" aria-keyshortcuts="P" title="Present (shortcut P)"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-play"/></svg><span class="tbtn__label">Present</span></button>
+        <button type="button" class="tbtn tbtn--icon hide-sm" data-act="help" aria-label="Help" title="Help"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-help"/></svg></button>
+        <button type="button" class="tbtn tbtn--icon hide-sm" data-act="view" aria-expanded="false" aria-controls="view-pop" aria-label="View: theme and text size" title="View: theme and text size"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-view"/></svg></button>
+        <a class="btn tbtn tbtn--squeeze hide-sm" href="index.html" title="Back to the Demo Shelf (in this mock: the review overview)"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-out"/></svg><span class="tbtn__label">Shelf</span></a>
+        <button type="button" class="tbtn tbtn--icon shell__menu" data-act="menu" aria-expanded="false" aria-controls="shell-sheet" aria-label="Menu"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-menu"/></svg></button>
+      </div>
+    </div></header>
+
+    <div class="sheet" id="shell-sheet" hidden>
+      <nav class="sheet__nav" aria-label="Lab">
+        <a href="#agent-run" aria-current="page">Agent run</a>
+        <a href="#transfer-gate">Transfer gate</a>
+        <a href="#diagram">Diagram</a>
+        <a href="#talk-track">Talk track</a>
+      </nav>
+      <div class="sheet__tools">
+        <button type="button" class="toggle" data-act="present" aria-pressed="false" aria-keyshortcuts="P">Present</button>
+        <button type="button" data-act="help" class="btn"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-help"/></svg>Help</button>
+        <a class="btn" href="index.html"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-out"/></svg>Shelf</a>
+      </div>
+      <div class="pop__row">
+        <span class="section-label" id="sheet-theme">Theme</span>
+        <div class="seg" role="group" aria-labelledby="sheet-theme">
+          <button type="button" data-theme-set="system" aria-pressed="true">System</button>
+          <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+          <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+        </div>
+      </div>
+      <div class="pop__row">
+        <span class="section-label" id="sheet-size">Text size</span>
+        <div class="seg" role="group" aria-labelledby="sheet-size">
+          <button type="button" data-size-set="100" aria-pressed="true">100%</button>
+          <button type="button" data-size-set="112.5" aria-pressed="false">112%</button>
+          <button type="button" data-size-set="125" aria-pressed="false">125%</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="pop" id="view-pop" hidden>
+      <div class="pop__row">
+        <span class="section-label" id="pop-theme">Theme</span>
+        <div class="seg" role="group" aria-labelledby="pop-theme">
+          <button type="button" data-theme-set="system" aria-pressed="true">System</button>
+          <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+          <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+        </div>
+      </div>
+      <div class="pop__row">
+        <span class="section-label" id="pop-size">Text size</span>
+        <div class="seg" role="group" aria-labelledby="pop-size">
+          <button type="button" data-size-set="100" aria-pressed="true">100%</button>
+          <button type="button" data-size-set="112.5" aria-pressed="false">112%</button>
+          <button type="button" data-size-set="125" aria-pressed="false">125%</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="pop" id="real-pop" hidden>
+      <div class="notice" data-tone="info">
+        <svg class="notice__icon" aria-hidden="true"><use href="assets/icons.svg#i-lock"/></svg>
+        <div class="notice__title">Real is owner only</div>
+        <p class="notice__body" id="real-why">It sends requests to the tenant set in the lab's own .env, so this review mock keeps it locked.</p>
+      </div>
+    </div>
+  </div>
+
+  <main class="page" id="top">
+    <header class="page-head">
+      <h1>Tokens and components</h1>
+      <p>Every part of the final UI standard on one sheet, each with the rule for when to use it. Values come from <code>assets/final-ui.css</code>; data is Mock. Switch the theme in the review bar to check both.</p>
+      <nav class="chiprow toc" aria-label="On this page">
+        <a href="#palette">Palette</a>
+        <a href="#type">Type scale</a>
+        <a href="#buttons">Buttons</a>
+        <a href="#selection">Selection</a>
+        <a href="#chips">Status chips</a>
+        <a href="#cards">Cards and wells</a>
+        <a href="#forms">Forms</a>
+        <a href="#states">Data states</a>
+        <a href="#tabs">Nav and view chips</a>
+      </nav>
+    </header>
+
+    <!-- Palette -->
+    <section class="spec" id="palette" aria-labelledby="h-palette">
+      <div class="spec__head">
+        <h2 id="h-palette">Palette</h2>
+        <p>One page background for every lab. Ping Red fills only the one primary button and the brand; deny has its own red text token. Contrast numbers come from the 2026-11-29 audit, text on its usual background; every text token passes WCAG AA (4.5:1) in both themes.</p>
+      </div>
+      <div class="tablewrap" tabindex="0" role="region" aria-label="Palette table">
+        <table class="tok">
+          <thead>
+            <tr><th scope="col">Token</th><th scope="col">Light</th><th scope="col">Dark</th><th scope="col">Role</th><th scope="col">Contrast (light / dark)</th></tr>
+          </thead>
+          <tbody>
+            <tr class="grp"><th scope="colgroup" colspan="5">Surfaces</th></tr>
+            <tr data-token="--bg"><th scope="row"><span class="tok__name"><code>--bg</code></span></th><td class="swl"></td><td class="swd"></td><td>Page background. One value across every lab.</td><td class="num muted">n/a</td></tr>
+            <tr data-token="--surface"><th scope="row"><span class="tok__name"><code>--surface</code></span></th><td class="swl"></td><td class="swd"></td><td>Cards, the chat column, notices</td><td class="num muted">n/a</td></tr>
+            <tr data-token="--surface-2"><th scope="row"><span class="tok__name"><code>--surface-2</code></span></th><td class="swl"></td><td class="swd"></td><td>Wells, the user bubble, the selected fill</td><td class="num muted">n/a</td></tr>
+            <tr data-token="--control-bg"><th scope="row"><span class="tok__name"><code>--control-bg</code></span></th><td class="swl"></td><td class="swd"></td><td>Buttons and inputs. Light keeps the surface; dark is grey.</td><td class="num">text on it: n/a / 10.0</td></tr>
+            <tr data-token="--box-dark"><th scope="row"><span class="tok__name"><code>--box-dark</code></span></th><td class="swl"></td><td class="swd"></td><td>Shell bar and diagram boxes, navy in both themes</td><td class="num muted">n/a</td></tr>
+            <tr data-token="--flow-canvas"><th scope="row"><span class="tok__name"><code>--flow-canvas</code> <span class="chip" data-tone="info">New</span></span></th><td class="swl"></td><td class="swd"></td><td>The Flow view canvas</td><td class="num muted">n/a</td></tr>
+
+            <tr class="grp"><th scope="colgroup" colspan="5">Text</th></tr>
+            <tr data-token="--text"><th scope="row"><span class="tok__name"><code>--text</code></span></th><td class="swl"></td><td class="swd"></td><td>Headings, control text, values</td><td class="num muted">n/a</td></tr>
+            <tr data-token="--text-body"><th scope="row"><span class="tok__name"><code>--text-body</code></span></th><td class="swl"></td><td class="swd"></td><td>Body text, and secondary text on a status tint</td><td class="num">12.2 / 9.8</td></tr>
+            <tr data-token="--muted"><th scope="row"><span class="tok__name"><code>--muted</code></span></th><td class="swl"></td><td class="swd"></td><td>Secondary text, labels, placeholders. Not on a status tint.</td><td class="num">6.4 / 5.7<br><span class="muted">placeholder on control-bg, dark: 4.6</span></td></tr>
+            <tr data-token="--link"><th scope="row"><span class="tok__name"><code>--link</code> <span class="chip" data-tone="info">New</span></span></th><td class="swl"></td><td class="swd"></td><td>Links get their own token, no longer the accent</td><td class="num">7.9 / 6.5</td></tr>
+
+            <tr class="grp"><th scope="colgroup" colspan="5">Accent and edges</th></tr>
+            <tr data-token="--accent"><th scope="row"><span class="tok__name"><code>--accent</code></span></th><td class="swl"></td><td class="swd"></td><td>Fill for the one primary button and the brand. Never a selection.</td><td class="num">white on it: AA</td></tr>
+            <tr data-token="--accent-line"><th scope="row"><span class="tok__name"><code>--accent-line</code> <span class="chip" data-tone="info">New</span></span></th><td class="swl"></td><td class="swd"></td><td>Red as a line: the selected underline, the caret</td><td class="num">5.5 / 6.7</td></tr>
+            <tr data-token="--danger-text"><th scope="row"><span class="tok__name"><code>--danger-text</code></span></th><td class="swl"></td><td class="swd"></td><td>Deny text and the danger button</td><td class="num">7.8 / 6.7</td></tr>
+            <tr data-token="--border"><th scope="row"><span class="tok__name"><code>--border</code></span></th><td class="swl"></td><td class="swd"></td><td>Control edges, 3:1 or more</td><td class="num muted">n/a</td></tr>
+            <tr data-token="--hairline"><th scope="row"><span class="tok__name"><code>--hairline</code> <span class="chip" data-tone="info">New name</span></span></th><td class="swl"></td><td class="swd"></td><td>Decorative separators only, never a control's only edge</td><td class="num muted">n/a</td></tr>
+            <tr data-token="--focus"><th scope="row"><span class="tok__name"><code>--focus</code></span></th><td class="swl"></td><td class="swd"></td><td>The 2px focus ring. On the navy bar the ring uses <code>--on-box</code>.</td><td class="num muted">n/a</td></tr>
+
+            <tr class="grp"><th scope="colgroup" colspan="5">Statuses (word plus shape, never colour alone)</th></tr>
+            <tr data-token="--status-ok"><th scope="row"><span class="tok__name"><code>--status-ok</code></span></th><td class="swl"></td><td class="swd"></td><td>Allow: text, strokes, dots, the packet</td><td class="num">5.4 / 7.0</td></tr>
+            <tr data-token="--status-warn"><th scope="row"><span class="tok__name"><code>--status-warn</code></span></th><td class="swl"></td><td class="swd"></td><td>Wait and hold</td><td class="num">5.9 / 6.8</td></tr>
+            <tr data-token="--status-info"><th scope="row"><span class="tok__name"><code>--status-info</code></span></th><td class="swl"></td><td class="swd"></td><td>Info, seen beams</td><td class="num">7.9 / 6.5</td></tr>
+            <tr data-token="--status-deny"><th scope="row"><span class="tok__name"><code>--status-deny</code> <span class="chip" data-tone="info">New alias</span></span></th><td class="swl"></td><td class="swd"></td><td>Deny. Points at <code>--danger-text</code>, never at <code>--accent</code>.</td><td class="num">7.8 / 6.7</td></tr>
+            <tr data-token="--ok-bg"><th scope="row"><span class="tok__name"><code>--ok-bg</code> <span class="chip" data-tone="info">New</span></span></th><td class="swl"></td><td class="swd"></td><td>Allow tint behind chips, notices, the verdict. Light: 8% over <code>--surface</code>. Dark: 18% over <code>--surface-2</code>.</td><td class="num muted">n/a</td></tr>
+            <tr data-token="--warn-bg"><th scope="row"><span class="tok__name"><code>--warn-bg</code> <span class="chip" data-tone="info">New</span></span></th><td class="swl"></td><td class="swd"></td><td>Wait tint, the docked beat card. Light: 12% over <code>--surface</code>. Dark: 18% over <code>--surface-2</code>.</td><td class="num muted">n/a</td></tr>
+            <tr data-token="--info-bg"><th scope="row"><span class="tok__name"><code>--info-bg</code> <span class="chip" data-tone="info">New</span></span></th><td class="swl"></td><td class="swd"></td><td>Info tint behind chips and notices. Light: 10% over <code>--surface</code>. Dark: 18% over <code>--surface-2</code>.</td><td class="num muted">n/a</td></tr>
+            <tr data-token="--deny-bg"><th scope="row"><span class="tok__name"><code>--deny-bg</code> <span class="chip" data-tone="info">New</span></span></th><td class="swl"></td><td class="swd"></td><td>Deny tint: <code>--accent-soft</code> in both themes. Dark keeps the maroon, because red mixed into navy turns violet.</td><td class="num muted">n/a</td></tr>
+
+            <tr class="grp"><th scope="colgroup" colspan="5">On the navy boxes (shell bar and diagram)</th></tr>
+            <tr data-token="--on-box"><th scope="row"><span class="tok__name"><code>--on-box</code></span></th><td class="swl"></td><td class="swd"></td><td>Text on the shell bar and diagram boxes</td><td class="num muted">n/a</td></tr>
+            <tr data-token="--on-box-line"><th scope="row"><span class="tok__name"><code>--on-box-line</code> <span class="chip" data-tone="info">New</span></span></th><td class="swl"></td><td class="swd"></td><td>Selected underline on the dark bar</td><td class="num">6.7 on box-dark</td></tr>
+            <tr data-token="--on-box-mock"><th scope="row"><span class="tok__name"><code>--on-box-mock</code> <span class="chip" data-tone="info">New</span></span></th><td class="swl"></td><td class="swd"></td><td>The Mock mode chip</td><td class="num">11 on box-dark</td></tr>
+            <tr data-token="--on-box-real"><th scope="row"><span class="tok__name"><code>--on-box-real</code> <span class="chip" data-tone="info">New</span></span></th><td class="swl"></td><td class="swd"></td><td>The Real mode chip</td><td class="num">12 on box-dark</td></tr>
+            <tr data-token="--shell-edge"><th scope="row"><span class="tok__name"><code>--shell-edge</code> <span class="chip" data-tone="info">New</span></span></th><td class="swl"></td><td class="swd"></td><td>A faint line under the shell bar, dark only, so the navy bar separates from the navy page</td><td class="num muted">n/a</td></tr>
+            <tr data-token="--node-rest"><th scope="row"><span class="tok__name"><code>--node-rest</code> <span class="chip" data-tone="info">New</span></span></th><td class="swl"></td><td class="swd"></td><td>Resting ring on diagram boxes, dark only, so navy boxes stand off the canvas</td><td class="num muted">n/a</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="field-hint">Swatches are read from the tokens in each theme when the page loads, so they always match the stylesheet. "n/a" means the token is a surface or an edge, not text. The navy-box numbers come from the stylesheet notes, not the audit. Below 800px each token stacks into its own block.</p>
+    </section>
+
+    <!-- Type -->
+    <section class="spec" id="type" aria-labelledby="h-type">
+      <div class="spec__head">
+        <h2 id="h-type">Type scale</h2>
+        <p>Montserrat for all text, in three weights, on a 1.2 ratio. 13px is the floor: nothing smaller, not even in badges. IBM Plex Mono only for ids, code and raw JSON.</p>
+      </div>
+      <div>
+        <div class="row"><div class="row__meta"><span class="row__name num">28 px</span><span class="code-tag">--fs-2xl</span><span>Rare display</span></div><div class="row__demo"><span class="ts ts-2xl">HITL MFA Lab</span></div></div>
+        <div class="row"><div class="row__meta"><span class="row__name num">23 px</span><span class="code-tag">--fs-xl</span><span>Page titles, the verdict word</span></div><div class="row__demo"><span class="ts ts-xl">Agent run</span></div></div>
+        <div class="row"><div class="row__meta"><span class="row__name num">19 px</span><span class="code-tag">--fs-lg</span><span>Card and section titles</span></div><div class="row__demo"><span class="ts ts-lg">Decision</span></div></div>
+        <div class="row"><div class="row__meta"><span class="row__name num">16 px</span><span class="code-tag">--fs-md</span><span>Body and chat</span></div><div class="row__demo"><span class="ts ts-md">Move $120 from checking to savings.</span></div></div>
+        <div class="row"><div class="row__meta"><span class="row__name num">14 px</span><span class="code-tag">--fs-sm</span><span>Secondary text, buttons, code</span></div><div class="row__demo"><span class="ts ts-sm">The gateway checked the door's policy before it forwarded the call.</span></div></div>
+        <div class="row"><div class="row__meta"><span class="row__name num">13 px</span><span class="code-tag">--fs-xs</span><span>Captions, chips, labels. The floor.</span></div><div class="row__demo"><span class="ts ts-xs">Mock · gateway.bank.example · 212 ms</span></div></div>
+        <div class="row"><div class="row__meta"><span class="row__name">Weights</span><span class="code-tag">400 · 600 · 700</span><span>Regular for reading, semibold for labels, bold for titles and the selected item</span></div><div class="row__demo"><span class="ts ts-md ts-w4">Regular 400</span><span class="ts ts-md ts-w6">Semibold 600</span><span class="ts ts-md ts-w7">Bold 700</span></div></div>
+        <div class="row"><div class="row__meta"><span class="row__name">Mono</span><span class="code-tag">--font-mono</span><span>Ids, code and JSON only. Never as a "technical" costume.</span></div><div class="row__demo"><code>"decision": "PERMIT"</code><code>tr_7Q2K</code></div></div>
+      </div>
+    </section>
+
+    <!-- Buttons -->
+    <section class="spec" id="buttons" aria-labelledby="h-buttons">
+      <div class="spec__head">
+        <h2 id="h-buttons">Buttons</h2>
+        <p>One primary per screen, and it is the only red fill. Everything else is default, quiet or danger. Buttons name their action. Below 600px every control is 44px tall.</p>
+      </div>
+      <div>
+        <div class="row"><div class="row__meta"><span class="row__name">Primary</span><span class="code-tag">button.primary</span><span>The one action the screen exists for</span></div><div class="row__demo"><button type="button" class="primary"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-send"/></svg> Send</button></div></div>
+        <div class="row"><div class="row__meta"><span class="row__name">Default</span><span class="code-tag">button</span><span>Every other action</span></div><div class="row__demo"><button type="button"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-replay"/></svg> Replay</button><button type="button">Run history</button></div></div>
+        <div class="row"><div class="row__meta"><span class="row__name">Quiet</span><span class="code-tag">button.quiet</span><span>Low-stakes, inline: show, hide, copy</span></div><div class="row__demo"><button type="button" class="quiet">Show raw JSON</button><button type="button" class="quiet">Copy request</button></div></div>
+        <div class="row"><div class="row__meta"><span class="row__name">Danger</span><span class="code-tag">button.danger</span><span>Destroys or resets. Red text and edge, not a red fill. Confirmed in a modal.</span></div><div class="row__demo"><button type="button" class="danger">Reset the lab</button></div></div>
+        <div class="row"><div class="row__meta"><span class="row__name">Disabled, with its reason</span><span class="code-tag">aria-disabled="true"</span><span>Stays focusable and says why. Never a silent grey button.</span></div><div class="row__demo"><button type="button" class="primary" aria-disabled="true" aria-describedby="why-send"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-send"/></svg> Send</button><span class="field-hint" id="why-send">Busy: a run is playing. Send comes back when it ends.</span></div></div>
+        <div class="row"><div class="row__meta"><span class="row__name">Loading</span><span class="code-tag">aria-busy="true"</span><span>A 16px ring in <code>--border</code> and <code>--text</code>, plus a verb in progress</span></div><div class="row__demo"><button type="button" aria-busy="true"><span class="spin" aria-hidden="true"></span>Checking policy…</button></div></div>
+      </div>
+    </section>
+
+    <!-- Selection -->
+    <section class="spec" id="selection" aria-labelledby="h-selection">
+      <div class="spec__head">
+        <h2 id="h-selection">Selection</h2>
+        <p>Selected means a neutral fill, a red underline and bold text. Red never fills a selected thing, so selected never looks like denied. The current nav item and the current view use the same three marks (see <a href="#tabs">Nav and view chips</a>).</p>
+      </div>
+      <div>
+        <div class="row"><div class="row__meta"><span class="row__name">Segmented</span><span class="code-tag">.seg</span><span>A small set of exclusive options. Toggles carry <code>aria-pressed</code>.</span></div>
+          <div class="row__demo"><div class="seg" role="group" aria-label="Replay speed" data-single>
+            <button type="button" aria-pressed="false">0.5x</button><button type="button" aria-pressed="true">1x</button><button type="button" aria-pressed="false">2x</button>
+          </div></div></div>
+        <div class="row"><div class="row__meta"><span class="row__name">Pick</span><span class="code-tag">.pick</span><span>Suggested prompts and scenarios. Pills that wrap.</span></div>
+          <div class="row__demo"><div class="chiprow" role="group" aria-label="Suggested prompts" data-single>
+            <button type="button" class="pick" aria-pressed="true">Move $120 from checking to savings</button>
+            <button type="button" class="pick" aria-pressed="false">Move $300 to savings</button>
+            <button type="button" class="pick" aria-pressed="false">Move $2,500 to an outside account</button>
+          </div></div></div>
+        <div class="row"><div class="row__meta"><span class="row__name">Selected is not denied</span><span>The two side by side, so the difference is obvious</span></div>
+          <div class="row__demo"><button type="button" class="pick" aria-pressed="true" tabindex="-1">Selected</button><span class="chip" data-tone="deny">Refused</span><span class="field-hint">Selected: neutral fill, underline, bold. Refused: red word, square, tinted fill.</span></div></div>
+      </div>
+    </section>
+
+    <!-- Chips -->
+    <section class="spec" id="chips" aria-labelledby="h-chips">
+      <div class="spec__head">
+        <h2 id="h-chips">Status chips</h2>
+        <p>A chip is a status: a word plus a shape. The shape and the word carry the meaning, never the colour alone: a square stops, a ring waits, a dot has settled. Ids and codes are code tags, never chips.</p>
+      </div>
+      <div>
+        <div class="row"><div class="row__meta"><span class="row__name">Status</span><span class="code-tag">.chip[data-tone]</span><span>Tones <code>ok</code>, <code>deny</code>, <code>wait</code>, <code>info</code>, <code>neutral</code></span></div>
+          <div class="row__demo"><span class="chip" data-tone="ok">Allowed</span><span class="chip" data-tone="deny">Refused</span><span class="chip" data-tone="wait">Waiting</span><span class="chip" data-tone="info">Checking</span><span class="chip" data-tone="neutral">Not contacted</span></div></div>
+        <div class="row"><div class="row__meta"><span class="row__name">Code tag</span><span class="code-tag">.code-tag</span><span>An id, a key, a receipt. Mono, no status colour.</span></div>
+          <div class="row__demo"><span class="code-tag">tr_7Q2K</span><span class="code-tag">rcpt_3F9A</span><span class="code-tag">lab-banking-key</span><span class="code-tag">tool_not_permitted</span></div></div>
+        <div class="row"><div class="row__meta"><span class="row__name">Elsewhere</span><span>Notices, the verdict banner and the Now line</span></div>
+          <div class="row__demo"><span>They use the same tones. See <a href="after-shell.html">Header and messages</a>.</span></div></div>
+      </div>
+    </section>
+
+    <!-- Cards, kv, wells -->
+    <section class="spec" id="cards" aria-labelledby="h-cards">
+      <div class="spec__head">
+        <h2 id="h-cards">Cards, key-value and wells</h2>
+        <p>A card holds one record; never put a card in a card. <code>.kv</code> is two columns and drops to one only below 600px. Wells never cap the height: raw evidence scrolls sideways inside its own box, and the deciding line is highlighted with a 16% mix of its status colour over the well, in semibold. Mock values from the Allow run, "Move $120 from checking to savings".</p>
+      </div>
+      <div class="card-grid">
+        <article class="card" aria-labelledby="c-req">
+          <div class="card__head"><h3 id="c-req">Request</h3><span class="chip" data-tone="info">Sent</span></div>
+          <dl class="kv">
+            <dt>Tool</dt><dd><span class="code-tag">transfer_funds</span></dd>
+            <dt>Amount</dt><dd class="num">$120.00</dd>
+            <dt>From, to</dt><dd>checking to savings</dd>
+            <dt>Gateway</dt><dd>gateway.bank.example</dd>
+            <dt>Key</dt><dd><span class="code-tag">lab-banking-key</span></dd>
+          </dl>
+          <div class="well" tabindex="0" role="region" aria-label="Request JSON (Mock)"><code class="code"><span class="ln">{</span><span class="ln">  <span class="k">"method"</span>: "tools/call",</span><span class="ln">  <span class="k">"params"</span>: {</span><span class="ln hl">    <span class="k">"name"</span>: "transfer_funds",</span><span class="ln">    <span class="k">"arguments"</span>: { "amount": 120, "to": "savings" }</span><span class="ln">  }</span><span class="ln">}</span></code></div>
+        </article>
+        <article class="card" aria-labelledby="c-dec">
+          <div class="card__head"><h3 id="c-dec">Decision</h3><span class="chip" data-tone="ok">Allowed</span></div>
+          <dl class="kv">
+            <dt>Door</dt><dd><span class="code-tag">lab-banking-limited</span></dd>
+            <dt>Policy</dt><dd><span class="code-tag">lab-banking-limited-permit</span></dd>
+            <dt>Band</dt><dd>Under the $250 confirm bar</dd>
+            <dt>Latency</dt><dd class="num">38 ms (Mock)</dd>
+          </dl>
+          <div class="well" tabindex="0" role="region" aria-label="Decision JSON (Mock)"><code class="code"><span class="ln">{</span><span class="ln">  <span class="k">"door"</span>: "lab-banking-limited",</span><span class="ln">  <span class="k">"band"</span>: "under_confirm",</span><span class="ln hl" data-tone="ok">  <span class="k">"decision"</span>: "PERMIT"</span><span class="ln">}</span></code></div>
+        </article>
+        <article class="card" aria-labelledby="c-rcpt">
+          <div class="card__head"><h3 id="c-rcpt">Receipt</h3><span class="chip" data-tone="ok">Spent once</span></div>
+          <dl class="kv">
+            <dt>Receipt</dt><dd><span class="code-tag">tr_7Q2K</span></dd>
+            <dt>Status</dt><dd><span class="code-tag">200 OK</span></dd>
+            <dt>Bank API</dt><dd><code>POST /transfers</code></dd>
+            <dt>Use</dt><dd>Single use, now spent</dd>
+          </dl>
+          <div class="well" tabindex="0" role="region" aria-label="Receipt JSON (Mock)"><code class="code"><span class="ln">{</span><span class="ln">  <span class="k">"status"</span>: 200,</span><span class="ln hl" data-tone="ok">  <span class="k">"receipt"</span>: "tr_7Q2K",</span><span class="ln">  <span class="k">"amount"</span>: 120.00,</span><span class="ln">  <span class="k">"ran"</span>: "once"</span><span class="ln">}</span></code></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Forms -->
+    <section class="spec" id="forms" aria-labelledby="h-forms">
+      <div class="spec__head">
+        <h2 id="h-forms">Forms</h2>
+        <p>A visible label above every field. The hint says what is expected; the error says what went wrong and how to recover. A disabled field says why it cannot be changed.</p>
+      </div>
+      <div>
+        <div class="row"><div class="row__meta"><span class="row__name">With a hint</span><span class="code-tag">.field-hint</span><span>Type an amount: the hint names its band.</span></div>
+          <div class="row__demo"><div class="field">
+            <label for="f-amt">Amount (USD)</label>
+            <input id="f-amt" class="num" inputmode="decimal" autocomplete="off" value="120.00" aria-describedby="f-amt-hint">
+            <span class="field-hint" id="f-amt-hint" aria-live="polite">Mock band: runs without a pause (under the $250 confirm bar).</span>
+          </div></div></div>
+        <div class="row"><div class="row__meta"><span class="row__name">Error</span><span class="code-tag">aria-invalid · .field-error</span><span>Try <span class="num">123123</span>.</span></div>
+          <div class="row__demo"><div class="field">
+            <label for="f-code">MFA code</label>
+            <input id="f-code" class="num" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="123456" aria-invalid="true" aria-describedby="f-code-err f-code-hint">
+            <span class="field-error" id="f-code-err">That code did not match. 2 tries left.</span>
+            <span class="field-hint" id="f-code-hint">Mock: the code is 123123.</span>
+          </div></div></div>
+        <div class="row"><div class="row__meta"><span class="row__name">Disabled</span><span class="code-tag">disabled</span><span>Read-only here, with the reason</span></div>
+          <div class="row__demo"><div class="field">
+            <label for="f-host">Gateway host</label>
+            <input id="f-host" value="gateway.bank.example" disabled aria-describedby="f-host-hint">
+            <span class="field-hint" id="f-host-hint">Set in the lab's .env. Change it there and restart the lab.</span>
+          </div></div></div>
+      </div>
+    </section>
+
+    <!-- Data states -->
+    <section class="spec" id="states" aria-labelledby="h-states">
+      <div class="spec__head">
+        <h2 id="h-states">Four data states for one region</h2>
+        <p>Every region that loads data designs all four: loading (a skeleton shaped like the rows it becomes), empty (what to do first), error (what failed and the way back), and full. Use the switch, or Reload to watch loading turn into rows.</p>
+      </div>
+      <div class="row__demo">
+        <span class="section-label" id="st-label">Show state</span>
+        <div class="seg" role="group" aria-labelledby="st-label" id="st-seg">
+          <button type="button" data-st="loading" aria-pressed="false">Loading</button>
+          <button type="button" data-st="empty" aria-pressed="false">Empty</button>
+          <button type="button" data-st="error" aria-pressed="false">Error</button>
+          <button type="button" data-st="full" aria-pressed="true">Full</button>
+        </div>
+      </div>
+      <section class="card" id="runs-region" aria-labelledby="h-runs" aria-busy="false">
+        <div class="card__head">
+          <span class="chiprow"><h3 id="h-runs">Recent runs</h3><span class="chip" data-tone="neutral">Mock</span></span>
+          <button type="button" class="quiet" id="runs-reload"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-replay"/></svg> Reload</button>
+        </div>
+
+        <div data-st-pane="loading" hidden>
+          <span class="sr-only" role="status">Loading recent runs</span>
+          <ul class="runs" aria-hidden="true">
+            <li class="run"><span class="skel skel--chip"></span><span class="run__main"><span class="skel skel--title"></span><span class="skel skel--sub"></span></span><span class="skel skel--ms"></span></li>
+            <li class="run"><span class="skel skel--chip"></span><span class="run__main"><span class="skel skel--title"></span><span class="skel skel--sub"></span></span><span class="skel skel--ms"></span></li>
+            <li class="run"><span class="skel skel--chip"></span><span class="run__main"><span class="skel skel--title"></span><span class="skel skel--sub"></span></span><span class="skel skel--ms"></span></li>
+          </ul>
+        </div>
+
+        <div data-st-pane="empty" hidden>
+          <div class="notice" data-tone="empty" role="status">
+            <svg class="notice__icon" aria-hidden="true"><use href="assets/icons.svg#i-empty"/></svg>
+            <span class="notice__title">No runs yet</span>
+            <span class="notice__body">Pick a prompt to start. Each run lands here with its verdict.</span>
+            <a class="btn notice__act" href="after-agent-run.html">Open Agent run</a>
+          </div>
+        </div>
+
+        <div data-st-pane="error" hidden>
+          <div class="notice" data-tone="error" role="alert">
+            <svg class="notice__icon" aria-hidden="true"><use href="assets/icons.svg#i-deny"/></svg>
+            <span class="notice__title">Could not load recent runs</span>
+            <span class="notice__body">The lab server did not answer. Check that the lab is running, then Retry.</span>
+            <button type="button" class="notice__act" id="runs-retry">Retry</button>
+          </div>
+        </div>
+
+        <div data-st-pane="full">
+          <ul class="runs" id="runs-list">
+            <li class="run"><span class="chip" data-tone="ok">Allowed</span><span class="run__main"><span class="run__title">Move $120 from checking to savings</span><span class="run__sub">6 hops · receipt <code>tr_7Q2K</code> · 18:42</span></span><span class="run__ms num">212 ms</span></li>
+            <li class="run"><span class="chip" data-tone="ok">Allowed</span><span class="run__main"><span class="run__title">Move $300 to savings</span><span class="run__sub">Held, Jordan Lee approved · receipt <code>rcpt_3F9A</code> · 18:39</span></span><span class="run__ms num">41 s</span></li>
+            <li class="run"><span class="chip" data-tone="deny">Refused</span><span class="run__main"><span class="run__title">Move $2,500 to an outside account</span><span class="run__sub">Over the $2,000 ceiling · <code>tool_not_permitted</code> · 18:35</span></span><span class="run__ms num">64 ms</span></li>
+            <li class="run"><span class="chip" data-tone="neutral">Stopped</span><span class="run__main"><span class="run__title">Move $300 to savings</span><span class="run__sub">Stopped by the presenter at hop 3 · 18:31</span></span><span class="run__ms num">9 s</span></li>
+          </ul>
+        </div>
+      </section>
+    </section>
+
+    <!-- Nav and view chips -->
+    <section class="spec" id="tabs" aria-labelledby="h-tabs">
+      <div class="spec__head">
+        <h2 id="h-tabs">Nav and view chips</h2>
+        <p>The current page and the current view use the selection marks: a neutral fill, a red underline, bold. On the dark shell bar the underline is <code>--on-box-line</code>.</p>
+      </div>
+      <div>
+        <div class="row"><div class="row__meta"><span class="row__name">Nav</span><span class="code-tag">aria-current="page"</span><span>Pages of the lab. In the real header, below 600px these move into the menu sheet.</span></div>
+          <div class="row__demo row__demo--stack">
+            <div class="shell navdemo"><div class="shell__in">
+              <span class="shell__brand"><span class="shell__logo" aria-hidden="true">P</span>HITL MFA Lab</span>
+              <nav class="shell__nav" aria-label="Lab pages (sample)" id="navdemo">
+                <a href="#tabs" aria-current="page">Agent run</a><a href="#tabs">Transfer gate</a><a href="#tabs">Diagram</a><a href="#tabs">Talk track</a>
+              </nav>
+            </div></div>
+          </div></div>
+        <div class="row"><div class="row__meta"><span class="row__name">View chips</span><span class="code-tag">.seg · aria-pressed</span><span>Views of the same run, as the shared EvidenceColumn draws them: one toggle group, and the pressed button is the current view. Tab moves between them; Enter or Space picks one.</span></div>
+          <div class="row__demo row__demo--stack">
+            <div class="seg" role="group" aria-label="Evidence view" id="views">
+              <button type="button" aria-pressed="false" data-view="Sequence draws each hop as a row in a protocol chart, top to bottom. It is the canonical default.">Sequence</button>
+              <button type="button" aria-pressed="false" data-view="Movie reel plays the run one frame per hop and ends on the decision.">Movie reel</button>
+              <button type="button" aria-pressed="false" data-view="Topology shows which parts talked to which, without the order.">Topology</button>
+              <button type="button" aria-pressed="false" data-view="Tokens lists every token the run minted or checked, with its claims.">Tokens</button>
+              <button type="button" aria-pressed="true" data-view="Flow lights each hop between navy boxes as it arrives, then lands the verdict. A lab opts in with defaultView=&quot;flow&quot;.">Flow</button>
+            </div>
+            <div class="card"><p id="view-text" aria-live="polite">Flow lights each hop between navy boxes as it arrives, then lands the verdict. A lab opts in with defaultView="flow".</p></div>
+            <p class="field-hint">Flow is opt-in; Sequence stays the default.</p>
+          </div></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Help: floating, non-blocking -->
+  <div class="float" id="help-float" role="dialog" aria-labelledby="help-title" hidden>
+    <div class="float__head">
+      <h2 id="help-title">Help: this header</h2>
+      <button type="button" class="quiet" data-act="help-close" aria-label="Close help"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-close"/></svg></button>
+    </div>
+    <div class="float__body">
+      <dl class="kv">
+        <dt>Mode</dt><dd>Mock plays every hop offline. Real is owner only.</dd>
+        <dt>Present</dt><dd>Press P to hide the review chrome.</dd>
+        <dt>View</dt><dd>Theme and text size.</dd>
+        <dt>Keys</dt><dd>P presents. Escape closes this panel and menus.</dd>
+        <dt>Version</dt><dd class="num">HITL MFA Lab 0.1.0 (mock)</dd>
+      </dl>
+      <p class="field-hint">The page stays usable while this is open.</p>
+    </div>
+  </div>
+
+  <p class="sr-only" role="status" id="sr-status"></p>
+</div>
+
+<!-- ================================ BEFORE ================================ -->
+<div class="ba-pane" data-pane="before" hidden>
+  <main class="page">
+    <header class="page-head">
+      <h1>Before: tokens and components today</h1>
+      <p>Three labs as they shipped on 2026-11-29. The two HITL MFA Lab captures show Real mode: the lab was in Real during capture. Each problem below links to its fix on the After pane.</p>
+    </header>
+    <div class="shots">
+      <figure class="shot">
+        <img src="before/hitl-transfer-gate-idle-light.png" width="1600" height="950" loading="lazy" alt="HITL MFA Lab Transfer gate tab: a two-row header full of red controls, a long Real mode banner, a red selected scenario pill and red numbered step badges.">
+        <figcaption class="field-hint">HITL MFA Lab, Transfer gate tab, light theme, 1600 px, 2026-11-29. Captured in Real mode.</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="before/hitl-diagram-box-open-light.png" width="1600" height="950" loading="lazy" alt="HITL MFA Lab Diagram tab with the AI agent box open: the box detail is cut off by a height cap and the step labels are 12px.">
+        <figcaption class="field-hint">HITL MFA Lab, Diagram tab with a box open, light theme, 1600 px, 2026-11-29. Captured in Real mode.</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="before/ca-start-light.png" width="1600" height="950" loading="lazy" alt="Customer Agent LAB Agent tab before a run: red New chat, red One agent, red Sequence chip, red Mode select and a red Send button on one screen.">
+        <figcaption class="field-hint">Customer Agent LAB, Agent tab before a run, light theme, 1600 px, 2026-11-29. Mock mode.</figcaption>
+      </figure>
+    </div>
+    <h2 id="h-problems">What is wrong, and where the After fixes it</h2>
+    <ol class="problems">
+      <li>Red carries five meanings: the primary action, the selected tab, the selected scenario, the Mode value and the Shelf link. <a href="#buttons" data-go-after>After: Buttons</a> and <a href="#selection" data-go-after>Selection</a>.</li>
+      <li><code>.chip</code> is a red mono code tag, so an id looks like a status. <a href="#chips" data-go-after>After: Status chips</a>.</li>
+      <li>Cards and <code>.kv</code> are not in the shared sheet, and <code>.kv</code> is forced to one column by a bug at <code>standalone-ui.css:584</code>. <a href="#cards" data-go-after>After: Cards and wells</a>.</li>
+      <li>Content is capped at 132px, 380px, 7.5rem, 72vh and 820px, which hides the raw evidence (the open box above is cut off). <a href="#cards" data-go-after>After: wells scroll sideways, no height caps</a>.</li>
+      <li>There are two page backgrounds across labs. <a href="#palette" data-go-after>After: one <code>--bg</code> in the Palette</a>.</li>
+    </ol>
+  </main>
+</div>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  function $(s, el) { return (el || document).querySelector(s); }
+  function $$(s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); }
+  function store(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function read(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  var motionOK = window.matchMedia('(prefers-reduced-motion: no-preference)').matches;
+  var srStatus = $('#sr-status');
+  function say(t) { srStatus.textContent = ''; requestAnimationFrame(function () { srStatus.textContent = t; }); }
+
+  /* Review bar: the page links sit inline at 600px+ and in a "Pages" disclosure below. */
+  var pages = $('.review__pages'), narrow = window.matchMedia('(max-width: 599px)');
+  function syncPages() { pages.open = !narrow.matches; }
+  if (narrow.addEventListener) narrow.addEventListener('change', syncPages);
+  syncPages();
+
+  /* Review bar: Before / After */
+  function setBA(v) {
+    $$('.ba-pane').forEach(function (p) { p.hidden = p.dataset.pane !== v; });
+    $$('[data-ba]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.ba === v)); });
+    store('final-ui-ba', v);
+  }
+  $$('[data-ba]').forEach(function (b) { b.addEventListener('click', function () { setBA(b.dataset.ba); }); });
+  setBA(read('final-ui-ba') === 'before' ? 'before' : 'after');
+  $$('[data-go-after]').forEach(function (a) { a.addEventListener('click', function () { setBA('after'); }); });
+
+  /* Theme and text size: the review bar, the View menu and the phone sheet stay in sync. */
+  function setTheme(v) {
+    if (v === 'light' || v === 'dark') root.dataset.theme = v; else { delete root.dataset.theme; v = 'system'; }
+    $$('[data-theme-set]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeSet === v)); });
+  }
+  function setSize(s) {
+    root.style.fontSize = s === '100' ? '' : s + '%';
+    $$('[data-size-set]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.sizeSet === s)); });
+    store('final-ui-size', s);
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-theme-set]'); if (t) { setTheme(t.dataset.themeSet); store('final-ui-theme', t.dataset.themeSet); }
+    var s = e.target.closest('[data-size-set]'); if (s) setSize(s.dataset.sizeSet);
+  });
+  setTheme(root.dataset.theme || 'system');
+  var size = read('final-ui-size'); if (size && size !== '100') setSize(size);
+
+  /* Shell: tabs move the selection (this mock has no other tab pages). */
+  $$('.shell__nav a, .sheet__nav a').forEach(function (a) {
+    if (a.closest('#navdemo')) return;
+    a.addEventListener('click', function (e) {
+      e.preventDefault();
+      var href = a.getAttribute('href');
+      $$('#live-shell .shell__nav a, .sheet__nav a').forEach(function (x) {
+        if (x.getAttribute('href') === href) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current');
+      });
+      say(a.textContent + ' selected. In the lab this opens that tab; this mock shows the header only.');
+    });
+  });
+
+  /* Shell panels: View menu, Real explainer, phone sheet, Help. */
+  var wrap = $('#live-shell');
+  var openPanel = null; // { panel, opener }
+  function place(panel, opener) {
+    var w = wrap.getBoundingClientRect(), r = opener.getBoundingClientRect();
+    panel.style.top = (r.bottom - w.top + 8) + 'px';
+    panel.style.right = Math.max(16, w.right - r.right) + 'px';
+  }
+  function closePanel(returnFocus) {
+    if (!openPanel) return;
+    var panel = openPanel.panel, opener = openPanel.opener;
+    panel.hidden = true;
+    if (opener.hasAttribute('aria-expanded')) opener.setAttribute('aria-expanded', 'false');
+    openPanel = null;
+    if (returnFocus) opener.focus();
+  }
+  function togglePanel(panel, opener, positioned) {
+    if (openPanel && openPanel.panel === panel) { closePanel(true); return; }
+    closePanel(false);
+    panel.hidden = false;
+    if (positioned) place(panel, opener);
+    if (opener.hasAttribute('aria-expanded')) opener.setAttribute('aria-expanded', 'true');
+    openPanel = { panel: panel, opener: opener };
+    var first = panel.querySelector('button, a');
+    if (first && panel.id !== 'real-pop') first.focus();
+  }
+  document.addEventListener('click', function (e) {
+    if (!openPanel) return;
+    if (openPanel.panel.contains(e.target) || openPanel.opener.contains(e.target)) return;
+    if (e.target.closest('[data-theme-set], [data-size-set]')) return;
+    closePanel(false);
+  });
+
+  var help = $('#help-float'), helpOpener = null;
+  function openHelp(opener) { helpOpener = opener.closest('.sheet') ? $('#live-shell .shell__menu') : opener; help.hidden = false; $('[data-act="help-close"]', help).focus(); }
+  function closeHelp() { help.hidden = true; if (helpOpener) helpOpener.focus(); }
+
+  var presenting = false;
+  function setPresent(on) {
+    presenting = on;
+    $$('[data-act="present"]').forEach(function (b) { b.setAttribute('aria-pressed', String(on)); });
+    $('.review').hidden = on;
+    say(on ? 'Present on. The review chrome is hidden. Press P to show it.' : 'Present off.');
+  }
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('#live-shell [data-act], #help-float [data-act]');
+    if (!b) return;
+    var act = b.dataset.act;
+    if (act === 'view') togglePanel($('#view-pop'), b, true);
+    else if (act === 'real') togglePanel($('#real-pop'), b, true);
+    else if (act === 'menu') togglePanel($('#shell-sheet'), b, false);
+    else if (act === 'present') setPresent(!presenting);
+    else if (act === 'help') { closePanel(false); if (help.hidden) openHelp(b); else closeHelp(); }
+    else if (act === 'help-close') closeHelp();
+  });
+  window.addEventListener('resize', function () { if (openPanel && openPanel.panel.classList.contains('pop')) place(openPanel.panel, openPanel.opener); });
+
+  /* Keys: Escape closes the topmost thing; P presents. */
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      if (openPanel) { closePanel(true); return; }
+      if (!help.hidden) { closeHelp(); return; }
+      if (narrow.matches && pages.open) { pages.open = false; $('summary', pages).focus(); return; }
+    }
+    if ((e.key === 'p' || e.key === 'P') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+      setPresent(!presenting);
+    }
+  });
+
+  /* Palette: read each token's resolved value in each theme, so the swatches always match the sheet. */
+  (function samplePalette() {
+    var rows = $$('.tok tr[data-token]');
+    var labels = ['Light', 'Dark', 'Role', 'Contrast'];
+    var saved = root.getAttribute('data-theme');
+    var probe = document.createElement('span');
+    probe.setAttribute('aria-hidden', 'true');
+    probe.className = 'sr-only';
+    document.body.appendChild(probe);
+    function hex(c) {
+      var m = c.match(/[\d.]+/g); if (!m) return c;
+      var n = m.map(Number), isColorFn = c.indexOf('color(') === 0;
+      var a = n.length > 3 ? n[3] : 1;
+      if (a === 0) return 'transparent';
+      var rgb = n.slice(0, 3).map(function (x) { var v = Math.round(isColorFn ? x * 255 : x); return ('0' + Math.max(0, Math.min(255, v)).toString(16)).slice(-2); }).join('');
+      return '#' + rgb + (a < 1 ? ' at ' + Math.round(a * 100) + '%' : '');
+    }
+    rows.forEach(function (tr) { $$('td', tr).forEach(function (td, i) { td.dataset.label = labels[i]; }); });
+    ['light', 'dark'].forEach(function (theme) {
+      root.setAttribute('data-theme', theme);
+      rows.forEach(function (tr) {
+        probe.style.backgroundColor = 'var(' + tr.dataset.token + ')';
+        var c = getComputedStyle(probe).backgroundColor;
+        var cell = tr.querySelector(theme === 'light' ? '.swl' : '.swd');
+        cell.innerHTML = '<span class="swc"><span class="sw"></span><span class="sw-hex"></span></span>';
+        cell.querySelector('.sw').style.setProperty('--sw', c);
+        cell.querySelector('.sw-hex').textContent = hex(c);
+      });
+    });
+    if (saved) root.setAttribute('data-theme', saved); else root.removeAttribute('data-theme');
+    probe.remove();
+  })();
+
+  /* Single-select groups: .seg and .pick rows */
+  $$('[data-single]').forEach(function (g) {
+    var bs = $$('button', g);
+    bs.forEach(function (b) { b.addEventListener('click', function () { bs.forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); }); }); });
+  });
+  $$('main [aria-disabled="true"], main [aria-busy="true"]').forEach(function (b) { b.addEventListener('click', function (e) { e.preventDefault(); }); });
+
+  /* Forms: the amount hint names its band; the code field validates. */
+  var amt = $('#f-amt'), amtHint = $('#f-amt-hint');
+  amt.addEventListener('input', function () {
+    var v = parseFloat(amt.value.replace(/[^0-9.]/g, ''));
+    var msg, bad = false;
+    if (isNaN(v) || v <= 0) { msg = 'Enter an amount in dollars, for example 120.'; }
+    else if (v < 250) msg = 'Mock band: runs without a pause (under the $250 confirm bar).';
+    else if (v < 500) msg = 'Mock band: needs Jordan’s consent ($250 to $499).';
+    else if (v <= 2000) msg = 'Mock band: needs an MFA step-up ($500 to $2,000).';
+    else { msg = 'Over the $2,000 ceiling: the policy refuses it.'; bad = true; }
+    amtHint.textContent = msg;
+    amtHint.className = bad ? 'field-error' : 'field-hint';
+    amt.setAttribute('aria-invalid', String(bad));
+  });
+  var code = $('#f-code'), codeErr = $('#f-code-err');
+  code.addEventListener('input', function () {
+    var v = code.value.replace(/\D/g, '');
+    if (v === '123123') { code.setAttribute('aria-invalid', 'false'); codeErr.hidden = false; codeErr.className = 'field-hint'; codeErr.textContent = 'Code accepted (Mock).'; }
+    else if (v.length === 6) { code.setAttribute('aria-invalid', 'true'); codeErr.hidden = false; codeErr.className = 'field-error'; codeErr.textContent = 'That code did not match. 2 tries left.'; }
+    else { code.setAttribute('aria-invalid', 'false'); codeErr.hidden = true; }
+  });
+
+  /* Data states: the one authored motion moment. Loading resolves into rows that settle in order. */
+  var region = $('#runs-region');
+  var stBtns = $$('[data-st]');
+  var panes = $$('[data-st-pane]', region);
+  var timer = null, touched = false;
+  function show(state, settle) {
+    clearTimeout(timer);
+    panes.forEach(function (p) { p.hidden = p.dataset.stPane !== state; });
+    stBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.st === state)); });
+    region.setAttribute('aria-busy', String(state === 'loading'));
+    if (state === 'full' && settle && motionOK && Element.prototype.animate) {
+      var long = parseFloat(getComputedStyle(root).getPropertyValue('--t-long')) || 420;
+      var ease = getComputedStyle(root).getPropertyValue('--ease-out').trim() || 'ease-out';
+      $$('#runs-list .run', region).forEach(function (li, i) {
+        li.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }],
+          { duration: long, delay: i * 80, easing: ease, fill: 'backwards' });
+        var chip = li.querySelector('.chip');
+        if (chip) chip.animate([{ transform: 'scale(0.86)' }, { transform: 'none' }],
+          { duration: long, delay: i * 80 + 120, easing: ease, fill: 'backwards' });
+      });
+    }
+  }
+  function load() { show('loading'); timer = setTimeout(function () { show('full', true); }, 900); }
+  stBtns.forEach(function (b) { b.addEventListener('click', function () { touched = true; show(b.dataset.st, b.dataset.st === 'full'); }); });
+  $('#runs-reload').addEventListener('click', function () { touched = true; load(); });
+  $('#runs-retry').addEventListener('click', function () { touched = true; load(); });
+  if (motionOK && 'IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (es) {
+      if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); if (!touched) load(); }
+    }, { threshold: 0.4 });
+    io.observe(region);
+  }
+
+  /* Nav specimen: the current mark moves. View chips: a .seg toggle group with aria-pressed. */
+  var navLinks = $$('#navdemo a');
+  navLinks.forEach(function (a) { a.addEventListener('click', function (e) {
+    e.preventDefault();
+    navLinks.forEach(function (x) { if (x === a) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
+  }); });
+  var viewBtns = $$('#views button'), viewText = $('#view-text');
+  viewBtns.forEach(function (b) { b.addEventListener('click', function () {
+    viewBtns.forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+    viewText.textContent = b.dataset.view;
+  }); });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1010 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hallmark alternate</title>
+<meta name="description" content="The HITL MFA Lab agent page under Hallmark's restraint, frozen at the $300 hold, for comparison with the Agent run page.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="assets/final-ui.css">
+<style>
+/* Page-local rules (tokens only). Each is listed in the build report. */
+
+/* Review bar: six links in a row; below 600 they fold into a Pages disclosure so the bar stays one line */
+.review__links { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); }
+.review__pages > summary { display: none; }
+@media (max-width: 599px) {
+  .review__in { flex-wrap: nowrap; gap: 4px; position: relative; }
+  .review__spacer { display: none; }
+  .review__pages { margin-right: auto; }
+  .review__pages > summary { display: inline-flex; align-items: center; min-height: 44px; padding: 0 9px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--control-bg); color: var(--text); font-weight: var(--w-semi); font-size: var(--fs-xs); cursor: pointer; list-style: none; }
+  .review__pages > summary::-webkit-details-marker { display: none; }
+  .review__pages[open] > summary { background: var(--surface-2); box-shadow: inset 0 -3px 0 var(--accent-line); }
+  .review__pages[open] .review__links { position: absolute; left: 16px; right: 16px; top: calc(100% + 4px); z-index: var(--z-dock); display: grid; gap: 2px; padding: var(--s-2); background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-md); box-shadow: var(--shadow-1); }
+  .review__links a { padding: 10px 8px; min-height: 44px; }
+  .review .seg { flex-wrap: nowrap; flex: none; padding: 2px; }
+  .review .seg button { padding-inline: 5px; font-size: var(--fs-xs); }
+}
+
+/* The View and Real panels are placed under their buttons by script, relative to this wrapper */
+.shell-wrap { position: relative; }
+
+/* Review chrome: the comparison band sits under the review bar, above the lab */
+.hm-compare { background: var(--surface); border-bottom: 1px solid var(--hairline); }
+.hm-compare__in { max-width: 2200px; margin: 0 auto; padding: var(--s-4) max(16px, env(safe-area-inset-left, 0px)); display: grid; gap: var(--s-3); }
+.hm-compare__cols { display: grid; gap: var(--s-5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
+.hm-compare__cols ul { margin: var(--s-2) 0 0; padding-left: 1.2em; display: grid; gap: 4px; font-size: var(--fs-sm); }
+.hm-compare__cite { font-size: var(--fs-sm); color: var(--muted); }
+
+/* Hallmark: more whitespace */
+.hm .page { gap: var(--s-6); }
+.hm .evcol { gap: var(--s-5); }
+.hm .turns { gap: var(--s-5); padding: var(--s-5); }
+
+/* Hallmark: status = word + icon (replaces the pill chip on this page, except in the Now line) */
+.stat { display: inline-flex; align-items: center; gap: 6px; font: var(--w-semi) var(--fs-sm)/1.2 var(--font-primary); color: var(--st-c, var(--muted)); white-space: nowrap; }
+.stat .ic { width: 18px; height: 18px; }
+.stat[data-tone="ok"] { --st-c: var(--status-ok); }
+.stat[data-tone="deny"] { --st-c: var(--status-deny); }
+.stat[data-tone="wait"] { --st-c: var(--status-warn); }
+.stat[data-tone="info"] { --st-c: var(--status-info); }
+.stat--tag { font-size: var(--fs-xs); padding: 3px 8px; border-radius: var(--r-pill); border: 1px solid currentColor; background: var(--surface); }
+.stat--tag .ic { width: 15px; height: 15px; }
+
+/* Hallmark: hairlines instead of cards; the verdict is a word on a rule, sentence case, larger */
+.hm .verdict { background: transparent; border: 0; border-bottom: 1px solid var(--hairline); border-radius: 0; padding: 0 0 var(--s-4); }
+.hm .verdict__word { font-size: var(--fs-2xl); }
+.hm .verdict__why { font-size: var(--fs-md); }
+.calls { list-style: none; margin: 0; padding: 0; display: grid; }
+.hm .toolcall { border: 0; border-top: 1px solid var(--hairline); border-radius: 0; background: transparent; padding: var(--s-2) 0; }
+.toolcall__label { display: grid; gap: 4px; justify-items: start; min-width: 0; }
+.toolcall__label .code-tag { overflow-wrap: anywhere; line-height: 1.3; }
+.hm .beat { border: 0; border-top: 1px solid var(--status-warn); border-radius: 0; padding-inline: 0; background: transparent; }
+.sect:not([hidden]) { border-top: 1px solid var(--hairline); padding-top: var(--s-5); display: grid; gap: var(--s-4); }
+.sect__head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap; }
+.well pre { margin: 0; }
+.sect.bare { border: 0; padding: 0; }
+.convo { display: grid; gap: var(--s-5); align-content: start; }
+.pair { display: grid; gap: var(--s-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+.pair figure { margin: 0; display: grid; gap: var(--s-2); min-width: 0; align-content: start; }
+.pair figcaption { font-size: var(--fs-xs); font-weight: var(--w-semi); color: var(--muted); }
+
+/* Hallmark: tabular figures wherever numbers compare */
+.hm .kv dd, .hm .toolcall__n, .hm .verdict__why, .railbox button { font-variant-numeric: tabular-nums; }
+
+/* Flow, under restraint: a well (no border), a solid dot with a 1px ring and no glow (the only packet override), the hold beam dashed but still */
+.hm .flow { border: 0; }
+.hm .packet { width: 12px; height: 12px; box-shadow: 0 0 0 1px var(--surface); }
+.hm .beam--now[data-tone="wait"] { animation: none; }
+.fnode__name { display: flex; align-items: center; gap: 6px; }
+.flow[data-layout="v"] .fnode__tag { top: auto; bottom: -12px; }
+.flow__cap { font-size: var(--fs-xs); color: var(--muted); }
+
+/* Step rail: one row that scrolls inside its own box */
+.railbox { overflow-x: auto; max-width: 100%; }
+.railbox .seg { flex-wrap: nowrap; }
+.railbox button { white-space: nowrap; }
+.railbox b { margin-right: 4px; }
+
+/* View row and controls */
+.ctrls { display: flex; gap: var(--s-2); flex-wrap: wrap; align-items: center; }
+.ctrls > button { display: inline-flex; align-items: center; gap: 6px; }
+.views__note { display: flex; gap: var(--s-2); align-items: center; font-size: var(--fs-xs); color: var(--muted); }
+.placeholder:not([hidden]) { background: var(--surface-2); border-radius: var(--r-lg); padding: var(--s-6) var(--s-5); display: grid; gap: var(--s-2); min-height: 200px; align-content: center; }
+
+/* Chat details */
+.agentcol__who { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.agentcol__who b { color: var(--text); }
+.agentcol__who span { font-size: var(--fs-sm); color: var(--muted); }
+.starter { display: grid; gap: var(--s-2); }
+.busy-why { font-size: var(--fs-xs); color: var(--muted); }
+.resolved { display: flex; gap: var(--s-2); align-items: center; color: var(--text); }
+.resolved:focus { outline: none; }
+.resolved:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+</style>
+</head>
+<body class="hm">
+
+<nav class="review" aria-label="Review pack"><div class="review__in">
+  <details class="review__pages" id="review-pages">
+    <summary>Pages</summary>
+    <div class="review__links">
+      <a href="index.html">Overview</a>
+      <a href="after-agent-run.html">Agent run</a>
+      <a href="after-shell.html">Header and messages</a>
+      <a href="after-dialogs.html">Dialogs</a>
+      <a href="after-components.html">Components</a>
+      <a href="alt-hallmark.html" aria-current="page">Hallmark alternate</a>
+    </div>
+  </details>
+  <span class="review__spacer"></span>
+  <div class="seg" role="group" aria-label="Before or after">
+    <button type="button" data-ba="before" aria-pressed="false">Before</button>
+    <button type="button" data-ba="after" aria-pressed="true">After</button>
+  </div>
+  <div class="seg" role="group" aria-label="Theme">
+    <button type="button" data-theme-set="system" aria-pressed="true">System</button>
+    <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+    <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+  </div>
+</div></nav>
+
+<div class="ba-pane" data-pane="after">
+
+<section class="hm-compare" aria-labelledby="cmp-h"><div class="hm-compare__in">
+  <h1 id="cmp-h">The same agent page under Hallmark's restraint</h1>
+  <p>Same layout and data as the <a href="after-agent-run.html">Agent run page</a>, frozen at the $300 hold. The approval card docks above the Now line, as it does there, and Approve or Deny finishes the run. The Hop | Box detail under the steps shows a step or a box.</p>
+  <div class="hm-compare__cols">
+    <div>
+      <h2>Calmer here</h2>
+      <ul>
+        <li>The packet is a solid dot with a 1px ring, no glow. The waiting beam is dashed but still.</li>
+        <li>One 0.6 s draw-in on load. After that, motion only marks state, at 120, 220 and 420 ms.</li>
+        <li>Hairlines, not boxes: the docked approval card and the Hop | Box detail sit on rules, so no card sits in a card. Outside the Now line, status is a word and an icon. Figures are tabular, and red fills one control at a time.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Lost here</h2>
+      <ul>
+        <li>The glow that lets the back of a room find the packet on a projector.</li>
+        <li>The chips' dot, square and ring code (only the Now line keeps a chip), and the verdict's tinted fill. The outcome is quieter in a video still.</li>
+        <li>The marching amber beam, the clearest "still waiting" cue. The dash and the Waiting tag carry it now.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="hm-compare__cite">Rules applied: Hallmark's App screens (flow.md) and craft.md, from <a href="https://github.com/Nutlope/hallmark">github.com/Nutlope/hallmark</a> (MIT, v2.0.0, 2026-10-21). The Tool Nerd review of 2026-11-05 scored Hallmark 95 and Impeccable 92. Hallmark was read, not installed.</p>
+</div></section>
+
+<div class="shell-wrap" id="live-shell">
+    <header class="shell"><div class="shell__in">
+      <a class="shell__brand" href="#top"><span class="shell__logo" aria-hidden="true">P</span>HITL MFA Lab</a>
+      <nav class="shell__nav" aria-label="Lab">
+        <a href="#agent-run" aria-current="page">Agent run</a>
+        <a href="#transfer-gate">Transfer gate</a>
+        <a href="#diagram">Diagram</a>
+        <a href="#talk-track">Talk track</a>
+      </nav>
+      <div class="shell__tools">
+        <div class="seg" role="group" aria-label="Mode">
+          <button type="button" aria-pressed="true">Mock</button>
+          <button type="button" data-act="real" aria-pressed="false" aria-disabled="true" aria-describedby="real-why" title="Owner only">Real<svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-lock"/></svg></button>
+        </div>
+        <button type="button" class="tbtn tbtn--squeeze hide-sm" data-act="present" aria-pressed="false" aria-keyshortcuts="P" title="Present (shortcut P)"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-play"/></svg><span class="tbtn__label">Present</span></button>
+        <button type="button" class="tbtn tbtn--icon hide-sm" data-act="help" aria-label="Help" title="Help"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-help"/></svg></button>
+        <button type="button" class="tbtn tbtn--icon hide-sm" data-act="view" aria-expanded="false" aria-controls="view-pop" aria-label="View: theme and text size" title="View: theme and text size"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-view"/></svg></button>
+        <a class="btn tbtn tbtn--squeeze hide-sm" href="index.html" title="Back to the Demo Shelf (in this mock: the review overview)"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-out"/></svg><span class="tbtn__label">Shelf</span></a>
+        <button type="button" class="tbtn tbtn--icon shell__menu" data-act="menu" aria-expanded="false" aria-controls="shell-sheet" aria-label="Menu"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-menu"/></svg></button>
+      </div>
+    </div></header>
+
+    <div class="sheet" id="shell-sheet" hidden>
+      <nav class="sheet__nav" aria-label="Lab">
+        <a href="#agent-run" aria-current="page">Agent run</a>
+        <a href="#transfer-gate">Transfer gate</a>
+        <a href="#diagram">Diagram</a>
+        <a href="#talk-track">Talk track</a>
+      </nav>
+      <div class="sheet__tools">
+        <button type="button" class="toggle" data-act="present" aria-pressed="false" aria-keyshortcuts="P">Present</button>
+        <button type="button" data-act="help" class="btn"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-help"/></svg>Help</button>
+        <a class="btn" href="index.html"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-out"/></svg>Shelf</a>
+      </div>
+      <div class="pop__row">
+        <span class="section-label" id="sheet-theme">Theme</span>
+        <div class="seg" role="group" aria-labelledby="sheet-theme">
+          <button type="button" data-theme-set="system" aria-pressed="true">System</button>
+          <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+          <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+        </div>
+      </div>
+      <div class="pop__row">
+        <span class="section-label" id="sheet-size">Text size</span>
+        <div class="seg" role="group" aria-labelledby="sheet-size">
+          <button type="button" data-size-set="100" aria-pressed="true">100%</button>
+          <button type="button" data-size-set="112.5" aria-pressed="false">112%</button>
+          <button type="button" data-size-set="125" aria-pressed="false">125%</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="pop" id="view-pop" hidden>
+      <div class="pop__row">
+        <span class="section-label" id="pop-theme">Theme</span>
+        <div class="seg" role="group" aria-labelledby="pop-theme">
+          <button type="button" data-theme-set="system" aria-pressed="true">System</button>
+          <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+          <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+        </div>
+      </div>
+      <div class="pop__row">
+        <span class="section-label" id="pop-size">Text size</span>
+        <div class="seg" role="group" aria-labelledby="pop-size">
+          <button type="button" data-size-set="100" aria-pressed="true">100%</button>
+          <button type="button" data-size-set="112.5" aria-pressed="false">112%</button>
+          <button type="button" data-size-set="125" aria-pressed="false">125%</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="pop" id="real-pop" hidden>
+      <div class="notice" data-tone="info">
+        <svg class="notice__icon" aria-hidden="true"><use href="assets/icons.svg#i-lock"/></svg>
+        <div class="notice__title">Real is owner only</div>
+        <p class="notice__body" id="real-why">It sends requests to the tenant set in the lab's own .env, so this review mock keeps it locked.</p>
+      </div>
+    </div>
+</div>
+
+<main class="page" id="main">
+  <div class="page-head">
+    <h2>Agent run</h2>
+    <p>The Banking assistant asks to move $300 for Jordan Lee, and the door's policy holds it for Jordan's approval.</p>
+  </div>
+
+  <div class="work">
+    <section class="agentcol" aria-label="Chat with the Banking assistant">
+      <div class="agentcol__head">
+        <span class="avatar" aria-hidden="true">BA</span>
+        <div class="agentcol__who"><b>Banking assistant</b><span>acting for Jordan Lee</span></div>
+        <span class="stat" id="agentStat"></span>
+      </div>
+      <div class="turns" id="turns" aria-label="Conversation">
+        <div class="starter">
+          <span class="section-label">Try a prompt (mock)</span>
+          <div class="chiprow" id="picks" role="group" aria-label="Suggested prompts">
+            <button type="button" class="pick" data-scen="allow" aria-pressed="false" aria-describedby="busyWhy">Move $120 from checking to savings</button>
+            <button type="button" class="pick" data-scen="refuse" aria-pressed="false" aria-describedby="busyWhy">Move $2,500 to an outside account</button>
+            <button type="button" class="pick" data-scen="hold" aria-pressed="false" aria-describedby="busyWhy">Move $300 to savings</button>
+          </div>
+        </div>
+        <div id="convo" class="convo"></div>
+      </div>
+      <div class="dock" id="dock">
+        <p class="now" role="status" id="now"><span class="chip" data-tone="info">Working</span> <span id="nowText">Starting the run.</span></p>
+        <form class="composer" id="composer" autocomplete="off">
+          <input id="msg" name="msg" type="text" aria-label="Message the Banking assistant" placeholder="Ask to move money" aria-describedby="busyWhy">
+          <button type="submit" class="primary" id="send" aria-describedby="busyWhy"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-send"/></svg> Send</button>
+        </form>
+        <p class="busy-why" id="busyWhy"></p>
+      </div>
+    </section>
+
+    <section class="evcol" aria-label="Evidence">
+      <div class="verdict" id="verdict" data-verdict="none">
+        <svg class="ic verdict__mark" aria-hidden="true"><use id="verdictIc" href="assets/icons.svg#i-info"/></svg>
+        <div class="verdict__word" id="verdictWord">No run yet</div>
+        <div class="verdict__why" id="verdictWhy">Pick a prompt on the left.</div>
+      </div>
+
+      <div class="views">
+        <div class="seg" role="group" aria-label="View" id="views">
+          <button type="button" data-v="sequence" aria-pressed="false">Sequence</button>
+          <button type="button" data-v="reel" aria-pressed="false">Movie reel</button>
+          <button type="button" data-v="topology" aria-pressed="false">Topology</button>
+          <button type="button" data-v="tokens" aria-pressed="false">Tokens</button>
+          <button type="button" data-v="flow" aria-pressed="true">Flow</button>
+        </div>
+        <div class="ctrls" aria-label="Walkthrough controls" role="group">
+          <button type="button" id="replay"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-replay"/></svg>Replay</button>
+          <button type="button" id="pause"><svg class="ic" aria-hidden="true"><use id="pauseIc" href="assets/icons.svg#i-pause"/></svg><span id="pauseTx">Pause</span></button>
+          <button type="button" id="prev"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-prev"/></svg>Prev</button>
+          <button type="button" id="next"><span>Next</span><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-next"/></svg></button>
+          <div class="seg" role="group" aria-label="Speed" id="speed">
+            <button type="button" data-speed="0.5" aria-pressed="false">0.5x</button>
+            <button type="button" data-speed="1" aria-pressed="true">1x</button>
+            <button type="button" data-speed="2" aria-pressed="false">2x</button>
+          </div>
+        </div>
+      </div>
+      <p class="views__note"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-info"/></svg>In the labs Flow is opt-in; Sequence stays the default.</p>
+
+      <div id="flowview" class="sect bare">
+        <div class="flow" id="flow" data-layout="h">
+          <svg id="beams" aria-hidden="true"></svg>
+          <div class="packet" id="packet" aria-hidden="true"></div>
+          <div id="nodes"></div>
+          <div id="badges" aria-hidden="true"></div>
+        </div>
+        <p class="flow__cap" id="flowCap"></p>
+      </div>
+      <div id="viewph" class="placeholder" hidden></div>
+
+      <div class="sect" aria-labelledby="steps-h">
+        <div class="sect__head">
+          <h3 id="steps-h">Steps</h3>
+          <span class="muted" id="stepCount"></span>
+        </div>
+        <div class="railbox" tabindex="0" role="region" aria-label="Steps, scrolls sideways">
+          <div class="seg rail" role="group" aria-label="Steps" id="rail"></div>
+        </div>
+      </div>
+
+      <div class="sect" aria-labelledby="detail-h">
+        <div class="sect__head">
+          <h3 id="detail-h">Detail</h3>
+          <div class="seg" role="group" aria-label="Show detail for" id="dtabs">
+            <button type="button" data-d="hop" aria-pressed="true">Hop</button>
+            <button type="button" data-d="box" aria-pressed="false">Box</button>
+          </div>
+        </div>
+        <div id="detail" class="sect bare"></div>
+        <div id="nodeinfo" class="sect bare" hidden></div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<div class="float" id="help-float" role="dialog" aria-labelledby="help-title" hidden>
+  <div class="float__head">
+    <h2 id="help-title">Reading the flow</h2>
+    <button type="button" class="quiet" data-act="help-close" aria-label="Close help"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-close"/></svg></button>
+  </div>
+  <div class="float__body">
+    <p>Each box is a system the request passes through. Each numbered beam is one hop, in order.</p>
+    <p>Requests arc one way and answers return the other way, so a long answer never hides behind a box.</p>
+    <p>Click a box, or pick Box, for what it sent and received. Click a step, or pick Hop, for the raw request and response, with the deciding line marked.</p>
+  </div>
+</div>
+<p class="sr-only" role="status" id="sr-status"></p>
+</div>
+
+<div class="ba-pane" data-pane="before" hidden>
+  <main class="page">
+    <div class="page-head">
+      <h1>Before</h1>
+      <p>The before for this page is the same as the Agent run page's: the same lab, tabs and screenshots. See the <a href="after-agent-run.html">Agent run page</a> and switch it to Before.</p>
+    </div>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/motion@11.18.2/dist/motion.js"></script>
+<script>
+/* ---------- Shell bar, review bar and panels (from after-shell.html) ---------- */
+(() => {
+  const root = document.documentElement;
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked */ } }
+  };
+  const srStatus = $('#sr-status');
+  const say = (t) => { srStatus.textContent = ''; requestAnimationFrame(() => { srStatus.textContent = t; }); };
+
+  /* ---- Review bar: six links; below 600 they fold into Pages ---- */
+  const pages = $('#review-pages');
+  const wide = window.matchMedia('(min-width: 600px)');
+  const syncPages = () => { pages.open = wide.matches; };
+  syncPages();
+  if (wide.addEventListener) wide.addEventListener('change', syncPages);
+
+  /* ---- Before / After ---- */
+  function setPane(p) {
+    $$('.ba-pane').forEach((el) => { el.hidden = el.dataset.pane !== p; });
+    $$('[data-ba]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.ba === p)));
+    store.set('final-ui:ba', p);
+  }
+  $$('[data-ba]').forEach((b) => b.addEventListener('click', () => setPane(b.dataset.ba)));
+
+  /* ---- Theme and text size (review bar, View menu and sheet stay in sync) ---- */
+  function setTheme(t) {
+    if (t === 'system') delete root.dataset.theme; else root.dataset.theme = t;
+    $$('[data-theme-set]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themeSet === t)));
+    store.set('final-ui:theme', t);
+  }
+  function setSize(s) {
+    root.style.fontSize = s === '100' ? '' : s + '%';
+    $$('[data-size-set]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sizeSet === s)));
+    store.set('final-ui:size', s);
+  }
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-theme-set]'); if (t) setTheme(t.dataset.themeSet);
+    const s = e.target.closest('[data-size-set]'); if (s) setSize(s.dataset.sizeSet);
+  });
+
+  /* ---- Tabs in the bar: the selection moves (mock: no other tab pages here) ---- */
+  $$('.shell__nav a, .sheet__nav a').forEach((a) => a.addEventListener('click', (e) => {
+    e.preventDefault();
+    const href = a.getAttribute('href');
+    $$('.shell__nav a, .sheet__nav a').forEach((x) => {
+      if (x.getAttribute('href') === href) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current');
+    });
+    say(a.textContent + ' selected. In the lab this opens that tab; this mock shows the Agent run only.');
+  }));
+
+  /* ---- Panels: View menu, Real explainer, phone sheet, Help ---- */
+  const wrap = $('#live-shell');
+  let openPanel = null; // { panel, opener }
+  function place(panel, opener) {
+    const w = wrap.getBoundingClientRect(), r = opener.getBoundingClientRect();
+    panel.style.top = (r.bottom - w.top + 8) + 'px';
+    panel.style.right = Math.max(16, w.right - r.right) + 'px';
+  }
+  function closePanel(returnFocus) {
+    if (!openPanel) return;
+    const { panel, opener } = openPanel;
+    panel.hidden = true;
+    if (opener.hasAttribute('aria-expanded')) opener.setAttribute('aria-expanded', 'false');
+    openPanel = null;
+    if (returnFocus) opener.focus();
+  }
+  function togglePanel(panel, opener, positioned) {
+    if (openPanel && openPanel.panel === panel) { closePanel(true); return; }
+    closePanel(false);
+    panel.hidden = false;
+    if (positioned) place(panel, opener);
+    if (opener.hasAttribute('aria-expanded')) opener.setAttribute('aria-expanded', 'true');
+    openPanel = { panel, opener };
+    const first = panel.querySelector('button, a');
+    if (first && panel.id !== 'real-pop') first.focus();
+  }
+  document.addEventListener('click', (e) => {
+    if (!openPanel) return;
+    if (openPanel.panel.contains(e.target) || openPanel.opener.contains(e.target)) return;
+    if (e.target.closest('[data-theme-set], [data-size-set]')) return;
+    closePanel(false);
+  });
+
+  const help = $('#help-float');
+  let helpOpener = null;
+  function openHelp(opener) { helpOpener = opener.closest('.sheet') ? $('#live-shell .shell__menu') : opener; help.hidden = false; $('[data-act="help-close"]', help).focus(); }
+  function closeHelp() { help.hidden = true; if (helpOpener) helpOpener.focus(); }
+
+  let presenting = false;
+  function setPresent(on) {
+    presenting = on;
+    $$('[data-act="present"]').forEach((b) => b.setAttribute('aria-pressed', String(on)));
+    $('.review').hidden = on;
+    $('.hm-compare').hidden = on;
+    say(on ? 'Present on. The review chrome is hidden. Press P to show it.' : 'Present off.');
+  }
+
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('#live-shell [data-act], #help-float [data-act]');
+    if (!b) return;
+    const act = b.dataset.act;
+    if (act === 'view') togglePanel($('#view-pop'), b, true);
+    else if (act === 'real') togglePanel($('#real-pop'), b, true);
+    else if (act === 'menu') togglePanel($('#shell-sheet'), b, false);
+    else if (act === 'present') setPresent(!presenting);
+    else if (act === 'help') { closePanel(false); help.hidden ? openHelp(b) : closeHelp(); }
+    else if (act === 'help-close') closeHelp();
+  });
+
+  /* ---- Keys: Escape closes the topmost thing; P presents ---- */
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (openPanel) { closePanel(true); return; }
+      if (!help.hidden) { closeHelp(); return; }
+      if (pages.open && !wide.matches) { pages.open = false; $('summary', pages).focus(); return; }
+    }
+    if ((e.key === 'p' || e.key === 'P') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const t = e.target; if (t.closest('input, textarea, select, [contenteditable="true"]')) return;
+      setPresent(!presenting);
+    }
+  });
+  window.addEventListener('resize', () => { if (openPanel && openPanel.panel.classList.contains('pop')) place(openPanel.panel, openPanel.opener); });
+
+  /* ---- Restore per-viewer choices ---- */
+  setTheme(store.get('final-ui:theme') || 'system');
+  const size = store.get('final-ui:size'); if (size && size !== '100') setSize(size);
+  setPane(store.get('final-ui:ba') === 'before' ? 'before' : 'after');
+})();
+
+/* ---------- The agent run, frozen at the hold ---------- */
+(function () {
+  "use strict";
+  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+  function $(s, r) { return (r || document).querySelector(s); }
+  function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function icon(id, cls) {
+    var s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    s.setAttribute("class", "ic" + (cls ? " " + cls : "")); s.setAttribute("aria-hidden", "true");
+    var u = document.createElementNS("http://www.w3.org/2000/svg", "use"); u.setAttribute("href", "assets/icons.svg#" + id); s.appendChild(u); return s;
+  }
+  var TONE_IC = { ok: "i-ok", deny: "i-deny", wait: "i-wait", info: "i-info", neutral: "i-empty" };
+  function stat(tone, word, tag) {
+    var s = el("span", "stat" + (tag ? " stat--tag" : "")); if (tone !== "neutral") s.dataset.tone = tone;
+    s.appendChild(icon(TONE_IC[tone] || "i-info")); s.appendChild(document.createTextNode(word)); return s;
+  }
+
+  /* ---------- scenario data (all mock) ---------- */
+  var NODES = {
+    agent: { name: "AI agent", sub: "banking-assistant", ic: "i-agent", role: "Asks for the tool on Jordan Lee's behalf." },
+    gw:    { name: "Privilege gateway", sub: "mcpgw", ic: "i-gate", role: "Holds door lab-banking-limited at gateway.bank.example and enforces its policy." },
+    pol:   { name: "Policy check", sub: "lab-banking-limited-permit", ic: "i-policy", role: "Decides allow, refuse or hold from the amount bands: confirm $250, MFA $500, ceiling $2,000." },
+    appr:  { name: "Approver", sub: "Jordan Lee · PingID", ic: "i-user", role: "Answers the hold on the phone. Mock: no push is sent." },
+    mcp:   { name: "MCP server", sub: "banking-mcp", ic: "i-tool", role: "Runs transfer_funds once the gateway forwards the call." },
+    bank:  { name: "Bank API", sub: "/accounts", ic: "i-bank", role: "Moves the money." }
+  };
+  var STATE_WORD = { active: ["info", "Reached"], ok: ["ok", "Allowed"], deny: ["deny", "Refused"], wait: ["wait", "Waiting"], idle: ["neutral", "Not contacted"] };
+  var ORDER = ["agent", "gw", "pol", "appr", "mcp", "bank"];
+  function call(amount, to) {
+    return { jsonrpc: "2.0", id: 41, method: "tools/call", params: { name: "transfer_funds", arguments: { from: "checking", to: to, amount_usd: amount } } };
+  }
+  function first(amount, to) {
+    return [
+      { f: "agent", t: "gw", label: "Call the tool", code: "tools/call transfer_funds", short: "Call", tone: "info", word: "Sent", lat: "38 ms",
+        say: "The agent asks the Privilege gateway to run transfer_funds for Jordan Lee, with key lab-banking-key on door lab-banking-limited.",
+        req: call(amount, to), res: { status: "received", door: "lab-banking-limited", host: "gateway.bank.example" }, hl: ["req", "\"method\""] },
+      { f: "gw", t: "pol", label: "Check the door's policy", short: "Check", tone: "info", word: "Checked", lat: "9 ms",
+        say: "The gateway asks Policy check whether lab-banking-limited-permit lets this key move $" + amount.toLocaleString("en-US") + ".",
+        req: { policy: "lab-banking-limited-permit", key: "lab-banking-key", tool: "transfer_funds", amount_usd: amount, acting_for: "Jordan Lee" },
+        res: { evaluating: true }, hl: ["req", "\"policy\""] }
+    ];
+  }
+  var BANDS = { confirm_usd: 250, mfa_usd: 500, ceiling_usd: 2000 };
+  var SC = {
+    allow: {
+      prompt: "Move $120 from checking to savings",
+      intro: "Moving $120 from checking to savings. The gateway checks the door's policy first.",
+      hops: first(120, "savings").concat([
+        { f: "pol", t: "gw", label: "Allow (under $250)", code: "PERMIT", short: "Allow", tone: "ok", word: "Allowed", lat: "11 ms",
+          say: "$120 is under the $250 confirm band, so the policy permits it with no extra step.",
+          req: { bands: BANDS, amount_usd: 120 }, res: { decision: "PERMIT", reason: "under_confirm_band", obligations: [] }, hl: ["res", "\"decision\""] },
+        { f: "gw", t: "mcp", label: "Forward", short: "Forward", tone: "info", word: "Forwarded", lat: "6 ms",
+          say: "The gateway forwards the permitted call to banking-mcp.",
+          req: { upstream: "banking-mcp", method: "tools/call", tool: "transfer_funds", amount_usd: 120 }, res: { accepted: true }, hl: ["req", "\"upstream\""] },
+        { f: "mcp", t: "bank", label: "Post the transfer", code: "POST /transfers", short: "Post", tone: "info", word: "Posted", lat: "142 ms",
+          say: "banking-mcp asks the Bank API to move the money.",
+          req: { method: "POST", path: "/transfers", body: { from: "checking", to: "savings", amount_usd: 120 } }, res: { status: 201, transfer_id: "tr_7Q2K" }, hl: ["res", "\"transfer_id\""] },
+        { f: "bank", t: "agent", label: "Reply with receipt tr_7Q2K", code: "200 OK", short: "Reply", tone: "ok", word: "Done", lat: "4 ms",
+          say: "The result comes back to the agent with receipt tr_7Q2K.",
+          req: { reply_to: 41 }, res: { jsonrpc: "2.0", id: 41, result: { status: 200, receipt: "tr_7Q2K", amount_usd: 120 } }, hl: ["res", "\"status\""] }
+      ]),
+      end: { v: "allow", word: "Allowed", why: "$120 is under the $250 confirm band. It moved to savings with receipt tr_7Q2K.",
+             now: ["ok", "Done", "$120 moved to savings, receipt tr_7Q2K."], say: "Done. $120 is in savings, receipt tr_7Q2K." }
+    },
+    refuse: {
+      prompt: "Move $2,500 to an outside account",
+      intro: "Trying to move $2,500 to the outside account. The gateway checks the door's policy first.",
+      hops: first(2500, "outside account").concat([
+        { f: "pol", t: "gw", label: "Deny (over the $2,000 ceiling)", code: "DENY", short: "Deny", tone: "deny", word: "Denied", lat: "10 ms",
+          say: "$2,500 is over the $2,000 ceiling, so the policy refuses it outright. No approval can lift a ceiling.",
+          req: { bands: BANDS, amount_usd: 2500 }, res: { decision: "DENY", reason: "over_ceiling", ceiling_usd: 2000 }, hl: ["res", "\"decision\""] },
+        { f: "gw", t: "agent", label: "Refuse the agent", code: "403 tool_not_permitted", short: "Refuse", tone: "deny", word: "Refused", lat: "3 ms",
+          say: "The gateway refuses the agent: the tool is not permitted at this amount. Nothing was forwarded.",
+          req: { reply_to: 41 }, res: { jsonrpc: "2.0", id: 41, error: { code: 403, message: "tool_not_permitted", detail: "Amount over the $2,000 ceiling" } }, hl: ["res", "\"message\""] }
+      ]),
+      end: { v: "deny", word: "Refused", why: "$2,500 is over the $2,000 ceiling. The MCP server and Bank API were not contacted.",
+             now: ["deny", "Stopped", "The policy refused $2,500, over the $2,000 ceiling."], say: "I can't do that. Transfers stop at $2,000 on this door, so nothing moved.", idle: ["mcp", "bank"] }
+    },
+    hold: {
+      prompt: "Move $300 to savings",
+      intro: "Moving $300 to savings. The gateway checks the door's policy first.",
+      hops: first(300, "savings").concat([
+        { f: "pol", t: "appr", label: "Hold: needs Jordan's consent (over $250)", code: "HOLD", short: "Hold", tone: "wait", word: "Held", lat: "waiting",
+          say: "$300 is over the $250 confirm band, so the policy holds the call until Jordan approves in the chat.",
+          req: { bands: BANDS, amount_usd: 300 }, res: { decision: "HOLD", reason: "over_confirm_band", approver: "Jordan Lee", channel: "PingID (mock)", expires_in_s: 300 }, hl: ["res", "\"decision\""] }
+      ]),
+      approve: {
+        hops: [
+          { f: "appr", t: "gw", label: "Approved: receipt rcpt_3F9A, bound to $300", short: "Approve", tone: "ok", word: "Approved", lat: "6.2 s",
+            say: "Jordan approved. The gateway gets a single-use receipt, rcpt_3F9A, bound to exactly $300.",
+            req: { consent: "approve", by: "Jordan Lee" }, res: { receipt: "rcpt_3F9A", bound_to_usd: 300, single_use: true }, hl: ["res", "\"receipt\""] },
+          { f: "gw", t: "mcp", label: "Forward with the receipt", short: "Forward", tone: "info", word: "Forwarded", lat: "6 ms",
+            say: "The gateway spends the receipt and forwards the call to banking-mcp.",
+            req: { upstream: "banking-mcp", tool: "transfer_funds", amount_usd: 300, receipt: "rcpt_3F9A" }, res: { accepted: true, receipt_state: "spent" }, hl: ["res", "\"receipt_state\""] },
+          { f: "mcp", t: "bank", label: "Post the transfer", code: "POST /transfers", short: "Post", tone: "info", word: "Posted", lat: "139 ms",
+            say: "banking-mcp asks the Bank API to move the money.",
+            req: { method: "POST", path: "/transfers", body: { from: "checking", to: "savings", amount_usd: 300 } }, res: { status: 201 }, hl: ["res", "\"status\""] },
+          { f: "bank", t: "agent", label: "Reply to the agent", code: "200 OK", short: "Reply", tone: "ok", word: "Done", lat: "4 ms",
+            say: "The result comes back to the agent. The receipt is spent, so this approval cannot run again.",
+            req: { reply_to: 41 }, res: { jsonrpc: "2.0", id: 41, result: { status: 200, amount_usd: 300, receipt: "rcpt_3F9A" } }, hl: ["res", "\"status\""] }
+        ],
+        end: { v: "allow", word: "Allowed", why: "Jordan approved. Receipt rcpt_3F9A was spent once, and $300 moved to savings.",
+               now: ["ok", "Done", "$300 moved to savings with receipt rcpt_3F9A."], say: "Done. Jordan approved, and $300 is in savings." },
+        resolved: ["ok", "Jordan approved. Receipt rcpt_3F9A, single use, bound to $300."]
+      },
+      deny: {
+        hops: [
+          { f: "appr", t: "gw", label: "Deny: Jordan said no", short: "Deny", tone: "deny", word: "Denied", lat: "4.8 s",
+            say: "Jordan said no, so the hold closes without a receipt.",
+            req: { consent: "deny", by: "Jordan Lee" }, res: { consent: "denied", receipt: null }, hl: ["res", "\"consent\""] },
+          { f: "gw", t: "agent", label: "Refuse the agent", code: "403 consent_denied", short: "Refuse", tone: "deny", word: "Refused", lat: "3 ms",
+            say: "The gateway refuses the agent because Jordan said no. Nothing was forwarded.",
+            req: { reply_to: 41 }, res: { jsonrpc: "2.0", id: 41, error: { code: 403, message: "consent_denied" } }, hl: ["res", "\"message\""] }
+        ],
+        end: { v: "deny", word: "Refused", why: "Jordan said no. The MCP server and Bank API were not contacted.",
+               now: ["deny", "Stopped", "Jordan said no. Nothing moved."], say: "Jordan said no, so nothing moved.", idle: ["mcp", "bank"] },
+        resolved: ["deny", "Jordan said no. No receipt was issued."]
+      }
+    }
+  };
+
+  /* ---------- state ---------- */
+  var S = { key: null, hops: [], revealed: 0, landed: 0, sel: -1, phase: "idle", paused: false, speed: 1, end: null, token: 0, nodeOpen: null, dview: "hop", drawing: -1 };
+  var flow = $("#flow"), svg = $("#beams"), nodesBox = $("#nodes"), badgesBox = $("#badges"), packet = $("#packet");
+  var geo = { W: 0, H: 0, pos: {}, layout: "h" };
+
+  /* ---------- motion: Motion.animate when it loaded, a rAF tween when it did not, nothing under reduce ---------- */
+  function easeOut(p) { return 1 - Math.pow(1 - p, 3); }
+  function tween(ms, onUpdate) {
+    return new Promise(function (resolve) {
+      if (reduce.matches || ms <= 0) { onUpdate(1); resolve(); return; }
+      var M = window.Motion;
+      if (M && typeof M.animate === "function") {
+        try { M.animate(0, 1, { duration: ms / 1000, ease: [0.2, 0.7, 0.2, 1], onUpdate: onUpdate, onComplete: function () { onUpdate(1); resolve(); } }); return; }
+        catch (e) { /* fall through to rAF */ }
+      }
+      var t0 = performance.now();
+      (function f(now) { var p = Math.min(1, (now - t0) / ms); onUpdate(easeOut(p)); if (p < 1) requestAnimationFrame(f); else resolve(); })(t0);
+    });
+  }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, reduce.matches ? 0 : ms); }); }
+  var gateResolve = null;
+  function gate() { return S.paused ? new Promise(function (r) { gateResolve = r; }) : Promise.resolve(); }
+
+  /* ---------- flow geometry ---------- */
+  function visibleNodes() { return ORDER.filter(function (k) { return k !== "appr" || S.key === "hold"; }); }
+  function layout() {
+    var W = flow.clientWidth, vis = visibleNodes(), pos = {};
+    geo.layout = W >= 900 ? "h" : "v"; flow.dataset.layout = geo.layout;
+    if (geo.layout === "h") {
+      var H = 360, main = vis.filter(function (k) { return k !== "appr"; });
+      main.forEach(function (k, i) { pos[k] = { x: W * (0.1 + 0.2 * i), y: H * 0.32, i: i }; });
+      if (vis.indexOf("appr") >= 0) pos.appr = { x: pos.pol.x, y: H * 0.8, i: pos.pol.i };
+      geo.H = H;
+    } else {
+      var rowH = 120, top = 52;
+      vis.forEach(function (k, i) { pos[k] = { x: W / 2, y: top + i * rowH, i: i }; });
+      geo.H = top * 2 + (vis.length - 1) * rowH;
+    }
+    flow.style.height = geo.H + "px";
+    geo.W = W; geo.pos = pos;
+    $("#flowCap").textContent = (geo.layout === "h" ? "Requests arc above the boxes, answers below." : "Requests run down the right, answers come back up the left.") + " Drag, zoom and ?box= links work as today.";
+  }
+  function pathFor(h) {
+    var a = geo.pos[h.f], b = geo.pos[h.t], dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+    var nx = dy / len, ny = -dx / len, span = Math.abs(b.i - a.i);
+    var clear = geo.layout === "h" ? 36 + 16 : 75 + 16;
+    var off = Math.max(geo.layout === "h" ? 18 : 56, len * 0.22);
+    if (span >= 2) off = Math.max(off, clear / 0.75 + (span - 2) * 14);
+    off = Math.min(off, geo.layout === "h" ? 130 : (geo.W / 2 - 14) / 0.75);
+    var c1x = a.x + dx * 0.25 + nx * off, c1y = a.y + dy * 0.25 + ny * off, c2x = a.x + dx * 0.75 + nx * off, c2y = a.y + dy * 0.75 + ny * off;
+    return "M" + a.x.toFixed(1) + " " + a.y.toFixed(1) + " C" + c1x.toFixed(1) + " " + c1y.toFixed(1) + " " + c2x.toFixed(1) + " " + c2y.toFixed(1) + " " + b.x.toFixed(1) + " " + b.y.toFixed(1);
+  }
+
+  /* ---------- rendering ---------- */
+  function nodeStates() {
+    var st = {}, tags = {};
+    if (S.revealed > 0) st[S.hops[0].f] = "active";
+    for (var i = 0; i < S.landed; i++) { var h = S.hops[i]; st[h.t] = h.tone === "info" ? "active" : h.tone; }
+    if (S.phase === "held") tags.appr = ["wait", "Waiting"];
+    if (S.phase === "done" && S.end && S.end.idle) S.end.idle.forEach(function (k) { st[k] = "idle"; tags[k] = ["neutral", "Not contacted"]; });
+    return { st: st, tags: tags };
+  }
+  function renderNodes() {
+    var ns = nodeStates();
+    visibleNodes().forEach(function (k) {
+      var b = nodesBox.querySelector('[data-node="' + k + '"]');
+      if (!b) {
+        var n = NODES[k]; b = el("button", "fnode"); b.type = "button"; b.dataset.node = k;
+        b.setAttribute("aria-controls", "nodeinfo"); b.setAttribute("aria-expanded", "false");
+        var nm = el("span", "fnode__name"); nm.appendChild(icon(n.ic)); nm.appendChild(document.createTextNode(n.name));
+        b.appendChild(nm); b.appendChild(el("span", "fnode__sub", n.sub));
+        b.addEventListener("click", function () {
+          if (S.nodeOpen === k && S.dview === "box") { S.nodeOpen = null; S.dview = "hop"; } else { S.nodeOpen = k; S.dview = "box"; }
+          renderDetailPane();
+        });
+        nodesBox.appendChild(b);
+      }
+      var p = geo.pos[k]; b.style.left = p.x + "px"; b.style.top = p.y + "px";
+      if (ns.st[k]) b.dataset.state = ns.st[k]; else delete b.dataset.state;
+      var old = b.querySelector(".fnode__tag"); if (old) old.remove();
+      if (ns.tags[k]) { var t = stat(ns.tags[k][0], ns.tags[k][1], true); t.classList.add("fnode__tag"); b.appendChild(t); }
+      b.setAttribute("aria-expanded", String(S.dview === "box" && S.nodeOpen === k));
+    });
+    $$(".fnode", nodesBox).forEach(function (b) { if (visibleNodes().indexOf(b.dataset.node) < 0) b.remove(); });
+  }
+  function renderFlow() {
+    layout();
+    svg.setAttribute("viewBox", "0 0 " + geo.W + " " + geo.H);
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    badgesBox.textContent = "";
+    for (var i = 0; i < S.revealed; i++) {
+      var h = S.hops[i], p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      p.setAttribute("d", pathFor(h)); p.dataset.i = i;
+      var newest = i === S.revealed - 1;
+      p.setAttribute("class", "beam " + (newest ? "beam--now" : "beam--seen"));
+      if (newest) p.dataset.tone = h.tone;
+      svg.appendChild(p);
+      if (i === S.drawing) { var L = p.getTotalLength(); p.style.strokeDasharray = L; p.style.strokeDashoffset = L; }
+      var mid = p.getPointAtLength(p.getTotalLength() / 2), bd = el("span", "fbadge", String(i + 1));
+      bd.style.left = mid.x + "px"; bd.style.top = mid.y + "px"; bd.dataset.i = i;
+      if (i === S.drawing) bd.style.opacity = "0";
+      badgesBox.appendChild(bd);
+    }
+    renderNodes();
+  }
+  function codeWell(obj, key, tone, label) {
+    var w = el("div", "well"), pre = el("pre", "code");
+    w.tabIndex = 0; w.setAttribute("role", "region"); w.setAttribute("aria-label", label);
+    JSON.stringify(obj, null, 2).split("\n").forEach(function (l) {
+      var s = el("span", "ln", l); if (key && l.indexOf(key) >= 0) { s.classList.add("hl"); if (tone !== "info") s.dataset.tone = tone; } pre.appendChild(s);
+    });
+    w.appendChild(pre); return w;
+  }
+  function rawPair(h, n, title) {
+    var wrap = el("div", "sect bare");
+    if (title) wrap.appendChild(el("p", "section-label", title));
+    var pair = el("div", "pair");
+    ["req", "res"].forEach(function (side) {
+      var name = side === "req" ? "Request" : "Response";
+      var f = el("figure"); f.appendChild(el("figcaption", null, name));
+      f.appendChild(codeWell(h[side], h.hl[0] === side ? h.hl[1] : null, h.tone, name + " JSON, step " + n)); pair.appendChild(f);
+    });
+    wrap.appendChild(pair); return wrap;
+  }
+  function renderRail() {
+    var rail = $("#rail"); rail.textContent = "";
+    for (var i = 0; i < S.revealed; i++) (function (i) {
+      var b = el("button"); b.type = "button"; b.setAttribute("aria-pressed", String(i === S.sel));
+      b.appendChild(el("b", null, String(i + 1))); b.appendChild(document.createTextNode(S.hops[i].short));
+      b.addEventListener("click", function () { select(i); }); rail.appendChild(b);
+    })(i);
+    var total = S.phase === "held" ? "3 so far, waiting for Jordan" : S.revealed ? S.revealed + " of " + S.hops.length : "None yet";
+    $("#stepCount").textContent = total;
+    if (!S.revealed) { var e = el("span", "muted", "Steps appear as each hop lands."); e.style.padding = "7px 12px"; rail.appendChild(e); }
+  }
+  function renderHop() {
+    var d = $("#detail"); d.textContent = "";
+    if (S.sel < 0 || !S.hops[S.sel]) { d.appendChild(el("p", "muted", "Pick a step to see its raw request and response.")); return; }
+    var h = S.hops[S.sel];
+    d.appendChild(el("h4", null, (S.sel + 1) + ". " + h.label));
+    d.appendChild(el("p", null, h.say));
+    var dl = el("dl", "kv");
+    var rows = [["From", NODES[h.f].name], ["To", NODES[h.t].name], ["Status", null]];
+    if (h.code) rows.push(["On the wire", "code"]);
+    rows.push(["Latency", h.lat + " (mock)"]);
+    rows.forEach(function (r) {
+      dl.appendChild(el("dt", null, r[0])); var dd = el("dd");
+      if (r[1] === null) dd.appendChild(stat(h.tone, h.word)); else if (r[1] === "code") dd.appendChild(el("code", "code-tag", h.code)); else dd.textContent = r[1];
+      dl.appendChild(dd);
+    });
+    d.appendChild(dl); d.appendChild(rawPair(h, S.sel + 1, "Raw request and response (mock)"));
+  }
+  function renderBox() {
+    var box = $("#nodeinfo"), k = S.nodeOpen; box.textContent = "";
+    if (!k) { box.appendChild(el("p", "muted", "Pick a box in the flow to see what it sent and received.")); return; }
+    var n = NODES[k], seen = S.hops.slice(0, S.revealed), ns = nodeStates();
+    box.appendChild(el("h4", null, n.name));
+    box.appendChild(el("p", null, n.role));
+    var dl = el("dl", "kv");
+    function hopLinks(list) {
+      var dd = el("dd"); if (!list.length) { dd.textContent = "None yet"; return dd; }
+      list.forEach(function (i) { var b = el("button", "quiet", "Step " + (i + 1)); b.type = "button"; b.addEventListener("click", function () { select(i); }); dd.appendChild(b); });
+      return dd;
+    }
+    var sent = [], recv = []; seen.forEach(function (x, i) { if (x.f === k) sent.push(i); if (x.t === k) recv.push(i); });
+    dl.appendChild(el("dt", null, "Id")); var dd0 = el("dd"); dd0.appendChild(el("code", "code-tag", n.sub)); dl.appendChild(dd0);
+    dl.appendChild(el("dt", null, "State")); var dd1 = el("dd"), sw = STATE_WORD[ns.st[k]];
+    if (sw) dd1.appendChild(stat(sw[0], sw[1])); else dd1.textContent = "Not in this run yet"; dl.appendChild(dd1);
+    dl.appendChild(el("dt", null, "Sent")); dl.appendChild(hopLinks(sent));
+    dl.appendChild(el("dt", null, "Received")); dl.appendChild(hopLinks(recv));
+    box.appendChild(dl);
+    var last = Math.max.apply(null, sent.concat(recv).concat([-1]));
+    if (last >= 0) box.appendChild(rawPair(S.hops[last], last + 1, "Latest raw request and response (step " + (last + 1) + ", mock)"));
+    else box.appendChild(el("p", "muted", "Not contacted in this run."));
+  }
+  function renderDetailPane() {
+    var hop = S.dview === "hop";
+    $$("#dtabs button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.d === S.dview)); });
+    $("#detail").hidden = !hop; $("#nodeinfo").hidden = hop;
+    if (hop) renderHop(); else renderBox();
+    $$(".fnode", nodesBox).forEach(function (b) { b.setAttribute("aria-expanded", String(!hop && b.dataset.node === S.nodeOpen)); });
+  }
+  var VIC = { allow: "i-ok", deny: "i-deny", wait: "i-wait", none: "i-info" };
+  function setVerdict(v, word, why) {
+    $("#verdict").dataset.verdict = v; $("#verdictIc").setAttribute("href", "assets/icons.svg#" + VIC[v]);
+    $("#verdictWord").textContent = word; $("#verdictWhy").textContent = why;
+  }
+  function renderStatus() {
+    var busy = S.phase === "run" || S.phase === "held";
+    var why = S.phase === "held" ? "Answer Jordan's approval first. The run is held at step 3." : S.phase === "run" ? "A run is playing. Wait for the verdict, or Replay." : "";
+    $("#busyWhy").textContent = why;
+    $$("#picks .pick").forEach(function (b) { b.setAttribute("aria-disabled", String(busy)); b.setAttribute("aria-pressed", String(b.dataset.scen === S.key)); });
+    $("#send").setAttribute("aria-disabled", String(busy));
+    var as = $("#agentStat"), ns = stat(S.phase === "held" ? "wait" : S.phase === "run" ? "info" : "ok", S.phase === "held" ? "Waiting" : S.phase === "run" ? "Working" : "Ready");
+    ns.id = "agentStat"; as.replaceWith(ns);
+    var pb = $("#pause");
+    pb.setAttribute("aria-disabled", String(S.phase !== "run"));
+    pb.title = S.phase === "held" ? "The run waits for Jordan, not for you" : S.phase === "run" ? "" : "Nothing is playing";
+    $("#pauseTx").textContent = S.paused ? "Play" : "Pause";
+    $("#pauseIc").setAttribute("href", "assets/icons.svg#" + (S.paused ? "i-play" : "i-pause"));
+    pb.setAttribute("aria-pressed", String(S.paused));
+    $("#replay").setAttribute("aria-disabled", String(!S.key));
+    $("#prev").setAttribute("aria-disabled", String(S.sel <= 0));
+    var canNext = S.sel < S.revealed - 1 || (S.paused && S.revealed < S.hops.length);
+    $("#next").setAttribute("aria-disabled", String(!canNext));
+  }
+  var NOW_WORD = { wait: "Held", ok: "Done", deny: "Stopped", info: "Working" };
+  function setNow(tone, text) {
+    var chip = $("#now .chip"); chip.dataset.tone = tone; chip.textContent = NOW_WORD[tone];
+    $("#nowText").textContent = text;
+  }
+  function select(i) { S.sel = i; S.dview = "hop"; renderRail(); renderDetailPane(); renderStatus(); }
+  function renderAll() { renderFlow(); renderRail(); renderDetailPane(); renderStatus(); }
+
+  /* ---------- chat (append-only, so focus is never lost to a re-render) ---------- */
+  var convo = $("#convo"), dock = $("#dock"), agentTurn = null, calls = null;
+  function startChat(prompt) {
+    convo.textContent = "";
+    var old = $("#beat"); if (old) old.remove();
+    convo.appendChild(el("div", "turn turn--user", prompt));
+    agentTurn = el("div", "turn turn--agent"); var p = el("p"); agentTurn.appendChild(p);
+    calls = el("ul", "calls"); calls.setAttribute("aria-label", "Tool calls"); agentTurn.appendChild(calls);
+    convo.appendChild(agentTurn); return p;
+  }
+  function stream(p, text, instant, token) {
+    var words = text.split(" ");
+    if (instant || reduce.matches) { p.textContent = text; return Promise.resolve(); }
+    var i = 0;
+    return new Promise(function (res) {
+      (function step() {
+        if (token !== S.token) return res();
+        i = Math.min(words.length, i + 3); p.textContent = words.slice(0, i).join(" ");
+        if (i < words.length) setTimeout(step, 120 / S.speed); else res();
+      })();
+    });
+  }
+  function addCall(i) {
+    var h = S.hops[i], li = el("li", "toolcall");
+    li.appendChild(el("span", "toolcall__n", String(i + 1)));
+    var lab = el("span", "toolcall__label"); lab.appendChild(el("span", null, h.label));
+    if (h.code) lab.appendChild(el("code", "code-tag", h.code));
+    li.appendChild(lab); li.appendChild(stat(h.tone, h.word)); calls.appendChild(li);
+    var tr = $("#turns"); tr.scrollTop = tr.scrollHeight;
+  }
+  /* The approval card docks above the Now line, as on the Agent run page */
+  function addBeat() {
+    var b = el("section", "beat"); b.id = "beat"; b.tabIndex = -1; b.setAttribute("aria-labelledby", "beat-q");
+    var head = el("div", "beat__head"); var q = el("h3", null, "Jordan, approve moving $300 to savings?"); q.id = "beat-q";
+    head.appendChild(q); head.appendChild(stat("wait", "Waiting")); b.appendChild(head);
+    var dl = el("dl", "kv");
+    [["Amount", "$300.00 from checking to savings"], ["Receipt", "Single use, bound to $300, lapses in 5 min (mock)"]].forEach(function (r) { dl.appendChild(el("dt", null, r[0])); dl.appendChild(el("dd", null, r[1])); });
+    b.appendChild(dl);
+    var acts = el("div", "beat__actions");
+    var ok = el("button", "primary", "Approve"); ok.type = "button"; ok.addEventListener("click", function () { resolveHold("approve"); });
+    var no = el("button", "danger", "Deny"); no.type = "button"; no.addEventListener("click", function () { resolveHold("deny"); });
+    acts.appendChild(ok); acts.appendChild(no); b.appendChild(acts);
+    b.appendChild(el("p", "field-hint", "Mock: no PingID push is sent. In Real mode Jordan answers on the phone."));
+    dock.insertBefore(b, $("#now"));
+  }
+
+  /* ---------- run engine ---------- */
+  function begin(key, instant) {
+    var sc = SC[key]; S.token++; S.key = key; S.hops = sc.hops.slice(); S.revealed = 0; S.landed = 0; S.sel = -1;
+    S.phase = "run"; S.paused = false; S.end = null; S.nodeOpen = null; S.dview = "hop"; S.drawing = -1; packet.style.opacity = "0";
+    nodesBox.textContent = "";
+    setVerdict("none", "Running", "The outcome lands when the last hop returns.");
+    setNow("info", "Starting the run.");
+    var p = startChat(sc.prompt); renderAll();
+    var token = S.token;
+    return stream(p, sc.intro, instant, token).then(function () { return token === S.token ? play(0, instant) : null; });
+  }
+  function hopNow(i) { setNow("info", "Step " + (i + 1) + ": " + S.hops[i].label + "."); }
+  function revealHop(i, instant) {
+    var token = S.token, h = S.hops[i];
+    S.revealed = i + 1; S.sel = i; S.drawing = instant ? -1 : i;
+    addCall(i); hopNow(i); renderAll();
+    if (instant) { S.landed = i + 1; renderNodes(); return Promise.resolve(); }
+    var path = svg.querySelector('path[data-i="' + i + '"]'), L = path.getTotalLength(), bd = badgesBox.querySelector('[data-i="' + i + '"]');
+    packet.style.setProperty("--pk", "var(--status-" + (h.tone === "deny" ? "deny" : h.tone === "ok" ? "ok" : h.tone === "wait" ? "warn" : "info") + ")");
+    return tween(420 / S.speed, function (v) {
+      if (token !== S.token) return;
+      path.style.strokeDashoffset = L * (1 - v);
+      var pt = path.getPointAtLength(L * v); packet.style.transform = "translate(" + (pt.x - 6) + "px," + (pt.y - 6) + "px)"; packet.style.opacity = v < 1 ? "1" : "0";
+    }).then(function () {
+      if (token !== S.token) return;
+      path.style.strokeDasharray = ""; path.style.strokeDashoffset = ""; if (bd) bd.style.opacity = "";
+      S.drawing = -1; S.landed = i + 1; renderNodes(); if (S.dview === "box") renderBox();
+      return wait(220 / S.speed);
+    });
+  }
+  function play(from, instant) {
+    var token = S.token;
+    function loop(i) {
+      if (token !== S.token) return;
+      if (i >= S.hops.length) return finish();
+      return (instant ? Promise.resolve() : gate()).then(function () {
+        if (token !== S.token) return;
+        return revealHop(i, instant).then(function () {
+          if (token !== S.token) return;
+          if (S.key === "hold" && S.hops.length === 3 && i === 2) return holdAt();
+          return loop(i + 1);
+        });
+      });
+    }
+    return loop(from);
+  }
+  function holdAt() {
+    S.phase = "held"; addBeat(); renderNodes(); renderStatus(); renderRail();
+    setVerdict("wait", "Waiting for approval", "Policy check held $300: it is over the $250 confirm band. Jordan has to approve in the chat.");
+    setNow("wait", "Step 3: waiting for Jordan to approve $300.");
+  }
+  function resolveHold(choice) {
+    if (S.phase !== "held") return;
+    var br = SC.hold[choice], beat = $("#beat");
+    var line = el("p", "resolved"); line.tabIndex = -1; line.appendChild(icon(TONE_IC[br.resolved[0]])); line.appendChild(document.createTextNode(br.resolved[1]));
+    line.dataset.tone = br.resolved[0];
+    if (beat) beat.remove();
+    agentTurn.appendChild(line); line.focus({ preventScroll: false });
+    S.hops = S.hops.concat(br.hops); S.phase = "run"; S.branch = br;
+    setVerdict("none", "Running", "The outcome lands when the last hop returns.");
+    renderStatus(); play(3, false);
+  }
+  function finish() {
+    var end = S.key === "hold" ? S.branch.end : SC[S.key].end;
+    S.phase = "done"; S.end = end; renderNodes(); renderStatus(); renderRail();
+    if (S.dview === "box") renderBox();
+    setVerdict(end.v, end.word, end.why); setNow(end.now[0], end.now[2]);
+    agentTurn.appendChild(el("p", null, end.say));
+  }
+
+  /* ---------- controls ---------- */
+  function isOff(b) { return b.getAttribute("aria-disabled") === "true"; }
+  $$("#picks .pick").forEach(function (b) { b.addEventListener("click", function () { if (!isOff(b)) begin(b.dataset.scen, false); }); });
+  $("#composer").addEventListener("submit", function (e) {
+    e.preventDefault(); var v = $("#msg").value.trim();
+    if (isOff($("#send")) || !v) { if (!v && !isOff($("#send"))) { $("#busyWhy").textContent = "Type a request first, or pick a prompt."; } return; }
+    var key = /2500|2,500/.test(v) ? "refuse" : /300/.test(v) ? "hold" : "allow";
+    var prompt = v; $("#msg").value = "";
+    begin(key, false); convo.firstChild.textContent = prompt;
+  });
+  $("#replay").addEventListener("click", function () { if (S.key) begin(S.key, false); });
+  $("#pause").addEventListener("click", function () {
+    if (isOff($("#pause"))) return;
+    S.paused = !S.paused; if (!S.paused && gateResolve) { var r = gateResolve; gateResolve = null; r(); }
+    if (S.paused) setNow("info", "The walk-through is paused after step " + S.revealed + ". Play or Next continues.");
+    renderStatus();
+  });
+  $("#prev").addEventListener("click", function () { if (!isOff($("#prev"))) select(S.sel - 1); });
+  $("#next").addEventListener("click", function () {
+    if (isOff($("#next"))) return;
+    if (S.sel < S.revealed - 1) return select(S.sel + 1);
+    if (S.paused && gateResolve) { var r = gateResolve; gateResolve = null; r(); }
+  });
+  $$("#speed button").forEach(function (b) { b.addEventListener("click", function () {
+    S.speed = parseFloat(b.dataset.speed); $$("#speed button").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); }); }); });
+  $$("#dtabs button").forEach(function (b) { b.addEventListener("click", function () { S.dview = b.dataset.d; renderDetailPane(); }); });
+  var PH = { sequence: "Sequence draws here: the same hops as a protocol chart, one lane per system. It stays the default view.",
+             reel: "Movie reel draws here: one frame per hop, with the caption the video uses.",
+             topology: "Topology draws here: which systems this door can reach, with no run on top.",
+             tokens: "Tokens draws here: the key, the receipt and what each one is bound to." };
+  $$("#views button").forEach(function (b) { b.addEventListener("click", function () {
+    var v = b.dataset.v; $$("#views button").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+    $("#flowview").hidden = v !== "flow"; var ph = $("#viewph"); ph.hidden = v === "flow";
+    if (v !== "flow") { ph.textContent = ""; ph.appendChild(el("h4", null, b.textContent)); ph.appendChild(el("p", null, PH[v])); }
+    else renderFlow();
+  }); });
+
+  var rq = 0;
+  new ResizeObserver(function () { cancelAnimationFrame(rq); rq = requestAnimationFrame(function () { if (S.drawing < 0 && !drawingIn) { renderFlow(); } }); }).observe(flow);
+
+  /* ---------- load: frozen at the hold, then one gentle draw-in (about 0.6 s) ---------- */
+  var drawingIn = false;
+  begin("hold", true).then(function drawIn() {
+    if (reduce.matches) return;
+    drawingIn = true;
+    var paths = $$("path", svg), badges = $$(".fbadge", badgesBox), nodes = $$(".fnode[data-state]", nodesBox), saved = [];
+    nodes.forEach(function (n) { saved.push([n, n.dataset.state]); if (n.dataset.node !== "agent") delete n.dataset.state; });
+    paths.forEach(function (p, i) {
+      var L = p.getTotalLength(); p.style.strokeDasharray = L; p.style.strokeDashoffset = L; badges[i].style.opacity = "0";
+      setTimeout(function () {
+        tween(420, function (v) { p.style.strokeDashoffset = L * (1 - v); }).then(function () {
+          p.style.strokeDasharray = ""; p.style.strokeDashoffset = ""; badges[i].style.opacity = "";
+          var target = S.hops[i] && nodesBox.querySelector('[data-node="' + S.hops[i].t + '"]');
+          saved.forEach(function (s) { if (s[0] === target) s[0].dataset.state = s[1]; });
+        });
+      }, 100 * i);
+    });
+    setTimeout(function () { drawingIn = false; renderFlow(); }, 100 * paths.length + 480);
+  });
+})();
+</script>
+</body>
+</html>
