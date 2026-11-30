@@ -197,3 +197,7 @@ test('"# Basis: required" refuses an untagged step; without it the file stays le
   assert.doesNotThrow(() => parseCaptions(file(step(''))));
   assert.throws(() => parseCaptions(file('# Basis: optional', step(''))), /only setting/);
 });
+
+test("a Style on a step is refused (it belongs on a slide)", () => {
+  assert.throws(() => parseCaptions(FILE + "\n# Step: x\n\n## Title\nT\n\n## Text\nX\n\n## Style\nreceipt\n"), /belongs on a slide/);
+});

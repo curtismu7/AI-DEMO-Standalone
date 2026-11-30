@@ -1,8 +1,8 @@
 # Video program spec: a fresh start on every lab video, and seven ideas to build into it
 
-**Status:** agreed on decisions D1-D3 and D5 (2026-11-29); ideas 3 and 6 built (prototype, rail on by default), not yet reviewed by the owner; archive step done; everything else not started   **Owner:** Curtis (decides every gate below)
+**Status:** agreed on decisions D1-D3 and D5 (2026-11-29); all seven ideas built as prototypes (rail and short labels, spotlight, receipt, allow/refuse, claim chips, proof counter, three-length recipes) with mock samples recorded, not yet reviewed by the owner; archive step done; a Real take and `proven` chips not yet tried   **Owner:** Curtis (decides every gate below)
 **Written:** 2026-11-29. Mocks: [2026-11-29-video-program-mock.html](2026-11-29-video-program-mock.html) (seven animated frames, open in a browser).
-**Branches (local, not pushed):** AI-DEMO-Standalone `feat/video-rail-receipt` (shared overlay, this spec); airguard-LAB `feat/video-chapter-rail` (recorder wiring).
+**Branches (first push 2026-11-30; later commits stay local until the merge step):** AI-DEMO-Standalone `feat/video-rail-receipt` (shared overlay, this spec); airguard-LAB `feat/video-chapter-rail` (recorder wiring).
 
 ## Goal
 
