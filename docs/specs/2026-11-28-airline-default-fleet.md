@@ -73,14 +73,12 @@ Answers to direct questions in the conversation, binding:
 
 ## Remaining work (read-only audit of all 116 labs, 2026-11-30)
 
-50 labs are done, 41 have no business story (nothing to do). The 25 below remain. Re-read each lab's `origin/main` before you change it; the notes say where the default lives today.
+52 labs are done, 41 have no business story (nothing to do). The 23 below remain (updated 2026-11-30, after the four leftovers merged). "Done" for the first 50 comes from reading the code, not from opening each page: **check the page when you touch the lab.** Re-read each lab's `origin/main` before you change it; the notes say where the default lives today.
 
 | Group | Lab | What is there today, and what changes |
 |---|---|---|
-| A | `intent-console-lab-LAB` | retail default (server cast.js), DiagramTab hard-coded vertical=retail in web/src/App.jsx. Add the airlines pack, flip server and web defaults. |
-| A | `privilege-google-secrets-LAB` | retail default, DiagramTab hard-coded vertical=retail (web/src/App.jsx), no selector. Add airlines pack, flip defaults. |
-| A | `agent-preferences-lab` | retail default (cast.js:15, App.jsx:34 and :108). Add airlines pack, flip defaults. Leave the banking-style tool names (get_my_accounts etc.) unless a test forces otherwise: they mirror the AI-DEMO2 scope topology. |
-| A | `agent-mcp-door-demo-LAB` | No packs: DEFAULT_CAST is Northwind Air / Northwind Miles / northwind (server/src/flow.js:8; diagrams use castBrand). Rename to AirGuard Airlines (rename-only wave). |
+| A | `agent-preferences-lab` | Half done: #32 made airlines the default and the hops use `mcp.airguard.example`, but **the page never says AirGuard Airlines** (0 times on the default page, checked in a browser). Render the story title or brand, with a test that reads the rendered page. Owner question: keep the banking-style tool names (`get_my_accounts` and the others)? |
+| A | `privilege-google-secrets-LAB` | Half done: #13 made airlines the default in the data (`server/src/cast.js`, web), but **no page renders the brand**, so a fresh run does not show AirGuard Airlines (criterion 1). Put `{{castBrand}}` in the default page's title or intro, with a test that reads the rendered page. |
 | A | `agent-registry-demo-LAB` | server default is VERTICALS[0]='travel' from server/data/verticals.json; no AirGuard anywhere. Add an airlines vertical as the first entry (data-only, stories are {{cast}} data). |
 | A | `cimd-LAB` | DEFAULTS.vertical='travel' (customer.js:24); the default story is 'Meridian Journeys'; an 'airline' pack exists (stories/airline.json) as 'Aurelia Airways'. Rebrand the airline pack to AirGuard Airlines, make it the default, keep 'airline' as an alias. |
 | A | `intent-par-inspector-LAB` | default is the first entry of server/data/verticals.json = travel, merchant 'Skyline Air'. Rename to AirGuard Airlines as an airlines vertical and make it first. Check scripts/check-forbidden-strings and forbidden-allowlist.json do not reject the new names. |
@@ -105,8 +103,8 @@ Answers to direct questions in the conversation, binding:
 
 Groups: **A** spec waves 1 and 3; **B** not on the original wave table; **C** pinned by a released video: Mock cast only; **D** released by the owner 2026-11-30; **H** waits for another PR.
 
-**Already in flight (do not duplicate):** a build started on 2026-11-30 and was stopped by the owner. It left PR **agent-preferences-lab-LAB #32** and PR **privilege-google-secrets-LAB #13** open (each with an independent review started), and unpushed local work for agent-mcp-door-demo and intent-console in a worktree you must not adopt. Ask the owner whether to finish, take over or close those two PRs before converting those labs.
+**Merged on 2026-11-30:** agent-preferences-lab-LAB #32, agent-mcp-door-demo-LAB #35, intent-console-LAB #13 and privilege-google-secrets-LAB #13 (agent-preferences and privilege-google-secrets are half done, see their rows). Nothing is in flight.
 
-**Running containers:** 14 labs whose airline change is merged still run older images that show the old vertical (privilege-demo, delegation-lab, agent-identity-academy, mcp-tools, aggregate-entitlement, ciba-approval-sequence, privilege-rate-limit, privilege-semantic-cache, privilege-model-fallback, privilege-model-armor, progressive-trust-ladder, p1-third-party-exchange, federated-identity, muse). Rebuilding is the owner's step through the Demo Shelf; an implementing agent never restarts a container.
+**Running containers (2026-11-30):** rebuilt from merged main: delegation-lab, agent-identity-academy, mcp-tools, aggregate-entitlement, ciba-approval-sequence, privilege-rate-limit, privilege-semantic-cache, privilege-model-fallback, privilege-model-armor, progressive-trust-ladder, p1-third-party-exchange, federated-identity, privilege-google-secrets, intent-console and privilege-demo. **muse** still runs an old image: its container was started by hand with settings its compose file does not carry, so a compose rebuild would lose them. agent-preferences and agent-mcp-door-demo have no container. Rebuilding is the owner's step; an implementing agent never restarts a container. Before any rebuild compare the names of the running container's settings with what compose resolves: aggregate-entitlement lost its `AGG_ENT_GW_*` settings because they came from the shell that started it.
 
 **Also outside the labs:** the Demo Shelf tile `meridian-air-lab` still reads "Meridian Air LAB" (display text only; the id, port and proxy names stay), and `observability-run-lab` reads "Larkspur Air observability run lab". Both change with their labs.

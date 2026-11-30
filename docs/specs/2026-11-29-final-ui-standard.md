@@ -514,7 +514,7 @@ Every wave:
 
 The fleet re-vendor pass (§6b) starts only after the W3 CSS merges and its `standalone-ui.css` hash is final.
 
-**The airline default (§10):** 50 labs are done, 25 remain (the table in `docs/specs/2026-11-28-airline-default-fleet.md`, "Remaining work").
+**The airline default (§10):** 52 labs are done, 23 remain (the table in `docs/specs/2026-11-28-airline-default-fleet.md`, "Remaining work").
 
 **Converting a lab, one at a time or as a sweep:** `docs/CONVERT-A-LAB-TO-FINAL-UI.md` (the steps, the protocol for building a missing component, the sweep report and the conversion record). The component-by-component build map is `docs/final-ui-standard/BUILD-MAP.md`.
 
