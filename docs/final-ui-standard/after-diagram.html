@@ -1,0 +1,974 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Diagram tab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="assets/final-ui.css">
+<style>
+/* Page-local rules for after-diagram.html. Tokens only. Each one is listed in the build report. */
+
+/* Review bar (mock chrome): below 600 the links fold into a Pages disclosure so the bar stays one line */
+.review__links { display: contents; }
+.review__pages { display: none; position: relative; }
+.review__pages > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--r-sm); font-weight: var(--w-semi); color: var(--text); }
+.review__pages > summary::-webkit-details-marker { display: none; }
+.review__pages[open] > summary { background: var(--surface-2); box-shadow: inset 0 -3px 0 var(--accent-line); }
+.review__menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: var(--z-dock); display: grid; gap: 2px; min-width: 15rem; padding: var(--s-2); background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-md); box-shadow: var(--shadow-1); }
+.review__menu a { padding: 10px 12px; min-height: 44px; border-radius: var(--r-sm); }
+.review__menu a[aria-current="page"] { background: var(--surface-2); font-weight: var(--w-bold); }
+@media (max-width: 599px) {
+  .review__links { display: none; }
+  .review__pages { display: block; }
+  .review__in { flex-wrap: nowrap; gap: 6px; }
+}
+
+/* Buttons that carry an icon and a word */
+.withic { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); }
+
+/* Walkthrough bar: controls on one row, the count and the Now line under them */
+.walk { display: grid; gap: var(--s-3); }
+.walk__ctl { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.walk__ctl .quiet { margin-left: auto; }
+.walk__state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
+.walk__count { font-weight: var(--w-bold); color: var(--text); font-size: var(--fs-sm); white-space: nowrap; }
+.walk__state .now { flex: 1 1 24rem; min-width: 0; max-width: none; }
+/* 900+: the Now line keeps room for two lines, so the canvas does not jump as the step sentences change */
+@media (min-width: 900px) { .walk__state .now { min-height: calc(2 * 1.55 * var(--fs-sm) + 2 * var(--s-2) + 2px); } }
+@media (max-width: 599px) { .walk__ctl .quiet { margin-left: 0; } }
+
+/* Canvas: fits the whole diagram at 800px and wider; narrower, it scrolls sideways inside its own box */
+.flowscroll { overflow-x: auto; border-radius: var(--r-lg); }
+@media (max-width: 799px) { .flowscroll .flow { width: 960px; } }
+.dflow .fnode { width: clamp(170px, 15vw, 250px); }
+@media (max-width: 799px) { .dflow .fnode { width: 190px; } }
+.dflow .fnode { touch-action: none; }
+.fnode__top { display: flex; align-items: flex-start; gap: 6px; }
+.fnode__top .ic { margin-top: 1px; }
+button.fnode[aria-pressed="true"]::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 5px; height: 3px; border-radius: 2px; background: var(--on-box-line); }
+.dflow .fnode.is-drag { cursor: grabbing; transition: none; }
+.packet[data-tone="ok"] { --pk: var(--status-ok); }
+.packet[data-tone="wait"] { --pk: var(--status-warn); }
+/* Arrows from the file marked dashed (returns: receipts and approvals) keep their dash in every state but the marching wait */
+.beam--dash { stroke-dasharray: 7 6; }
+/* Arrowheads: one marker per beam state, filled from the same tokens as the beam */
+.mk-idle { fill: var(--flow-beam-idle); }
+.mk-seen { fill: var(--flow-beam-seen); }
+.mk-ok { fill: var(--status-ok); }
+.mk-wait { fill: var(--status-warn); }
+/* Step badges: a step not reached yet is quiet; the current step's badges are filled */
+.fbadge[data-state="idle"] { border-color: var(--flow-beam-idle); color: var(--muted); }
+.fbadge[data-state="now"] { background: var(--info-bg); border-width: 2px; }
+
+/* Under the canvas */
+.flowmeta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-1) var(--s-4); font-size: var(--fs-xs); color: var(--muted); }
+.flowmeta span { display: inline-flex; align-items: center; gap: 6px; }
+.rail { overflow-x: auto; padding-bottom: 2px; }
+.rail .seg { flex-wrap: nowrap; }
+.rail .seg button { white-space: nowrap; }
+#detail .card__head { flex-wrap: wrap; }
+.detail-body { display: grid; gap: var(--s-3); }
+.detail-body[hidden] { display: none; }
+.detail-body h3 { font-size: var(--fs-sm); }
+.reach { display: block; color: var(--muted); font-size: var(--fs-xs); margin-top: 2px; }
+.arrows { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.arrow { display: grid; grid-template-columns: 8.5rem 1fr; gap: var(--s-1) var(--s-3); align-items: center; width: 100%; text-align: left; font: var(--w-regular) var(--fs-sm)/1.4 var(--font-primary); padding: var(--s-2) var(--s-3); border: 1px solid var(--hairline); border-radius: var(--r-sm); background: var(--surface); color: var(--text-body); }
+button.arrow { border-color: var(--border); background: var(--control-bg); }
+/* Dark: the arrow rows sit on the page surface with a hairline, and only lift to surface-2 on hover or focus. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) button.arrow { background: var(--surface); border: 1px solid var(--hairline); }
+  :root:not([data-theme="light"]) button.arrow:hover, :root:not([data-theme="light"]) button.arrow:focus-visible { background: var(--surface-2); }
+}
+:root[data-theme="dark"] button.arrow { background: var(--surface); border: 1px solid var(--hairline); }
+:root[data-theme="dark"] button.arrow:hover, :root[data-theme="dark"] button.arrow:focus-visible { background: var(--surface-2); }
+.arrow__body { display: grid; gap: 2px; min-width: 0; }
+.arrow__body b { color: var(--text); font-weight: var(--w-semi); overflow-wrap: anywhere; }
+.arrow__body span { font-size: var(--fs-sm); overflow-wrap: anywhere; }
+@media (max-width: 599px) { .arrow { grid-template-columns: 1fr; } }
+.arrow .chip { justify-self: start; }
+
+/* Before pane */
+.shots { display: grid; gap: var(--s-5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr)); align-items: start; }
+.problems-block { display: grid; gap: var(--s-3); }
+</style>
+</head>
+<body>
+
+<nav class="review" aria-label="Review pack"><div class="review__in">
+  <div class="review__links">
+    <a href="index.html">Overview</a>
+    <a href="after-agent-run.html">Agent run</a>
+    <a href="after-transfer-gate.html">Transfer gate</a>
+    <a href="after-diagram.html" aria-current="page">Diagram</a>
+    <a href="after-talk-track.html">Talk track</a>
+    <a href="after-shell.html">Header and messages</a>
+    <a href="after-dialogs.html">Dialogs</a>
+    <a href="after-components.html">Components</a>
+    <a href="alt-hallmark.html">Hallmark alternate</a>
+  </div>
+  <details class="review__pages">
+    <summary>Pages</summary>
+    <div class="review__menu">
+      <a href="index.html">Overview</a>
+      <a href="after-agent-run.html">Agent run</a>
+      <a href="after-transfer-gate.html">Transfer gate</a>
+      <a href="after-diagram.html" aria-current="page">Diagram</a>
+      <a href="after-talk-track.html">Talk track</a>
+      <a href="after-shell.html">Header and messages</a>
+      <a href="after-dialogs.html">Dialogs</a>
+      <a href="after-components.html">Components</a>
+      <a href="alt-hallmark.html">Hallmark alternate</a>
+    </div>
+  </details>
+  <span class="review__spacer"></span>
+  <div class="seg" role="group" aria-label="Before or after">
+    <button type="button" data-ba="before" aria-pressed="false">Before</button>
+    <button type="button" data-ba="after" aria-pressed="true">After</button>
+  </div>
+</div></nav>
+
+<!-- ============================ AFTER ============================ -->
+<div class="ba-pane" data-pane="after">
+
+<div id="live-shell">
+    <header class="shell"><div class="shell__in">
+      <a class="shell__brand" href="#top"><span class="shell__logo" aria-hidden="true">P</span>HITL MFA Lab</a>
+      <nav class="shell__nav" aria-label="Lab">
+        <a href="after-agent-run.html">Agent run</a>
+        <a href="after-transfer-gate.html">Transfer gate</a>
+        <a href="after-diagram.html" aria-current="page">Diagram</a>
+        <a href="after-talk-track.html">Talk track</a>
+      </nav>
+      <div class="shell__tools">
+        <div class="seg" role="group" aria-label="Mode">
+          <button type="button" aria-pressed="true">Mock</button>
+          <button type="button" data-act="real" aria-pressed="false" aria-disabled="true" aria-describedby="real-why" title="Owner only">Real<svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-lock"/></svg></button>
+        </div>
+        <button type="button" class="tbtn tbtn--squeeze hide-sm" data-act="present" aria-pressed="false" aria-keyshortcuts="P" title="Present (shortcut P)"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-play"/></svg><span class="tbtn__label">Present</span></button>
+        <button type="button" class="tbtn tbtn--icon hide-sm" data-act="help" aria-label="Help" title="Help"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-help"/></svg></button>
+        <button type="button" class="tbtn tbtn--icon hide-sm" data-act="view" aria-expanded="false" aria-controls="view-pop" aria-label="View: theme and text size" title="View: theme and text size"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-view"/></svg></button>
+        <a class="btn tbtn tbtn--squeeze hide-sm" href="index.html" title="Back to the Demo Shelf (in this mock: the review overview)"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-out"/></svg><span class="tbtn__label">Shelf</span></a>
+        <button type="button" class="tbtn tbtn--icon shell__menu" data-act="menu" aria-expanded="false" aria-controls="shell-sheet" aria-label="Menu"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-menu"/></svg></button>
+      </div>
+    </div></header>
+
+    <div class="sheet" id="shell-sheet" hidden>
+      <nav class="sheet__nav" aria-label="Lab">
+        <a href="after-agent-run.html">Agent run</a>
+        <a href="after-transfer-gate.html">Transfer gate</a>
+        <a href="after-diagram.html" aria-current="page">Diagram</a>
+        <a href="after-talk-track.html">Talk track</a>
+      </nav>
+      <div class="sheet__tools">
+        <button type="button" class="toggle" data-act="present" aria-pressed="false" aria-keyshortcuts="P">Present</button>
+        <button type="button" data-act="help" class="btn"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-help"/></svg>Help</button>
+        <a class="btn" href="index.html"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-out"/></svg>Shelf</a>
+      </div>
+      <div class="pop__row">
+        <span class="section-label" id="sheet-theme">Theme</span>
+        <div class="seg" role="group" aria-labelledby="sheet-theme">
+          <button type="button" data-theme-set="system" aria-pressed="true">System</button>
+          <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+          <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+        </div>
+      </div>
+      <div class="pop__row">
+        <span class="section-label" id="sheet-size">Text size</span>
+        <div class="seg" role="group" aria-labelledby="sheet-size">
+          <button type="button" data-size-set="100" aria-pressed="true">100%</button>
+          <button type="button" data-size-set="112.5" aria-pressed="false">112%</button>
+          <button type="button" data-size-set="125" aria-pressed="false">125%</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="pop" id="view-pop" hidden>
+      <div class="pop__row">
+        <span class="section-label" id="pop-theme">Theme</span>
+        <div class="seg" role="group" aria-labelledby="pop-theme">
+          <button type="button" data-theme-set="system" aria-pressed="true">System</button>
+          <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+          <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+        </div>
+      </div>
+      <div class="pop__row">
+        <span class="section-label" id="pop-size">Text size</span>
+        <div class="seg" role="group" aria-labelledby="pop-size">
+          <button type="button" data-size-set="100" aria-pressed="true">100%</button>
+          <button type="button" data-size-set="112.5" aria-pressed="false">112%</button>
+          <button type="button" data-size-set="125" aria-pressed="false">125%</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="pop" id="real-pop" hidden>
+      <div class="notice" data-tone="info">
+        <svg class="notice__icon" aria-hidden="true"><use href="assets/icons.svg#i-lock"/></svg>
+        <div class="notice__title">Real is owner only</div>
+        <p class="notice__body" id="real-why">It sends requests to the tenant set in the lab's own .env, so this review mock keeps it locked.</p>
+      </div>
+    </div>
+</div>
+
+<main class="page" id="main">
+  <div class="page-head">
+    <h1>Diagram</h1>
+    <p>Simulate walks the six steps of the HITL and MFA flow. Click a box for its group, its reach and its arrows. Mock only.</p>
+  </div>
+
+  <section class="walk" id="walk" aria-label="Walkthrough">
+    <div class="walk__ctl" role="group" aria-label="Walkthrough controls">
+      <button type="button" class="primary withic" id="c-sim"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-play"/></svg>Simulate</button>
+      <button type="button" class="withic" id="c-play"><svg class="ic" aria-hidden="true"><use id="c-play-ic" href="assets/icons.svg#i-pause"/></svg><span id="c-play-t">Pause</span></button>
+      <button type="button" class="withic" id="c-prev"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-prev"/></svg>Prev</button>
+      <button type="button" class="withic" id="c-next"><span>Next</span><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-next"/></svg></button>
+      <div class="seg" role="group" aria-label="Speed">
+        <button type="button" data-speed="0.5" aria-pressed="false">0.5x</button>
+        <button type="button" data-speed="1" aria-pressed="true">1x</button>
+        <button type="button" data-speed="2" aria-pressed="false">2x</button>
+      </div>
+      <button type="button" class="quiet withic" id="c-reset" title="Puts every box back where the file places it and rewinds the walkthrough to the start"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-replay"/></svg>Reset positions</button>
+    </div>
+    <div class="walk__state">
+      <span class="walk__count num" id="count">Step 0 of 6</span>
+      <p class="now" role="status" id="now"><span class="chip" data-tone="neutral" id="now-chip">Idle</span><span id="now-t">Press Simulate to walk the 6 steps in order, or pick a step under the diagram.</span></p>
+    </div>
+  </section>
+
+  <div class="flowscroll" id="flowscroll" tabindex="-1">
+    <div class="flow dflow" id="flow" aria-label="HITL and MFA diagram, 8 boxes">
+      <svg id="flow-svg" aria-hidden="true">
+        <defs>
+          <marker id="mk-idle" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path class="mk-idle" d="M0,1 L9,5 L0,9 z"/></marker>
+          <marker id="mk-seen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="mk-seen" d="M0,1 L9,5 L0,9 z"/></marker>
+          <marker id="mk-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path class="mk-ok" d="M0,1 L9,5 L0,9 z"/></marker>
+          <marker id="mk-wait" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path class="mk-wait" d="M0,1 L9,5 L0,9 z"/></marker>
+        </defs>
+        <g id="beams"></g>
+      </svg>
+      <div class="packet" id="packet" aria-hidden="true"></div>
+    </div>
+  </div>
+
+  <div class="flowmeta">
+    <span><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-info"/></svg>HITL &amp; MFA: agent transfer to human approval. Drag, zoom and ?box= links work as today.</span>
+    <span>Dashed arrows are returns: receipts and approvals. Mock data.</span>
+  </div>
+
+  <div class="rail" tabindex="0" role="region" aria-label="Steps of the walkthrough, scrolls sideways">
+    <div class="seg" role="group" aria-label="Steps" id="rail"></div>
+  </div>
+
+  <section class="card" id="detail" aria-labelledby="d-t">
+    <div class="card__head">
+      <h2 id="d-t">Step detail</h2>
+      <div class="seg" role="group" aria-label="Detail shows">
+        <button type="button" data-dmode="step" aria-pressed="true">Step</button>
+        <button type="button" data-dmode="box" aria-pressed="false">Box</button>
+      </div>
+    </div>
+    <div id="d-step">
+      <div class="notice" data-tone="empty" id="d-empty">
+        <svg class="notice__icon" aria-hidden="true"><use href="assets/icons.svg#i-empty"/></svg>
+        <span class="notice__title">Not started</span>
+        <span class="notice__body">Press Simulate, or pick a step above. Each step's arrows show here, and each one opens the box it reaches.</span>
+      </div>
+      <div class="detail-body" id="d-body" hidden>
+        <p id="d-say"></p>
+        <h3 id="d-arrows-t">Arrows in this step</h3>
+        <ul class="arrows" id="d-arrows" aria-labelledby="d-arrows-t"></ul>
+      </div>
+    </div>
+    <div id="d-box" hidden>
+      <div class="notice" data-tone="empty" id="b-empty">
+        <svg class="notice__icon" aria-hidden="true"><use href="assets/icons.svg#i-empty"/></svg>
+        <span class="notice__title">No box picked</span>
+        <span class="notice__body">Click a box in the diagram to see its group, what reaches it, what it reaches, and its arrows in and out.</span>
+      </div>
+      <div class="detail-body" id="b-body" hidden>
+        <dl class="kv" id="b-kv"></dl>
+        <h3 id="b-out-t"></h3>
+        <ul class="arrows" id="b-out" aria-labelledby="b-out-t"></ul>
+        <h3 id="b-in-t"></h3>
+        <ul class="arrows" id="b-in" aria-labelledby="b-in-t"></ul>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="float" id="help-float" role="dialog" aria-labelledby="help-title" hidden>
+  <div class="float__head">
+    <h2 id="help-title">How to read this diagram</h2>
+    <button type="button" class="quiet" data-act="help-close" aria-label="Close help"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-close"/></svg></button>
+  </div>
+  <div class="float__body">
+    <p>Simulate walks the six steps in order. Each arrow draws in, a dot travels it, and the box it reaches lights up.</p>
+    <p>Pause, Prev and Next walk a room through it one step at a time. Speed changes the pace.</p>
+    <p>Click a box for its group, its reach and its arrows. Each arrow jumps to its step.</p>
+    <p class="field-hint">Keys: P presents. Escape closes this panel and menus.</p>
+  </div>
+</div>
+</div>
+
+<!-- ============================ BEFORE ============================ -->
+<div class="ba-pane" data-pane="before" hidden>
+<main class="page">
+  <div class="page-head">
+    <h1>Diagram: before</h1>
+    <p>The HITL MFA Lab Diagram tab, captured on 2026-11-29 with the AI agent box open. The lab was in Real mode during capture, so the header shows REAL. No idle or Simulate capture of this tab was made, so only these two are shown.</p>
+  </div>
+  <div class="shots">
+    <figure class="shot">
+      <img src="before/hitl-diagram-box-open-light.png" width="1600" height="950" alt="HITL MFA Lab Diagram tab, light theme: two-row red header, a long Real mode banner, a Simulate button in solid red, two Reset controls, and the AI agent's open card covering the boxes beside it while the top-right box is cut off.">
+      <figcaption class="field-hint">HITL MFA Lab, Diagram tab, AI agent box open, light, 1600px, 2026-11-29. Real mode.</figcaption>
+    </figure>
+    <figure class="shot">
+      <img src="before/hitl-diagram-box-open-dark.png" width="1600" height="950" alt="The same Diagram tab with the AI agent box open, dark theme.">
+      <figcaption class="field-hint">HITL MFA Lab, Diagram tab, AI agent box open, dark, 1600px, 2026-11-29. Real mode.</figcaption>
+    </figure>
+  </div>
+  <section class="problems-block" aria-labelledby="h-problems">
+    <h2 id="h-problems">What is wrong, and where the After fixes it</h2>
+    <ol class="problems">
+      <li>Two separate reset controls, "Reset" and "Reset positions and walkthrough", sit a row apart. <a href="#c-reset" data-goto>After: one quiet Reset positions button puts the boxes back and rewinds the walkthrough.</a></li>
+      <li>Labels in the open box card are 10.9px. <a href="#detail" data-goto>After: 13px is the floor everywhere, step badges included; box details read at 14 to 16px in the card.</a></li>
+      <li>The opened box card covers the boxes next to it. <a href="#detail" data-goto>After: one detail card under the canvas switches between Step and Box; nothing covers the diagram.</a></li>
+      <li>The canvas loads clipped: the top-right box is cut off. <a href="#flow" data-goto>After: all 8 boxes are placed from the file's x and y and fit the canvas on load; on a phone the canvas scrolls sideways in its own box.</a></li>
+      <li>Simulate is solid red next to other solid reds (Mode, Demo, Shelf). <a href="#c-sim" data-goto>After: Simulate is the only red fill on the tab; the mode control and every selection are neutral.</a></li>
+      <li>The box's arrow list is capped at 7.5rem and its long names are cut off. <a href="#detail" data-goto>After: arrows in and out are listed in full, each a button that jumps to its step.</a></li>
+      <li>There is no Pause, Prev, Next or Speed, only a step-time select. <a href="#walk" data-goto>After: Simulate, Pause or Play, Prev, Next and Speed sit on one row, with the step count and the Now line under them.</a></li>
+    </ol>
+  </section>
+</main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/motion@11.18.2/dist/motion.js"></script>
+<script>
+(() => {
+  "use strict";
+  const root = document.documentElement;
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked: fine */ } }
+  };
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+  const narrow = matchMedia("(max-width: 799px)");
+  const TRAVEL_MS = 600;   /* one arrow: draw in + packet travel */
+  const STEP_MS = 2500;    /* one step at 1x, the lab's default step time */
+
+  /* ---------------- The diagram: server/diagrams/hitl-mfa-flow.json (diagram-studio/1), as shipped ---------------- */
+  const D = {
+    groups: { actor: { label: "Actors" }, policy: { label: "Policy (mock)" }, human: { label: "The human" }, resource: { label: "Resources" } },
+    nodes: [
+      { id: "agent", label: "AI agent", group: "actor", x: 0, y: 240 },
+      { id: "policy", label: "Transfer gate: amount bands + agent context", group: "policy", x: 300, y: 240 },
+      { id: "consent", label: "HITL consent modal", group: "human", x: 600, y: 80 },
+      { id: "mfa", label: "MFA step-up (device OTP)", group: "human", x: 600, y: 240 },
+      { id: "phone", label: "Out-of-band on the phone (CIBA or a PingID push)", group: "human", x: 600, y: 400 },
+      { id: "transfer", label: "Transfer executes (receipt required)", group: "resource", x: 900, y: 80 },
+      { id: "approver", label: "Privilege HITL Requests: the approver decides", group: "human", x: 300, y: 400 },
+      { id: "pingid", label: "PingID confirms the approver (push or passcode)", group: "human", x: 600, y: 560 }
+    ],
+    edges: [
+      { source: "agent", target: "policy", label: "tools/call create_transfer $amount" },
+      { source: "policy", target: "consent", label: "HITL_CONSENT (confirm band)" },
+      { source: "policy", target: "mfa", label: "STEP_UP (MFA band)" },
+      { source: "policy", target: "phone", label: "CIBA: agent context, amount-independent" },
+      { source: "policy", target: "transfer", label: "PERMIT (below the confirm bar)" },
+      { source: "consent", target: "policy", label: "single-use, amount-bound receipt", dashed: true },
+      { source: "mfa", target: "policy", label: "step-up credit (5 min TTL)", dashed: true },
+      { source: "phone", target: "policy", label: "approval polled, receipt minted", dashed: true },
+      { source: "policy", target: "transfer", label: "receipt presented: transfer executes" },
+      { source: "policy", target: "approver", label: "HELD: 403 pending_approval (Privilege)" },
+      { source: "approver", target: "pingid", label: "PingID confirms the approver" },
+      { source: "pingid", target: "policy", label: "approval id, one transaction (90 s)", dashed: true }
+    ],
+    steps: [
+      { title: "Agent attempts the transfer", what: "The agent calls create_transfer with an amount — the policy evaluates it against the bands and the agent context.", edges: [0] },
+      { title: "The band decides the gate", what: "Below the confirm bar it permits; the confirm band returns HITL_CONSENT; the MFA band returns STEP_UP (which outranks consent); above the ceiling it denies outright.", edges: [1, 2] },
+      { title: "CIBA for agent-context actions", what: "For a sensitive agent-initiated action the policy requests out-of-band approval regardless of amount: bc-authorize, the user approves on the phone, the agent polls.", edges: [3] },
+      { title: "The human decides", what: "Consent modal, device OTP, or the phone: each path ends in a receipt — single-use, amount-bound, the MFA credit with a five-minute TTL.", edges: [1, 2, 3] },
+      { title: "Receipt presented, transfer executes", what: "Only the right receipt lets the retried call through — consumed on use, so it can never approve a second transfer.", edges: [8] },
+      { title: "Privilege hold, approved with PingID", what: "An AI policy on the Privilege gateway holds the call (403 pending_approval). The approver decides it in HITL Requests; PingID confirms them with a push or a passcode; the agent retries with the approval id and the transfer runs once.", edges: [9, 10, 11] }
+    ]
+  };
+  /* Presentation only (not in the file): an icon per box, and a tone per arrow so the ring says what the box is doing.
+     wait = the policy hands the call to a human; ok = a receipt or approval comes back and the call goes through. */
+  const ICONS = { agent: "i-agent", policy: "i-policy", consent: "i-ok", mfa: "i-key", phone: "i-phone", transfer: "i-bank", approver: "i-user", pingid: "i-gate" };
+  const TONE = { 1: "wait", 2: "wait", 3: "wait", 8: "ok", 9: "wait", 11: "ok" };
+  const toneOf = e => TONE[e] || "info";
+  const RING = { info: "active", wait: "wait", ok: "ok" };
+  const RING_WORD = { active: "reached in this step", wait: "waiting for a person", ok: "goes through" };
+  const N = D.steps.length;
+  const byId = Object.fromEntries(D.nodes.map(n => [n.id, n]));
+  const stepsOfEdge = D.edges.map((_, e) => D.steps.map((s, i) => s.edges.includes(e) ? i + 1 : 0).filter(Boolean));
+
+  /* ---------------- Review chrome: before/after, theme, text size ---------------- */
+  function setPane(p) {
+    $$(".ba-pane").forEach(el => { el.hidden = el.dataset.pane !== p; });
+    $$("[data-ba]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.ba === p)));
+    store.set("final-ui:ba", p);
+    if (p === "after") requestAnimationFrame(() => { layout(); renderFlow(S.cursor); applyStates(S.cursor); });
+  }
+  $$("[data-ba]").forEach(b => b.addEventListener("click", () => setPane(b.dataset.ba)));
+  $$("[data-goto]").forEach(a => a.addEventListener("click", e => {
+    e.preventDefault(); setPane("after");
+    requestAnimationFrame(() => { const t = $(a.getAttribute("href")); if (t) t.scrollIntoView({ block: "start" }); });
+  }));
+  function setTheme(t) {
+    if (t === "system") delete root.dataset.theme; else root.dataset.theme = t;
+    $$("[data-theme-set]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.themeSet === t)));
+    store.set("final-ui:theme", t);
+  }
+  function setSize(s) {
+    root.style.fontSize = s === "100" ? "" : s + "%";
+    $$("[data-size-set]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.sizeSet === s)));
+    store.set("final-ui:size", s);
+    requestAnimationFrame(() => { layout(); renderFlow(S.cursor); applyStates(S.cursor); });
+  }
+  document.addEventListener("click", e => {
+    const t = e.target.closest("[data-theme-set]"); if (t) setTheme(t.dataset.themeSet);
+    const s = e.target.closest("[data-size-set]"); if (s) setSize(s.dataset.sizeSet);
+  });
+
+  /* ---------------- State ---------------- */
+  const S = { cursor: 0, paused: false, looping: false, done: false, speed: 1, token: 0, open: null, dmode: "step", pos: {}, drag: {}, H: 0 };
+
+  /* ---------------- Pausable timing (Motion drives the arrow when it loaded) ---------------- */
+  const anims = new Set();
+  function wait(ms, tok) {
+    return new Promise(res => {
+      let el = 0, last = performance.now();
+      (function f(now) {
+        if (tok !== S.token) return res(false);
+        const dt = now - last; last = now;
+        if (!S.paused) el += dt * S.speed;
+        if (el >= ms) return res(true);
+        requestAnimationFrame(f);
+      })(last);
+    });
+  }
+  function tween(ms, onUpdate, tok, manual) {
+    return new Promise(res => {
+      if (reduce.matches) { onUpdate(1); return res(); }
+      const M = window.Motion;
+      if (M && typeof M.animate === "function") {
+        try {
+          const c = M.animate(0, 1, { duration: ms / 1000, ease: [0.16, 1, 0.3, 1], onUpdate });
+          const h = { c, res, manual };
+          c.speed = S.speed;
+          if (S.paused && !manual) c.pause();
+          anims.add(h);
+          const done = typeof c.then === "function" ? c : c.finished;
+          done.then(() => { anims.delete(h); res(); });
+          return;
+        } catch (e) { /* fall through to the rAF tween */ }
+      }
+      let el = 0, last = performance.now();
+      const h = { res, manual };
+      anims.add(h);
+      (function f(now) {
+        if (tok !== S.token) { anims.delete(h); return res(); }
+        const dt = now - last; last = now;
+        if (!S.paused || manual) el += dt * S.speed;
+        const t = Math.min(1, el / ms);
+        onUpdate(1 - Math.pow(1 - t, 4));
+        if (t >= 1) { anims.delete(h); return res(); }
+        requestAnimationFrame(f);
+      })(last);
+    });
+  }
+  const pauseAll = p => anims.forEach(h => { if (h.c && !h.manual) { p ? h.c.pause() : h.c.play(); } });
+  const speedAll = s => anims.forEach(h => { if (h.c) h.c.speed = s; });
+  function cancelAll() {
+    anims.forEach(h => { if (h.c) { try { h.c.stop(); } catch (e) { /* already done */ } } h.res(); });
+    anims.clear();
+  }
+  function bump() { S.token++; S.looping = false; cancelAll(); packet.style.opacity = "0"; }
+
+  /* ---------------- Canvas: boxes placed from the file's x/y, scaled to fit ---------------- */
+  const flow = $("#flow"), scroller = $("#flowscroll"), svg = $("#flow-svg"), beamsG = $("#beams"), packet = $("#packet");
+  const NS = "http://www.w3.org/2000/svg";
+  const nodeEl = {};
+  D.nodes.forEach(n => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "fnode"; b.dataset.node = n.id;
+    b.setAttribute("aria-pressed", "false"); b.setAttribute("aria-controls", "detail");
+    b.innerHTML = `<span class="fnode__top"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#${ICONS[n.id]}"/></svg><span class="fnode__name">${esc(n.label)}</span></span><span class="fnode__sub">${esc(n.group)}</span><span class="sr-only fnode__st"></span>`;
+    b.addEventListener("click", () => { if (dragMoved) { dragMoved = false; return; } pickNode(n.id); });
+    flow.appendChild(b); nodeEl[n.id] = b;
+  });
+  const xs = D.nodes.map(n => n.x), ys = D.nodes.map(n => n.y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+
+  function layout() {
+    const w = flow.clientWidth;
+    if (!w) return;
+    const els = Object.values(nodeEl);
+    const halfW = Math.max(...els.map(e => e.offsetWidth)) / 2;
+    const halfH = Math.max(...els.map(e => e.offsetHeight)) / 2;
+    /* Desktop: the canvas fills what is left of the first screen (520 to 620px), so all 8 boxes show on load. Phone: 600px, scrolled sideways. */
+    const top = flow.getBoundingClientRect().top + scrollY;
+    const H = narrow.matches ? 600 : Math.round(Math.max(520, Math.min(620, innerHeight - top - 16)));
+    const padX = halfW + 24, padY = halfH + 26;
+    flow.style.height = H + "px";
+    svg.setAttribute("viewBox", `0 0 ${w} ${H}`);
+    D.nodes.forEach(n => {
+      const d = S.drag[n.id] || { x: 0, y: 0 };
+      S.pos[n.id] = {
+        x: padX + (n.x - minX) / (maxX - minX) * (w - 2 * padX) + d.x,
+        y: padY + (n.y - minY) / (maxY - minY) * (H - 2 * padY) + d.y
+      };
+    });
+    placeNodes();
+    S.H = H;
+  }
+  function placeNodes() {
+    Object.entries(S.pos).forEach(([k, p]) => { nodeEl[k].style.left = p.x + "px"; nodeEl[k].style.top = p.y + "px"; });
+  }
+
+  /* Curved beams. A reversed pair bends to opposite sides on its own (the normal flips with direction);
+     a second arrow with the same source and target bends the other way. Each beam is trimmed to the box
+     edges so its arrowhead shows outside the target's ring. */
+  const BEND = 32;
+  const bendOf = D.edges.map((e, i) => D.edges.slice(0, i).some(o => o.source === e.source && o.target === e.target) ? -BEND : BEND);
+  function inBox(k, p, pad) {
+    const el = nodeEl[k], c = S.pos[k];
+    return Math.abs(p.x - c.x) <= el.offsetWidth / 2 + pad && Math.abs(p.y - c.y) <= el.offsetHeight / 2 + pad;
+  }
+  /* A beam never runs behind a box it does not connect. The curve is sampled at 40 points against every other
+     box (inflated 10px); on a hit the bend steps out to +-32, +-64, +-96, +-128 and the first clear curve wins.
+     A beam threading a narrow gap (pingid to policy runs between phone and approver) clears only near straight,
+     so a fine ladder (0, +-4 ... +-24) follows; if nothing is clear the least-hit curve wins.
+     The pick is cached per edge until a box moves, so beams stay put. */
+  let bendCache = {}, bendSig = "";
+  function curveOf(e, bend) {
+    const ed = D.edges[e], A = S.pos[ed.source], B = S.pos[ed.target];
+    const dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len, ny = dx / len;
+    const C = { x: (A.x + B.x) / 2 + nx * 2 * bend, y: (A.y + B.y) / 2 + ny * 2 * bend };
+    return { A, B, C, at: t => ({ x: (1 - t) * (1 - t) * A.x + 2 * (1 - t) * t * C.x + t * t * B.x, y: (1 - t) * (1 - t) * A.y + 2 * (1 - t) * t * C.y + t * t * B.y }) };
+  }
+  function hitsOf(e, at) {
+    const ed = D.edges[e], others = Object.keys(nodeEl).filter(k => k !== ed.source && k !== ed.target);
+    let n = 0;
+    for (let i = 0; i <= 40; i++) { const p = at(i / 40); if (others.some(k => inBox(k, p, 10))) n++; }
+    return n;
+  }
+  function bendFor(e) {
+    const sig = Object.keys(S.pos).map(k => Math.round(S.pos[k].x) + "," + Math.round(S.pos[k].y)).join(";");
+    if (sig !== bendSig) { bendCache = {}; bendSig = sig; }
+    if (bendCache[e] != null) return bendCache[e];
+    const sign = Math.sign(bendOf[e]) || 1;
+    let best = bendOf[e], bestHits = Infinity;
+    const ladder = [1, -1, 2, -2, 3, -3, 4, -4].map(m => m * BEND).concat([0, 4, -4, 8, -8, 12, -12, 16, -16, 24, -24]);
+    for (const v of ladder) {
+      const b = v * sign, h = hitsOf(e, curveOf(e, b).at);
+      if (h < bestHits) { best = b; bestHits = h; }
+      if (!h) break;
+    }
+    return (bendCache[e] = best);
+  }
+  function pathFor(e) {
+    const ed = D.edges[e];
+    const { A, B, C, at } = curveOf(e, bendFor(e));
+    let t0 = 0, t1 = 1;
+    const mid = at(0.5);
+    if (!inBox(ed.source, mid, 4) && !inBox(ed.target, mid, 9)) {
+      let lo = 0, hi = 0.5; for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; if (inBox(ed.source, at(m), 4)) lo = m; else hi = m; } t0 = hi;
+      lo = 0.5; hi = 1; for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; if (inBox(ed.target, at(m), 9)) hi = m; else lo = m; } t1 = lo;
+    }
+    const P0 = at(t0), P2 = at(t1);
+    const Q = { x: (1 - t0) * (1 - t1) * A.x + ((1 - t0) * t1 + t0 * (1 - t1)) * C.x + t0 * t1 * B.x,
+                y: (1 - t0) * (1 - t1) * A.y + ((1 - t0) * t1 + t0 * (1 - t1)) * C.y + t0 * t1 * B.y };
+    const f = v => v.toFixed(1);
+    return `M${f(P0.x)},${f(P0.y)} Q${f(Q.x)},${f(Q.y)} ${f(P2.x)},${f(P2.y)}`;
+  }
+
+  const beamEl = [];
+  function markerFor(state, tone) {
+    if (state === "idle") return "url(#mk-idle)";
+    if (state === "now" && tone !== "info") return `url(#mk-${tone})`;
+    return "url(#mk-seen)";
+  }
+  /* k = the current step. Arrows of earlier steps are seen, the current step's are now, the rest idle. */
+  function renderFlow(k) {
+    if (!S.pos.agent) layout();
+    beamsG.innerHTML = "";
+    $$(".fbadge", flow).forEach(e => e.remove());
+    const cur = k > 0 ? D.steps[k - 1].edges : [];
+    D.edges.forEach((ed, e) => {
+      const steps = stepsOfEdge[e];
+      const state = cur.includes(e) ? "now" : steps.some(s => s < k) ? "seen" : "idle";
+      const p = document.createElementNS(NS, "path");
+      p.setAttribute("d", pathFor(e));
+      p.dataset.from = ed.source; p.dataset.to = ed.target;
+      p.setAttribute("class", "beam" + (ed.dashed ? " beam--dash" : "") + (state !== "idle" ? " beam--seen" : "") + (state === "now" ? " beam--now" : ""));
+      if (state === "now" && toneOf(e) !== "info") p.setAttribute("data-tone", toneOf(e));
+      p.setAttribute("marker-end", markerFor(state, toneOf(e)));
+      beamsG.appendChild(p); beamEl[e] = p;
+      if (!steps.length) return;
+      /* The badge sits at the midpoint unless that lands on a box; then it slides along the beam to the nearest clear spot. */
+      const L = p.getTotalLength();
+      const clear = pt => !Object.keys(nodeEl).some(k => inBox(k, pt, 16));
+      let mid = p.getPointAtLength(L / 2);
+      for (const f of [0.42, 0.58, 0.34, 0.66, 0.26, 0.74]) { if (clear(mid)) break; mid = p.getPointAtLength(L * f); }
+      const bd = document.createElement("span");
+      bd.className = "fbadge num"; bd.textContent = steps.join(","); bd.setAttribute("aria-hidden", "true");
+      bd.dataset.state = state;
+      bd.style.left = mid.x + "px"; bd.style.top = mid.y + "px";
+      flow.appendChild(bd);
+    });
+  }
+
+  /* Rings: the boxes the current step's arrows reach (the first `upto` of them while the step plays). */
+  function applyStates(k, upto) {
+    const st = {};
+    if (k > 0) D.steps[k - 1].edges.slice(0, upto == null ? undefined : upto).forEach(e => { st[D.edges[e].target] = RING[toneOf(e)]; });
+    Object.entries(nodeEl).forEach(([n, el]) => {
+      if (st[n]) el.dataset.state = st[n]; else delete el.dataset.state;
+      $(".fnode__st", el).textContent = st[n] ? ", " + RING_WORD[st[n]] : "";
+    });
+  }
+  function pulse(el) {
+    if (reduce.matches || !el.animate) return;
+    try {
+      const a = el.animate([{ scale: "1" }, { scale: "1.06" }, { scale: "1" }], { duration: 420, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)" });
+      a.playbackRate = S.speed;
+    } catch (e) { /* no WAAPI: the ring alone carries it */ }
+  }
+  /* Phone: the canvas scrolls sideways, so bring the box being reached into view. */
+  function reveal(k) {
+    if (!narrow.matches) return;
+    const p = S.pos[k];
+    scroller.scrollTo({ left: Math.max(0, p.x - scroller.clientWidth / 2), behavior: reduce.matches ? "auto" : "smooth" });
+  }
+
+  async function animateStep(k, tok, manual) {
+    const edges = D.steps[k - 1].edges;
+    applyStates(k, 0);
+    if (!reduce.matches) edges.forEach(e => { const p = beamEl[e], len = p.getTotalLength(); p.style.strokeDasharray = len; p.style.strokeDashoffset = len; p.removeAttribute("marker-end"); });
+    for (let i = 0; i < edges.length; i++) {
+      const e = edges[i], p = beamEl[e], tgt = D.edges[e].target;
+      reveal(tgt);
+      if (!reduce.matches) {
+        const len = p.getTotalLength();
+        packet.dataset.tone = toneOf(e); packet.style.opacity = "1";
+        await tween(TRAVEL_MS, v => {
+          p.style.strokeDashoffset = len * (1 - v);
+          const pt = p.getPointAtLength(len * v);
+          packet.style.transform = `translate(${pt.x - 8}px, ${pt.y - 8}px)`;
+        }, tok, manual);
+        packet.style.opacity = "0";
+        p.style.strokeDasharray = ""; p.style.strokeDashoffset = "";
+        p.setAttribute("marker-end", markerFor("now", toneOf(e)));
+      }
+      if (tok !== S.token) return;
+      applyStates(k, i + 1);
+      pulse(nodeEl[tgt]);
+    }
+  }
+
+  /* ---------------- Walkthrough ---------------- */
+  const NOW_STATE = { idle: ["neutral", "Idle"], playing: ["info", "Playing"], paused: ["neutral", "Paused"], done: ["ok", "Done"] };
+  function setNow(text, state) {
+    const c = $("#now-chip"); c.dataset.tone = NOW_STATE[state][0]; c.textContent = NOW_STATE[state][1];
+    $("#now-t").textContent = text;
+    $("#count").textContent = `Step ${S.cursor} of ${N}`;
+  }
+  const stepLine = k => `${D.steps[k - 1].title}. ${D.steps[k - 1].what}`;
+
+  async function stepForward(tok, manual) {
+    const k = S.cursor + 1;
+    if (k > N) return;
+    S.cursor = k; S.done = false;
+    renderFlow(k); renderRail(); renderDetail();
+    setNow(stepLine(k), manual ? "paused" : "playing"); updateControls();
+    await animateStep(k, tok, manual);
+    if (!manual) await wait(Math.max(500, STEP_MS - D.steps[k - 1].edges.length * TRAVEL_MS), tok);
+  }
+  function finish() {
+    S.done = true;
+    setNow(`All ${N} steps walked. Pick a step or a box to look again, or Simulate to play it again.`, "done");
+  }
+  async function playLoop() {
+    if (S.looping) return;
+    const tok = S.token;
+    S.looping = true; updateControls();
+    while (tok === S.token && !S.paused) {
+      if (S.cursor >= N) { finish(); break; }
+      await stepForward(tok, false);
+    }
+    if (tok === S.token) { S.looping = false; updateControls(); }
+  }
+  function goTo(k) {
+    bump(); S.paused = true; S.done = false;
+    S.cursor = Math.max(0, Math.min(k, N));
+    renderFlow(S.cursor); applyStates(S.cursor); renderRail(); setDmode("step");
+    if (S.cursor) { reveal(D.edges[D.steps[S.cursor - 1].edges[0]].target); setNow(stepLine(S.cursor), "paused"); }
+    else setNow("Press Simulate to walk the 6 steps in order, or pick a step under the diagram.", "idle");
+    updateControls();
+  }
+
+  const ctl = { sim: $("#c-sim"), play: $("#c-play"), prev: $("#c-prev"), next: $("#c-next"), reset: $("#c-reset") };
+  function dis(el, off, why) {
+    el.setAttribute("aria-disabled", String(!!off));
+    if (off) el.title = why; else el.removeAttribute("title");
+  }
+  const off = el => el.getAttribute("aria-disabled") === "true";
+  function updateControls() {
+    const playing = S.looping && !S.paused;
+    $("#c-play-t").textContent = playing ? "Pause" : "Play";
+    $("#c-play-ic").setAttribute("href", "assets/icons.svg#" + (playing ? "i-pause" : "i-play"));
+    dis(ctl.play, !playing && (S.cursor === 0 || S.cursor >= N), S.cursor === 0 ? "Press Simulate to start" : "At the last step. Simulate plays it again.");
+    dis(ctl.prev, S.cursor <= 1, S.cursor === 0 ? "Not started yet" : "Already at the first step");
+    dis(ctl.next, S.cursor >= N, "Already at the last step");
+  }
+
+  ctl.sim.addEventListener("click", () => {
+    bump(); S.cursor = 0; S.paused = false; S.done = false;
+    renderFlow(0); applyStates(0); setDmode("step");
+    /* Phone: bring the step count, the Now line and the canvas into view together. */
+    if (narrow.matches) $("#count").scrollIntoView({ block: "start", behavior: reduce.matches ? "auto" : "smooth" });
+    playLoop();
+  });
+  ctl.play.addEventListener("click", () => {
+    if (off(ctl.play)) return;
+    if (S.looping && !S.paused) {
+      S.paused = true; pauseAll(true);
+      setNow(stepLine(S.cursor), "paused"); updateControls();
+      return;
+    }
+    S.paused = false; pauseAll(false);
+    if (S.looping) { setNow(stepLine(S.cursor), "playing"); updateControls(); return; }
+    playLoop();
+  });
+  ctl.prev.addEventListener("click", () => { if (!off(ctl.prev)) goTo(S.cursor - 1); });
+  ctl.next.addEventListener("click", async () => {
+    if (off(ctl.next)) return;
+    bump(); S.paused = true;
+    const tok = S.token;
+    await stepForward(tok, true);
+    if (tok === S.token && S.cursor >= N) finish();
+    updateControls();
+  });
+  ctl.reset.addEventListener("click", () => {
+    bump(); S.cursor = 0; S.paused = false; S.done = false; S.drag = {}; S.open = null;
+    Object.values(nodeEl).forEach(el => el.setAttribute("aria-pressed", "false"));
+    setBoxParam(null);
+    layout(); renderFlow(0); applyStates(0); renderRail(); setDmode("step");
+    scroller.scrollTo({ left: 0 });
+    setNow("Press Simulate to walk the 6 steps in order, or pick a step under the diagram.", "idle");
+    updateControls();
+  });
+  $$("[data-speed]").forEach(b => b.addEventListener("click", () => {
+    S.speed = parseFloat(b.dataset.speed); speedAll(S.speed);
+    $$("[data-speed]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  }));
+
+  /* ---------------- Drag a box (Reset positions puts it back) ---------------- */
+  let drag = null, dragMoved = false;
+  flow.addEventListener("pointerdown", e => {
+    const b = e.target.closest(".fnode"); if (!b || e.button !== 0) return;
+    drag = { k: b.dataset.node, x: e.clientX, y: e.clientY, moved: false };
+  });
+  addEventListener("pointermove", e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+    if (!drag.moved) { drag.moved = true; nodeEl[drag.k].classList.add("is-drag"); nodeEl[drag.k].setPointerCapture?.(e.pointerId); }
+    const d = S.drag[drag.k] || { x: 0, y: 0 };
+    S.drag[drag.k] = { x: d.x + dx, y: d.y + dy };
+    S.pos[drag.k] = { x: S.pos[drag.k].x + dx, y: S.pos[drag.k].y + dy };
+    drag.x = e.clientX; drag.y = e.clientY;
+    placeNodes(); renderFlow(S.cursor);
+  });
+  addEventListener("pointerup", () => {
+    if (!drag) return;
+    if (drag.moved) { dragMoved = true; nodeEl[drag.k].classList.remove("is-drag"); }
+    drag = null;
+  });
+
+  /* ---------------- Step rail and the one detail card (Step | Box) ---------------- */
+  const rail = $("#rail");
+  function renderRail() {
+    rail.innerHTML = D.steps.map((s, i) => `<button type="button" data-step="${i + 1}" aria-pressed="${i + 1 === S.cursor}"><span class="num">${i + 1}.</span>&nbsp;${esc(s.title)}</button>`).join("");
+    const cur = $('[aria-pressed="true"]', rail), wrap = rail.parentElement;
+    if (cur) wrap.scrollLeft = Math.max(0, cur.offsetLeft - wrap.clientWidth / 2 + cur.offsetWidth / 2);
+  }
+  rail.addEventListener("click", e => { const b = e.target.closest("[data-step]"); if (b) goTo(+b.dataset.step); });
+
+  const stepsWord = s => s.length ? (s.length === 1 ? `Step ${s[0]}` : `Steps ${s.slice(0, -1).join(", ")} and ${s[s.length - 1]}`) : "";
+  function renderDetail() {
+    if (S.dmode !== "step") return;
+    const k = S.cursor, s = D.steps[k - 1];
+    $("#d-empty").hidden = !!s; $("#d-body").hidden = !s;
+    $("#d-t").textContent = s ? `Step ${k}: ${s.title}` : "Step detail";
+    if (!s) return;
+    $("#d-say").textContent = s.what;
+    $("#d-arrows").innerHTML = s.edges.map(e => {
+      const ed = D.edges[e], tone = toneOf(e);
+      return `<li><button type="button" class="arrow" data-box="${ed.target}"><span class="chip" data-tone="${tone}">${{ info: "Sent", wait: "To a person", ok: "Goes through" }[tone]}</span>
+        <span class="arrow__body"><b>${esc(byId[ed.source].label)} to ${esc(byId[ed.target].label)}</b><span>${esc(ed.label)}${ed.dashed ? " (dashed: a return)" : ""}. Open the box it reaches.</span></span></button></li>`;
+    }).join("");
+  }
+  /* Reach counts every box once, never the box itself, around cycles too (as diagramKit.boxPassport does). */
+  function reach(id, dir) {
+    const seen = new Set([id]), q = [id];
+    while (q.length) {
+      const c = q.shift();
+      D.edges.forEach(ed => {
+        const [a, b] = dir === "down" ? [ed.source, ed.target] : [ed.target, ed.source];
+        if (a === c && !seen.has(b)) { seen.add(b); q.push(b); }
+      });
+    }
+    seen.delete(id);
+    return [...seen];
+  }
+  function arrowItem(e, other, dir) {
+    const ed = D.edges[e], s = stepsOfEdge[e];
+    const body = `<span class="arrow__body"><b>${dir === "out" ? "To" : "From"} ${esc(byId[other].label)}</b><span>${esc(ed.label)}${ed.dashed ? " (dashed: a return)" : ""}</span></span>`;
+    return s.length
+      ? `<li><button type="button" class="arrow" data-step="${s[0]}"><span class="chip" data-tone="info">${stepsWord(s)}</span>${body}</button></li>`
+      : `<li><div class="arrow"><span class="chip" data-tone="neutral">No step</span>${body}</div></li>`;
+  }
+  function renderBox() {
+    const k = S.open;
+    $("#b-empty").hidden = !!k; $("#b-body").hidden = !k;
+    $("#d-t").textContent = k ? byId[k].label : "Box detail";
+    if (!k) return;
+    const n = byId[k], up = reach(k, "up"), down = reach(k, "down");
+    const names = ids => ids.length ? ids.map(i => esc(byId[i].label)).join("; ") : "none";
+    $("#b-kv").innerHTML = `<dt>Group</dt><dd>${esc(D.groups[n.group].label)} <code class="code-tag">${esc(n.group)}</code></dd>
+      <dt>Reach</dt><dd><span class="num">Upstream ${up.length}</span> · <span class="num">Downstream ${down.length}</span>
+        <span class="reach">Upstream: ${names(up)}.</span><span class="reach">Downstream: ${names(down)}.</span></dd>
+      <dt>Box id</dt><dd><code class="code-tag">${esc(n.id)}</code></dd>`;
+    const outs = D.edges.map((ed, e) => [ed, e]).filter(([ed]) => ed.source === k);
+    const ins = D.edges.map((ed, e) => [ed, e]).filter(([ed]) => ed.target === k);
+    $("#b-out-t").textContent = `Arrows out (${outs.length})`;
+    $("#b-in-t").textContent = `Arrows in (${ins.length})`;
+    $("#b-out").innerHTML = outs.length ? outs.map(([ed, e]) => arrowItem(e, ed.target, "out")).join("") : `<li class="muted">None. Nothing leaves this box.</li>`;
+    $("#b-in").innerHTML = ins.length ? ins.map(([ed, e]) => arrowItem(e, ed.source, "in")).join("") : `<li class="muted">None. This box starts the flow.</li>`;
+  }
+  function setDmode(m) {
+    S.dmode = m;
+    $$("[data-dmode]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.dmode === m)));
+    $("#d-step").hidden = m !== "step"; $("#d-box").hidden = m !== "box";
+    if (m === "step") renderDetail(); else renderBox();
+  }
+  $$("[data-dmode]").forEach(b => b.addEventListener("click", () => setDmode(b.dataset.dmode)));
+  function setBoxParam(k) {
+    try {
+      const u = new URL(location.href);
+      if (k) u.searchParams.set("box", k); else u.searchParams.delete("box");
+      history.replaceState(null, "", u);
+    } catch (e) { /* a sandboxed frame may refuse: the card still opens */ }
+  }
+  function pickNode(k) {
+    S.open = k;
+    Object.entries(nodeEl).forEach(([n, el]) => el.setAttribute("aria-pressed", String(n === k)));
+    setBoxParam(k);
+    setDmode("box");
+    if (narrow.matches) $("#detail").scrollIntoView({ block: "start", behavior: reduce.matches ? "auto" : "smooth" });
+  }
+  $("#d-box").addEventListener("click", e => { const b = e.target.closest("[data-step]"); if (b) goTo(+b.dataset.step); });
+  $("#d-step").addEventListener("click", e => { const b = e.target.closest("[data-box]"); if (b) pickNode(b.dataset.box); });
+
+  /* The shell's Present toggle calls fitCol(); this tab has no chat column to fit, so it re-lays the canvas. */
+  function fitCol() { requestAnimationFrame(() => { layout(); renderFlow(S.cursor); applyStates(S.cursor); }); }
+
+  /* ---------------- Shell: tabs, View menu, Real explainer, phone sheet, Help, Present (from after-shell.html) ---------------- */
+  const wrap = $("#live-shell");
+  let openPanel = null; // { panel, opener }
+  function place(panel, opener) {
+    const r = opener.getBoundingClientRect();
+    panel.style.top = (r.bottom + scrollY + 8) + "px";
+    panel.style.right = Math.max(16, root.clientWidth - r.right) + "px";
+  }
+  function closePanel(returnFocus) {
+    if (!openPanel) return;
+    const { panel, opener } = openPanel;
+    panel.hidden = true;
+    if (opener.hasAttribute("aria-expanded")) opener.setAttribute("aria-expanded", "false");
+    openPanel = null;
+    if (returnFocus) opener.focus();
+  }
+  function togglePanel(panel, opener, positioned) {
+    if (openPanel && openPanel.panel === panel) { closePanel(true); return; }
+    closePanel(false);
+    panel.hidden = false;
+    if (positioned) place(panel, opener);
+    if (opener.hasAttribute("aria-expanded")) opener.setAttribute("aria-expanded", "true");
+    openPanel = { panel, opener };
+    const first = panel.querySelector("button, a");
+    if (first && panel.id !== "real-pop") first.focus();
+  }
+  document.addEventListener("click", e => {
+    if (!openPanel) return;
+    if (openPanel.panel.contains(e.target) || openPanel.opener.contains(e.target)) return;
+    if (e.target.closest("[data-theme-set], [data-size-set]")) return;
+    closePanel(false);
+  });
+
+  const help = $("#help-float");
+  let helpOpener = null;
+  function openHelp(opener) { helpOpener = opener.closest(".sheet") ? $(".shell__menu", wrap) : opener; help.hidden = false; $('[data-act="help-close"]', help).focus(); }
+  function closeHelp() { help.hidden = true; if (helpOpener) helpOpener.focus(); }
+
+  let presenting = false;
+  function setPresent(on) {
+    presenting = on;
+    $$('[data-act="present"]').forEach(b => b.setAttribute("aria-pressed", String(on)));
+    $(".review").hidden = on;
+    fitCol();
+  }
+
+  document.addEventListener("click", e => {
+    const b = e.target.closest("#live-shell [data-act], #help-float [data-act]");
+    if (!b) return;
+    const act = b.dataset.act;
+    if (act === "view") togglePanel($("#view-pop"), b, true);
+    else if (act === "real") togglePanel($("#real-pop"), b, true);
+    else if (act === "menu") togglePanel($("#shell-sheet"), b, false);
+    else if (act === "present") setPresent(!presenting);
+    else if (act === "help") { closePanel(false); help.hidden ? openHelp(b) : closeHelp(); }
+    else if (act === "help-close") closeHelp();
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") {
+      if (openPanel) { closePanel(true); return; }
+      if (!help.hidden) { closeHelp(); return; }
+    }
+    if ((e.key === "p" || e.key === "P") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (e.target.closest("input, textarea, select, [contenteditable=\"true\"]")) return;
+      setPresent(!presenting);
+    }
+  });
+  addEventListener("resize", () => { if (openPanel && openPanel.panel.classList.contains("pop")) place(openPanel.panel, openPanel.opener); });
+
+  /* ---------------- Boot ---------------- */
+  setTheme(store.get("final-ui:theme") || "system");
+  const size = store.get("final-ui:size"); if (size && size !== "100") setSize(size);
+  setPane(store.get("final-ui:ba") === "before" ? "before" : "after");
+  layout(); renderFlow(0); applyStates(0); renderRail(); updateControls();
+  const qb = new URLSearchParams(location.search).get("box");
+  if (qb && byId[qb]) pickNode(qb);
+  let lastW = 0;
+  new ResizeObserver(() => {
+    const w = flow.clientWidth;
+    if (!w || w === lastW) return;
+    lastW = w; layout(); renderFlow(S.cursor); applyStates(S.cursor);
+  }).observe(flow);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { layout(); renderFlow(S.cursor); applyStates(S.cursor); });
+  // A tiny hook for the review pack's Playwright check.
+  window.__diagram = { state: () => ({ cursor: S.cursor, looping: S.looping, paused: S.paused, done: S.done, open: S.open, dmode: S.dmode }) };
+})();
+</script>
+</body>
+</html>

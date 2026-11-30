@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Final UI Standard</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="assets/final-ui.css">
+<style>
+  /* Hub-only layout: a reading page. Tokens only. */
+  .hub { max-width: 1100px; margin: 0 auto; padding-block: var(--s-6) var(--s-7); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: var(--s-7); }
+  .hub section { display: grid; gap: var(--s-4); }
+  .hub h1 { font-size: var(--fs-2xl); }
+  .lead { font-size: var(--fs-lg); line-height: 1.45; color: var(--text-body); max-width: 62ch; }
+  .tbl-wrap { overflow-x: auto; border: 1px solid var(--hairline); border-radius: var(--r-md); background: var(--surface); }
+  table { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--hairline); vertical-align: top; }
+  th { color: var(--text); font-weight: var(--w-semi); background: var(--surface-2); white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  td.n { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .pages { display: grid; gap: 0; border-top: 1px solid var(--hairline); }
+  .pages a.row { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr) auto; gap: var(--s-4); align-items: center; padding: var(--s-4) var(--s-2); border-bottom: 1px solid var(--hairline); text-decoration: none; color: var(--text-body); }
+  .pages a.row:hover { background: var(--surface-2); }
+  .pages a.row strong { color: var(--text); font-size: var(--fs-md); }
+  .pages a.row .ic { color: var(--muted); }
+  @media (max-width: 599px) { .pages a.row { grid-template-columns: 1fr auto; } .pages a.row span.d { grid-column: 1 / -1; grid-row: 2; } }
+  .decisions { display: grid; gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
+  .decisions li { display: grid; grid-template-columns: auto 1fr; gap: var(--s-3); align-items: start; padding: var(--s-3) 0; border-bottom: 1px solid var(--hairline); }
+  .decisions li:last-child { border-bottom: 0; }
+  .decisions .ic { color: var(--status-ok); margin-top: 2px; width: 22px; height: 22px; }
+  .decisions .ic--info { color: var(--status-info); }
+  .split { display: grid; gap: var(--s-5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+  .callout { border: 1px solid var(--hairline); border-radius: var(--r-md); padding: var(--s-4); background: var(--surface); display: grid; gap: var(--s-2); }
+  .callout h3 { display: flex; gap: var(--s-2); align-items: center; }
+  ul.tight { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; }
+</style>
+</head>
+<body>
+
+<nav class="review" aria-label="Review pack">
+  <div class="review__in">
+    <a href="index.html" aria-current="page">Overview</a>
+    <a href="after-agent-run.html">Agent run</a>
+    <a href="after-transfer-gate.html">Transfer gate</a>
+    <a href="after-diagram.html">Diagram</a>
+    <a href="after-talk-track.html">Talk track</a>
+    <a href="after-shell.html">Header and messages</a>
+    <a href="after-dialogs.html">Dialogs</a>
+    <a href="after-components.html">Components</a>
+    <a href="alt-hallmark.html">Hallmark alternate</a>
+    <span class="review__spacer"></span>
+    <div class="seg" role="group" aria-label="Theme">
+      <button type="button" data-theme-set="system" aria-pressed="true">System</button>
+      <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+      <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+    </div>
+  </div>
+</nav>
+
+<main class="hub">
+  <header class="page-head">
+    <h1>Final UI standard for the demo labs</h1>
+    <p class="lead">One run, told as a story a room can follow. The chat asks, the flow shows every hop arrive and the decision land, and the raw evidence is one click away. Red means two things only: the next action, and no.</p>
+    <p>This pack shows each change before and after, built from one stylesheet. Use the switch at the top of each page to compare. Approve, change or reject per page; the implementation guide waits for your go.</p>
+  </header>
+
+  <section aria-labelledby="pages-h">
+    <h2 id="pages-h">Pages to review</h2>
+    <nav class="pages" aria-labelledby="pages-h">
+      <a class="row" href="after-agent-run.html"><strong>Agent run</strong><span class="d">The chat drives the new Flow view hop by hop. Try the three prompts: allowed, refused, and held for Jordan's approval.</span><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-next"/></svg></a>
+      <a class="row" href="after-transfer-gate.html"><strong>Transfer gate</strong><span class="d">The Transfer gate tab: pick a scenario, watch the flow, the token reel and the gate result; approvals open in a panel beside the flow, not over it.</span><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-next"/></svg></a>
+      <a class="row" href="after-diagram.html"><strong>Diagram</strong><span class="d">The Diagram tab with Simulate, Pause, Prev, Next, Speed and Reset, boxes that open their details.</span><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-next"/></svg></a>
+      <a class="row" href="after-talk-track.html"><strong>Talk track</strong><span class="d">The presenter's script in beats, with a one-beat-at-a-time Present mode.</span><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-next"/></svg></a>
+      <a class="row" href="tint-options.html"><strong>Waiting card options</strong><span class="d">Five ways to colour the amber "waiting for a person" card instead of today's brown. Pick one.</span><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-next"/></svg></a>
+      <a class="row" href="after-shell.html"><strong>Header and messages</strong><span class="d">One-row header, neutral Mode switch, the Mock/Real modal, notices, the Now line, verdict banners and status chips.</span><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-next"/></svg></a>
+      <a class="row" href="after-dialogs.html"><strong>Dialogs</strong><span class="d">Approvals dock beside the chat instead of covering the flow. Modals only for the mode notice and destructive confirms.</span><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-next"/></svg></a>
+      <a class="row" href="after-components.html"><strong>Components</strong><span class="d">Palette with measured contrast, type scale, buttons and selection, chips, cards, forms and the four data states.</span><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-next"/></svg></a>
+      <a class="row" href="alt-hallmark.html"><strong>Hallmark alternate</strong><span class="d">The same agent page under Hallmark's restraint (no glow, quieter accent), so you can compare the two directions.</span><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-next"/></svg></a>
+    </nav>
+  </section>
+
+  <section aria-labelledby="dec-h">
+    <h2 id="dec-h">Your decisions, already applied</h2>
+    <ul class="decisions">
+      <li><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-ok"/></svg><div><strong>Flow is an opt-in fifth view.</strong> Sequence stays the default; a lab can make Flow its default.</div></li>
+      <li><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-ok"/></svg><div><strong>The packet keeps a soft glow</strong> in the verdict colour. The solid dot carries the contrast; the glow is decoration.</div></li>
+      <li><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-ok"/></svg><div><strong>Motion (Framer Motion) lives in shared</strong>, pinned to one version that every lab vendors.</div></li>
+      <li><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-ok"/></svg><div><strong>Red means the primary action and deny.</strong> A selection is a neutral fill with a red underline and bold text.</div></li>
+      <li><svg class="ic ic--info" aria-hidden="true"><use href="assets/icons.svg#i-info"/></svg><div><strong>Already standard:</strong> the Mock/Real modal replaced the banner (rule 2, 28 November) and one palette for every lab (rule 30, 29 November). Newer decisions win.</div></li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="crit-h">
+    <h2 id="crit-h">How the options were picked</h2>
+    <p>Your four priorities count double. Tell me to change a weight and the scores and picks will be redone.</p>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th scope="col">Criterion</th><th scope="col">Weight</th><th scope="col">The test</th></tr></thead>
+        <tbody>
+          <tr><td>Simplicity</td><td class="n">×2</td><td>One job per view and one solid primary. Nothing the presenter has to explain away.</td></tr>
+          <tr><td>Detail</td><td class="n">×2</td><td>The real evidence (hops, raw request and response, tokens) is one click away and never hidden by animation.</td></tr>
+          <tr><td>Colour contrast</td><td class="n">×2</td><td>AA in both themes (4.5:1 text, 3:1 shapes), status never by colour alone, palette tokens only.</td></tr>
+          <tr><td>Learnability</td><td class="n">×2</td><td>A first-time viewer can say what happened within 10 seconds.</td></tr>
+          <tr><td>Standards fit</td><td class="n">×1</td><td>Fits the rulebook, the one palette and the Agent-run standard. The newest dated decision wins.</td></tr>
+          <tr><td>Fleet cost</td><td class="n">×1</td><td>Changed once in shared and re-vendored, not hand-edited in 119 labs. No heavy new framework.</td></tr>
+          <tr><td>Presenter fit</td><td class="n">×1</td><td>Reads on a shared screen; works at 1600 and 375, with reduced motion, Story mode and video.</td></tr>
+          <tr><td>Honesty</td><td class="n">×1</td><td>Mock and Real always labelled; nothing claims more than the hops show.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="score-h">
+    <h2 id="score-h">The four proposals, scored</h2>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th scope="col">Proposal</th><th scope="col">Score / 60</th><th scope="col">Verdict</th><th scope="col">What is kept</th></tr></thead>
+        <tbody>
+          <tr><td>Agent-run UI (shared chat and evidence)</td><td class="n">46</td><td><span class="chip" data-tone="ok">Chassis</span></td><td>The two-column chat-left frame, verdict words, Now line, busy-means-busy and the evidence starter. Its 12 known issues are fixed in the guide.</td></tr>
+          <tr><td>Animated diagram (PR #88 and the walkthrough mock)</td><td class="n">45</td><td><span class="chip" data-tone="ok">Becomes Flow</span></td><td>Draw-in beams, the travelling packet and verdict colour on the newest arrow. Moved into shared and driven by the chat.</td></tr>
+          <tr><td>Impeccable trials</td><td class="n">44</td><td><span class="chip" data-tone="info">Adopt as standard</span></td><td>The stale-evidence guard, the quiet selection (now neutral), a border instead of a side stripe, and 44px targets on phones. Not the 110-character intro.</td></tr>
+          <tr><td>shadcn approval desk (PR #87)</td><td class="n">36</td><td><span class="chip" data-tone="deny">Reject the stack</span></td><td>Its five-step progress stepper and receipt countdown, rebuilt in plain CSS inside the approval card. Not Tailwind, shadcn or Radix in 119 labs.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="skills-h">
+    <h2 id="skills-h">Hallmark and Impeccable</h2>
+    <div class="split">
+      <div class="callout">
+        <h3><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-info"/></svg>Hallmark</h3>
+        <p>Nutlope/hallmark v2.0.0 (21 October 2026, MIT). The Tool Nerd review (5 November 2026) scored it 95 against Impeccable's 92, on one marketing-page brief. Neither has been beaten since.</p>
+        <ul class="tight">
+          <li><strong>Adopted:</strong> accent under 5% of the screen, word plus shape for every status, 120/220/420ms motion, three weights, a 13px floor, no eyebrows, and hairlines before cards.</li>
+          <li><strong>Not adopted:</strong> no-glow (you chose the soft glow). The alternate page shows what it would look like.</li>
+          <li>It warns against use on existing designs, so it is kept out of lab repos; run it on a scratch copy if at all.</li>
+        </ul>
+      </div>
+      <div class="callout">
+        <h3><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-info"/></svg>Impeccable</h3>
+        <p>Installed: v4.1.1 (14 August). Latest: v4.12.0 (28 November). The newer versions add app-screen and motion review.</p>
+        <ul class="tight">
+          <li><strong>Worth updating</strong>, with <code>DO_NOT_TRACK=1</code>, no login and reports off: after login it uploads DESIGN.md and critiques in full.</li>
+          <li>This pack followed its craft floor and was checked with its detector.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="docs-h">
+    <h2 id="docs-h">The standards documents</h2>
+    <p>Every UI standard was read and dated. Where two disagree, the newer one wins. The guide lists the exact change for each.</p>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th scope="col">Document</th><th scope="col">Verdict</th><th scope="col">Why</th></tr></thead>
+        <tbody>
+          <tr><td>STANDALONE-RULES.md</td><td><span class="chip" data-tone="info">Update</span></td><td>The top authority. Mark rule 30 as pending #741, and add rule 31 for colour meaning and the Flow view.</td></tr>
+          <tr><td>shared/STANDALONE-UI-PATTERNS.md</td><td><span class="chip" data-tone="info">Update</span></td><td>Still says "banner first" (superseded by the modal). Gains sections for chips, notices and Flow, plus checker rules S1, T5, C2 and J1.</td></tr>
+          <tr><td>UI-STANDARD.md (Agent run)</td><td><span class="chip" data-tone="info">Update</span></td><td>The chassis. Adds Flow as the fifth view, the chat-drives-flow contract and the approval slot.</td></tr>
+          <tr><td>AGENT-RUN-ADOPTION-GUIDE.md</td><td><span class="chip" data-tone="info">Update</span></td><td>Its "not merged yet" note is stale, and its banner lines go.</td></tr>
+          <tr><td>STANDALONE-CSS-STANDARD.md, STANDALONE-STANDARD.md, README standard</td><td><span class="chip" data-tone="info">Update</span></td><td>Old dark values and banner wording.</td></tr>
+          <tr><td>ui-standard-mock.html</td><td><span class="chip" data-tone="wait">Replace</span></td><td>Replaced by this pack.</td></tr>
+          <tr><td>DEMO-STANDARD-MOCKS.md and mocks a to d</td><td><span class="chip" data-tone="neutral">Superseded</span></td><td>Interaction reference only; build from shared agent-run.</td></tr>
+          <tr><td>RULES-FOR-AGENTS, five old handoffs and the 11-10 baseline</td><td><span class="chip" data-tone="deny">Retire</span></td><td>Each still claims authority but predates rules 19 to 30.</td></tr>
+          <tr><td>Header standard and diagram-kit README</td><td><span class="chip" data-tone="ok">Use</span></td><td>Current and unchanged.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="open-h">
+    <h2 id="open-h">Still open for you</h2>
+    <div class="notice" data-tone="info"><svg class="ic notice__icon" aria-hidden="true"><use href="assets/icons.svg#i-info"/></svg><div class="notice__title">Is 44px touch targets on phones fleet policy?</div><div class="notice__body">The pack uses 44px below 600px and 34 to 38px on desktop, as the Impeccable trial proposed.</div></div>
+    <div class="notice" data-tone="info"><svg class="ic notice__icon" aria-hidden="true"><use href="assets/icons.svg#i-info"/></svg><div class="notice__title">What happens to PR #87 (approval desk)?</div><div class="notice__body">The recommendation is to close it and move its stepper into the approval card.</div></div>
+    <div class="notice" data-tone="warn"><svg class="ic notice__icon" aria-hidden="true"><use href="assets/icons.svg#i-warn"/></svg><div class="notice__title">Two labs were not in a state to capture</div><div class="notice__body">The shared HITL lab is set to Real by another session, so its "before" shots are idle Real screens (the Mock holds were captured from a branch copy). customer-agent returns 502 through the lab-proxy but answers on its own port.</div></div>
+  </section>
+</main>
+
+<script>
+  (function () {
+    var root = document.documentElement;
+    function apply(v) {
+      if (v === "light" || v === "dark") root.dataset.theme = v; else delete root.dataset.theme;
+      document.querySelectorAll("[data-theme-set]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.themeSet === v)); });
+    }
+    var saved = null;
+    try { saved = localStorage.getItem("final-ui:theme"); } catch (e) {}
+    apply(saved === "light" || saved === "dark" ? saved : "system");  /* system or nothing: follow the viewer's own theme */
+    document.querySelectorAll("[data-theme-set]").forEach(function (b) {
+      b.addEventListener("click", function () { apply(b.dataset.themeSet); try { localStorage.setItem("final-ui:theme", b.dataset.themeSet); } catch (e) {} });
+    });
+  })();
+</script>
+</body>
+</html>
