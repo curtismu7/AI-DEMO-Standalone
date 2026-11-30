@@ -150,3 +150,10 @@ test('rule 29: the Opening Slide carries a Header naming the demo, and a file wi
   assert.throws(() => parseCaptions(FILE.replace('## Header\nA2A, and A2A with an AWS agent\n\n', '')), /Opening Slide needs a "## Header"/);
 });
 
+
+test('a slide with "## Style" receipt carries it; no Style is null; an unknown style is refused', () => {
+  const slide = (extra) => `# Opening Slide\n\n## Header\nH\n\n## Title\nT\n\n## Lead\nL\n\n## Column A: A\n- a\n\n## Column B: B\n- b\n\n## Verdict\nV\n${extra}\n\n---\n\n# Closing Slide\n\n## Title\nT\n\n## Lead\nL\n\n## Column A: A\n- a\n\n## Column B: B\n- b\n\n## Verdict\nV\n`;
+  assert.equal(parseCaptions(slide('\n## Style\nreceipt')).opening.style, 'receipt');
+  assert.equal(parseCaptions(slide('')).opening.style, null);
+  assert.throws(() => parseCaptions(slide('\n## Style\nconfetti')), CaptionsError);
+});

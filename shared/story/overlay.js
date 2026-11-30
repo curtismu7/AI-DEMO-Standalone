@@ -5,6 +5,8 @@
 //   const overlay = createOverlay({ scale: 1 });          // scale: 1 normal; the video's monitor profile uses a larger one for large text; follow: false (the video) draws once and never redraws
 //   overlay.cap({ n, total, title, text, target, lines, prefer, place });   // a bubble pointing at `target` (an Element or a CSS selector)
 //   overlay.slide({ title, lead, colA:{heading,lines}, colB:{heading,lines}, verdict, image, wide });
+//   overlay.slide({ ..., style: 'receipt' });   // the run receipt: the lines of both columns become timestamped rows, each with its origin tag (logged / simulated / reply / not logged)
+//   overlay.rail({ scenes:[{ key, label, weight }], index, step, steps, elapsed });   // the chapter rail (the video): one segment per scene, the current one filling; rail() with no scenes removes it
 //   overlay.scrollSlide();  overlay.clear();  overlay.destroy();
 
 export const OVERLAY_Z = 2147483640;   // the Story bar sits above this (OVERLAY_Z + 7)
@@ -37,7 +39,27 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   .story-slide .col.colb h2{color:#ffb4a8}
   .story-slide .col ul{margin:0;padding-left:20px}
   .story-slide .col li{margin:7px 0;font-size:18px}
-  .story-slide .verdict{margin:22px 0 0;padding-top:16px;border-top:1px solid #2a3b52;font-weight:700;color:#fff;font-size:18px}`;
+  .story-slide .verdict{margin:22px 0 0;padding-top:16px;border-top:1px solid #2a3b52;font-weight:700;color:#fff;font-size:18px}
+  .story-slide .receipt{width:100%;border-collapse:collapse;margin:4px 0 0;background:var(--surface,#fffdf7);color:var(--text,#1a2430);border-radius:6px;font:${px(13)}/1.4 ui-monospace,Menlo,monospace;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+  .story-slide .receipt caption{caption-side:top;text-align:center;font:800 ${px(15)} system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--text,#1a2430);background:var(--surface,#fffdf7);padding:10px 12px 8px;border-radius:6px 6px 0 0}
+  .story-slide .receipt td{padding:4px 12px;border-top:1px dashed color-mix(in srgb,var(--muted,#5b6776) 45%,transparent);vertical-align:top}
+  .story-slide .receipt td.t{color:var(--muted,#5b6776);white-space:nowrap;width:1%}
+  .story-slide .receipt td.w{white-space:nowrap;width:1%;font-weight:700}
+  .story-slide .receipt td.tg{text-align:right;white-space:nowrap;width:1%}
+  .story-slide .receipt .tag{display:inline-block;font:700 ${px(11)} system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;padding:1px 7px;border-radius:4px;color:var(--tg);background:color-mix(in srgb,var(--tg) 12%,var(--surface,#fffdf7))}
+  .story-slide .receipt .tag.logged{--tg:var(--status-ok,#1d7a43)}.story-slide .receipt .tag.simulated{--tg:var(--status-warn,#8a5a00)}
+  .story-slide .receipt .tag.reply{--tg:var(--status-info,#12538d)}.story-slide .receipt .tag.not-logged{--tg:var(--muted,#556070)}
+  .story-slide .receipt tfoot td{border-top:2px solid var(--text,#1a2430);font-weight:700;padding:8px 12px}
+  .story-rail{box-sizing:border-box;position:fixed;left:0;right:0;bottom:0;z-index:${z + 3};padding:${px(10)} ${px(18)} ${px(10)};background:rgba(5,23,39,.95);border-top:${px(2)} solid rgba(255,255,255,.25);color:#fff;font:${px(14)}/1.3 system-ui,sans-serif;pointer-events:none}
+  .story-rail .now{display:flex;justify-content:space-between;gap:12px;margin:0 0 ${px(7)};font-weight:700}
+  .story-rail .now .t{font-family:ui-monospace,Menlo,monospace;white-space:nowrap;opacity:.85}
+  .story-rail .trk,.story-rail .lbl{display:flex;gap:${px(4)}}
+  .story-rail .seg{position:relative;height:${px(6)};border-radius:99px;background:rgba(255,255,255,.3);overflow:hidden}
+  .story-rail .seg.cur{height:${px(8)};margin-top:${px(-1)};outline:${px(1)} solid rgba(255,255,255,.9);outline-offset:${px(1)}}
+  .story-rail .seg i{position:absolute;inset:0;background:#fff;transform-origin:left;border-radius:99px}
+  .story-rail .lbl{margin-top:${px(6)}}
+  .story-rail .lbl span{font-size:${px(12)};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.7}
+  .story-rail .lbl span.cur{opacity:1;font-weight:700}`;
   const root = () => doc.documentElement;
   const els = [];
   const ensure = () => {
@@ -54,12 +76,30 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   // A target is a selector, an Element or a function returning one, found again on every redraw: a page that re-renders replaces its nodes.
   const resolve = (t) => { const v = typeof t === 'function' ? t() : t; const e = typeof v === 'string' ? doc.querySelector(v) : v || null; return e && e.isConnected !== false ? e : null; };
 
+  // The run receipt: both columns' lines, "HH:MM:SS[.mmm]  layer  [tag]  message" (what build_obs_slide.py writes), as timestamped rows in time order, each with
+  // its origin tag, and a total that counts the tags. Nothing is added: a line that does not parse is kept as a plain row, never dropped or invented.
+  const LINE = /^(\d\d:\d\d:\d\d(?:\.\d+)?)\s+(.+?)\s+\[([a-z -]+)\]\s+(.*)$/;
+  const TAGS = { logged: ['logged', 'Logged'], simulated: ['simulated', 'Simulated'], response: ['reply', 'Reply'], reply: ['reply', 'Reply'], 'not logged': ['not-logged', 'Not logged'], 'not-logged': ['not-logged', 'Not logged'] };
+  function receipt(o) {
+    const rows = [...o.colA.lines, ...o.colB.lines].map((l) => { const m = LINE.exec(l); return m ? { t: m[1], who: m[2], tag: TAGS[m[3]] || null, text: m[4] } : { t: '', who: '', tag: null, text: l }; });
+    rows.sort((a, b) => (a.t && b.t ? (a.t < b.t ? -1 : a.t > b.t ? 1 : 0) : 0));   // stable: an unparsed row keeps its place
+    const tb = el('table', 'receipt'); tb.append(el('caption', '', 'Run receipt'));
+    const body = el('tbody');
+    rows.forEach((r) => {
+      const tr = el('tr'); tr.append(el('td', 't', r.t), el('td', 'w', r.who), el('td', '', r.text));
+      const td = el('td', 'tg'); if (r.tag) td.append(el('span', `tag ${r.tag[0]}`, r.tag[1])); tr.append(td); body.append(tr);
+    });
+    const count = (k) => rows.filter((r) => r.tag && r.tag[0] === k).length;
+    const foot = el('tfoot'); const ftr = el('tr'); const fd = el('td', '', `${count('logged')} logged · ${count('simulated')} simulated · ${count('reply')} reply · ${count('not-logged')} not logged`); fd.colSpan = 4; ftr.append(fd); foot.append(ftr);
+    tb.append(body, foot); return tb;
+  }
+
   function slide(o) {
     lastCap = null; ensure(); wipe();
     const card = el('div', 'card');
-    const cols = el('div', 'cols');
+    const cols = o.style === 'receipt' ? receipt(o) : el('div', 'cols');
     const col = (cls, c) => { const d = el('div', `col ${cls}`); d.append(el('h2', '', c.heading)); const ul = el('ul'); c.lines.forEach((l) => ul.append(el('li', '', l))); d.append(ul); return d; };
-    cols.append(col('cola', o.colA), col('colb', o.colB));
+    if (o.style !== 'receipt') cols.append(col('cola', o.colA), col('colb', o.colB));
     if (o.header) card.append(el('p', 'header', o.header));   // what the demo is (rule 29: every first page has a title)
     card.append(el('h1', '', o.title), el('p', 'lead', o.lead), cols, el('p', 'verdict', o.verdict));
     // An image is shown only when the page was given one (a local, gitignored assets folder). Nothing ships in the repo; a broken one is removed.
@@ -74,6 +114,28 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
     card.style.maxHeight = `${Math.round((view.innerHeight || 800) * 0.88 / S)}px`;
     const wrap = el('div', 'story-slide'); wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-label', o.title); wrap.append(card);
     root().appendChild(wrap); els.push(wrap);
+  }
+
+  // The chapter rail (the recorded video): one segment per scene, sized by `weight` (default 1), done scenes full, the current one filling by step/steps, the label of the current scene
+  // above it with the elapsed time the caller formats. It sits under the bubbles and under every slide card (z + 3), so the opening and closing slides stay clean, and
+  // it is not part of what a caption or a slide wipes: it stays until rail() is called with no scenes (or destroy). It never takes a click.
+  let railEl = null;
+  function rail(o) {
+    if (railEl) { railEl.remove(); railEl = null; }
+    if (!o || !Array.isArray(o.scenes) || !o.scenes.length) return;
+    ensure();
+    const n = o.scenes.length; const idx = Math.max(0, Math.min(n - 1, o.index | 0));
+    const frac = o.steps > 0 ? Math.max(0, Math.min(1, (o.step || 0) / o.steps)) : 0;
+    const w = (s) => (s.weight > 0 ? s.weight : 1);
+    const bar = el('div', 'story-rail'); bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Chapters');
+    const now = el('div', 'now'); now.append(el('span', '', `Scene ${idx + 1} of ${n} · ${o.scenes[idx].label}`)); if (o.elapsed) now.append(el('span', 't', o.elapsed));
+    const trk = el('div', 'trk'); const lbl = el('div', 'lbl');
+    o.scenes.forEach((s, i) => {
+      const seg = el('div', i === idx ? 'seg cur' : 'seg'); seg.style.flex = `${w(s)} 1 0px`; if (i === idx) seg.setAttribute('aria-current', 'step');
+      const fill = el('i'); fill.style.transform = `scaleX(${i < idx ? 1 : i === idx ? frac : 0})`; seg.append(fill); trk.append(seg);
+      const l = el('span', i === idx ? 'cur' : '', s.label); l.style.flex = `${w(s)} 1 0px`; lbl.append(l);
+    });
+    bar.append(now, trk, lbl); root().appendChild(bar); railEl = bar;
   }
 
   // The highlight and the bubble are measured when drawn; they are measured again when the page scrolls or the window is resized.
@@ -94,14 +156,15 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
 
   function draw(o, scroll) {
     ensure(); wipe();
-    const vw = view.innerWidth || 1200; const vh = view.innerHeight || 800; let W = Math.round(470 * S); const GAP = 26; const M = 12;
+    const vw = view.innerWidth || 1200; const vh = (view.innerHeight || 800) - (railEl ? railEl.getBoundingClientRect().height : 0); let W = Math.round(470 * S);   // the chapter rail is the bottom edge: a highlight or bubble never sits under it
+    const GAP = 26; const M = 12;
     const t = resolve(o.target); lastKey = boxKey(o);
     if (scroll && t && t.scrollIntoView) t.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });   // instant: a smooth scroll would be measured half way
     const r0 = t ? t.getBoundingClientRect() : null;
     // Clamp the highlight to the viewport: a target wider or taller than the screen (a floating panel dragged
     // partly off-screen, a modal that hangs over an edge) drew a red box cut off by the screen, which reads
     // as "the box is too small / off". What stays visible is exactly what is on screen.
-    const r = r0 ? { left: Math.max(r0.left, 0), top: Math.max(r0.top, 0), right: Math.min(r0.right, view.innerWidth || 1200), bottom: Math.min(r0.bottom, view.innerHeight || 800) } : null;
+    const r = r0 ? { left: Math.max(r0.left, 0), top: Math.max(r0.top, 0), right: Math.min(r0.right, view.innerWidth || 1200), bottom: Math.min(r0.bottom, vh) } : null;
     if (r) {
       const h = el('div', 'story-hl'); h.style.cssText = `left:${r.left - 5}px;top:${r.top - 5}px;width:${r.right - r.left + 10}px;height:${r.bottom - r.top + 10}px`;
       root().appendChild(h); els.push(h);
@@ -159,6 +222,6 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
     const c = doc.querySelector('.story-slide .card');
     if (c && c.scrollHeight > c.clientHeight + 4 && c.scrollTo) c.scrollTo({ top: c.scrollHeight - c.clientHeight, behavior: 'smooth' });
   };
-  const destroy = () => { unlisten(); stopTick(); if (ro) { ro.disconnect(); ro = null; watched = null; } clear(); const st = doc.getElementById('story-style'); if (st) st.remove(); };
-  return { cap, slide, clear, scrollSlide, destroy };
+  const destroy = () => { unlisten(); stopTick(); if (ro) { ro.disconnect(); ro = null; watched = null; } clear(); rail(null); const st = doc.getElementById('story-style'); if (st) st.remove(); };
+  return { cap, slide, clear, rail, scrollSlide, destroy };
 }

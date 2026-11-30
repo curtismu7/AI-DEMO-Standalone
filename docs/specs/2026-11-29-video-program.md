@@ -1,0 +1,108 @@
+# Video program spec: a fresh start on every lab video, and seven ideas to build into it
+
+**Status:** draft (ideas 3 and 6 built as a prototype, not yet reviewed by the owner; everything else not started)   **Owner:** Curtis (decides every gate below)
+**Written:** 2026-11-29. Mocks: [2026-11-29-video-program-mock.html](2026-11-29-video-program-mock.html) (seven animated frames, open in a browser).
+**Branches (local, not pushed):** AI-DEMO-Standalone `feat/video-rail-receipt` (shared overlay, this spec); meridian-air-LAB `feat/video-chapter-rail` (recorder wiring).
+
+## Goal
+
+Start every lab video again from one improved standard, instead of patching cuts recorded under three generations of rules. The standard keeps what already works (script with sources first, sample before real take, masking and frame review, both enforcement outcomes, no slide over 10 s, opening header per rule 29) and adds seven things that fix what the 11:32 Meridian Air overview shows: dense unreadable screens, a refusal far from its success, no orientation in a long film, an easy-to-skim observability slide, claims the viewer cannot check, and one length for every audience.
+
+## Decisions the owner must make (nothing below runs until answered)
+
+| # | Decision | Default I would take |
+|---|---|---|
+| D1 | **What "wipe all videos" covers.** Inventory (2026-11-29): published GitHub releases `privilege-a2a-anthropic-demo-LAB` (2026-11-24, 2026-11-28), `poppy-demo-LAB` (`video-2026-11-27`, `poppy-videos-2026-11-17`), `pf-privilege-obo-LAB` (2026-11-25); local take folders `~/Development/a2a-video-out`, `poppy-video-out`, `ai-guard-video-out`; `~/Movies/meridian-air-videos`, `~/Movies/poppy-demo.mp4`; Desktop films `cedar-in-privilege-sample-v2..v7`, `cedar-act-sub-sample`; and **non-lab files on the Desktop** (`A&F demo/` folder, `IMG_1298.mov`, `privilege-owasp-demo.mp4`, `pgc-mock-demo.mp4`) that may be customer or colleague material | Lab recordings only, local files moved to a dated archive folder first; **published releases only when each is named**; the Desktop non-lab files are left alone |
+| D2 | Slide theme: the 2026-11-21 standard says light by default, the shared slide cards are dark | Keep dark cards, record the decision in `VIDEO-BEST-PRACTICES.md` |
+| D3 | Does the rail (idea 3) become default-on, or stay `RAIL=1` until a sample is approved | Opt-in until the owner approves a sample |
+| D4 | Order of re-recording | Meridian Air (most standards-ready pipeline), A2A (reference), Poppy, OBO, HITL, AI Guard, Cedar x2; SPIFFE after its take.py migration |
+| D5 | Where the receipt (idea 6) gets its data in labs that have no run-observability panel (Meridian Air has none: rule 27 was never rolled out to it) | Roll rule 27 into Meridian Air first (its own PR), then adopt the receipt |
+
+## The fresh start, as steps (each needs its gate)
+
+1. **Inventory frozen.** Table of every video file and release, size, date, lab, whether public (done above; refresh before deleting).
+2. **Archive, then remove (D1).** Local lab files move to `~/Movies/_video-archive-2026-11-29/` with a manifest; a release is deleted only by name, with `gh release delete <tag> --repo curtismu7/<lab> --cleanup-tag`, after the owner says "delete <tag>" in the conversation. Release deletion is not reversible (links break, assets gone unless a local copy exists), so the local copy is archived first.
+3. **Trackers reset.** `shared/story/VIDEOS.md` rows become "none recorded; re-record under this spec"; each lab README that links a release drops the link in the same PR as the delete.
+4. **Re-record in the D4 order**, one lab per PR, each through the gates in `shared/story/VIDEO.md` (masking, redacted stills, frame review, owner approval of both cuts, then release).
+
+Acceptance: after step 2, `find` over the D1 scope finds nothing outside the archive; `gh release list` for each named lab shows none of the named tags; the archive manifest lists every moved file with its size. Unhappy: a file in use by a running take (check `pgrep -f 'video/take.py|guarded_take'` first, never stop another session's take); a release a colleague link points to (ask before deleting); a Desktop file not matching a lab (leave it).
+
+## The seven ideas
+
+Each: what it is, acceptance criteria (runnable), unhappy paths, cost, state.
+
+### 3. Chapter rail: **built (prototype)**
+One segment per scene along the bottom, current scene named with the video's own clock; the same marks written to `chapters.txt`.
+- AC1: overlay unit tests pass (rail fills done/current/later, survives captions and slides, clamps, replaces rather than stacks, labels are text). `story.test.jsx`, 56 pass in the Meridian worktree.
+- AC2: `RAIL=1 REHEARSE=1 ... take.py` finishes `ok: true`, `mask_leaks: 0`, `result.json` lists `scenes` with start times and short labels.
+- AC3: a still shows the rail with no page text bleeding through, no red box or bubble under it, and the SAMPLE pill above it (read at 2400 px wide: done, `step-04.png` of the rehearsal).
+- AC4: `chapters.txt` begins `0:00`, every chapter at least 10 s, at least 3 chapters, else the file is empty. `video/test_chapters.py`, 9 tests.
+- Unhappy: a scene with no intro slide uses its id as the label; label longer than 28 characters is cut at a word; fewer than 3 usable chapters writes nothing; the stills cut uses synthetic time (live opening plus held stills), the live cut real time; the rail never takes clicks; it is hidden under every slide card so the opening and closing slides stay clean (rule 29).
+- Collision avoided: the live Story bar sits bottom-right at the highest z-index, so the rail is video-only (only `take.py` calls it).
+- Not yet done: a recorded sample (not a rehearsal), and the 0:00 offset check against a real `ffprobe` of a recorded file.
+
+### 6. Run receipt: **built (prototype)**
+The observability slide as a timestamped receipt, each row tagged logged / simulated / reply / not logged, with a total.
+- AC1: overlay tests (rows time-ordered, tags and counts right, an unparseable line kept as an untagged row, markup in a log line stays text, a slide with no style is unchanged) and `captions.test.mjs` (`## Style` receipt parsed, unknown style refused).
+- AC2: rendered with the real overlay at 1920x1080 (scale 1.3) and 1200x779: whole card and verdict visible, no scroll needed for 6 rows (`receipt-monitor.png`, `receipt-laptop.png`).
+- AC3: the receipt adds nothing: every row is a line the lab's builder wrote. Not-logged layers are named in the verdict line and counted in the total only when a line carries that tag.
+- Unhappy: no rows at all renders an empty receipt with a zero total (the builder already writes a "No allowed row was recorded" line, which shows untagged); a very long message wraps within its row; times are UTC as the builder writes them.
+- Colours use shared tokens with fallbacks (`--surface`, `--text`, `--muted`, `--status-ok`, `--status-warn`, `--status-info`), per the final-UI session's request (it will convert the remaining hex in `overlay.js` in wave 4).
+- Not yet done: a lab adopting it (D5), then `## Style` + `receipt` in that lab's observability slide, `style` passed through `story_bridge.slide_payload` (done in Meridian), and the A2A lab's own bridge.
+
+### 1. Spotlight
+Dim the app and magnify the region a caption names.
+- AC1: with `SPOTLIGHT=1`, a caption with a target draws a dim layer over everything but the target and magnifies it so its text is at least 18 px high on the laptop profile (measured from the still, not assumed).
+- AC2: mask leak counter still 0 (the zoom is a CSS transform; nothing re-renders).
+- Unhappy: target not found, plain caption; target larger than the viewport, no zoom; target near an edge, the zoom origin is clamped so the region is not cut off; a moving target (the video draws once, so the take must wait for it to settle before drawing).
+- Open question: live Story shares the overlay, so this also changes Story captions unless it is opt-in per call. Default opt-in.
+- Cost: medium (a `spot` option in `cap()`, a target selector per caption).
+
+### 2. Proof counter
+A strip with counts that tick as the film runs.
+- AC1: each number is computed from the run's hop list or the product's own log at record time, never typed, and the take refuses to draw a number it cannot compute.
+- AC2: "Logged" never counts a simulated row; "not logged" is shown.
+- **Open question that blocks it:** "Keys held by the agent: 0" needs an honest source. It cannot be a constant. A candidate is the count of agent requests whose credential is the downstream system's own key (read from the hop request headers, masked); if no such field exists in a lab, that cell is omitted rather than shown as 0.
+- Unhappy: Mock runs (every number is labelled simulated); a scene that failed mid-run (counts stop at what was recorded); a counter that would show a value the mask would hide.
+- Cost: low to medium.
+
+### 4. Allow | Refuse
+Same request side by side, with a stamp.
+- AC1: a new slide `# Slide: compare` reads two named hop ids from the run; the left must be an allowed outcome and the right a refused one, else the take is not ok.
+- AC2: every field shown (tool, amount, key name, response status and reason) is copied from the two hop records; the closing claim says only what the refusal's response carried (the existing "show enforcement both ways" rule).
+- Unhappy: either call missing from the run (no slide, take not ok); the refusal is a bare auth failure rather than a policy decision (the slide says so, it never calls it a policy check); a long reason (wraps, not cut).
+- Cost: medium (parser slide type, two hop ids, a lab that can run both calls in one session).
+
+### 5. Claim → proof captions
+Each caption wears a basis chip (proven in this run, from the spec, simulated) and its source.
+- AC1: `## Basis` required on every step in labs that opt in; the shared parser refuses an untagged one for those labs and stays lenient for the rest.
+- AC2: a `proven` caption must name the hop it rests on; the take checks that hop exists with the expected outcome, else the take is not ok.
+- Unhappy: a spec citation without a version (refused); a basis that contradicts the mode (a `proven` tag in a Mock take: refused).
+- Cost: medium; the real cost is wording discipline, which the standard already asks for on paper.
+
+### 7. Three lengths from one recording
+1:30, 5:00 and 11:30 cuts.
+- AC1: each cut's length within 10% of its target; each passes every existing gate on its own file (mask leaks 0, frame review, contact sheet read by a person).
+- AC2: no slide over 10 s, and the 1:30 opening slide has a short variant in `captions.md`.
+- Unhappy: a scene failed in the take (the cuts that use it are not produced); per-scene start/end times missing (the rail work in idea 3 is the prerequisite: it writes them).
+- Cost: medium, and it multiplies the review load by three.
+
+## Out of scope
+Audio and narration; changing hop data or lab behaviour for a video; translating; publishing anything; changing the final-UI sheets or tokens (another session owns them); AI-DEMO2 videos.
+
+## Protected / must not break
+- The existing gates in `shared/story/VIDEO.md` (masking, redacted stills, frame review, owner approval, release only on go).
+- Opening slide header (rule 29), observability slide (rule 27), 10-second slide cap, the Movie reel (never the sequence diagram) in Meridian.
+- Live Story: the rail and receipt are opt-in; a lab that uses neither renders exactly as before (the overlay's existing tests still pass).
+- Pins: a lab's vendored `web/src/story/` never hand-edited; a canonical change is re-vendored with its pin regenerated, one lab per PR, coordinated with the session that owns the shared rollout (no re-vendor pass has been run).
+- Other sessions' takes and labs: never stopped.
+
+## Verification plan
+- Unit: `node --test shared/story/*.test.mjs`; the vendored `story.test.jsx` in a lab (done in meridian-air-LAB: 56 pass); `video/test_chapters.py`, `video/test_story_bridge.py` (20 pass), `node --test test/videoBridge.test.js` (4 pass).
+- Browser: rehearsal stills of the real Meridian page with the rail (done), receipt renders at both profile sizes (done), then a SAMPLE take per idea, with the contact sheet read before showing the owner.
+- Live: a Real take only after the sample is approved; the Air was unreachable this session so tests ran locally (said here, as the rules require).
+- Review: `/code-review` on each branch with the diff handed over, before any merge.
+- Go-ahead: the owner says "go" in the conversation before any push, merge, release or deletion. Merges of `shared/` waves also wait for the owner, per the final-UI session's request.
+
+## Evidence so far (2026-11-29)
+Receipt and rail unit tests green; rehearsal `ok: true`, `mask_leaks: 0`, scenes labelled from the intro-slide titles; stills read at 2400 px; receipt screenshots read at both sizes. Not done: recorded sample, owner review, code review, any push.
