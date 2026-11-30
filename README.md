@@ -227,6 +227,17 @@ node scripts/fleet-check.mjs --json     # same data for other tools; --strict ex
 
 It reads the app list from the shelf registry on GitHub and shallow-clones each app, so it never relies on a local checkout (a local checkout can sit on an old branch). Per app it reports the vendored `standalone-ui.css` (canonical, stale or none, against GitHub's copy), the `check-css.sh` failures, whether `scripts/check-ui-standard.sh` exists and its pin matches, the rule 19 Mock/Real toggle, and the latest CI result on main. The toggle column is a static look at the source (a POST `/mode` route and a toggle in the UI); it does not start the app, so prove a switch in a browser. Needs `gh` signed in with access to the repos under this meta-repo owner.
 
+## Which labs carry a stale or edited copy of a shared package? (fleet drift report)
+
+```
+node scripts/fleet-drift.mjs --root <dir-with-lab-checkouts>             # table per package + one line per drifted lab
+node scripts/fleet-drift.mjs --root <dir> --prs --lab hitl-mfa-lab-LAB   # also list the open lab PRs that touch each stale file
+node scripts/fleet-drift.mjs --root <dir> --json                         # same data for other tools
+node scripts/fleet-drift.mjs --root <dir> --gate                         # exit 1 for BEHIND/DIVERGED with no open PR (implies --prs)
+```
+
+Report-only: it exits 0 whatever it finds unless `--gate` is given. It reads each lab's `origin/main` tree with one `git ls-tree` (no checkout, nothing written; `--fetch` first refreshes the remote-tracking refs) and compares every vendored copy of `story`, `agent-run`, `top-menu`, `mode-modal`, `evidence`, `json`, `diagram-kit`, `floating-dialog`, `th-bridge`, `privilege-check`, `hop-detail` and `standalone-ui.css` with `shared/` at `--shared-ref` (default `origin/main`). Each copy is CURRENT, BEHIND (an older shared version, with how many versions behind and the shared commit it matches), DIVERGED (the lab edited it) or MISSING (the lab vendors the package but lacks the file). `--package <dir>` adds any other `shared/<dir>`. In a git worktree the lab submodules are empty, so point `--root` at a checkout that has them. It complements `revendor-all.mjs` (moves files changed since `--since`), `check-pins.sh` (accepts any historical version) and `shared/story/checkPin.mjs` (lab against its own pin). Spec: `docs/specs/2026-11-30-fleet-drift-report.md`.
+
 ## Do the pages follow the UI patterns? (UI pattern check)
 
 ```

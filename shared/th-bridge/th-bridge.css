@@ -41,3 +41,26 @@
   --th-bad: var(--danger-text);
   --th-mark: color-mix(in srgb, var(--status-warn) 30%, transparent);
 }
+
+/* Final UI standard (2026-11-29, wave 1): the new shared tokens, under --th-* names,
+   so the --th-* labs read them without migrating. --th-status-warning and --th-ok etc.
+   already map above; these are the NEW wave-1 names. */
+:root {
+  --th-link: var(--link);
+  --th-accent-line: var(--accent-line);
+  --th-hairline: var(--hairline);
+  --th-status-deny: var(--status-deny);
+  --th-ok-bg: var(--ok-bg);
+  --th-warn-bg: var(--warn-bg);
+  --th-info-bg: var(--info-bg);
+  --th-deny-bg: var(--deny-bg);
+  --th-shell-edge: var(--shell-edge);
+  --th-node-rest: var(--node-rest);
+  --th-on-box-line: var(--on-box-line);
+  --th-on-box-mock: var(--on-box-mock);
+  --th-on-box-real: var(--on-box-real);
+  --th-flow-canvas: var(--flow-canvas);
+  --th-flow-beam-idle: var(--flow-beam-idle);
+  --th-flow-beam-seen: var(--flow-beam-seen);
+  --th-flow-glow: var(--flow-glow);
+}

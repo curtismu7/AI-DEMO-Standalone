@@ -8,6 +8,7 @@ The visual reference for `docs/specs/2026-11-29-final-ui-standard.md`. Open `ind
 - `after-shell.html`: the one-row header, the mode modal, notices, the Now line, verdict banners and status chips.
 - `after-dialogs.html`: human beats docked in the chat, floating help, and the destructive confirm modal.
 - `after-components.html`: palette with measured contrast, type scale, buttons and selection, chips, cards, forms and data states.
+- `after-story.html`: the seven Story and video effects (spotlight, proof counter, chapter rail, Allow | Refuse, claim chips, run receipt, three lengths) in light and dark, mirroring `shared/story/overlay.js`.
 - `alt-hallmark.html`: the same agent page under Hallmark's restraint, for comparison.
 - `DESIGN-BRIEF.md`: the brief the pages were built from (direction contract, owner decisions, scenario data).
 

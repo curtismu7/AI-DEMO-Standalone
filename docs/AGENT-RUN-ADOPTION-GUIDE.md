@@ -254,7 +254,7 @@ If the lab already has human-beat components (a consent modal, an MFA code box, 
 | Your own Topology (a diagram-studio `DiagramView`) or Tokens | `viewContent={{ topology: <DiagramView .../>, tokens: <TokenView .../> }}`, or `graph={studioGraph}` to let the shared Topology draw your studio document (rule 17) |
 | Quick Config chooses which view is embedded | controlled `view={cfg.tab}` `onView={...}` and `views={embeddedViews}`; `view={null}` shows "No evidence view is embedded" |
 | The use-case panel, raw result, GatewayTrace, RunObservability | `children` of `EvidenceColumn` (they stay mounted at the bottom) |
-| A different count text | `count="UC12 · 8 hops · MOCK engine"` |
+| A different count text | Keep the progress: `` count={`UC12 · ${live.revealed} of ${run.hops.length} hops · MOCK engine`} `` (the shared default already reads "n of N hops"). A fixed string such as `"UC12 · 8 hops"` reads "8 hops" from the first frame, while one arrow is drawn, and is a defect. |
 | A hint while no step is selected | `hint="Click a step, an actor or a tool-call pill for its full detail."` |
 
 Keep the `data-testid`s your existing tests use. The shared components use the customer-agent ones: `agent-column`, `agent-status`, `turns`, `composer-input`, `composer-send`, `evidence-column`, `evidence-count`, `evidence-tabs`, `evtab-<view>`, `evpanel`, `step-detail`.
@@ -277,6 +277,7 @@ const hashParts = () => {
 ```
 
 - Every old hash (`#gate`, `#scenario-*`, a return link) still opens what it opened. Only the empty hash changes: it opens "Agent run".
+- Changing the default tab breaks anything that opens `/` and expects the old tab: the lab's take (`video/take.py`), its Story wiring, `walk.py`, `play.py` and e2e. Update them in the same PR. A take opens the exact hash it films (`/#gate`). See "Takes keep working" in `docs/specs/2026-11-29-final-ui-standard.md` §1 (Protected) and criterion 16.
 - A lab with a "More" menu of extra pages keeps it; the tab goes first.
 - Reset (TopMenu) clears the run, the turns and the selection; a run that finishes after Reset is dropped (a generation counter, as customer-agent-LAB's `gen`).
 

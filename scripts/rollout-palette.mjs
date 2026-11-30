@@ -351,9 +351,17 @@ function prepareLab(o, name, st, save) {
     const script = path.join(wt, 'scripts', 'check-ui-standard.sh');
     st.check = 'not present in this lab';
     if (fs.existsSync(script)) {
-      const c = spawnSync('bash', [script], { cwd: wt, encoding: 'utf8', env: { ...process.env, STANDALONE_UI_CANONICAL: path.join(o.shared, 'standalone-ui.css'), STANDALONE_UI_NO_FETCH: '1' } });
+      const env = { ...process.env, STANDALONE_UI_CANONICAL: path.join(o.shared, 'standalone-ui.css'), STANDALONE_UI_NO_FETCH: '1' };
+      const check = (args = []) => spawnSync('bash', [script, ...args], { cwd: wt, encoding: 'utf8', env });
+      let c = check();
+      // A lab whose pin file is in a format its own check does not read (the hash alone vs hash + name) fails ONLY on the pin line,
+      // with the copy matching the canonical sheet. The lab's own --pin writes the format its check expects; use it, then check again.
+      if (c.status !== 0 && /^OK +\S+ matches the canonical copy/m.test(c.stdout) && /differs from scripts\/standalone-ui\.sha256/.test(c.stdout)) {
+        const p = check(['--pin']);
+        if (p.status === 0) { c = check(); st.repinned = true; }
+      }
       if (c.status !== 0) throw new Error(`check-ui-standard.sh failed: ${(c.stdout + c.stderr).trim().split('\n').slice(-2).join(' | ')}`);
-      st.check = 'OK';
+      st.check = st.repinned ? 'OK (pin file rewritten by the lab\'s own --pin: its format differed from what its check reads)' : 'OK';
     }
     st.step = 'applied'; save();
   }
