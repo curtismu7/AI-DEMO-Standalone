@@ -7,6 +7,7 @@
 //   overlay.slide({ title, lead, colA:{heading,lines}, colB:{heading,lines}, verdict, image, wide });
 //   overlay.slide({ ..., style: 'receipt' });   // the run receipt: the lines of both columns become timestamped rows, each with its origin tag (logged / simulated / reply / not logged)
 //   overlay.rail({ scenes:[{ key, label, weight }], index, step, steps, elapsed });   // the chapter rail (the video): one segment per scene, the current one filling; rail() with no scenes removes it
+//   overlay.cap({ ..., spot: true });   // spotlight (opt-in, the video): dim everything but the target and magnify it (spot: a number sets the largest zoom, default 1.7); a caption without spot is unchanged
 //   overlay.scrollSlide();  overlay.clear();  overlay.destroy();
 
 export const OVERLAY_Z = 2147483640;   // the Story bar sits above this (OVERLAY_Z + 7)
@@ -61,7 +62,8 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   .story-slide .receipt .tag.logged{--tg:var(--status-ok)}.story-slide .receipt .tag.simulated{--tg:var(--status-warn)}
   .story-slide .receipt .tag.reply{--tg:var(--status-info)}.story-slide .receipt .tag.not-logged{--tg:var(--muted)}
   .story-slide .receipt tfoot td{border-top:3px solid var(--text);font-weight:800;padding:14px 14px 10px;font-size:16px}
-  .story-rail{box-sizing:border-box;position:fixed;left:0;right:0;bottom:0;z-index:${z + 3};padding:${px(10)} ${px(18)} ${px(10)};background:color-mix(in srgb,var(--box-dark) 95%,transparent);border-top:${px(2)} solid color-mix(in srgb,var(--on-box) 25%,transparent);color:var(--on-box);font:${px(14)}/1.3 system-ui,sans-serif;pointer-events:none}
+  .story-hl.spot{box-shadow:0 0 0 9999px color-mix(in srgb,var(--box-dark) 80%,transparent)}
+  .story-rail{box-sizing:border-box;position:fixed;left:0;right:0;bottom:0;z-index:${z + 5};padding:${px(10)} ${px(18)} ${px(10)};background:color-mix(in srgb,var(--box-dark) 95%,transparent);border-top:${px(2)} solid color-mix(in srgb,var(--on-box) 25%,transparent);color:var(--on-box);font:${px(14)}/1.3 system-ui,sans-serif;pointer-events:none}
   .story-rail .now{display:flex;justify-content:space-between;gap:12px;margin:0 0 ${px(7)};font-weight:700}
   .story-rail .now .t{font-family:ui-monospace,Menlo,monospace;white-space:nowrap;opacity:.85}
   .story-rail .trk,.story-rail .lbl{display:flex;gap:${px(4)}}
@@ -77,7 +79,10 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
     if (!root() || doc.getElementById('story-style')) return;
     const st = doc.createElement('style'); st.id = 'story-style'; st.textContent = css; (doc.head || root()).appendChild(st);
   };
-  const wipe = () => { while (els.length) els.pop().remove(); };
+  // Spotlight: the page body is scaled around the target (a transform, so nothing re-renders and nothing is re-read) and put back by wipe().
+  let zoomed = null;
+  const unzoom = () => { if (!zoomed) return; const b = doc.body; if (b) { b.style.transform = zoomed.t; b.style.transformOrigin = zoomed.o; } root().style.overflow = zoomed.ov; zoomed = null; };
+  const wipe = () => { unzoom(); while (els.length) els.pop().remove(); };
   let lastCap = null; let raf = null;
   let tick = null; let lastKey = null;
   const stopTick = () => { if (tick !== null) { clearInterval(tick); tick = null; } };
@@ -136,7 +141,7 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   }
 
   // The chapter rail (the recorded video): one segment per scene, sized by `weight` (default 1), done scenes full, the current one filling by step/steps, the label of the current scene
-  // above it with the elapsed time the caller formats. It sits under the bubbles and under every slide card (z + 3), so the opening and closing slides stay clean, and
+  // above it with the elapsed time the caller formats. It sits under every slide card and above the spotlight dim (z + 5; the bubble is drawn after it, so it stays on top), so the opening and closing slides stay clean, and
   // it is not part of what a caption or a slide wipes: it stays until rail() is called with no scenes (or destroy). It never takes a click.
   let railEl = null;
   function rail(o) {
@@ -173,19 +178,33 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   const startTick = () => { if (!follow || tick !== null) return; tick = view.setInterval(() => { if (!lastCap) return stopTick(); if (boxKey(lastCap) !== lastKey) draw(lastCap, false); }, 120); };
   function cap(o) { lastCap = o; listen(); draw(o, true); reflow(); startTick(); }
 
+  function zoomTo(t, o, vw, vh) {
+    const b = doc.body; if (!b) return;
+    const r = t.getBoundingClientRect(); const w = r.right - r.left; const h = r.bottom - r.top; if (!(w > 0 && h > 0)) return;
+    const k = Math.min(typeof o.spot === 'number' ? o.spot : 1.7, 0.6 * vw / w, 0.62 * vh / h); if (!(k > 1.05)) return;   // a target that already fills the screen is not zoomed
+    const bo = b.getBoundingClientRect();
+    zoomed = { t: b.style.transform, o: b.style.transformOrigin, ov: root().style.overflow };
+    b.style.transformOrigin = `${(r.left + r.right) / 2 - bo.left}px ${(r.top + r.bottom) / 2 - bo.top}px`; b.style.transform = `scale(${k})`; root().style.overflow = 'hidden';
+    const z = t.getBoundingClientRect(); const M = 24; let dx = 0; let dy = 0;   // keep the magnified box on screen
+    if (z.right - z.left > vw - 2 * M || z.left < M) dx = M - z.left; else if (z.right > vw - M) dx = vw - M - z.right;
+    if (z.bottom - z.top > vh - 2 * M || z.top < M) dy = M - z.top; else if (z.bottom > vh - M) dy = vh - M - z.bottom;
+    if (dx || dy) b.style.transform = `translate(${dx}px, ${dy}px) scale(${k})`;
+  }
+
   function draw(o, scroll) {
     ensure(); wipe();
     const vw = view.innerWidth || 1200; const vh = (view.innerHeight || 800) - (railEl ? railEl.getBoundingClientRect().height : 0); let W = Math.round(470 * S);   // the chapter rail is the bottom edge: a highlight or bubble never sits under it
     const GAP = 26; const M = 12;
     const t = resolve(o.target); lastKey = boxKey(o);
     if (scroll && t && t.scrollIntoView) t.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });   // instant: a smooth scroll would be measured half way
+    if (o.spot && t) zoomTo(t, o, vw, vh);
     const r0 = t ? t.getBoundingClientRect() : null;
     // Clamp the highlight to the viewport: a target wider or taller than the screen (a floating panel dragged
     // partly off-screen, a modal that hangs over an edge) drew a red box cut off by the screen, which reads
     // as "the box is too small / off". What stays visible is exactly what is on screen.
     const r = r0 ? { left: Math.max(r0.left, 0), top: Math.max(r0.top, 0), right: Math.min(r0.right, view.innerWidth || 1200), bottom: Math.min(r0.bottom, vh) } : null;
     if (r) {
-      const h = el('div', 'story-hl'); h.style.cssText = `left:${r.left - 5}px;top:${r.top - 5}px;width:${r.right - r.left + 10}px;height:${r.bottom - r.top + 10}px`;
+      const h = el('div', o.spot ? 'story-hl spot' : 'story-hl'); h.style.cssText = `left:${r.left - 5}px;top:${r.top - 5}px;width:${r.right - r.left + 10}px;height:${r.bottom - r.top + 10}px`;
       root().appendChild(h); els.push(h);
     }
     const b = el('div', 'story-bub'); b.setAttribute('role', 'status');
