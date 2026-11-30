@@ -31,7 +31,7 @@ Status is as of 2026-11-30 on `main`. **Spec** is a section of `docs/specs/2026-
 |---|---|---|
 | One palette, tokens incl. `--link`, `--accent-line`, `--hairline`, `--status-deny`, the tints, `--flow-*`, `--on-box-*`, the type, spacing and motion scales | §2 | #741, #758, #775 |
 | Neutral selection (red never fills a selection); P10 | §3.1 | #775, #781 |
-| Checker rules S1, T5, C2 (advisory), the §6a hard gates (`palette-contrast`, `ui-patterns-final-ui`, mutation cases, structure test, `ui-walk.mjs`, `check-pins.sh`, the allowlist guard, the `check-css` guard) | §6a | #781 |
+| Checker rules S1, T5, C2 (advisory), the §6a hard gates (`palette-contrast`, mutation cases, structure test, `ui-walk.mjs`, `check-pins.sh`, the allowlist guard, the `check-css` guard) | §6a | #781 |
 | `[hidden]` last, `.kv` one-column only below 600px, `::selection`, caret, scrollbar, link rule | §2.4 | #775, #781 |
 | One-row header with the nav slot (`children`), Mock \| Real segmented, Present, **one View menu** (theme and text size), phone menu sheet; mode modal restyle | §5 | #782 |
 | Story overlay on tokens, amber "Your turn" (no blink), dark slide cards in both themes; video chapter rail, receipt, spotlight, compare, claim chips, `proof.js` | §3.8 | #782, #784 |
@@ -80,6 +80,8 @@ Each component PR updates the §7 documents its wave touches, in the same PR or 
 - **Outside the repo (the owner's files; list them in your report, do not edit):** `~/Development/STANDALONE-RULES.md` (rule 30 status; add rule 31 "Flow and colour meaning", and update its section 3 "selected = filled accent", which is superseded); `STANDALONE-RULES-FOR-AGENTS.md` (RETIRE); `STANDALONE-STANDARD.md`, `STANDALONE-CSS-STANDARD.md`, `STANDALONE-README-STANDARD.md` (UPDATE); the `standalone-demo` skill summary; the old handoffs listed as RETIRE in §7.
 
 ### I. Labs (the runbook)
+- **Proved on a real lab:** a2a-lab-LAB (#41, 2026-11-30) is the first conversion and the worked example for palette, header, type and selection. It also found two defects in the shared header (fixed in #801).
+- **Still missing from §6a:** `test/ui-patterns-final-ui.test.mjs` (the S1, T5, C2 and P10 fixtures) is not on `main`. A version is on branch `final-ui/w1-tests`; add it with track B.
 - **Pilots first:** `hitl-mfa-lab-LAB` (after its PR #94 is merged or closed) and `customer-agent-LAB`. They need wave 2 for their agent-run steps; until it merges, those steps park.
 - Then conversions and sweeps by the runbook (`docs/CONVERT-A-LAB-TO-FINAL-UI.md`). No lab has a `docs/FINAL-UI-CONVERSION.md` yet.
 
@@ -95,6 +97,7 @@ Each component PR updates the §7 documents its wave touches, in the same PR or 
 - **Sequence and reel never together; every view live; a retry continues the same run; the verdict comes from the HTTP status; REAL only when the hops are real** (criteria 13 to 16).
 - **Takes keep working:** a change to an id, tab, default view or header control moves the take and e2e in the same PR, with a rehearsal.
 - **Ping product names** for actors (§9; rows marked "owner must confirm" are not applied).
+- **A feature has a real name, never a release label** (§9.5): no "H2 2026" in anything a visitor can see. 23 labs; the real names are in its table. Done in each conversion (runbook step 7), or as its own small PR when the owner says so.
 
 ## 3. Binding decisions (do not re-open)
 
@@ -141,7 +144,7 @@ Write each as a `BLOCKED` question when it affects your work; never decide it:
 
 ## 7. Boundaries, PR body, and traps
 
-**Boundaries:** `shared/story/` belongs to the Claude session `ai-demo-standalone-aa` (owner's go first). The fleet re-vendor pass has no owner: never run `scripts/rollout-palette.mjs` across the fleet. AI-DEMO2 is out of scope and read-only. Running containers are the owner's (the Demo Shelf). Never push to, adopt or close another agent's branch, worktree or PR (many labs have open `palette-rollout-*` PRs: in flight). **Never merge.**
+**Boundaries:** `shared/story/` belongs to the Claude session `ai-demo-standalone-aa` (owner's go first). The fleet re-vendor pass has no owner: never run `scripts/rollout-palette.mjs` across the fleet. AI-DEMO2 is out of scope and read-only. Running containers are the owner's (the Demo Shelf). Never push to, adopt or close another agent's branch, worktree or PR (the 107 `palette-rollout-*` PRs were closed on 2026-11-30 as out of date; their branches remain, do not build on them). **Never merge.**
 
 **Each component PR body:** an acceptance table (# | criterion | test | fails on `main`, quoting the expected and received values, never an import error | passes here); one mutation run per new test; the gate output with counts; the browser matrix (1600 and 375, light and dark, reduced motion on and off) with screenshot paths and every difference from the mock explained; the expected red (V1, `check-ui-standard.sh`, each lab's CI) next to `main`'s baseline; the independent review marked PENDING with the diff saved (you cannot review your own diff).
 

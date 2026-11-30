@@ -144,6 +144,7 @@ Read the baseline from step 0 only to learn where to look: it reads `origin/main
 - **Apply names only where the lab owns the text:** its diagram JSON, `captions.md`, story text, README and UI strings.
 - **Labels that come from the vendored `shared/evidence/lanes.js`** ("Mock IdP", "Gateway", "Authorize", "Privilege gateway" and the rest) **wait for the owner's decision on §9.4 question 2** (a per-lab label override is not built). Do not edit the vendored file and do not invent an override. List each as `PARKED: owner decision 9.4-2`.
 - A glossary row marked **owner must confirm** is not applied; list it.
+- **No release label names a feature** (standard §9.5): no "H2 2026" or "release tab" anywhere a visitor can see. Use the real names in its table; a citation keeps its deck, slide and release date. Ids such as `#h2` stay.
 - **Check:** a test, or a recorded grep over the lab-owned rendered text, that the retired words ("broker", and a lone "Gateway" where the lab shows the AI Gateway) are gone from the default run.
 
 ### Step 8. Airline default (business-story labs only)
@@ -312,3 +313,10 @@ This runbook points at documents instead of copying them, so most changes land i
 - **zsh does not word-split variables,** and `git show "$c:path"` breaks in zsh; write `"${c}:path"` and use arrays. `sed -i` and `\b` differ on macOS; use Python or perl.
 - **Another agent may move `main` or push to your branch.** `git fetch` and re-read the PR head right before every push.
 - **A passing grep is not a passing page.** Read the screenshots.
+- **From the first conversion (a2a-lab-LAB #41, 2026-11-30):**
+  - A lab class named like a shared one is restyled by it: `.seg` used for a row of buttons became a grey box. Rename the lab's class.
+  - The lab's `app.css` loads after the shared sheet, so a lab `.shell-nav { display: flex }` beats the shared rule that hides the tabs on a phone. Put the lab's layout under `@container shell`.
+  - TopMenu draws its `children` in the bar **and** in the phone sheet. Keep the tabs at the left of the bar yourself, pass a second copy as `children`, and hide that copy in `.top-menu__row`. Other controls (VerifyMark, ReturnLink) go in `extra`. The header hides the vertical select below 600px, so the sheet copy carries the verticals too.
+  - Set `html { font-size: var(--fs, 16px); }` and put the lab's type on the rem scale, or Text size does nothing. Remove any script that writes `data-theme` when the OS theme changes: it overrides the visitor's choice.
+  - Walk 900 and 1280 as well as 1600 and 375: the blank buttons and the second header row showed only there.
+  - `git grep -E` with `\b` misses matches on this Mac; leave it out.
