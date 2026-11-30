@@ -1,8 +1,10 @@
 # Rolling Story mode out to the other labs (hand-off)
 
 > **Scope: AI-DEMO-Standalone apps only, for now.** The target is a `standalone/*-LAB` app (its own `curtismu7/<name>-LAB` repo, a submodule of AI-DEMO-Standalone). Out of scope: AI-DEMO2 and any repo that is not a `standalone/*-LAB` lab, unless the owner says otherwise.
+>
+> **Videos:** rolling the new video standard (chapter rail, run receipt) out to every lab with a recorder is its own plan: `VIDEO-ROLLOUT.md`.
 
-Story mode is a guided walk-through of a lab's live page: numbered pop-up bubbles and slides, a **Demo | Story** toggle in the shell bar, Next/Back, Play for me with a speed control, a bright red slow-blinking "your turn" prompt, and a first page that names the demo (rule 29). The shared code is in this folder; the A2A lab (`privilege-a2a-anthropic-demo-LAB`) is the complete reference, built, walked in Real and Mock, and shipped.
+Story mode is a guided walk-through of a lab's live page: numbered pop-up bubbles and slides, a **Demo | Story** toggle in the shell bar, Next/Back, Play for me with a speed control, an amber "Your turn" wait prompt (no blink), and a first page that names the demo (rule 29). The shared code is in this folder; the A2A lab (`privilege-a2a-anthropic-demo-LAB`) is the complete reference, built, walked in Real and Mock, and shipped.
 
 ## Paste this to the agent that does the rollout
 
