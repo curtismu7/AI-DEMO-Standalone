@@ -40,16 +40,27 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   .story-slide .col ul{margin:0;padding-left:20px}
   .story-slide .col li{margin:7px 0;font-size:18px}
   .story-slide .verdict{margin:22px 0 0;padding-top:16px;border-top:1px solid var(--border);font-weight:700;color:var(--on-box);font-size:18px}
-  .story-slide .receipt{width:100%;border-collapse:collapse;margin:4px 0 0;background:var(--surface);color:var(--text);border-radius:6px;font:${px(13)}/1.4 ui-monospace,Menlo,monospace;box-shadow:0 8px 24px var(--shadow-ink)}
-  .story-slide .receipt caption{caption-side:top;text-align:center;font:800 ${px(15)} system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--text);background:var(--surface);padding:10px 12px 8px;border-radius:6px 6px 0 0}
-  .story-slide .receipt td{padding:4px 12px;border-top:1px dashed color-mix(in srgb,var(--muted) 45%,transparent);vertical-align:top}
+  .story-slide .card.rcpt{width:min(1500px,calc(96vw / ${S}));background:transparent;border:0;box-shadow:none;padding:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:56px;align-items:center;overflow:visible}
+  .story-slide .card.rcpt .rcpt-l h1{font-size:54px;line-height:1.05;margin:0 0 18px}
+  .story-slide .card.rcpt .rcpt-l .header{font-size:20px;letter-spacing:.18em;margin:0 0 14px;color:color-mix(in srgb,var(--danger-text) 45%,var(--on-box))}
+  .story-slide .card.rcpt .rcpt-l .lead{font-size:24px;line-height:1.45;color:color-mix(in srgb,var(--on-box) 85%,transparent);margin:0 0 18px}
+  .story-slide .card.rcpt .rcpt-l .verdict{font-size:19px;margin-top:0}
+  @media (max-width:760px){ .story-slide .card.rcpt{grid-template-columns:1fr;gap:28px} }
+  .story-slide .paper{filter:drop-shadow(0 22px 30px var(--shadow-ink));transform:rotate(1.4deg)}
+  .story-slide .receipt{width:100%;border-collapse:collapse;background:var(--surface);color:var(--text);font:16px/1.35 ui-monospace,Menlo,monospace;
+    -webkit-mask:linear-gradient(black,black) top/100% calc(100% - 12px) no-repeat,conic-gradient(from -45deg at bottom,transparent,black 1deg 89deg,transparent 90deg) bottom/24px 12px repeat-x;
+    mask:linear-gradient(black,black) top/100% calc(100% - 12px) no-repeat,conic-gradient(from -45deg at bottom,transparent,black 1deg 89deg,transparent 90deg) bottom/24px 12px repeat-x;padding-bottom:12px}
+  .story-slide .receipt caption{display:table-caption;caption-side:top;text-align:center;font:800 30px system-ui,sans-serif;letter-spacing:.2em;text-transform:uppercase;color:var(--text);background:var(--surface);padding:22px 12px 2px}
+  .story-slide .receipt th.sub{font:400 14px/1.3 ui-monospace,Menlo,monospace;color:var(--muted);text-align:center;padding:0 18px 12px}
+  .story-slide .receipt td{padding:9px 14px;border-top:1px dashed color-mix(in srgb,var(--muted) 45%,transparent);vertical-align:top}
   .story-slide .receipt td.t{color:var(--muted);white-space:nowrap;width:1%}
-  .story-slide .receipt td.w{white-space:nowrap;width:1%;font-weight:700}
+  .story-slide .receipt td.m b{display:block;font-weight:800}
+  .story-slide .receipt td.m span{display:block;color:var(--text);opacity:.85;font-size:14px}
   .story-slide .receipt td.tg{text-align:right;white-space:nowrap;width:1%}
-  .story-slide .receipt .tag{display:inline-block;font:700 ${px(11)} system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;padding:1px 7px;border-radius:4px;color:var(--tg);background:color-mix(in srgb,var(--tg) 12%,var(--surface))}
+  .story-slide .receipt .tag{display:inline-block;font:800 13px system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;padding:2px 9px;border-radius:5px;color:var(--tg);background:color-mix(in srgb,var(--tg) 12%,var(--surface))}
   .story-slide .receipt .tag.logged{--tg:var(--status-ok)}.story-slide .receipt .tag.simulated{--tg:var(--status-warn)}
   .story-slide .receipt .tag.reply{--tg:var(--status-info)}.story-slide .receipt .tag.not-logged{--tg:var(--muted)}
-  .story-slide .receipt tfoot td{border-top:2px solid var(--text);font-weight:700;padding:8px 12px}
+  .story-slide .receipt tfoot td{border-top:3px solid var(--text);font-weight:800;padding:14px 14px 10px;font-size:16px}
   .story-rail{box-sizing:border-box;position:fixed;left:0;right:0;bottom:0;z-index:${z + 3};padding:${px(10)} ${px(18)} ${px(10)};background:color-mix(in srgb,var(--box-dark) 95%,transparent);border-top:${px(2)} solid color-mix(in srgb,var(--on-box) 25%,transparent);color:var(--on-box);font:${px(14)}/1.3 system-ui,sans-serif;pointer-events:none}
   .story-rail .now{display:flex;justify-content:space-between;gap:12px;margin:0 0 ${px(7)};font-weight:700}
   .story-rail .now .t{font-family:ui-monospace,Menlo,monospace;white-space:nowrap;opacity:.85}
@@ -83,15 +94,19 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   function receipt(o) {
     const rows = [...o.colA.lines, ...o.colB.lines].map((l) => { const m = LINE.exec(l); return m ? { t: m[1], who: m[2], tag: TAGS[m[3]] || null, text: m[4] } : { t: '', who: '', tag: null, text: l }; });
     rows.sort((a, b) => (a.t && b.t ? (a.t < b.t ? -1 : a.t > b.t ? 1 : 0) : 0));   // stable: an unparsed row keeps its place
-    const tb = el('table', 'receipt'); tb.append(el('caption', '', 'Run receipt'));
+    const paper = el('div', 'paper'); const tb = el('table', 'receipt'); tb.append(el('caption', '', 'Run receipt'));
+    const times = rows.map((r) => r.t).filter(Boolean);
+    if (times.length) { const th = el('thead'); const tr = el('tr'); const h = el('th', 'sub', `${times[0].slice(0, 8)} – ${times[times.length - 1].slice(0, 8)} UTC · ${rows.length} line${rows.length === 1 ? '' : 's'}`); h.colSpan = 3; tr.append(h); th.append(tr); tb.append(th); }
     const body = el('tbody');
     rows.forEach((r) => {
-      const tr = el('tr'); tr.append(el('td', 't', r.t), el('td', 'w', r.who), el('td', '', r.text));
+      const tr = el('tr'); const m = el('td', 'm');
+      if (r.who) m.append(el('b', '', r.who)); m.append(el(r.who ? 'span' : 'b', '', r.text));
+      tr.append(el('td', 't', r.t), m);
       const td = el('td', 'tg'); if (r.tag) td.append(el('span', `tag ${r.tag[0]}`, r.tag[1])); tr.append(td); body.append(tr);
     });
     const count = (k) => rows.filter((r) => r.tag && r.tag[0] === k).length;
-    const foot = el('tfoot'); const ftr = el('tr'); const fd = el('td', '', `${count('logged')} logged · ${count('simulated')} simulated · ${count('reply')} reply · ${count('not-logged')} not logged`); fd.colSpan = 4; ftr.append(fd); foot.append(ftr);
-    tb.append(body, foot); return tb;
+    const foot = el('tfoot'); const ftr = el('tr'); const fd = el('td', '', `${count('logged')} logged · ${count('simulated')} simulated · ${count('reply')} reply · ${count('not-logged')} not logged`); fd.colSpan = 3; ftr.append(fd); foot.append(ftr);
+    tb.append(body, foot); paper.append(tb); return paper;
   }
 
   function slide(o) {
@@ -100,8 +115,12 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
     const cols = o.style === 'receipt' ? receipt(o) : el('div', 'cols');
     const col = (cls, c) => { const d = el('div', `col ${cls}`); d.append(el('h2', '', c.heading)); const ul = el('ul'); c.lines.forEach((l) => ul.append(el('li', '', l))); d.append(ul); return d; };
     if (o.style !== 'receipt') cols.append(col('cola', o.colA), col('colb', o.colB));
-    if (o.header) card.append(el('p', 'header', o.header));   // what the demo is (rule 29: every first page has a title)
-    card.append(el('h1', '', o.title), el('p', 'lead', o.lead), cols, el('p', 'verdict', o.verdict));
+    if (o.header && o.style !== 'receipt') card.append(el('p', 'header', o.header));   // what the demo is (rule 29: every first page has a title)
+    if (o.style === 'receipt') {
+      card.classList.add('rcpt'); const rl = el('div', 'rcpt-l');
+      if (o.header) rl.append(el('p', 'header', o.header));
+      rl.append(el('h1', '', o.title), el('p', 'lead', o.lead), el('p', 'verdict', o.verdict)); card.append(rl, cols);
+    } else card.append(el('h1', '', o.title), el('p', 'lead', o.lead), cols, el('p', 'verdict', o.verdict));
     // An image is shown only when the page was given one (a local, gitignored assets folder). Nothing ships in the repo; a broken one is removed.
     if (o.image) {
       card.classList.add('withimg');
