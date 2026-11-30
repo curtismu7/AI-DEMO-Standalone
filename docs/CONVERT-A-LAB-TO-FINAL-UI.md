@@ -11,6 +11,7 @@ Written for: an implementing agent (GLM 5.3, or any other) that does the convers
 | "Convert `<lab>`" | **Single** | The whole conversion (section 4) on that one lab. Open one PR. End with the report. |
 | "Sweep" (all labs, or a list) | **Sweep** | Section 4 on one lab at a time, in the order of section 6, writing a row per lab in the sweep report. Never two labs at once. |
 | "Convert `<lab>`, build what is missing" | **Single, with builds** | As single, plus section 5 for each component the lab needs that is not on `main`. |
+| "Airline only: `<lab>`" or "Airline sweep" | **Airline only** | Steps 0, 1, 8, 10, 11 and 12 only: the AirGuard Airlines default (standard §10, the airline spec's "Remaining work" table). The other steps are recorded as "not in this pass". |
 
 A sweep is the single conversion repeated, so a lab converted alone and a lab converted in a sweep end up the same. **A sweep never builds components** (section 6); only a single conversion that the owner marked "build what is missing", or an explicit "build the missing components first", does.
 
