@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Waiting card options</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="assets/final-ui.css">
+<style>
+  /* Comparison page only. Each frame pins one theme's tokens so dark and light sit side by side,
+     whatever the viewer's own theme. Values are the standard's (PR #741 + final-ui.css). */
+  .frame { border-radius: var(--r-lg); padding: var(--s-4); display: grid; gap: var(--s-3); background: var(--surface); border: 1px solid var(--hairline); color: var(--text-body); min-width: 0; }
+  .frame--dark { --bg:#0b2238; --surface:#1b3450; --surface-2:#142c45; --control-bg:#3b4149; --text:#fcfcfc; --text-body:#e0e2e4; --muted:#a3b0b6; --border:#a3b0b6; --primary-edge:#a3b0b6; --link:#8fbcff; --danger-text:#fca5a5; --status-deny:#fca5a5; --status-warn:#f0b34c; --focus:#fcfcfc; color-scheme: dark; }
+  .frame--light { --bg:#fcfcfc; --surface:#ffffff; --surface-2:#eff0f1; --control-bg:#ffffff; --text:#051727; --text-body:#263746; --muted:#556070; --border:#556070; --primary-edge:transparent; --link:#12538d; --danger-text:#aa0005; --status-deny:#aa0005; --status-warn:#8a5a00; --focus:#12538d; color-scheme: light; }
+  .frame__label { font-size: var(--fs-xs); font-weight: var(--w-semi); color: var(--muted); }
+  .chat { display: grid; gap: var(--s-3); }
+  .bubble { justify-self: end; background: var(--surface-2); color: var(--text); padding: var(--s-2) var(--s-3); border-radius: var(--r-md) var(--r-md) 4px var(--r-md); }
+  .beat__title { display: flex; gap: var(--s-2); align-items: center; font-weight: var(--w-bold); color: var(--text); }
+  .beat__title .ic { color: var(--status-warn); }
+  .field input { max-width: 9rem; font-family: var(--font-mono); letter-spacing: .2em; }
+  .field-error { display: flex; gap: 6px; align-items: center; }
+  .field-error .ic { width: 1.1em; height: 1.1em; }
+  .now .chip { --chip-bg: var(--surface); }
+
+  /* ---- The five treatments of the waiting (amber) card ---- */
+  .v-a .beat { background: var(--surface-2); border: 1px solid var(--status-warn); }
+  .v-b .beat { background: color-mix(in srgb, var(--status-warn) 8%, var(--surface-2)); border: 1px solid var(--status-warn); }
+  .v-c .beat { background: var(--surface); border: 1.5px solid var(--status-warn); box-shadow: var(--shadow-1); }
+  .v-d .beat { background: var(--surface-2); border: 1px solid var(--status-warn); padding: 0; gap: 0; overflow: hidden; }
+  .v-d .beat__band { background: color-mix(in srgb, var(--status-warn) 16%, var(--surface-2)); padding: var(--s-2) var(--s-4); border-bottom: 1px solid color-mix(in srgb, var(--status-warn) 45%, transparent); }
+  .v-d .beat__body { padding: var(--s-3) var(--s-4); display: grid; gap: var(--s-3); }
+  .v-e.frame--dark .beat { background: #33291a; border: 1px solid var(--status-warn); }
+  .v-e.frame--light .beat { background: color-mix(in srgb, var(--status-warn) 12%, var(--surface)); border: 1px solid var(--status-warn); }
+
+  .options { display: grid; gap: var(--s-6); }
+  .option { display: grid; gap: var(--s-3); padding-top: var(--s-5); border-top: 1px solid var(--hairline); }
+  .option__head { display: flex; gap: var(--s-3); align-items: baseline; flex-wrap: wrap; }
+  .pair { display: grid; gap: var(--s-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); }
+  .facts { font-size: var(--fs-sm); color: var(--text-body); display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); }
+  .facts b { color: var(--text); }
+</style>
+</head>
+<body>
+<nav class="review" aria-label="Review pack"><div class="review__in"><a href="index.html">Overview</a><a href="after-agent-run.html">Agent run</a><span class="review__spacer"></span></div></nav>
+
+<main class="page">
+  <header class="page-head">
+    <h1>The waiting card: five treatments</h1>
+    <p>Your MFA step as it sits in the chat dock, shown dark and light. The amber edge, the key icon, the word Held and the title carry "waiting for a person" in every option; only the fill changes. Option A was chosen and is now in the stylesheet as <code class="code-tag">--warn-bg</code> for the whole fleet (approval cards, the WAITING FOR APPROVAL banner, warn notices).</p>
+  </header>
+
+  <div class="options" id="opts"></div>
+</main>
+
+<template id="card">
+  <div class="chat">
+    <p class="bubble">Move $600 to savings</p>
+    <p>$600 is over the $500 MFA band. I cannot answer this one; Jordan must.</p>
+    <div class="beat" role="group" aria-label="Enter Jordan's code">
+      <div class="beat__band"><span class="beat__title"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-key"/></svg>Enter Jordan's 6-digit code</span></div>
+      <div class="beat__body">
+        <div class="field">
+          <label>6-digit code</label>
+          <input value="123456" aria-invalid="true" inputmode="numeric" aria-label="6-digit code">
+          <span class="field-hint">Mock: the code is 123123</span>
+          <span class="field-error"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-deny"/></svg>That code did not match. 2 tries left.</span>
+        </div>
+        <div class="beat__actions"><button type="button" class="primary">Verify</button><button type="button" class="quiet">Cancel transfer</button></div>
+      </div>
+    </div>
+    <p class="now"><span class="chip" data-tone="wait">Held</span> The code did not match. 2 tries left.</p>
+  </div>
+</template>
+
+<script>
+  var OPTIONS = [
+    { id: "a", name: "A. Navy card, amber edge", pick: true,
+      why: "The card is the column's own navy; the 1px amber edge, the amber key and the Held chip say 'waiting'. No tint to go muddy. Cleanest with the palette.",
+      dark: "Amber 7.6, text 13.9, muted 6.4", light: "Amber 5.2, text 15.9, muted 5.6" },
+    { id: "b", name: "B. A breath of amber", why: "The same, with an 8% amber wash, so the card is a shade warmer than the column without turning brown. Reads as slate, not tan.",
+      dark: "Amber 6.6, text 12.0, muted 5.5", light: "Amber 4.7, text 14.3, muted 5.0" },
+    { id: "c", name: "C. Raised card", why: "The card lifts off the dock: the lighter navy surface, a 1.5px amber edge and a soft shadow. Most noticeable; a little heavier.",
+      dark: "Amber 6.8, text 12.4, muted 5.7", light: "Amber 5.9, text 18.1, muted 6.4" },
+    { id: "d", name: "D. Amber title band", why: "Only the title row is tinted; the body stays navy. The colour points at the instruction, the form stays calm.",
+      dark: "Band: amber 5.2, text 9.5", light: "Band: text 12.8; the amber icon 4.2 (an icon needs 3:1)" },
+    { id: "e", name: "E. Today's brown (for reference)", why: "The current dark tint #33291a. Passes contrast (amber 7.6) but reads as brown on the navy page.",
+      dark: "Amber 7.6, text 13.9", light: "12% amber over white: amber 5.0, text 15.3" }
+  ];
+  var host = document.getElementById("opts"), tpl = document.getElementById("card");
+  OPTIONS.forEach(function (o) {
+    var sec = document.createElement("section");
+    sec.className = "option"; sec.setAttribute("aria-labelledby", "o-" + o.id);
+    sec.innerHTML = '<div class="option__head"><h2 id="o-' + o.id + '">' + o.name + '</h2>' + (o.pick ? '<span class="chip" data-tone="ok">Chosen 2026-11-29</span>' : '') + '</div><p>' + o.why + '</p>' +
+      '<div class="facts"><span><b>Dark:</b> ' + o.dark + '</span><span><b>Light:</b> ' + o.light + '</span></div><div class="pair"></div>';
+    var pair = sec.querySelector(".pair");
+    ["dark", "light"].forEach(function (t) {
+      var f = document.createElement("div");
+      f.className = "frame frame--" + t + " v-" + o.id;
+      f.innerHTML = '<span class="frame__label">' + (t === "dark" ? "Dark" : "Light") + '</span>';
+      f.appendChild(tpl.content.cloneNode(true));
+      if (o.id !== "d") { f.querySelectorAll(".beat__band, .beat__body").forEach(function (el) { el.replaceWith.apply(el, Array.from(el.childNodes)); }); }
+      pair.appendChild(f);
+    });
+    host.appendChild(sec);
+  });
+</script>
+</body>
+</html>
