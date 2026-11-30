@@ -1,0 +1,33 @@
+// shared/top-menu: the sheet (standalone-ui.css) hides every .tbtn__label between 600px and 1199px, so a button whose label is its only content is
+// blank there (Talk track, Reset and Postman were, after #782). And the phone sheet must hang under the whole bar: positioned against the small
+// .top-menu wrapper it opened off-screen and made the page scroll sideways (120px at 375px in a2a-lab-LAB).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const root = new URL('../', import.meta.url);
+const read = (f) => fs.readFileSync(new URL(f, root), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const jsx = read('shared/top-menu/TopMenu.jsx');
+const css = strip(read('shared/top-menu/top-menu.css'));
+const rules = (sel) => [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter((m) => m[1].split(',').map((x) => x.trim()).includes(sel)).map((m) => m[2]).join(';');
+
+test('the sheet still hides .tbtn__label between 600px and 1199px (the reason for the next test)', () => {
+  assert.match(strip(read('shared/standalone-ui.css')), /@container shell \(min-width: 600px\) and \(max-width: 1199px\) \{\s*\.tbtn__label \{[^}]*width: 1px/);
+});
+
+test('every bar control whose label can be hidden also carries an icon', () => {
+  const labels = [...jsx.matchAll(/<span className="tbtn__label">/g)];
+  assert.ok(labels.length >= 4, 'expected the Present, Talk track, Shelf and Reset labels');
+  for (const m of labels) {
+    const before = jsx.slice(0, m.index).trimEnd();
+    assert.match(before, /<Icon d=\{ICONS\.[a-z]+\} \/>$/, `no icon before the label at ${jsx.slice(m.index, m.index + 60)}`);
+  }
+});
+
+test('the phone sheet and the View popover are positioned against the bar, not the .top-menu wrapper', () => {
+  assert.doesNotMatch(rules('.top-menu'), /position:\s*relative/);
+  assert.match(rules('.top-menu .sheet'), /left:\s*0/);
+  assert.match(rules('.top-menu .sheet'), /right:\s*0/);
+  assert.match(rules('.top-menu .pop'), /right:\s*16px/);
+});
