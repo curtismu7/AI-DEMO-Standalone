@@ -106,6 +106,22 @@ test('dry run: prints the plan, makes no gh call, no branch, no worktree, no pus
   }
 });
 
+test('--exclude leaves a named lab out of the plan and of --yes; a lab the meta repo does not pin is skipped by itself, with the reason', () => {
+  const w = world(['labA', 'labB', 'labUnpinned']);
+  git(w.meta.meta, 'rm', '-q', '--cached', 'standalone/labUnpinned'); git(w.meta.meta, 'commit', '-qm', 'unpin');
+  git(w.meta.meta, 'push', '-q', 'origin', 'main'); git(w.meta.meta, 'fetch', '-q', 'origin');
+  const out = w.go('--exclude', 'labB').stdout;
+  assert.match(out, /1 lab\(s\) need the change, 2 skipped/);
+  assert.match(out, /labB\s+skipped: excluded \(--exclude\)/);
+  assert.match(out, /labUnpinned\s+skipped: not a submodule of the meta repo/);
+  const r = w.go('--exclude', 'labB', '--yes');
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(hasBranch(w, 'labA'), true);
+  assert.equal(hasBranch(w, 'labB'), false);
+  assert.equal(hasBranch(w, 'labUnpinned'), false);
+  assert.equal(spawnSync('node', [SCRIPT, '--since', 'main', '--exclude'], { encoding: 'utf8' }).status, 2);
+});
+
 test('a lab whose checkout has uncommitted changes is skipped and nothing is pushed for it', () => {
   const w = world(['labA', 'labDirty'], { dirty: ['labDirty'] });
   assert.match(w.go().stdout, /labDirty\s+skipped: uncommitted changes/);

@@ -3,7 +3,7 @@
  * Roll a shared-file change (a palette token, a shared component) out to the labs, one PR per lab, then pin the labs
  * in the meta repo. It drives scripts/revendor-all.mjs. See "Rolling out a shared change" below for the command order.
  *
- *   node scripts/rollout-palette.mjs --since <ref> --shared-pr <url> [--lab <name>]... [--batch N] [--yes] [--merge]
+ *   node scripts/rollout-palette.mjs --since <ref> --shared-pr <url> [--lab <name>]... [--exclude <name>]... [--batch N] [--yes] [--merge]
  *        [--merge-meta] [--continue] [--work-dir <dir>] [--root <dir>] [--meta <dir>] [--branch <name>] [--run-id <id>]
  *        [--owner <github-user>] [--expect-checks N] [--expect-check <name>]... [--accept-notes] [--allow-unmerged-shared]
  *
@@ -58,7 +58,7 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const STEPS = ['planned', 'worktree', 'applied', 'committed', 'pushed', 'pr', 'merged', 'pinned'];
 const NO_ATTRIBUTION = /generated with|co-authored-by/i;
-const USAGE = 'usage: node scripts/rollout-palette.mjs --since <ref> [--shared-pr <url>] [--lab <name>]... [--batch N] [--yes] [--merge] [--merge-meta] [--continue] [--run-id <id>] [--owner <user>] [--expect-checks N] [--expect-check <name>]... [--accept-notes] [--allow-unmerged-shared]';
+const USAGE = 'usage: node scripts/rollout-palette.mjs --since <ref> [--shared-pr <url>] [--lab <name>]... [--exclude <name>]... [--batch N] [--yes] [--merge] [--merge-meta] [--continue] [--run-id <id>] [--owner <user>] [--expect-checks N] [--expect-check <name>]... [--accept-notes] [--allow-unmerged-shared]';
 const rank = (s) => STEPS.indexOf(s);
 const terminal = (s) => s === 'pinned' || s === 'nochange'; // nothing left to do for this lab
 
@@ -108,7 +108,7 @@ function remoteSlug(dir, owner, what) {
 }
 
 function parseArgs(argv) {
-  const o = { since: null, sharedPr: null, labs: [], batch: 5, yes: false, merge: false, mergeMeta: false, cont: false, acceptNotes: false, allowUnmergedShared: false,
+  const o = { since: null, sharedPr: null, labs: [], exclude: [], batch: 5, yes: false, merge: false, mergeMeta: false, cont: false, acceptNotes: false, allowUnmergedShared: false,
     workDir: null, root: path.join(REPO, 'standalone'), meta: REPO, shared: path.join(REPO, 'shared'), branch: null, owner: 'curtismu7', census: null, maxPolls: 40,
     runId: null, expectChecks: null, expectNames: [] };
   for (let i = 0; i < argv.length; i += 1) {
@@ -123,6 +123,7 @@ function parseArgs(argv) {
     else if (a === '--since') o.since = assertRef(val(), a);
     else if (a === '--shared-pr') o.sharedPr = val();
     else if (a === '--lab') o.labs.push(assertLab(val()));
+    else if (a === '--exclude') o.exclude.push(assertLab(val()));
     else if (a === '--batch') o.batch = Number(val());
     else if (a === '--work-dir') o.workDir = path.resolve(val());
     else if (a === '--root') o.root = path.resolve(val());
@@ -382,8 +383,11 @@ async function main() {
   for (const dir of [o.meta, ...plan.map((r) => path.join(o.root, r.lab))]) {
     if (isInside(o.workDir, dir)) { console.error(`--work-dir ${o.workDir} is inside ${dir}; a rollout must work outside every checkout it reads`); process.exit(2); }
   }
-  const eligible = plan.filter((r) => r.status === 'ok' && r.updates.length && !r.blocked.length).map((r) => r.lab);
-  const skipped = plan.filter((r) => r.status !== 'ok' || r.blocked.length).map((r) => ({ lab: r.lab, why: r.status !== 'ok' ? r.status.replace(/^skipped: /, '') : `blocked: ${r.blocked[0]}` }));
+  // a lab the meta repo does not pin (no submodule entry on origin/main) cannot be pinned afterwards; --exclude names labs to leave alone (say why in the PR)
+  const pinned = (n) => { try { return git(o.meta, 'ls-tree', 'origin/main', '--', `standalone/${n}`).startsWith('160000'); } catch { return true; } };
+  const why = (r) => (o.exclude.includes(r.lab) ? 'excluded (--exclude)' : !pinned(r.lab) ? 'not a submodule of the meta repo (nothing to pin)' : r.status !== 'ok' ? r.status.replace(/^skipped: /, '') : r.blocked.length ? `blocked: ${r.blocked[0]}` : '');
+  const eligible = plan.filter((r) => r.status === 'ok' && r.updates.length && !r.blocked.length && !why(r)).map((r) => r.lab);
+  const skipped = plan.filter((r) => why(r)).map((r) => ({ lab: r.lab, why: why(r) }));
   const todo = eligible.filter((n) => !terminal(state.labs[n]?.step || 'planned'));
   const batch = todo.slice(0, o.batch);
   const rows = batch.map((n) => ({ lab: n, files: plan.find((r) => r.lab === n).updates.length, ...(state.labs[n] || {}) }));
