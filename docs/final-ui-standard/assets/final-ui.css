@@ -18,7 +18,7 @@
   --on-box: #fcfcfc;
   --shell-edge: transparent;        /* NEW: dark themes draw a faint line so the navy bar separates from the navy page */
   --node-rest: transparent;         /* NEW: resting ring on diagram boxes; dark themes lift it so navy boxes stand off the canvas */
-  --on-box-line: #fca5a5;           /* NEW: selected underline on the dark shell bar (6.7:1 on box-dark) */
+  --on-box-line: #fca5a5;           /* NEW: selected underline on the dark shell bar (9.55:1 on box-dark) */
   --on-box-mock: #fcd38a;           /* NEW: MOCK chip on the shell bar (11:1) */
   --on-box-real: #9fe3b9;           /* NEW: REAL chip on the shell bar (12:1) */
   /* text */
