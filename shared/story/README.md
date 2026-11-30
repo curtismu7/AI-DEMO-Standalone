@@ -67,6 +67,7 @@ A test checks that every `# Step:` and `# Slide:` key in `captions.md` has a mat
 | `hold.js` | `web/src/story/` **and** `server/src/story/` (same bytes) | the video's hold formulas, the speeds, `bubbleHold`, `slideHold`, `holdMs`. Pure |
 | `captions.js` | `server/src/story/` | `parseCaptions(text)` (the wording file -> what `/api/story` serves) and `parity(captions, scriptKeys)`. Pure; the lab reads the file |
 | `overlay.js` | `web/src/story/` | the bubbles and slide cards, ported from the video's overlay; text only, no network |
+| `proof.js` | `web/src/story/` | the pure checks and counts a video take runs before it draws a compare slide, a basis chip or the proof counter (`compareCheck`, `basisCheck`, `proofCounts`, `proofCells`); no DOM, no network |
 | `engine.js` | `web/src/story/` | the walker: steps, triggers, skip, counter, Next/Back/Exit, Play for me, speed, Pause. No DOM: the lab passes a `host` |
 | `StoryToggle.jsx`, `StoryBar.jsx`, `story.css` | `web/src/story/` | the Demo / Story control and the Story bar |
 | `story.test.jsx` | `web/src/story/` | vitest + Testing Library; runs in the lab |

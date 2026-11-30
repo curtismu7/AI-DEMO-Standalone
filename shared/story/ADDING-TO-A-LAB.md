@@ -22,7 +22,7 @@ The contract is `README.md` in this folder (what Story is, the toggle, the wordi
 ```sh
 S=~/Development/AI-DEMO-Standalone/shared/story        # or your worktree of it; use the merged commit
 mkdir -p <lab>/web/src/story <lab>/server/src/story <lab>/scripts
-cp $S/{hold,overlay,engine}.js $S/{StoryToggle,StoryBar}.jsx $S/story.css $S/story.test.jsx $S/story.sha256  <lab>/web/src/story/
+cp $S/{hold,overlay,proof,engine}.js $S/{StoryToggle,StoryBar}.jsx $S/story.css $S/story.test.jsx $S/story.sha256  <lab>/web/src/story/
 cp $S/hold.js $S/captions.js <lab>/server/src/story/
 cp $S/checkPin.mjs <lab>/scripts/story-checkPin.mjs
 node <lab>/scripts/story-checkPin.mjs <lab>          # must print: story pin ok
