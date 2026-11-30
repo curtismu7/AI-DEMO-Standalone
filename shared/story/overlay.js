@@ -32,21 +32,21 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   .story-bub .of{position:absolute;right:14px;top:10px;font-size:${px(12)};color:var(--muted)}
   .story-tail{position:absolute;width:22px;height:22px;background:var(--surface);border:3px solid var(--accent);transform:rotate(45deg)}
   .story-slide{box-sizing:border-box;position:fixed;z-index:${z + 6};inset:0;display:flex;align-items:center;justify-content:center;background:var(--box-dark);font:17px/1.5 var(--font-primary),sans-serif;padding:24px}
-  .story-slide .card{zoom:${S};box-sizing:border-box;width:min(1100px,calc(94vw / ${S}));max-height:calc(92vh / ${S});overflow-y:auto;background:var(--surface);color:var(--text-body);border:3px solid var(--accent);border-radius:24px;padding:32px 40px;box-shadow:0 24px 60px var(--shadow-ink)}
+  .story-slide .card{zoom:${S};box-sizing:border-box;width:min(1100px,calc(94vw / ${S}));max-height:calc(92vh / ${S});overflow-y:auto;background:color-mix(in srgb,var(--box-dark) 90%,var(--on-box));color:var(--on-box);border:3px solid var(--accent);border-radius:24px;padding:32px 40px;box-shadow:0 24px 60px var(--shadow-ink)}   /* dark card (owner 2026-11-29, VIDEO.md): the slide backdrop is --box-dark, so the card and its text use the on-box pair, never the light surface */
   .story-slide h1{margin:0 0 10px;font-size:32px;font-weight:800;color:var(--on-box)}
-  .story-slide .header{margin:0 0 8px;font-size:22px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--danger-text)}
-  .story-slide .lead{margin:0 0 20px;color:var(--muted);font-size:19px}
+  .story-slide .header{margin:0 0 8px;font-size:22px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:color-mix(in srgb,var(--danger-text) 45%,var(--on-box))}
+  .story-slide .lead{margin:0 0 20px;color:color-mix(in srgb,var(--on-box) 78%,transparent);font-size:19px}
   .story-slide .cols{display:grid;grid-template-columns:1fr 1fr;gap:28px}
   @media (max-width:760px){ .story-slide .cols{grid-template-columns:1fr} }
   .story-slide .card.withimg{width:min(1400px,calc(98vw / ${S}))}
   .story-slide .card.withimg h1{font-size:28px;margin-bottom:6px}.story-slide .card.withimg .lead{margin-bottom:12px}
   .story-slide .split{display:grid;grid-template-columns:1.25fr 1fr;gap:26px;align-items:start;margin-bottom:6px}
   .story-slide .split img{width:100%;border-radius:10px;border:1px solid var(--border);background:var(--surface)}
-  .story-slide .col h2{margin:0 0 8px;font-size:19px;color:var(--status-info)}
-  .story-slide .col.colb h2{color:var(--danger-text)}
+  .story-slide .col h2{margin:0 0 8px;font-size:19px;color:color-mix(in srgb,var(--status-info) 40%,var(--on-box))}
+  .story-slide .col.colb h2{color:color-mix(in srgb,var(--danger-text) 45%,var(--on-box))}
   .story-slide .col ul{margin:0;padding-left:20px}
   .story-slide .col li{margin:7px 0;font-size:18px}
-  .story-slide .verdict{margin:22px 0 0;padding-top:16px;border-top:1px solid var(--border);font-weight:700;color:var(--on-box);font-size:18px}
+  .story-slide .verdict{margin:22px 0 0;padding-top:16px;border-top:1px solid color-mix(in srgb,var(--on-box) 22%,transparent);font-weight:700;color:var(--on-box);font-size:18px}
   .story-slide .card.rcpt{width:min(1500px,calc(96vw / ${S}));background:transparent;border:0;box-shadow:none;padding:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:56px;align-items:center;overflow:visible}
   .story-slide .card.rcpt .rcpt-l h1{font-size:54px;line-height:1.05;margin:0 0 18px}
   .story-slide .card.rcpt .rcpt-l .header{font-size:20px;letter-spacing:.18em;margin:0 0 14px;color:color-mix(in srgb,var(--danger-text) 45%,var(--on-box))}
