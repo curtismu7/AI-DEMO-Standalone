@@ -58,7 +58,8 @@ Dim the app and magnify the region a caption names.
 - Open question: live Story shares the overlay, so this also changes Story captions unless it is opt-in per call. Default opt-in.
 - Cost: medium (a `spot` option in `cap()`, a target selector per caption).
 
-### 2. Proof counter
+### 2. Proof counter: **shared half built (prototype); the take is not wired**
+Built 2026-11-30: `overlay.proof({cells, tag, elapsed})` draws a strip along the TOP (the rail owns the bottom); `proof.js` `proofCounts` / `proofCells` compute the cells from a hop list (`ran`, `decision`, `origin` per hop). A null count leaves its cell out; "Logged by the product" never counts a simulated row and exists only in a Real take; a Mock strip is tagged "simulated"; there is no "keys held" cell (decision below stands).
 A strip with counts that tick as the film runs.
 - AC1: each number is computed from the run's hop list or the product's own log at record time, never typed, and the take refuses to draw a number it cannot compute.
 - AC2: "Logged" never counts a simulated row; "not logged" is shown.
@@ -66,14 +67,16 @@ A strip with counts that tick as the film runs.
 - Unhappy: Mock runs (every number is labelled simulated); a scene that failed mid-run (counts stop at what was recorded); a counter that would show a value the mask would hide.
 - Cost: low to medium.
 
-### 4. Allow | Refuse
+### 4. Allow | Refuse: **shared half built (prototype); the take is not wired**
+Built 2026-11-30: `## Style` / `compare` with `## Left hop` / `## Right hop` in `captions.md` (parser), `overlay.slide({style:'compare', left, right, diff})`, `proof.js` `compareCheck` (left allowed, right refused, both resolved, not the same hop) and `compareDiff` (the pill text, from the records). A refusal with no policy decision is drawn "refused: no policy decision recorded"; a missing field is not drawn.
 Same request side by side, with a stamp.
 - AC1: a new slide `# Slide: compare` reads two named hop ids from the run; the left must be an allowed outcome and the right a refused one, else the take is not ok.
 - AC2: every field shown (tool, amount, key name, response status and reason) is copied from the two hop records; the closing claim says only what the refusal's response carried (the existing "show enforcement both ways" rule).
 - Unhappy: either call missing from the run (no slide, take not ok); the refusal is a bare auth failure rather than a policy decision (the slide says so, it never calls it a policy check); a long reason (wraps, not cut).
 - Cost: medium (parser slide type, two hop ids, a lab that can run both calls in one session).
 
-### 5. Claim → proof captions
+### 5. Claim → proof captions: **shared half built (prototype); the take is not wired**
+Built 2026-11-30: `## Basis` / `## Source` per step (parser; `# Basis: required` makes an untagged step an error; `spec` needs a versioned citation, `proven` needs a hop id), `overlay.cap({basis})` draws the chip and source, `proof.js` `basisCheck(step, {mode, hops})` refuses `proven` in a Mock take or on a hop not in the run.
 Each caption wears a basis chip (proven in this run, from the spec, simulated) and its source.
 - AC1: `## Basis` required on every step in labs that opt in; the shared parser refuses an untagged one for those labs and stays lenient for the rest.
 - AC2: a `proven` caption must name the hop it rests on; the take checks that hop exists with the expected outcome, else the take is not ok.
@@ -106,3 +109,6 @@ Audio and narration; changing hop data or lab behaviour for a video; translating
 
 ## Evidence so far (2026-11-29)
 Receipt and rail unit tests green; rehearsal `ok: true`, `mask_leaks: 0`, scenes labelled from the intro-slide titles; stills read at 2400 px; receipt screenshots read at both sizes. Not done: recorded sample, owner review, code review, any push.
+
+## Evidence, ideas 4, 5 and 2 (shared half, 2026-11-30)
+Tests: `node --test shared/story/*.test.mjs` 80 pass (new: `proof.test.mjs` 7, `captions.test.mjs` +5); `story.test.jsx` 56 pass in the Meridian lab's vitest from a scratch copy (new: compare 5, basis chip 2, proof counter 4). Mutation checks: 18 deliberate breaks (policy wording, a missing field drawn, an unknown basis kind drawn, a null count drawn, the strip not clamping the red box, destroy not removing the strip, a pill with one half, Mock counted as logged, unknown counts shown as 0, outcome check removed, Mock `proven` allowed, unversioned spec allowed, the one-field text, `# Basis: required` ignored, versionless spec and hop-less proven allowed, compare parsed as columns): each was caught by a test. Screenshots read at 1920x1080 (scale 1.3) and 1200x779 on the real Meridian page: compare slide, a refusal with no policy decision, a bubble with the proven and the spec chip under the proof strip. Not done: no take wiring (Meridian's `take.py`, `story_bridge.py`, `captions.py`), no recorded sample of these three, no `/code-review`.
