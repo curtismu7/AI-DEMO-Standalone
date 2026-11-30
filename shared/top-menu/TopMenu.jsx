@@ -73,6 +73,9 @@ const ICONS = {
   view: <><circle cx="12" cy="12" r="8.5" /><path d="M12 3.5v17" /><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none" /></>,
   out: <><path d="M14 4h6v6" /><path d="M20 4l-9 9" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></>,
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  talk: <path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-7l-4 4v-4H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />,
+  reset: <><path d="M5 12a7 7 0 1 0 2.1-5" /><path d="M4.5 4.5V8H8" /></>,
+  download: <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14" />,
   lock: <><rect x="5" y="10.5" width="14" height="10" rx="2" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /><path d="M12 14.5v2" /></>,
 };
 
@@ -167,11 +170,11 @@ export default function TopMenu({
   );
   const talkNode = talkTrack && (
     <button type="button" className="tbtn tbtn--squeeze hide-sm" aria-pressed={talkTrack.active} data-testid="talk-track-toggle" title="Show the presenter script alongside the page" onClick={talkTrack.onToggle}>
-      <span className="tbtn__label">Talk track</span>
+      <Icon d={ICONS.talk} /><span className="tbtn__label">Talk track</span>
     </button>
   );
   const resetNode = onReset && (
-    <button type="button" className="tbtn tbtn--squeeze hide-sm" data-testid="reset" onClick={onReset} title="Reset"><span className="tbtn__label">Reset</span></button>
+    <button type="button" className="tbtn tbtn--squeeze hide-sm" data-testid="reset" onClick={onReset} title="Reset"><Icon d={ICONS.reset} /><span className="tbtn__label">Reset</span></button>
   );
   const postmanNode = postman?.repo && postman?.slug && (
     <button
@@ -197,11 +200,11 @@ export default function TopMenu({
         }
       }}
     >
-      <span className="tbtn__label">Postman</span>
+      <Icon d={ICONS.download} /><span className="tbtn__label">Postman</span>
     </button>
   );
   const versionNode = version && (
-    <button type="button" className="tbtn tbtn--squeeze hide-sm" data-testid="version" title="About this lab" onClick={onVersionClick}><span className="tbtn__label">{version}</span></button>
+    <button type="button" className="tbtn hide-sm" data-testid="version" title="About this lab" onClick={onVersionClick}>{version}</button>
   );
   const verticalNode = vertical && vertical.options?.length > 0 && (
     <label className="top-menu__ctl hide-sm">
