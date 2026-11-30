@@ -63,7 +63,6 @@ export default function TabMock() {
   const old = (name) => <p className="empty-state" data-testid="existing-page">The existing <b>{name}</b> page: unchanged, exactly as it is in the lab today (placeholder in this mock).</p>;
   return (
     <Frame logo="HM" name="HITL MFA lab" tag="Mock 2 · runner lab: Agent run is the default tab, every existing page kept" onReset={() => { live.reset(); setVerdict(null); setRan(null); }} talk={TALK} help={HELP}
-      banner="SIMULATED, Mock mode: the hops come from the shared evidence fixtures, with a hold added at the policy step. No tenant, gateway or identity provider is touched."
       nav={<>
         <button type="button" aria-current={tab === "agent" ? "page" : undefined} onClick={() => setTab("agent")}>Agent run <span className="newdot" aria-label="new">new</span></button>
         {[["overview", "Overview"], ["flow", "Flow"], ["tokens", "Tokens"], ["setup", "Setup"]].map(([k, l]) => <button key={k} type="button" aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>{l}</button>)}</>}>
