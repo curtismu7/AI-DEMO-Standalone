@@ -504,6 +504,8 @@ Every wave:
 
 The fleet re-vendor pass (§6b) starts only after the W3 CSS merges and its `standalone-ui.css` hash is final.
 
+**Converting a lab, one at a time or as a sweep:** `docs/CONVERT-A-LAB-TO-FINAL-UI.md` (the steps, the protocol for building a missing component, the sweep report and the conversion record). The component-by-component build map is `docs/final-ui-standard/BUILD-MAP.md`.
+
 ### 6a. Hard gates built in wave 1 (so later waves cannot drift)
 1. **`test/palette-contrast.test.mjs`** (NEW). As acceptance criterion 2: PAIRS at AA in both themes; any unpaired, unexempted colour token fails; both dark blocks equal; mock-to-shared token parity.
 2. **`test/ui-patterns-final-ui.test.mjs`** (NEW). One pass and one fail fixture per rule:
