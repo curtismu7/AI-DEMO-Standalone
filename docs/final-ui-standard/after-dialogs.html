@@ -1,0 +1,1059 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Human beats and dialogs</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="assets/final-ui.css">
+<style>
+  /* Page-local rules (tokens only). Each one is listed in the report for folding into the standard. */
+
+  /* Review bar: six links; below 600 they fold into a Pages disclosure so the bar stays one line. */
+  .review__links { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); }
+  .review__pages { display: none; position: relative; }
+  .review__pages summary { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; font-size: var(--fs-xs); border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--control-bg); color: var(--text); font-weight: var(--w-semi); cursor: pointer; list-style: none; }
+  .review__pages summary::-webkit-details-marker { display: none; }
+  .review__pages[open] summary { background: var(--surface-2); box-shadow: inset 0 -3px 0 var(--accent-line); }
+  .review__menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: var(--z-dock); min-width: 15rem; display: grid; gap: 2px; padding: var(--s-2); background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-md); box-shadow: var(--shadow-1); }
+  .review__menu a { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: var(--r-sm); }
+  .review__menu a[aria-current="page"] { background: var(--surface-2); color: var(--text); text-decoration: none; box-shadow: inset 0 -3px 0 var(--accent-line); }
+  @media (max-width: 599px) {
+    .review__in { flex-wrap: nowrap; gap: 4px; }
+    .review__links, .review__spacer { display: none; }
+    .review__pages { display: block; margin-right: auto; }
+    .review .seg { flex-wrap: nowrap; }
+    .review .seg button { padding-inline: 5px; font-size: var(--fs-xs); }
+  }
+
+  /* Shell: the View menu and the Real explainer are placed under their button, inside this wrapper. */
+  .shell-wrap { position: relative; }
+
+  /* Sections */
+  .block { display: grid; gap: var(--s-4); padding-top: var(--s-6); border-top: 1px solid var(--hairline); scroll-margin-top: var(--s-4); }
+  .block > p { color: var(--text-body); }
+  .demo { display: grid; gap: var(--s-3); align-content: start; min-width: 0; scroll-margin-top: var(--s-4); }
+  .demo__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-3); }
+  .demo__state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+  .demo .turns { min-height: 0; }
+  .agentcol__who { flex: 1; min-width: 0; display: grid; gap: 2px; font-size: var(--fs-sm); }
+  .agentcol__who b { color: var(--text); font-weight: var(--w-bold); }
+  .agentcol__who span { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: break-word; }
+  .demo .agentcol__head { flex-wrap: wrap; }
+  .beats-grid { display: grid; gap: var(--s-5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
+
+  /* Beat card tones and parts (the standard has the wait tone only) */
+  .beat { --b-c: var(--status-warn); }
+  .beat[data-tone="ok"]   { --b-c: var(--status-ok);   border-color: var(--status-ok);   background: var(--ok-bg); }
+  .beat[data-tone="deny"] { --b-c: var(--status-deny); border-color: var(--status-deny); background: var(--deny-bg); }
+  .beat__title { display: flex; gap: var(--s-2); align-items: flex-start; font-size: var(--fs-md); color: var(--text); min-width: 0; overflow-wrap: anywhere; }
+  .beat__title .ic { color: var(--b-c); margin-top: 1px; }
+  .beat p { color: var(--text-body); font-size: var(--fs-sm); }
+  .beat__result:not([hidden]) { display: flex; gap: var(--s-2); align-items: flex-start; font-weight: var(--w-semi); }
+  .beat__result .ic { color: var(--b-c); }
+  .beat__result:focus-visible { outline-offset: 4px; border-radius: 4px; }
+  .beat__count { font-variant-numeric: tabular-nums; font-weight: var(--w-bold); color: var(--text); }
+  .beat .field-error { display: flex; gap: 6px; align-items: center; color: var(--danger-text); }
+  .otp-input { font-family: var(--font-mono); letter-spacing: 0.3em; max-width: 13ch; font-variant-numeric: tabular-nums; }
+
+  /* Flow canvas: same geometry as the agent-run page (positions set by script, in px) */
+  .flow--hold .fnode { cursor: default; width: clamp(124px, 13.5%, 156px); }
+  .flow--hold.flow--v .fnode { width: 132px; }
+  .fnode__top { display: flex; align-items: center; gap: 6px; }
+  .flow-note { font-size: var(--fs-xs); color: var(--muted); }
+
+  /* Modal: scroll lock and body */
+  html.is-locked { overflow: hidden; }
+  .modal__body { display: grid; gap: var(--s-2); }
+  .modal ul { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
+
+  /* Rules table */
+  .tablewrap { overflow-x: auto; border: 1px solid var(--hairline); border-radius: var(--r-md); background: var(--surface); }
+  .rules { border-collapse: collapse; width: 100%; min-width: 760px; font-size: var(--fs-sm); }
+  .rules th, .rules td { text-align: left; vertical-align: top; padding: var(--s-3) var(--s-4); border-top: 1px solid var(--hairline); }
+  .rules thead th { border-top: 0; color: var(--text); background: var(--surface-2); }
+  .rules tbody th { color: var(--muted); font-weight: var(--w-semi); white-space: nowrap; }
+
+  /* Before pane */
+  .shots { display: grid; gap: var(--s-5); grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); }
+  .shot--phone img { max-width: 375px; }
+  .shot figcaption { font-size: var(--fs-xs); color: var(--muted); }
+  .problems li b { color: var(--text); }
+</style>
+</head>
+<body>
+<nav class="review" aria-label="Review pack"><div class="review__in">
+  <div class="review__links">
+    <a href="index.html">Overview</a>
+    <a href="after-agent-run.html">Agent run</a>
+    <a href="after-transfer-gate.html">Transfer gate</a>
+    <a href="after-diagram.html">Diagram</a>
+    <a href="after-talk-track.html">Talk track</a>
+    <a href="after-shell.html">Header and messages</a>
+    <a href="after-dialogs.html" aria-current="page">Dialogs</a>
+    <a href="after-components.html">Components</a>
+    <a href="alt-hallmark.html">Hallmark alternate</a>
+  </div>
+  <details class="review__pages">
+    <summary>Pages</summary>
+    <div class="review__menu">
+      <a href="index.html">Overview</a>
+      <a href="after-agent-run.html">Agent run</a>
+      <a href="after-transfer-gate.html">Transfer gate</a>
+      <a href="after-diagram.html">Diagram</a>
+      <a href="after-talk-track.html">Talk track</a>
+      <a href="after-shell.html">Header and messages</a>
+      <a href="after-dialogs.html" aria-current="page">Dialogs</a>
+      <a href="after-components.html">Components</a>
+      <a href="alt-hallmark.html">Hallmark alternate</a>
+    </div>
+  </details>
+  <span class="review__spacer"></span>
+  <div class="seg" role="group" aria-label="Before or after">
+    <button type="button" data-ba="before" aria-pressed="false">Before</button>
+    <button type="button" data-ba="after" aria-pressed="true">After</button>
+  </div>
+</div></nav>
+
+<div class="ba-pane" data-pane="after">
+
+  <!-- ===================== The shell bar (copied from after-shell.html) ===================== -->
+  <div class="shell-wrap" id="live-shell">
+    <header class="shell"><div class="shell__in">
+      <a class="shell__brand" href="#top"><span class="shell__logo" aria-hidden="true">P</span>HITL MFA Lab</a>
+      <nav class="shell__nav" aria-label="Lab">
+        <a href="after-agent-run.html">Agent run</a>
+        <a href="after-transfer-gate.html">Transfer gate</a>
+        <a href="after-diagram.html">Diagram</a>
+        <a href="after-talk-track.html">Talk track</a>
+      </nav>
+      <div class="shell__tools">
+        <div class="seg" role="group" aria-label="Mode">
+          <button type="button" aria-pressed="true">Mock</button>
+          <button type="button" data-act="real" aria-pressed="false" aria-disabled="true" aria-describedby="real-why" title="Owner only">Real<svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-lock"/></svg></button>
+        </div>
+        <button type="button" class="tbtn tbtn--squeeze hide-sm" data-act="present" aria-pressed="false" aria-keyshortcuts="P" title="Present (shortcut P)"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-play"/></svg><span class="tbtn__label">Present</span></button>
+        <button type="button" class="tbtn tbtn--icon hide-sm" data-act="help" aria-label="Help" title="Help"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-help"/></svg></button>
+        <button type="button" class="tbtn tbtn--icon hide-sm" data-act="view" aria-expanded="false" aria-controls="view-pop" aria-label="View: theme and text size" title="View: theme and text size"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-view"/></svg></button>
+        <a class="btn tbtn tbtn--squeeze hide-sm" href="index.html" title="Back to the Demo Shelf (in this mock: the review overview)"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-out"/></svg><span class="tbtn__label">Shelf</span></a>
+        <button type="button" class="tbtn tbtn--icon shell__menu" data-act="menu" aria-expanded="false" aria-controls="shell-sheet" aria-label="Menu"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-menu"/></svg></button>
+      </div>
+    </div></header>
+
+    <div class="sheet" id="shell-sheet" hidden>
+      <nav class="sheet__nav" aria-label="Lab">
+        <a href="after-agent-run.html">Agent run</a>
+        <a href="after-transfer-gate.html">Transfer gate</a>
+        <a href="after-diagram.html">Diagram</a>
+        <a href="after-talk-track.html">Talk track</a>
+      </nav>
+      <div class="sheet__tools">
+        <button type="button" class="toggle" data-act="present" aria-pressed="false" aria-keyshortcuts="P">Present</button>
+        <button type="button" data-act="help" class="btn"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-help"/></svg>Help</button>
+        <a class="btn" href="index.html"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-out"/></svg>Shelf</a>
+      </div>
+      <div class="pop__row">
+        <span class="section-label" id="sheet-theme">Theme</span>
+        <div class="seg" role="group" aria-labelledby="sheet-theme">
+          <button type="button" data-theme-set="system" aria-pressed="true">System</button>
+          <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+          <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+        </div>
+      </div>
+      <div class="pop__row">
+        <span class="section-label" id="sheet-size">Text size</span>
+        <div class="seg" role="group" aria-labelledby="sheet-size">
+          <button type="button" data-size-set="100" aria-pressed="true">100%</button>
+          <button type="button" data-size-set="112.5" aria-pressed="false">112%</button>
+          <button type="button" data-size-set="125" aria-pressed="false">125%</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="pop" id="view-pop" hidden>
+      <div class="pop__row">
+        <span class="section-label" id="pop-theme">Theme</span>
+        <div class="seg" role="group" aria-labelledby="pop-theme">
+          <button type="button" data-theme-set="system" aria-pressed="true">System</button>
+          <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+          <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+        </div>
+      </div>
+      <div class="pop__row">
+        <span class="section-label" id="pop-size">Text size</span>
+        <div class="seg" role="group" aria-labelledby="pop-size">
+          <button type="button" data-size-set="100" aria-pressed="true">100%</button>
+          <button type="button" data-size-set="112.5" aria-pressed="false">112%</button>
+          <button type="button" data-size-set="125" aria-pressed="false">125%</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="pop" id="real-pop" hidden>
+      <div class="notice" data-tone="info">
+        <svg class="notice__icon" aria-hidden="true"><use href="assets/icons.svg#i-lock"/></svg>
+        <div class="notice__title">Real is owner only</div>
+        <p class="notice__body" id="real-why">It sends requests to the tenant set in the lab's own .env, so this review mock keeps it locked.</p>
+      </div>
+    </div>
+  </div>
+
+<main class="page" id="top">
+  <header class="page-head">
+    <h1>Human beats and dialogs</h1>
+    <p>When a person must answer, the question docks in the chat, right next to the flow it is about. A modal is the last resort: only for a destructive action or the Mock/Real choice.</p>
+  </header>
+
+  <!-- ===================== Docked beats ===================== -->
+  <section class="block" id="docked" aria-labelledby="h-docked">
+    <h2 id="h-docked">Docked beats</h2>
+    <p>Consent, MFA code, PingID push and CIBA all use one card, <code>.beat</code>. It sits in the chat column under the turn that caused it, keeps its place when its phase changes, and moves focus to its result line when it resolves. All values are Mock.</p>
+
+    <div class="demo" id="consent-demo">
+      <div class="demo__head">
+        <h3>Consent, with the flow beside it</h3>
+        <button type="button" id="consent-again" hidden><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-replay"/></svg> Run it again</button>
+      </div>
+      <div class="work">
+        <div class="agentcol" data-frame="consent">
+          <div class="agentcol__head">
+            <span class="avatar" aria-hidden="true">BA</span>
+            <div class="agentcol__who"><b>Banking assistant</b><span>acting for Jordan Lee</span></div>
+            <span class="chip" data-tone="wait" data-role="headchip">Waiting for Jordan</span>
+          </div>
+          <div class="turns" id="consent-turns">
+            <div class="turn turn--user">Move $300 to savings</div>
+            <div class="turn turn--agent"><p>That is over the $250 confirm band, so I have paused the transfer until Jordan answers.</p></div>
+            <div class="toolcall"><span class="toolcall__n">1</span><span><code class="code-tag">tools/call</code> transfer_funds</span><span class="chip" data-tone="info">Sent</span></div>
+            <div class="toolcall"><span class="toolcall__n">2</span><span>Check the door's policy</span><span class="chip" data-tone="info">Checked</span></div>
+            <div class="toolcall"><span class="toolcall__n">3</span><span>Hold: needs Jordan's consent</span><span class="chip" data-tone="wait">Held</span></div>
+            <section class="beat" id="consent-beat" data-tone="wait" aria-labelledby="consent-t">
+              <div class="beat__head">
+                <h4 class="beat__title" id="consent-t"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-user"/></svg><span>Jordan, approve moving $300 to savings?</span></h4>
+              </div>
+              <dl class="kv">
+                <dt>Amount</dt><dd class="num">$300.00 (Mock)</dd>
+                <dt>From, to</dt><dd>Checking to savings</dd>
+                <dt>Receipt</dt><dd>Single use, bound to $300, lapses in 5 min</dd>
+              </dl>
+              <p data-part="ask">Approve mints receipt <code class="code-tag">rcpt_3F9A</code>. The gateway spends it once, then it is gone.</p>
+              <div class="beat__actions" data-part="ask">
+                <button type="button" class="primary" data-act="approve">Approve</button>
+                <button type="button" class="danger" data-act="deny">Deny</button>
+              </div>
+              <p class="beat__result" tabindex="-1" hidden></p>
+            </section>
+          </div>
+          <div class="dock">
+            <p class="now" role="status" data-role="now"><span class="chip" data-tone="wait">Held</span> Step 3 of 7: waiting for Jordan to approve $300.</p>
+          </div>
+        </div>
+
+        <div class="evcol">
+          <div class="verdict" id="consent-verdict" data-verdict="wait">
+            <svg class="verdict__mark" aria-hidden="true"><use href="assets/icons.svg#i-wait"/></svg>
+            <span class="verdict__word">WAITING FOR APPROVAL</span>
+            <span class="verdict__why">The policy held the call at $300 (over the $250 confirm band). Nothing has reached the bank.</span>
+          </div>
+          <div class="flow flow--hold" id="flow" role="group" aria-label="Flow of the $300 transfer, Mock">
+            <svg aria-hidden="true" id="flow-svg"><g id="rails"></g><g id="beams"></g></svg>
+            <span class="packet" id="packet"></span>
+            <div class="fnode" data-node="agent">
+              <span class="fnode__top"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-agent"/></svg><span class="fnode__name">AI agent</span></span>
+              <span class="fnode__sub">banking-assistant</span>
+            </div>
+            <div class="fnode" data-node="gate">
+              <span class="fnode__top"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-gate"/></svg><span class="fnode__name">Privilege gateway</span></span>
+              <span class="fnode__sub">mcpgw</span>
+            </div>
+            <div class="fnode" data-node="policy">
+              <span class="fnode__top"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-policy"/></svg><span class="fnode__name">Policy check</span></span>
+              <span class="fnode__sub">lab-banking-limited-permit</span>
+            </div>
+            <div class="fnode" data-node="mcp">
+              <span class="fnode__top"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-tool"/></svg><span class="fnode__name">MCP server</span></span>
+              <span class="fnode__sub">banking-mcp</span>
+            </div>
+            <div class="fnode" data-node="bank">
+              <span class="fnode__top"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-bank"/></svg><span class="fnode__name">Bank API</span></span>
+              <span class="fnode__sub">/accounts</span>
+            </div>
+            <div class="fnode" data-node="approver">
+              <span class="fnode__top"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-user"/></svg><span class="fnode__name">Approver</span></span>
+              <span class="fnode__sub">Jordan Lee · PingID</span>
+            </div>
+          </div>
+          <p class="flow-note">The flow pauses amber on the Approver while Jordan decides, and stays in view. Answer the card in the chat to watch the hold resolve.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="beats-grid">
+      <!-- MFA code -->
+      <div class="demo" id="mfa-demo" data-demo="mfa">
+        <div class="demo__head">
+          <h3>MFA code</h3>
+          <div class="demo__state"><span class="section-label" id="st-mfa">Show state</span>
+            <div class="seg" role="group" aria-labelledby="st-mfa">
+              <button type="button" data-state="ask" aria-pressed="false">Ask</button>
+              <button type="button" data-state="error" aria-pressed="true">Wrong code</button>
+              <button type="button" data-state="done" aria-pressed="false">Verified</button>
+            </div>
+          </div>
+        </div>
+        <div class="agentcol">
+          <div class="agentcol__head">
+            <span class="avatar" aria-hidden="true">BA</span>
+            <div class="agentcol__who"><b>Banking assistant</b><span>acting for Jordan Lee</span></div>
+            <span class="chip" data-tone="wait" data-role="headchip">Waiting for Jordan</span>
+          </div>
+          <div class="turns">
+            <div class="turn turn--user">Move $600 to savings</div>
+            <div class="turn turn--agent"><p>$600 is over the $500 MFA band. I cannot answer this one; Jordan must.</p></div>
+            <section class="beat" data-tone="wait" aria-labelledby="mfa-t">
+              <div class="beat__head">
+                <h4 class="beat__title" id="mfa-t"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-key"/></svg><span>Enter Jordan's 6-digit code</span></h4>
+              </div>
+              <form class="field" data-part="ask" novalidate>
+                <label for="mfa-code">6-digit code</label>
+                <input id="mfa-code" class="otp-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-describedby="mfa-hint mfa-err">
+                <p class="field-hint" id="mfa-hint">Mock: the code is 123123</p>
+                <p class="field-error" id="mfa-err" role="alert"></p>
+                <div class="beat__actions">
+                  <button type="submit" class="primary">Verify</button>
+                  <button type="button" class="quiet" data-act="cancel">Cancel transfer</button>
+                </div>
+              </form>
+              <p class="beat__result" tabindex="-1" hidden></p>
+            </section>
+          </div>
+          <div class="dock"><p class="now" role="status" data-role="now"><span class="chip" data-tone="wait">Held</span> Waiting for Jordan's 6-digit code.</p></div>
+        </div>
+      </div>
+
+      <!-- PingID push -->
+      <div class="demo" data-demo="push">
+        <div class="demo__head">
+          <h3>PingID push</h3>
+          <div class="demo__state"><span class="section-label" id="st-push">Show state</span>
+            <div class="seg" role="group" aria-labelledby="st-push">
+              <button type="button" data-state="wait" aria-pressed="true">Waiting</button>
+              <button type="button" data-state="late" aria-pressed="false">No answer</button>
+              <button type="button" data-state="done" aria-pressed="false">Approved</button>
+            </div>
+          </div>
+        </div>
+        <div class="agentcol">
+          <div class="agentcol__head">
+            <span class="avatar" aria-hidden="true">BA</span>
+            <div class="agentcol__who"><b>Banking assistant</b><span>acting for Jordan Lee</span></div>
+            <span class="chip" data-tone="wait" data-role="headchip">Waiting for Jordan</span>
+          </div>
+          <div class="turns">
+            <div class="turn turn--user">Move $750 to savings</div>
+            <div class="turn turn--agent"><p>I sent a PingID push to Jordan's phone. The transfer waits for that answer.</p></div>
+            <section class="beat" data-tone="wait" aria-labelledby="push-t">
+              <div class="beat__head">
+                <h4 class="beat__title" id="push-t"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-phone"/></svg><span>Waiting for Jordan to answer on the phone</span></h4>
+              </div>
+              <p data-part="wait">This push lapses in <span class="beat__count" data-role="count">0:30</span>. Mock: no real phone is asked.</p>
+              <div data-part="late" hidden>
+                <p>No answer yet. Open the PingID app, or send another push.</p>
+              </div>
+              <div class="beat__actions" data-part="late" hidden>
+                <button type="button" data-act="resend">Send another push</button>
+                <button type="button" class="quiet" data-act="cancel">Cancel transfer</button>
+              </div>
+              <div class="beat__actions" data-part="wait">
+                <button type="button" class="quiet" data-act="cancel">Cancel transfer</button>
+              </div>
+              <p class="beat__result" tabindex="-1" hidden></p>
+            </section>
+          </div>
+          <div class="dock"><p class="now" role="status" data-role="now"><span class="chip" data-tone="wait">Held</span> Waiting for Jordan's PingID answer.</p></div>
+        </div>
+      </div>
+
+      <!-- CIBA -->
+      <div class="demo" data-demo="ciba">
+        <div class="demo__head">
+          <h3>CIBA, long name</h3>
+          <div class="demo__state"><span class="section-label" id="st-ciba">Show state</span>
+            <div class="seg" role="group" aria-labelledby="st-ciba">
+              <button type="button" data-state="wait" aria-pressed="true">Waiting</button>
+              <button type="button" data-state="done" aria-pressed="false">Approved</button>
+              <button type="button" data-state="expired" aria-pressed="false">Expired</button>
+            </div>
+          </div>
+        </div>
+        <div class="agentcol">
+          <div class="agentcol__head">
+            <span class="avatar" aria-hidden="true">BA</span>
+            <div class="agentcol__who"><b>Banking assistant</b><span>acting for Maximiliana Oyelaran-Featherstonehaugh</span></div>
+            <span class="chip" data-tone="wait" data-role="headchip">Waiting</span>
+          </div>
+          <div class="turns">
+            <div class="turn turn--user">Pay $150 to a new payee</div>
+            <div class="turn turn--agent"><p>A new payee needs approval on the phone, whatever the amount. I sent the request.</p></div>
+            <section class="beat" data-tone="wait" aria-labelledby="ciba-t">
+              <div class="beat__head">
+                <h4 class="beat__title" id="ciba-t"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-phone"/></svg><span>Approve on the phone only if it shows this message</span></h4>
+              </div>
+              <p><code class="code-tag">BA-7Q2K · pay $150</code></p>
+              <p data-part="wait">Maximiliana Oyelaran-Featherstonehaugh's bank app shows the same message. The request expires in <span class="beat__count" data-role="count">5:00</span>.</p>
+              <div class="beat__actions" data-part="wait">
+                <button type="button" class="quiet" data-act="cancel">Cancel request</button>
+              </div>
+              <div class="beat__actions" data-part="expired" hidden>
+                <button type="button" data-act="resend">Send a new request</button>
+              </div>
+              <p class="beat__result" tabindex="-1" hidden></p>
+            </section>
+          </div>
+          <div class="dock"><p class="now" role="status" data-role="now"><span class="chip" data-tone="wait">Held</span> Waiting for the answer on the phone.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== Floating help ===================== -->
+  <section class="block" id="floating" aria-labelledby="h-float">
+    <h2 id="h-float">Floating help</h2>
+    <p>Help floats in the corner and never blocks. The page stays usable while it is open: try a beat above with help showing. The Help button in the bar at the top opens the same panel.</p>
+    <div><button type="button" id="help-open" aria-expanded="false" aria-controls="help"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-help"/></svg> Help</button></div>
+  </section>
+
+  <!-- ===================== Confirm modal ===================== -->
+  <section class="block" id="confirm" aria-labelledby="h-modal">
+    <h2 id="h-modal">Confirm modal, for destructive actions only</h2>
+    <p>A modal blocks the page, so it is kept for a choice that cannot be undone. Cancel has focus first, so Enter never destroys anything by accident.</p>
+    <div><button type="button" class="danger" id="reset-open">Reset the lab…</button></div>
+    <div id="reset-msg" role="status"></div>
+  </section>
+
+  <!-- ===================== Mode modal ===================== -->
+  <section class="block" aria-labelledby="h-mode">
+    <h2 id="h-mode">The mode modal</h2>
+    <p>The lab opens on the Mock/Real mode modal, once per visit. It is a true modal because the choice changes what every later screen means. Its two frames and a live copy are on the header page: <a href="after-shell.html#mode">see the mode modal</a>.</p>
+  </section>
+
+  <!-- ===================== Rules ===================== -->
+  <section class="block" id="rules" aria-labelledby="h-rules">
+    <h2 id="h-rules">Which one to use</h2>
+    <div class="tablewrap" tabindex="0" role="region" aria-label="Rules table: docked beat, floating panel or modal">
+      <table class="rules">
+        <thead><tr><th scope="col">Rule</th><th scope="col">Docked beat</th><th scope="col">Floating panel</th><th scope="col">Modal</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Use it for</th><td>A person must answer before the run goes on: consent, MFA code, PingID push, CIBA</td><td>Help and reference while you work</td><td>Destructive actions (Reset) and the Mock/Real choice only</td></tr>
+          <tr><th scope="row">Blocks the page</th><td>No. The flow stays in view beside it</td><td>No</td><td>Yes: scrim, and the page behind is inert</td></tr>
+          <tr><th scope="row">Markup</th><td><code>section.beat</code> with <code>aria-labelledby</code>; the Now line (<code>role="status"</code>) announces it</td><td><code>role="dialog"</code>, no <code>aria-modal</code></td><td><code>role="dialog"</code> + <code>aria-modal="true"</code></td></tr>
+          <tr><th scope="row">Focus in</th><td>Not moved; it is the next Tab stop in the chat</td><td>The Close button</td><td>The safe choice (Cancel, or "Got it")</td></tr>
+          <tr><th scope="row">Focus out</th><td>Stays in the card: the result line takes focus when it resolves</td><td>Back to Help</td><td>Back to the button that opened it</td></tr>
+          <tr><th scope="row">Escape</th><td>Does nothing. The answer is required, and Deny or Cancel says so out loud</td><td>Closes</td><td>Closes, same as Cancel</td></tr>
+          <tr><th scope="row">Scroll lock</th><td>No</td><td>No</td><td>Yes</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+</div>
+
+<div class="ba-pane" data-pane="before" hidden>
+<main class="page">
+  <header class="page-head">
+    <h1>Before: dialogs in the HITL MFA Lab</h1>
+    <p>Captured 2026-11-29 with Playwright (headless Chromium). The lab was in <b>Mock</b> mode for every capture below, and no dialog was answered.</p>
+  </header>
+  <div class="shots">
+    <figure class="shot">
+      <img src="before/hitl-transfer-gate-consent-modal-dark.png" width="1600" height="950" loading="lazy" alt="Transfer gate tab with the Human approval required panel over the top right of the page, covering the header tools.">
+      <figcaption>HITL MFA Lab, Transfer gate tab, consent dialog. Dark, 1600px, Mock, 2026-11-29.</figcaption>
+    </figure>
+    <figure class="shot">
+      <img src="before/hitl-transfer-gate-mfa-modal-dark.png" width="1600" height="950" loading="lazy" alt="Transfer gate tab with the MFA step-up required panel over the top right, its code hint inside the field label.">
+      <figcaption>HITL MFA Lab, Transfer gate tab, MFA dialog. Dark, 1600px, Mock, 2026-11-29.</figcaption>
+    </figure>
+    <figure class="shot">
+      <img src="before/hitl-transfer-gate-mfa-modal-light.png" width="1600" height="950" loading="lazy" alt="The same MFA dialog in the light theme.">
+      <figcaption>HITL MFA Lab, Transfer gate tab, MFA dialog. Light, 1600px, Mock, 2026-11-29.</figcaption>
+    </figure>
+    <figure class="shot">
+      <img src="before/hitl-agent-run-hold-dark.png" width="1600" height="950" loading="lazy" alt="Agent run tab held for consent: a Waiting for you card in the chat with a thick side stripe and a filled red Approve button.">
+      <figcaption>HITL MFA Lab, Agent run tab, held for consent. Dark, 1600px, Mock, 2026-11-29.</figcaption>
+    </figure>
+    <figure class="shot">
+      <img src="before/hitl-agent-run-hold-light.png" width="1600" height="950" loading="lazy" alt="The same held Agent run in the light theme.">
+      <figcaption>HITL MFA Lab, Agent run tab, held for consent. Light, 1600px, Mock, 2026-11-29.</figcaption>
+    </figure>
+    <figure class="shot shot--phone">
+      <img src="before/hitl-transfer-gate-mfa-modal-375-dark.png" width="375" height="812" loading="lazy" alt="At 375px the MFA panel covers the lower half of the screen; the flow is off screen.">
+      <figcaption>HITL MFA Lab, Transfer gate tab, MFA dialog. Dark, 375px, Mock, 2026-11-29.</figcaption>
+    </figure>
+  </div>
+  <h2>What is wrong, and where the After fixes it</h2>
+  <ol class="problems">
+    <li><b>The dialogs cover what they are about.</b> Consent, MFA, push, CIBA and Privilege beats open as dialogs on top of the page: at 1600px they sit over the header tools, far from the flow; at 375px the MFA panel takes the lower half of the screen and the flow is not visible at all. In these captures the panel has no backdrop. <a href="#docked" data-goto>After: they dock in the chat column beside the flow.</a></li>
+    <li><b>Phase changes re-key the card, and focus is lost</b> (not visible in a still). <a href="#rules" data-goto>After: the card keeps its place and its result line takes focus (rules table, Focus out).</a></li>
+    <li><b>The waiting placeholder has a 4px side stripe</b> (amber in this capture). <a href="#consent-demo" data-goto>After: the beat card has a full 1px border and a tint, no stripe.</a></li>
+    <li><b>Fixed px fonts do not follow the text-size control.</b> <a href="#live-shell" data-goto>After: every size is a rem token, 13px at the smallest; try View, Text size in the bar.</a></li>
+    <li><b>Three ways out, two of them unclear.</b> Consent offers Approve, Deny and Dismiss, and the hint says Deny "leaves it paused". <a href="#consent-demo" data-goto>After: two answers, Approve and Deny, and the result line says what happened.</a></li>
+    <li><b>The demo code hides in a long label.</b> "One-time code (no PingOne configured — the demo OTP is 123123)", plus a paragraph of caveats. <a href="#mfa-demo" data-goto>After: one hint line, "Mock: the code is 123123", and an error that says how many tries are left.</a></li>
+  </ol>
+</main>
+</div>
+
+<!-- Floating help: non-blocking -->
+<aside class="float" id="help" role="dialog" aria-labelledby="help-t" hidden>
+  <div class="float__head">
+    <h2 id="help-t">Help: human beats</h2>
+    <button type="button" class="quiet" id="help-close" aria-label="Close help"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-close"/></svg></button>
+  </div>
+  <div class="float__body">
+    <p>A beat is a moment where the agent stops and a person must answer: consent, a code, a push or a phone message.</p>
+    <p>The card docks in the chat, so the flow beside it shows exactly where the run is waiting.</p>
+    <p class="muted">Escape or Close shuts this panel. Everything else on the page keeps working.</p>
+  </div>
+</aside>
+
+<!-- Confirm modal: destructive only -->
+<div class="modal-scrim" id="reset-scrim" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="reset-t" aria-describedby="reset-d">
+    <h2 id="reset-t">Reset the lab?</h2>
+    <div id="reset-d" class="modal__body">
+      <p>This clears, for this browser only:</p>
+      <ul>
+        <li>3 runs in the run history</li>
+        <li>1 spent receipt, <code class="code-tag">rcpt_3F9A</code></li>
+        <li>the MFA step-up credit</li>
+        <li>the chat transcript</li>
+      </ul>
+      <p>It keeps the mode (Mock), the theme and the text size.</p>
+    </div>
+    <div class="modal__foot">
+      <button type="button" id="reset-cancel">Cancel</button>
+      <button type="button" class="danger" id="reset-go">Reset</button>
+    </div>
+  </div>
+</div>
+
+<p class="sr-only" role="status" id="sr-status"></p>
+
+<script src="https://cdn.jsdelivr.net/npm/motion@11.18.2/dist/motion.js" defer></script>
+<script>
+/* ===== Review chrome and the shell bar (from after-shell.html). Storage is a convenience only. ===== */
+(function () {
+  var root = document.documentElement;
+  var $ = function (s, el) { return (el || document).querySelector(s); };
+  var $$ = function (s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); };
+  var store = {
+    get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked */ } }
+  };
+  var srStatus = $('#sr-status');
+  function say(t) { srStatus.textContent = ''; requestAnimationFrame(function () { srStatus.textContent = t; }); }
+  function relayoutFlow() { window.dispatchEvent(new Event('resize')); }
+
+  /* Before / After */
+  function setPane(p) {
+    $$('.ba-pane').forEach(function (el) { el.hidden = el.dataset.pane !== p; });
+    $$('[data-ba]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.ba === p)); });
+    store.set('final-ui:ba', p);
+    if (p === 'after') requestAnimationFrame(relayoutFlow);
+  }
+  $$('[data-ba]').forEach(function (b) { b.addEventListener('click', function () { setPane(b.dataset.ba); }); });
+  $$('[data-goto]').forEach(function (a) { a.addEventListener('click', function (e) {
+    e.preventDefault(); setPane('after');
+    var t = document.querySelector(a.getAttribute('href'));
+    if (t) {
+      t.scrollIntoView({ block: 'start' });
+      var h = t.querySelector('h2, h3') || t.querySelector('a, button');
+      if (h) { if (!h.matches('a, button')) h.tabIndex = -1; h.focus({ preventScroll: true }); }
+    }
+  }); });
+
+  /* Theme and text size (View menu and sheet stay in sync) */
+  function setTheme(t) {
+    if (t === 'system') delete root.dataset.theme; else root.dataset.theme = t;
+    $$('[data-theme-set]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeSet === t)); });
+    store.set('final-ui:theme', t);
+  }
+  function setSize(s) {
+    root.style.fontSize = s === '100' ? '' : s + '%';
+    $$('[data-size-set]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.sizeSet === s)); });
+    store.set('final-ui:size', s);
+    requestAnimationFrame(relayoutFlow);
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-theme-set]'); if (t) setTheme(t.dataset.themeSet);
+    var s = e.target.closest('[data-size-set]'); if (s) setSize(s.dataset.sizeSet);
+  });
+
+
+  /* Panels: View menu, Real explainer, phone sheet */
+  var wrap = $('#live-shell');
+  var openPanel = null;
+  function place(panel, opener) {
+    var w = wrap.getBoundingClientRect(), r = opener.getBoundingClientRect();
+    panel.style.top = (r.bottom - w.top + 8) + 'px';
+    panel.style.right = Math.max(16, w.right - r.right) + 'px';
+  }
+  function closePanel(returnFocus) {
+    if (!openPanel) return;
+    var panel = openPanel.panel, opener = openPanel.opener;
+    panel.hidden = true;
+    if (opener.hasAttribute('aria-expanded')) opener.setAttribute('aria-expanded', 'false');
+    openPanel = null;
+    if (returnFocus) opener.focus();
+  }
+  function togglePanel(panel, opener, positioned) {
+    if (openPanel && openPanel.panel === panel) { closePanel(true); return; }
+    closePanel(false);
+    panel.hidden = false;
+    if (positioned) place(panel, opener);
+    if (opener.hasAttribute('aria-expanded')) opener.setAttribute('aria-expanded', 'true');
+    openPanel = { panel: panel, opener: opener };
+    var first = panel.querySelector('button, a');
+    if (first && panel.id !== 'real-pop') first.focus();
+  }
+  document.addEventListener('click', function (e) {
+    if (!openPanel) return;
+    if (openPanel.panel.contains(e.target) || openPanel.opener.contains(e.target)) return;
+    if (e.target.closest('[data-theme-set], [data-size-set]')) return;
+    closePanel(false);
+  });
+  window.addEventListener('resize', function () { if (openPanel && openPanel.panel.classList.contains('pop')) place(openPanel.panel, openPanel.opener); });
+
+  /* Help: the one floating panel, opened from the bar or from the section button */
+  var help = $('#help'), helpBtn = $('#help-open');
+  var helpOpener = null;
+  function openHelp(opener) {
+    helpOpener = opener.closest('.sheet') ? $('#live-shell .shell__menu') : opener;
+    help.hidden = false; helpBtn.setAttribute('aria-expanded', 'true');
+    $('#help-close').focus();
+  }
+  function closeHelp() {
+    if (help.hidden) return;
+    help.hidden = true; helpBtn.setAttribute('aria-expanded', 'false');
+    if (helpOpener) helpOpener.focus();
+  }
+  helpBtn.addEventListener('click', function () { help.hidden ? openHelp(helpBtn) : closeHelp(); });
+  $('#help-close').addEventListener('click', closeHelp);
+
+  /* Present: hides the review chrome */
+  var presenting = false;
+  function setPresent(on) {
+    presenting = on;
+    $$('[data-act="present"]').forEach(function (b) { b.setAttribute('aria-pressed', String(on)); });
+    $('.review').hidden = on;
+    say(on ? 'Present on. The review chrome is hidden. Press P to show it.' : 'Present off.');
+  }
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('#live-shell [data-act]');
+    if (!b) return;
+    var act = b.dataset.act;
+    if (act === 'view') togglePanel($('#view-pop'), b, true);
+    else if (act === 'real') togglePanel($('#real-pop'), b, true);
+    else if (act === 'menu') togglePanel($('#shell-sheet'), b, false);
+    else if (act === 'present') setPresent(!presenting);
+    else if (act === 'help') { closePanel(false); help.hidden ? openHelp(b) : closeHelp(); }
+  });
+
+  /* Keys: Escape closes the topmost panel or help (the modal handles its own); P presents */
+  document.addEventListener('keydown', function (e) {
+    if (!$('#reset-scrim').hidden) return;
+    if (e.key === 'Escape') {
+      if (openPanel) { e.preventDefault(); closePanel(true); return; }
+      var pages = $('.review__pages');
+      if (pages.open) { pages.open = false; $('summary', pages).focus(); return; }
+      if (!help.hidden) { e.preventDefault(); closeHelp(); return; }
+    }
+    if ((e.key === 'p' || e.key === 'P') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+      setPresent(!presenting);
+    }
+  });
+
+  /* Restore per-viewer choices */
+  setTheme(store.get('final-ui:theme') || 'system');
+  var size = store.get('final-ui:size'); if (size && size !== '100') setSize(size);
+  setPane(store.get('final-ui:ba') === 'before' ? 'before' : 'after');
+})();
+
+/* ===== The beats, the flow and the confirm modal ===== */
+document.addEventListener('DOMContentLoaded', function () {
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var ICON = function (id) { return '<svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-' + id + '"/></svg>'; };
+  var HOP = 650;
+  var NOW_TONE = { Held: 'wait', Done: 'ok', Stopped: 'deny', Working: 'info' };
+
+  /* Shared bits for every framed chat column */
+  function frameOf(el) { return el.closest('.agentcol'); }
+  function setHead(frame, tone, text) { var c = frame.querySelector('[data-role="headchip"]'); c.dataset.tone = tone; c.textContent = text; }
+  function setNow(frame, word, text) {
+    var now = frame.querySelector('[data-role="now"]');
+    var chip = document.createElement('span');
+    chip.className = 'chip'; chip.dataset.tone = NOW_TONE[word]; chip.textContent = word;
+    now.replaceChildren(chip, document.createTextNode(' ' + text));
+  }
+  function showParts(beat, name) { beat.querySelectorAll('[data-part]').forEach(function (p) { p.hidden = p.dataset.part !== name; }); }
+  function resolve(beat, tone, icon, text, focus) {
+    beat.dataset.tone = tone;
+    showParts(beat, '__none');
+    var r = beat.querySelector('.beat__result');
+    r.innerHTML = ICON(icon) + '<span></span>';
+    r.lastChild.textContent = text;
+    r.hidden = false;
+    if (focus) r.focus();
+  }
+  function reopen(beat, part) {
+    beat.dataset.tone = 'wait';
+    beat.querySelector('.beat__result').hidden = true;
+    showParts(beat, part);
+  }
+  function pressState(demo, s) { demo.querySelectorAll('.seg [data-state]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.state === s)); }); }
+
+  /* ===== Consent + flow: the one authored motion moment (same canvas as the agent-run page) ===== */
+  var flow = document.getElementById('flow');
+  var railsG = document.getElementById('rails');
+  var beamsG = document.getElementById('beams');
+  var svg = document.getElementById('flow-svg');
+  var packet = document.getElementById('packet');
+  var turns = document.getElementById('consent-turns');
+  var cBeat = document.getElementById('consent-beat');
+  var cFrame = frameOf(cBeat);
+  var verdict = document.getElementById('consent-verdict');
+  var again = document.getElementById('consent-again');
+  var NS = 'http://www.w3.org/2000/svg';
+  var nodeEl = {};
+  flow.querySelectorAll('.fnode').forEach(function (n) { nodeEl[n.dataset.node] = n; });
+  var H_POS = { agent: [0.09, 0.52], gate: [0.295, 0.52], policy: [0.5, 0.52], mcp: [0.705, 0.52], bank: [0.91, 0.52], approver: [0.5, 0.86] };
+  var BEND = { fwd: { h: -56, v: -34 }, ret: { h: -56, v: -34 }, side: { h: -20, v: -40 }, back: { h: -40, v: 30 } };
+  var POS = {}, VERT = false, W = 0;
+
+  var HELD = [
+    { from: 'agent', to: 'gate', kind: 'fwd', tone: 'info', set: { agent: 'active', gate: 'active', mcp: 'idle', bank: 'idle' } },
+    { from: 'gate', to: 'policy', kind: 'fwd', tone: 'info', set: { policy: 'active' } },
+    { from: 'policy', to: 'approver', kind: 'side', tone: 'wait', set: { policy: 'wait', approver: 'wait' }, tags: { approver: ['wait', 'Waiting'] } }
+  ];
+  var PLAYS = {
+    approve: [
+      { from: 'approver', to: 'gate', kind: 'back', tone: 'ok', row: 'Approved: receipt <code class="code-tag">rcpt_3F9A</code>, bound to $300', chip: ['ok', 'Approved'],
+        set: { approver: 'ok', policy: 'ok', gate: 'ok' }, tags: { approver: null } },
+      { from: 'gate', to: 'mcp', kind: 'fwd', tone: 'info', row: 'Forward with the receipt', chip: ['info', 'Forwarded'], set: { mcp: 'active' } },
+      { from: 'mcp', to: 'bank', kind: 'fwd', tone: 'info', row: '<code class="code-tag">POST /transfers</code> to the bank', chip: ['info', 'Sent'], set: { mcp: 'ok', bank: 'active' } },
+      { from: 'bank', to: 'agent', kind: 'long', tone: 'ok', row: 'The bank answered <code class="code-tag">200 OK</code>', chip: ['ok', 'Done'], set: { bank: 'ok', agent: 'ok' } }
+    ],
+    deny: [
+      { from: 'approver', to: 'gate', kind: 'back', tone: 'deny', row: 'Denied: Jordan said no', chip: ['deny', 'Denied'],
+        set: { approver: 'deny', policy: 'deny' }, tags: { approver: null } },
+      { from: 'gate', to: 'agent', kind: 'ret', tone: 'deny', row: 'Refused, nothing sent on', chip: ['deny', 'Refused'],
+        set: { gate: 'deny', agent: 'deny', mcp: 'idle', bank: 'idle' }, tags: { mcp: ['neutral', 'Not contacted'], bank: ['neutral', 'Not contacted'] } }
+    ]
+  };
+  var hops = [];      /* hops drawn so far, in order: { h, el, badge } */
+  var busy = false;
+
+  function layout() {
+    var w = flow.clientWidth;
+    if (!w) return false;
+    var v = flow.offsetWidth <= 820, H;
+    flow.classList.toggle('flow--v', v);
+    if (!v) {
+      H = 380;
+      Object.keys(H_POS).forEach(function (k) { POS[k] = { x: H_POS[k][0] * w, y: H_POS[k][1] * H }; });
+    } else {
+      var top = 64, gap = 132, cx = w * 0.3;
+      H = top * 2 + gap * 4;
+      ['agent', 'gate', 'policy', 'mcp', 'bank'].forEach(function (k, i) { POS[k] = { x: cx, y: top + i * gap }; });
+      POS.approver = { x: w * 0.76, y: top + 2 * gap };
+    }
+    VERT = v; W = w;
+    flow.style.height = H + 'px';
+    svg.setAttribute('viewBox', '0 0 ' + w + ' ' + H);
+    Object.keys(POS).forEach(function (k) { nodeEl[k].style.left = POS[k].x + 'px'; nodeEl[k].style.top = POS[k].y + 'px'; });
+    railsG.innerHTML = '';
+    [['agent', 'gate'], ['gate', 'policy'], ['policy', 'mcp'], ['mcp', 'bank'], ['policy', 'approver']].forEach(function (pr) {
+      var l = document.createElementNS(NS, 'line');
+      l.setAttribute('class', 'beam'); l.setAttribute('stroke-dasharray', '2 7');
+      l.setAttribute('x1', POS[pr[0]].x); l.setAttribute('y1', POS[pr[0]].y); l.setAttribute('x2', POS[pr[1]].x); l.setAttribute('y2', POS[pr[1]].y);
+      railsG.appendChild(l);
+    });
+    return true;
+  }
+  function pathFor(h) {
+    var a = POS[h.from], b = POS[h.to];
+    if (!a || !b) return 'M0,0';
+    var dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+    var bend;
+    if (h.kind === 'long') bend = VERT ? -Math.min(a.x - 20, 120) : 150;
+    else bend = BEND[h.kind][VERT ? 'v' : 'h'];
+    if (h.kind === 'fwd' || h.kind === 'ret') {
+      /* a hop that skips a box (gateway to MCP) arcs higher, so it never shares a curve with its neighbours */
+      var unit = VERT ? 132 : 0.205 * W;
+      bend *= Math.max(1, Math.min(2.2, len / unit));
+    }
+    var nx = -dy / len, ny = dx / len;
+    var cx = (a.x + b.x) / 2 + nx * 2 * bend, cy = (a.y + b.y) / 2 + ny * 2 * bend;
+    return 'M' + a.x.toFixed(1) + ',' + a.y.toFixed(1) + ' Q' + cx.toFixed(1) + ',' + cy.toFixed(1) + ' ' + b.x.toFixed(1) + ',' + b.y.toFixed(1);
+  }
+  function placeBadge(hop) {
+    var mid = hop.el.getPointAtLength(hop.el.getTotalLength() / 2);
+    hop.badge.style.left = mid.x + 'px'; hop.badge.style.top = mid.y + 'px';
+  }
+  function styleBeams() {
+    hops.forEach(function (hop, i) {
+      var now = i === hops.length - 1;
+      hop.el.setAttribute('class', 'beam beam--seen' + (now ? ' beam--now' : ''));
+      if (now && hop.h.tone !== 'info') hop.el.setAttribute('data-tone', hop.h.tone); else hop.el.removeAttribute('data-tone');
+    });
+  }
+  function relayout() {
+    if (!flow.offsetParent || !layout()) return;
+    hops.forEach(function (hop) { hop.el.setAttribute('d', pathFor(hop.h)); placeBadge(hop); });
+  }
+  function addBeam(h) {
+    var p = document.createElementNS(NS, 'path');
+    p.setAttribute('d', pathFor(h));
+    beamsG.appendChild(p);
+    var bd = document.createElement('span');
+    bd.className = 'fbadge num'; bd.textContent = String(hops.length + 1); bd.setAttribute('aria-hidden', 'true');
+    flow.appendChild(bd);
+    var hop = { h: h, el: p, badge: bd };
+    hops.push(hop);
+    placeBadge(hop);
+    styleBeams();
+    return p;
+  }
+  function setNode(id, state) {
+    var n = nodeEl[id];
+    if (state) n.dataset.state = state; else n.removeAttribute('data-state');
+  }
+  function setTag(id, tag) {
+    var n = nodeEl[id];
+    var old = n.querySelector('.fnode__tag'); if (old) old.remove();
+    if (tag) { var t = document.createElement('span'); t.className = 'chip fnode__tag'; t.dataset.tone = tag[0]; t.textContent = tag[1]; n.appendChild(t); }
+  }
+  function applyHop(h) {
+    Object.keys(h.set || {}).forEach(function (id) { setNode(id, h.set[id]); });
+    Object.keys(h.tags || {}).forEach(function (id) { setTag(id, h.tags[id]); });
+  }
+  function setVerdict(v, icon, word, why) {
+    verdict.dataset.verdict = v;
+    verdict.querySelector('use').setAttribute('href', 'assets/icons.svg#i-' + icon);
+    verdict.querySelector('.verdict__word').textContent = word;
+    verdict.querySelector('.verdict__why').textContent = why;
+  }
+  function addRow(n, h) {
+    var r = document.createElement('div');
+    r.className = 'toolcall'; r.dataset.added = '1';
+    r.innerHTML = '<span class="toolcall__n">' + n + '</span><span>' + h.row + '</span><span class="chip"></span>';
+    r.children[2].dataset.tone = h.chip[0]; r.children[2].textContent = h.chip[1];
+    turns.appendChild(r);
+  }
+  function tween(ms, onUpdate) {
+    return new Promise(function (done) {
+      var M = window.Motion;
+      if (M && typeof M.animate === 'function') {
+        try { M.animate(0, 1, { duration: ms / 1000, ease: [0.2, 0.7, 0.2, 1], onUpdate: onUpdate }).then(done, done); return; } catch (e) {}
+      }
+      var t0 = performance.now();
+      (function f(now) { var p = Math.min(1, (now - t0) / ms); onUpdate(1 - Math.pow(1 - p, 3)); if (p < 1) requestAnimationFrame(f); else done(); })(t0);
+    });
+  }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function pulse(el) { if (!reduce.matches && el.animate) el.animate([{ scale: '1' }, { scale: '1.06' }, { scale: '1' }], { duration: 420, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' }); }
+
+  /* One hop: the beam draws in, the packet rides it, the target pulses and takes its ring. */
+  function playHop(h) {
+    var p = addBeam(h);
+    if (reduce.matches || !flow.offsetParent) { applyHop(h); return Promise.resolve(); }
+    var len = p.getTotalLength();
+    var colour = { ok: '--status-ok', deny: '--status-deny', wait: '--status-warn', info: '--status-info' }[h.tone];
+    packet.style.setProperty('--pk', 'var(' + colour + ')');
+    p.style.strokeDasharray = len; p.style.strokeDashoffset = len;
+    var travel = Math.min(900, 0.7 * HOP);
+    return tween(travel, function (v) {
+      p.style.strokeDashoffset = String(len * (1 - v));
+      var pt = p.getPointAtLength(len * v);
+      packet.style.transform = 'translate(' + (pt.x - 8) + 'px,' + (pt.y - 8) + 'px)';
+      packet.style.opacity = v < 0.92 ? '1' : String((1 - v) / 0.08);
+    }).then(function () {
+      p.style.strokeDasharray = ''; p.style.strokeDashoffset = '';
+      packet.style.opacity = '0';
+      applyHop(h);
+      pulse(nodeEl[h.to]);
+      return wait(HOP - travel);
+    });
+  }
+
+  function heldState() {
+    hops.forEach(function (hop) { hop.badge.remove(); });
+    hops = []; beamsG.innerHTML = '';
+    Object.keys(nodeEl).forEach(function (id) { setNode(id, null); setTag(id, null); });
+    layout();
+    HELD.forEach(function (h) { addBeam(h); applyHop(h); });
+    setVerdict('wait', 'wait', 'WAITING FOR APPROVAL', 'The policy held the call at $300 (over the $250 confirm band). Nothing has reached the bank.');
+    turns.querySelectorAll('[data-added]').forEach(function (r) { r.remove(); });
+    reopen(cBeat, 'ask');
+    setHead(cFrame, 'wait', 'Waiting for Jordan');
+    setNow(cFrame, 'Held', 'Step 3 of 7: waiting for Jordan to approve $300.');
+    again.hidden = true;
+  }
+
+  function answer(kind) {
+    if (busy) return;
+    busy = true;
+    var ok = kind === 'approve';
+    resolve(cBeat, ok ? 'ok' : 'deny', ok ? 'ok' : 'deny',
+      ok ? 'Approved by Jordan. Receipt rcpt_3F9A is on its way to the gateway.' : 'Denied by Jordan. The agent will not move the money.', true);
+    setHead(cFrame, 'info', 'Working');
+    setNow(cFrame, 'Working', ok ? 'Step 4 of 7: the receipt goes to the gateway.' : 'Step 4 of 5: the refusal goes back.');
+    var n = 4, chain = Promise.resolve();
+    PLAYS[kind].forEach(function (h) {
+      chain = chain.then(function () { addRow(n++, h); return playHop(h); });
+    });
+    chain.then(function () {
+      if (ok) {
+        setVerdict('allow', 'ok', 'ALLOWED', 'Jordan approved. Receipt rcpt_3F9A was spent once, bound to $300, and the bank answered 200 OK.');
+        setHead(cFrame, 'ok', 'Done');
+        setNow(cFrame, 'Done', '$300 moved to savings. Receipt rcpt_3F9A is spent.');
+      } else {
+        setVerdict('deny', 'deny', 'REFUSED', 'Jordan said no. The gateway refused the call; the MCP server and the bank were not contacted.');
+        setHead(cFrame, 'deny', 'Stopped');
+        setNow(cFrame, 'Stopped', 'Jordan said no. Nothing moved.');
+      }
+      busy = false;
+      again.hidden = false;
+    });
+  }
+  cBeat.querySelector('[data-act="approve"]').addEventListener('click', function () { answer('approve'); });
+  cBeat.querySelector('[data-act="deny"]').addEventListener('click', function () { answer('deny'); });
+  again.addEventListener('click', function () { if (!busy) { heldState(); cBeat.querySelector('[data-act="approve"]').focus(); } });
+  heldState();
+  if ('ResizeObserver' in window) new ResizeObserver(relayout).observe(flow);
+  window.addEventListener('resize', relayout);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(relayout);
+
+  /* ===== MFA code ===== */
+  (function () {
+    var demo = document.querySelector('[data-demo="mfa"]');
+    var frame = demo.querySelector('.agentcol'), beat = frame.querySelector('.beat');
+    var form = beat.querySelector('form'), input = form.querySelector('input'), err = document.getElementById('mfa-err');
+    var tries = 3;
+    function setErr(text) {
+      if (text) { err.innerHTML = ICON('deny') + '<span></span>'; err.lastChild.textContent = text; input.setAttribute('aria-invalid', 'true'); }
+      else { err.textContent = ''; input.removeAttribute('aria-invalid'); }
+    }
+    function triesLeft(n) { return n + (n === 1 ? ' try' : ' tries') + ' left.'; }
+    function show(s, focus) {
+      pressState(demo, s);
+      if (s === 'ask') { tries = 3; input.value = ''; setErr(''); reopen(beat, 'ask'); setHead(frame, 'wait', 'Waiting for Jordan'); setNow(frame, 'Held', "Waiting for Jordan's 6-digit code."); }
+      if (s === 'error') { tries = 2; input.value = '123456'; reopen(beat, 'ask'); setErr('That code did not match. ' + triesLeft(2)); setHead(frame, 'wait', 'Waiting for Jordan'); setNow(frame, 'Held', 'The code did not match. ' + triesLeft(2)); }
+      if (s === 'done') { setErr(''); resolve(beat, 'ok', 'ok', 'Verified. The step-up credit lasts 5 minutes and works once. $600 moved to savings.', focus); setHead(frame, 'ok', 'Done'); setNow(frame, 'Done', 'Code verified. $600 moved to savings.'); }
+      if (s === 'locked') { setErr(''); resolve(beat, 'deny', 'deny', 'Too many wrong codes. The transfer was stopped and nothing moved.', focus); setHead(frame, 'deny', 'Stopped'); setNow(frame, 'Stopped', 'Too many wrong codes. Nothing moved.'); pressState(demo, ''); }
+      if (s === 'cancel') { setErr(''); resolve(beat, 'deny', 'deny', 'Transfer cancelled. Nothing moved.', focus); setHead(frame, 'deny', 'Stopped'); setNow(frame, 'Stopped', 'Transfer cancelled.'); pressState(demo, ''); }
+    }
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var v = input.value.replace(/\s/g, '');
+      if (!/^\d{6}$/.test(v)) { setErr('Enter all 6 digits.'); input.focus(); return; }
+      if (v === '123123') { show('done', true); return; }
+      tries -= 1;
+      if (tries <= 0) { show('locked', true); return; }
+      setErr('That code did not match. ' + triesLeft(tries));
+      setNow(frame, 'Held', 'The code did not match. ' + triesLeft(tries));
+      pressState(demo, 'error');
+      input.select();
+    });
+    beat.querySelector('[data-act="cancel"]').addEventListener('click', function () { show('cancel', true); });
+    demo.querySelectorAll('.seg [data-state]').forEach(function (b) { b.addEventListener('click', function () { show(b.dataset.state, false); }); });
+    show('error', false);
+  })();
+
+  /* ===== Countdown beats: PingID push and CIBA ===== */
+  function fmt(s) { return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  function countdownDemo(name, total, states) {
+    var demo = document.querySelector('[data-demo="' + name + '"]');
+    var frame = demo.querySelector('.agentcol'), beat = frame.querySelector('.beat');
+    var count = beat.querySelector('[data-role="count"]');
+    var left = total, timer = null;
+    function stop() { if (timer) { clearInterval(timer); timer = null; } }
+    function show(s, focus) {
+      stop(); pressState(demo, s);
+      states[s](frame, beat, focus);
+      if (s === 'wait') {
+        left = total; count.textContent = fmt(left);
+        timer = setInterval(function () {
+          left -= 1; count.textContent = fmt(Math.max(0, left));
+          if (left <= 0) show(states.timeout, false);
+        }, 1000);
+      }
+    }
+    beat.querySelectorAll('[data-act]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (b.dataset.act === 'resend') { show('wait'); var h = beat.querySelector('h4'); h.setAttribute('tabindex', '-1'); h.focus(); }
+        else { stop(); pressState(demo, ''); resolve(beat, 'deny', 'deny', name === 'ciba' ? 'Request cancelled. Nothing moved.' : 'Transfer cancelled. Nothing moved.', true); setHead(frame, 'deny', 'Stopped'); setNow(frame, 'Stopped', 'Cancelled. Nothing moved.'); }
+      });
+    });
+    demo.querySelectorAll('.seg [data-state]').forEach(function (b) { b.addEventListener('click', function () { show(b.dataset.state, false); }); });
+    show('wait', false);
+    return { reset: function () { show('wait', false); } };
+  }
+  var push = countdownDemo('push', 30, {
+    timeout: 'late',
+    wait: function (f, b) { reopen(b, 'wait'); setHead(f, 'wait', 'Waiting for Jordan'); setNow(f, 'Held', "Waiting for Jordan's PingID answer."); },
+    late: function (f, b) { reopen(b, 'late'); setHead(f, 'wait', 'No answer yet'); setNow(f, 'Held', 'No answer yet. Open the PingID app, or send another push.'); },
+    done: function (f, b, focus) { resolve(b, 'ok', 'ok', 'Jordan approved on the phone (Mock). $750 moved to savings, once.', focus); setHead(f, 'ok', 'Done'); setNow(f, 'Done', 'Approved on the phone. $750 moved.'); }
+  });
+  var ciba = countdownDemo('ciba', 300, {
+    timeout: 'expired',
+    wait: function (f, b) { reopen(b, 'wait'); setHead(f, 'wait', 'Waiting'); setNow(f, 'Held', 'Waiting for the answer on the phone.'); },
+    done: function (f, b, focus) { resolve(b, 'ok', 'ok', 'Approved on the phone; the message matched. $150 paid to the new payee (Mock).', focus); setHead(f, 'ok', 'Done'); setNow(f, 'Done', 'Approved on the phone. $150 paid.'); },
+    expired: function (f, b) { reopen(b, 'expired'); b.dataset.tone = 'deny'; var r = b.querySelector('.beat__result'); r.innerHTML = ICON('deny') + '<span>The request expired after 300 s. Nothing moved.</span>'; r.hidden = false; setHead(f, 'deny', 'Expired'); setNow(f, 'Stopped', 'The request expired. Nothing moved.'); }
+  });
+
+  /* ===== Confirm modal: true modal, destructive only ===== */
+  var scrim = document.getElementById('reset-scrim'), resetOpen = document.getElementById('reset-open');
+  var cancel = document.getElementById('reset-cancel'), go = document.getElementById('reset-go');
+  var inertEls = Array.prototype.filter.call(document.body.children, function (el) { return el !== scrim && el.tagName !== 'SCRIPT'; });
+  function openModal() {
+    scrim.hidden = false;
+    document.documentElement.classList.add('is-locked');
+    inertEls.forEach(function (el) { el.inert = true; });
+    cancel.focus();
+  }
+  function closeModal() {
+    if (scrim.hidden) return;
+    scrim.hidden = true;
+    document.documentElement.classList.remove('is-locked');
+    inertEls.forEach(function (el) { el.inert = false; });
+    resetOpen.focus();
+  }
+  resetOpen.addEventListener('click', openModal);
+  cancel.addEventListener('click', closeModal);
+  scrim.addEventListener('click', function (e) { if (e.target === scrim) closeModal(); });
+  go.addEventListener('click', function () {
+    closeModal();
+    if (!busy) heldState();
+    push.reset(); ciba.reset();
+    document.querySelector('[data-demo="mfa"] .seg [data-state="ask"]').click();
+    document.getElementById('reset-msg').innerHTML = '<div class="notice" data-tone="ok">' + ICON('ok').replace('class="ic"', 'class="notice__icon"') +
+      '<span class="notice__title">Lab reset</span><span class="notice__body">3 runs and 1 receipt were cleared. Every beat above is back at its start (Mock).</span></div>';
+  });
+  scrim.addEventListener('keydown', function (e) {
+    if (e.key !== 'Tab') return;
+    var f = [cancel, go];
+    var i = f.indexOf(document.activeElement);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); go.focus(); }
+    else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); cancel.focus(); }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !scrim.hidden) { e.preventDefault(); closeModal(); }
+  });
+});
+</script>
+</body>
+</html>

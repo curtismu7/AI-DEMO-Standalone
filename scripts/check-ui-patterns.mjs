@@ -36,6 +36,9 @@
  *   T1  theme tokens only: no colour literals in the app's own CSS outside token definitions; no purple hues
  *   T2  font-size floor 10px
  *   T3  dark and light both defined
+ *   T4  one palette: no literal colour on a palette token (--bg, --surface*, --panel*, --card*, --th-bg-*, --muted, --border, --text*,
+ *       --control-bg, *-dk/-dark surface names) or on the html/body/#root background in own CSS; read or alias the shared tokens
+ *       (advisory until the labs are migrated)
  *   A1  buttons, links and form controls have an accessible name
  *   A2  no outline:none without a replacement focus style
  *   A3  every img has alt
@@ -70,6 +73,7 @@
  *     --require-checkout  an allowlisted app that is not checked out fails (CI)
  *     --rules             print the rule ids and what they mean
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -96,6 +100,7 @@ export const RULES = {
   T1: 'theme tokens only: no colour literals in own CSS outside token definitions; purple/violet/indigo hues drift',
   T2: 'font-size floor of 10px',
   T3: 'dark and light themes are both defined',
+  T4: 'one palette: no literal colour on a palette token (--bg, --surface*, --panel*, --card*, --th-bg-*, --muted, --border, --text*, --control-bg, *-dk surface names) or on the html/body/#root background in own CSS; read or alias the shared tokens (advisory until the labs are migrated)',
   B1: 'brand font sizes come from the shared stylesheet: no font-size on .shell-brand* in the app own CSS (advisory until the header rollout completes)',
   A1: 'buttons, links and form controls have an accessible name',
   A2: 'no outline:none without a replacement focus style',
@@ -109,7 +114,9 @@ export const RULE_IDS = Object.keys(RULES);
 // Rules reported as DRIFT but NOT yet failing an enforced page (owner, 2026-11-14): J1 (JSON panes, Rule 24) lands before the labs have migrated and
 // their pins are bumped, so it must not turn the family's CI red. Remove J1 from this set (or run with J1_ENFORCE=1) to enforce it.
 // B1 (brand font-size in app CSS, header standard 2026-11-24) was WARN-only during the rollout; enforced (DRIFT) since 2026-11-25 — the rollout is complete and every vendored copy matches the canonical.
-const ADVISORY_RULES = new Set(process.env.J1_ENFORCE === '1' ? [] : ['J1']);
+// T4 (one palette, owner 2026-11-29) is advisory while the labs migrate onto the shared tokens: every lab that carries its own palette would turn CI red
+// at once. Remove T4 from this set (or run with T4_ENFORCE=1) when the offender list in docs/specs/2026-11-29-conformance-queue.txt is empty.
+const ADVISORY_RULES = new Set([...(process.env.J1_ENFORCE === '1' ? [] : ['J1']), ...(process.env.T4_ENFORCE === '1' ? [] : ['T4'])]);
 
 // ============================== text helpers ==============================
 
@@ -2327,6 +2334,151 @@ function ruleT3(u) {
   return mk(R, 'DRIFT', `${!dark ? 'no dark theme (prefers-color-scheme: dark or [data-theme="dark"])' : 'no light theme / :root tokens'} in the loaded CSS`);
 }
 
+// ---- T4
+// Custom properties that carry the family palette. A literal colour on one of these in an app's own CSS (its own files and <style> blocks;
+// vendored shared sheets and components are judged by their pins, inline style= attributes by H3) is a second palette.
+// Aliasing (`--th-bg-page: var(--bg)`) is fine, and so is a light-dark()/color-mix() whose colour arguments are ALL var(). Any literal colour
+// argument fails, and so does a literal fallback inside var(): `var(--a, #0b1220)` is a literal.
+const PALETTE_PROP = [
+  /^--(?:bg|surface|control-bg|muted|border|text|panel|card)(?:-[a-z0-9]+)*$/,
+  /^--th-(?:bg|text|border)[a-z0-9-]*$/,
+  /^--(?:[a-z0-9]+-)*(?:bg|surface|panel|card)(?:-[a-z0-9]+)*-(?:dk|dark)$/, // whole name segments: --pcard-box-dark is not a card surface
+];
+// A shadow, image, gradient, width, radius, size ... token that happens to start with a palette name is not a palette colour.
+// A trailing theme suffix is ignored first, so --card-shadow-dark is a shadow like --card-shadow.
+const NON_COLOUR_PROP = /-(?:shadow|image|width|gradient|radius|style|size|weight|opacity|height|family|offset|blur|spread|filter|transition|duration|index|position|repeat)$/;
+const isPaletteProp = (name) => name.startsWith('--') && !NON_COLOUR_PROP.test(name.replace(/-(?:dk|dark|lt|light)$/, '')) && PALETTE_PROP.some((re) => re.test(name));
+
+// A sheet is exempt from T4 only when it is a byte-for-byte copy of a stylesheet that ships under the meta repo's shared/ (the same
+// basename, the same sha256). Where it lives is irrelevant: an app's own palette.css in src/rail/ is judged. No shared copy found = no exemption.
+// UI_PATTERNS_SHARED_DIR points the check at another shared/ directory (the tests use it).
+const sharedCssHashes = new Map();
+function sharedCssIndex() {
+  const dir = path.resolve(process.env.UI_PATTERNS_SHARED_DIR || path.join(REPO_ROOT, 'shared'));
+  if (sharedCssHashes.has(dir)) return sharedCssHashes.get(dir);
+  const idx = new Map();
+  const walk = (d) => {
+    let ents = [];
+    try {
+      ents = fs.readdirSync(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of ents) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) {
+        if (e.name !== 'node_modules') walk(f);
+      } else if (e.name.endsWith('.css')) {
+        const h = crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+        if (!idx.has(e.name)) idx.set(e.name, new Set());
+        idx.get(e.name).add(h);
+      }
+    }
+  };
+  walk(dir);
+  sharedCssHashes.set(dir, idx);
+  return idx;
+}
+function isPinnedSheet(s) {
+  if (s.inline || !s.path) return false;
+  const hashes = sharedCssIndex().get(path.basename(s.path));
+  if (!hashes) return false;
+  try {
+    return hashes.has(crypto.createHash('sha256').update(fs.readFileSync(s.path)).digest('hex'));
+  } catch {
+    return false;
+  }
+}
+
+/** The colour literals in a palette value: var(--x) is dropped, var(--x, fallback) keeps its fallback, light-dark()/color-mix() are unwrapped. */
+function paletteLiterals(value) {
+  let v = value;
+  for (let guard = 0; guard < 20; guard += 1) {
+    const m = /var\(/i.exec(v);
+    if (!m) break;
+    const open = m.index + m[0].length - 1;
+    const end = closeBracket(v, open);
+    const inner = v.slice(open + 1, end - 1);
+    const comma = inner.indexOf(',');
+    v = `${v.slice(0, m.index)} ${comma === -1 ? '' : inner.slice(comma + 1)} ${v.slice(end)}`;
+  }
+  v = v.replace(/\b(?:light-dark|color-mix)\s*\(/gi, '(');
+  return scanColourLiterals(v);
+}
+
+/** Split on a top-level separator, ignoring any inside () or []: `body:not(.a, .b), html` -> two parts. */
+function splitTop(str, sep) {
+  const out = [];
+  let depth = 0;
+  let cur = '';
+  for (const c of str) {
+    if (c === '(' || c === '[') depth += 1;
+    else if (c === ')' || c === ']') depth -= 1;
+    if (depth === 0 && (sep === ' ' ? /[\s>+~]/.test(c) : c === sep)) {
+      out.push(cur);
+      cur = '';
+    } else cur += c;
+  }
+  out.push(cur);
+  return out.map((x) => x.trim()).filter(Boolean);
+}
+const STATE_PSEUDO = /:(?:hover|focus|focus-visible|focus-within|active|visited|link|any-link|target|checked|disabled|enabled|valid|invalid|placeholder-shown|fullscreen|selection)(?![\w-])/i;
+/** True when a selector part's subject (its last compound) is the page itself: html, body, #root or :root, with classes, attributes,
+ * :not() and a leading :is()/:where() list. A bare [data-theme=dark] or .dark is not the page. */
+function isPageSubject(part) {
+  const subject = splitTop(part, ' ').pop() || '';
+  if (/::/.test(subject) || /:(?:before|after|first-line|first-letter)(?![\w-])/i.test(subject)) return false;
+  const lead = /^:(?:is|where)\(/i.exec(subject);
+  if (lead) {
+    const end = closeBracket(subject, lead[0].length - 1);
+    const inner = subject.slice(lead[0].length, end - 1);
+    return splitTop(inner, ',').some(isPageSubject) && !STATE_PSEUDO.test(subject.slice(end));
+  }
+  let rest = subject;
+  for (let guard = 0; guard < 20; guard += 1) {
+    const m = /\[|:(?:not|is|where|has)\(/i.exec(rest);
+    if (!m) break;
+    const open = m[0] === '[' ? m.index : m.index + m[0].length - 1;
+    rest = rest.slice(0, m.index) + rest.slice(closeBracket(rest, open));
+  }
+  if (STATE_PSEUDO.test(rest)) return false;
+  return /^(?:html|body|#root|:root)(?:\.[\w-]+)*(?::[\w-]+)*$/i.test(rest);
+}
+const PAGE_BG_PROP = /^background(?:-color|-image)?$/;
+function ruleT4(u) {
+  const R = 'T4';
+  const bad = [];
+  const sheets = ownSheets(u).filter((s) => !isPinnedSheet(s));
+  // A custom property that a page-background declaration reads via var() is part of the page background, whatever its name
+  // (--bg-gradient: linear-gradient(#000, #222) read by `body { background: var(--bg-gradient) }`).
+  const readByPageBg = new Set();
+  for (const s of sheets) {
+    for (const r of s.parsed.rules) {
+      if (/@keyframes/.test(r.selector) || !splitTop(r.selector, ',').some(isPageSubject)) continue;
+      for (const d of r.decls) if (PAGE_BG_PROP.test(d.prop)) for (const m of d.value.matchAll(/var\(\s*(--[\w-]+)/g)) readByPageBg.add(m[1]);
+    }
+  }
+  for (const s of sheets) {
+    for (const r of s.parsed.rules) {
+      if (/@keyframes/.test(r.selector)) continue;
+      const pageBg = splitTop(r.selector, ',').some(isPageSubject);
+      for (const d of r.decls) {
+        const family = isPaletteProp(d.prop);
+        const viaPage = d.prop.startsWith('--') && readByPageBg.has(d.prop);
+        const bgProp = pageBg && PAGE_BG_PROP.test(d.prop);
+        if (!family && !viaPage && !bgProp) continue;
+        const lits = paletteLiterals(d.value);
+        if (!lits.length) continue;
+        const where = { file: r.file, line: d.line };
+        if (family) bad.push({ ...where, msg: `${d.prop}: ${d.value.trim().slice(0, 40)} is a second palette (read or alias the shared token)` });
+        else if (viaPage) bad.push({ ...where, msg: `${d.prop}: ${d.value.trim().slice(0, 40)} feeds the page background (read or alias the shared token)` });
+        else bad.push({ ...where, msg: `${r.selector.trim().slice(0, 30)} ${d.prop}: ${d.value.trim().slice(0, 40)} (use var(--bg))` });
+      }
+    }
+  }
+  return bad.length ? mk(R, 'DRIFT', first(bad), bad) : PASS(R);
+}
+
 // ---- A1
 function ruleA1(u) {
   const R = 'A1';
@@ -2710,7 +2862,7 @@ function ruleB1(u) {
   return PASS(R);
 }
 
-const RULE_FUNCS = [ruleP1, ruleP2, ruleP3, ruleP4, ruleP6, ruleP7, ruleP9, ruleP10, ruleP11, ruleH1, ruleH2, ruleH3, ruleT1, ruleT2, ruleT3, ruleA1, ruleA2, ruleA3, ruleJ1, ruleV1, ruleM1, ruleC1, ruleB1];
+const RULE_FUNCS = [ruleP1, ruleP2, ruleP3, ruleP4, ruleP6, ruleP7, ruleP9, ruleP10, ruleP11, ruleH1, ruleH2, ruleH3, ruleT1, ruleT2, ruleT3, ruleT4, ruleA1, ruleA2, ruleA3, ruleJ1, ruleV1, ruleM1, ruleC1, ruleB1];
 
 /** Apply the `ui-pattern: allow` escapes: a finding on the escape's line or the line below is let through. */
 function applyEscapes(results, u) {
@@ -2831,8 +2983,10 @@ export function runCheck({ root = DEFAULT_ROOT, appDirs = [], only = [], allowli
 }
 
 const pad = (s, n) => String(s).padEnd(n);
-function printRow(r) {
-  console.log(`    ${pad(r.status, 5)} ${r.rule} ${RULES[r.rule] ? `${RULES[r.rule].split(':')[0].split(',')[0].slice(0, 44)} - ` : ''}${r.detail}`.trimEnd());
+// `enforced` is true for an ENFORCED page: there an advisory rule's DRIFT is labelled, because it does not block (non-enforced pages are all advisory).
+function printRow(r, enforced = false) {
+  const rule = enforced && r.status === 'DRIFT' && ADVISORY_RULES.has(r.rule) ? `${r.rule} (advisory)` : r.rule;
+  console.log(`    ${pad(r.status, 5)} ${rule} ${RULES[r.rule] ? `${RULES[r.rule].split(':')[0].split(',')[0].slice(0, 44)} - ` : ''}${r.detail}`.trimEnd());
 }
 
 function main() {
@@ -2881,7 +3035,7 @@ function main() {
     const worse = p.results.filter((r) => r.status === 'DRIFT');
     if (p.enforced) {
       console.log(`${p.clean ? 'ENFORCED PASS' : 'ENFORCED FAIL'} ${where}${p.clean ? '' : `: ${p.drift.join(', ')}`}`);
-      for (const r of p.results) if (opt.verbose || r.status === 'DRIFT' || r.rule === 'ESC') printRow(r);
+      for (const r of p.results) if (opt.verbose || r.status === 'DRIFT' || r.rule === 'ESC') printRow(r, true);
     } else {
       console.log(`${p.clean ? 'PASS ' : 'DRIFT'} [advisory] ${where}${p.clean ? '' : `: ${p.drift.join(', ')}`}`);
       if (opt.verbose) for (const r of p.results) printRow(r);

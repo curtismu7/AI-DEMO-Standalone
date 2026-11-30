@@ -1,0 +1,228 @@
+Conformance queue, 2026-11-29
+==============================
+Pages that are not yet fully on the UI standard, fewest DRIFT rules first: the work list for "bring non-conforming labs onto the standard".
+A "0 ... clean (add it to the allowlist)" row is a page that already passes every rule and only needs its line added to
+scripts/ui-pattern-converted.txt (that turns enforcement on for it). Rows with rules listed need real fixes, one lab per PR.
+
+Generated with (a root holding every lab folder under standalone/ except the *-wt worktrees):
+  node scripts/check-ui-patterns.mjs --list-advisory --root <that root> --canonical <the stylesheet the labs carry today>
+Source: the lab versions pinned in the meta repo on 2026-11-29 (they may be behind each lab's own main). The canonical used is the pre-lighter-dark-theme
+copy of shared/standalone-ui.css (origin/main before PR #741), so V1 here means "genuinely stale or missing", not "not yet re-vendored for the new colours".
+Whole-tree summary of that run: 468 pages, 317 clean, 151 with drift; 265 enforced (3 failing, the same 3 as before T4 existed); 117 apps analysed, 6 skipped.
+
+T4 (one palette) is advisory: on an enforced page it prints as "DRIFT T4 (advisory)" and does not fail the page; elsewhere it stays "DRIFT T4".
+T4 reads the app's own CSS files and <style> blocks only. A sheet is exempt only when it is a byte-for-byte copy of a stylesheet under shared/.
+
+T4 offenders: 20 labs, 38 pages, carry their own palette literals in their own CSS (14 more --th-* labs alias to the shared tokens and are not flagged)
+  8 with a full own hex palette:  a2a-lab-LAB, agent-preferences-lab, ai-demo-standalone-LAB, delegation-lab-LAB, hitl-mfa-lab-LAB,
+                                  mcp-gateway-lab-LAB, pf-agent-client-sync-lab, learning-hub-LAB
+  5 static ap-* pages (one shared template): ap-agentic-apps-lab, ap-fed-identity-lab, ap-platform-agents-lab, ap-registry-lab, ap-self-hosted-lab
+  7 others:                       ciba-approval-sequence-LAB, demo-field-guide-LAB, mcp-demo-client-privilege-LAB, muse-LAB, pdf-to-md-LAB,
+                                  wimse-lab-LAB, workload-cert-lab-LAB
+
+Columns: number of DRIFT rules, page key (lab/page), the rules that drift.
+
+0   agent-audit-trail-LAB/diagram-story                  clean (add it to the allowlist)
+0   agent-registry-demo-LAB/diagram-privilege-check      clean (add it to the allowlist)
+0   agent-registry-demo-LAB/talk                         clean (add it to the allowlist)
+0   agent-registry-demo-LAB/talk-track                   clean (add it to the allowlist)
+0   ai-gateway-client-LAB/obs                            clean (add it to the allowlist)
+0   ai-gateway-client-LAB/talk                           clean (add it to the allowlist)
+0   ai-gateway-client-LAB/talk-talk-track-panel          clean (add it to the allowlist)
+0   ai-gateway-client-LAB/trace                          clean (add it to the allowlist)
+0   cedar-act-sub-LAB/index                              clean (add it to the allowlist)
+0   ciba-hitl-lab/run-run-obs                            clean (add it to the allowlist)
+0   federated-identity-LAB/audit                         clean (add it to the allowlist)
+0   federated-identity-LAB/identities                    clean (add it to the allowlist)
+0   federated-identity-LAB/issuers                       clean (add it to the allowlist)
+0   federated-identity-LAB/live                          clean (add it to the allowlist)
+0   federated-identity-LAB/models                        clean (add it to the allowlist)
+0   federated-identity-LAB/sensors                       clean (add it to the allowlist)
+0   federated-identity-LAB/talk                          clean (add it to the allowlist)
+0   intent-purpose-behaviour-LAB/customer-intent         clean (add it to the allowlist)
+0   mcp-surface-LAB/live-run-record-panel                clean (add it to the allowlist)
+0   pingcli-LAB/talk                                     clean (add it to the allowlist)
+0   pingcli-LAB/trace                                    clean (add it to the allowlist)
+0   pingone-events-LAB/forward                           clean (add it to the allowlist)
+0   pingone-events-LAB/setup                             clean (add it to the allowlist)
+0   pingone-events-LAB/talk                              clean (add it to the allowlist)
+0   pingone-events-LAB/talk-verify-mark                  clean (add it to the allowlist)
+0   poppy-agent-tester-LAB/diagram                       clean (add it to the allowlist)
+0   poppy-agent-tester-LAB/run                           clean (add it to the allowlist)
+0   privilege-bedrock-assume-role-LAB/diagram            clean (add it to the allowlist)
+0   privilege-bulk-users-LAB/diagram                     clean (add it to the allowlist)
+0   privilege-bulk-users-LAB/run                         clean (add it to the allowlist)
+0   privilege-model-armor-LAB/diagram                    clean (add it to the allowlist)
+0   privilege-model-fallback-LAB/diagram                 clean (add it to the allowlist)
+0   privilege-model-fallback-LAB/fallback                clean (add it to the allowlist)
+0   privilege-owasp-lab-LAB/talk                         clean (add it to the allowlist)
+0   privilege-owasp-lab-LAB/trace                        clean (add it to the allowlist)
+0   privilege-rate-limit-LAB/diagram                     clean (add it to the allowlist)
+0   privilege-rate-limit-LAB/limits                      clean (add it to the allowlist)
+0   privilege-rate-limit-LAB/observability               clean (add it to the allowlist)
+0   privilege-rate-limit-LAB/stories                     clean (add it to the allowlist)
+0   privilege-rate-limit-LAB/unverified                  clean (add it to the allowlist)
+0   privilege-semantic-cache-LAB/diagram                 clean (add it to the allowlist)
+0   privilege-shelf-LAB/docs                             clean (add it to the allowlist)
+0   privilege-shelf-LAB/features                         clean (add it to the allowlist)
+0   privilege-shelf-LAB/shelf                            clean (add it to the allowlist)
+0   privilege-shelf-LAB/stories                          clean (add it to the allowlist)
+0   saas-access-LAB/live-gateway-check                   clean (add it to the allowlist)
+0   saas-access-LAB/request-run-obs-panel                clean (add it to the allowlist)
+0   salesforce-privilege-LAB/connect                     clean (add it to the allowlist)
+0   salesforce-privilege-LAB/diagram                     clean (add it to the allowlist)
+0   salesforce-privilege-LAB/grant                       clean (add it to the allowlist)
+0   salesforce-privilege-LAB/link                        clean (add it to the allowlist)
+0   salesforce-privilege-LAB/real                        clean (add it to the allowlist)
+0   salesforce-privilege-LAB/scenarios                   clean (add it to the allowlist)
+0   salesforce-privilege-LAB/support                     clean (add it to the allowlist)
+0   spiffe-issuer-LAB/index                              clean (add it to the allowlist)
+1   agent-identity-academy-LAB/index                     P2
+1   ai-guard-demo-LAB/apps                               P9
+1   ai-guard-demo-LAB/kinds                              P9
+1   ai-guard-demo-LAB/registry                           P9
+1   ai-guard-demo-LAB/rules                              P9
+1   ai-guard-demo-LAB/seal                               P9
+1   ai-guard-sidecar-LAB/h2                              P9
+1   gateway-claims-LAB/console                           P9
+1   gateway-claims-LAB/scope                             P9
+1   hostile-a2a-LAB/diagram-privilege-check              H1
+1   idjag-runner-LAB/about                               P9
+1   idjag-runner-LAB/idjag-se-guide                      M1
+1   idjag-runner-LAB/trace                               P9
+1   intent-purpose-behaviour-LAB/intents                 P4
+1   mcp-tools-LAB/connect                                P9
+1   mcp-tools-LAB/offline                                P9
+1   mcp-tools-LAB/server                                 P9
+1   muse-LAB/cimd                                        M1
+1   muse-LAB/clients                                     M1
+1   muse-LAB/how-agent-connect-works                     M1
+1   observability-run-LAB/gateway                        P10
+1   observability-run-LAB/limits                         P10
+1   observability-run-LAB/stories                        P10
+1   pingcli-LAB/commands                                 P9
+1   pingcli-LAB/diagram                                  P9
+1   pingcli-LAB/story                                    P9
+1   pingone-events-LAB/delivery                          P9
+1   pingone-events-LAB/events                            P9
+1   pingone-events-LAB/pipeline                          P9
+1   pingone-signin-LAB/use-login                         P9
+1   pingone-signin-LAB/use-passkey                       P9
+1   pingone-signin-LAB/use-step-up                       P9
+1   poppy-agent-tester-LAB/chat                          P10
+1   poppy-verification-LAB/chat                          P2
+1   poppy-verification-LAB/diagram                       P2
+1   privilege-bedrock-assume-role-LAB/assumed-role       P9
+1   privilege-bedrock-assume-role-LAB/limits             P9
+1   privilege-bedrock-assume-role-LAB/stories            P9
+1   privilege-bedrock-assume-role-LAB/vertex             P9
+1   privilege-bulk-users-LAB/audit                       P9
+1   privilege-bulk-users-LAB/guide                       P9
+1   privilege-bulk-users-LAB/help                        P9
+1   privilege-model-armor-LAB/inspector                  P9
+1   privilege-model-armor-LAB/limits                     P9
+1   privilege-model-armor-LAB/stories                    P9
+1   privilege-model-fallback-LAB/limits                  P9
+1   privilege-model-fallback-LAB/stories                 P9
+1   privilege-owasp-lab-LAB/coverage                     P9
+1   privilege-owasp-lab-LAB/diagram                      P9
+1   privilege-owasp-lab-LAB/story                        P9
+1   privilege-semantic-cache-LAB/cache                   P9
+1   privilege-semantic-cache-LAB/limits                  P9
+1   privilege-semantic-cache-LAB/stories                 P9
+2   aeroguard-agent-governance-LAB/agent                 P9, P10
+2   aeroguard-agent-governance-LAB/agent-rail            P9, P10
+2   aeroguard-agent-governance-LAB/compare               P9, P10
+2   aeroguard-agent-governance-LAB/diagram               P9, P10
+2   aeroguard-agent-governance-LAB/running               P9, P10
+2   aeroguard-agent-governance-LAB/runs                  P9, P10
+2   agent-privilege-guide-lab-LAB/compare                P2, H1
+2   agent-privilege-guide-lab-LAB/diagram                P2, H1
+2   demo-map-LAB/index                                   P9, A2
+2   idjag-runner-LAB/diagram                             P9, H1
+2   idjag-runner-LAB/jwks                                P2, P9
+2   idjag-runner-LAB/talk                                P9, H1
+2   observability-run-LAB/agent                          P9, P10
+2   pf-array-claims-LAB/index                            P9, A1
+2   pingone-signin-LAB/use-ciba                          P9, P10
+2   poppy-verification-LAB/run                           P2, P9
+2   poppy-verification-LAB/verify                        P2, P9
+2   token-workbench-LAB/checker                          P2, P9
+2   token-workbench-LAB/talk                             P2, P9
+3   aeroguard-agent-governance-LAB/compare-compare-page  P1, P9, P10
+3   agent-gateway-inspector-LAB/diagram                  P1, P9, A2
+3   customer-agent-LAB/agent                             P3, P9, P10
+3   customer-agent-LAB/agent-setup-sidebar               P3, P9, P10
+3   customer-agent-LAB/diagram                           P3, P9, P10
+3   customer-agent-LAB/running                           P3, P9, P10
+3   customer-agent-LAB/runs                              P3, P9, P10
+3   customer-agent-LAB/talk                              P3, P9, P10
+3   env-map-LAB/map                                      P9, H1, A2
+3   field-notes-LAB/about                                P9, H1, A2
+3   field-notes-LAB/page                                 P9, H1, A2
+3   id-jag-standalone-LAB/guides                         P9, P10, C1
+3   id-jag-standalone-LAB/inspect                        P2, P10, C1
+3   id-jag-standalone-LAB/learn                          P9, P10, C1
+3   id-jag-standalone-LAB/register                       P2, P10, C1
+3   id-jag-standalone-LAB/trusted-idps                   P9, P10, C1
+3   idjag-runner-LAB/flow                                P2, P9, H1
+3   meridian-air-LAB/agent                               P2, P3, P9
+3   meridian-air-LAB/agent-setup-sidebar                 P2, P3, P9
+3   meridian-air-LAB/console                             P2, P3, P9
+3   meridian-air-LAB/diagram                             P2, P3, P9
+3   meridian-air-LAB/running                             P2, P3, P9
+3   meridian-air-LAB/runs                                P2, P3, P9
+3   meridian-air-LAB/talk                                P2, P3, P9
+3   pf-privilege-obo-LAB/real                            P2, P10, H1
+3   pf-privilege-obo-LAB/real-privilege-check            P2, P10, H1
+3   privilege-demo-LAB/learn-gateway-check-card          P3, P9, H1
+3   privilege-google-secrets-LAB/diagram                 P4, P9, H1
+3   privilege-google-secrets-LAB/gateway                 P4, P9, H1
+3   privilege-google-secrets-LAB/why                     P4, P9, H1
+3   privilege-logging-LAB/diagram                        P9, P10, J1
+3   privilege-logging-LAB/privilege                      P9, P10, J1
+3   privilege-logging-LAB/req9                           P9, P10, J1
+3   privilege-logging-LAB/run                            P9, P10, J1
+3   privilege-logging-LAB/scorecard                      P9, P10, J1
+3   privilege-logging-LAB/sinks                          P9, P10, J1
+3   privilege-logging-LAB/talk                           P9, P10, J1
+3   privilege-logging-LAB/trace                          P9, P10, J1
+3   token-workbench-LAB/decode                           P2, P9, P10
+3   trusted-issuers-LAB/index                            P3, P10, A1
+4   cedar-in-privilege-LAB/evidence                      P2, P9, P10, H1
+4   cedar-in-privilege-LAB/is                            P2, P9, P10, H1
+4   cedar-in-privilege-LAB/real                          P2, P9, P10, H1
+4   hitl-mfa-lab-LAB/agent                               P4, P9, P10, T4
+4   id-jag-standalone-LAB/account-requests               P2, P9, P10, C1
+4   id-jag-standalone-LAB/cimd                           P4, P9, P10, C1
+4   id-jag-standalone-LAB/diagram                        P3, P9, P10, C1
+4   id-jag-standalone-LAB/id-jag-playground              P2, P9, P10, C1
+4   intent-console-lab-LAB/diagram                       P2, P4, P9, H1
+4   meridian-air-LAB/agent-rail                          P2, P3, P9, P10
+4   mfa-admin-mcp-lab/diagram                            P1, H1, A2, V1
+4   mfa-admin-mcp-lab/raw                                P1, H1, A2, V1
+4   mfa-admin-mcp-lab/tool                               P1, H1, A2, V1
+4   workload-cert-lab-LAB/index                          P3, P10, H1, T4
+5   ai-demo-standalone-LAB/airline                       P9, P10, H1, T4, C1
+5   ai-demo-standalone-LAB/observability                 P9, P10, H1, T4, C1
+5   ai-demo-standalone-LAB/use-cases                     P9, P10, H1, T4, C1
+5   ai-demo-standalone-LAB/welcome                       P9, P10, H1, T4, C1
+5   diagram-studio-LAB/index                             P1, P2, P9, T1, A2
+5   mfa-admin-mcp-lab/audit                              P1, P9, H1, A2, V1
+5   mfa-admin-mcp-lab/stories                            P1, P9, H1, A2, V1
+5   pdf-to-md-LAB/index                                  P2, P10, T4, M1, C1
+5   wimse-lab-LAB/index                                  P3, P10, H1, T4, J1
+6   demo-shelf-LAB/index                                 P1, P9, P10, H1, H3, V1
+6   mfa-admin-mcp-lab/connections                        P1, P9, H1, A1, A2, V1
+6   mfa-admin-mcp-lab/mcp-first                          P1, P2, P9, H1, A2, V1
+6   mfa-admin-mcp-lab/tools                              P1, P9, H1, A1, A2, V1
+6   pf-agent-client-sync-lab/diagram                     P3, P10, H1, T4, V1, C1
+7   ai-demo-standalone-LAB/dashboard-one                 P9, P10, H1, H3, T2, T4, C1
+8   learning-hub-LAB/in-field                            P2, P9, P10, T4, A2, V1, M1, B1
+9   ap-agentic-apps-lab/index                            P1, P3, P10, H1, H3, T4, J1, V1, M1
+9   ap-platform-agents-lab/index                         P1, P3, P10, H1, H3, T4, J1, V1, M1
+9   ap-self-hosted-lab/index                             P1, P3, P10, H1, H3, T4, J1, V1, M1
+9   learning-hub-LAB/sources                             P2, P9, P10, H1, T4, A2, V1, M1, B1
+10  ap-fed-identity-lab/index                            P1, P3, P9, P10, H1, H3, T4, J1, V1, M1
+10  ap-registry-lab/index                                P1, P3, P9, P10, H1, H3, T4, J1, V1, M1
+203 advisory pages (fewest DRIFT rules first)

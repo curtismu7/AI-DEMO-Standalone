@@ -230,6 +230,37 @@ pinned by `return-link.sha256`).
   diagram boxes — only layout. New pattern-level styles that would be reused across
   apps belong in the shared stylesheet, not in each app.
 
+## 10b. One palette: colour tokens (owner, 2026-11-29)
+
+Every page in every lab draws its page, card, surface and control colours from one place: `shared/standalone-ui.css`.
+Changing the palette is one edit to that file plus a re-vendor, nothing else.
+
+Dark theme values (light theme values are in the same file):
+
+| Token | Dark value | Used for |
+| --- | --- | --- |
+| `--bg` | `#0b2238` | page background |
+| `--surface` | `#1b3450` | cards, panels, banners |
+| `--surface-2` | `#142c45` | insets, code blocks, table headers |
+| `--muted`, `--border`, `--primary-edge` | `#a3b0b6` | muted text, borders, the primary button edge (5.7:1 on `--surface`) |
+| `--control-bg` | `#3b4149` | fill of buttons, inputs and selects. Dark only: light keeps `--surface`. |
+| `--box-dark` | `#051727` | shell bar and diagram boxes. Dark in both themes, unchanged. |
+
+Rules:
+
+- An app's own CSS, and any shared component, never defines its own page, card, surface or control colour. It reads the tokens
+  above. A shared component reads `--control-bg` in the form `var(--control-bg, <old fill>)` so it still works with an older
+  vendored sheet.
+- Aliasing is fine (`--th-bg-page: var(--bg)`); a literal is not (`--th-bg-page-dk: #0b1220`). Rule T4 flags the literal, including one beside a
+  `var()` (`light-dark(#fff, var(--x))`) or as a `var()` fallback (`var(--a, #0b1220)`). It reads the app's own CSS files and `<style>` blocks only:
+  a byte-identical copy of a `shared/` stylesheet is exempt (its pin judges it), and inline `style=` attributes are H3.
+- A lab that carries the `--th-*` diagram family aliases it to the shared tokens by importing the bridge,
+  `shared/th-bridge/th-bridge.css`, instead of defining hex values in its own `tokens.css`.
+- Nothing sets a literal `background` or `background-image` (a gradient too) on `html`, `body`, `#root` or `:root`; use `var(--bg-lab)` (it resolves to `--bg`).
+- A new app vendors `standalone-ui.css` as it is and writes layout only. It gets these colours with no further work.
+- Rule T4 is advisory until every lab has migrated: its DRIFT shows as `DRIFT T4 (advisory)` and does not fail an enforced page. The queue is
+  `docs/specs/2026-11-29-conformance-queue.txt`. `T4_ENFORCE=1`, or dropping T4 from `ADVISORY_RULES`, enforces it.
+
 ## 11. The static check: rules and allowlist
 
 `node scripts/check-ui-patterns.mjs` (options: `--root <dir>`, `--app <name>`, `--json`, `--strict`,
@@ -254,10 +285,11 @@ inline styles are judged together. A status is PASS, DRIFT, WARN or INFO; only D
 | T1 | Theme tokens only in the app's own CSS; no purple, violet or indigo hues |
 | T2 | Font-size floor of 10px |
 | T3 | Dark and light themes both defined |
+| T4 | One palette: no literal colour on a palette token (`--bg`, `--surface*`, `--panel*`, `--card*`, `--th-bg-*`, `--muted`, `--border`, `--text*`, `--control-bg`, `*-dk` surface names) or on the `html`/`body`/`#root`/`:root` background (`background` or `background-image`, gradients included) in the app's own CSS files and `<style>` blocks (section 10b). A sheet is exempt only when it is a byte-for-byte copy (same name, same sha256) of a stylesheet under the meta repo's `shared/`; where it sits does not matter, and an inline `<style>` is always judged. Inline `style=` attributes are H3. A custom property that a page-background declaration reads through `var()` is part of the page background. A literal inside `light-dark()`, `color-mix()` or a `var()` fallback counts; only `var(--token)` arguments pass. Shadow, image, gradient, width and radius tokens (with or without a `-dark`/`-lt` suffix) are not palette unless a page background reads them. Reported as DRIFT but ADVISORY for enforced pages: on an enforced page the row prints as `DRIFT T4 (advisory)` and does not block an `ENFORCED PASS` page (non-enforced pages are all advisory and keep the plain `DRIFT T4`), until the labs have migrated (`T4_ENFORCE=1`, or drop T4 from `ADVISORY_RULES`, enforces it) |
 | A1 | Buttons, links and form controls have an accessible name |
 | A2 | No `outline: none` without a replacement focus style |
 | A3 | Every `img` has `alt` |
-| J1 | JSON is shown through the shared JsonPane (Rule 24): no hand-rolled `<pre>{JSON.stringify()}`, no `max-height` / `overflow: auto\|scroll` on a JSON pane (full view; a `pre` cap is a WARN). Reported as DRIFT but ADVISORY for enforced pages until the Rule 24 sweep has merged (`J1_ENFORCE=1`, or drop J1 from `ADVISORY_RULES`, enforces it) |
+| J1 | JSON is shown through the shared JsonPane (Rule 24): no hand-rolled `<pre>{JSON.stringify()}`, no `max-height` / `overflow: auto\|scroll` on a JSON pane (full view; a `pre` cap is a WARN). Reported as DRIFT but ADVISORY for enforced pages (on an enforced page the row prints as `DRIFT J1 (advisory)`; elsewhere it stays `DRIFT J1`) until the Rule 24 sweep has merged (`J1_ENFORCE=1`, or drop J1 from `ADVISORY_RULES`, enforces it) |
 | V1 | The page loads a `standalone-ui.css` identical to `shared/standalone-ui.css` |
 | M1 | A visible Mock / Real toggle wired to `/api/mode` (rule 19) |
 | C1 | Token contrast: primary gradient, chips, muted text, borders, and the focus ring on content surfaces and on the dark shell bar (4.5:1 text, 3:1 non-text) |

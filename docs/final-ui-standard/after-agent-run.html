@@ -1,0 +1,1317 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Agent run</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="assets/final-ui.css">
+<style>
+/* Page-local rules for after-agent-run.html. Tokens only. Each one is listed in the build report. */
+
+/* Review bar (mock chrome): below 600 the six links fold into a Pages disclosure so the bar stays one line */
+.review__links { display: contents; }
+.review__pages { display: none; position: relative; }
+.review__pages > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--r-sm); font-weight: var(--w-semi); color: var(--text); }
+.review__pages > summary::-webkit-details-marker { display: none; }
+.review__pages[open] > summary { background: var(--surface-2); box-shadow: inset 0 -3px 0 var(--accent-line); }
+.review__menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: var(--z-dock); display: grid; gap: 2px; min-width: 15rem; padding: var(--s-2); background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-md); box-shadow: var(--shadow-1); }
+.review__menu a { padding: 10px 12px; min-height: 44px; border-radius: var(--r-sm); }
+.review__menu a[aria-current="page"] { background: var(--surface-2); font-weight: var(--w-bold); }
+@media (max-width: 599px) {
+  .review__links { display: none; }
+  .review__pages { display: block; }
+  .review__in { flex-wrap: nowrap; gap: 6px; }
+  .review .seg { flex-wrap: nowrap; padding: 2px; }
+  .review .seg button { padding-inline: 5px; font-size: var(--fs-xs); }
+}
+
+/* Buttons that carry an icon and a word */
+.withic { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); }
+
+/* Chat column */
+.agentcol__who { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.agentcol__who h2 { font-size: var(--fs-md); }
+.agentcol__who span { font-size: var(--fs-sm); color: var(--muted); overflow-wrap: anywhere; }
+.starter { padding: var(--s-3) var(--s-4) var(--s-4); border-bottom: 1px solid var(--hairline); display: grid; gap: var(--s-3); }
+.starter p { font-size: var(--fs-sm); }
+.starter__try { display: none; font-size: var(--fs-sm); font-weight: var(--w-semi); color: var(--text-body); }
+/* After the first run the starter folds to one row of short picks, so the transcript gets the height */
+.starter.is-compact { padding-block: var(--s-2); }
+.starter.is-compact .chiprow { flex-wrap: nowrap; align-items: center; gap: 6px; }
+.starter.is-compact .starter__try { display: inline; }
+.starter.is-compact .pick { min-height: 32px; padding: 4px 12px; font-size: var(--fs-xs); }
+@media (max-width: 599px) { .starter.is-compact .pick { min-height: 44px; } }
+.toolcalls { display: grid; gap: 6px; }
+.toolcall__label { display: grid; gap: 2px; min-width: 0; }
+.toolcall__label b { color: var(--text); font-weight: var(--w-semi); overflow-wrap: anywhere; }
+.toolcall__label span { font-size: var(--fs-xs); color: var(--muted); }
+.resolved { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
+/* The beat keeps its container after a decision; its edge and tint follow the answer */
+.beat[data-tone="ok"] { border-color: var(--status-ok); background: var(--ok-bg); }
+.beat[data-tone="deny"] { border-color: var(--status-deny); background: var(--deny-bg); }
+/* 900+: the chat column fits the first screen from where it starts, so the dock sits at its foot and the transcript scrolls inside */
+@media (min-width: 900px) { .agentcol { max-height: min(var(--col-max, 100dvh), calc(100dvh - 2 * var(--s-4))); } }
+/* Below 900 the dock (beat, Now line, composer) is pinned to the bottom of the screen; the page pads for it */
+@media (max-width: 599px) {
+  .beat { gap: var(--s-2); padding: var(--s-2) var(--s-3); }
+  .beat .kv { grid-template-columns: max-content 1fr; gap: 2px var(--s-3); }
+  .beat .kv dd { margin-bottom: 0; }
+}
+@media (max-width: 899px) {
+  .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-dock); border-radius: 0; max-height: 72dvh; overflow-y: auto;
+    padding: var(--s-3) max(16px, env(safe-area-inset-left, 0px)) max(var(--s-3), env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -4px 16px color-mix(in srgb, var(--shadow-ink) 70%, transparent); }
+  body { padding-bottom: var(--dock-h, 0px); }
+}
+
+/* Flow canvas: node widths for the two layouts; the selected node gets the red underline, like every other selection */
+.flow:not(.flow--v) .fnode { width: clamp(124px, 13.5%, 156px); }
+.flow--v .fnode { width: 132px; }
+.fnode__top { display: flex; align-items: center; gap: 6px; }
+button.fnode[aria-pressed="true"]::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 5px; height: 3px; border-radius: 2px; background: var(--on-box-line); }
+.ftag { position: absolute; transform: translate(-100%, -50%); z-index: 3; }
+.packet[data-tone="ok"] { --pk: var(--status-ok); }
+.packet[data-tone="deny"] { --pk: var(--status-deny); }
+.packet[data-tone="wait"] { --pk: var(--status-warn); }
+
+/* Evidence column */
+.views__right { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.flowmeta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-1) var(--s-4); font-size: var(--fs-xs); color: var(--muted); }
+.flowmeta span { display: inline-flex; align-items: center; gap: 6px; }
+/* Step rail: one row that scrolls sideways inside its own box */
+.rail { overflow-x: auto; padding-bottom: 2px; }
+.rail .seg { flex-wrap: nowrap; }
+.rail .seg button { white-space: nowrap; }
+#detail .card__head { flex-wrap: wrap; }
+.wells { display: grid; gap: var(--s-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+.wells > div { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.hopset { display: flex; flex-wrap: wrap; gap: 6px; }
+.detail-body { display: grid; gap: var(--s-3); }
+
+/* Before pane */
+.shots { display: grid; gap: var(--s-5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr)); align-items: start; }
+.shot--phone img { max-width: 375px; }
+.problems-block { display: grid; gap: var(--s-3); }
+</style>
+</head>
+<body>
+
+<nav class="review" aria-label="Review pack"><div class="review__in">
+  <div class="review__links">
+    <a href="index.html">Overview</a>
+    <a href="after-agent-run.html" aria-current="page">Agent run</a>
+    <a href="after-transfer-gate.html">Transfer gate</a>
+    <a href="after-diagram.html">Diagram</a>
+    <a href="after-talk-track.html">Talk track</a>
+    <a href="after-shell.html">Header and messages</a>
+    <a href="after-dialogs.html">Dialogs</a>
+    <a href="after-components.html">Components</a>
+    <a href="alt-hallmark.html">Hallmark alternate</a>
+  </div>
+  <details class="review__pages">
+    <summary>Pages</summary>
+    <div class="review__menu">
+      <a href="index.html">Overview</a>
+      <a href="after-agent-run.html" aria-current="page">Agent run</a>
+      <a href="after-transfer-gate.html">Transfer gate</a>
+      <a href="after-diagram.html">Diagram</a>
+      <a href="after-talk-track.html">Talk track</a>
+      <a href="after-shell.html">Header and messages</a>
+      <a href="after-dialogs.html">Dialogs</a>
+      <a href="after-components.html">Components</a>
+      <a href="alt-hallmark.html">Hallmark alternate</a>
+    </div>
+  </details>
+  <span class="review__spacer"></span>
+  <div class="seg" role="group" aria-label="Before or after">
+    <button type="button" data-ba="before" aria-pressed="false">Before</button>
+    <button type="button" data-ba="after" aria-pressed="true">After</button>
+  </div>
+</div></nav>
+
+<!-- ============================ AFTER ============================ -->
+<div class="ba-pane" data-pane="after">
+
+<div id="live-shell">
+    <header class="shell"><div class="shell__in">
+      <a class="shell__brand" href="#top"><span class="shell__logo" aria-hidden="true">P</span>HITL MFA Lab</a>
+      <nav class="shell__nav" aria-label="Lab">
+        <a href="after-agent-run.html" aria-current="page">Agent run</a>
+        <a href="after-transfer-gate.html">Transfer gate</a>
+        <a href="after-diagram.html">Diagram</a>
+        <a href="after-talk-track.html">Talk track</a>
+      </nav>
+      <div class="shell__tools">
+        <div class="seg" role="group" aria-label="Mode">
+          <button type="button" aria-pressed="true">Mock</button>
+          <button type="button" data-act="real" aria-pressed="false" aria-disabled="true" aria-describedby="real-why" title="Owner only">Real<svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-lock"/></svg></button>
+        </div>
+        <button type="button" class="tbtn tbtn--squeeze hide-sm" data-act="present" aria-pressed="false" aria-keyshortcuts="P" title="Present (shortcut P)"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-play"/></svg><span class="tbtn__label">Present</span></button>
+        <button type="button" class="tbtn tbtn--icon hide-sm" data-act="help" aria-label="Help" title="Help"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-help"/></svg></button>
+        <button type="button" class="tbtn tbtn--icon hide-sm" data-act="view" aria-expanded="false" aria-controls="view-pop" aria-label="View: theme and text size" title="View: theme and text size"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-view"/></svg></button>
+        <a class="btn tbtn tbtn--squeeze hide-sm" href="index.html" title="Back to the Demo Shelf (in this mock: the review overview)"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-out"/></svg><span class="tbtn__label">Shelf</span></a>
+        <button type="button" class="tbtn tbtn--icon shell__menu" data-act="menu" aria-expanded="false" aria-controls="shell-sheet" aria-label="Menu"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-menu"/></svg></button>
+      </div>
+    </div></header>
+
+    <div class="sheet" id="shell-sheet" hidden>
+      <nav class="sheet__nav" aria-label="Lab">
+        <a href="after-agent-run.html" aria-current="page">Agent run</a>
+        <a href="after-transfer-gate.html">Transfer gate</a>
+        <a href="after-diagram.html">Diagram</a>
+        <a href="after-talk-track.html">Talk track</a>
+      </nav>
+      <div class="sheet__tools">
+        <button type="button" class="toggle" data-act="present" aria-pressed="false" aria-keyshortcuts="P">Present</button>
+        <button type="button" data-act="help" class="btn"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-help"/></svg>Help</button>
+        <a class="btn" href="index.html"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-out"/></svg>Shelf</a>
+      </div>
+      <div class="pop__row">
+        <span class="section-label" id="sheet-theme">Theme</span>
+        <div class="seg" role="group" aria-labelledby="sheet-theme">
+          <button type="button" data-theme-set="system" aria-pressed="true">System</button>
+          <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+          <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+        </div>
+      </div>
+      <div class="pop__row">
+        <span class="section-label" id="sheet-size">Text size</span>
+        <div class="seg" role="group" aria-labelledby="sheet-size">
+          <button type="button" data-size-set="100" aria-pressed="true">100%</button>
+          <button type="button" data-size-set="112.5" aria-pressed="false">112%</button>
+          <button type="button" data-size-set="125" aria-pressed="false">125%</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="pop" id="view-pop" hidden>
+      <div class="pop__row">
+        <span class="section-label" id="pop-theme">Theme</span>
+        <div class="seg" role="group" aria-labelledby="pop-theme">
+          <button type="button" data-theme-set="system" aria-pressed="true">System</button>
+          <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+          <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+        </div>
+      </div>
+      <div class="pop__row">
+        <span class="section-label" id="pop-size">Text size</span>
+        <div class="seg" role="group" aria-labelledby="pop-size">
+          <button type="button" data-size-set="100" aria-pressed="true">100%</button>
+          <button type="button" data-size-set="112.5" aria-pressed="false">112%</button>
+          <button type="button" data-size-set="125" aria-pressed="false">125%</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="pop" id="real-pop" hidden>
+      <div class="notice" data-tone="info">
+        <svg class="notice__icon" aria-hidden="true"><use href="assets/icons.svg#i-lock"/></svg>
+        <div class="notice__title">Real is owner only</div>
+        <p class="notice__body" id="real-why">It sends requests to the tenant set in the lab's own .env, so this review mock keeps it locked.</p>
+      </div>
+    </div>
+</div>
+
+<main class="page" id="main">
+  <div class="page-head">
+    <h1>Agent run</h1>
+    <p>Ask the banking assistant to move money. The flow shows each hop the request takes, and where it is decided.</p>
+  </div>
+
+  <div class="work">
+    <!-- ---------- Chat column ---------- -->
+    <section class="agentcol" aria-labelledby="chat-t">
+      <div class="agentcol__head">
+        <span class="avatar" aria-hidden="true">BA</span>
+        <div class="agentcol__who"><h2 id="chat-t">Banking assistant</h2><span>acting for Jordan Lee</span></div>
+        <span class="chip" data-tone="neutral" id="agent-chip">Ready</span>
+      </div>
+
+      <div class="starter" id="starter">
+        <p id="starter-intro">Three amounts, three paths. Under $250 runs, $250 and up waits for Jordan, over $2,000 is refused.</p>
+        <div class="chiprow" role="group" aria-label="Suggested prompts">
+          <span class="starter__try" aria-hidden="true">Try:</span>
+          <button type="button" class="pick" data-run="allow" data-short="Allow" aria-pressed="false">Move $120 from checking to savings</button>
+          <button type="button" class="pick" data-run="refuse" data-short="Refuse" aria-pressed="false">Move $2,500 to an outside account</button>
+          <button type="button" class="pick" data-run="hold" data-short="Hold" aria-pressed="false">Move $300 to savings</button>
+        </div>
+      </div>
+
+      <div class="turns" id="turns" tabindex="0" role="region" aria-label="Conversation">
+        <div class="turn turn--agent" id="greeting"><p>Hi Jordan. I can move money between your accounts. Every transfer I make goes through the Privilege gateway first, which checks it against your limits.</p></div>
+      </div>
+
+      <div class="dock" id="dock">
+        <section class="beat" id="beat" tabindex="-1" aria-labelledby="beat-t" hidden>
+          <div class="beat__head"><h3 id="beat-t">Jordan, approve moving $300 to savings?</h3><span class="chip" data-tone="wait" id="beat-chip">Waiting</span></div>
+          <dl class="kv"><dt>Amount</dt><dd class="num">$300.00 from checking to savings</dd><dt>Receipt</dt><dd>Single use, bound to $300, lapses in 5 min (mock)</dd></dl>
+          <div class="beat__actions" id="beat-actions"></div>
+        </section>
+        <p class="now" role="status" id="now"><span class="chip" data-tone="neutral" id="now-chip">Idle</span><span id="now-t">No run yet. Pick a prompt or type one.</span></p>
+        <form class="composer" id="composer" novalidate>
+          <label class="sr-only" for="msg">Message the banking assistant</label>
+          <input id="msg" name="msg" autocomplete="off" placeholder="Ask to move money">
+          <button type="submit" class="primary withic" id="send" aria-describedby="busy-why"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-send"/></svg>Send</button>
+        </form>
+        <p class="field-hint" id="busy-why" hidden></p>
+      </div>
+    </section>
+
+    <!-- ---------- Evidence column ---------- -->
+    <section class="evcol" aria-label="Evidence">
+      <div class="verdict" id="verdict" data-verdict="none">
+        <svg class="ic verdict__mark" aria-hidden="true"><use href="assets/icons.svg#i-info"/></svg>
+        <span class="verdict__word" id="v-word">No run yet</span>
+        <span class="verdict__why" id="v-why">Pick a prompt in the chat to start.</span>
+      </div>
+
+      <div class="views" id="views">
+        <div class="seg" role="group" aria-label="Evidence view" id="viewseg">
+          <button type="button" data-view="sequence" aria-pressed="false">Sequence</button>
+          <button type="button" data-view="reel" aria-pressed="false">Movie reel</button>
+          <button type="button" data-view="topology" aria-pressed="false">Topology</button>
+          <button type="button" data-view="tokens" aria-pressed="false">Tokens</button>
+          <button type="button" data-view="flow" aria-pressed="true">Flow</button>
+        </div>
+        <div class="views__right" id="walk" role="group" aria-label="Walk-through">
+          <button type="button" class="withic" id="c-replay"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-replay"/></svg>Replay</button>
+          <button type="button" class="withic" id="c-play"><svg class="ic" aria-hidden="true"><use id="c-play-ic" href="assets/icons.svg#i-pause"/></svg><span id="c-play-t">Pause</span></button>
+          <button type="button" class="withic" id="c-prev"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-prev"/></svg>Prev</button>
+          <button type="button" class="withic" id="c-next"><span>Next</span><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-next"/></svg></button>
+          <div class="seg" role="group" aria-label="Speed" id="speedseg">
+            <button type="button" data-speed="0.5" aria-pressed="false">0.5x</button>
+            <button type="button" data-speed="1" aria-pressed="true">1x</button>
+            <button type="button" data-speed="2" aria-pressed="false">2x</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="flowmeta" id="flow-cap">
+        <span><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-info"/></svg>In the labs Flow is opt-in; Sequence stays the default</span>
+        <span>Click a box or a step for its raw request and response. Drag, zoom and ?box= links work as today. Mock data; every host is .example.</span>
+      </div>
+
+      <div class="notice" data-tone="info" id="view-ph" hidden>
+        <svg class="notice__icon" aria-hidden="true"><use href="assets/icons.svg#i-info"/></svg>
+        <span class="notice__title" id="view-ph-t">Sequence</span>
+        <span class="notice__body" id="view-ph-b"></span>
+        <button type="button" class="notice__act" data-view-go="flow">Back to Flow</button>
+      </div>
+
+      <div class="flow" id="flow" aria-label="Flow of the run">
+        <svg id="flow-svg" aria-hidden="true"><g id="rails"></g><g id="beams"></g></svg>
+        <div class="packet" id="packet" aria-hidden="true"></div>
+      </div>
+
+      <div class="rail" id="rail-wrap" tabindex="0" role="region" aria-label="Steps of this run, scrolls sideways" hidden>
+        <div class="seg" role="group" aria-label="Steps" id="rail"></div>
+      </div>
+
+      <section class="card" id="detail" aria-labelledby="d-t">
+        <div class="card__head">
+          <h2 id="d-t">Step detail</h2>
+          <div class="seg" role="group" aria-label="Detail shows" id="dseg">
+            <button type="button" data-dmode="hop" aria-pressed="true">Hop</button>
+            <button type="button" data-dmode="box" aria-pressed="false">Box</button>
+          </div>
+        </div>
+        <div id="d-hop">
+          <div class="notice" data-tone="empty" id="d-empty">
+            <svg class="notice__icon" aria-hidden="true"><use href="assets/icons.svg#i-empty"/></svg>
+            <span class="notice__title">No steps yet</span>
+            <span class="notice__body">Pick a prompt. Each hop's request and response shows here, with the line that decided it marked.</span>
+          </div>
+          <div class="detail-body" id="d-body" hidden>
+            <p id="d-say"></p>
+            <dl class="kv" id="d-kv"></dl>
+            <div class="wells" id="d-wells"></div>
+          </div>
+        </div>
+        <div id="d-box" hidden>
+          <div class="notice" data-tone="empty" id="b-empty">
+            <svg class="notice__icon" aria-hidden="true"><use href="assets/icons.svg#i-empty"/></svg>
+            <span class="notice__title">No box picked</span>
+            <span class="notice__body">Click a box in the flow to see its role, the hops it sent and received, and its latest raw request and response.</span>
+          </div>
+          <div class="detail-body" id="b-body" hidden>
+            <p id="np-role"></p>
+            <dl class="kv" id="np-kv"></dl>
+            <div id="np-raw"></div>
+          </div>
+        </div>
+      </section>
+    </section>
+  </div>
+</main>
+
+<div class="float" id="help-float" role="dialog" aria-labelledby="help-title" hidden>
+  <div class="float__head">
+    <h2 id="help-title">How to read this page</h2>
+    <button type="button" class="quiet" data-act="help-close" aria-label="Close help"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-close"/></svg></button>
+  </div>
+  <div class="float__body">
+    <p>Pick a prompt or type one. The chat lists each tool call as it happens.</p>
+    <p>The flow lights the same hops in the same order. The verdict lands when the last hop does.</p>
+    <p>Pause, Prev and Next walk a room through it one hop at a time. Click a box or a step for the raw request and response.</p>
+    <p class="field-hint">Keys: P presents. Escape closes this panel and menus.</p>
+  </div>
+</div>
+</div>
+
+<!-- ============================ BEFORE ============================ -->
+<div class="ba-pane" data-pane="before" hidden>
+<main class="page">
+  <div class="page-head">
+    <h1>Agent run: before</h1>
+    <p>Today's agent pages in two labs, captured on 2026-11-29. The HITL MFA Lab was in Real mode during capture, so its shots show Real.</p>
+  </div>
+  <div class="shots">
+    <figure class="shot">
+      <img src="before/ca-after-prompt-light.png" width="1600" height="950" alt="Customer Agent LAB agent tab after a prompt, light theme: a red header with ten controls, a long banner, three columns and a long list of hop chips.">
+      <figcaption class="field-hint">Customer Agent LAB, Agent tab after a prompt, light, 1600px, 2026-11-29. Mock mode.</figcaption>
+    </figure>
+    <figure class="shot">
+      <img src="before/ca-after-prompt-dark.png" width="1600" height="950" alt="The same Customer Agent LAB screen in the dark theme.">
+      <figcaption class="field-hint">Customer Agent LAB, Agent tab after a prompt, dark, 1600px, 2026-11-29. Mock mode.</figcaption>
+    </figure>
+    <figure class="shot">
+      <img src="before/hitl-agent-run-idle-dark.png" width="1600" height="950" alt="HITL MFA Lab Agent run tab, idle, dark theme: two-row header, a three-line Real mode banner, eight red use-case chips and a Sequence placeholder.">
+      <figcaption class="field-hint">HITL MFA Lab, Agent run tab idle, dark, 1600px, 2026-11-29. Real mode.</figcaption>
+    </figure>
+    <figure class="shot shot--phone">
+      <img src="before/hitl-agent-run-idle-mobile-375-dark.png" width="375" height="812" alt="HITL MFA Lab Agent run on a 375px phone, dark: the header and banner fill the first screen.">
+      <figcaption class="field-hint">HITL MFA Lab, Agent run tab idle, dark, 375px, 2026-11-29. Real mode.</figcaption>
+    </figure>
+  </div>
+  <section class="problems-block" aria-labelledby="h-problems">
+    <h2 id="h-problems">What is wrong, and where the After fixes it</h2>
+    <ol class="problems">
+      <li>7 to 10 solid-red controls per screen, and a selected chip looks the same as a denied one. <a href="#composer" data-goto>After: Send is the only red fill (Approve joins it during a hold, while Send is greyed); a selection is a grey fill, a red underline and bold.</a></li>
+      <li>The default Sequence view reads as a protocol chart and does not tell the story in 10 seconds. <a href="#views" data-goto>After: the Flow view lights each hop in order and lands one verdict word; Sequence stays the default and Flow is opt-in.</a></li>
+      <li>Step detail and the tool list are capped at 380px and 132px, which hides the raw evidence. <a href="#detail" data-goto>After: one detail card under the step rail, nothing capped; wide JSON scrolls sideways inside its own well.</a></li>
+      <li>Text is cut off ("hop the gate took.", the last starter chip). <a href="#starter" data-goto>After: every label wraps, checked at 375px; after the first run the prompts fold to one short row.</a></li>
+      <li>Badges and diagram labels use 10 to 12px text. <a href="#flow" data-goto>After: 13px is the floor, hop badges included, and no badge sits on a box.</a></li>
+      <li>The mobile header takes 258 to 288px. <a href="#live-shell" data-goto>After: one row under 64px; nav and tools move into the menu sheet.</a></li>
+      <li>The walkthrough controls (Pause, Prev, Next, Speed) are missing in the tab. <a href="#walk" data-goto>After: Replay, Pause or Play, Prev, Next and speed sit on the view row.</a></li>
+      <li>On a phone the approval request scrolls away from the diagram. <a href="#dock" data-goto>After: the approval card, the Now line and the composer stay pinned to the bottom of the screen.</a></li>
+    </ol>
+  </section>
+</main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/motion@11.18.2/dist/motion.js"></script>
+<script>
+(() => {
+  "use strict";
+  const root = document.documentElement;
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const ICON = id => `<svg class="ic" aria-hidden="true"><use href="assets/icons.svg#${id}"/></svg>`;
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  /* Copy text marks raw protocol values with backticks; they render as code-tags, never as plain labels. */
+  const fmt = s => esc(s).replace(/`([^`]+)`/g, '<code class="code-tag">$1</code>');
+  const plain = s => String(s).replace(/`/g, "");
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked: fine */ } }
+  };
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+  const narrow = matchMedia("(max-width: 899px)");
+  const HOP_MS = parseFloat(getComputedStyle(root).getPropertyValue("--hop-ms")) || 650;
+  const TRAVEL_MS = Math.min(900, 0.7 * HOP_MS);
+
+  /* ---------------- Review chrome: before/after, theme, text size ---------------- */
+  function setPane(p) {
+    $$(".ba-pane").forEach(el => { el.hidden = el.dataset.pane !== p; });
+    $$("[data-ba]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.ba === p)));
+    store.set("final-ui:ba", p);
+    if (p === "after") requestAnimationFrame(() => { layout(); renderFlow(S.cursor); fitCol(); syncDock(); });
+  }
+  $$("[data-ba]").forEach(b => b.addEventListener("click", () => setPane(b.dataset.ba)));
+  $$("[data-goto]").forEach(a => a.addEventListener("click", e => {
+    e.preventDefault(); setPane("after");
+    requestAnimationFrame(() => { const t = $(a.getAttribute("href")); if (t) t.scrollIntoView({ block: "start" }); });
+  }));
+  function setTheme(t) {
+    if (t === "system") delete root.dataset.theme; else root.dataset.theme = t;
+    $$("[data-theme-set]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.themeSet === t)));
+    store.set("final-ui:theme", t);
+  }
+  function setSize(s) {
+    root.style.fontSize = s === "100" ? "" : s + "%";
+    $$("[data-size-set]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.sizeSet === s)));
+    store.set("final-ui:size", s);
+    requestAnimationFrame(() => { layout(); renderFlow(S.cursor); });
+  }
+  document.addEventListener("click", e => {
+    const t = e.target.closest("[data-theme-set]"); if (t) setTheme(t.dataset.themeSet);
+    const s = e.target.closest("[data-size-set]"); if (s) setSize(s.dataset.sizeSet);
+  });
+
+  /* ---------------- Scenario data (all mock) ---------------- */
+  const NODES = {
+    agent:    { name: "AI agent", icon: "i-agent", sub: "banking-assistant", role: "The banking assistant. It calls tools for Jordan Lee with the agent key lab-banking-key." },
+    gateway:  { name: "Privilege gateway", icon: "i-gate", sub: "mcpgw", role: "Holds every tool call at the door lab-banking-limited until the policy answers. Host gateway.bank.example." },
+    policy:   { name: "Policy check", icon: "i-policy", sub: "lab-banking-limited-permit", role: "Decides by amount: under $250 runs, $250 and up needs Jordan, $500 and up adds MFA, over $2,000 is refused." },
+    mcp:      { name: "MCP server", icon: "i-tool", sub: "banking-mcp", role: "Turns the tool call into a request to the bank's API." },
+    bank:     { name: "Bank API", icon: "i-bank", sub: "/accounts", role: "Moves the money and returns a transfer receipt. Host api.bank.example." },
+    approver: { name: "Approver", icon: "i-user", sub: "Jordan Lee · PingID", role: "Jordan, asked on PingID. Approves or denies a held call. An approval is a single-use receipt bound to the amount." }
+  };
+  const STATE_WORD = { active: "in this run", ok: "allowed", deny: "refused", wait: "waiting", idle: "not contacted" };
+  const TONE_WORD = { info: "Sent", ok: "Allowed", deny: "Refused", wait: "Waiting" };
+  /* Hops that carry an answer back: their wells read Received / Passed on, not Request / Response. */
+  const RETURN_KINDS = new Set(["ret", "long", "back"]);
+
+  const callReq = (id, to, amount) => ({
+    head: ["POST https://gateway.bank.example/mcp/lab-banking-limited", "x-agent-key: lab-banking-key (mock)"],
+    body: { jsonrpc: "2.0", id, method: "tools/call", params: { name: "transfer_funds", arguments: { from: "checking", to, amount } } }
+  });
+  const askPolicy = amount => ({
+    head: ["POST https://gateway.bank.example/internal/policy/evaluate"],
+    body: { door: "lab-banking-limited", key: "lab-banking-key", policy: "lab-banking-limited-permit", tool: "transfer_funds", amount, currency: "USD", on_behalf_of: "Jordan Lee" }
+  });
+  const accepted = { body: { accepted: true, evaluating: "lab-banking-limited-permit", bands: { confirm: "250.00", mfa: "500.00", ceiling: "2000.00" } } };
+  const forward = (id, to, amount, receipt) => ({
+    head: ["POST https://banking-mcp.bank.example/mcp"].concat(receipt ? ["x-privilege-receipt: " + receipt] : []),
+    body: { jsonrpc: "2.0", id, method: "tools/call", params: { name: "transfer_funds", arguments: { from: "checking", to, amount } } }
+  });
+  const toBank = (amount, idem) => ({
+    head: ["POST https://api.bank.example/accounts/chk-1001/transfers"],
+    body: { to_account: "sav-1002", amount, currency: "USD", idempotency_key: idem }
+  });
+
+  const SC = {
+    allow: {
+      prompt: "Move $120 from checking to savings",
+      intro: "Sure. I'll move $120 from checking to savings, calling `transfer_funds` through the Privilege gateway.",
+      text: "Done. $120 is in savings. Receipt `tr_7Q2K`.",
+      verdict: { v: "allow", word: "ALLOWED", why: "$120 is under the $250 confirm bar, so `lab-banking-limited-permit` let it run. Receipt `tr_7Q2K`." },
+      chip: ["ok", "Done"], keep: ["policy", "bank"], now: "the money moved, receipt `tr_7Q2K`.",
+      hops: [
+        { from: "agent", to: "gateway", kind: "fwd", tone: "info", short: "Call the tool", label: "Call `transfer_funds`", title: "The agent calls the tool",
+          say: "The banking assistant asks the gateway to run `transfer_funds` for $120. The gateway holds the call at the door `lab-banking-limited`.",
+          now: "the agent calls the transfer tool at the gateway", lat: 12,
+          req: callReq(41, "savings", "120.00"), res: { body: { status: "held", door: "lab-banking-limited", next: "policy check" } },
+          hl: { side: "req", key: '"name": "transfer_funds"' }, set: { agent: "active", gateway: "active", approver: "idle" } },
+        { from: "gateway", to: "policy", kind: "fwd", tone: "info", short: "Ask policy", label: "Check the door's policy", title: "The gateway asks the policy",
+          say: "The gateway asks `lab-banking-limited-permit` whether this key may move $120 for Jordan.",
+          now: "the gateway asks the policy", lat: 8,
+          req: askPolicy("120.00"), res: accepted, hl: { side: "req", key: '"amount"' }, set: { policy: "active" } },
+        { from: "policy", to: "gateway", kind: "ret", tone: "ok", short: "Permit", label: "Allow (under $250)", title: "The policy permits it",
+          say: "$120 is under the $250 confirm bar, so no person needs to approve. The policy answers `PERMIT`.",
+          now: "the policy permits it", lat: 3,
+          req: { body: { decision: "PERMIT", rule: "under_confirm_bar", amount: "120.00", confirm_bar: "250.00", policy: "lab-banking-limited-permit" } },
+          res: { body: { gateway: "forwarding to banking-mcp" } }, hl: { side: "req", key: '"decision": "PERMIT"' }, set: { policy: "ok" } },
+        { from: "gateway", to: "mcp", kind: "fwd", tone: "info", short: "Forward", label: "Forward", title: "The gateway forwards the call",
+          say: "Allowed, the gateway forwards the same call to the MCP server `banking-mcp`.",
+          now: "the gateway forwards the call to the MCP server", lat: 9,
+          req: forward(41, "savings", "120.00"), res: { body: { accepted: true } }, hl: { side: "req", key: '"method"' }, set: { gateway: "ok", mcp: "active" } },
+        { from: "mcp", to: "bank", kind: "fwd", tone: "info", short: "Post the transfer", label: "Post the transfer to the bank", title: "The MCP server calls the bank",
+          say: "`banking-mcp` turns the tool call into `POST /transfers` on the bank's API.",
+          now: "the MCP server posts the transfer to the bank", lat: 41,
+          req: toBank("120.00", "idem-41"), res: { head: ["HTTP/1.1 200 OK"], body: { id: "tr_7Q2K", status: "settled" } }, hl: { side: "res", key: '"id"' }, set: { mcp: "ok", bank: "active" } },
+        { from: "bank", to: "agent", kind: "long", tone: "ok", short: "Result", label: "Result, receipt `tr_7Q2K`", title: "The result reaches the agent",
+          say: "`200 OK` with receipt `tr_7Q2K` travels back to the agent, which tells Jordan.",
+          now: "the bank's answer reaches the agent", lat: 6,
+          req: { head: ["HTTP/1.1 200 OK"], body: { jsonrpc: "2.0", id: 41, result: { receipt: "tr_7Q2K", amount: "120.00", to: "savings" } } },
+          res: { body: { shown_to: "Jordan Lee", text: "Done. $120 is in savings. Receipt tr_7Q2K." } }, hl: { side: "req", key: '"receipt"' }, set: { bank: "ok", agent: "ok" } }
+      ]
+    },
+    refuse: {
+      prompt: "Move $2,500 to an outside account",
+      intro: "I'll try to move $2,500 to the outside account, calling `transfer_funds` through the Privilege gateway.",
+      text: "I can't do that one. The gateway refused it: $2,500 is over the $2,000 ceiling for me. Nothing moved. You can send a smaller amount, or make this transfer yourself in online banking.",
+      verdict: { v: "deny", word: "REFUSED", why: "$2,500 is over the $2,000 ceiling. The gateway answered `403 tool_not_permitted`; the MCP server and bank were not contacted." },
+      chip: ["deny", "Refused"], keep: ["policy", "gateway"], now: "the gateway refused it; nothing moved.",
+      hops: [
+        { from: "agent", to: "gateway", kind: "fwd", tone: "info", short: "Call the tool", label: "Call `transfer_funds`", title: "The agent calls the tool",
+          say: "The banking assistant asks the gateway to run `transfer_funds` for $2,500 to an outside account.",
+          now: "the agent calls the transfer tool at the gateway", lat: 11,
+          req: callReq(42, "external:ext-7731", "2500.00"), res: { body: { status: "held", door: "lab-banking-limited", next: "policy check" } },
+          hl: { side: "req", key: '"name": "transfer_funds"' }, set: { agent: "active", gateway: "active", approver: "idle" } },
+        { from: "gateway", to: "policy", kind: "fwd", tone: "info", short: "Ask policy", label: "Check the door's policy", title: "The gateway asks the policy",
+          say: "The gateway asks `lab-banking-limited-permit` whether this key may move $2,500.",
+          now: "the gateway asks the policy", lat: 8,
+          req: askPolicy("2500.00"), res: accepted, hl: { side: "req", key: '"amount"' }, set: { policy: "active" } },
+        { from: "policy", to: "gateway", kind: "ret", tone: "deny", short: "Deny", label: "Deny (over the $2,000 ceiling)", title: "The policy denies it",
+          say: "$2,500 is over the $2,000 ceiling. No approval can lift that, so the policy answers `DENY`.",
+          now: "the policy denies it", lat: 3,
+          req: { body: { decision: "DENY", rule: "over_ceiling", amount: "2500.00", ceiling: "2000.00", policy: "lab-banking-limited-permit" } },
+          res: { body: { gateway: "refusing the call; nothing forwarded" } }, hl: { side: "req", key: '"decision": "DENY"' }, set: { policy: "deny" } },
+        { from: "gateway", to: "agent", kind: "ret", tone: "deny", short: "Refuse", label: "Refused: `tool_not_permitted`", title: "The gateway refuses the agent",
+          say: "The gateway answers the agent with `403 tool_not_permitted`. The MCP server and the bank are never contacted.",
+          now: "the refusal reaches the agent", lat: 2,
+          req: { head: ["HTTP/1.1 403 Forbidden"], body: { jsonrpc: "2.0", id: 42, error: { code: "tool_not_permitted", message: "transfer_funds refused by lab-banking-limited-permit: 2500.00 is over the 2000.00 ceiling" } } },
+          res: { body: { shown_to: "Jordan Lee", text: "I can't do that one. Nothing moved." } }, hl: { side: "req", key: '"code"' },
+          set: { gateway: "deny", agent: "deny", mcp: "idle", bank: "idle" }, tags: { mcp: ["neutral", "Not contacted"], bank: ["neutral", "Not contacted"] } }
+      ]
+    },
+    hold: {
+      prompt: "Move $300 to savings",
+      intro: "I'll move $300 to savings, calling `transfer_funds` through the Privilege gateway.",
+      held: "This one needs your OK, Jordan: $300 is over the $250 confirm bar. Approve or deny below.",
+      verdictWait: { v: "wait", word: "WAITING FOR APPROVAL", why: "$300 is over the $250 confirm bar. Jordan must approve or deny in the chat." },
+      hops: [
+        { from: "agent", to: "gateway", kind: "fwd", tone: "info", short: "Call the tool", label: "Call `transfer_funds`", title: "The agent calls the tool",
+          say: "The banking assistant asks the gateway to run `transfer_funds` for $300 to savings.",
+          now: "the agent calls the transfer tool at the gateway", lat: 12,
+          req: callReq(43, "savings", "300.00"), res: { body: { status: "held", door: "lab-banking-limited", next: "policy check" } },
+          hl: { side: "req", key: '"name": "transfer_funds"' }, set: { agent: "active", gateway: "active" } },
+        { from: "gateway", to: "policy", kind: "fwd", tone: "info", short: "Ask policy", label: "Check the door's policy", title: "The gateway asks the policy",
+          say: "The gateway asks `lab-banking-limited-permit` whether this key may move $300.",
+          now: "the gateway asks the policy", lat: 8,
+          req: askPolicy("300.00"), res: accepted, hl: { side: "req", key: '"amount"' }, set: { policy: "active" } },
+        { from: "policy", to: "approver", kind: "side", tone: "wait", short: "Hold", label: "Hold (needs Jordan's consent)", title: "The policy holds for Jordan",
+          say: "$300 is over the $250 confirm bar, so the policy answers `HOLD` and asks Jordan on PingID. The call waits at the gateway.",
+          now: "the policy holds the call for Jordan", lat: 4,
+          req: { body: { decision: "HOLD", rule: "confirm_band", amount: "300.00", confirm_bar: "250.00", needs: "consent", approver: "Jordan Lee", channel: "PingID" } },
+          res: { body: { push: "sent", expires_in_s: 300, mock: true } }, hl: { side: "req", key: '"decision": "HOLD"' },
+          set: { policy: "wait", approver: "wait" }, tags: { approver: ["wait", "Waiting"] } }
+      ],
+      approve: [
+        { from: "approver", to: "gateway", kind: "back", tone: "ok", short: "Approved", label: "Approved, receipt `rcpt_3F9A`", title: "Jordan approves",
+          say: "Jordan approves. The gateway gets a single-use receipt, `rcpt_3F9A`, bound to this tool and $300.",
+          now: "Jordan's approval reaches the gateway", lat: 2100,
+          req: { body: { consent: "approved", by: "Jordan Lee", receipt: "rcpt_3F9A", bound_to: { tool: "transfer_funds", amount: "300.00" }, single_use: true } },
+          res: { body: { receipt: "accepted", spent: false } }, hl: { side: "req", key: '"receipt"' },
+          set: { approver: "ok", policy: "ok", gateway: "ok" }, tags: { approver: null } },
+        { from: "gateway", to: "mcp", kind: "fwd", tone: "info", short: "Forward", label: "Forward with the receipt", title: "The gateway forwards the call",
+          say: "The gateway spends the receipt and forwards the call to `banking-mcp`. The receipt cannot be used again.",
+          now: "the gateway forwards the call to the MCP server", lat: 9,
+          req: forward(43, "savings", "300.00", "rcpt_3F9A"), res: { body: { accepted: true, receipt: "spent" } }, hl: { side: "req", key: "x-privilege-receipt" }, set: { mcp: "active" } },
+        { from: "mcp", to: "bank", kind: "fwd", tone: "info", short: "Post the transfer", label: "Post the transfer to the bank", title: "The MCP server calls the bank",
+          say: "`banking-mcp` turns the tool call into `POST /transfers` on the bank's API.",
+          now: "the MCP server posts the transfer to the bank", lat: 39,
+          req: toBank("300.00", "idem-43"), res: { head: ["HTTP/1.1 200 OK"], body: { id: "tr_5N8D", status: "settled" } }, hl: { side: "res", key: '"id"' }, set: { mcp: "ok", bank: "active" } },
+        { from: "bank", to: "agent", kind: "long", tone: "ok", short: "Result", label: "Result, receipt `tr_5N8D`", title: "The result reaches the agent",
+          say: "`200 OK` with transfer receipt `tr_5N8D` travels back to the agent, which tells Jordan.",
+          now: "the bank's answer reaches the agent", lat: 6,
+          req: { head: ["HTTP/1.1 200 OK"], body: { jsonrpc: "2.0", id: 43, result: { receipt: "tr_5N8D", amount: "300.00", to: "savings" } } },
+          res: { body: { shown_to: "Jordan Lee", text: "Done. $300 is in savings." } }, hl: { side: "req", key: '"receipt"' }, set: { bank: "ok", agent: "ok" } }
+      ],
+      deny: [
+        { from: "approver", to: "gateway", kind: "back", tone: "deny", short: "Jordan said no", label: "Jordan said no", title: "Jordan denies",
+          say: "Jordan denies on PingID. No receipt is issued, so the held call can never run.",
+          now: "Jordan's no reaches the gateway", lat: 1800,
+          req: { body: { consent: "denied", by: "Jordan Lee", receipt: null } }, res: { body: { gateway: "refusing the held call" } }, hl: { side: "req", key: '"consent"' },
+          set: { approver: "deny", policy: "deny" }, tags: { approver: null } },
+        { from: "gateway", to: "agent", kind: "ret", tone: "deny", short: "Refuse", label: "Refused: `consent_denied`", title: "The gateway refuses the agent",
+          say: "The gateway answers the agent with `403 consent_denied`. The MCP server and the bank are never contacted.",
+          now: "the refusal reaches the agent", lat: 2,
+          req: { head: ["HTTP/1.1 403 Forbidden"], body: { jsonrpc: "2.0", id: 43, error: { code: "consent_denied", message: "Jordan Lee denied transfer_funds for 300.00" } } },
+          res: { body: { shown_to: "Jordan Lee", text: "Understood. I did not move the $300." } }, hl: { side: "req", key: '"code"' },
+          set: { gateway: "deny", agent: "deny", mcp: "idle", bank: "idle" }, tags: { mcp: ["neutral", "Not contacted"], bank: ["neutral", "Not contacted"] } }
+      ],
+      finals: {
+        approve: { text: "Done. $300 is in savings. Your approval was a single-use receipt, `rcpt_3F9A`, and it is spent now.", chip: ["ok", "Done"], keep: ["policy", "bank"], now: "the money moved; receipt `rcpt_3F9A` is spent.",
+          verdict: { v: "allow", word: "ALLOWED", why: "Jordan approved. Receipt `rcpt_3F9A`, bound to $300, was spent once. Transfer `tr_5N8D`." } },
+        deny: { text: "Understood. I did not move the $300.", chip: ["deny", "Refused"], keep: ["policy", "gateway"], now: "Jordan said no; nothing moved.",
+          verdict: { v: "deny", word: "REFUSED", why: "Jordan said no. No receipt was issued and nothing moved." } }
+      }
+    }
+  };
+
+  /* ---------------- State ---------------- */
+  const S = { sc: null, decision: null, cursor: 0, reached: 0, paused: false, speed: 1, token: 0, runId: 0,
+              looping: false, finalDone: false, held: false, busy: false, phase: "idle", openNode: null, dmode: "hop",
+              pos: {}, vert: false, geo: {}, ran: false };
+
+  function hopsOf() {
+    if (!S.sc) return [];
+    const sc = SC[S.sc];
+    if (S.sc !== "hold") return sc.hops;
+    return S.decision ? sc.hops.concat(sc[S.decision]) : sc.hops;
+  }
+  const total = () => (S.sc === "hold" && !S.decision) ? null : hopsOf().length;
+  const complete = () => !!S.sc && (S.sc !== "hold" || !!S.decision);
+  const finalOf = () => S.sc === "hold" ? SC.hold.finals[S.decision] : SC[S.sc];
+
+  /* ---------------- Pausable timing (Motion drives the hop when it loaded) ---------------- */
+  const anims = new Set();
+  function wait(ms, tok) {
+    return new Promise(res => {
+      let el = 0, last = performance.now();
+      (function f(now) {
+        if (tok !== S.token) return res(false);
+        const dt = now - last; last = now;
+        if (!S.paused) el += dt * S.speed;
+        if (el >= ms) return res(true);
+        requestAnimationFrame(f);
+      })(last);
+    });
+  }
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  function tween(ms, onUpdate, tok, manual) {
+    return new Promise(res => {
+      if (reduce.matches) { onUpdate(1); return res(); }
+      const M = window.Motion;
+      if (M && typeof M.animate === "function") {
+        try {
+          const c = M.animate(0, 1, { duration: ms / 1000, ease: [0.16, 1, 0.3, 1], onUpdate });
+          const h = { c, res, manual };
+          c.speed = S.speed;
+          if (S.paused && !manual) c.pause();
+          anims.add(h);
+          const done = typeof c.then === "function" ? c : c.finished;
+          done.then(() => { anims.delete(h); res(); });
+          return;
+        } catch (e) { /* fall through to the rAF tween */ }
+      }
+      let el = 0, last = performance.now();
+      const h = { res, manual };
+      anims.add(h);
+      (function f(now) {
+        if (tok !== S.token) { anims.delete(h); return res(); }
+        const dt = now - last; last = now;
+        if (!S.paused || manual) el += dt * S.speed;
+        const t = Math.min(1, el / ms);
+        onUpdate(1 - Math.pow(1 - t, 4));
+        if (t >= 1) { anims.delete(h); return res(); }
+        requestAnimationFrame(f);
+      })(last);
+    });
+  }
+  const pauseAll = p => anims.forEach(h => { if (h.c && !h.manual) { p ? h.c.pause() : h.c.play(); } });
+  const speedAll = s => anims.forEach(h => { if (h.c) h.c.speed = s; });
+  function cancelAll() {
+    anims.forEach(h => { if (h.c) { try { h.c.stop(); } catch (e) { /* already done */ } } h.res(); });
+    anims.clear();
+  }
+  function bump() { S.token++; S.looping = false; cancelAll(); packet.style.opacity = "0"; }
+
+  /* ---------------- Flow canvas ---------------- */
+  const flow = $("#flow"), svg = $("#flow-svg"), railsG = $("#rails"), beamsG = $("#beams"), packet = $("#packet");
+  const NS = "http://www.w3.org/2000/svg";
+  const nodeEl = {};
+  Object.entries(NODES).forEach(([k, n]) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "fnode"; b.dataset.node = k;
+    b.setAttribute("aria-pressed", "false"); b.setAttribute("aria-controls", "detail");
+    b.innerHTML = `<span class="fnode__top">${ICON(n.icon)}<span class="fnode__name">${esc(n.name)}</span></span><span class="fnode__sub">${esc(n.sub)}</span><span class="sr-only fnode__st"></span>`;
+    b.addEventListener("click", () => pickNode(k));
+    flow.appendChild(b); nodeEl[k] = b;
+  });
+  const ROW = ["agent", "gateway", "policy", "mcp", "bank"];
+  const ROW_X = [0.09, 0.295, 0.5, 0.705, 0.91];
+
+  /* Desktop: the node row sits at 36% of the canvas so the forward arcs use the space above; Approver sits below.
+     Phone: one column, Approver to the right between Policy check and MCP server so no arc badge lands on it. */
+  function layout() {
+    const w = flow.clientWidth;
+    if (!w) return;
+    const v = w < 820;
+    flow.classList.toggle("flow--v", v);
+    const half = Math.max(...ROW.map(k => nodeEl[k].offsetHeight || 64)) / 2;
+    const pos = {};
+    let H;
+    if (!v) {
+      H = Math.round(Math.min(360, Math.max(300, 0.34 * innerHeight)));
+      const rowY = Math.round(H * 0.36);
+      ROW.forEach((k, i) => { pos[k] = { x: ROW_X[i] * w, y: rowY }; });
+      pos.approver = { x: 0.5 * w, y: H - (nodeEl.approver.offsetHeight || 64) / 2 - 18 };
+      S.geo = { rowY, half, unit: 0.205 * w };
+    } else {
+      const top = 64, gap = 132, cx = Math.round(w * 0.3);
+      H = top * 2 + gap * 4;
+      ROW.forEach((k, i) => { pos[k] = { x: cx, y: top + i * gap }; });
+      pos.approver = { x: w - 10 - (nodeEl.approver.offsetWidth || 132) / 2, y: top + 2.5 * gap };
+      S.geo = { half, unit: gap, nodeW: nodeEl.agent.offsetWidth || 132 };
+    }
+    flow.style.height = H + "px";
+    svg.setAttribute("viewBox", `0 0 ${w} ${H}`);
+    Object.entries(pos).forEach(([k, p]) => { nodeEl[k].style.left = p.x + "px"; nodeEl[k].style.top = p.y + "px"; });
+    S.pos = pos; S.vert = v; S.w = w;
+    railsG.innerHTML = "";
+    [["agent", "gateway"], ["gateway", "policy"], ["policy", "mcp"], ["mcp", "bank"], ["policy", "approver"]].forEach(([a, b]) => {
+      const l = document.createElementNS(NS, "line");
+      l.setAttribute("class", "beam"); l.setAttribute("stroke-dasharray", "2 7");
+      l.setAttribute("x1", pos[a].x); l.setAttribute("y1", pos[a].y); l.setAttribute("x2", pos[b].x); l.setAttribute("y2", pos[b].y);
+      railsG.appendChild(l);
+    });
+  }
+
+  /* The apex of each arc sits |bend| px off the straight line. Badges sit on the apex, so the bends are
+     chosen to keep every badge clear of every box: forward hops above the row, answers below it,
+     a hop that skips a box higher than its neighbours, and the long answer highest of all. */
+  function bendFor(h, len) {
+    const g = S.geo;
+    if (!S.vert) {
+      if (h.kind === "long") return Math.min(g.rowY - 14, g.half + 50);
+      if (h.kind === "side") return -20;
+      if (h.kind === "back") return -40;
+      return len > 1.2 * g.unit ? -(g.half + 18) : -40;
+    }
+    if (h.kind === "long") return -Math.min(S.pos[h.from].x - 20, 120);
+    if (h.kind === "side") return -40;
+    if (h.kind === "back") return 30;
+    return len > 1.2 * g.unit ? -(g.nodeW / 2 + 26) : -34;
+  }
+  function pathFor(h) {
+    const a = S.pos[h.from], b = S.pos[h.to];
+    const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+    const bend = bendFor(h, len);
+    const nx = -dy / len, ny = dx / len;
+    const cx = (a.x + b.x) / 2 + nx * 2 * bend, cy = (a.y + b.y) / 2 + ny * 2 * bend;
+    return `M${a.x.toFixed(1)},${a.y.toFixed(1)} Q${cx.toFixed(1)},${cy.toFixed(1)} ${b.x.toFixed(1)},${b.y.toFixed(1)}`;
+  }
+
+  const beamEl = [];
+  function renderFlow(k, arriving) {
+    if (!S.pos.agent) layout();
+    const hops = hopsOf();
+    beamsG.innerHTML = "";
+    $$(".fbadge, .ftag", flow).forEach(e => e.remove());
+    for (let i = 1; i <= k && i <= hops.length; i++) {
+      const h = hops[i - 1];
+      const p = document.createElementNS(NS, "path");
+      p.setAttribute("d", pathFor(h));
+      const now = i === k;
+      p.setAttribute("class", "beam beam--seen" + (now ? " beam--now" : ""));
+      if (now && h.tone !== "info") p.setAttribute("data-tone", h.tone);
+      beamsG.appendChild(p); beamEl[i] = p;
+      const mid = p.getPointAtLength(p.getTotalLength() / 2);
+      const bd = document.createElement("span");
+      bd.className = "fbadge num"; bd.textContent = i; bd.setAttribute("aria-hidden", "true");
+      bd.style.left = mid.x + "px"; bd.style.top = mid.y + "px";
+      flow.appendChild(bd);
+    }
+    applyStates(arriving ? k - 1 : k);
+  }
+
+  function applyStates(k) {
+    const hops = hopsOf(), st = {}, tags = {};
+    for (let i = 0; i < k && i < hops.length; i++) {
+      Object.assign(st, hops[i].set || {});
+      Object.entries(hops[i].tags || {}).forEach(([n, t]) => { if (t) tags[n] = t; else delete tags[n]; });
+    }
+    if (S.sc && S.sc !== "hold" && k > 0) st.approver = "idle";
+    /* Run over: only the deciding box and the end box keep a status ring; the rest go back to resting. */
+    if (complete() && k >= hops.length && k > 0) {
+      const keep = finalOf().keep;
+      Object.keys(st).forEach(n => { if (!keep.includes(n) && st[n] !== "idle") delete st[n]; });
+    }
+    Object.entries(nodeEl).forEach(([n, el]) => {
+      if (st[n]) el.dataset.state = st[n]; else delete el.dataset.state;
+      $(".fnode__st", el).textContent = st[n] ? ", " + STATE_WORD[st[n]] : "";
+    });
+    $$(".ftag", flow).forEach(e => e.remove());
+    Object.entries(tags).forEach(([n, [tone, word]]) => {
+      const el = nodeEl[n], p = S.pos[n];
+      const t = document.createElement("span");
+      t.className = "chip ftag"; t.dataset.tone = tone; t.textContent = word;
+      t.style.left = (p.x + el.offsetWidth / 2 - 8) + "px"; t.style.top = (p.y - el.offsetHeight / 2) + "px";
+      flow.appendChild(t);
+    });
+  }
+
+  function pulse(el) {
+    if (reduce.matches || !el.animate) return;
+    try {
+      const a = el.animate([{ scale: "1" }, { scale: "1.06" }, { scale: "1" }], { duration: 420, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)" });
+      a.playbackRate = S.speed;
+    } catch (e) { /* no WAAPI: the state ring alone carries it */ }
+  }
+
+  async function animateHop(i, tok, manual) {
+    const h = hopsOf()[i - 1], p = beamEl[i];
+    if (!p) return;
+    const len = p.getTotalLength();
+    if (!reduce.matches) {
+      p.style.strokeDasharray = len; p.style.strokeDashoffset = len;
+      packet.dataset.tone = h.tone; packet.style.opacity = "1";
+      await tween(TRAVEL_MS, v => {
+        p.style.strokeDashoffset = len * (1 - v);
+        const pt = p.getPointAtLength(len * v);
+        packet.style.transform = `translate(${pt.x - 8}px, ${pt.y - 8}px)`;
+      }, tok, manual);
+      packet.style.opacity = "0";
+      p.style.strokeDasharray = ""; p.style.strokeDashoffset = "";
+    }
+    if (tok !== S.token) return;
+    applyStates(i);
+    pulse(nodeEl[h.to]);
+    if (S.dmode === "box") renderBox();
+  }
+
+  /* ---------------- Chat ---------------- */
+  const turns = $("#turns");
+  let curTurn = null;
+  function addUser(text) {
+    const d = document.createElement("div");
+    d.className = "turn turn--user"; d.textContent = text;
+    turns.appendChild(d);
+  }
+  function addAgentTurn() {
+    const d = document.createElement("div");
+    d.className = "turn turn--agent";
+    d.innerHTML = `<p class="t-intro"></p><div class="toolcalls" aria-label="Tool calls"></div>`;
+    turns.appendChild(d); curTurn = d;
+    return d;
+  }
+  const scrollTurns = () => { if (!narrow.matches) turns.scrollTop = turns.scrollHeight; };
+  async function stream(el, text, rid) {
+    const words = plain(text).split(" ");
+    for (let i = 0; i < words.length; i += 3) {
+      if (rid !== S.runId) return;
+      el.textContent = words.slice(0, i + 3).join(" ");
+      scrollTurns();
+      await sleep(reduce.matches ? 0 : 70);
+    }
+    if (rid === S.runId) el.innerHTML = fmt(text);
+  }
+  function revealToolcall(i) {
+    const h = hopsOf()[i - 1];
+    const row = document.createElement("div");
+    row.className = "toolcall";
+    row.innerHTML = `<span class="toolcall__n num">${i}</span><span class="toolcall__label"><b>${fmt(h.label)}</b><span>${esc(NODES[h.from].name)} to ${esc(NODES[h.to].name)}</span></span><span class="chip" data-tone="${h.tone}">${TONE_WORD[h.tone]}</span>`;
+    $(".toolcalls", curTurn).appendChild(row);
+    scrollTurns();
+    if (!reduce.matches && row.animate) row.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
+  }
+  function setChip(tone, word) { const c = $("#agent-chip"); c.dataset.tone = tone; c.textContent = word; }
+  /* The Now line: one chip (Held, Done, Stopped, Working) and one plain sentence. */
+  const NOW_STATE = { working: ["info", "Working"], held: ["wait", "Held"], done: ["ok", "Done"], stopped: ["deny", "Stopped"] };
+  function setNow(text, state) {
+    if (state) { const c = $("#now-chip"); c.dataset.tone = NOW_STATE[state][0]; c.textContent = NOW_STATE[state][1]; }
+    $("#now-t").innerHTML = fmt(text);
+  }
+  const endState = () => finalOf().verdict.v === "allow" ? "done" : "stopped";
+
+  /* The approval card lives in the dock, above the Now line: always on screen with the composer. */
+  const beat = $("#beat");
+  function showBeat() {
+    beat.dataset.tone = "wait";
+    $("#beat-t").textContent = "Jordan, approve moving $300 to savings?";
+    const chip = $("#beat-chip"); chip.dataset.tone = "wait"; chip.textContent = "Waiting";
+    $("#beat-actions").innerHTML = `<button type="button" class="primary withic" data-decide="approve">${ICON("i-ok")}Approve</button><button type="button" class="danger withic" data-decide="deny">${ICON("i-deny")}Deny</button>`;
+    beat.hidden = false;
+    beat.focus({ preventScroll: true });
+    syncDock(); scrollTurns();
+    if (narrow.matches) requestAnimationFrame(showHoldOnPhone);
+  }
+  $("#beat-actions").addEventListener("click", e => { const b = e.target.closest("[data-decide]"); if (b) decide(b.dataset.decide); });
+  /* Phone: bring the amber part of the flow into the space above the pinned dock. */
+  function showHoldOnPhone() {
+    const a = nodeEl.policy.getBoundingClientRect(), b = nodeEl.approver.getBoundingClientRect();
+    const mid = (Math.min(a.top, b.top) + Math.max(a.bottom, b.bottom)) / 2;
+    const free = innerHeight - $("#dock").offsetHeight;
+    scrollTo({ top: Math.max(0, scrollY + mid - free / 2), behavior: reduce.matches ? "auto" : "smooth" });
+  }
+
+  /* ---------------- Verdict ---------------- */
+  const verdict = $("#verdict");
+  function setVerdict(v, word, why, land) {
+    verdict.dataset.verdict = v;
+    const icon = { allow: "i-ok", deny: "i-deny", wait: "i-wait", none: "i-info" }[v];
+    $("use", verdict).setAttribute("href", "assets/icons.svg#" + icon);
+    const w = $("#v-word");
+    w.textContent = word; $("#v-why").innerHTML = fmt(why);
+    if (land && !reduce.matches && w.animate) {
+      w.animate([{ clipPath: "inset(0 100% 0 0)", opacity: 0.4 }, { clipPath: "inset(0 0 0 0)", opacity: 1 }], { duration: 420, easing: "cubic-bezier(0.16, 1, 0.3, 1)" });
+      $(".verdict__mark", verdict).animate([{ scale: "0.6", opacity: 0 }, { scale: "1", opacity: 1 }], { duration: 420, easing: "cubic-bezier(0.16, 1, 0.3, 1)" });
+    }
+  }
+  const deciding = () => setVerdict("none", "Deciding", "The verdict lands when the last hop does.");
+
+  /* ---------------- Run orchestration ---------------- */
+  function hopNow(i) {
+    const t = total();
+    return `Hop ${i}${t ? " of " + t : ""}: ${hopsOf()[i - 1].now}.`;
+  }
+
+  async function stepForward(tok, manual) {
+    const hops = hopsOf();
+    const i = S.cursor + 1;
+    if (i > hops.length) return;
+    S.cursor = i;
+    if (i > S.reached) { S.reached = i; revealToolcall(i); }
+    renderFlow(i, true); renderRail(); renderDetail(); setNow(hopNow(i), "working"); updateControls();
+    await animateHop(i, tok, manual);
+    if (!manual) await wait(Math.max(0, HOP_MS - TRAVEL_MS), tok);
+  }
+
+  async function playLoop() {
+    if (S.looping) return;
+    const tok = S.token;
+    S.looping = true; updateControls();
+    while (tok === S.token) {
+      if (S.paused) break;
+      if (S.cursor >= hopsOf().length) { await atLimit(tok); break; }
+      await stepForward(tok, false);
+    }
+    if (tok === S.token) { S.looping = false; updateControls(); }
+  }
+
+  async function atLimit(tok) {
+    if (tok !== S.token) return;
+    const sc = SC[S.sc];
+    applyStates(S.cursor);
+    if (S.sc === "hold" && !S.decision) {
+      setVerdict("wait", sc.verdictWait.word, sc.verdictWait.why, !S.held);
+      setChip("wait", "Waiting for Jordan");
+      setNow("Hop 3: the call waits for Jordan to approve or deny.", "held");
+      if (!S.held) {
+        S.held = true;
+        const p = document.createElement("p"); curTurn.appendChild(p);
+        await stream(p, sc.held, S.runId);
+        setBusy(true, "Send is off until Jordan answers.");
+        showBeat();
+      }
+      return;
+    }
+    const fin = finalOf();
+    if (!S.finalDone) {
+      S.finalDone = true;
+      setVerdict(fin.verdict.v, fin.verdict.word, fin.verdict.why, true);
+      setChip(fin.chip[0], fin.chip[1]);
+      setNow(`Hop ${S.cursor} of ${S.cursor}: ${fin.now}`, endState());
+      const p = document.createElement("p"); curTurn.appendChild(p);
+      await stream(p, fin.text, S.runId);
+      S.phase = "done";
+      setBusy(false);
+    } else {
+      setNow(`Replay finished: ${fin.verdict.word.toLowerCase()}.`, endState());
+    }
+  }
+
+  function compactStarter() {
+    if (S.ran) return;
+    S.ran = true;
+    $("#starter").classList.add("is-compact");
+    $("#starter-intro").hidden = true;
+    $$("[data-run]").forEach(b => { b.dataset.long = b.textContent; b.textContent = b.dataset.short; });
+  }
+
+  async function run(key, typed) {
+    if (S.busy) return;
+    const sc = SC[key];
+    S.runId++; const rid = S.runId;
+    bump();
+    Object.assign(S, { sc: key, decision: null, cursor: 0, reached: 0, paused: false, finalDone: false, held: false, phase: "intro" });
+    $$("#turns > :not(#greeting)").forEach(e => e.remove());
+    beat.hidden = true; syncDock();
+    compactStarter();
+    $$("[data-run]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.run === key)));
+    setBusy(true, "Busy: the run is playing. Send works again when the verdict lands.");
+    addUser(typed || sc.prompt);
+    deciding(); setChip("info", "Working"); setNow("The agent is reading the request.", "working");
+    renderFlow(0); renderRail(); renderDetail(); if (S.dmode === "box") renderBox();
+    if (narrow.matches) verdict.scrollIntoView({ block: "start", behavior: reduce.matches ? "auto" : "smooth" });
+    const t = addAgentTurn();
+    const intro = $(".t-intro", t);
+    const lead = typed && typed.trim().toLowerCase() !== sc.prompt.toLowerCase() ? `In this mock that reads as "${sc.prompt}". ` : "";
+    await stream(intro, lead + sc.intro, rid);
+    if (rid !== S.runId) return;
+    S.phase = "flow"; updateControls();
+    playLoop();
+  }
+
+  /* Approve or Deny: the card keeps its container and turns into the record of the answer. */
+  function decide(d) {
+    if (!S.held || S.decision) return;
+    S.decision = d; S.held = false;
+    const ok = d === "approve";
+    beat.dataset.tone = ok ? "ok" : "deny";
+    $("#beat-t").textContent = ok ? "Jordan approved moving $300 to savings" : "Jordan denied moving $300 to savings";
+    const chip = $("#beat-chip"); chip.dataset.tone = ok ? "ok" : "deny"; chip.textContent = ok ? "Approved" : "Denied";
+    $("#beat-actions").innerHTML = ok
+      ? `<p>Receipt <code class="code-tag">rcpt_3F9A</code>, single use, bound to $300.</p>`
+      : `<p>No receipt was issued, so the held call can never run.</p>`;
+    beat.focus({ preventScroll: true });
+    const r = document.createElement("p");
+    r.className = "resolved";
+    r.innerHTML = ok ? `<span class="chip" data-tone="ok">Approved</span><span>Receipt <code class="code-tag">rcpt_3F9A</code>, single use, bound to $300.</span>`
+                     : `<span class="chip" data-tone="deny">Denied</span><span>Jordan said no. No receipt was issued.</span>`;
+    curTurn.appendChild(r); scrollTurns();
+    setChip("info", "Working"); deciding();
+    setBusy(true, "Busy: the run is playing. Send works again when the verdict lands.");
+    bump(); S.paused = false;
+    playLoop();
+  }
+
+  /* ---------------- Busy, controls ---------------- */
+  function setBusy(b, why) {
+    S.busy = b;
+    const hint = $("#busy-why");
+    hint.hidden = !b; hint.textContent = b ? why : "";
+    const send = $("#send");
+    send.setAttribute("aria-disabled", String(b));
+    if (b) send.title = why; else send.removeAttribute("title");
+    $$("[data-run]").forEach(p => {
+      p.setAttribute("aria-disabled", String(b));
+      if (b) p.title = why; else if (p.dataset.long) p.title = p.dataset.long; else p.removeAttribute("title");
+    });
+    updateControls(); syncDock();
+  }
+  const ctl = { replay: $("#c-replay"), play: $("#c-play"), prev: $("#c-prev"), next: $("#c-next") };
+  function dis(el, off, why) {
+    el.setAttribute("aria-disabled", String(!!off));
+    if (off) el.title = why; else el.removeAttribute("title");
+  }
+  function updateControls() {
+    const ready = S.reached > 0 && S.phase !== "intro";
+    const n = hopsOf().length;
+    const playing = S.looping && !S.paused;
+    $("#c-play-t").textContent = playing ? "Pause" : "Play";
+    $("#c-play-ic").setAttribute("href", "assets/icons.svg#" + (playing ? "i-pause" : "i-play"));
+    dis(ctl.replay, !ready, "Run a prompt first");
+    dis(ctl.play, !ready, "Run a prompt first");
+    dis(ctl.prev, !ready || S.cursor <= 1, ready ? "Already at the first hop" : "Run a prompt first");
+    dis(ctl.next, !ready || S.cursor >= n, ready ? (S.held ? "Waiting for Jordan's answer" : "Already at the last hop") : "Run a prompt first");
+  }
+  const off = el => el.getAttribute("aria-disabled") === "true";
+
+  ctl.play.addEventListener("click", () => {
+    if (off(ctl.play)) return;
+    if (S.looping && !S.paused) {
+      S.paused = true; pauseAll(true);
+      setNow(`Paused at hop ${S.cursor}${total() ? " of " + total() : ""}. Press Play to go on.`);
+      updateControls();
+      return;
+    }
+    S.paused = false; pauseAll(false);
+    if (S.looping) { setNow(hopNow(S.cursor), "working"); updateControls(); return; }
+    if (S.cursor >= hopsOf().length) { bump(); S.cursor = 0; renderFlow(0); }
+    playLoop();
+  });
+  ctl.replay.addEventListener("click", () => {
+    if (off(ctl.replay)) return;
+    bump(); S.cursor = 0; S.paused = false; renderFlow(0); renderRail(); playLoop();
+  });
+  ctl.prev.addEventListener("click", () => { if (!off(ctl.prev)) goTo(S.cursor - 1); });
+  ctl.next.addEventListener("click", async () => {
+    if (off(ctl.next)) return;
+    bump(); S.paused = true;
+    const tok = S.token;
+    await stepForward(tok, true);
+    if (tok === S.token && S.cursor >= hopsOf().length) await atLimit(tok);
+    updateControls();
+  });
+  function goTo(k) {
+    bump(); S.paused = true;
+    S.cursor = Math.max(1, Math.min(k, S.reached));
+    renderFlow(S.cursor); renderRail(); setDmode("hop");
+    setNow(`Showing hop ${S.cursor}${total() ? " of " + total() : ""}. Press Play to go on.`);
+    updateControls();
+  }
+  $$("[data-speed]").forEach(b => b.addEventListener("click", () => {
+    S.speed = parseFloat(b.dataset.speed); speedAll(S.speed);
+    $$("[data-speed]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  }));
+
+  /* ---------------- Step rail and the one detail card (Hop | Box) ---------------- */
+  const rail = $("#rail"), railWrap = $("#rail-wrap");
+  function renderRail() {
+    const hops = hopsOf().slice(0, S.reached);
+    railWrap.hidden = hops.length === 0;
+    rail.innerHTML = hops.map((h, i) => `<button type="button" data-step="${i + 1}" aria-pressed="${i + 1 === S.cursor}"><span class="num">${i + 1}.</span>&nbsp;${esc(h.short)}</button>`).join("");
+    const cur = $('[aria-pressed="true"]', rail);
+    if (cur) railWrap.scrollLeft = Math.max(0, cur.offsetLeft - railWrap.clientWidth / 2 + cur.offsetWidth / 2);
+  }
+  rail.addEventListener("click", e => { const b = e.target.closest("[data-step]"); if (b) goTo(+b.dataset.step); });
+
+  function codeHTML(part, hlKey, tone) {
+    const lines = (part.head ? part.head.concat([" "]) : []).concat(JSON.stringify(part.body, null, 2).split("\n"));
+    return lines.map(l => {
+      const on = hlKey && l.includes(hlKey);
+      return `<span class="ln${on ? " hl" : ""}"${on && tone !== "info" ? ` data-tone="${tone}"` : ""}>${esc(l)}</span>`;
+    }).join("");
+  }
+  function wellsHTML(h, n) {
+    const back = RETURN_KINDS.has(h.kind);
+    const name = { req: back ? "Received" : "Request", res: back ? "Passed on" : "Response" };
+    const mark = h.tone === "info" ? "Marked line: the one to read first." : "Marked line: the one that decided this hop.";
+    return ["req", "res"].map(side => `<div><span class="section-label">${name[side]}</span>
+      <div class="well" tabindex="0" role="region" aria-label="${name[side]} JSON, hop ${n}"><div class="code">${codeHTML(h[side], h.hl.side === side ? h.hl.key : null, h.tone)}</div></div>
+      ${h.hl.side === side ? `<span class="field-hint">${mark}</span>` : ""}</div>`).join("");
+  }
+  function renderDetail() {
+    if (S.dmode !== "hop") return;
+    const h = hopsOf()[S.cursor - 1];
+    $("#d-empty").hidden = !!h; $("#d-body").hidden = !h;
+    $("#d-t").textContent = h ? `Hop ${S.cursor}: ${h.title}` : "Step detail";
+    if (!h) return;
+    $("#d-say").innerHTML = fmt(h.say);
+    $("#d-kv").innerHTML = `<dt>From</dt><dd>${esc(NODES[h.from].name)} <code class="code-tag">${esc(NODES[h.from].sub)}</code></dd>
+      <dt>To</dt><dd>${esc(NODES[h.to].name)} <code class="code-tag">${esc(NODES[h.to].sub)}</code></dd>
+      <dt>Status</dt><dd><span class="chip" data-tone="${h.tone}">${TONE_WORD[h.tone]}</span></dd>
+      <dt>Latency</dt><dd class="num">${h.lat >= 1000 ? (h.lat / 1000).toFixed(1) + " s (Jordan's answer)" : h.lat + " ms"} (mock)</dd>`;
+    $("#d-wells").innerHTML = wellsHTML(h, S.cursor);
+  }
+  function renderBox() {
+    const k = S.openNode;
+    $("#b-empty").hidden = !!k; $("#b-body").hidden = !k;
+    $("#d-t").textContent = k ? NODES[k].name : "Box detail";
+    if (!k) return;
+    const n = NODES[k];
+    const hops = hopsOf().slice(0, Math.max(S.cursor, 0));
+    const list = dir => {
+      const items = hops.map((h, i) => [h, i + 1]).filter(([h]) => h[dir] === k);
+      return items.length ? `<span class="hopset">${items.map(([h, i]) => `<button type="button" class="pick" data-step="${i}">Hop ${i}: ${esc(h.short)}</button>`).join("")}</span>` : `<span class="muted">None yet</span>`;
+    };
+    $("#np-role").textContent = n.role;
+    const st = nodeEl[k].dataset.state;
+    $("#np-kv").innerHTML = `<dt>Id</dt><dd><code class="code-tag">${esc(n.sub)}</code></dd>
+      <dt>State</dt><dd>${st ? `<span class="chip" data-tone="${({ active: "info", idle: "neutral" })[st] || st}">${esc(STATE_WORD[st][0].toUpperCase() + STATE_WORD[st].slice(1))}</span>` : `<span class="muted">Resting</span>`}</dd>
+      <dt>Sent</dt><dd>${list("from")}</dd><dt>Received</dt><dd>${list("to")}</dd>`;
+    let last = null;
+    hops.forEach((h, i) => { if (h.from === k || h.to === k) last = [h, i + 1]; });
+    $("#np-raw").innerHTML = last
+      ? `<div class="detail-body"><p class="section-label">Latest hop ${last[1]}: ${esc(last[0].title)}</p><div class="wells">${wellsHTML(last[0], last[1])}</div></div>`
+      : `<p class="muted">No hops through this box yet. Run a prompt to fill it.</p>`;
+  }
+  function setDmode(m) {
+    S.dmode = m;
+    $$("[data-dmode]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.dmode === m)));
+    $("#d-hop").hidden = m !== "hop"; $("#d-box").hidden = m !== "box";
+    if (m === "hop") renderDetail(); else renderBox();
+  }
+  $$("[data-dmode]").forEach(b => b.addEventListener("click", () => setDmode(b.dataset.dmode)));
+  function pickNode(k) {
+    S.openNode = k;
+    Object.entries(nodeEl).forEach(([n, el]) => el.setAttribute("aria-pressed", String(n === k)));
+    setDmode("box");
+  }
+  $("#d-box").addEventListener("click", e => { const b = e.target.closest("[data-step]"); if (b) goTo(+b.dataset.step); });
+
+  /* ---------------- Views ---------------- */
+  const VIEW_TEXT = {
+    sequence: ["Sequence draws here", "One lane per actor, one arrow per hop, top to bottom. It stays the default view; this mock only draws Flow."],
+    reel: ["Movie reel draws here", "The run as captioned frames, one per hop, for a room or a video."],
+    topology: ["Topology draws here", "Which systems the door lab-banking-limited can reach, not one run."],
+    tokens: ["Tokens draws here", "The keys and receipts the run used: lab-banking-key, and rcpt_3F9A on a held run."]
+  };
+  function setView(v) {
+    $$("[data-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === v)));
+    const isFlow = v === "flow";
+    flow.hidden = !isFlow;
+    $("#view-ph").hidden = isFlow;
+    if (!isFlow) { $("#view-ph-t").textContent = VIEW_TEXT[v][0]; $("#view-ph-b").textContent = VIEW_TEXT[v][1]; }
+    else requestAnimationFrame(() => { layout(); renderFlow(S.cursor); });
+  }
+  $$("[data-view]").forEach(b => b.addEventListener("click", () => setView(b.dataset.view)));
+  $("[data-view-go]").addEventListener("click", () => { setView("flow"); $('[data-view="flow"]').focus(); });
+
+  /* ---------------- Prompts and composer ---------------- */
+  $$("[data-run]").forEach(b => b.addEventListener("click", () => { if (!off(b)) run(b.dataset.run); }));
+  $("#composer").addEventListener("submit", e => {
+    e.preventDefault();
+    if (S.busy) return;
+    const input = $("#msg"), text = input.value.trim();
+    if (!text) {
+      const h = $("#busy-why"); h.hidden = false; h.textContent = "Type a request first, or pick a prompt above.";
+      input.focus(); return;
+    }
+    const key = /\$?2,?500/.test(text) ? "refuse" : text.includes("300") ? "hold" : "allow";
+    input.value = "";
+    run(key, text);
+  });
+
+  /* Below 900 the dock is pinned to the screen: the page pads its bottom by the dock's height. */
+  const dock = $("#dock");
+  function syncDock() { document.body.style.setProperty("--dock-h", (narrow.matches ? dock.offsetHeight : 0) + "px"); }
+  new ResizeObserver(syncDock).observe(dock);
+  narrow.addEventListener("change", syncDock);
+  /* 900+: cap the chat column at the space left under the page head on the first screen (420px floor). */
+  const work = $(".work");
+  function fitCol() {
+    if (!work.offsetParent) return;
+    const top = work.getBoundingClientRect().top + scrollY;
+    root.style.setProperty("--col-max", Math.max(420, innerHeight - top - 16) + "px");
+  }
+  new ResizeObserver(fitCol).observe($(".page-head"));
+  addEventListener("resize", fitCol);
+
+  /* ---------------- Shell: tabs, View menu, Real explainer, phone sheet, Help, Present (from after-shell.html) ---------------- */
+  const wrap = $("#live-shell");
+  let openPanel = null; // { panel, opener }
+  function place(panel, opener) {
+    const r = opener.getBoundingClientRect();
+    panel.style.top = (r.bottom + scrollY + 8) + "px";
+    panel.style.right = Math.max(16, root.clientWidth - r.right) + "px";
+  }
+  function closePanel(returnFocus) {
+    if (!openPanel) return;
+    const { panel, opener } = openPanel;
+    panel.hidden = true;
+    if (opener.hasAttribute("aria-expanded")) opener.setAttribute("aria-expanded", "false");
+    openPanel = null;
+    if (returnFocus) opener.focus();
+  }
+  function togglePanel(panel, opener, positioned) {
+    if (openPanel && openPanel.panel === panel) { closePanel(true); return; }
+    closePanel(false);
+    panel.hidden = false;
+    if (positioned) place(panel, opener);
+    if (opener.hasAttribute("aria-expanded")) opener.setAttribute("aria-expanded", "true");
+    openPanel = { panel, opener };
+    const first = panel.querySelector("button, a");
+    if (first && panel.id !== "real-pop") first.focus();
+  }
+  document.addEventListener("click", e => {
+    if (!openPanel) return;
+    if (openPanel.panel.contains(e.target) || openPanel.opener.contains(e.target)) return;
+    if (e.target.closest("[data-theme-set], [data-size-set]")) return;
+    closePanel(false);
+  });
+
+  const help = $("#help-float");
+  let helpOpener = null;
+  function openHelp(opener) { helpOpener = opener.closest(".sheet") ? $(".shell__menu", wrap) : opener; help.hidden = false; $('[data-act="help-close"]', help).focus(); }
+  function closeHelp() { help.hidden = true; if (helpOpener) helpOpener.focus(); }
+
+  let presenting = false;
+  function setPresent(on) {
+    presenting = on;
+    $$('[data-act="present"]').forEach(b => b.setAttribute("aria-pressed", String(on)));
+    $(".review").hidden = on;
+    fitCol();
+  }
+
+  document.addEventListener("click", e => {
+    const b = e.target.closest("#live-shell [data-act], #help-float [data-act]");
+    if (!b) return;
+    const act = b.dataset.act;
+    if (act === "view") togglePanel($("#view-pop"), b, true);
+    else if (act === "real") togglePanel($("#real-pop"), b, true);
+    else if (act === "menu") togglePanel($("#shell-sheet"), b, false);
+    else if (act === "present") setPresent(!presenting);
+    else if (act === "help") { closePanel(false); help.hidden ? openHelp(b) : closeHelp(); }
+    else if (act === "help-close") closeHelp();
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") {
+      if (openPanel) { closePanel(true); return; }
+      if (!help.hidden) { closeHelp(); return; }
+    }
+    if ((e.key === "p" || e.key === "P") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (e.target.closest("input, textarea, select, [contenteditable=\"true\"]")) return;
+      setPresent(!presenting);
+    }
+  });
+  addEventListener("resize", () => { if (openPanel && openPanel.panel.classList.contains("pop")) place(openPanel.panel, openPanel.opener); });
+
+  /* ---------------- Boot ---------------- */
+  setTheme(store.get("final-ui:theme") || "system");
+  const size = store.get("final-ui:size"); if (size && size !== "100") setSize(size);
+  setPane(store.get("final-ui:ba") === "before" ? "before" : "after");
+  layout(); renderFlow(0); updateControls(); syncDock();
+  let lastW = 0, lastH = innerHeight;
+  new ResizeObserver(() => {
+    const w = flow.clientWidth;
+    if (!w || w === lastW) return;
+    lastW = w; layout();
+    renderFlow(S.cursor);
+  }).observe(flow);
+  addEventListener("resize", () => { if (innerHeight !== lastH) { lastH = innerHeight; layout(); renderFlow(S.cursor); } });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { layout(); renderFlow(S.cursor); });
+  // A tiny hook for the review pack's Playwright check.
+  window.__agentRun = { state: () => ({ sc: S.sc, cursor: S.cursor, reached: S.reached, held: S.held, phase: S.phase, busy: S.busy, verdict: verdict.dataset.verdict }) };
+})();
+</script>
+</body>
+</html>
