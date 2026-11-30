@@ -1,5 +1,9 @@
 # Final UI standard: spec and implementation guide
 
+**Change log**
+- **2026-11-30:** added the owner's 2026-11-29/30 rules. §1 criteria 13 to 16 (evidence views, live reveal, honest verdicts and labels, Story wiring) and the Protected rule "Takes keep working". New §3.8 (Story overlay and video), §3.9 (picker group headings), §3.10 (class names) and §9 (Ping product names, with the glossary). §6b (re-vendor passes, which also holds the fleet-hygiene rules) and the rollout status table. §7 gains the video and glossary documents. The numbering of every earlier section is unchanged.
+- 2026-11-29: approved (PR #762).
+
 **Status:** agreed. The owner approved the mocks and this guide on 2026-11-29 (PR #762). Each implementation wave still needs the owner's go before it merges.
 **Owner:** curtismu7. **Date:** 2026-11-29.
 **Tier:** 2. Colleagues and customers use these labs, so these apply: spec first (this file), a failing test with every fix, the local gate, independent review of each diff, and merge only on the owner's go.
@@ -54,6 +58,28 @@ Every lab tells one run as a story a room can follow: the chat asks, the flow sh
 10. **Type:** no `font-size` below `0.8125rem` (13px) in shared or lab CSS, and no `px` font sizes in shared components (rem only). Checker rule T5, advisory. The enforced T2 (10px floor) stays until wave 5 retires it into T5.
 11. **No caps on evidence:** no `max-height` on step detail, tool lists, passports or JSON panes (rule J1 extended). Only the chat transcript scrolls.
 12. **Docs:** every document in section 7 marked UPDATE is updated in the same rollout, and every one marked RETIRE carries a "Superseded by" line at the top.
+13. **Evidence column: one view of the run at a time** (owner 2026-11-29, main `40adb4e7`).
+    - Sequence and Movie reel are two views of one run. Only one is on screen.
+    - The one-row reel strip (`aside.reel-vertical`) rides only under Topology and Tokens. Never under Sequence or Movie reel.
+    - Check: select Sequence and assert `.reel-vertical` is absent. Select Topology and assert it is present.
+    - A lab that vendors the fixed `shared/agent-run/EvidenceColumn.jsx` must also vendor the matching `agent-run.test.jsx`. An old copy of that test asserts the old behaviour (a strip under Sequence) and fails.
+14. **Live reveal: the views draw the run as it arrives** (owner 2026-11-30).
+    - Every view (Sequence, Movie reel, Topology, Tokens, Flow) draws from the revealed slice (`shown` from `useRevealedHops`) and gains one hop per tick. A view must never draw the whole run before the reveal gets there.
+    - While a run is drawing, the evidence header reads "n of N hops". The shared default does this. A lab that passes its own `count` keeps the progress, for example `` `UC12 · ${live.revealed} of ${run.hops.length} hops · MOCK engine` ``. A static "8 hops" string is a defect.
+    - A retry after a hold joins the same run: it keeps the same `runKey`, keeps the hops already drawn and draws only the new ones. It never restarts at hop 1. The hook treats a new key as a new run.
+    - For the hook to resume, the retry's `hops` must be the whole path (attempt, hold, human beat, executed), not a shorter list. If the held hop is gone from the new list, nothing new is drawn.
+    - The hook pauses only on a hop whose `verdict` is `"held"`. The hop that waits for a person (consent, step-up, push, Privilege hold) therefore carries `verdict: "held"`. A hold marked `obligation`, or `ok` because a label did not match, never pauses and the controls below cannot line up with the drawing.
+    - The approve and decline controls appear when the held hop is drawn (`live.held`), not when the response arrives. Gating the controls on `live.held` is only safe once every hold hop carries `held`, otherwise the controls never show.
+15. **Honest verdicts and labels** (owner 2026-11-30).
+    - The verdict banner and the chat reply come from the call's HTTP status and error. A 4xx answer is never ALLOWED and never "Done". An error the lab does not recognise is DENY or HOLD, never PERMIT. Hops that describe a step that has not happened yet (a CIBA approval, a poll) carry `obligation` or `held`, never `ok`.
+    - A run is labelled REAL only when its hops came from a real call. Hops from a mock engine stay `mock: true` and keep the MOCK tag whatever the Mock | Real switch says. Do not write "REAL gateway" over mock hops.
+    - Every held case the page offers a way to answer has a working Approve path. A case the tab cannot complete (for example a step-up that needs a challenge the tab never starts) hands off to the lab's own tab and shows no dead Approve button.
+16. **Story works on the page it films** (owner 2026-11-30).
+    - A lab whose Story targets live on a non-default tab opens that tab before `story.start()` and waits for the first target (up to about 4 s). Steps that need a tab name it (`tab:`), and the host's `switchTab` sets the hash, so Back and Next keep working after the viewer changes tab.
+    - A host's run-done wait resolves only after the page has drawn the result: wait a settle time or poll for the step's target. The event that announces the end of a run fires when the fetch resolves, before React draws.
+    - One viewer action announces one run. A setup write (a policy POST before the transfer) is a step, not a run.
+    - Every page action the lab's take performs between two bubbles is a prompt step in the Story script ("press Approve"). Otherwise Next and Play for me narrate a result the page does not show.
+    - A PR that changes a lab's default tab, or moves an element a Story step targets, updates the Story wiring (`storyWiring.js`, `storyScript.js`), the take and their tests in the same PR.
 
 ### Unhappy paths (each needs a test or a recorded browser check)
 - **Zero hops** (before the first run): the Flow view shows its starter line ("The flow draws here, hop by hop, when the agent runs"), with no canvas errors.
@@ -68,10 +94,14 @@ Every lab tells one run as a story a room can follow: the chat asks, the flow sh
 - **Storage blocked** (private window): the chosen view and the speed fall back to defaults, with no errors.
 - **Text size 200%** (TopMenu text-size control): nothing overlaps, and the shell bar wraps to the menu sheet.
 - **Real mode with `hop.basis: "inferred"`:** the governance line says "Inferred by this lab", never "Ping checked".
+- **A hold hop that is not marked `held`** (the lab marks it `obligation` or `ok`): the reveal does not pause and `live.held` is never true. Check: every case the lab offers a way to approve has a hop with `verdict: "held"`, and a test fails if the controls never appear.
+- **A retry that is held again** (a second hold after Approve): the controls come back and the run keeps its key. The run is never stuck with no buttons.
+- **A 4xx or 5xx from the lab's own API:** the banner shows the refusal or error word, never ALLOWED. Mock hops in a Real-mode run keep the MOCK tag.
+- **Story started from the default tab when its targets live on another tab:** the lab opens that tab first. Check: `shared/story/tools/walk.py` and `play.py`, started from the default tab, reach every bubble. The engine skips a bubble whose target is missing, so a silent skip is the failure to look for.
 - **An `@xyflow/react` upgrade changes the DOM:** a test pins the selectors the player uses (`.react-flow__edge[data-id]`, `path.react-flow__edge-path`). The upgrade PR must update the selectors and that test together.
 
 ### Out of scope
-- Re-recording released videos (labs with videos update `take.py` only).
+- Re-recording released videos (labs with videos update `take.py` only). The rules for slide cards, the chapter rail and the receipt are in §3.8.
 - AI-DEMO2.
 - Real-mode behaviour changes.
 - Tailwind, shadcn or Radix: rejected fleet-wide (section 8).
@@ -81,6 +111,12 @@ Every lab tells one run as a story a room can follow: the chat asks, the flow sh
 ### Protected (must not break)
 - Mock/Real switching and the 409 "Real is owner-gated" path.
 - Story mode, Play for me and the parity tests.
+- **Takes keep working** (owner 2026-11-30). A lab with a video recorder (`video/take.py` or similar) or an e2e script keeps working through every shared change.
+  - A take opens the exact route or hash of the tab it films (`/#gate`), and never relies on the default tab. The default tab changed on 2026-11-29 and broke hitl-mfa-lab-LAB's take (its fix is #91).
+  - A take pre-dismisses the mode modal for its session (`shared/mode-modal/ROLLOUT.md`).
+  - Any shared change that renames or removes a `data-testid`, a tab or a default view that a take or an e2e drives updates that lab's take and e2e **in the same PR**, with a `REHEARSE=1` run attached (`ok: true`, `mask_leaks: 0`).
+  - Wave 4 (#782) removed `mode-select`, `theme-select`, `font-select` and `font-stepper` from the top menu, with no compatibility ids (owner 2026-11-30). Takes move to the new controls: `mode-seg` with `mode-mock` and `mode-real`, and the theme and text size buttons inside the View menu (`view-menu`; they exist only while the View popover is open, or in the phone sheet). Set a theme directly with `data-theme` when the take does not film the control.
+  - Labs known to drive the old ids: airguard-LAB (`mode-select`, unguarded), cedar-in-privilege-LAB `real-take.py`, poppy-demo-LAB, privilege-a2a-anthropic-demo-LAB and pf-privilege-obo-LAB. Their takes fail at the first `select_option` once they vendor the new top menu.
 - Vendored pins: every pin is updated with its file in the same commit.
 - Box details, drag, zoom, `?box=` and Reset on every diagram.
 - The mode modal.
@@ -267,6 +303,43 @@ Remove these:
 
 The chat transcript is the only inner scroll region. The Sequence lane chart may scroll horizontally inside its own box. Extend checker rule J1 to every pane.
 
+### 3.8 Story overlay and video (W4)
+
+Read first: [`docs/specs/2026-11-29-video-program.md`](2026-11-29-video-program.md) (the video program spec) and [`shared/story/VIDEO.md`](../../shared/story/VIDEO.md) ("Standards added 2026-11-29"). Both landed on `main` with #784, together with the overlay code below. The spec header still names the branch `feat/video-rail-receipt`, which carried them until that merge. The receipt, spotlight, compare, claim chips and proof counter in that spec are prototypes the owner has not yet reviewed. This section standardises only the four things below.
+
+1. **Slide cards are dark in both themes** (owner 2026-11-29; recorded in `VIDEO.md`).
+   - The card is the `--box-dark` family with `--on-box` text, in light and in dark. See `.story-slide .card` in `shared/story/overlay.js`.
+   - Never `--surface` for the card, and never `--on-box` text on `--surface`. That pair measures 1.03:1 and the title and verdict vanish in light theme. Wave 4 (#782) shipped exactly that, and #784 restored the dark card.
+   - "Light by default" is the rule for the app page. It never applies to the slide card. Every take defaults to `THEME=light`, so this is the case that matters.
+2. **Chapter rail (video only).** On by default.
+   - `take.py` calls the shared overlay's `rail()` at each scene. `RAIL=0` turns it off.
+   - It sits at the bottom, under the bubbles, and is hidden under every slide card, so the opening and closing slides stay clean (rule 29). It never takes clicks.
+   - The live Story bar never draws it. Only a take does.
+   - A take with the rail also writes `chapters.txt` and the scene start times (`scenes` in `result.json`).
+   - A lab gets the rail when its `take.py` adopts the shared `story_bridge` (`shared/story/VIDEO-ROLLOUT.md`). Today the reference lab is airguard-LAB (formerly meridian-air-LAB).
+3. **Receipt slide style.** An observability slide may declare `## Style` / `receipt` in `captions.md`. It then draws as a timestamped receipt, one row per log line with its origin tag (logged, simulated, reply, not logged) and a total. Same data and same rule 27 as before. Only the presentation changes. The bridge passes `style` through `story_bridge.slide_payload`.
+4. **The overlay reads only `standalone-ui.css` tokens.**
+   - No hex colour, no `rgba()` literal and no `var()` hex fallback in `shared/story/overlay.js`. Use the tokens (`--box-dark`, `--on-box`, `--on-box-line`, `--shadow-ink`, `--status-*`).
+   - A lab vendors `shared/story` only after it loads the one-palette sheet (rule 30). The labs that vendor it do today.
+   - Known gap: a take that captions a raw document with no sheet (spiffe-issuer-LAB captions `/.well-known/jwks.json`) draws a caption with no background. Caption a page of the lab, or inject the sheet first.
+   - A change to `overlay.js` regenerates `story.sha256` in the same commit (`node shared/story/checkPin.mjs --write`).
+   - The Story contract docs (`shared/story/README.md`, `ROLLOUT.md`, `ADDING-TO-A-LAB.md`) change in the same PR as any change to the "Your turn" style (an amber wait chip, no blink).
+
+**Glossary: three different things are called "rail".** Always write the full name.
+- **Chapter rail (video only)**: the scene bar drawn by the Story overlay (`.story-rail`).
+- **Shared rail**: `shared/rail`, the setup sidebar.
+- **Flow step rail**: the numbered step strip under the Flow view (§4.4).
+
+### 3.9 Group headings in pickers and menus (owner 2026-11-30)
+- A group heading in any picker or menu (an `<optgroup label>`, a menu section title) uses `--link` (blue) at weight 700. Never `--muted`: a muted heading on a dark control reads as disabled.
+- The shared prompt picker (`select.wtt__select` in `shared/agent-run/AgentColumn.jsx`) opts into `appearance: base-select` inside `@supports (appearance: base-select)`, so the browser lets the heading be styled. Verified in Chrome 158 on macOS. Other browsers keep the native menu, which ignores the heading style, and nothing breaks.
+- This is the rule. The CSS change to the picker is not part of the docs PR that records it.
+
+### 3.10 Class names for new shared rules (owner 2026-11-30)
+- New shared component rules are keyed on a data attribute, never on a bare class: `.chip[data-tone]`, `.notice[data-tone]`, `.verdict[data-verdict]`, and the same for any later component.
+- Why: 45 to 76 labs already define `.verdict`, `.chip` and `.step-num` in their own CSS, and a bare-class rule in the shared sheet would restyle all of them.
+- A bare `.chip` (no `data-tone`) keeps today's code-tag look (§3.2).
+
 ---
 
 ## 4. The Flow view (W6), canonical in `shared/agent-run`
@@ -379,7 +452,7 @@ Hold behaviour:
 | Wave | What | Where | Gate |
 |---|---|---|---|
 | 0 | #741 is merged. Merge #758 (one-palette spec + th-bridge), #759 (rule T4), #760 (`revendor-all`, `colour-census`, `rollout-palette`) and pilot privilege-demo-LAB #47 | meta repo plus privilege-demo-LAB | Owner go |
-| 1 | Shared-sheet CSS only: tokens (W1), selection and P10 (W2), the CSS of chips, notices, the verdict banner and cards (W3), the `.kv` fix; new advisory rules S1, T5 and C2. **Not** the verdict JSX, `.evcol` chips, JsonPane or the story overlay. | Exactly: `shared/standalone-ui.css`; `scripts/check-ui-patterns.mjs`; `scripts/check-css.sh`; `scripts/check-ui-standard.sh`; `scripts/ui-walk.mjs` (NEW); `test/*.test.mjs` | The wave 1 hard gates (§6a) green; review |
+| 1 | Shared-sheet CSS only: tokens (W1), selection and P10 (W2), the CSS of chips, notices, the verdict banner and cards (W3; its own PR after the rest of wave 1, owner 2026-11-30), the `.kv` fix; new advisory rules S1, T5 and C2. **Not** the verdict JSX, `.evcol` chips, JsonPane or the story overlay. | Exactly: `shared/standalone-ui.css`; `scripts/check-ui-patterns.mjs`; `scripts/check-css.sh`; `scripts/check-ui-standard.sh`; `scripts/ui-walk.mjs` (NEW); `test/*.test.mjs` | The wave 1 hard gates (§6a) green; review |
 | 2 | W6 Flow view, W4 beat slot, W7 type and caps, the verdict JSX and always-mounted status line, `.evcol` chips, the JsonPane region and hot rows, the J1 extension, the `motion` version check | Everything under `shared/agent-run/`, `shared/evidence/`, `shared/diagram-kit/` (plus NEW `animation/`), `shared/json/`, `shared/floating-dialog/`, with their pins and READMEs; the `agent-ui-mocks/web` test harness (a byte-for-byte copy of `shared/`, never edited by hand, with `src/diagram-kit/**/*.test.js*` added to its vitest include and `motion` pinned at exactly 14.14.0) | Component tests (§1 item 6, 7, 8, 10, 11 and every unhappy path); a Playwright walk of `agent-ui-mocks`, including the badge-overlap check (`[data-testid^=dk-label-]` vs `.react-flow__node`, at 1600 and 375) |
 | 3 | Pilot labs: `hitl-mfa-lab-LAB` (runner pattern: replace PR #88's lab-local copy with the shared one) and `customer-agent-LAB` (chat pattern; wire its own Topology to the shared `shown` so it reveals hop by hop) | 2 labs | Full section 1 checks in a browser, light and dark, 1600 and 375 |
 | 4 | W5 header (top-menu) and the story overlay | `shared/top-menu/`, `shared/story/` (every hex value in `overlay.js`); then 112 labs vendor top-menu | `scripts/revendor-all.mjs` and `rollout-palette.mjs` (one-palette branch), in batches of 5 |
@@ -392,6 +465,23 @@ Every wave:
 - the `curtismu7` account
 - the meta-repo pin PR after each lab merges, **on the owner's go**
 - one PR per repo per wave, titled `final-ui wave N: …`
+
+### Rollout status (2026-11-30)
+
+| Wave | State |
+|---|---|
+| 0 | Merged. |
+| 1: tokens, neutral selection, contrast gate | Merged: #775. |
+| 1: checker rules S1, T5, C2 and P10; the §6a hard gates | Merged: #781. |
+| 1: **W3 component CSS** (`.chip[data-tone]`, `.code-tag`, `.notice[data-tone]`, `.verdict`, `.now`, `.card`/`.card-grid`, `.well`, `.code .ln.hl`, `.step-num`) | **Not built.** The owner assigned it to the GLM agent on 2026-11-30, as its own PR. It is the **last planned change to `shared/standalone-ui.css`** before the fleet re-vendor pass, so the pass waits for it. Key every new rule on a data attribute (45 to 76 labs already define `.verdict`, `.chip` and `.step-num` in their own CSS). |
+| 2 | Not started. |
+| 3 | Not started. |
+| 4: header, mode modal, story overlay tokens | Merged: #782. |
+| 4: story chapter rail, run receipt, light-theme slide fix | Merged: #784. `shared/story` is final and gained a vendored file, `proof.js`. |
+| 4: shared diagram control bar (D7) and the pin tests | Not built. |
+| 5 | Only `observability-run-LAB`. |
+
+The fleet re-vendor pass (§6b) starts only after the W3 CSS merges and its `standalone-ui.css` hash is final.
 
 ### 6a. Hard gates built in wave 1 (so later waves cannot drift)
 1. **`test/palette-contrast.test.mjs`** (NEW). As acceptance criterion 2: PAIRS at AA in both themes; any unpaired, unexempted colour token fails; both dark blocks equal; mock-to-shared token parity.
@@ -421,11 +511,29 @@ Every wave:
 9. **`check-css.sh`** (extend). Fails on any reference to `final-ui.css`, `.review` or `review__` in `shared/` or in lab CSS.
 10. **Expected red, recorded in the PR (not a test).** Changing a vendored shared file makes V1, `check-ui-standard.sh` and each lab's CI fail until the labs are re-vendored. List those as expected, with the `main` baseline run beside them. Never "fix" them by re-vendoring outside the wave's batch.
 
+### 6b. Rolling a shared change out to the labs (re-vendor pass)
+
+Source: the palette rollout of 2026-11-29/30 (runner `scripts/rollout-palette.mjs`, `scripts/revendor-all.mjs`). These rules apply to every pass, for every vendored package (`standalone-ui.css`, `top-menu`, `mode-modal`, `story`, and later the wave 2 packages in the wave 3 lab passes).
+
+1. **Land every shared change first, then run ONE pass on the final main.** A lab that is re-vendored while shared files are still changing has to move again. Before a pass, list the shared PRs still open that touch a vendored package and wait for them.
+2. **Compare every file of every vendored package with shared main, never only the files changed since a ref.** `revendor-all.mjs` re-vendors only files that differ from its `--since` ref, so a file whose last change is older than the ref never moves. In the first rollout, 12 of 14 Story labs kept the 11-24 `overlay.js` and 13 of 14 kept an `engine.js` without the "22 of 11" counter fix. Classify each lab file as CURRENT, BEHIND (equals an earlier shared version), DIVERGED (equals no shared version) or MISSING. The fleet drift report (`scripts/fleet-drift.mjs`, its own PR) is the one place that comparison lives; the pass reuses it, and until it is on `main` the comparison is done by hand with the same four classes.
+3. **A DIVERGED copy is reported and never touched.** A lab that edited a vendored file, or vendored a sheet by hand, is the owner's decision; do not overwrite it and do not open a PR for it.
+4. **Lab CI downloads the canonical sheet from the meta repo's `main`** (the CI cliff). Any change to a shared file turns every lab's CI red until the lab re-vendors, so never merge a lab PR that carries a stale sheet: its main goes red when CI reruns. Record the expected red in the PR body next to the main baseline (§6a item 10).
+5. **The lab PR carries everything the change breaks in that lab:**
+   - the take and e2e (§1 "Takes keep working"), with a `REHEARSE=1` run;
+   - lab tests that pin an old value, such as a hex colour or a snapshot of the old top-menu markup.
+6. **A lab that is red on its own main is fixed or held out of the fleet pin** by the owner's choice. It is not "fixed" by re-vendoring.
+7. **One runner per rollout run (`--run-id`).** Other sessions stay out of the runner and the run's branches. A merged lab is terminal in a run; refreshing a merged lab uses a new run id.
+8. **Merging a lab PR:** only on the owner's "merge N". Merge after two identical green polls with the named checks passing, using `--match-head-commit <full 40-char sha>`. Right before any merge, re-check that `origin/main` has not moved under `shared/`. Never force-push; catch up by merging main into the branch. A gitlink conflict in the meta pin PR resolves by lab ancestry (`git merge-base --is-ancestor`).
+9. **The meta pin PR comes last,** after the lab PRs merge, on the owner's go. If shared files changed in the meantime it is regenerated, not merged stale.
+10. **Do not trust a snapshot.** `gh pr checks` right after a push can show old or empty results; a "green" row in the runner's table straight after a push is not proof. Wait for the named checks on the pushed sha.
+11. **Rebuild the lab from its own repo at merged `main` after a merge that changes what the browser shows** (never from a temp or side folder). A running container keeps its old bundle: in 2026-11 most containers were older than their lab's main, so the owner saw pre-merge Story, video and Agent-run behaviour. Rebuild through the Demo Shelf. A lab in Real mode is rebuilt only on the owner's go.
+
 ---
 
 ## 7. Standards documents: what happens to each (audit 2026-11-29; newer wins)
 
-Where things live: `th-bridge` and the one-palette spec are on PR #758; rule T4 on #759; `revendor-all.mjs`, `colour-census.mjs` and `rollout-palette.mjs` on #760; `scripts/ui-walk.mjs` is NEW in wave 1; everything else is on `main`. The Agent-run standard is `docs/ui-audit-2026-11-27/UI-STANDARD.md`.
+Where things live: `th-bridge` and the one-palette spec are on PR #758; rule T4 on #759; `revendor-all.mjs`, `colour-census.mjs` and `rollout-palette.mjs` on #760; `scripts/ui-walk.mjs` is on `main` (wave 1, #781); everything else is on `main`. The Agent-run standard is `docs/ui-audit-2026-11-27/UI-STANDARD.md`.
 
 | Document | Verdict | Exact change |
 |---|---|---|
@@ -449,6 +557,12 @@ Where things live: `th-bridge` and the one-palette spec are on PR #758; rule T4 
 | `standalone-demo` skill summary (`~/.claude/skills/standalone-demo/SKILL.md`) | UPDATE | "simulation banner first on every page" becomes the mode modal; add the red and selection rule and the Flow view. |
 | `FLEET-STANDARDS-SWEEP-2026-11-18.md`, `HANDOFF-ui-pattern-check-2026-11-10.md`, `HANDOFF-2026-11-24-header-sweep.md`, `HANDOFF-2026-11-10-ping-ui-waves.md`, `NOTE-FOR-SHARED-CSS-OWNER-2026-10-31.md`, `docs/ui-check-baseline-2026-11-10.md` | RETIRE | History only. Add a "Superseded by" line. |
 | `header-standard-mock.html`, `docs/specs/2026-11-24-header-standard.md`, `docs/specs/2026-11-28-agent-run-*`, `shared/diagram-kit/README.md` (box expand) | USE | Unchanged |
+| `docs/specs/2026-11-29-video-program.md` | USE | The video program spec. §3.8 links it. Its header still names the branch `feat/video-rail-receipt`; update the line when its owner next edits it. |
+| `shared/story/VIDEO.md` | UPDATE | Add "Takes keep working" (§1 Protected) and the glossary line for the three rails (§3.8). The slide-card, chapter-rail and receipt rules are already in "Standards added 2026-11-29". |
+| `shared/story/VIDEO-ROLLOUT.md` | UPDATE | It says the video branch merges before wave 4 converts hex. Wave 4 merged first (#782) and the video work followed (#784). It also names the lab `meridian-air-LAB`; the path is `airguard-LAB`. |
+| `shared/story/README.md`, `ROLLOUT.md`, `ADDING-TO-A-LAB.md` | UPDATE | Change in the same PR as the "Your turn" style (§3.8). |
+| `shared/evidence/lanes.js`, `shared/run-observability/RunObservability.jsx` | UPDATE | Actor and layer labels follow §9. The per-lab override is a shared-kit change, built only on the owner's go (§9 questions 1 and 2). |
+| `docs/AGENT-RUN-ADOPTION-GUIDE.md` | UPDATE | §9 count example keeps "n of N hops". §10 points at the "Takes keep working" rule. |
 
 **Minimum reading set for an implementing agent:**
 1. this file
@@ -474,3 +588,90 @@ Criteria (owner may re-weight): Simplicity ×2, Detail ×2, Colour contrast ×2,
 | shadcn Approval desk (PR #87) | 36 | **Reject the stack** (Tailwind, shadcn and Radix in 119 labs; no raw evidence). **Adapt** its stepper (Request → Policy → Human → Receipt → Executed) as plain CSS inside the beat card, and its receipt countdown with misuse buttons as lab content. |
 | Hallmark (Nutlope/hallmark v2.0.0, 2026-10-21, MIT; Tool Nerd 2026-11-05: Hallmark 95, Impeccable 92) | n/a | **Adopted rules:** accent under 5%, word plus shape, 120/220/420ms motion state not decoration, three weights, the 13px floor, no eyebrows or tracked capitals, hairline before card, four data states. **Not adopted:** no-glow (owner chose the soft glow). A comparison page is in the mock pack. Do not install it into lab repos; if used, run it on a scratch copy only. |
 | Impeccable update | n/a | Installed v4.1.1 (2026-08-14); latest v4.12.0 (2026-11-28). Updating is worth it for app-screen and motion review, but only with `DO_NOT_TRACK=1`, no login, and reports off. |
+
+---
+
+## 9. Ping product names (owner 2026-11-30)
+
+Actor labels, box labels and captions use the official Ping product name. A generic role word is never the label.
+
+Research date 2026-11-30. Each row has a source and a confidence: **confirmed** (named in Ping's docs or product pages), **likely** (consistent with the docs, wording not stated outright) or **owner-must-confirm**. A row that is not confirmed is shown with the owner's chosen wording, or marked UNVERIFIED in role text, until it is (STANDALONE-RULES rule 2: a product claim needs a source).
+
+### 9.1 Rules
+1. **One label per thing.** A box, lane, actor chip or caption that depicts a Ping product shows that product's official name. Generic role words (broker, credential broker, token service, policy engine, PDP, IdP, Identity provider, authorization server, Gateway, Authorize, Credential store) are never the label. They may appear in the actor card's role text ("PingOne Authorize, the policy decision point").
+2. **Mock marking comes from the run, not the label.** The label stays the product name. The simulated state is a suffix " · mock" on the chip or lifeline ("PingOne · mock", "PingOne Authorize · mock", "AI Gateway · mock"), driven by `hop.mock` and the mode-modal state. The evidence kit already has a MOCK tag from `hop.mock`. Retire "Mock IdP" and any label with "Mock" baked in: the word is wrong the moment the lab runs in Real.
+3. **First use spells the full name; later uses may shorten it.** PingOne Authorize becomes Authorize, PingOne DaVinci becomes DaVinci, PingOne Protect becomes Protect, PingOne Privilege becomes Privilege, PingOne Advanced Identity Cloud becomes Advanced Identity Cloud. Never shorten to a word that names two products on one screen: "Gateway" is ambiguous when PingGateway and the AI Gateway both appear, so both keep their full names.
+4. **Gateway disambiguation.** PingGateway (web and API gateway, formerly ForgeRock Identity Gateway, also Ping's Identity for AI MCP security gateway) and the AI Gateway in PingOne Privilege are different actors. A lab that shows both uses two lanes with two names. Do not write "Agent Gateway" (mid-rename on pingidentity.com) or "Privilege gateway".
+5. **No invented products.** Ping has no product called a credential broker, Privilege Hubs or token service. Brokering is the AI Gateway injecting the credential, with Secrets hubs connecting an external vault. The vault keeps its vendor name. PingOne Credentials means verifiable credentials only.
+6. **Non-Ping actors stay generic**: Browser, Page, Agent, BFF, MCP tool, A2A agent, Agent model, Resource server, Database, Lab server, the human approver. They take their real vendor's name when a real third-party product is shown (Claude, Amazon Bedrock AgentCore, Google Cloud Agent Gateway, AWS Secrets Manager). Never put a Ping name on something Ping does not ship, and never put a generic word on something Ping does ship.
+7. **Names come from one place:** `shared/evidence/lanes.js` `ACTORS`. Labs vendor it byte for byte and never edit their copy. aeroguard-agent-governance-LAB's copy has diverged (it adds `pingone`, `toolserver`, `hive` and changes `idp` to "Identity provider"), and it is the only one of the 11 vendored copies that differs from shared.
+8. **The same lane id depicts different products in different labs** (`gateway` is PingGateway in customer-agent-LAB and the AI Gateway in cedar-in-privilege-LAB, mcp-gateway-lab and privilege-logging; `authorize` is PingOne Authorize in customer-agent-LAB and a Privilege Cedar policy in cedar-in-privilege-LAB; `idp` is PingOne or PingFederate). The shared kit therefore needs a per-lab override, for example `actorOf(id, overrides)` or a lab-owned `actors.override.js` that sets only `label` and `role`. Today `actorOf` takes no override, and `SequenceView`, `TopologyView` and `RunObservability` read `ACTORS` directly, so this is a shared-kit change and not a lab edit. **Not built by this PR.**
+9. **diagram-kit carries no actor names.** Box labels come from each lab's graph data (diagram-studio/1 documents, `server/diagrams/*.json`, `pattern.nodes`), so this glossary applies to that data and to `video/captions.md` and the story JSON.
+10. **Product names never appear in Privilege object names.** Doors, keys and policies keep AI-DEMO2 `privilege/NAMING-CONVENTION.md` (`lab-banking-full`, `<app>-permit`, `mcpgw-<where>-<role><n>`). The glossary governs display labels, not tenant object names.
+11. **Never show internal or retired names as labels:** Procyon (it appears only in hostnames), agentless MCP gateway, ForgeRock Identity Gateway or IG, ForgeRock Identity Cloud, ForgeRock AM and DS (now PingAM and PingDS), PingCLI and PingCli (it is Ping CLI).
+
+### 9.2 Glossary
+
+| Shown today | Ping name | Short form | Use when | Source | Confidence |
+|---|---|---|---|---|---|
+| "Privilege gateway" (`lanes.js` id `privilege`); "Gateway" (id `gateway`) when it depicts the PingOne Privilege gateway; "agent gateway", "MCP gateway", "LLM gateway", "Hubs gateway", "agentless MCP gateway" | **AI Gateway** | none. Do not shorten to "Gateway" when PingGateway could also be on screen | PingOne Privilege and Agent Privilege labs: the enforcement point an agent key calls (`mcpgw-*` deployments, doors and agentic apps, AI Guard, LLM virtual keys). In role or caption text on first use write "the AI Gateway in PingOne Privilege". The MCP gateway and the LLM gateway are functions of it, not separate actors. | docs.pingidentity.com/privilege/getting-started/key-concepts.html ("AI Gateway (Agent Privilege)": the enforcement point for agent traffic; hosts the MCP gateway, LLM gateway and AI Guard); docs.pingidentity.com/privilege/agent-privilege/index.md; AI-DEMO2 `.claude/skills/privilege-mcpgw-agent-k8s/SKILL.md` ("formerly 'agentless MCP gateway'") | confirmed |
+| "PingOne Privilege AI Gateway", "Privilege AI Gateway" (AI-DEMO2, privilege-k8-kits-LAB) | AI Gateway (in PingOne Privilege) | AI Gateway | Long-form prose only, where the product must be disambiguated. Ping's docs write "AI Gateway" inside the PingOne Privilege docs and do not use the run-together form as a product name. | docs.pingidentity.com/privilege/agent-privilege/configuration/ai-gateways.html; AI-DEMO2 `docs/skills-i-use-with-claude.md` | likely |
+| "Gateway" (id `gateway`) when it depicts the PingGateway-based agent or MCP security gateway (customer-agent-LAB "SE Agent Gateway (PingGateway, svc ping-gateway:8080)", ai-demo-standalone-LAB, a2a-lab, id-jag, intent-purpose-behaviour, observability-run) | **PingGateway** | PingGateway | Any lab whose gateway is PingGateway (web and API gateway, formerly ForgeRock Identity Gateway), including when it plays Ping's Identity for AI agent gateway or MCP security gateway. Do NOT label it "AI Gateway" or "Agent Gateway" until the owner confirms that Ping's marketed "AI Gateway" is PingGateway in these labs. | developer.pingidentity.com/identity-for-ai/release-notes/idai-whats-new.html (31 Mar 2026: PingGateway now provides runtime security for backend resources and MCP servers; "Agent gateway" is part of Identity for AI); docs.pingidentity.com/pinggateway/2026/installation-guide/preface.html (formerly ForgeRock Identity Gateway); repo `standalone/customer-agent-LAB/deploy/k8s-owner/agent-gateway-ingress.yaml` | confirmed |
+| "Agent Gateway" (Identity for AI component name in AI-DEMO2 `docs/GARTNER_2026_DIGITAL_IDENTITY_COVERAGE.md` and the Mar 2026 press release) | AI Gateway (pingidentity.com now titles the product page "AI Gateway") | none | Do not use "Agent Gateway" as a label. The product page now has H1 "AI Gateway"; the Agent IAM Core page and the Mar 2026 press release still say "Agent Gateway". The site is mid-rename, so whether Ping's marketed "AI Gateway" and the PingOne Privilege "AI Gateway" are one product is unresolved. "Google Cloud Agent Gateway" is Google's product: keep that name when it is the actor. | pingidentity.com/en/product/agent-gateway.html (H1 "AI Gateway", fetched 2026-11-30); pingidentity.com/en/product/agent-iam-core.html; press.pingidentity.com/2026-03-24-Ping-Identity-Defines-the-Runtime-Identity-Standard-for-Autonomous-AI | owner-must-confirm |
+| "Authorize" (id `authorize`), "policy engine", "PDP", "policy decision point" | **PingOne Authorize** | Authorize | When the decision really comes from PingOne Authorize (customer-agent-LAB, meridian-air-LAB, aeroguard, ai-demo-standalone, a2a-lab). Not when the decision is a Cedar AI policy evaluated by the AI Gateway in PingOne Privilege (cedar-in-privilege-LAB `hopsOf.js` gateway to authorize): that lab needs its own label (next row). PingAuthorize is the separate self-managed product; use it only if the lab depicts that. | docs.pingidentity.com/pingone/introduction_to_pingone/p1_introduction.html; developer.pingidentity.com/pingone-api/ | confirmed |
+| Cedar policy check in cedar-in-privilege-LAB (lane `authorize`, label "Authorize"), Privilege grants (`<app>-permit`, `<key>-grant`), AI policies (hold, expiry) | **PingOne Privilege** (AI policy enforced at the AI Gateway) | Privilege policy | Labs where the allow or deny comes from a PingOne Privilege policy or a Cedar AI policy, not from PingOne Authorize. Object names inside it follow `privilege/NAMING-CONVENTION.md`. | docs.pingidentity.com/privilege/agent-privilege/configuration/agentic-apps/mcp-server.html (the AI gateway "enforces PingOne Privilege policies"); AI-DEMO2 `privilege/NAMING-CONVENTION.md` §1 | likely |
+| "Privilege" (RunObservability layer), "Privilege console", the product as a whole | **PingOne Privilege** | Privilege | The product or admin console (Human Privilege plus Agent Privilege). Never show "Procyon" (it appears only in internal hostnames such as `local.procyon.ai`). | docs.pingidentity.com/privilege/getting-started/introduction.html | confirmed |
+| Agent-side Privilege features (agent keys, agentic apps, AI discovery) | Agent Privilege (a product area inside PingOne Privilege) | none | The product area in captions. Not an actor label: the actors are the AI Gateway and the Agent Registry. pingidentity.com/en/product/agent-privilege.html now has H1 "Agent Control" while the docs still say "Agent Privilege". Do not adopt "Agent Control" until confirmed. | docs.pingidentity.com/privilege/getting-started/introduction.html; docs.pingidentity.com/privilege/agent-privilege/what-is-agent-privilege.html; pingidentity.com/en/product/agent-privilege.html (H1 "Agent Control", fetched 2026-11-30) | owner-must-confirm |
+| "Agent registry" (id `registry`) in Privilege labs | **Agent Registry** (PingOne Privilege) | Agent Registry | Privilege labs where an agent key is registered (menu AI Security > Agent Registry). In a PingOne (Agent IAM Core) lab the registry is the PingOne AI Agents directory; see the next row. | docs.pingidentity.com/privilege/agent-privilege/configuration/agent-registry.html | confirmed |
+| "Agent registry" (id `registry`) when it depicts PingOne agent identities (AI_AGENT apps, Directory > AI Agents) | **PingOne** (AI Agents, Agent IAM Core) | PingOne | Labs that register the agent as a PingOne AI agent identity. "Agent IAM Core" is the package and licence name, not an actor label. | pingidentity.com/en/product/agent-iam-core.html; docs.pingidentity.com/pingone/introduction_to_pingone/p1_introduction.html; AI-DEMO2 `docs/pingone-ai-agents-migration-plan.md` | likely |
+| "Credential store" (id `credentials`), "credential broker" (jit-lab-LAB tab, meridian-air-LAB MA10 caption), "broker", "Privilege Hubs" (privilege-google-secrets-LAB, privilege-shelf) | **AI Gateway** (it injects the credential; the agent never holds it), plus **Secrets hubs** for the vault connection. The vault keeps its vendor name (AWS Secrets Manager, Azure Key Vault, Delinea Secret Server, GCP Secrets Manager) | Secrets hubs (lower-case h, as Ping writes it) | Privilege labs that show a downstream credential swapped in at call time. Ping has no "credential broker" and no "Privilege Hubs" product; the docs name the integration "Secrets hubs". For an LLM key the term is a virtual API key issued by PingOne Privilege. In a non-Privilege lab (customer-agent-LAB's vault behind PingGateway) the vault is a non-Ping actor: use the vendor name or the generic "Secrets vault", never a Ping name. | docs.pingidentity.com/privilege/integrations/index.html ("Secrets hubs"); docs.pingidentity.com/privilege/getting-started/key-concepts.html | likely |
+| AI Guard (inspection: prompt injection, exfiltration, tool abuse) | **AI Guard** | AI Guard | A step or note inside the AI Gateway in Privilege labs (ai-guard-demo-LAB and others). Not a separate network actor. | docs.pingidentity.com/privilege/getting-started/key-concepts.html ("AI Guard: inspects agent traffic for threats and applies allow, alert, sanitize, or block") | confirmed |
+| "Mock IdP" (id `idp`; 47 labs' copy), "Identity provider", "IdP", "authorization server", "token service" | **PingOne** | PingOne | Default for the lane that signs the user in, records consent, issues tokens, runs RFC 8693 exchange or CIBA (customer-agent, meridian-air, cedar-in-privilege, hitl-mfa, privilege-gateway-client; aeroguard already says "PingOne"). The service name PingOne SSO may go in role text. The mock marker follows rule 2 ("PingOne · mock"), never baked into the label. | docs.pingidentity.com/pingone/introduction_to_pingone/p1_introduction.html; developer.pingidentity.com/pingone-api/ | confirmed |
+| "Mock IdP" or `idp` when the lab depicts PingFederate (ai-demo-standalone-LAB PolicyGate "PingFederate (IdP)"; pf-* labs; AI-DEMO2 pftoken doors) | **PingFederate** | PingFederate | Per-lab override wherever the token issuer or exchanger is PingFederate, not PingOne. | docs.pingidentity.com/pingone/introduction_to_pingone/p1_introduction.html; `standalone/ai-demo-standalone-LAB/web/src/components/PolicyGate.jsx` (`ROLE_PRODUCT` idp) | confirmed |
+| "MCP auth server" (id `mcp-as`) | PingOne (or PingFederate, per lab) | none | The authorization server in front of the MCP server. Use the Ping product that plays it in that lab. If it is a lab-made or third-party AS (a hostile AS, third-party AS demos), keep the generic "MCP authorization server". | developer.pingidentity.com/identity-for-ai/release-notes/idai-whats-new.html (1 Oct 2026: protect an MCP server with PingOne as the authorization server) | owner-must-confirm |
+| "PingOne token endpoint" (id `pingone-auth`) | PingOne token endpoint (`/as/token` on `auth.pingone.<region>`) | PingOne | pingcli-LAB and any lab showing the client-credentials worker token call. The developer docs call the family "Platform Auth APIs"; the label already leads with the product name. | developer.pingidentity.com/pingone-api/; developer.pingidentity.com/pingone-api/auth/introduction.html | likely |
+| "PingOne management API" (id `pingone-api`) | **PingOne Management API** | Management API | pingcli-LAB and provisioning hops (`api.pingone.<region>`). Fix the capitalisation: capital M. "PingOne Platform APIs" is the developer site's collective title, not the actor. | developer.pingidentity.com/pingone-api/foundations/authentication-concepts/access-tokens-and-id-tokens.html | likely |
+| "Ping CLI" (id `pingcli`) | **Ping CLI** | `pingcli` (binary or command only, in code font) | pingcli-LAB and pingcli demo pages. Not "PingCLI" or "PingCli" (AI-DEMO2 uses both; both are wrong). | developer.pingidentity.com/pingcli/pingcli_landing_page.html; developer.pingidentity.com/blog/ping-cli-v1-0-a-command-line-utility-for-the-ping-platform/ | confirmed |
+| Push or step-up approval channel for Workforce users (the "Human approval" lane's device; PingID push in Privilege MFA; hitl-mfa-lab Real) | **PingID** | PingID | Workforce environments and PingOne Privilege approvals (the user approves in the PingID mobile or desktop app). The human stays the generic "Human approval" actor. If the lane is the MFA service, label it PingID. | docs.pingidentity.com/pingone/introduction_to_pingone/p1_introduction.html ("PingID: MFA for Workforce environments"); docs.pingidentity.com/privilege/agent-privilege/configuration/pingid-mfa-app-connect.html | confirmed |
+| Customer MFA or CIBA approval (ciba-hitl-lab, customer-agent CIBA hop) | **PingOne MFA** | PingOne MFA | Customer environments (and Singapore Workforce). Not interchangeable with PingID. | docs.pingidentity.com/pingone/introduction_to_pingone/p1_introduction.html ("PingOne MFA: MFA for Customer environments"); docs.pingidentity.com/pingone/strong_authentication_mfa/p1_pid_what_is_the_difference.html | confirmed |
+| Risk, bot or agent-traffic detection | **PingOne Protect** | Protect | Labs that score risk or tell agent from human traffic. "Agent Detection" is a capability of PingOne Protect, not a separate actor. | docs.pingidentity.com/pingone/introduction_to_pingone/p1_introduction.html; developer.pingidentity.com/identity-for-ai/release-notes/idai-whats-new.html | confirmed |
+| Orchestration or flow ("DaVinci flow", sign-in journey) | **PingOne DaVinci** | DaVinci | First use "PingOne DaVinci", then "DaVinci" (Ping's own docs do the same). | docs.pingidentity.com/pingone/introduction_to_pingone/p1_introduction.html; developer.pingidentity.com/pingone-api/ | confirmed |
+| Web access management, reverse-proxy policy enforcement | **PingAccess** | PingAccess | Only where PingAccess is the depicted enforcement point. Do not use it for the AI Gateway or PingGateway. | pingidentity.com/en/product/pingaccess.html | confirmed |
+| Document and selfie identity verification | **PingOne Verify** | Verify | Identity-proofing steps. | docs.pingidentity.com/pingone/introduction_to_pingone/p1_introduction.html; developer.pingidentity.com/pingone-api/ | confirmed |
+| Verifiable credential issuer or wallet (not secrets) | **PingOne Credentials** | Credentials | Verifiable digital credentials to wallet apps only. Never for a secrets vault or the Privilege credential injection (a common mix-up with "Credential store"). | docs.pingidentity.com/pingone/introduction_to_pingone/p1_introduction.html | confirmed |
+| ForgeRock Identity Cloud, AIC, `/aiagent/register` DCR | **PingOne Advanced Identity Cloud** | Advanced Identity Cloud | Labs that depict the ForgeRock-lineage cloud. Never show "ForgeRock Identity Cloud" except as "formerly". The other renames from the same change: ForgeRock AM is PingAM, ForgeRock DS is PingDS, ForgeRock Identity Gateway (IG) is PingGateway. | docs.pingidentity.com/pingoneaic/latest/product-information/new-name-for-forgerock-identity-cloud.html | confirmed |
+| "Identity for AI" (solution) and "Agent IAM Core" (package) | Identity for AI (solution name); Agent IAM Core (package) | none | Prose and track or section titles only. Never an actor label, because neither is a runtime component. | developer.pingidentity.com/identity-for-ai/release-notes/idai-whats-new.html; pingidentity.com/en/product/agent-iam-core.html; docs.pingidentity.com/solution-guides/identity-for-ai/identity-for-ai-solutions.md | confirmed |
+| "Token service" or "stub token service" (agent-kill-switch-LAB diagram box and copy) | PingOne (if it depicts the token issuer); otherwise keep it generic and mark it "(mock)" | PingOne | agent-kill-switch-LAB: the stub issues and revokes agent tokens. If the owner means it to depict PingOne, label it "PingOne · mock". If it is a pure teaching stub with no product behind it, it stays generic. | repo `standalone/agent-kill-switch-LAB/content-pack.json` lines 67, 109, 177 | owner-must-confirm |
+| Non-Ping actors: Browser, Page, Agent, BFF, MCP tool, A2A agent, Agent model, Resource server, Database, Lab server, Human approval (the person) | none: keep the generic role word, or the vendor's own name when a real third-party product is shown (Claude, Amazon Bedrock AgentCore, Google Cloud Agent Gateway, AWS Secrets Manager) | none | Always. | repo `shared/evidence/lanes.js` | confirmed |
+
+### 9.3 Labels in `lanes.js` today, and what they become
+
+| Lane id | Today | Becomes |
+|---|---|---|
+| `browser`, `page`, `agent`, `bff`, `mcp`, `a2a`, `lab`, `llm`, `api`, `database` | Browser, Page, Agent, BFF, MCP tool, A2A agent, Lab server, Agent model, Resource server, Database | Keep (non-Ping) |
+| `idp` | Mock IdP | PingOne, plus " · mock" from `hop.mock` or the mode. Per-lab override "PingFederate" where PingFederate issues tokens (ai-demo-standalone-LAB, pf-* labs) |
+| `mcp-as` | MCP auth server | PingOne by default (owner must confirm per lab); generic "MCP authorization server" when it is a third-party or hostile AS |
+| `gateway` | Gateway | PingGateway by default. Labs where this id depicts the Privilege gateway (cedar-in-privilege, ai-guard-demo, mcp-gateway-lab, privilege-logging, coding-agents) override it to "AI Gateway", or move those hops to the `privilege` id (owner decision) |
+| `authorize` | Authorize | PingOne Authorize (short form "Authorize" after first use). cedar-in-privilege-LAB overrides it with the PingOne Privilege Cedar or AI policy wording |
+| `hitl` | Human approval | Keep (a person). The MFA service, if drawn, is PingID (Workforce and Privilege) or PingOne MFA (Customer and CIBA) |
+| `privilege` | Privilege gateway | AI Gateway (role text: "the AI Gateway in PingOne Privilege") |
+| `registry` | Agent registry | Agent Registry (PingOne Privilege) in Privilege labs. Override "PingOne" (AI Agents) where it depicts PingOne agent identities |
+| `credentials` | Credential store | No Ping product. In Privilege labs, fold it into the AI Gateway (credential injection) or label it with the vault vendor via Secrets hubs (for example "AWS Secrets Manager"). In customer-agent-LAB (vault behind PingGateway) use the generic "Secrets vault". Owner to choose |
+| `pingcli` | Ping CLI | Keep (confirmed) |
+| `pingone-auth` | PingOne token endpoint | Keep (likely) |
+| `pingone-api` | PingOne management API | PingOne Management API (capital M) |
+
+Other shared labels: `shared/run-observability/RunObservability.jsx` `LAYERS` (`authorize` "Authorize" becomes "PingOne Authorize"; `privilege` "Privilege" becomes "PingOne Privilege"; `gateway` "Agent gateway" becomes "AI Gateway" or "PingGateway" per lab, with the same override question). `shared/demo-standard-mock-a/b/c.html` arrow labels use "gateway" and "Authorize" (mock A already links "AI Gateway overview" and "PingOne Authorize").
+
+Counts in the lab working trees (2026-11-30, files / labs, excluding `node_modules`, `dist`, `.git`, `vendor`): "Privilege gateway" 539 / 79; "Agent gateway" 493 / 63; "PingOne Privilege" 267 / 59; "PingGateway" 213 / 67; "AI Gateway" 142 / 30; "policy engine" 139 / 30; "Mock IdP" 83 / 47; "broker" 74 / 16; "token service" 65 / 8; "Credential store" 28 / 18; "Privilege AI Gateway" 27 / 12; "credential broker" 17 / 3; "Identity for AI" 6 / 3. Notable: agent-kill-switch-LAB "Token service" diagram box; privilege-google-secrets-LAB "Privilege Hubs is the broker in the middle" and diagram id `google-secret-broker`.
+
+### 9.4 Rows the owner must confirm
+These stay as today (or marked UNVERIFIED) until the owner answers:
+1. **Gateway product identity.** Is Ping's marketed "AI Gateway" (pingidentity.com agent-gateway page, H1 "AI Gateway") the same product as the PingOne Privilege "AI Gateway" (mcpgw), or is it the PingGateway-based Identity for AI gateway? This decides whether customer-agent-LAB's "SE Agent Gateway (PingGateway)" is labelled "PingGateway" (recommended until confirmed) or "AI Gateway".
+2. **Lane ids.** Keep `gateway` as PingGateway and `privilege` as AI Gateway in shared `lanes.js`, and move the Privilege labs that emit `gateway` hops to `privilege`? Or add a per-lab label override to the shared evidence kit (`actorOf(id, overrides)`)? Either is a shared-kit change plus a re-vendor.
+3. **Agent Privilege or Agent Control.** The product page now says "Agent Control"; the docs say "Agent Privilege" and "PingOne Privilege". Recommended: the docs wording until Ping's docs change.
+4. **Credential store lane.** In Privilege labs, draw credential injection as part of the AI Gateway (no separate lane), or as a Secrets hubs vault lane with the vendor name? Is "Privilege Hubs" (privilege-google-secrets-LAB) an internal or console name you want kept, given the docs only say "Secrets hubs"?
+5. **Cedar policy label.** cedar-in-privilege-LAB draws its Cedar check as gateway to authorize labelled "Authorize". What label for a PingOne Privilege AI or Cedar policy decision: "PingOne Privilege policy", "Privilege policy" or something else?
+6. **MCP auth server.** In each lab that uses `mcp-as` (aeroguard, customer-agent, meridian-air), is the AS PingOne, PingFederate or a lab-made AS?
+7. **agent-kill-switch-LAB "Token service".** Does it depict PingOne (label "PingOne · mock") or stay a generic teaching stub?
+8. **Mock marker format.** "PingOne · mock" (middle dot, lower case, from `hop.mock` or the mode) or "PingOne (mock)"? And should aeroguard-agent-governance-LAB's diverged `lanes.js` copy be folded back into shared?
