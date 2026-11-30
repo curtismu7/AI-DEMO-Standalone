@@ -775,7 +775,7 @@ const classesOfCompound = (c) => [...c.replace(/:not\([^)]*\)/g, '').matchAll(/\
 const tagOfCompound = (c) => (/^[A-Za-z][\w-]*/.exec(c) || [''])[0].toLowerCase();
 
 /** Custom properties per theme from the rules ({light, dark}); `--x` -> raw value. */
-function tokenMaps(rulesList) {
+export function tokenMaps(rulesList) {
   const light = new Map();
   const darkOnly = new Map();
   for (const rule of rulesList) {
@@ -794,7 +794,7 @@ function tokenMaps(rulesList) {
   return { light, dark: new Map([...light, ...darkOnly]) };
 }
 
-function resolveVars(value, tokens, depth = 0) {
+export function resolveVars(value, tokens, depth = 0) {
   if (depth > 8) return value;
   return value.replace(/var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*(?:\([^()]*\)[^()]*)*))?\)/g, (m, name, fb) => {
     if (tokens.has(name)) return resolveVars(tokens.get(name), tokens, depth + 1);
