@@ -1,6 +1,6 @@
 # Real-or-mock modal across the labs: spec
 
-**Status:** built in the pilots and about 90 labs (one open PR each, none merged); component revised twice after independent code reviews: v2 on 2026-11-28 (document-level Escape and Tab trap, `mode={null}` = not known yet, focus restore, stricter P2 check) and v3 on 2026-11-29 ("Got it" closes even when storage writes throw, the dialog scrolls on short screens, P2 needs the import in the rendering file); all labs on v3   **Owner:** curtismu7
+**Status:** built in the pilots and about 90 labs (one PR each; the wave of 48 labs was merged on 2026-11-29 and pinned in the superproject, the rest are still open); component revised twice after independent code reviews: v2 on 2026-11-28 (document-level Escape and Tab trap, `mode={null}` = not known yet, focus restore, stricter P2 check) and v3 on 2026-11-29 ("Got it" closes even when storage writes throw, the dialog scrolls on short screens, P2 needs the import in the rendering file); all labs on v3   **Owner:** curtismu7
 
 ## Goal
 Every lab opens on a short modal that says **MOCK** or **REAL**, instead of a long red "Simulation —" paragraph plus a Story step that repeats it. The owner finds the paragraph and the Story step ("What is simulated here") heavy to read and present. Rule 2 of STANDALONE-RULES.md (a banner on every tab) is amended to this.
