@@ -1,0 +1,1393 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Transfer gate</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="assets/final-ui.css">
+<style>
+/* Page-local rules for after-transfer-gate.html. Tokens only. Each one is listed in the build report. */
+
+/* Review bar (mock chrome): below 600 the links fold into a Pages disclosure so the bar stays one line (same as after-agent-run.html) */
+.review__links { display: contents; }
+.review__pages { display: none; position: relative; }
+.review__pages > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--r-sm); font-weight: var(--w-semi); color: var(--text); }
+.review__pages > summary::-webkit-details-marker { display: none; }
+.review__pages[open] > summary { background: var(--surface-2); box-shadow: inset 0 -3px 0 var(--accent-line); }
+.review__menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: var(--z-dock); display: grid; gap: 2px; min-width: 15rem; padding: var(--s-2); background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-md); box-shadow: var(--shadow-1); }
+.review__menu a { padding: 10px 12px; min-height: 44px; border-radius: var(--r-sm); }
+.review__menu a[aria-current="page"] { background: var(--surface-2); font-weight: var(--w-bold); }
+@media (max-width: 599px) {
+  .review__links { display: none; }
+  .review__pages { display: block; }
+  .review__in { flex-wrap: nowrap; gap: 6px; }
+  .review .seg { flex-wrap: nowrap; padding: 2px; }
+}
+
+/* Buttons that carry an icon and a word */
+.withic { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); }
+
+/* The four steps: a real sequence, so numbered, but the marker is neutral (red never numbers things). Steps are sections, not cards, so the reel cards are never a card in a card. */
+.gate { display: grid; gap: var(--s-5); align-items: start; }
+.gate__steps { display: grid; gap: var(--s-6); min-width: 0; }
+.gstep { display: grid; gap: var(--s-3); min-width: 0; padding-top: var(--s-5); border-top: 1px solid var(--hairline); }
+.gstep:first-child { padding-top: 0; border-top: 0; }
+.gstep > h2 { display: flex; align-items: center; gap: var(--s-3); }
+.gstep__aside { font-size: var(--fs-sm); font-weight: var(--w-regular); color: var(--muted); }
+.stepn { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: var(--w-bold) var(--fs-xs)/1 var(--font-primary); font-variant-numeric: tabular-nums; }
+
+/* Step 1: scenario picks. A running pick carries a Running chip, never a red fill. */
+.picks .pick { display: inline-flex; align-items: center; gap: var(--s-2); text-align: left; }
+.picks .pick .chip { font-weight: var(--w-semi); }
+.lesson { color: var(--text-body); }
+
+/* Step 2: Now line + replay, the canvas, the detail card */
+.flowbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
+.flowbar .now { flex: 1 1 28rem; min-width: 0; }
+.flowscroll { overflow-x: auto; border-radius: var(--r-lg); }
+.flowscroll .flow { min-width: 640px; }
+.flowcap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-1) var(--s-4); font-size: var(--fs-xs); color: var(--muted); }
+.fnode { width: clamp(132px, 15%, 184px); }
+.fnode__top { display: flex; align-items: center; gap: 6px; }
+.fnode__note { font: var(--w-regular) var(--fs-xs)/1.3 var(--font-primary); color: color-mix(in srgb, var(--on-box) 78%, transparent); }
+button.fnode[aria-pressed="true"]::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 5px; height: 3px; border-radius: 2px; background: var(--on-box-line); }
+.ftag { position: absolute; transform: translate(-100%, -50%); z-index: 3; }
+.packet[data-tone="ok"] { --pk: var(--status-ok); }
+.packet[data-tone="deny"] { --pk: var(--status-deny); }
+.packet[data-tone="wait"] { --pk: var(--status-warn); }
+#detail .card__head { flex-wrap: wrap; }
+.detail-body { display: grid; gap: var(--s-3); }
+.wells { display: grid; gap: var(--s-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+.wells > div { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.rail { overflow-x: auto; padding-bottom: 2px; }
+.rail .seg { flex-wrap: nowrap; }
+.rail .seg button { white-space: nowrap; }
+.hopset { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (prefers-reduced-motion: reduce) { #replay { display: none; } }
+
+/* Step 3: the token reel, one numbered card per credential, in order */
+.reel { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
+.reel > li { align-content: start; }
+.reel .kv { grid-template-columns: 1fr; gap: 0; }
+.reel .kv dd { margin-bottom: var(--s-2); }
+.reel__head { display: flex; align-items: flex-start; gap: var(--s-2); }
+.reel__head h3 { flex: 1; min-width: 0; padding-top: 4px; }
+.reel__state { display: flex; flex-wrap: wrap; gap: 6px; }
+.reel__note { font-size: var(--fs-sm); color: var(--muted); }
+.raw > summary { cursor: pointer; font-weight: var(--w-semi); font-size: var(--fs-sm); color: var(--link); padding: 6px 0; min-height: 32px; }
+.raw[open] > summary { margin-bottom: var(--s-2); }
+@media (max-width: 599px) { .raw > summary { min-height: 44px; display: flex; align-items: center; } }
+
+/* The human beat: a floating panel docked at the right edge, no backdrop. 1200+: it takes a column beside the steps (sticky), so it never covers the flow or the header. Below 1200: a bottom sheet; the page pads for it. */
+@media (min-width: 1200px) {
+  .gate.is-docked { grid-template-columns: minmax(0, 1fr) 26rem; }
+  .float.beatdock { position: sticky; top: var(--s-4); right: auto; bottom: auto; width: auto; max-height: calc(100dvh - 2 * var(--s-4)); overflow-y: auto; }
+}
+@media (max-width: 1199px) {
+  .float.beatdock { left: 0; right: 0; bottom: 0; width: auto; border-radius: var(--r-lg) var(--r-lg) 0 0; max-height: 62dvh; overflow-y: auto; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  body { padding-bottom: var(--sheet-h, 0px); }
+}
+@media (max-width: 599px) {
+  .beatdock .float__body { gap: var(--s-2); padding: var(--s-3) var(--s-4); }
+  .beatdock .kv { grid-template-columns: max-content 1fr; gap: 2px var(--s-3); }
+  .beatdock .kv dd { margin-bottom: 0; }
+}
+.beatdock .float__head { gap: var(--s-3); }
+.beatdock .float__head h2 { font-size: var(--fs-md); }
+.beatdock .float__head h2:focus { outline: none; }
+.beatdock .float__head h2:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.beatdock .beat__actions button { min-height: 44px; }
+.phone { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface-2); padding: var(--s-3) var(--s-4); display: grid; gap: var(--s-2); }
+.phone__app { display: flex; align-items: center; gap: var(--s-2); font-weight: var(--w-bold); color: var(--text); }
+.errline { display: flex; align-items: flex-start; gap: 6px; }
+.errline .ic { margin-top: 1px; }
+.otp { font-family: var(--font-mono); letter-spacing: 0.2em; max-width: 12rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .beatdock:not([hidden]) { animation: dock-in var(--t-short) var(--ease-out); }
+  @keyframes dock-in { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
+}
+
+/* Try your own call */
+.more { border-top: 1px solid var(--hairline); padding-top: var(--s-4); }
+.more > summary { cursor: pointer; font-weight: var(--w-bold); color: var(--text); min-height: 32px; }
+.more__body { display: grid; gap: var(--s-3); margin-top: var(--s-3); max-width: 40rem; }
+.more__row { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: end; }
+.more__row .field { flex: 1 1 12rem; }
+
+/* Before pane */
+.shots { display: grid; gap: var(--s-5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr)); align-items: start; }
+.shot--phone img { max-width: 375px; }
+.problems-block { display: grid; gap: var(--s-3); }
+</style>
+</head>
+<body>
+
+<nav class="review" aria-label="Review pack"><div class="review__in">
+  <div class="review__links">
+    <a href="index.html">Overview</a>
+    <a href="after-agent-run.html">Agent run</a>
+    <a href="after-transfer-gate.html" aria-current="page">Transfer gate</a>
+    <a href="after-diagram.html">Diagram</a>
+    <a href="after-talk-track.html">Talk track</a>
+    <a href="after-shell.html">Header and messages</a>
+    <a href="after-dialogs.html">Dialogs</a>
+    <a href="after-components.html">Components</a>
+    <a href="alt-hallmark.html">Hallmark alternate</a>
+  </div>
+  <details class="review__pages">
+    <summary>Pages</summary>
+    <div class="review__menu">
+      <a href="index.html">Overview</a>
+      <a href="after-agent-run.html">Agent run</a>
+      <a href="after-transfer-gate.html" aria-current="page">Transfer gate</a>
+      <a href="after-diagram.html">Diagram</a>
+      <a href="after-talk-track.html">Talk track</a>
+      <a href="after-shell.html">Header and messages</a>
+      <a href="after-dialogs.html">Dialogs</a>
+      <a href="after-components.html">Components</a>
+      <a href="alt-hallmark.html">Hallmark alternate</a>
+    </div>
+  </details>
+  <span class="review__spacer"></span>
+  <div class="seg" role="group" aria-label="Before or after">
+    <button type="button" data-ba="before" aria-pressed="false">Before</button>
+    <button type="button" data-ba="after" aria-pressed="true">After</button>
+  </div>
+</div></nav>
+
+<!-- ============================ AFTER ============================ -->
+<div class="ba-pane" data-pane="after">
+
+<div id="live-shell">
+    <header class="shell"><div class="shell__in">
+      <a class="shell__brand" href="#top"><span class="shell__logo" aria-hidden="true">P</span>HITL MFA Lab</a>
+      <nav class="shell__nav" aria-label="Lab">
+        <a href="after-agent-run.html">Agent run</a>
+        <a href="after-transfer-gate.html" aria-current="page">Transfer gate</a>
+        <a href="after-diagram.html">Diagram</a>
+        <a href="after-talk-track.html">Talk track</a>
+      </nav>
+      <div class="shell__tools">
+        <div class="seg" role="group" aria-label="Mode">
+          <button type="button" aria-pressed="true">Mock</button>
+          <button type="button" data-act="real" aria-pressed="false" aria-disabled="true" aria-describedby="real-why" title="Owner only">Real<svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-lock"/></svg></button>
+        </div>
+        <button type="button" class="tbtn tbtn--squeeze hide-sm" data-act="present" aria-pressed="false" aria-keyshortcuts="P" title="Present (shortcut P)"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-play"/></svg><span class="tbtn__label">Present</span></button>
+        <button type="button" class="tbtn tbtn--icon hide-sm" data-act="help" aria-label="Help" title="Help"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-help"/></svg></button>
+        <button type="button" class="tbtn tbtn--icon hide-sm" data-act="view" aria-expanded="false" aria-controls="view-pop" aria-label="View: theme and text size" title="View: theme and text size"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-view"/></svg></button>
+        <a class="btn tbtn tbtn--squeeze hide-sm" href="index.html" title="Back to the Demo Shelf (in this mock: the review overview)"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-out"/></svg><span class="tbtn__label">Shelf</span></a>
+        <button type="button" class="tbtn tbtn--icon shell__menu" data-act="menu" aria-expanded="false" aria-controls="shell-sheet" aria-label="Menu"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-menu"/></svg></button>
+      </div>
+    </div></header>
+
+    <div class="sheet" id="shell-sheet" hidden>
+      <nav class="sheet__nav" aria-label="Lab">
+        <a href="after-agent-run.html">Agent run</a>
+        <a href="after-transfer-gate.html" aria-current="page">Transfer gate</a>
+        <a href="after-diagram.html">Diagram</a>
+        <a href="after-talk-track.html">Talk track</a>
+      </nav>
+      <div class="sheet__tools">
+        <button type="button" class="toggle" data-act="present" aria-pressed="false" aria-keyshortcuts="P">Present</button>
+        <button type="button" data-act="help" class="btn"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-help"/></svg>Help</button>
+        <a class="btn" href="index.html"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-out"/></svg>Shelf</a>
+      </div>
+      <div class="pop__row">
+        <span class="section-label" id="sheet-theme">Theme</span>
+        <div class="seg" role="group" aria-labelledby="sheet-theme">
+          <button type="button" data-theme-set="system" aria-pressed="true">System</button>
+          <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+          <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+        </div>
+      </div>
+      <div class="pop__row">
+        <span class="section-label" id="sheet-size">Text size</span>
+        <div class="seg" role="group" aria-labelledby="sheet-size">
+          <button type="button" data-size-set="100" aria-pressed="true">100%</button>
+          <button type="button" data-size-set="112.5" aria-pressed="false">112%</button>
+          <button type="button" data-size-set="125" aria-pressed="false">125%</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="pop" id="view-pop" hidden>
+      <div class="pop__row">
+        <span class="section-label" id="pop-theme">Theme</span>
+        <div class="seg" role="group" aria-labelledby="pop-theme">
+          <button type="button" data-theme-set="system" aria-pressed="true">System</button>
+          <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+          <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+        </div>
+      </div>
+      <div class="pop__row">
+        <span class="section-label" id="pop-size">Text size</span>
+        <div class="seg" role="group" aria-labelledby="pop-size">
+          <button type="button" data-size-set="100" aria-pressed="true">100%</button>
+          <button type="button" data-size-set="112.5" aria-pressed="false">112%</button>
+          <button type="button" data-size-set="125" aria-pressed="false">125%</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="pop" id="real-pop" hidden>
+      <div class="notice" data-tone="info">
+        <svg class="notice__icon" aria-hidden="true"><use href="assets/icons.svg#i-lock"/></svg>
+        <div class="notice__title">Real is owner only</div>
+        <p class="notice__body" id="real-why">It sends requests to the tenant set in the lab's own .env, so this review mock keeps it locked.</p>
+      </div>
+    </div>
+</div>
+
+<main class="page" id="main">
+  <div class="page-head">
+    <h1>Transfer gate</h1>
+    <p>Pick a scenario. The flow draws each hop, the token reel lists each credential as it appears, and the gate result lands last. Everything here is mock.</p>
+  </div>
+
+  <div class="gate" id="gate">
+    <div class="gate__steps">
+
+      <!-- Step 1 -->
+      <section class="gstep" aria-labelledby="s1-h" id="step-pick">
+        <h2 id="s1-h"><span class="stepn" aria-hidden="true">1</span>Pick a scenario</h2>
+        <div class="chiprow picks" role="group" aria-label="Scenario" id="picks"></div>
+        <p class="lesson" id="lesson">Each scenario sets the mock bands (confirm $250, MFA $500, hard ceiling $2,000) and makes one agent call to <code class="code-tag">create_transfer</code>.</p>
+      </section>
+
+      <!-- Step 2 -->
+      <section class="gstep" aria-labelledby="s2-h" id="step-flow">
+        <h2 id="s2-h"><span class="stepn" aria-hidden="true">2</span>Watch the flow</h2>
+        <div class="flowbar">
+          <p class="now" role="status" id="now"><span class="chip" data-tone="neutral" id="now-chip">Idle</span><span id="now-t">Pick a scenario, or call the tool yourself: the flow draws itself here.</span></p>
+          <button type="button" class="withic" id="replay" aria-disabled="true" title="Run a scenario first"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-replay"/></svg>Replay the run</button>
+        </div>
+        <div class="flowscroll" id="flowscroll" tabindex="0" role="region" aria-label="Flow of the run. On a narrow screen it scrolls sideways.">
+          <div class="flow" id="flow">
+            <svg id="flow-svg" aria-hidden="true"><g id="rails"></g><g id="beams"></g></svg>
+            <div class="packet" id="packet" aria-hidden="true"></div>
+          </div>
+        </div>
+        <div class="flowcap">
+          <span>The lab's eight boxes, placed as in <code class="code-tag">hitl-mfa-flow.json</code>. Faint rails are every arrow the lab can draw.</span>
+          <span>Click a box for its role and raw call. Mock data; every host is .example.</span>
+        </div>
+
+        <section class="card" id="detail" aria-labelledby="d-t">
+          <div class="card__head">
+            <h3 id="d-t">Hop detail</h3>
+            <div class="seg" role="group" aria-label="Detail shows" id="dseg">
+              <button type="button" data-dmode="hop" aria-pressed="true">Hop</button>
+              <button type="button" data-dmode="box" aria-pressed="false">Box</button>
+            </div>
+          </div>
+          <div id="d-hop">
+            <div class="notice" data-tone="empty" id="d-empty">
+              <svg class="notice__icon" aria-hidden="true"><use href="assets/icons.svg#i-empty"/></svg>
+              <span class="notice__title">No hops yet</span>
+              <span class="notice__body">Pick a scenario. Each hop's raw request and response shows here, with the line that decided it marked.</span>
+            </div>
+            <div class="detail-body" id="d-body" hidden>
+              <div class="rail" id="rail-wrap" tabindex="0" role="region" aria-label="Hops of this run, scrolls sideways">
+                <div class="seg" role="group" aria-label="Hops" id="rail"></div>
+              </div>
+              <dl class="kv" id="d-kv"></dl>
+              <div class="wells" id="d-wells"></div>
+            </div>
+          </div>
+          <div id="d-box" hidden>
+            <div class="notice" data-tone="empty" id="b-empty">
+              <svg class="notice__icon" aria-hidden="true"><use href="assets/icons.svg#i-empty"/></svg>
+              <span class="notice__title">No box picked</span>
+              <span class="notice__body">Click a box in the flow to see what it does, the hops it sent and received, and its raw call.</span>
+            </div>
+            <div class="detail-body" id="b-body" hidden>
+              <p id="b-role"></p>
+              <dl class="kv" id="b-kv"></dl>
+              <div id="b-raw"></div>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <!-- Step 3 -->
+      <section class="gstep" aria-labelledby="s3-h" id="step-reel">
+        <h2 id="s3-h"><span class="stepn" aria-hidden="true">3</span>Token reel <span class="gstep__aside">credentials in the order they appear</span></h2>
+        <div class="notice" data-tone="empty" id="reel-empty">
+          <svg class="notice__icon" aria-hidden="true"><use href="assets/icons.svg#i-empty"/></svg>
+          <span class="notice__title">No credentials yet</span>
+          <span class="notice__body">Run a scenario and they appear here, one card per credential.</span>
+        </div>
+        <ol class="reel" id="reel" aria-label="Token reel: credentials in the order they appear" hidden></ol>
+      </section>
+
+      <!-- Step 4 -->
+      <section class="gstep" aria-labelledby="s4-h" id="step-result">
+        <h2 id="s4-h"><span class="stepn" aria-hidden="true">4</span>Gate result</h2>
+        <div class="verdict" id="verdict" data-verdict="none">
+          <svg class="ic verdict__mark" aria-hidden="true"><use href="assets/icons.svg#i-info"/></svg>
+          <span class="verdict__word" id="v-word">No run yet</span>
+          <span class="verdict__why" id="v-why">Pick a scenario to run it.</span>
+        </div>
+      </section>
+
+      <details class="more" id="try">
+        <summary>Try your own call</summary>
+        <div class="more__body">
+          <p class="field-hint">One agent call to <code class="code-tag">create_transfer</code> against the lab's default bands: confirm $250, MFA $500, hard ceiling $2,000. The bands editor is not drawn in this mock.</p>
+          <div class="more__row">
+            <div class="field">
+              <label for="try-amount">Amount (USD)</label>
+              <input id="try-amount" type="number" inputmode="decimal" min="0" max="1000000" value="300">
+            </div>
+            <div class="field">
+              <label for="try-declared">Declared step-up</label>
+              <select id="try-declared">
+                <option value="">none (amount bands decide)</option>
+                <option value="p1mfa">p1mfa (device MFA)</option>
+                <option value="ciba">ciba (out-of-band on the phone)</option>
+                <option value="pingid-push">pingid-push (PingID push)</option>
+                <option value="privilege">privilege (Privilege gateway hold)</option>
+              </select>
+            </div>
+          </div>
+          <div class="more__row">
+            <button type="button" class="primary" id="try-run" aria-describedby="try-why">Call as the agent</button>
+          </div>
+          <p class="field-hint" id="try-why" hidden></p>
+        </div>
+      </details>
+    </div>
+
+    <!-- The human beat: floating, docked at the right edge, no backdrop. Not aria-modal: the flow and the reel stay usable beside it. -->
+    <section class="float beatdock" id="beat" role="dialog" aria-labelledby="beat-t" hidden>
+      <div class="float__head">
+        <h2 id="beat-t" tabindex="-1">Human approval required</h2>
+        <button type="button" class="quiet" id="beat-close" aria-label="Dismiss: the transfer stays paused"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-close"/></svg></button>
+      </div>
+      <div class="float__body" id="beat-body"></div>
+    </section>
+  </div>
+</main>
+
+<div class="float" id="help-float" role="dialog" aria-labelledby="help-title" hidden>
+  <div class="float__head">
+    <h2 id="help-title">How to read this page</h2>
+    <button type="button" class="quiet" data-act="help-close" aria-label="Close help"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-close"/></svg></button>
+  </div>
+  <div class="float__body">
+    <p>Pick a scenario. The flow draws each hop into the lab's diagram, and the token reel adds each credential as it is issued.</p>
+    <p>When the gate needs a person, the approval opens beside the flow, not over it. Dismiss it and the transfer stays paused.</p>
+    <p>Click a box for its raw call. Replay the run draws the same hops again.</p>
+    <p class="field-hint">Keys: P presents. Escape closes this panel and menus.</p>
+  </div>
+</div>
+</div>
+
+<!-- ============================ BEFORE ============================ -->
+<div class="ba-pane" data-pane="before" hidden>
+<main class="page">
+  <div class="page-head">
+    <h1>Transfer gate: before</h1>
+    <p>The HITL MFA Lab's Transfer gate tab, captured on 2026-11-29. The two idle shots were taken in Real mode; the dialog shots in Mock mode.</p>
+  </div>
+  <div class="shots">
+    <figure class="shot">
+      <img src="before/hitl-transfer-gate-idle-light.png" width="1600" height="950" alt="Transfer gate tab, idle, light theme: a two-row red-accented header, a three-line Real mode banner, eight scenario chips with the first one filled solid red, and a diagram of eight outlined boxes with small labels.">
+      <figcaption class="field-hint">HITL MFA Lab, Transfer gate idle, light, 1600px, 2026-11-29. Real mode.</figcaption>
+    </figure>
+    <figure class="shot">
+      <img src="before/hitl-transfer-gate-idle-dark.png" width="1600" height="950" alt="The same idle Transfer gate tab in the dark theme.">
+      <figcaption class="field-hint">HITL MFA Lab, Transfer gate idle, dark, 1600px, 2026-11-29. Real mode.</figcaption>
+    </figure>
+    <figure class="shot">
+      <img src="before/hitl-transfer-gate-mfa-modal-light.png" width="1600" height="950" alt="MFA step-up dialog at the top right over a dimmed page, light theme: a code field, Verify and Dismiss with equal weight in a boxed strip, and the flow greyed out behind it.">
+      <figcaption class="field-hint">HITL MFA Lab, Transfer gate, MFA $600 dialog open, light, 1600px, 2026-11-29. Mock mode.</figcaption>
+    </figure>
+    <figure class="shot">
+      <img src="before/hitl-transfer-gate-mfa-modal-dark.png" width="1600" height="950" alt="The same MFA dialog in the dark theme; the hop label 2. STEP_UP is almost invisible under the packet.">
+      <figcaption class="field-hint">HITL MFA Lab, Transfer gate, MFA $600 dialog open, dark, 1600px, 2026-11-29. Mock mode.</figcaption>
+    </figure>
+    <figure class="shot">
+      <img src="before/hitl-transfer-gate-consent-modal-dark.png" width="1600" height="950" alt="HITL consent dialog in the dark theme, covering the header tools; Approve is red and the selected HITL chip is red too.">
+      <figcaption class="field-hint">HITL MFA Lab, Transfer gate, HITL $300 consent dialog open, dark, 1600px, 2026-11-29. Mock mode.</figcaption>
+    </figure>
+    <figure class="shot shot--phone">
+      <img src="before/hitl-transfer-gate-mfa-modal-375-dark.png" width="375" height="812" alt="MFA dialog on a 375px phone, dark: the header and banner fill the top, the dialog fills the rest, and the flow cannot be seen.">
+      <figcaption class="field-hint">HITL MFA Lab, Transfer gate, MFA $600 dialog open, dark, 375px, 2026-11-29. Mock mode.</figcaption>
+    </figure>
+  </div>
+  <section class="problems-block" aria-labelledby="h-problems">
+    <h2 id="h-problems">What is wrong, and where the After fixes it</h2>
+    <ol class="problems">
+      <li>The human beat (consent, MFA, push, CIBA, Privilege) opens as a dialog over a backdrop that dims the whole page, so the flow and the token reel it is about are greyed out behind it, and the dialog sits on the header's tools (Present, Talk track, Help, Shelf). <a href="#beat" data-goto data-demo="hitl">After: the approval is a floating panel docked beside the steps with no backdrop; the flow, the reel and the header stay visible and clickable.</a></li>
+      <li>The selected scenario chip is filled solid red in light and dark red in dark, the same fill as Approve and the Mode select, so "selected" reads like "denied". <a href="#picks" data-goto>After: selected is a grey fill, a red underline and bold; a running pick shows a Running chip.</a></li>
+      <li>Diagram box labels are about 11px and the hop labels ("2. HITL_CONSENT", "3. Receipt presented") about 9px in low-contrast grey; in dark the "2. STEP_UP" label is nearly invisible and the packet sits on top of it. <a href="#flow" data-goto>After: 13px is the floor, boxes are navy with white text, hop badges sit clear of the boxes, and the packet travels the beam.</a></li>
+      <li>The Now line carries a 3px coloured side stripe, and its state is only implied by the sentence. <a href="#now" data-goto>After: a full hairline box with a state chip (Idle, Working, Held, Done, Stopped) and one sentence, announced as a status.</a></li>
+      <li>Red also numbers the four steps (red discs 1 to 4), so red means primary, deny, selected and step number at once. <a href="#step-pick" data-goto>After: the step numbers are a small neutral ring; red is only the one primary button and deny.</a></li>
+      <li>In the MFA dialog Verify and Dismiss have equal weight, the demo code is buried in the field label, and the buttons sit in a boxed strip inside the dialog card. <a href="#beat" data-goto data-demo="mfa">After: Verify is the panel's one red button, the Mock hint sits under the field, and a wrong code is an alert with the deny icon.</a></li>
+      <li>The idle diagram is eight outlined boxes over 600px of empty canvas: nothing says which arrows the lab can draw. <a href="#flowscroll" data-goto>After: navy boxes in the lab's own positions, with faint rails for every arrow in the diagram file.</a></li>
+      <li>At 375px the header and the banner take the top third and the dialog fills the rest, so the flow cannot be seen while answering. <a href="#step-flow" data-goto>After: one header row, and the approval is a bottom sheet with the flow scrolled into view above it.</a></li>
+    </ol>
+  </section>
+</main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/motion@11.18.2/dist/motion.js"></script>
+<script>
+(() => {
+  "use strict";
+  const root = document.documentElement;
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const ICON = id => `<svg class="ic" aria-hidden="true"><use href="assets/icons.svg#${id}"/></svg>`;
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  /* Copy text marks raw protocol values with backticks; they render as code-tags. */
+  const fmt = s => esc(s).replace(/`([^`]+)`/g, '<code class="code-tag">$1</code>');
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked: fine */ } }
+  };
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+  const wide = matchMedia("(min-width: 1200px)");
+  const HOP_MS = parseFloat(getComputedStyle(root).getPropertyValue("--hop-ms")) || 650;
+  const TRAVEL_MS = Math.min(900, 0.7 * HOP_MS);
+  const usd = n => "$" + Number(n).toLocaleString("en-US");
+
+  /* ---------------- Review chrome: before/after, theme, text size ---------------- */
+  function setPane(p) {
+    $$(".ba-pane").forEach(el => { el.hidden = el.dataset.pane !== p; });
+    $$("[data-ba]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.ba === p)));
+    store.set("final-ui:ba", p);
+    if (p === "after") requestAnimationFrame(() => { layout(); renderFlow(S.drawn); syncSheet(); });
+  }
+  $$("[data-ba]").forEach(b => b.addEventListener("click", () => setPane(b.dataset.ba)));
+  $$("[data-goto]").forEach(a => a.addEventListener("click", e => {
+    e.preventDefault(); setPane("after");
+    requestAnimationFrame(() => { const t = $(a.getAttribute("href")); if (t && !t.hidden) t.scrollIntoView({ block: "start" }); else $("#step-pick").scrollIntoView({ block: "start" }); });
+  }));
+  function setTheme(t) {
+    if (t === "system") delete root.dataset.theme; else root.dataset.theme = t;
+    $$("[data-theme-set]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.themeSet === t)));
+    store.set("final-ui:theme", t);
+  }
+  function setSize(s) {
+    root.style.fontSize = s === "100" ? "" : s + "%";
+    $$("[data-size-set]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.sizeSet === s)));
+    store.set("final-ui:size", s);
+    requestAnimationFrame(() => { layout(); renderFlow(S.drawn); });
+  }
+  document.addEventListener("click", e => {
+    const t = e.target.closest("[data-theme-set]"); if (t) setTheme(t.dataset.themeSet);
+    const s = e.target.closest("[data-size-set]"); if (s) setSize(s.dataset.sizeSet);
+  });
+
+  /* ---------------- The lab's data (mock) ---------------- */
+  // Boxes and positions: server/diagrams/hitl-mfa-flow.json (x 0..900, y 80..560). `label` is the file's label, word for word.
+  const NODES = {
+    agent:    { x: 0,   y: 240, icon: "i-agent",  name: "AI agent", note: "calls create_transfer", label: "AI agent",
+                role: "The agent calls create_transfer with an amount. It cannot satisfy a human beat itself: a human must." },
+    policy:   { x: 300, y: 240, icon: "i-policy", name: "Transfer gate", note: "amount bands + agent context", label: "Transfer gate: amount bands + agent context",
+                role: "Below the confirm bar it permits; the confirm band returns HITL_CONSENT; the MFA band returns STEP_UP, which outranks consent; above the ceiling it denies outright. DENY > STEP_UP > HITL." },
+    consent:  { x: 600, y: 80,  icon: "i-user",   name: "HITL consent", note: "confirm band", label: "HITL consent modal",
+                role: "The human approves or denies. Approving mints a single-use, amount-bound receipt and the call is retried once. Denying leaves it paused." },
+    mfa:      { x: 600, y: 240, icon: "i-key",    name: "MFA step-up", note: "device OTP", label: "MFA step-up (device OTP)",
+                role: "Device MFA. In Mock the code is the labelled demo bypass 123123. Verifying mints a step-up credit with a 5-minute TTL." },
+    phone:    { x: 600, y: 400, icon: "i-phone",  name: "Out-of-band on the phone", note: "CIBA or a PingID push", label: "Out-of-band on the phone (CIBA or a PingID push)",
+                role: "Approval on the user's own phone: CIBA (bc-authorize, then poll) or a PingID push. In this mock the phone is an in-page panel." },
+    transfer: { x: 900, y: 80,  icon: "i-bank",   name: "Transfer executes", note: "receipt required", label: "Transfer executes (receipt required)",
+                role: "Only the right receipt lets the retried call through. It is consumed on use, so it can never approve a second transfer." },
+    approver: { x: 300, y: 400, icon: "i-user",   name: "Privilege HITL Requests", note: "the approver decides", label: "Privilege HITL Requests: the approver decides",
+                role: "An approver decides the held request in the console under HITL Requests (Awaiting, Approved, Rejected, Expired). A decided record cannot be changed." },
+    pingid:   { x: 600, y: 560, icon: "i-gate",   name: "PingID confirms", note: "push or passcode", label: "PingID confirms the approver (push or passcode)",
+                role: "Approving makes PingID ask the approver to confirm: a push (Are you trying to sign on?) or the 6-digit passcode from the app. Rejecting needs no PingID." }
+  };
+  const RAILS = [["agent", "policy"], ["policy", "consent"], ["policy", "mfa"], ["policy", "phone"], ["policy", "transfer"], ["policy", "approver"], ["approver", "pingid"], ["pingid", "policy"]];
+  const HOST = "gateway.northwind.example";
+  const TRACE = "4bf92f3577b34da6a3ce929d0e0e4736";
+  const SPANS = ["00f067aa0ba902b7", "53995c3f42cd8ad8", "b7ad6b7169203331", "e457b5a2e4d86bd1", "2c1fa5d39d0e7c4a", "9a1c3e5b7d2f4a60"];
+  const tp = i => `00-${TRACE}-${SPANS[i % SPANS.length]}-01`;
+  const BANDS = { confirm: 250, mfa: 500, ceiling: 2000 };
+
+  // The lab's eight scenarios (server/src/policyData.js): title and lesson word for word.
+  const SCENARIOS = [
+    { id: "consent-hitl", kind: "hitl", amount: 300, title: "HITL: $300 needs human consent",
+      lesson: "The amount clears the confirm bar but not the MFA bar: the agent pauses, a consent modal is surfaced, and only an explicit human approval (a single-use receipt) lets it proceed." },
+    { id: "mfa-step-up", kind: "mfa", amount: 600, title: "MFA: $600 steps up to device MFA",
+      lesson: "The amount clears the MFA bar: step-up OUTRANKS the consent gate — the human must complete device MFA (demo OTP 123123, a simulated device, not a real PingOne MFA code), then the policy re-evaluates to PERMIT." },
+    { id: "ciba-150", kind: "ciba", amount: 150, declared: "ciba", title: "CIBA: $150, approved out-of-band on the phone",
+      lesson: "Note the amount — below every band. A person in-browser would sail through. But an AGENT moving money is a sensitive agent-initiated action, so approval is requested out-of-band (bc-authorize, then poll) on the user's phone. Amount-independent by design." },
+    { id: "pingid-push", kind: "push", amount: 150, declared: "pingid-push", title: "PUSH: $150 approved with a PingID push on the phone",
+      lesson: "The policy requires a PingID push for this agent call, whatever the amount. In this standalone beat the phone is an in-page mock and the push is simulated — the lab never calls PingID here (the PRIVILEGE scenario's approval push is the real tenant one). Approve mints a single-use, amount-bound credit and the retry runs once, \"No, it's not me\" leaves it held. In your own PingOne environment the same push goes to a real phone (see the PingID setup wizard)." },
+    { id: "deny-ceiling", kind: "deny", amount: 2500, title: "DENY: $2500 exceeds the hard limit",
+      lesson: "Above the ceiling the policy denies outright. DENY outranks every obligation — no receipt, no MFA, no approval can clear it." },
+    { id: "privilege-pingid", kind: "privilege", amount: 150, declared: "privilege", title: "PRIVILEGE: $150 held for PingID approval",
+      lesson: "An AI policy on the Privilege gateway holds this agent call (403 pending_approval) whatever the amount. The approver opens HITL Requests, approves, and PingID confirms them with a push or a passcode. The agent retries with the approval id inside 90 seconds and the transfer runs, once. Reject, or refuse the PingID prompt, and nothing runs." },
+    { id: "receipt-replay", kind: "hitl", variant: "replay", amount: 300, title: "REPLAY: the same approved receipt cannot be used twice",
+      lesson: "An approved $300 consent receipt discharges the gate ONCE (consume-on-use). Retrying the same transfer after the credit is spent re-challenges — a stolen receipt cannot approve a second transfer." },
+    { id: "receipt-amount-bound", kind: "mfa", variant: "bound", amount: 600, title: "BOUND: approving $300 does not authorize $600",
+      lesson: "The receipt is amount-bound: a credit approved for $300 discharges only calls at or below $300. The $600 call ignores it and steps up to MFA." }
+  ];
+
+  /* ---------------- Hops: trace.js shapes, mapped onto the diagram's boxes the way liveFlow.js does ---------------- */
+  const callBody = amount => JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "create_transfer", arguments: { amount } } }, null, 2);
+  const gateStatus = { permit: "200 (policy permits)", deny: "403 Forbidden", privilege: "403 Forbidden (pending_approval)" };
+  function attemptHop(run) {
+    return { from: "agent", to: "policy", tone: "info", short: "Attempt", label: "Agent attempts the transfer",
+      req: `POST https://${HOST}/mcp/tool\nAuthorization: Bearer <MOCK token>\ntraceparent: ${tp(0)}\ncontent-type: application/json\n\n${callBody(run.amount)}`,
+      res: `HTTP/1.1 ${gateStatus[run.kind] || "428 Precondition Required"}\ntraceparent: ${tp(0)}`,
+      hl: { side: "res", text: "HTTP/1.1" }, set: { agent: "active", policy: "active" } };
+  }
+  function evalOf(run) {
+    const declared = run.declared || null;
+    const d = decisionOf(run);
+    return { req: `evaluateAmountPolicy(amount: ${run.amount}, declaredStepUp: ${declared || "null"})\ntraceparent: ${tp(1)}`,
+             res: `decision: ${d.decision}\nobligation: ${d.obligation}\nreason: ${d.reason}` };
+  }
+  function decisionOf(run) {
+    const a = run.amount;
+    if (run.kind === "deny") return { decision: "DENY", obligation: "(none)", reason: `amount ${a} exceeds the hard limit of ${BANDS.ceiling}` };
+    if (run.kind === "permit") return { decision: "PERMIT", obligation: "(none)", reason: `amount ${a} is below the confirm threshold of ${BANDS.confirm}` };
+    if (run.kind === "hitl") return { decision: "HITL", obligation: "HITL_CONSENT", reason: `amount ${a} requires human consent before it runs` };
+    if (run.kind === "ciba") return { decision: "STEP_UP", obligation: "STEP_UP", reason: "sensitive agent-initiated action: out-of-band approval requested (amount-independent)" };
+    if (run.kind === "push") return { decision: "STEP_UP", obligation: "STEP_UP", reason: "policy requires a PingID push approval on the approver phone (amount-independent)" };
+    if (run.kind === "privilege") return { decision: "STEP_UP", obligation: "STEP_UP", reason: "an AI policy on the Privilege gateway holds this call for human approval, confirmed with PingID (amount-independent)" };
+    if (run.declared === "p1mfa") return { decision: "STEP_UP", obligation: "STEP_UP", reason: "policy requires device MFA for this action" };
+    return { decision: "STEP_UP", obligation: "STEP_UP", reason: `amount ${a} is at or above the MFA threshold of ${BANDS.mfa}` };
+  }
+  const IDS = {
+    hitl: { challenge: "consent-mk3f9a-7q2k", receipt: "hitl-receipt-0001" },
+    replay: { challenge: "consent-mk3fb2-x81d", spent: "hitl-receipt-0001", receipt: "hitl-receipt-0002" },
+    mfa: { challenge: "mfa-mk3fa1", receipt: "stepUp-receipt-0001" },
+    bound: { challenge: "mfa-mk3fc4", prior: "hitl-receipt-0001", receipt: "stepUp-receipt-0002" },
+    ciba: { challenge: "ciba-0001-x7k2qp", receipt: "ciba-receipt-0001" },
+    push: { challenge: "push-0001", receipt: "push-receipt-0001" },
+    privilege: { challenge: "ins_000001", receipt: "ins_000001" }
+  };
+  const idsOf = run => IDS[run.variant] || IDS[run.kind] || {};
+  const finalHop = (run, from, presented) => ({
+    from: "policy", to: "transfer", tone: "ok", short: "Executes", label: "Receipt presented: the transfer executes", bend: -0.03, at: 0.8,
+    req: run.kind === "privilege" ? `retry with X-Procyon-Approval-Id: ${presented}\ntraceparent: ${tp(5)}` : `retry with receipt ${presented}\ntraceparent: ${tp(5)}`,
+    res: `HTTP 200\ntransfer of ${run.amount} executes`, hl: { side: "res", text: "HTTP 200" },
+    set: { [from]: "ok", policy: "ok", transfer: "ok" }
+  });
+
+  /* Everything a run draws, in order: the hops before the human beat, then the ones after its answer. */
+  function plan(run) {
+    const ids = idsOf(run), a = run.amount, h1 = attemptHop(run);
+    if (run.kind === "permit") return { pre: [h1, { from: "policy", to: "transfer", tone: "ok", short: "Permit", label: "PERMIT (below the confirm bar)", bend: -0.03, at: 0.8,
+      req: evalOf(run).req, res: evalOf(run).res, hl: { side: "res", text: "decision: PERMIT" }, set: { policy: "ok", transfer: "ok" } }], beat: null };
+    if (run.kind === "deny") return { pre: [h1, { from: "policy", to: "agent", tone: "deny", short: "Deny", label: "DENY outranks every obligation",
+      req: `GATE-RESULT (mock)\ntraceparent: ${tp(2)}`, res: `decision: DENY\namount ${a} exceeds the hard limit of ${BANDS.ceiling}\nno receipt, no MFA, no approval can clear it`,
+      hl: { side: "res", text: "decision: DENY" }, set: { policy: "deny", agent: "deny" }, tags: { transfer: ["neutral", "Not executed"] } }], beat: null };
+    if (run.kind === "hitl") {
+      const beatNode = "consent";
+      const label = run.variant === "replay" ? `HITL_CONSENT again: ${ids.spent} is spent` : "HITL_CONSENT: the agent must pause for a human";
+      return {
+        pre: [h1, { from: "policy", to: beatNode, tone: "wait", short: "Consent", label,
+          req: `consent challenge (mock)\ntraceparent: ${tp(2)}\namount: ${a}${run.variant === "replay" ? `\nreceipt ${ids.spent}: used (consumed on its first retry)` : ""}`,
+          res: `HTTP 428 mcp_hitl_required\nchallenge id issued: ${ids.challenge}`, hl: { side: "res", text: "HTTP 428" },
+          set: { policy: "wait", [beatNode]: "wait" }, tags: { [beatNode]: ["wait", "Waiting"] } }],
+        beat: beatNode,
+        approve: [{ from: beatNode, to: "policy", tone: "ok", short: "Receipt", label: "Single-use, amount-bound receipt",
+          req: `POST /api/consent/respond (mock)\nchallengeId: ${ids.challenge}\ndecision: approved`, res: `receipt: ${ids.receipt}\nkind: hitl\namountBound: ${a}\nsingle_use: true`,
+          hl: { side: "res", text: "receipt:" }, set: { [beatNode]: "ok" }, tags: { [beatNode]: null } }, finalHop(run, beatNode, ids.receipt)],
+        deny: [{ from: beatNode, to: "policy", tone: "deny", short: "Said no", label: "The human said no: no receipt",
+          req: `POST /api/consent/respond (mock)\nchallengeId: ${ids.challenge}\ndecision: denied`, res: "receipt: none issued\nthe transfer stays paused",
+          hl: { side: "req", text: "decision: denied" }, set: { [beatNode]: "deny", policy: "deny" }, tags: { [beatNode]: null, transfer: ["neutral", "Not executed"] } }]
+      };
+    }
+    if (run.kind === "mfa") {
+      const label = run.variant === "bound" ? `STEP_UP: ${ids.prior} (bound to $300) does not cover $${a}` : "STEP_UP: device MFA before the call runs";
+      return {
+        pre: [h1, { from: "policy", to: "mfa", tone: "wait", short: "Step-up", label,
+          req: `step-up challenge (mock, method: p1mfa)\ntraceparent: ${tp(2)}\ndemo OTP: 123123 (labelled demo bypass)${run.variant === "bound" ? `\nreceipt ${ids.prior}: amountBound 300, call ${a}: not claimed` : ""}`,
+          res: `HTTP 428 mcp_step_up_required\nstep_up_method: p1mfa\nchallenge issued: ${ids.challenge}`, hl: { side: "res", text: "HTTP 428" },
+          set: { policy: "wait", mfa: "wait" }, tags: { mfa: ["wait", "Waiting"] } }],
+        beat: "mfa",
+        approve: [{ from: "mfa", to: "policy", tone: "ok", short: "Credit", label: "Step-up credit (5 min TTL)",
+          req: `POST /api/mfa/verify (mock)\nchallengeId: ${ids.challenge}\notp: 123123`, res: `challenge: verified\nreceipt: ${ids.receipt}\nkind: stepUp\nttlMs: 300000`,
+          hl: { side: "res", text: "receipt:" }, set: { mfa: "ok" }, tags: { mfa: null } }, finalHop(run, "mfa", ids.receipt)]
+      };
+    }
+    if (run.kind === "ciba" || run.kind === "push") {
+      const push = run.kind === "push";
+      const bind = `Approve $${a} transfer`;
+      return {
+        pre: [h1,
+          push ? { from: "policy", to: "phone", tone: "wait", short: "Push", label: "PingID: a push goes to the in-page mock phone (this beat is simulated)",
+                   req: `POST /mfa/push\ntraceparent: ${tp(2)}\nbinding_message: ${bind}\nmethod: pingid-push`, res: `{ challenge: { id: ${ids.challenge}, status: pending, expiresInSeconds: 60 } }`,
+                   hl: { side: "res", text: "status: pending" }, set: { policy: "wait", phone: "wait" } }
+               : { from: "policy", to: "phone", tone: "wait", short: "bc-authorize", label: "CIBA: bc-authorize mints the auth_req_id",
+                   req: `POST /bc-authorize\ntraceparent: ${tp(2)}\nbinding_message: ${bind}\nscope: openid create_transfer`, res: `{ auth_req_id: ${ids.challenge}, expires_in: 300, interval: 2 }`,
+                   hl: { side: "res", text: "auth_req_id" }, set: { policy: "wait", phone: "wait" } },
+          { from: "agent", to: "phone", tone: "wait", short: "Poll", label: push ? "Agent polls for the answer" : "Agent polls for the decision", bend: -0.16, at: 0.25,
+            req: push ? `GET /mfa/poll/${ids.challenge}\ntraceparent: ${tp(4)}` : `GET /bc-authorize/poll/${ids.challenge}\ntraceparent: ${tp(4)}`,
+            res: "status: pending", hl: { side: "res", text: "status: pending" }, set: { agent: "wait" }, tags: { phone: ["wait", "Waiting"] } }],
+        beat: "phone",
+        approve: [{ from: "phone", to: "policy", tone: "ok", short: "Receipt", label: push ? "Approved on the phone: credit minted" : "Approval polled, receipt minted",
+          req: push ? `GET /mfa/poll/${ids.challenge}` : `GET /bc-authorize/poll/${ids.challenge}`,
+          res: push ? `status: verified\nreceipt: ${ids.receipt} (single-use, amount-bound)` : `status: approved\nreceipt: ${ids.receipt} (amount-bound to ${a})`,
+          hl: { side: "res", text: "receipt:" }, set: { phone: "ok", agent: "active" }, tags: { phone: null } }, finalHop(run, "phone", ids.receipt)],
+        deny: [{ from: "phone", to: "policy", tone: "deny", short: "Said no", label: push ? "\"No, it's not me\": no credential" : "Denied out-of-band: no receipt",
+          req: push ? `GET /mfa/poll/${ids.challenge}` : `GET /bc-authorize/poll/${ids.challenge}`, res: "status: denied\nno credential was issued",
+          hl: { side: "res", text: "status: denied" }, set: { phone: "deny", policy: "deny", agent: "active" }, tags: { phone: null, transfer: ["neutral", "Not executed"] } }]
+      };
+    }
+    // privilege
+    return {
+      pre: [h1, { from: "policy", to: "approver", tone: "wait", short: "Held", label: "HELD: the Privilege gateway queues a human-approval request",
+        req: `policy ai-transfer-hitl:1: Require human approval (mock)\ntraceparent: ${tp(2)}\naction: mcp:InvokeUnattended\namount: ${a}`,
+        res: `HTTP 403 pending_approval (JSON-RPC -32600)\ninstruction_id: ${ids.challenge}\nreason: Agent transfers above the demo threshold need a human\nretry_header: X-Procyon-Approval-Id`,
+        hl: { side: "res", text: "HTTP 403 pending_approval" }, set: { policy: "wait", approver: "wait" }, tags: { approver: ["wait", "Waiting"] } }],
+      beat: "approver",
+      pingid: { from: "approver", to: "pingid", tone: "wait", short: "PingID", label: "PingID confirms the approver",
+        req: `PingID push (mock)\ntraceparent: ${tp(3)}\nprompt: Are you trying to sign on?`, res: "waiting for the approver", hl: { side: "req", text: "prompt:" },
+        set: { approver: "ok", pingid: "wait" }, tags: { approver: null, pingid: ["wait", "Waiting"] } },
+      approve: [{ from: "pingid", to: "policy", tone: "ok", short: "Approval id", label: "Approval id, one transaction (90 s)",
+        req: `approver confirmed (mock)\nrequest ${ids.challenge}: approved`, res: `approval: ${ids.receipt}\ngrant: this transaction only\nretry_within: 90 s`,
+        hl: { side: "res", text: "approval:" }, set: { pingid: "ok" }, tags: { pingid: null } }, finalHop(run, "pingid", ids.receipt)],
+      deny: [{ from: "approver", to: "policy", tone: "deny", short: "Rejected", label: "The approver rejected the request", bend: 0.2,
+        req: `POST /api/privilege/hitl/${ids.challenge}/decide (mock)\ndecision: reject`, res: "status: rejected\nno approval was issued",
+        hl: { side: "req", text: "decision: reject" }, set: { approver: "deny", policy: "deny" }, tags: { approver: null, transfer: ["neutral", "Not executed"] } }]
+    };
+  }
+  /* The hops drawn so far, given the run's progress. */
+  function hopsOf() {
+    const r = S.run; if (!r) return [];
+    const p = plan(r);
+    let list = p.pre.slice();
+    if (r.kind === "privilege" && (r.stage === "pingid" || r.outcome === "approved")) list.push(p.pingid);
+    if (r.outcome === "approved") list = list.concat(p.approve);
+    if (r.outcome === "denied") list = list.concat(p.deny || []);
+    return list;
+  }
+
+  /* ---------------- Token reel: reelCards() from web/src/liveFlow.js, in Mock ---------------- */
+  const CHALLENGE_TITLE = { hitl: "Consent challenge", mfa: "MFA challenge", ciba: "CIBA auth_req_id", push: "PingID push challenge" };
+  const KIND_TITLE = { hitl: "Consent receipt", mfa: "MFA step-up credit", ciba: "CIBA approval receipt", push: "PingID push credit" };
+  const STATE_TONE = { done: "ok", now: "wait", next: "neutral", blocked: "deny", info: "info" };
+  function cardsOf() {
+    const r = S.run; if (!r || S.drawn < 1) return [];
+    const ids = idsOf(r), a = r.amount;
+    const atBeat = !!r.atBeat;
+    const cards = [{ id: "bearer", title: "Agent bearer", status: "info", state: "presented",
+      note: "A placeholder: this lab does not mint an agent JWT. The gate decides on the amount and the agent context.",
+      fields: { Authorization: "Bearer <MOCK token>", audience: HOST, tool: "create_transfer", amount: a, ...(r.declared ? { declared_step_up: r.declared } : {}) } }];
+    if (r.kind === "deny") {
+      if (!atBeat) return cards;
+      cards.push({ id: "challenge", title: "No credential", status: "blocked", state: "refused", note: "DENY outranks every obligation: no consent, MFA or CIBA approval can clear it.", fields: { decision: "DENY", reason: `amount ${a} exceeds the hard limit of ${BANDS.ceiling}` } });
+      cards.push({ id: "outcome", title: "Transfer", status: "blocked", state: "not executed", fields: { http: 403 } });
+      return cards;
+    }
+    if (r.kind === "permit") {
+      if (!atBeat) return cards;
+      cards.push({ id: "outcome", title: "Transfer", status: "done", state: "executed", note: "Under every bar: no human beat, so no credential was needed.", fields: { http: 200, amount: a } });
+      return cards;
+    }
+    if (!atBeat) return cards;
+    const ok = r.outcome === "approved", no = r.outcome === "denied";
+    const spent = ok && r.phase === "done";
+    if (r.kind === "privilege") {
+      const confirmed = ok;
+      cards.push({ id: "challenge", title: "Held call (instruction id)", status: confirmed ? "done" : no ? "blocked" : "now", state: no ? "rejected" : confirmed ? "answered" : "pending_approval",
+        note: "The gateway ran no tool: it queued a request for a human and told the agent how to retry.",
+        fields: { instruction_id: ids.challenge, http: "403 pending_approval", policy_ids: "ai-transfer-hitl:1", reason: "Agent transfers above the demo threshold need a human", retry_header: "X-Procyon-Approval-Id", open_for: "120 s" } });
+      cards.push({ id: "pingid", title: "PingID confirmation", status: confirmed ? "done" : no ? "blocked" : r.stage === "pingid" ? "now" : "next",
+        state: confirmed ? "approver confirmed" : no ? "not asked" : r.stage === "pingid" ? "waiting for the approver" : "not asked yet",
+        note: "Approving needs the approver to prove it is them: a push (Are you trying to sign on?) or the app's passcode. Rejecting needs no PingID.",
+        fields: { method: confirmed ? "push" : "push or passcode", ...(confirmed ? { result: "approved" } : {}) } });
+      cards.push({ id: "receipt", title: "Approval (X-Procyon-Approval-Id)", status: spent ? "done" : no ? "blocked" : ok ? "now" : "next",
+        state: spent ? "used on retry" : no ? "none issued" : ok ? "issued, retry pending" : "not issued yet",
+        note: "One transaction only: the retry must come within the window and for no more than the approved amount.",
+        fields: { ...(ok ? { id: ids.receipt } : {}), grant: "this transaction only", amount_bound: a, retry_within: "90 s" } });
+      cards.push({ id: "outcome", title: "Transfer", status: spent ? "done" : no ? "blocked" : "next", state: spent ? "executed" : no ? "not executed" : "waiting for the approval", fields: spent ? { http: 200, amount: a } : { http: 403 } });
+      return cards;
+    }
+    const beat = r.kind;
+    if (r.variant === "replay") cards.push({ id: "spent", title: "Consent receipt (earlier)", status: "done", state: "consumed on retry",
+      note: "Approved for the first $300 transfer and spent on its one retry. It cannot clear this identical call.", fields: { id: ids.spent, single_use: true, amount_bound: 300, used: true } });
+    if (r.variant === "bound") cards.push({ id: "prior", title: "Consent receipt ($300)", status: "next", state: "not claimed: $600 is over its bound",
+      note: "A receipt minted for $300 only discharges a call at or below $300.", fields: { id: ids.prior, single_use: true, amount_bound: 300 } });
+    cards.push({ id: "challenge", title: CHALLENGE_TITLE[beat], status: ok ? "done" : no ? "blocked" : "now", state: no ? "denied" : ok ? "answered" : "waiting for the human",
+      fields: { id: ids.challenge, amount_bound: a, ...(beat === "ciba" || beat === "push" ? { binding_message: `Approve $${a} transfer` } : {}),
+        ...(beat === "ciba" ? { expires_in: 300, interval: 2 } : {}), ...(beat === "push" ? { expires_in: 60 } : {}) } });
+    cards.push({ id: "receipt", title: KIND_TITLE[beat], status: spent ? "done" : no ? "blocked" : ok ? "now" : "next",
+      state: spent ? "consumed on retry" : no ? "none issued" : ok ? "issued, retry pending" : "not issued yet",
+      note: "Single-use and amount-bound: it discharges this gate for exactly one retried call, at or below its amount.",
+      fields: { ...(ok ? { id: ids.receipt } : {}), single_use: true, amount_bound: a, ...(beat === "mfa" || beat === "push" ? { ttl: "5 min" } : {}) } });
+    cards.push({ id: "outcome", title: "Transfer", status: spent ? "done" : no ? "blocked" : "next", state: spent ? "executed" : no ? "not executed" : "waiting for the receipt",
+      fields: spent ? { http: 200, amount: a } : { http: 428 } });
+    return cards;
+  }
+
+  /* ---------------- Verdict + Now line texts (PolicyGate Verdict and liveFlow nowLine) ---------------- */
+  function outcomeText() {
+    const r = S.run, ids = idsOf(r), a = r.amount;
+    if (r.kind === "deny") return { v: "deny", word: "REFUSED", why: `Amount ${a} exceeds the hard limit of ${BANDS.ceiling}. DENY outranks every obligation: no receipt, no MFA, no approval can clear it.`,
+      now: ["stopped", "Stopped at the gate: over the hard ceiling. No approval can clear it."] };
+    if (r.kind === "permit") return { v: "allow", word: "ALLOWED", why: `Amount ${a} is below the confirm threshold of ${BANDS.confirm}. The transfer executed with no human beat.`,
+      now: ["done", "Done: the amount is under every bar, so the gate permitted it with no human beat."] };
+    if (r.phase === "held") {
+      const W = {
+        hitl: r.variant === "replay"
+          ? ["WAITING FOR APPROVAL", `Receipt \`${ids.spent}\` was spent on its first retry, so the same $300 transfer is challenged again (\`mcp_hitl_required\`). Nothing has executed.`, "Paused at the gate: waiting for the human to consent. Nothing has executed."]
+          : ["WAITING FOR APPROVAL", `Amount ${a} requires human consent before it runs (\`mcp_hitl_required\`). Nothing has executed.`, "Paused at the gate: waiting for the human to consent. Nothing has executed."],
+        mfa: r.variant === "bound"
+          ? ["WAITING FOR MFA", `Receipt \`${ids.prior}\` is bound to $300, so it cannot clear a $${a} call: the MFA bar applies (\`mcp_step_up_required\`). Nothing has executed.`, "Paused at the gate: waiting for the human to pass device MFA. Nothing has executed."]
+          : ["WAITING FOR MFA", `${r.declared === "p1mfa" ? "Policy requires device MFA for this action" : `Amount ${a} is at or above the MFA threshold of ${BANDS.mfa}`} (\`mcp_step_up_required\`). Nothing has executed.`, "Paused at the gate: waiting for the human to pass device MFA. Nothing has executed."],
+        ciba: ["WAITING FOR APPROVAL", "Sensitive agent-initiated action: out-of-band approval requested, amount-independent (`ciba_required`). Nothing has executed.", "Paused at the gate: the agent asked for approval on the user's own phone (CIBA). Nothing has executed."],
+        push: ["WAITING FOR APPROVAL", "Policy requires a PingID push approval on the approver phone, amount-independent (`mcp_step_up_required`). Nothing has executed.", "Paused at the gate: a PingID push went to the approver's phone; waiting for them to answer. Nothing has executed."],
+        privilege: ["WAITING FOR APPROVAL", "An AI policy on the Privilege gateway holds this call for human approval, confirmed with PingID (`403 pending_approval`). Nothing has executed.", "Held by the Privilege gateway (403 pending_approval): waiting for the approver in HITL Requests, then PingID. Nothing has executed."]
+      }[r.kind];
+      return { v: "wait", word: W[0], why: W[1], now: ["held", W[2]] };
+    }
+    if (r.outcome === "approved") {
+      if (r.kind === "privilege") return { v: "allow", word: "ALLOWED", why: `PingID confirmed the approver and the retry carried approval id \`${ids.receipt}\` in \`X-Procyon-Approval-Id\`. The transfer executed once; the approval is now spent.`,
+        now: ["done", "Done: PingID confirmed the approver, the retry carried the approval id and the transfer executed once. The approval is now spent."] };
+      return { v: "allow", word: "ALLOWED", why: `Receipt \`${ids.receipt}\` presented: single-use, amount-bound${r.kind === "ciba" ? " (CIBA approval)" : r.kind === "mfa" ? " (MFA credit)" : ""}. The transfer of $${a} executed and the receipt is now spent.`,
+        now: ["done", "Done: the retried call carried the receipt and the transfer executed. The receipt is now spent."] };
+    }
+    // denied by the human
+    const N = {
+      hitl: ["The human said no. No credential was issued, so the transfer did not run (`consent_denied`).", "The human said no. The transfer stays paused and no credential was issued."],
+      ciba: ["The user denied out-of-band. No credential was issued, so the transfer did not run (`ciba_denied`).", "The human said no. The transfer stays paused and no credential was issued."],
+      push: ["The approver answered \"No, it's not me\" on the phone. No credential was issued (`push_denied`).", "The approver answered \"No, it's not me\" on the phone. The transfer stays paused and no credential was issued."],
+      privilege: ["The approver rejected the request. Nothing ran and no approval was issued (`approval_rejected`).", "The approver rejected the request. Nothing ran and no approval was issued."]
+    }[r.kind];
+    return { v: "deny", word: "REFUSED", why: N[0], now: ["stopped", N[1]] };
+  }
+  const NOW_STATE = { idle: ["neutral", "Idle"], working: ["info", "Working"], held: ["wait", "Held"], done: ["ok", "Done"], stopped: ["deny", "Stopped"] };
+  function setNow(state, text) {
+    const c = $("#now-chip"); c.dataset.tone = NOW_STATE[state][0]; c.textContent = NOW_STATE[state][1];
+    $("#now-t").innerHTML = fmt(text);
+  }
+  const verdict = $("#verdict");
+  function setVerdict(v, word, why, land) {
+    verdict.dataset.verdict = v;
+    $("use", verdict).setAttribute("href", "assets/icons.svg#" + ({ allow: "i-ok", deny: "i-deny", wait: "i-wait", none: "i-info" }[v]));
+    const w = $("#v-word"); w.textContent = word; $("#v-why").innerHTML = fmt(why);
+    if (land && !reduce.matches && w.animate) {
+      w.animate([{ clipPath: "inset(0 100% 0 0)", opacity: 0.4 }, { clipPath: "inset(0 0 0 0)", opacity: 1 }], { duration: 420, easing: "cubic-bezier(0.16, 1, 0.3, 1)" });
+      $(".verdict__mark", verdict).animate([{ scale: "0.6", opacity: 0 }, { scale: "1", opacity: 1 }], { duration: 420, easing: "cubic-bezier(0.16, 1, 0.3, 1)" });
+    }
+  }
+
+  /* ---------------- State ---------------- */
+  const S = { run: null, drawn: 0, token: 0, busy: false, pos: {}, w: 0, openNode: null, dmode: "hop", hopSel: 0 };
+
+  /* ---------------- Timing (Motion drives the tween when it loaded; rAF otherwise) ---------------- */
+  const wait = (ms, tok) => new Promise(res => setTimeout(() => res(tok === S.token), ms));
+  function tween(ms, onUpdate, tok) {
+    return new Promise(res => {
+      if (reduce.matches) { onUpdate(1); return res(); }
+      const M = window.Motion;
+      if (M && typeof M.animate === "function") {
+        try {
+          const c = M.animate(0, 1, { duration: ms / 1000, ease: [0.16, 1, 0.3, 1], onUpdate: v => { if (tok === S.token) onUpdate(v); } });
+          const done = typeof c.then === "function" ? c : c.finished;
+          done.then(() => res(), () => res());
+          return;
+        } catch (e) { /* fall through to the rAF tween */ }
+      }
+      const t0 = performance.now();
+      (function f(now) {
+        if (tok !== S.token) return res();
+        const t = Math.min(1, (now - t0) / ms);
+        onUpdate(1 - Math.pow(1 - t, 4));
+        if (t >= 1) return res();
+        requestAnimationFrame(f);
+      })(t0);
+    });
+  }
+
+  /* ---------------- Flow canvas ---------------- */
+  const flow = $("#flow"), svg = $("#flow-svg"), railsG = $("#rails"), beamsG = $("#beams"), packet = $("#packet"), scroller = $("#flowscroll");
+  const NS = "http://www.w3.org/2000/svg";
+  const nodeEl = {};
+  Object.entries(NODES).forEach(([k, n]) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "fnode"; b.dataset.node = k;
+    b.setAttribute("aria-pressed", "false"); b.setAttribute("aria-controls", "detail"); b.title = n.label;
+    b.innerHTML = `<span class="fnode__top">${ICON(n.icon)}<span class="fnode__name">${esc(n.name)}</span></span><span class="fnode__note">${esc(n.note)}</span><span class="sr-only fnode__st"></span>`;
+    b.addEventListener("click", () => pickNode(k));
+    flow.appendChild(b); nodeEl[k] = b;
+  });
+
+  /* Positions come straight from the diagram file: x 0..900 maps to 8%..92% of the canvas, y 80..560 to its four rows. */
+  function layout() {
+    const w = flow.clientWidth;
+    if (!w) return;
+    const half = Math.max(...Object.values(nodeEl).map(el => el.offsetHeight || 64)) / 2;
+    const pad = half + 14, gap = Math.max(116, 2 * half + 44);
+    const H = Math.round(2 * pad + 3 * gap);
+    const pos = {};
+    const halfW = (nodeEl.agent.offsetWidth || 150) / 2, m = 14;
+    Object.entries(NODES).forEach(([k, n]) => { pos[k] = { x: m + halfW + (n.x / 900) * (w - 2 * (m + halfW)), y: pad + ((n.y - 80) / 160) * gap }; });
+    flow.style.height = H + "px";
+    svg.setAttribute("viewBox", `0 0 ${w} ${H}`);
+    Object.entries(pos).forEach(([k, p]) => { nodeEl[k].style.left = p.x + "px"; nodeEl[k].style.top = p.y + "px"; });
+    S.pos = pos; S.w = w;
+    railsG.innerHTML = "";
+    RAILS.forEach(([a, b]) => {
+      const l = document.createElementNS(NS, "line");
+      l.setAttribute("class", "beam"); l.setAttribute("stroke-dasharray", "2 7");
+      l.setAttribute("x1", pos[a].x); l.setAttribute("y1", pos[a].y); l.setAttribute("x2", pos[b].x); l.setAttribute("y2", pos[b].y);
+      railsG.appendChild(l);
+    });
+  }
+  /* A gentle curve: the apex sits `bend` x length off the straight line. A hop and its answer between the same two boxes bend to opposite sides. */
+  function pathFor(h) {
+    const a = S.pos[h.from], b = S.pos[h.to];
+    const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+    const bend = (h.bend != null ? h.bend : 0.12) * len;
+    const nx = -dy / len, ny = dx / len;
+    const cx = (a.x + b.x) / 2 + nx * 2 * bend, cy = (a.y + b.y) / 2 + ny * 2 * bend;
+    return `M${a.x.toFixed(1)},${a.y.toFixed(1)} Q${cx.toFixed(1)},${cy.toFixed(1)} ${b.x.toFixed(1)},${b.y.toFixed(1)}`;
+  }
+  const beamEl = [];
+  function renderFlow(k, arriving) {
+    if (!S.pos.agent) layout();
+    const hops = hopsOf();
+    beamsG.innerHTML = "";
+    $$(".fbadge", flow).forEach(e => e.remove());
+    /* Badges never sit on a box: measure the boxes in the canvas's own pixels (the same space as the beam paths),
+       then walk each badge along its path to the first spot clear of every box and every earlier badge. */
+    const fr = flow.getBoundingClientRect();
+    const boxes = $$(".fnode", flow).map(n => { const r = n.getBoundingClientRect(); return { l: r.left - fr.left, r: r.right - fr.left, t: r.top - fr.top, b: r.bottom - fr.top }; });
+    const placed = [];
+    const clearOf = (pt) => !boxes.some(b => pt.x > b.l - 16 && pt.x < b.r + 16 && pt.y > b.t - 16 && pt.y < b.b + 16)
+      && !placed.some(q => Math.hypot(q.x - pt.x, q.y - pt.y) < 26);
+    for (let i = 1; i <= k && i <= hops.length; i++) {
+      const h = hops[i - 1];
+      const p = document.createElementNS(NS, "path");
+      p.setAttribute("d", pathFor(h));
+      const now = i === k;
+      p.setAttribute("class", "beam beam--seen" + (now ? " beam--now" : ""));
+      if (now && h.tone !== "info") p.setAttribute("data-tone", h.tone);
+      beamsG.appendChild(p); beamEl[i] = p;
+      const len = p.getTotalLength(), start = h.at || 0.5;   /* `at` is the preferred spot; the search keeps it when it is clear */
+      let mid = null;
+      for (const t of [start, 0.5, 0.4, 0.6, 0.3, 0.7, 0.25, 0.75, 0.2, 0.8, 0.15, 0.85]) {
+        const q = p.getPointAtLength(len * t);
+        if (clearOf(q)) { mid = q; break; }
+      }
+      if (!mid) mid = p.getPointAtLength(len * start);
+      placed.push(mid);
+      const bd = document.createElement("span");
+      bd.className = "fbadge num"; bd.textContent = i; bd.setAttribute("aria-hidden", "true");
+      bd.style.left = mid.x + "px"; bd.style.top = mid.y + "px";
+      flow.appendChild(bd);
+    }
+    applyStates(arriving ? k - 1 : k);
+  }
+  const STATE_WORD = { active: "in this run", ok: "passed", deny: "refused", wait: "waiting", idle: "not contacted" };
+  function applyStates(k) {
+    const hops = hopsOf(), st = {}, tags = {};
+    for (let i = 0; i < k && i < hops.length; i++) {
+      Object.assign(st, hops[i].set || {});
+      Object.entries(hops[i].tags || {}).forEach(([n, t]) => { if (t) tags[n] = t; else delete tags[n]; });
+    }
+    Object.entries(nodeEl).forEach(([n, el]) => {
+      if (st[n]) el.dataset.state = st[n]; else delete el.dataset.state;
+      $(".fnode__st", el).textContent = st[n] ? ", " + STATE_WORD[st[n]] : "";
+    });
+    $$(".ftag", flow).forEach(e => e.remove());
+    Object.entries(tags).forEach(([n, [tone, word]]) => {
+      const el = nodeEl[n], p = S.pos[n];
+      const t = document.createElement("span");
+      t.className = "chip ftag"; t.dataset.tone = tone; t.textContent = word; t.setAttribute("aria-hidden", "true");
+      t.style.left = (p.x + el.offsetWidth / 2 - 8) + "px"; t.style.top = (p.y - el.offsetHeight / 2) + "px";
+      flow.appendChild(t);
+    });
+    if (S.run && S.run.phase === "done" && k >= hops.length && k > 0) applyFinalRings();
+  }
+  function pulse(el) {
+    if (reduce.matches || !el.animate) return;
+    try { el.animate([{ scale: "1" }, { scale: "1.06" }, { scale: "1" }], { duration: 420, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)" }); } catch (e) { /* the ring alone carries it */ }
+  }
+  /* On a narrow screen the canvas scrolls sideways: keep the box the packet is heading for in view. */
+  function keepInView(k) {
+    if (scroller.scrollWidth <= scroller.clientWidth + 2) return;
+    const x = S.pos[k].x;
+    const left = scroller.scrollLeft, right = left + scroller.clientWidth;
+    if (x < left + 90 || x > right - 90) scroller.scrollTo({ left: Math.max(0, x - scroller.clientWidth / 2), behavior: reduce.matches ? "auto" : "smooth" });
+  }
+  async function animateHop(i, tok) {
+    const h = hopsOf()[i - 1], p = beamEl[i];
+    if (!p) return;
+    keepInView(h.to);
+    if (!reduce.matches) {
+      const len = p.getTotalLength();
+      p.style.strokeDasharray = len; p.style.strokeDashoffset = len;
+      packet.dataset.tone = h.tone; packet.style.opacity = "1";
+      await tween(TRAVEL_MS, v => {
+        p.style.strokeDashoffset = len * (1 - v);
+        const pt = p.getPointAtLength(len * v);
+        packet.style.transform = `translate(${pt.x - 8}px, ${pt.y - 8}px)`;
+      }, tok);
+      packet.style.opacity = "0";
+      p.style.strokeDasharray = ""; p.style.strokeDashoffset = "";
+    }
+    if (tok !== S.token) return;
+    applyStates(i);
+    pulse(nodeEl[h.to]);
+  }
+  /* Draw hops from..to, one per 650ms, then settle. */
+  async function drawTo(n, from) {
+    const tok = S.token;
+    for (let i = from; i <= n; i++) {
+      S.drawn = i; S.hopSel = i;
+      renderFlow(i, true); renderDetail(); renderReel();
+      const h = hopsOf()[i - 1];
+      setNow("working", `Hop ${i}: ${h.label.replace(/`/g, "")}.`);
+      await animateHop(i, tok);
+      if (tok !== S.token) return false;
+      if (!(await wait(reduce.matches ? 0 : Math.max(0, HOP_MS - TRAVEL_MS), tok))) return false;
+    }
+    return tok === S.token;
+  }
+
+  /* ---------------- Step 1: picks ---------------- */
+  const picks = $("#picks");
+  picks.innerHTML = SCENARIOS.map(s => `<button type="button" class="pick" data-sc="${s.id}" aria-pressed="false"><span>${esc(s.title)}</span></button>`).join("");
+  picks.addEventListener("click", e => { const b = e.target.closest("[data-sc]"); if (b && b.getAttribute("aria-disabled") !== "true") startScenario(b.dataset.sc, b); });
+  function markRunning(on) {
+    $$(".pick .chip", picks).forEach(c => c.remove());
+    if (on && S.run && S.run.sid) {
+      const b = $(`[data-sc="${S.run.sid}"]`, picks);
+      if (b) b.insertAdjacentHTML("beforeend", '<span class="chip" data-tone="info">Running</span>');
+    }
+  }
+  function setBusy(b) {
+    S.busy = b;
+    const why = "Busy: the flow is drawing. Picks work again when it lands.";
+    $$("[data-sc]", picks).forEach(p => { p.setAttribute("aria-disabled", String(b)); if (b) p.title = why; else p.removeAttribute("title"); });
+    markRunning(b);
+    updateControls();
+  }
+
+  function startScenario(sid, opener) {
+    const sc = SCENARIOS.find(s => s.id === sid);
+    $$("[data-sc]", picks).forEach(p => p.setAttribute("aria-pressed", String(p.dataset.sc === sid)));
+    $("#lesson").textContent = sc.lesson;
+    run({ sid, kind: sc.kind, variant: sc.variant || null, amount: sc.amount, declared: sc.declared || null }, opener);
+  }
+
+  async function run(r, opener) {
+    if (S.busy) return;
+    closeBeat(false);
+    S.token++;
+    S.run = Object.assign({ phase: "anim", outcome: null, stage: "list", opener, mfaTries: 0 }, r);
+    S.drawn = 0; S.hopSel = 0;
+    setBusy(true);
+    setVerdict("none", "Deciding", "The verdict lands when the last hop does.");
+    renderFlow(0); renderReel(); renderDetail(); if (S.dmode === "box") renderBox();
+    const n = plan(S.run).pre.length;
+    if (!(await drawTo(n, 1))) return;
+    settle();
+  }
+  /* After the drawn hops: either the human beat opens, or the verdict lands. */
+  function settle() {
+    const r = S.run, p = plan(r);
+    r.atBeat = true;
+    if (!r.outcome && p.beat) {
+      r.phase = "held";
+      const o = outcomeText();
+      setVerdict(o.v, o.word, o.why, true); setNow(o.now[0], o.now[1]);
+      setBusy(false); renderReel(); renderDetail();
+      openBeat();
+      return;
+    }
+    r.phase = "done";
+    const o = outcomeText();
+    applyFinalRings();
+    setVerdict(o.v, o.word, o.why, true); setNow(o.now[0], o.now[1]);
+    setBusy(false); renderReel(); renderDetail(); if (S.dmode === "box") renderBox();
+  }
+  /* Run over: only the deciding box and the end box keep a ring; the rest go back to resting. */
+  function applyFinalRings() {
+    const r = S.run;
+    let keep;
+    if (r.kind === "deny") keep = ["policy", "agent"];
+    else if (r.outcome === "denied") keep = ["policy", plan(r).beat];
+    else if (r.kind === "permit") keep = ["policy", "transfer"];
+    else keep = ["policy", "transfer", r.kind === "privilege" ? "pingid" : plan(r).beat];
+    Object.entries(nodeEl).forEach(([n, el]) => { if (!keep.includes(n)) { delete el.dataset.state; $(".fnode__st", el).textContent = ""; } });
+  }
+
+  /* ---------------- The human beat: a floating panel docked at the right, no backdrop ---------------- */
+  const beat = $("#beat"), beatBody = $("#beat-body"), gate = $("#gate");
+  const BEAT_TITLE = { hitl: "Human approval required", mfa: "MFA step-up required", ciba: "CIBA: approval requested out-of-band", push: "PingID push approval required", privilege: "Privilege HITL Requests: approval needed" };
+  function beatHTML() {
+    const r = S.run, ids = idsOf(r), a = usd(r.amount);
+    const note = t => `<p class="field-hint">${t}</p>`;
+    if (r.kind === "hitl") return `
+      <p>The agent wants to transfer <b class="num">${a}</b>. The policy requires explicit human consent before it runs. The agent is paused.</p>
+      ${r.variant === "replay" ? `<div class="notice" data-tone="info"><svg class="notice__icon" aria-hidden="true"><use href="assets/icons.svg#i-info"/></svg><span class="notice__title">Asked again</span><span class="notice__body">Receipt <code class="code-tag">${ids.spent}</code> was consumed on its first retry, so this identical transfer needs a fresh consent.</span></div>` : ""}
+      <dl class="kv"><dt>Amount</dt><dd class="num">${a}</dd><dt>Challenge</dt><dd><code class="code-tag">${ids.challenge}</code> (mock)</dd><dt>Receipt</dt><dd>Single use, bound to ${a}</dd></dl>
+      <div class="beat__actions"><button type="button" class="primary withic" data-beat="approve">${ICON("i-ok")}Approve</button><button type="button" class="danger withic" data-beat="deny">${ICON("i-deny")}Deny</button></div>
+      ${note("Approving mints a single-use, amount-bound receipt and the call is retried once. Denying leaves it paused.")}`;
+    if (r.kind === "mfa") return `
+      <p>The policy requires device MFA for <b class="num">${a}</b>. The agent cannot satisfy it: a human must.</p>
+      ${r.variant === "bound" ? `<div class="notice" data-tone="info"><svg class="notice__icon" aria-hidden="true"><use href="assets/icons.svg#i-info"/></svg><span class="notice__title">The $300 receipt does not count</span><span class="notice__body">Receipt <code class="code-tag">${ids.prior}</code> is bound to $300. This call is ${a}, so it steps up to MFA.</span></div>` : ""}
+      <form class="field" id="otp-form" novalidate>
+        <label for="otp">One-time code</label>
+        <input id="otp" class="otp" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-describedby="otp-hint otp-err">
+        <span class="field-hint" id="otp-hint">Mock: the code is 123123, a labelled demo bypass, never a real PingOne MFA code.</span>
+        <p class="field-error errline" id="otp-err" role="alert" hidden></p>
+        <div class="beat__actions"><button type="submit" class="primary withic" id="otp-verify">${ICON("i-key")}Verify</button></div>
+      </form>
+      ${note("Verifying mints a step-up credit with a 5-minute TTL, and the call is retried once. The credit is single-use and amount-bound.")}`;
+    if (r.kind === "push") return `
+      <p>The policy requires a PingID push for <b class="num">${a}</b>. A <b>simulated</b> push went to the mock phone below; the agent is polling for the answer.</p>
+      <div class="phone" role="group" aria-label="The approver's phone (mock)">
+        <span class="phone__app">${ICON("i-phone")}PingID (mock phone)</span>
+        <p>Are you trying to sign on?</p>
+        <p class="field-hint">Binding message <code class="code-tag">Approve ${a.replace(",", "")} transfer</code>. Expires in 60 s (mock).</p>
+        <div class="beat__actions"><button type="button" class="primary withic" data-beat="approve">${ICON("i-ok")}Approve</button><button type="button" class="danger" data-beat="deny">No, it's not me</button></div>
+      </div>
+      <p class="now" aria-live="off"><span class="chip" data-tone="wait">Waiting</span><span>Waiting for the answer on the phone.</span></p>
+      ${note("Approving mints a single-use, amount-bound credit and the call is retried once. This beat is simulated: the in-page phone stands in for PingID.")}`;
+    if (r.kind === "ciba") return `
+      <p>The agent has no browser to prompt in. The policy requested decoupled approval for <b class="num">${a}</b>, triggered by the agent context and the sensitivity of the action, not by the amount.</p>
+      <div class="phone" role="group" aria-label="Your phone, CIBA approval (mock)">
+        <span class="phone__app">${ICON("i-phone")}Banking (mock phone)</span>
+        <p>Approve ${a.replace(",", "")} transfer</p>
+        <p class="field-hint">auth_req_id <code class="code-tag">${ids.challenge}</code>, expires in 300 s.</p>
+        <div class="beat__actions"><button type="button" class="primary withic" data-beat="approve">${ICON("i-ok")}Approve on this device</button><button type="button" class="danger withic" data-beat="deny">${ICON("i-deny")}Deny</button></div>
+      </div>
+      ${note("The agent polls for the decision every 2 s. Approving mints a single-use, amount-bound receipt and the call is retried once.")}`;
+    // privilege
+    if (r.stage === "pingid") return `
+      <p>You approved request <code class="code-tag">${ids.challenge}</code>. PingID now asks you to prove it is you.</p>
+      <div class="phone" role="group" aria-label="PingID, the approver's phone (mock)">
+        <span class="phone__app">${ICON("i-phone")}PingID (mock phone)</span>
+        <p>Are you trying to sign on? (approving this request)</p>
+        <div class="beat__actions"><button type="button" class="primary withic" data-beat="pingid-ok">${ICON("i-ok")}Approve</button><button type="button" class="danger" data-beat="pingid-no">No, it's not me</button></div>
+      </div>
+      <p class="field-error errline" id="pid-err" role="alert" hidden></p>
+      ${note("Approving needs PingID; rejecting does not. The approval covers one transaction, and the agent retries with it inside 90 seconds.")}`;
+    return `
+      <p>The Privilege gateway held the agent's <b class="num">${a}</b> transfer (403 <code class="code-tag">pending_approval</code>). In Mock you are the approver, in this page's mock of the console's HITL Requests.</p>
+      <dl class="kv"><dt>Request</dt><dd><code class="code-tag">${ids.challenge}</code></dd><dt>Tool</dt><dd>create_transfer</dd><dt>Amount</dt><dd class="num">${a}</dd><dt>Status</dt><dd><span class="chip" data-tone="wait">Awaiting</span></dd></dl>
+      <div class="beat__actions"><button type="button" class="primary withic" data-beat="approve">${ICON("i-ok")}Approve</button><button type="button" class="danger withic" data-beat="deny">${ICON("i-deny")}Reject</button></div>
+      ${note("Approving makes PingID ask you to confirm. The request stays open 120 s; a decided request cannot be changed.")}`;
+  }
+  function openBeat(keepFocus) {
+    const r = S.run;
+    $("#beat-t").textContent = BEAT_TITLE[r.kind];
+    beatBody.innerHTML = beatHTML();
+    beat.hidden = false;
+    gate.classList.add("is-docked");
+    syncSheet();
+    requestAnimationFrame(() => {
+      layout(); renderFlow(S.drawn);
+      /* Bottom sheet: bring the waiting box into the space above the sheet, sideways too. */
+      if (!wide.matches) {
+        const k = plan(r).beat;
+        keepInView(k);
+        const nr = nodeEl[k].getBoundingClientRect(), free = innerHeight - beat.offsetHeight;
+        scrollTo({ top: Math.max(0, scrollY + nr.top + nr.height / 2 - free / 2), behavior: reduce.matches ? "auto" : "smooth" });
+      }
+      if (keepFocus) return;
+      const otp = $("#otp", beat);
+      (otp || $("#beat-t")).focus({ preventScroll: true });
+    });
+    updateControls();
+  }
+  function closeBeat(returnFocus) {
+    if (beat.hidden) return;
+    beat.hidden = true;
+    gate.classList.remove("is-docked");
+    syncSheet();
+    requestAnimationFrame(() => { layout(); renderFlow(S.drawn); });
+    if (returnFocus && S.run && S.run.opener && document.contains(S.run.opener)) S.run.opener.focus({ preventScroll: !wide.matches });
+    updateControls();
+  }
+  /* Dismiss: the transfer stays paused; the Now line offers the way back. */
+  function dismissBeat() {
+    closeBeat(true);
+    if (S.run && S.run.phase === "held") $("#now-t").insertAdjacentHTML("beforeend", ' <button type="button" class="quiet" id="reopen">Reopen the approval</button>');
+  }
+  $("#beat-close").addEventListener("click", dismissBeat);
+  document.addEventListener("click", e => { if (e.target.closest("#reopen")) { e.target.closest("#reopen").remove(); openBeat(); } });
+
+  async function answer(outcome) {
+    const r = S.run;
+    if (!r || r.phase !== "held") return;
+    r.outcome = outcome;
+    closeBeat(true);
+    S.token++;
+    setNow("working", outcome === "approved" ? "The human answered. The agent retries the same call." : "The human answered no.");
+    setBusy(true);
+    setVerdict("none", "Deciding", "The verdict lands when the last hop does.");
+    r.phase = "anim";
+    const from = S.drawn + 1;
+    if (!(await drawTo(hopsOf().length, from))) return;
+    settle();
+  }
+  beatBody.addEventListener("click", e => {
+    const b = e.target.closest("[data-beat]"); if (!b) return;
+    const r = S.run, act = b.dataset.beat;
+    if (r.kind === "privilege" && act === "approve") { pingidStage(); return; }
+    if (act === "pingid-ok") { answer("approved"); return; }
+    if (act === "pingid-no") {
+      const err = $("#pid-err"); err.hidden = false;
+      err.innerHTML = `${ICON("i-deny")}<span>PingID was refused on the phone, so no approval was issued. The request is still awaiting a decision.</span>`;
+      return;
+    }
+    answer(act === "approve" ? "approved" : "denied");
+  });
+  /* Privilege: Approve in HITL Requests, then PingID asks the approver (the arrow draws while the phone waits). */
+  async function pingidStage() {
+    const r = S.run;
+    r.stage = "pingid";
+    beatBody.innerHTML = beatHTML();
+    $("#beat-t").focus({ preventScroll: true });
+    setBusy(true);
+    const tok = ++S.token;
+    if (!(await drawTo(hopsOf().length, S.drawn + 1))) return;
+    if (tok !== S.token) return;
+    setBusy(false);
+    setNow("held", "Held: PingID asked the approver to confirm on the phone. Nothing has executed.");
+    renderReel();
+  }
+  beatBody.addEventListener("submit", e => {
+    if (e.target.id !== "otp-form") return;
+    e.preventDefault();
+    const input = $("#otp"), err = $("#otp-err"), v = input.value.trim();
+    if (v === "123123") { answer("approved"); return; }
+    S.run.mfaTries++;
+    input.setAttribute("aria-invalid", "true");
+    err.hidden = false;
+    err.innerHTML = `${ICON("i-deny")}<span>${v ? "That code did not match. The mock code is 123123." : "Type the 6-digit code first."}</span>`;
+    input.select(); input.focus();
+  });
+  beatBody.addEventListener("input", e => { if (e.target.id === "otp") { e.target.removeAttribute("aria-invalid"); } });
+
+  /* Below 1200 the panel is a bottom sheet: the page pads by its height so nothing hides behind it. */
+  function syncSheet() { document.body.style.setProperty("--sheet-h", (!wide.matches && !beat.hidden ? beat.offsetHeight : 0) + "px"); }
+  new ResizeObserver(syncSheet).observe(beat);
+  wide.addEventListener("change", () => { syncSheet(); requestAnimationFrame(() => { layout(); renderFlow(S.drawn); }); });
+
+  /* ---------------- Step 2 detail: one card, Hop | Box ---------------- */
+  const TONE_WORD = { info: "Sent", ok: "Passed", deny: "Refused", wait: "Held" };
+  function lines(text, hl, tone) {
+    return text.split("\n").map(l => {
+      const on = hl && l.includes(hl);
+      return `<span class="ln${on ? " hl" : ""}"${on && tone !== "info" ? ` data-tone="${tone}"` : ""}>${esc(l || " ")}</span>`;
+    }).join("");
+  }
+  function wellsHTML(h, n) {
+    const mark = h.tone === "info" ? "Marked line: the one to read first." : "Marked line: the one that decided this hop.";
+    return ["req", "res"].map(side => {
+      const name = side === "req" ? "Request" : "Response";
+      return `<div><span class="section-label">${name} (mock)</span>
+      <div class="well" tabindex="0" role="region" aria-label="${name}, hop ${n}"><div class="code">${lines(h[side], h.hl.side === side ? h.hl.text : null, h.tone)}</div></div>
+      ${h.hl.side === side ? `<span class="field-hint">${mark}</span>` : ""}</div>`;
+    }).join("");
+  }
+  function renderDetail() {
+    if (S.dmode !== "hop") return;
+    const hops = hopsOf().slice(0, S.drawn);
+    const k = Math.min(S.hopSel || S.drawn, hops.length);
+    const h = hops[k - 1];
+    $("#d-empty").hidden = !!h; $("#d-body").hidden = !h;
+    $("#d-t").textContent = h ? `Hop ${k}: ${h.label}` : "Hop detail";
+    if (!h) return;
+    $("#rail").innerHTML = hops.map((x, i) => `<button type="button" data-hop="${i + 1}" aria-pressed="${i + 1 === k}"><span class="num">${i + 1}.</span>&nbsp;${esc(x.short)}</button>`).join("");
+    $("#d-kv").innerHTML = `<dt>From</dt><dd>${esc(NODES[h.from].name)}</dd><dt>To</dt><dd>${esc(NODES[h.to].name)}</dd>
+      <dt>Status</dt><dd><span class="chip" data-tone="${h.tone}">${TONE_WORD[h.tone]}</span></dd>
+      ${(/traceparent: (\S+)/.exec(h.req) || [])[1] ? `<dt>Trace</dt><dd><code class="code-tag">${esc(/traceparent: (\S+)/.exec(h.req)[1])}</code> (mock)</dd>` : ""}`;
+    $("#d-wells").innerHTML = wellsHTML(h, k);
+  }
+  $("#rail").addEventListener("click", e => { const b = e.target.closest("[data-hop]"); if (b) { S.hopSel = +b.dataset.hop; renderDetail(); } });
+  function renderBox() {
+    const k = S.openNode;
+    $("#b-empty").hidden = !!k; $("#b-body").hidden = !k;
+    $("#d-t").textContent = k ? NODES[k].name : "Box detail";
+    if (!k) return;
+    const n = NODES[k];
+    const hops = hopsOf().slice(0, S.drawn);
+    const list = dir => {
+      const items = hops.map((h, i) => [h, i + 1]).filter(([h]) => h[dir] === k);
+      return items.length ? `<span class="hopset">${items.map(([h, i]) => `<button type="button" class="pick" data-gohop="${i}">Hop ${i}: ${esc(h.short)}</button>`).join("")}</span>` : `<span class="muted">None in this run</span>`;
+    };
+    $("#b-role").textContent = n.role;
+    const st = nodeEl[k].dataset.state;
+    const tone = { active: "info", idle: "neutral" }[st] || st;
+    $("#b-kv").innerHTML = `<dt>Label in the lab</dt><dd>${esc(n.label)}</dd>
+      <dt>State</dt><dd>${st ? `<span class="chip" data-tone="${tone}">${esc(STATE_WORD[st][0].toUpperCase() + STATE_WORD[st].slice(1))}</span>` : `<span class="muted">Resting</span>`}</dd>
+      <dt>Sent</dt><dd>${list("from")}</dd><dt>Received</dt><dd>${list("to")}</dd>`;
+    let raw = "";
+    if (k === "policy" && S.run && S.drawn > 0) {
+      const ev = evalOf(S.run);
+      raw = `<div class="detail-body"><p class="section-label">The gate's own evaluation (the lab's hop 2, drawn on no arrow)</p><div class="wells">${wellsHTML({ req: ev.req, res: ev.res, tone: "info", hl: { side: "res", text: "decision:" } }, 2)}</div></div>`;
+    } else {
+      let last = null;
+      hops.forEach((h, i) => { if (h.from === k || h.to === k) last = [h, i + 1]; });
+      raw = last ? `<div class="detail-body"><p class="section-label">Latest hop ${last[1]}: ${esc(last[0].label)}</p><div class="wells">${wellsHTML(last[0], last[1])}</div></div>`
+                 : `<p class="muted">No hops through this box yet. Pick a scenario to fill it.</p>`;
+    }
+    $("#b-raw").innerHTML = raw;
+  }
+  function setDmode(m) {
+    S.dmode = m;
+    $$("[data-dmode]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.dmode === m)));
+    $("#d-hop").hidden = m !== "hop"; $("#d-box").hidden = m !== "box";
+    if (m === "hop") renderDetail(); else renderBox();
+  }
+  $$("[data-dmode]").forEach(b => b.addEventListener("click", () => setDmode(b.dataset.dmode)));
+  function pickNode(k) {
+    S.openNode = k;
+    Object.entries(nodeEl).forEach(([n, el]) => el.setAttribute("aria-pressed", String(n === k)));
+    setDmode("box");
+  }
+  $("#d-box").addEventListener("click", e => { const b = e.target.closest("[data-gohop]"); if (b) { S.hopSel = +b.dataset.gohop; setDmode("hop"); } });
+
+  /* ---------------- Step 3: the token reel ---------------- */
+  function renderReel() {
+    const cards = cardsOf();
+    $("#reel-empty").hidden = cards.length > 0;
+    const ol = $("#reel"); ol.hidden = cards.length === 0;
+    ol.innerHTML = cards.map((c, i) => {
+      const fields = Object.fromEntries(Object.entries(c.fields).filter(([, v]) => v !== null && v !== undefined && v !== ""));
+      const json = JSON.stringify(fields, null, 2).split("\n").map(l => `<span class="ln">${esc(l)}</span>`).join("");
+      return `<li class="card" data-card="${c.id}"${c.status === "now" ? ' aria-current="step"' : ""}>
+        <div class="reel__head"><span class="stepn" aria-hidden="true">${i + 1}</span><h3>${esc(c.title)}</h3><span class="chip" data-tone="neutral" title="Issued by this lab's mock gate, never a real credential">MOCK</span></div>
+        <div class="reel__state"><span class="chip" data-tone="${STATE_TONE[c.status]}">${esc(c.state)}</span></div>
+        <dl class="kv">${Object.entries(fields).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${typeof v === "number" ? `<span class="num">${v}</span>` : esc(v)}</dd>`).join("")}</dl>
+        ${c.note ? `<p class="reel__note">${esc(c.note)}</p>` : ""}
+        <details class="raw"><summary>Raw JSON</summary><div class="well" tabindex="0" role="region" aria-label="Raw JSON, ${esc(c.title)} (mock)"><div class="code">${json}</div></div></details>
+      </li>`;
+    }).join("");
+  }
+
+  /* ---------------- Replay, Try your own call ---------------- */
+  const replayBtn = $("#replay"), tryBtn = $("#try-run");
+  function updateControls() {
+    const can = !!S.run && S.drawn > 0 && !S.busy;
+    replayBtn.setAttribute("aria-disabled", String(!can));
+    if (can) replayBtn.removeAttribute("title"); else replayBtn.title = S.busy ? "Busy: the flow is drawing" : "Run a scenario first";
+    const blocked = S.busy || !beat.hidden;
+    const why = S.busy ? "Busy: the flow is drawing. Calling works again when it lands." : "Answer or dismiss the open approval first.";
+    tryBtn.setAttribute("aria-disabled", String(blocked));
+    const hint = $("#try-why"); hint.hidden = !blocked; hint.textContent = blocked ? why : "";
+  }
+  replayBtn.addEventListener("click", async () => {
+    if (replayBtn.getAttribute("aria-disabled") === "true") return;
+    S.token++;
+    const n = S.drawn, r = S.run, wasHeld = r.phase === "held";
+    setBusy(true);
+    S.drawn = 0; renderFlow(0);
+    if (!(await drawTo(n, 1))) return;
+    setBusy(false);
+    if (wasHeld) { const o = outcomeText(); setNow(o.now[0], o.now[1]); }
+    else { applyFinalRings(); const o = outcomeText(); setNow(o.now[0], "Replay finished. " + o.now[1]); }
+    renderReel();
+  });
+  tryBtn.addEventListener("click", () => {
+    if (tryBtn.getAttribute("aria-disabled") === "true") return;
+    const amount = Math.max(0, Math.min(1000000, Number($("#try-amount").value) || 0));
+    const declared = $("#try-declared").value || null;
+    let kind;
+    if (amount > BANDS.ceiling) kind = "deny";
+    else if (declared === "ciba") kind = "ciba";
+    else if (declared === "pingid-push") kind = "push";
+    else if (declared === "privilege") kind = "privilege";
+    else if (declared === "p1mfa" || amount >= BANDS.mfa) kind = "mfa";
+    else if (amount >= BANDS.confirm) kind = "hitl";
+    else kind = "permit";
+    $$("[data-sc]", picks).forEach(p => p.setAttribute("aria-pressed", "false"));
+    $("#lesson").innerHTML = fmt(`Your own call: ${usd(amount)}${declared ? ` with declared step-up \`${declared}\`` : ", no declared step-up"}. The bands decide: confirm $250, MFA $500, hard ceiling $2,000.`);
+    run({ sid: null, kind, variant: null, amount, declared }, tryBtn);
+    $("#step-flow").scrollIntoView({ block: "start", behavior: reduce.matches ? "auto" : "smooth" });
+  });
+
+  /* ---------------- Shell: View menu, Real explainer, phone sheet, Help, Present (from after-agent-run.html; tabs are real links here) ---------------- */
+  const wrap = $("#live-shell");
+  let openPanel = null; // { panel, opener }
+  function place(panel, opener) {
+    const r = opener.getBoundingClientRect();
+    panel.style.top = (r.bottom + scrollY + 8) + "px";
+    panel.style.right = Math.max(16, root.clientWidth - r.right) + "px";
+  }
+  function closePanel(returnFocus) {
+    if (!openPanel) return;
+    const { panel, opener } = openPanel;
+    panel.hidden = true;
+    if (opener.hasAttribute("aria-expanded")) opener.setAttribute("aria-expanded", "false");
+    openPanel = null;
+    if (returnFocus) opener.focus();
+  }
+  function togglePanel(panel, opener, positioned) {
+    if (openPanel && openPanel.panel === panel) { closePanel(true); return; }
+    closePanel(false);
+    panel.hidden = false;
+    if (positioned) place(panel, opener);
+    if (opener.hasAttribute("aria-expanded")) opener.setAttribute("aria-expanded", "true");
+    openPanel = { panel, opener };
+    const first = panel.querySelector("button, a");
+    if (first && panel.id !== "real-pop") first.focus();
+  }
+  document.addEventListener("click", e => {
+    if (!openPanel) return;
+    if (openPanel.panel.contains(e.target) || openPanel.opener.contains(e.target)) return;
+    if (e.target.closest("[data-theme-set], [data-size-set]")) return;
+    closePanel(false);
+  });
+  const help = $("#help-float");
+  let helpOpener = null;
+  function openHelp(opener) { helpOpener = opener.closest(".sheet") ? $(".shell__menu", wrap) : opener; help.hidden = false; $('[data-act="help-close"]', help).focus(); }
+  function closeHelp() { help.hidden = true; if (helpOpener) helpOpener.focus(); }
+  let presenting = false;
+  function setPresent(on) {
+    presenting = on;
+    $$('[data-act="present"]').forEach(b => b.setAttribute("aria-pressed", String(on)));
+    $(".review").hidden = on;
+  }
+  document.addEventListener("click", e => {
+    const b = e.target.closest("#live-shell [data-act], #help-float [data-act]");
+    if (!b) return;
+    const act = b.dataset.act;
+    if (act === "view") togglePanel($("#view-pop"), b, true);
+    else if (act === "real") togglePanel($("#real-pop"), b, true);
+    else if (act === "menu") togglePanel($("#shell-sheet"), b, false);
+    else if (act === "present") setPresent(!presenting);
+    else if (act === "help") { closePanel(false); help.hidden ? openHelp(b) : closeHelp(); }
+    else if (act === "help-close") closeHelp();
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") {
+      if (openPanel) { closePanel(true); return; }
+      if (!help.hidden) { closeHelp(); return; }
+      if (!beat.hidden) { dismissBeat(); return; }
+    }
+    if ((e.key === "p" || e.key === "P") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (e.target.closest("input, textarea, select, [contenteditable=\"true\"]")) return;
+      setPresent(!presenting);
+    }
+  });
+  addEventListener("resize", () => { if (openPanel && openPanel.panel.classList.contains("pop")) place(openPanel.panel, openPanel.opener); });
+
+  /* ---------------- Boot ---------------- */
+  setTheme(store.get("final-ui:theme") || "system");
+  const size = store.get("final-ui:size"); if (size && size !== "100") setSize(size);
+  setPane(store.get("final-ui:ba") === "before" ? "before" : "after");
+  layout(); renderFlow(0); renderReel(); updateControls();
+  let lastW = 0;
+  new ResizeObserver(() => {
+    const w = flow.clientWidth;
+    if (!w || w === lastW) return;
+    lastW = w; layout(); renderFlow(S.drawn);
+  }).observe(flow);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { layout(); renderFlow(S.drawn); });
+  // A tiny hook for the review pack's Playwright check.
+  window.__gate = { state: () => ({ kind: S.run && S.run.kind, phase: S.run && S.run.phase, outcome: S.run && S.run.outcome, drawn: S.drawn, busy: S.busy, verdict: verdict.dataset.verdict, beatOpen: !beat.hidden }) };
+})();
+</script>
+</body>
+</html>

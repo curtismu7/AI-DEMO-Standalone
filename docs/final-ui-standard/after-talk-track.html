@@ -1,0 +1,620 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Talk track</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="assets/final-ui.css">
+<style>
+/* Page-local rules for after-talk-track.html. Tokens only. Each one is listed in the build report. */
+
+/* Review bar (mock chrome), as on after-agent-run.html, minus its theme control: the header View menu is the only one */
+.review__links { display: contents; }
+.review__pages { display: none; position: relative; }
+.review__pages > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--r-sm); font-weight: var(--w-semi); color: var(--text); }
+.review__pages > summary::-webkit-details-marker { display: none; }
+.review__pages[open] > summary { background: var(--surface-2); box-shadow: inset 0 -3px 0 var(--accent-line); }
+.review__menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: var(--z-dock); display: grid; gap: 2px; min-width: 15rem; padding: var(--s-2); background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-md); box-shadow: var(--shadow-1); }
+.review__menu a { padding: 10px 12px; min-height: 44px; border-radius: var(--r-sm); }
+.review__menu a[aria-current="page"] { background: var(--surface-2); font-weight: var(--w-bold); }
+@media (max-width: 599px) {
+  .review__links { display: none; }
+  .review__pages { display: block; }
+  .review__in { flex-wrap: nowrap; gap: 6px; }
+  .review .seg { flex-wrap: nowrap; padding: 2px; }
+}
+
+/* Buttons that carry an icon and a word */
+.withic { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); }
+
+/* Page head: title and one line on the left, the run length and Present on the right */
+.tt-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--s-3) var(--s-5); max-width: 84rem; }
+.tt-head__meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); font-size: var(--fs-sm); color: var(--muted); }
+
+/* Layout: run-order rail on the left (sticky), the beats on the right; one column below 900 */
+.tt { display: grid; gap: var(--s-5); max-width: 84rem; min-width: 0; }
+@media (min-width: 900px) {
+  .tt { grid-template-columns: 15rem minmax(0, 1fr); align-items: start; gap: var(--s-6); }
+  .tt-rail { position: sticky; top: var(--s-4); }
+}
+.tt-rail ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.tt-rail__b { width: 100%; display: grid; grid-template-columns: 1.75em minmax(0, 1fr) auto; gap: var(--s-2); align-items: baseline; text-align: left; background: transparent; border-color: transparent; color: var(--text-body); font-weight: var(--w-semi); padding: 8px 10px; }
+.tt-rail__b:hover { background: var(--surface-2); }
+.tt-rail__b[aria-current="step"] { background: var(--surface-2); color: var(--text); font-weight: var(--w-bold); box-shadow: inset 0 -3px 0 var(--accent-line); }
+.tt-rail__n, .tt-rail__t { color: var(--muted); font-weight: var(--w-semi); font-size: var(--fs-xs); }
+.tt-rail__total { margin-top: var(--s-3); padding: var(--s-2) 10px 0; border-top: 1px solid var(--hairline); font-size: var(--fs-xs); color: var(--muted); display: flex; justify-content: space-between; }
+@media (max-width: 899px) {
+  .tt-rail { overflow-x: auto; margin-inline: -4px; padding: 2px 4px 4px; }
+  .tt-rail ol { display: flex; gap: var(--s-1); }
+  .tt-rail__b { white-space: nowrap; grid-template-columns: auto auto; border-color: var(--hairline); }
+  .tt-rail__t, .tt-rail__total { display: none; }
+}
+
+/* The beats: hairline-separated rows, never a stack of cards. The current beat takes the neutral selected fill
+   and an underlined title (the selection style), never red. */
+.tt-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; min-width: 0; }
+.tt-item { display: grid; grid-template-columns: minmax(0, 65ch) minmax(15rem, 1fr); gap: var(--s-3) var(--s-6); padding: var(--s-5) var(--s-4); border-top: 1px solid var(--hairline); border-radius: var(--r-lg); scroll-margin-top: var(--s-4); }
+.tt-item:first-child { border-top-color: transparent; }
+.tt-item[aria-current="step"] { background: var(--surface-2); border-top-color: transparent; }
+.tt-item[aria-current="step"] + .tt-item { border-top-color: transparent; }
+@media (max-width: 1199px) { .tt-item { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 599px) { .tt-item { padding: var(--s-4) var(--s-3); margin-inline: calc(-1 * var(--s-3)); } }
+.tt-item__head { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-2) var(--s-3); }
+.tt-item__n { flex: none; min-width: 2em; height: 2em; padding: 0 6px; border-radius: var(--r-pill); display: inline-grid; place-items: center; font: var(--w-bold) var(--fs-sm)/1 var(--font-primary); color: var(--text); border: 1.5px solid var(--border); align-self: center; }
+.tt-item[aria-current="step"] .tt-item__n { background: var(--text); color: var(--bg); border-color: var(--text); }
+.tt-item__head h2 { flex: 1 1 14rem; min-width: 0; }
+.tt-item[aria-current="step"] .tt-item__head h2 { text-decoration: underline; text-decoration-color: var(--accent-line); text-decoration-thickness: 3px; text-underline-offset: 7px; }
+.tt-item__time { font-size: var(--fs-xs); color: var(--muted); font-weight: var(--w-semi); }
+.tt-say { display: grid; gap: var(--s-2); align-content: start; min-width: 0; }
+.tt-say__bar { display: flex; align-items: center; gap: var(--s-2); min-height: 32px; }
+.tt-say__bar .section-label { margin-right: auto; }
+.tt-say__bar button.quiet { min-height: 32px; padding-block: 4px; }
+.tt-say p { font-size: var(--fs-md); line-height: 1.6; color: var(--text); max-width: 65ch; }
+.tt-copied { font-size: var(--fs-xs); color: var(--status-ok); font-weight: var(--w-semi); }
+.tt-copied[data-tone="info"] { color: var(--text-body); }
+.tt-cues { margin: 0; display: grid; gap: var(--s-2); align-content: start; min-width: 0; }
+.tt-cues dt { font-size: var(--fs-xs); font-weight: var(--w-semi); color: var(--muted); }
+.tt-cues dd { margin: 0 0 var(--s-2); color: var(--text-body); display: grid; gap: var(--s-2); justify-items: start; overflow-wrap: anywhere; }
+.tt-cues dd b { color: var(--text); font-weight: var(--w-semi); }
+.tt-cues dd .chip { white-space: normal; }
+.tt-item[aria-current="step"] .tt-cues dt, .tt-item[aria-current="step"] .tt-item__time { color: var(--text-body); }   /* muted on the selected fill drops near 4.5:1 */
+@media (max-width: 599px) { .tt-say__bar button.quiet { min-height: 44px; } }
+
+/* Present mode: one beat, large type, Prev / Next / Exit pinned to the bottom of the screen */
+.tt-stagebar { display: none; }
+.tt.is-present { grid-template-columns: minmax(0, 1fr); max-width: 72rem; }
+.tt.is-present .tt-rail, .tt.is-present .tt-item:not([aria-current="step"]) { display: none; }
+.tt.is-present .tt-item { background: transparent; grid-template-columns: minmax(0, 1fr); gap: var(--s-5); padding: var(--s-5) 0 var(--s-6); border: 0; }
+.tt.is-present .tt-item__head h2 { font-size: var(--fs-2xl); }
+.tt.is-present .tt-say p { font-size: var(--fs-xl); line-height: 1.45; max-width: 52ch; }
+.tt.is-present .tt-cues { grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--s-2) var(--s-6); padding-top: var(--s-4); border-top: 1px solid var(--hairline); }
+.tt.is-present .tt-cues > div { display: grid; gap: var(--s-2); align-content: start; }
+.tt.is-present .tt-cues dd { font-size: var(--fs-lg); }
+.tt.is-present .tt-cues dt { color: var(--text-body); }
+.tt.is-present .tt-stagebar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); position: sticky; bottom: 0; z-index: 2; padding: var(--s-3) 0 max(var(--s-3), env(safe-area-inset-bottom, 0px)); background: var(--bg); border-top: 1px solid var(--hairline); }
+.tt-stagebar__count { margin-right: auto; font-weight: var(--w-bold); color: var(--text); }
+.tt-stagebar__keys { font-size: var(--fs-xs); color: var(--muted); }
+.is-presenting .tt-head p, .is-presenting .tt-head__meta .tt-head__len { display: none; }
+.tt.is-present .tt-item { margin-inline: 0; }   /* the phone bleed would pull large text into the 16px gutter */
+/* The column fills at least one screen, so the sticky Prev / Next / Exit bar rests on the bottom edge even for a short beat. */
+.tt.is-present { align-items: stretch; }
+.tt.is-present > div { display: flex; flex-direction: column; min-height: 100dvh; min-width: 0; }
+.tt.is-present .tt-stagebar { margin-top: auto; }
+@media (min-width: 1200px) { .tt.is-present .tt-say p { font-size: var(--fs-2xl); } }
+@media (max-width: 599px) {
+  .tt.is-present .tt-item__head h2 { font-size: var(--fs-xl); }
+  .tt.is-present .tt-say p { font-size: var(--fs-lg); }
+  .tt.is-present .tt-cues dd { font-size: var(--fs-md); }
+  .tt-stagebar__keys { display: none; }
+  .tt-stagebar__count { flex-basis: 100%; }
+  .tt.is-present .tt-stagebar > button { flex: 1 1 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tt.is-present .tt-item.is-enter { animation: tt-enter var(--t-long) var(--ease-out); }
+  @keyframes tt-enter { from { opacity: 0; transform: translateX(calc(var(--tt-dir, 1) * 24px)); } to { opacity: 1; transform: none; } }
+}
+
+/* Before pane */
+.shots { display: grid; gap: var(--s-5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr)); align-items: start; }
+.shot--phone img { max-width: 375px; }
+.problems-block { display: grid; gap: var(--s-3); }
+</style>
+</head>
+<body>
+
+<nav class="review" aria-label="Review pack"><div class="review__in">
+  <div class="review__links">
+    <a href="index.html">Overview</a>
+    <a href="after-agent-run.html">Agent run</a>
+    <a href="after-transfer-gate.html">Transfer gate</a>
+    <a href="after-diagram.html">Diagram</a>
+    <a href="after-talk-track.html" aria-current="page">Talk track</a>
+    <a href="after-shell.html">Header and messages</a>
+    <a href="after-dialogs.html">Dialogs</a>
+    <a href="after-components.html">Components</a>
+    <a href="alt-hallmark.html">Hallmark alternate</a>
+  </div>
+  <details class="review__pages">
+    <summary>Pages</summary>
+    <div class="review__menu">
+      <a href="index.html">Overview</a>
+      <a href="after-agent-run.html">Agent run</a>
+      <a href="after-transfer-gate.html">Transfer gate</a>
+      <a href="after-diagram.html">Diagram</a>
+      <a href="after-talk-track.html" aria-current="page">Talk track</a>
+      <a href="after-shell.html">Header and messages</a>
+      <a href="after-dialogs.html">Dialogs</a>
+      <a href="after-components.html">Components</a>
+      <a href="alt-hallmark.html">Hallmark alternate</a>
+    </div>
+  </details>
+  <span class="review__spacer"></span>
+  <div class="seg" role="group" aria-label="Before or after">
+    <button type="button" data-ba="before" aria-pressed="false">Before</button>
+    <button type="button" data-ba="after" aria-pressed="true">After</button>
+  </div>
+</div></nav>
+
+<!-- ============================ AFTER ============================ -->
+<div class="ba-pane" data-pane="after">
+
+<div id="live-shell">
+    <header class="shell"><div class="shell__in">
+      <a class="shell__brand" href="#top"><span class="shell__logo" aria-hidden="true">P</span>HITL MFA Lab</a>
+      <nav class="shell__nav" aria-label="Lab">
+        <a href="after-agent-run.html">Agent run</a>
+        <a href="after-transfer-gate.html">Transfer gate</a>
+        <a href="after-diagram.html">Diagram</a>
+        <a href="after-talk-track.html" aria-current="page">Talk track</a>
+      </nav>
+      <div class="shell__tools">
+        <div class="seg" role="group" aria-label="Mode">
+          <button type="button" aria-pressed="true">Mock</button>
+          <button type="button" data-act="real" aria-pressed="false" aria-disabled="true" aria-describedby="real-why" title="Owner only">Real<svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-lock"/></svg></button>
+        </div>
+        <button type="button" class="tbtn tbtn--squeeze hide-sm" data-act="present" aria-pressed="false" aria-keyshortcuts="P" title="Present (shortcut P)"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-play"/></svg><span class="tbtn__label">Present</span></button>
+        <button type="button" class="tbtn tbtn--icon hide-sm" data-act="help" aria-label="Help" title="Help"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-help"/></svg></button>
+        <button type="button" class="tbtn tbtn--icon hide-sm" data-act="view" aria-expanded="false" aria-controls="view-pop" aria-label="View: theme and text size" title="View: theme and text size"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-view"/></svg></button>
+        <a class="btn tbtn tbtn--squeeze hide-sm" href="index.html" title="Back to the Demo Shelf (in this mock: the review overview)"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-out"/></svg><span class="tbtn__label">Shelf</span></a>
+        <button type="button" class="tbtn tbtn--icon shell__menu" data-act="menu" aria-expanded="false" aria-controls="shell-sheet" aria-label="Menu"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-menu"/></svg></button>
+      </div>
+    </div></header>
+
+    <div class="sheet" id="shell-sheet" hidden>
+      <nav class="sheet__nav" aria-label="Lab">
+        <a href="after-agent-run.html">Agent run</a>
+        <a href="after-transfer-gate.html">Transfer gate</a>
+        <a href="after-diagram.html">Diagram</a>
+        <a href="after-talk-track.html" aria-current="page">Talk track</a>
+      </nav>
+      <div class="sheet__tools">
+        <button type="button" class="toggle" data-act="present" aria-pressed="false" aria-keyshortcuts="P">Present</button>
+        <button type="button" data-act="help" class="btn"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-help"/></svg>Help</button>
+        <a class="btn" href="index.html"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-out"/></svg>Shelf</a>
+      </div>
+      <div class="pop__row">
+        <span class="section-label" id="sheet-theme">Theme</span>
+        <div class="seg" role="group" aria-labelledby="sheet-theme">
+          <button type="button" data-theme-set="system" aria-pressed="true">System</button>
+          <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+          <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+        </div>
+      </div>
+      <div class="pop__row">
+        <span class="section-label" id="sheet-size">Text size</span>
+        <div class="seg" role="group" aria-labelledby="sheet-size">
+          <button type="button" data-size-set="100" aria-pressed="true">100%</button>
+          <button type="button" data-size-set="112.5" aria-pressed="false">112%</button>
+          <button type="button" data-size-set="125" aria-pressed="false">125%</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="pop" id="view-pop" hidden>
+      <div class="pop__row">
+        <span class="section-label" id="pop-theme">Theme</span>
+        <div class="seg" role="group" aria-labelledby="pop-theme">
+          <button type="button" data-theme-set="system" aria-pressed="true">System</button>
+          <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+          <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+        </div>
+      </div>
+      <div class="pop__row">
+        <span class="section-label" id="pop-size">Text size</span>
+        <div class="seg" role="group" aria-labelledby="pop-size">
+          <button type="button" data-size-set="100" aria-pressed="true">100%</button>
+          <button type="button" data-size-set="112.5" aria-pressed="false">112%</button>
+          <button type="button" data-size-set="125" aria-pressed="false">125%</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="pop" id="real-pop" hidden>
+      <div class="notice" data-tone="info">
+        <svg class="notice__icon" aria-hidden="true"><use href="assets/icons.svg#i-lock"/></svg>
+        <div class="notice__title">Real is owner only</div>
+        <p class="notice__body" id="real-why">It sends requests to the tenant set in the lab's own .env, so this review mock keeps it locked.</p>
+      </div>
+    </div>
+</div>
+
+<main class="page" id="main">
+  <div class="tt-head" id="tt-head">
+    <div class="page-head">
+      <h1>Talk track</h1>
+      <p>Your script for this lab, in the order to run it: what to say, what to click, and what the room should see.</p>
+    </div>
+    <div class="tt-head__meta">
+      <span class="tt-head__len num" id="tt-len"></span>
+    </div>
+  </div>
+
+  <div class="tt" id="tt">
+    <nav class="tt-rail" aria-label="Run order">
+      <ol id="tt-rail"></ol>
+      <p class="tt-rail__total"><span>Total</span><span class="num" id="tt-total"></span></p>
+    </nav>
+    <div>
+      <ol class="tt-list" id="tt-list" role="list"></ol>
+      <div class="tt-stagebar" id="tt-stagebar" role="group" aria-label="Present controls">
+        <span class="tt-stagebar__count num" id="tt-count" role="status"></span>
+        <span class="tt-stagebar__keys">Left and Right step, Escape leaves</span>
+        <button type="button" class="withic" id="tt-prev"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-prev"/></svg>Prev</button>
+        <button type="button" class="withic" id="tt-next"><span>Next</span><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-next"/></svg></button>
+        <button type="button" class="withic" id="tt-exit"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-close"/></svg>Exit</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div class="float" id="help-float" role="dialog" aria-labelledby="help-title" hidden>
+  <div class="float__head">
+    <h2 id="help-title">How to use the talk track</h2>
+    <button type="button" class="quiet" data-act="help-close" aria-label="Close help"><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-close"/></svg></button>
+  </div>
+  <div class="float__body">
+    <p>Each beat says what to say, what to click and what the room should see. Run them in order.</p>
+    <p>Present shows one beat at a time in large type. Prev and Next, or the Left and Right keys, step through it.</p>
+    <p>Copy puts a beat's words on your clipboard for your own notes.</p>
+    <p class="field-hint">Keys: P presents. Escape leaves Present, and closes this panel and menus.</p>
+  </div>
+</div>
+</div>
+
+<!-- ============================ BEFORE ============================ -->
+<div class="ba-pane" data-pane="before" hidden>
+<main class="page">
+  <div class="page-head">
+    <h1>Talk track: before</h1>
+    <p>The HITL MFA Lab's Talk track tab, captured on 2026-11-29 in Mock mode. Light and dark come from the browser's colour-scheme setting, because the page has no theme control of its own.</p>
+  </div>
+  <div class="shots">
+    <figure class="shot">
+      <img src="before/hitl-talk-track-light.png" width="1600" height="1621" alt="HITL MFA Lab Talk track tab, light theme: a two-row header with six red controls, a SIMULATED banner with a red side stripe, a small grey intro paragraph, then eleven numbered titles each with one paragraph, filling the left half of the page.">
+      <figcaption class="field-hint">HITL MFA Lab, Talk track tab, light, 1600px, full page, 2026-11-29. Mock mode.</figcaption>
+    </figure>
+    <figure class="shot">
+      <img src="before/hitl-talk-track-dark.png" width="1600" height="1621" alt="The same Talk track tab in the dark theme.">
+      <figcaption class="field-hint">HITL MFA Lab, Talk track tab, dark, 1600px, full page, 2026-11-29. Mock mode.</figcaption>
+    </figure>
+    <figure class="shot shot--phone">
+      <img src="before/hitl-talk-track-375-dark.png" width="375" height="812" alt="The Talk track tab on a 375px phone, dark: the header wraps to four rows of controls and the banner and intro fill most of the first screen before beat 1.">
+      <figcaption class="field-hint">HITL MFA Lab, Talk track tab, dark, 375px, first screen only (the full page is 2932px), 2026-11-29. Mock mode.</figcaption>
+    </figure>
+  </div>
+  <section class="problems-block" aria-labelledby="h-problems">
+    <h2 id="h-problems">What is wrong, and where the After fixes it</h2>
+    <ol class="problems">
+      <li>It is a list of facts, not a script: each beat says what to say, but not what to click, what appears, or which tab it happens in. <a href="#beat-2" data-goto>After: every beat has Say, Do and Watch for, and the Agent run beats link straight to the tab.</a></li>
+      <li>There is no way to present it. Eleven beats of 15px text in a 770px column cannot be read from a laptop across a room, and the header's "Present (P)" does not change this tab. <a href="#tt-head" data-goto>After: Present shows one beat at a time in large type, with Prev, Next, the arrow keys and Escape.</a></li>
+      <li>"Talk track" is in the header twice, both filled red: the selected tab, and a toggle for the presenter notes on the other tabs. Mode, Demo, Shelf and the logo are red too, so the selected tab looks like a refusal. <a href="#live-shell" data-goto>After: one Talk track tab, selected with a neutral fill and an underline; on this page red marks nothing but the brand.</a></li>
+      <li>The page has no light or dark control at all (the dark shot needed the browser's setting). <a href="#live-shell" data-goto>After: exactly one theme control, in the header's View menu; the review bar no longer carries a second one.</a></li>
+      <li>A SIMULATED banner with a red side stripe and a 13px grey intro sit above beat 1. <a href="#tt-head" data-goto>After: the header's Mode shows Mock, and the page head is one 16px sentence.</a></li>
+      <li>Nothing says how long the script runs, so a presenter cannot plan a slot. <a href="#tt-rail" data-goto>After: each beat has an approximate time, and the run order shows the total.</a></li>
+      <li>To paste a beat into notes, a presenter selects it by hand. <a href="#beat-1" data-goto>After: every Say block has Copy, which falls back to selecting the text.</a></li>
+      <li>At 375px the header takes four rows (about 285px) before beat 1 starts. <a href="#live-shell" data-goto>After: one header row under 64px; nav and tools move into the menu sheet.</a></li>
+      <li>The repo's <code class="code-tag">docs/talk-track.md</code> no longer matches the tab: beats 7 and 8 read differently from <code class="code-tag">server/src/policyData.js</code>. <a href="#beat-7" data-goto>After: this page uses the words the tab shows today (from policyData.js); regenerate the doc with npm run talk-track.</a></li>
+    </ol>
+  </section>
+</main>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const root = document.documentElement;
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked: fine */ } }
+  };
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+
+  /* ---------------- Review chrome: before/after; theme and text size (set only from the header View menu) ---------------- */
+  function setPane(p) {
+    $$(".ba-pane").forEach(el => { el.hidden = el.dataset.pane !== p; });
+    $$("[data-ba]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.ba === p)));
+    store.set("final-ui:ba", p);
+  }
+  $$("[data-ba]").forEach(b => b.addEventListener("click", () => setPane(b.dataset.ba)));
+  $$("[data-goto]").forEach(a => a.addEventListener("click", e => {
+    e.preventDefault(); setPane("after");
+    const href = a.getAttribute("href");
+    const m = /^#beat-(\d+)$/.exec(href);
+    if (m) setCurrent(+m[1] - 1, false);
+    requestAnimationFrame(() => { const t = $(href); if (t) t.scrollIntoView({ block: "start" }); });
+  }));
+  function setTheme(t) {
+    if (t === "system") delete root.dataset.theme; else root.dataset.theme = t;
+    $$("[data-theme-set]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.themeSet === t)));
+    store.set("final-ui:theme", t);
+  }
+  function setSize(s) {
+    root.style.fontSize = s === "100" ? "" : s + "%";
+    $$("[data-size-set]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.sizeSet === s)));
+    store.set("final-ui:size", s);
+  }
+  document.addEventListener("click", e => {
+    const t = e.target.closest("[data-theme-set]"); if (t) setTheme(t.dataset.themeSet);
+    const s = e.target.closest("[data-size-set]"); if (s) setSize(s.dataset.sizeSet);
+  });
+
+  /* ---------------- The talk track ----------------
+     title + say: verbatim from the lab's TALK_TRACK (server/src/policyData.js), which is what the Talk track tab renders today.
+     do + watch: written from the lab's scenarios (policyData.js SCENARIOS) and the standard's mock Agent run (after-agent-run.html).
+     secs: an estimate for planning a slot, not a measurement.
+     Markup in do/watch: **label** = an on-screen label, `x` = an id or value, {tone:WORD} = a status chip, [agent] = link to Agent run. */
+  const BEATS = [
+    { id: "say-first", title: "Say first", secs: 30,
+      say: "Everything here is simulated: the policy bands, the MFA challenge and the CIBA out-of-band approval are mock, mirroring what we ran live in AI-DEMO2.",
+      do: ["Point at the header's **Mode**: **Mock** is selected."],
+      watch: ["**Real** stays locked and says owner only."] },
+    { id: "bands", title: "The amount bands", secs: 60,
+      say: "One policy decides by band: below the confirm bar the call permits, the confirm band requires human consent, at the MFA bar it requires device MFA, above the hard ceiling it denies. Verified live: $300 consent, $600 step-up, $2500 deny.",
+      do: ["In Agent run, pick **Move $120 from checking to savings**.", "[agent]"],
+      watch: ["{ok:ALLOWED} The flow runs end to end: $120 is under the $250 confirm bar, so the policy answers `PERMIT`. Receipt `tr_7Q2K`."] },
+    { id: "precedence", title: "Precedence", secs: 90,
+      say: "DENY beats STEP_UP, and STEP_UP beats HITL — highest gate wins. One enforcement flag is ever true, so the same policy intent cannot gate twice in one engine and pass in another.",
+      do: ["In Agent run, pick **Move $2,500 to an outside account**.", "[agent]", "Then in Transfer gate, pick **MFA: $600 steps up to device MFA** and press **Call as the agent**."],
+      watch: ["{deny:REFUSED} The flow stops at the gateway; **MCP server** and **Bank API** read **Not contacted**.", "For $600 the MFA challenge appears, not the consent card: step-up outranks consent."] },
+    { id: "ciba", title: "CIBA out-of-band", secs: 90,
+      say: "For a sensitive agent-initiated action the policy requests out-of-band approval: bc-authorize mints an auth_req_id, the user approves on their own device, the agent polls until approved. The demo amount is $150 on purpose — the trigger is the agent context, not the amount. A rogue agent cannot self-approve.",
+      do: ["In Transfer gate, pick **CIBA: $150, approved out-of-band on the phone** and press **Call as the agent**."],
+      watch: ["{wait:Waiting} $150 is under every band, yet the call waits for approval on the user's phone while the agent polls."] },
+    { id: "receipts", title: "Receipts", secs: 120,
+      say: "Approvals are receipts, not vibes: single-use, consume-on-use, and amount-bound — approving $300 cannot later authorize $600. The MFA credit expires after five minutes.",
+      do: ["In Agent run, pick **Move $300 to savings**, then **Approve** in the card in the chat.", "[agent]", "Then in Transfer gate, run **REPLAY: the same approved receipt cannot be used twice**."],
+      watch: ["{wait:WAITING FOR APPROVAL} The flow pauses amber at the Approver and the approval card docks in the chat.", "{ok:ALLOWED} after Approve: receipt `rcpt_3F9A`, bound to $300, is spent once. REPLAY asks again."] },
+    { id: "otp", title: "The demo OTP", secs: 45,
+      say: "The step-up code is 123123 — a labelled demo bypass so a presenter can complete MFA without a real device.",
+      do: ["In the MFA challenge from beat 3, type `123123` and press **Verify**."],
+      watch: ["The hint reads **Mock: the code is 123123**. The policy re-evaluates to `PERMIT` and the call is retried once."] },
+    { id: "pingid-push", title: "PingID push on the phone", secs: 90,
+      say: "For a sensitive agent action the policy can require a PingID push. A push goes to the approver's phone and the agent polls for the answer. Approve mints a single-use credit bound to the amount; the retry runs once, and a second try is held again. \"No, it's not me\" leaves it held and issues nothing. In this standalone beat the phone is an in-page mock and the push is simulated — the real tenant push is the PRIVILEGE scenario's approval. What we measured for real is the sign-in step-up, not an API-driven push.",
+      do: ["In Transfer gate, pick **PUSH: $150 approved with a PingID push on the phone**, press **Call as the agent**, then **Approve** on the phone on the page."],
+      watch: ["The mock phone asks the approver. After Approve the retry runs once; **No, it's not me** leaves it held."] },
+    { id: "privilege-pingid", title: "Privilege hold, approved with PingID", secs: 120,
+      say: "Here the human beat runs through the Privilege gateway. An AI policy holds the agent's transfer: 403, pending_approval, an instruction id, nothing executed. The approver opens HITL Requests and approves; PingID makes them prove it is them with a push or a passcode. Only then does the agent's retry, carrying the approval id, go through, once, inside 90 seconds. In Mock mode this beat is simulated, copied from a recording of a real Privilege tenant; in Real mode the hold, the approval and the PingID push are the tenant's own.",
+      do: ["In Transfer gate, pick **PRIVILEGE: $150 held for PingID approval** and press **Call as the agent**."],
+      watch: ["{wait:Held} `403` `pending_approval` with an instruction id; nothing runs until the approval. The retry then runs once."] },
+    { id: "pingid", title: "PingID is the real step-up engine behind this", secs: 60,
+      say: "This lab mocks the step-up, but the same contract runs for real with PingID: assign the MFA sign-on policy to the app (out of the box it exists but is assigned to nothing — the enrolment prompt never appears), the user signs in, scans the QR or types the pairing key, and the device shows ACTIVE. Worker-app API pairing is refused — WORKER apps get only the openid resource — so the sign-in path is the enrolment route. The next sign-in steps up: password, push, approve, code. Measured end to end 2026-11-18.",
+      do: ["Nothing to click. Stay in Mock; Real is owner only."],
+      watch: ["Nothing new on screen. This beat is spoken."] },
+    { id: "unverified", title: "What we do not claim", secs: 30,
+      say: "The mock bands and challenge values are demo values; the decision contract follows what we enforced live. No real push infrastructure is simulated beyond the approval panel.",
+      do: ["Nothing to click."],
+      watch: ["Nothing new on screen. This beat is spoken."] },
+    { id: "close", title: "Close", secs: 30,
+      say: "Reset clears your workspace: bands, challenges, receipts and runs. Nothing was sent anywhere.",
+      do: ["Reset the lab, and confirm **Reset** when it asks."],
+      watch: ["Bands, challenges, receipts and runs clear."] }
+  ];
+
+  const dur = s => s < 60 ? `${s} s` : (s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s / 60} min`);
+  const cue = s => {
+    if (s === "[agent]") return `<a class="btn withic" href="after-agent-run.html">Open in Agent run<svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-next"/></svg></a>`;
+    let h = esc(s)
+      .replace(/^\{(ok|deny|wait|info):([^}]+)\}\s*/, (m, t, w) => `<span class="chip" data-tone="${t}">${w}</span> `)
+      .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+      .replace(/`([^`]+)`/g, '<code class="code-tag">$1</code>');
+    return `<span>${h}</span>`;
+  };
+
+  const list = $("#tt-list"), rail = $("#tt-rail");
+  const totalSecs = BEATS.reduce((a, b) => a + b.secs, 0);
+  const totalWord = `about ${Math.round(totalSecs / 60)} min`;
+  $("#tt-len").textContent = `${BEATS.length} beats, ${totalWord}`;
+  $("#tt-total").textContent = totalWord;
+  BEATS.forEach((b, i) => {
+    const n = i + 1;
+    const li = document.createElement("li");
+    li.className = "tt-item"; li.id = "beat-" + n; li.dataset.i = i;
+    li.setAttribute("aria-labelledby", "beat-t-" + n);
+    li.innerHTML = `
+      <div class="tt-item__head">
+        <span class="tt-item__n num" aria-hidden="true">${n}</span>
+        <h2 id="beat-t-${n}" tabindex="-1"><span class="sr-only">Beat ${n}: </span>${esc(b.title)}</h2>
+        <span class="tt-item__time num">About ${dur(b.secs)}</span>
+      </div>
+      <div class="tt-say">
+        <div class="tt-say__bar">
+          <span class="section-label" id="say-l-${n}">Say</span>
+          <span class="tt-copied" id="copied-${n}" role="status"></span>
+          <button type="button" class="quiet" data-copy="${n}" aria-label="Copy what to say for beat ${n}">Copy</button>
+        </div>
+        <p id="say-${n}">${esc(b.say)}</p>
+      </div>
+      <dl class="tt-cues">
+        <div><dt>Do</dt><dd>${b.do.map(cue).join("")}</dd></div>
+        <div><dt>Watch for</dt><dd>${b.watch.map(cue).join("")}</dd></div>
+      </dl>`;
+    list.appendChild(li);
+    const ri = document.createElement("li");
+    ri.innerHTML = `<button type="button" class="tt-rail__b" data-goto-beat="${i}"><span class="tt-rail__n num">${n}</span><span>${esc(b.title)}</span><span class="tt-rail__t num">${dur(b.secs)}</span></button>`;
+    rail.appendChild(ri);
+  });
+
+  /* ---------------- Current beat and Present mode ---------------- */
+  const tt = $("#tt");
+  let cur = 0;
+  function isPresenting() { return $('#live-shell [data-act="present"]').getAttribute("aria-pressed") === "true"; }
+  function setCurrent(i, focus, dir) {
+    cur = Math.max(0, Math.min(BEATS.length - 1, i));
+    $$(".tt-item", list).forEach((el, k) => { if (k === cur) el.setAttribute("aria-current", "step"); else el.removeAttribute("aria-current"); });
+    $$(".tt-rail__b", rail).forEach((el, k) => { if (k === cur) el.setAttribute("aria-current", "step"); else el.removeAttribute("aria-current"); });
+    $("#tt-count").textContent = `Beat ${cur + 1} of ${BEATS.length}`;
+    $("#tt-prev").setAttribute("aria-disabled", String(cur === 0));
+    $("#tt-next").setAttribute("aria-disabled", String(cur === BEATS.length - 1));
+    store.set("final-ui:talk-beat", String(cur));
+    const item = $("#beat-" + (cur + 1));
+    if (isPresenting() && dir) {
+      item.style.setProperty("--tt-dir", String(dir));
+      item.classList.remove("is-enter"); void item.offsetWidth; item.classList.add("is-enter");
+    }
+    if (focus) $("h2", item).focus({ preventScroll: true });
+  }
+  function step(d) {
+    const next = cur + d;
+    if (next < 0 || next >= BEATS.length) return;
+    setCurrent(next, false, d);
+    window.scrollTo({ top: Math.max(0, tt.getBoundingClientRect().top + scrollY - 16), behavior: "auto" });
+  }
+  function syncPresent() {
+    const on = isPresenting();
+    tt.classList.toggle("is-present", on);
+    document.body.classList.toggle("is-presenting", on);
+    if (on) window.scrollTo({ top: Math.max(0, $("#tt-head").getBoundingClientRect().top + scrollY - 8) });
+    else $("#beat-" + (cur + 1)).scrollIntoView({ block: "start" });
+  }
+  const headerPresent = () => $('#live-shell [data-act="present"]');
+  /* Focus returns to the header Present; below 600px that button is in the menu sheet, so the Menu button takes focus. */
+  $("#tt-exit").addEventListener("click", () => { const hp = headerPresent(); hp.click(); (hp.offsetParent ? hp : $('#live-shell [data-act="menu"]')).focus(); });
+  $("#tt-prev").addEventListener("click", () => step(-1));
+  $("#tt-next").addEventListener("click", () => step(1));
+  rail.addEventListener("click", e => {
+    const b = e.target.closest("[data-goto-beat]"); if (!b) return;
+    setCurrent(+b.dataset.gotoBeat, false);
+    $("#beat-" + (cur + 1)).scrollIntoView({ block: "start", behavior: reduce.matches ? "auto" : "smooth" });
+  });
+  list.addEventListener("click", e => {
+    if (e.target.closest("a, button")) return;
+    const li = e.target.closest(".tt-item"); if (li && +li.dataset.i !== cur) setCurrent(+li.dataset.i, false);
+  });
+  /* Capture phase: runs before the shell's Escape handler, so an Escape that closes a menu does not also leave Present. */
+  document.addEventListener("keydown", e => {
+    if (!isPresenting() || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target.closest("input, textarea, select, [contenteditable=\"true\"]")) return;
+    if (e.key === "Escape") {
+      if ($$("#view-pop, #real-pop, #shell-sheet, #help-float").some(el => !el.hidden)) return;
+      e.preventDefault(); headerPresent().click();
+    } else if (e.key === "ArrowRight") { e.preventDefault(); step(1); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); }
+  }, true);
+
+  /* ---------------- Copy ---------------- */
+  const copyTimers = {};
+  list.addEventListener("click", async e => {
+    const b = e.target.closest("[data-copy]"); if (!b) return;
+    const n = b.dataset.copy, p = $("#say-" + n), st = $("#copied-" + n);
+    try {
+      await navigator.clipboard.writeText(p.textContent);
+      st.removeAttribute("data-tone"); st.textContent = "Copied";
+    } catch (err) {
+      const r = document.createRange(); r.selectNodeContents(p);
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      st.dataset.tone = "info"; st.textContent = "Selected: press Ctrl+C or Cmd+C to copy";
+    }
+    clearTimeout(copyTimers[n]);
+    copyTimers[n] = setTimeout(() => { st.textContent = ""; }, 4000);
+  });
+
+  /* setPresent (the shell script below, verbatim) calls fitCol(); on this page that hook switches Present mode on or off. */
+  function fitCol() { syncPresent(); }
+
+  /* ---------------- Shell: tabs, View menu, Real explainer, phone sheet, Help, Present (from after-shell.html) ---------------- */
+  const wrap = $("#live-shell");
+  let openPanel = null; // { panel, opener }
+  function place(panel, opener) {
+    const r = opener.getBoundingClientRect();
+    panel.style.top = (r.bottom + scrollY + 8) + "px";
+    panel.style.right = Math.max(16, root.clientWidth - r.right) + "px";
+  }
+  function closePanel(returnFocus) {
+    if (!openPanel) return;
+    const { panel, opener } = openPanel;
+    panel.hidden = true;
+    if (opener.hasAttribute("aria-expanded")) opener.setAttribute("aria-expanded", "false");
+    openPanel = null;
+    if (returnFocus) opener.focus();
+  }
+  function togglePanel(panel, opener, positioned) {
+    if (openPanel && openPanel.panel === panel) { closePanel(true); return; }
+    closePanel(false);
+    panel.hidden = false;
+    if (positioned) place(panel, opener);
+    if (opener.hasAttribute("aria-expanded")) opener.setAttribute("aria-expanded", "true");
+    openPanel = { panel, opener };
+    const first = panel.querySelector("button, a");
+    if (first && panel.id !== "real-pop") first.focus();
+  }
+  document.addEventListener("click", e => {
+    if (!openPanel) return;
+    if (openPanel.panel.contains(e.target) || openPanel.opener.contains(e.target)) return;
+    if (e.target.closest("[data-theme-set], [data-size-set]")) return;
+    closePanel(false);
+  });
+
+  const help = $("#help-float");
+  let helpOpener = null;
+  function openHelp(opener) { helpOpener = opener.closest(".sheet") ? $(".shell__menu", wrap) : opener; help.hidden = false; $('[data-act="help-close"]', help).focus(); }
+  function closeHelp() { help.hidden = true; if (helpOpener) helpOpener.focus(); }
+
+  let presenting = false;
+  function setPresent(on) {
+    presenting = on;
+    $$('[data-act="present"]').forEach(b => b.setAttribute("aria-pressed", String(on)));
+    $(".review").hidden = on;
+    fitCol();
+  }
+
+  document.addEventListener("click", e => {
+    const b = e.target.closest("#live-shell [data-act], #help-float [data-act]");
+    if (!b) return;
+    const act = b.dataset.act;
+    if (act === "view") togglePanel($("#view-pop"), b, true);
+    else if (act === "real") togglePanel($("#real-pop"), b, true);
+    else if (act === "menu") togglePanel($("#shell-sheet"), b, false);
+    else if (act === "present") { if (b.closest(".sheet")) closePanel(false); setPresent(!presenting); }   /* the phone sheet closes so the beat is not covered */
+    else if (act === "help") { closePanel(false); help.hidden ? openHelp(b) : closeHelp(); }
+    else if (act === "help-close") closeHelp();
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") {
+      if (openPanel) { closePanel(true); return; }
+      if (!help.hidden) { closeHelp(); return; }
+    }
+    if ((e.key === "p" || e.key === "P") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (e.target.closest("input, textarea, select, [contenteditable=\"true\"]")) return;
+      setPresent(!presenting);
+    }
+  });
+  addEventListener("resize", () => { if (openPanel && openPanel.panel.classList.contains("pop")) place(openPanel.panel, openPanel.opener); });
+
+  /* ---------------- Boot ---------------- */
+  setTheme(store.get("final-ui:theme") || "system");
+  const size = store.get("final-ui:size"); if (size && size !== "100") setSize(size);
+  const hashBeat = /^#beat-(\d+)$/.exec(location.hash);
+  setCurrent(hashBeat ? +hashBeat[1] - 1 : (parseInt(store.get("final-ui:talk-beat"), 10) || 0), false);
+  setPane(store.get("final-ui:ba") === "before" ? "before" : "after");
+  // A tiny hook for the review pack's Playwright check.
+  window.__talkTrack = { state: () => ({ cur, presenting: isPresenting(), beats: BEATS.length }) };
+})();
+</script>
+</body>
+</html>

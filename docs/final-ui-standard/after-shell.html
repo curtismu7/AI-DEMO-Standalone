@@ -94,6 +94,9 @@
     <div class="review__links">
       <a href="index.html">Overview</a>
       <a href="after-agent-run.html">Agent run</a>
+      <a href="after-transfer-gate.html">Transfer gate</a>
+      <a href="after-diagram.html">Diagram</a>
+      <a href="after-talk-track.html">Talk track</a>
       <a href="after-shell.html" aria-current="page">Header and messages</a>
       <a href="after-dialogs.html">Dialogs</a>
       <a href="after-components.html">Components</a>
@@ -105,11 +108,6 @@
     <button type="button" data-ba="before" aria-pressed="false">Before</button>
     <button type="button" data-ba="after" aria-pressed="true">After</button>
   </div>
-  <div class="seg" role="group" aria-label="Theme">
-    <button type="button" data-theme-set="system" aria-pressed="true">System</button>
-    <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
-    <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
-  </div>
 </div></nav>
 
 <div class="ba-pane" data-pane="after">
@@ -119,10 +117,10 @@
     <header class="shell"><div class="shell__in">
       <a class="shell__brand" href="#top"><span class="shell__logo" aria-hidden="true">P</span>HITL MFA Lab</a>
       <nav class="shell__nav" aria-label="Lab">
-        <a href="#agent-run" aria-current="page">Agent run</a>
-        <a href="#transfer-gate">Transfer gate</a>
-        <a href="#diagram">Diagram</a>
-        <a href="#talk-track">Talk track</a>
+        <a href="after-agent-run.html">Agent run</a>
+        <a href="after-transfer-gate.html">Transfer gate</a>
+        <a href="after-diagram.html">Diagram</a>
+        <a href="after-talk-track.html">Talk track</a>
       </nav>
       <div class="shell__tools">
         <div class="seg" role="group" aria-label="Mode">
@@ -139,10 +137,10 @@
 
     <div class="sheet" id="shell-sheet" hidden>
       <nav class="sheet__nav" aria-label="Lab">
-        <a href="#agent-run" aria-current="page">Agent run</a>
-        <a href="#transfer-gate">Transfer gate</a>
-        <a href="#diagram">Diagram</a>
-        <a href="#talk-track">Talk track</a>
+        <a href="after-agent-run.html">Agent run</a>
+        <a href="after-transfer-gate.html">Transfer gate</a>
+        <a href="after-diagram.html">Diagram</a>
+        <a href="after-talk-track.html">Talk track</a>
       </nav>
       <div class="sheet__tools">
         <button type="button" class="toggle" data-act="present" aria-pressed="false" aria-keyshortcuts="P">Present</button>
@@ -537,7 +535,7 @@
     if (t) { t.scrollIntoView({ block: 'start' }); const h = t.querySelector('h2'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
   }));
 
-  /* ---- Theme and text size (review bar, View menu and sheet stay in sync) ---- */
+  /* ---- Theme and text size (View menu and sheet stay in sync) ---- */
   function setTheme(t) {
     if (t === 'system') delete root.dataset.theme; else root.dataset.theme = t;
     $$('[data-theme-set]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themeSet === t)));
@@ -554,14 +552,6 @@
     const s = e.target.closest('[data-size-set]'); if (s) setSize(s.dataset.sizeSet);
   });
 
-  /* ---- Tabs in the bar: the selection moves (mock: no other tab pages here) ---- */
-  $$('.shell__nav a, .sheet__nav a').forEach((a) => a.addEventListener('click', (e) => {
-    e.preventDefault();
-    const href = a.getAttribute('href');
-    $$('.shell__nav a, .sheet__nav a').forEach((x) => {
-      if (x.getAttribute('href') === href) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current');
-    });
-  }));
 
   /* ---- Panels: View menu, Real explainer, phone sheet, Help ---- */
   const wrap = $('#live-shell');

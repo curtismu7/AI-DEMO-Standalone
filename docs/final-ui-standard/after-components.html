@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/final-ui.css">
 <script>
-  try { var t = localStorage.getItem('final-ui-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+  try { var t = localStorage.getItem('final-ui:theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
 </script>
 <style>
   /* Page-local rules for this sheet only. Tokens only; listed in the build report. */
@@ -140,6 +140,9 @@
     <span class="review__links">
       <a href="index.html">Overview</a>
       <a href="after-agent-run.html">Agent run</a>
+      <a href="after-transfer-gate.html">Transfer gate</a>
+      <a href="after-diagram.html">Diagram</a>
+      <a href="after-talk-track.html">Talk track</a>
       <a href="after-shell.html">Header and messages</a>
       <a href="after-dialogs.html">Dialogs</a>
       <a href="after-components.html" aria-current="page">Components</a>
@@ -151,11 +154,6 @@
     <button type="button" data-ba="before" aria-pressed="false">Before</button>
     <button type="button" data-ba="after" aria-pressed="true">After</button>
   </div>
-  <div class="seg" role="group" aria-label="Theme">
-    <button type="button" data-theme-set="system" aria-pressed="true">System</button>
-    <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
-    <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
-  </div>
 </div></nav>
 
 <!-- ================================ AFTER ================================ -->
@@ -165,10 +163,10 @@
     <header class="shell"><div class="shell__in">
       <a class="shell__brand" href="#top"><span class="shell__logo" aria-hidden="true">P</span>HITL MFA Lab</a>
       <nav class="shell__nav" aria-label="Lab">
-        <a href="#agent-run" aria-current="page">Agent run</a>
-        <a href="#transfer-gate">Transfer gate</a>
-        <a href="#diagram">Diagram</a>
-        <a href="#talk-track">Talk track</a>
+        <a href="after-agent-run.html">Agent run</a>
+        <a href="after-transfer-gate.html">Transfer gate</a>
+        <a href="after-diagram.html">Diagram</a>
+        <a href="after-talk-track.html">Talk track</a>
       </nav>
       <div class="shell__tools">
         <div class="seg" role="group" aria-label="Mode">
@@ -185,10 +183,10 @@
 
     <div class="sheet" id="shell-sheet" hidden>
       <nav class="sheet__nav" aria-label="Lab">
-        <a href="#agent-run" aria-current="page">Agent run</a>
-        <a href="#transfer-gate">Transfer gate</a>
-        <a href="#diagram">Diagram</a>
-        <a href="#talk-track">Talk track</a>
+        <a href="after-agent-run.html">Agent run</a>
+        <a href="after-transfer-gate.html">Transfer gate</a>
+        <a href="after-diagram.html">Diagram</a>
+        <a href="after-talk-track.html">Talk track</a>
       </nav>
       <div class="sheet__tools">
         <button type="button" class="toggle" data-act="present" aria-pressed="false" aria-keyshortcuts="P">Present</button>
@@ -244,7 +242,7 @@
   <main class="page" id="top">
     <header class="page-head">
       <h1>Tokens and components</h1>
-      <p>Every part of the final UI standard on one sheet, each with the rule for when to use it. Values come from <code>assets/final-ui.css</code>; data is Mock. Switch the theme in the review bar to check both.</p>
+      <p>Every part of the final UI standard on one sheet, each with the rule for when to use it. Values come from <code>assets/final-ui.css</code>; data is Mock. The theme is in the header's View menu: switch it to check both.</p>
       <nav class="chiprow toc" aria-label="On this page">
         <a href="#palette">Palette</a>
         <a href="#type">Type scale</a>
@@ -628,7 +626,7 @@
   setBA(read('final-ui-ba') === 'before' ? 'before' : 'after');
   $$('[data-go-after]').forEach(function (a) { a.addEventListener('click', function () { setBA('after'); }); });
 
-  /* Theme and text size: the review bar, the View menu and the phone sheet stay in sync. */
+  /* Theme and text size: the View menu and the phone sheet stay in sync. */
   function setTheme(v) {
     if (v === 'light' || v === 'dark') root.dataset.theme = v; else { delete root.dataset.theme; v = 'system'; }
     $$('[data-theme-set]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeSet === v)); });
@@ -639,24 +637,12 @@
     store('final-ui-size', s);
   }
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-theme-set]'); if (t) { setTheme(t.dataset.themeSet); store('final-ui-theme', t.dataset.themeSet); }
+    var t = e.target.closest('[data-theme-set]'); if (t) { setTheme(t.dataset.themeSet); store('final-ui:theme', t.dataset.themeSet); }
     var s = e.target.closest('[data-size-set]'); if (s) setSize(s.dataset.sizeSet);
   });
   setTheme(root.dataset.theme || 'system');
   var size = read('final-ui-size'); if (size && size !== '100') setSize(size);
 
-  /* Shell: tabs move the selection (this mock has no other tab pages). */
-  $$('.shell__nav a, .sheet__nav a').forEach(function (a) {
-    if (a.closest('#navdemo')) return;
-    a.addEventListener('click', function (e) {
-      e.preventDefault();
-      var href = a.getAttribute('href');
-      $$('#live-shell .shell__nav a, .sheet__nav a').forEach(function (x) {
-        if (x.getAttribute('href') === href) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current');
-      });
-      say(a.textContent + ' selected. In the lab this opens that tab; this mock shows the header only.');
-    });
-  });
 
   /* Shell panels: View menu, Real explainer, phone sheet, Help. */
   var wrap = $('#live-shell');

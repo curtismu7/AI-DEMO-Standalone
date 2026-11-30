@@ -44,6 +44,9 @@
   <div class="review__in">
     <a href="index.html" aria-current="page">Overview</a>
     <a href="after-agent-run.html">Agent run</a>
+    <a href="after-transfer-gate.html">Transfer gate</a>
+    <a href="after-diagram.html">Diagram</a>
+    <a href="after-talk-track.html">Talk track</a>
     <a href="after-shell.html">Header and messages</a>
     <a href="after-dialogs.html">Dialogs</a>
     <a href="after-components.html">Components</a>
@@ -68,6 +71,10 @@
     <h2 id="pages-h">Pages to review</h2>
     <nav class="pages" aria-labelledby="pages-h">
       <a class="row" href="after-agent-run.html"><strong>Agent run</strong><span class="d">The chat drives the new Flow view hop by hop. Try the three prompts: allowed, refused, and held for Jordan's approval.</span><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-next"/></svg></a>
+      <a class="row" href="after-transfer-gate.html"><strong>Transfer gate</strong><span class="d">The Transfer gate tab: pick a scenario, watch the flow, the token reel and the gate result; approvals open in a panel beside the flow, not over it.</span><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-next"/></svg></a>
+      <a class="row" href="after-diagram.html"><strong>Diagram</strong><span class="d">The Diagram tab with Simulate, Pause, Prev, Next, Speed and Reset, boxes that open their details.</span><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-next"/></svg></a>
+      <a class="row" href="after-talk-track.html"><strong>Talk track</strong><span class="d">The presenter's script in beats, with a one-beat-at-a-time Present mode.</span><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-next"/></svg></a>
+      <a class="row" href="tint-options.html"><strong>Waiting card options</strong><span class="d">Five ways to colour the amber "waiting for a person" card instead of today's brown. Pick one.</span><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-next"/></svg></a>
       <a class="row" href="after-shell.html"><strong>Header and messages</strong><span class="d">One-row header, neutral Mode switch, the Mock/Real modal, notices, the Now line, verdict banners and status chips.</span><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-next"/></svg></a>
       <a class="row" href="after-dialogs.html"><strong>Dialogs</strong><span class="d">Approvals dock beside the chat instead of covering the flow. Modals only for the mode notice and destructive confirms.</span><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-next"/></svg></a>
       <a class="row" href="after-components.html"><strong>Components</strong><span class="d">Palette with measured contrast, type scale, buttons and selection, chips, cards, forms and the four data states.</span><svg class="ic" aria-hidden="true"><use href="assets/icons.svg#i-next"/></svg></a>
@@ -181,10 +188,10 @@
       document.querySelectorAll("[data-theme-set]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.themeSet === v)); });
     }
     var saved = null;
-    try { saved = localStorage.getItem("fu-theme"); } catch (e) {}
-    if (saved === "light" || saved === "dark") apply(saved);  /* otherwise leave the viewer's own theme alone */
+    try { saved = localStorage.getItem("final-ui:theme"); } catch (e) {}
+    apply(saved === "light" || saved === "dark" ? saved : "system");  /* system or nothing: follow the viewer's own theme */
     document.querySelectorAll("[data-theme-set]").forEach(function (b) {
-      b.addEventListener("click", function () { apply(b.dataset.themeSet); try { localStorage.setItem("fu-theme", b.dataset.themeSet); } catch (e) {} });
+      b.addEventListener("click", function () { apply(b.dataset.themeSet); try { localStorage.setItem("final-ui:theme", b.dataset.themeSet); } catch (e) {} });
     });
   })();
 </script>

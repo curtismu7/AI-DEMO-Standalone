@@ -360,4 +360,4 @@ button.fnode:hover { background: var(--box-dark); box-shadow: 0 0 0 1px var(--on
 .problems li::marker { font-weight: var(--w-bold); color: var(--status-deny); }
 
 /* ---------- 15. [hidden] always wins (last rule in the sheet; equal or lower specificity than components) ---------- */
-[hidden], .seg[hidden], .notice[hidden], .card[hidden], .modal-scrim[hidden], .float[hidden], .pop[hidden], .sheet[hidden], .beat[hidden] { display: none; }
+[hidden], .seg[hidden], .notice[hidden], .card[hidden], .modal-scrim[hidden], .float[hidden], .pop[hidden], .sheet[hidden], .beat[hidden], .detail-body[hidden], .card[hidden] .detail-body { display: none; }
