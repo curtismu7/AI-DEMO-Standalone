@@ -122,6 +122,25 @@ test('--exclude leaves a named lab out of the plan and of --yes; a lab the meta 
   assert.equal(spawnSync('node', [SCRIPT, '--since', 'main', '--exclude'], { encoding: 'utf8' }).status, 2);
 });
 
+test('a workflow that reads the canonical sheet from the stale branch is repointed to main in the same commit; other lines and labs are untouched', () => {
+  const U = 'https://raw.githubusercontent.com/curtismu7/AI-DEMO-Standalone';
+  const wf = (ref) => `name: CI\njobs:\n  t:\n    steps:\n      - run: STANDALONE_UI_CANONICAL_URL=${U}/${ref}/shared/standalone-ui.css bash scripts/check-ui-standard.sh\n      - run: echo ${U}/chore/other-branch/shared/x.css\n`;
+  const w = world(['labStale', 'labMain'], { extra: { labStale: { '.github/workflows/ci.yml': wf('chore/header-brand-base-size') }, labMain: { '.github/workflows/ci.yml': wf('main') } } });
+  const r = w.go('--yes');
+  assert.equal(r.status, 0, r.stderr);
+  const show = (n, f) => git(w.remotes[n], 'show', `palette-rollout-${w.state().branch ? w.state().branch.replace('palette-rollout-', '') : ''}:${f}`);
+  const stale = show('labStale', '.github/workflows/ci.yml');
+  assert.match(stale, new RegExp(`${U}/main/shared/standalone-ui.css bash`));
+  assert.doesNotMatch(stale, /header-brand-base-size/);
+  assert.match(stale, /chore\/other-branch\/shared\/x\.css/); // only the one stale ref is rewritten
+  assert.equal(show('labMain', '.github/workflows/ci.yml'), wf('main'));
+  const created = w.callsOf('pr', 'create').map((c) => c.join(' '));
+  assert.ok(created.some((c) => /CI fix: .*ci\.yml.*header-brand-base-size/.test(c)), 'the PR body says what changed in the workflow');
+  assert.equal(created.filter((c) => /CI fix:/.test(c)).length, 1, 'only the lab that had the stale ref gets the note');
+  const files = git(w.remotes.labStale, 'show', '--name-only', '--format=', `${w.state().branch}`).trim().split('\n');
+  assert.ok(files.includes('.github/workflows/ci.yml'));
+});
+
 test('a lab whose checkout has uncommitted changes is skipped and nothing is pushed for it', () => {
   const w = world(['labA', 'labDirty'], { dirty: ['labDirty'] });
   assert.match(w.go().stdout, /labDirty\s+skipped: uncommitted changes/);

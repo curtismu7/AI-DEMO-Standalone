@@ -199,10 +199,29 @@ function revendor(o, root, labs, apply) {
   return { code: r.status, json: JSON.parse(r.stdout) };
 }
 
+/** Labs whose CI reads the canonical sheet from a long-merged branch (chore/header-brand-base-size, 65 labs) go red the moment they are re-vendored:
+ * that branch still holds the old sheet. Point the one URL at main, in workflow files only. Returns the repo-relative files changed. */
+const STALE_CANONICAL_REF = /(raw\.githubusercontent\.com\/[^/\s]+\/AI-DEMO-Standalone\/)chore\/header-brand-base-size(\/shared\/)/g;
+function repointCanonicalRef(wt) {
+  const dir = path.join(wt, '.github', 'workflows');
+  if (!fs.existsSync(dir)) return [];
+  const changed = [];
+  for (const f of fs.readdirSync(dir).filter((n) => /\.ya?ml$/.test(n))) {
+    const file = path.join(dir, f);
+    if (!fs.lstatSync(file).isFile()) continue;
+    const text = fs.readFileSync(file, 'utf8');
+    const next = text.replace(STALE_CANONICAL_REF, '$1main$2');
+    if (next !== text) { fs.writeFileSync(file, next); changed.push(path.posix.join('.github/workflows', f)); }
+  }
+  return changed;
+}
+
 function prBody(o, summary) {
   return [
     '## What changed',
     `Byte-identical re-vendor of shared files from AI-DEMO-Standalone, pins updated: ${summary.files.map((f) => `\`${f}\``).join(', ')}.`,
+    '',
+    ...(summary.workflow && summary.workflow.length ? ['', `CI fix: ${summary.workflow.map((f) => `\`${f}\``).join(', ')} read the canonical stylesheet from the branch \`chore/header-brand-base-size\` (fully merged, 210 commits behind main, still holding the old sheet), so the check would fail on any re-vendored copy. It now reads from \`main\`.`] : []),
     '',
     '## Checks',
     `- scripts/check-ui-standard.sh against the shared copy: ${summary.check}`,
@@ -326,7 +345,8 @@ function prepareLab(o, name, st, save) {
     const res = r.json.results[0];
     checkRevendorResult(res, r.code, o.acceptNotes);
     if (!res.updates.length) { st.step = 'nochange'; save(); return false; }
-    st.files = [...res.updates.map((u) => u.file), ...res.pins];
+    st.workflow = repointCanonicalRef(wt);
+    st.files = [...res.updates.map((u) => u.file), ...res.pins, ...st.workflow];
     st.shared = res.updates.map((u) => path.basename(u.file));
     const script = path.join(wt, 'scripts', 'check-ui-standard.sh');
     st.check = 'not present in this lab';
@@ -338,7 +358,7 @@ function prepareLab(o, name, st, save) {
     st.step = 'applied'; save();
   }
   if (rank(st.step) < rank('committed')) {
-    const msg = `Re-vendor shared styles: ${[...new Set(st.shared)].join(', ')}\n\nByte-identical copies from AI-DEMO-Standalone${o.sharedPr ? ` (${o.sharedPr})` : ''}; pins updated.`;
+    const msg = `Re-vendor shared styles: ${[...new Set(st.shared)].join(', ')}\n\nByte-identical copies from AI-DEMO-Standalone${o.sharedPr ? ` (${o.sharedPr})` : ''}; pins updated.${st.workflow && st.workflow.length ? ' The CI workflow now reads the canonical stylesheet from main instead of the stale branch chore/header-brand-base-size.' : ''}`;
     if (NO_ATTRIBUTION.test(msg)) throw new Error('commit message would carry an attribution line');
     git(wt, 'add', '--', ...st.files);
     st.commit = commitOrReuse(wt, msg);
@@ -350,7 +370,7 @@ function prepareLab(o, name, st, save) {
   }
   if (rank(st.step) < rank('pr')) {
     st.pr = findPr(st.repo, o.branch)
-      || run('gh', ['pr', 'create', '--repo', st.repo, '--base', 'main', '--head', o.branch, '--title', `Re-vendor shared styles: ${[...new Set(st.shared)].join(', ')}`, '--body', prBody(o, { files: st.files, check: st.check })]).trim().split('\n').pop();
+      || run('gh', ['pr', 'create', '--repo', st.repo, '--base', 'main', '--head', o.branch, '--title', `Re-vendor shared styles: ${[...new Set(st.shared)].join(', ')}`, '--body', prBody(o, { files: st.files.filter((f) => !(st.workflow || []).includes(f)), check: st.check, workflow: st.workflow })]).trim().split('\n').pop();
     st.step = 'pr'; save();
   }
   return true;
