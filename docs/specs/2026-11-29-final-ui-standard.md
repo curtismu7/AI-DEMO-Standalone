@@ -1,6 +1,6 @@
 # Final UI standard: spec and implementation guide
 
-**Status:** draft, waiting for owner approval of the mocks. Nothing here ships until the owner says go.
+**Status:** agreed. The owner approved the mocks and this guide on 2026-11-29 (PR #762). Each implementation wave still needs the owner's go before it merges.
 **Owner:** curtismu7. **Date:** 2026-11-29.
 **Tier:** 2. Colleagues and customers use these labs, so these apply: spec first (this file), a failing test with every fix, the local gate, independent review of each diff, and merge only on the owner's go.
 
