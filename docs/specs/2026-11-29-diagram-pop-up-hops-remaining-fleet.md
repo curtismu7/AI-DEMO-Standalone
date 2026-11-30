@@ -127,3 +127,22 @@ failures), the PR body carrying the mapping table, and one Playwright pass on th
 (expand a box that took part in the run: Sent/Received populated, verdict chip correct, a call
 expands to the wire). Meta-repo pin PR after each batch, checks green, owner merges.
 All owner decisions are in (header). Build order: agent-preferences (A) → Class B (all 10) → Class C with C1 (7 labs) → token-workbench diagram. Meta pin PR per batch.
+
+## Survey corrections and close-out (2026-11-29, batch 7)
+
+The per-lab wiring work reclassified several labs (the original survey's regex matched test
+fixtures and option bags as hop data):
+
+- **poppy-demo-LAB, poppy-verification-LAB**: no run hops at all (the earlier "chat" match was an
+  option-bag field). Reclassified to Class E.
+- **mcp-skills-LAB**: no run hops (the earlier match was a verifier test fixture). Class E.
+- **agent-identity-academy-LAB, agent-privilege-guide-lab-LAB, intent-console-lab-LAB**: their only
+  hops are the shared run-observability log queries (browser → lab → mock-store/loki) — the same
+  plumbing shape as observability-LAB and privilege-logging-LAB. Their diagrams depict lessons and
+  pipelines, not the query path, so the hops have no honest box. **Not wired; the hops already
+  render in the RunObservability panel, which is where they belong.**
+- **observability-LAB, privilege-logging-LAB**: same finding, confirmed.
+
+**Final state: 26 of 61 kit labs wired** (batches 1–7). The remaining 35 are: Class E labs with no
+run/hop data (~20) and labs whose only hops are log-query plumbing with no honest diagram placement
+(5, above). No further mechanical wiring exists; any new wiring needs new design work per lab.
