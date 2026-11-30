@@ -15,11 +15,11 @@
 | **Proof counter** | A strip along the top: hops run, decided, allowed, refused (and Logged by the product in a Real take) | The take computes `proofCounts` / `proofCells` from the run's hop list and calls `proof()`; no cell is ever typed |
 | Later, not built yet | Three lengths from one recording | Specified in the spec |
 
-**Reference lab: `meridian-air-LAB`**, branch `feat/video-chapter-rail` (becomes a PR once the owner says go). Copy from it: `video/chapters.py`, `video/test_chapters.py`, the `story_bridge.py` and `captions.py` changes (a `rail` entry in `window.__cm`, `style` in the slide payload and in `_flat`), and the rail/`marks`/`set_rail`/`chapters.txt` blocks in `video/take.py`. A lab's `take.py` differs, so copy the idea and the calls, not the file.
+**Reference lab: `airguard-LAB`** (the repo formerly named meridian-air-LAB; the lab on screen is "AirGuard Airlines"), branch `feat/video-chapter-rail` (becomes a PR once the owner says go). Copy from it: `video/chapters.py`, `video/test_chapters.py`, the `story_bridge.py` and `captions.py` changes (a `rail` entry in `window.__cm`, `style` in the slide payload and in `_flat`), and the rail/`marks`/`set_rail`/`chapters.txt` blocks in `video/take.py`. A lab's `take.py` differs, so copy the idea and the calls, not the file.
 
 ## Preconditions (nothing is rolled out before these)
 
-1. The owner says "go" on the two branches: AI-DEMO-Standalone `feat/video-rail-receipt` (shared overlay, spec, this file) and meridian-air-LAB `feat/video-chapter-rail`. Until then nothing is pushed.
+1. The owner says "go" on the two branches: AI-DEMO-Standalone `feat/video-rail-receipt` (shared overlay, spec, this file) and airguard-LAB `feat/video-chapter-rail`. Until then nothing is pushed.
 2. The shared overlay is on `main`. Labs re-vendor **from `main`**, never from the branch.
 3. **One re-vendor pass at a time.** The final-UI session (`ai-demo-standalone-43`) owns the shared sheets and will convert hex colours in `overlay.js` in its wave 4 after this merges; the palette rollout belongs to `ai-demo-standalone-cf` (run-id palette-1). Ask them before starting a pass, and do not run a second one beside theirs.
 4. Meridian Air first gets rule 27 (run-observability) in its own PR (decision D5), because the receipt has no data there until then.
@@ -34,7 +34,7 @@ Read, in this order, before anything else:
   1. ~/Development/AI-DEMO-Standalone/shared/story/VIDEO-ROLLOUT.md   (this plan: what is new, the order, the steps below)
   2. ~/Development/AI-DEMO-Standalone/docs/specs/2026-11-29-video-program.md   (the spec and the owner's decisions)
   3. ~/Development/AI-DEMO-Standalone/shared/story/VIDEO.md   (the gates before and after a take, mistakes already made)
-  4. the reference lab's recorder: standalone/meridian-air-LAB/video/ (chapters.py, take.py, README.md)
+  4. the reference lab's recorder: standalone/airguard-LAB/video/ (chapters.py, take.py, README.md)
 Invoke the story-mode skill and spec-first. Rules that bite: one worktree and one PR per lab (git worktree add ../<lab>-wt/video -b feat/video-new-standard origin/main);
 vendor shared/story byte for byte from main and regenerate the lab's pin, never edit the copy; curtismu7 GitHub account; no AI attribution anywhere; no force-push;
 heavy runs on the Air with air-test (fall back to local only if exit 3, and say so); the lab's .env never leaves this Mac and is never printed; never stop another
@@ -55,7 +55,7 @@ VIDEO-ROLLOUT.md and VIDEOS.md (a docs PR) when the lab's cut is recorded.
 3. **Bridge:** `story_bridge.py` exposes `rail` and passes `style`; `captions.py` `_flat` carries `style`; the bridge test expects `style` and checks `rail` is exposed.
 4. **Recorder:** add `chapters.py` + `test_chapters.py` (and the line in the lab's video test runner); in `take.py` mark each scene's start, call the rail at each scene step, clear it before the closing slide, write `scenes` to `result.json` and `chapters.txt`; lift the SAMPLE pill above the rail.
 5. **Observability and receipt** (labs with run-observability data): in `captions.md` add `## Style` / `receipt` to the observability slide. A lab without the panel gets rule 27 first (its own PR, `shared/run-observability/ADDING-TO-A-LAB.md`).
-6. **Rehearse** (`REHEARSE=1 SAMPLE=1 REHEARSE_SHOTS=<dir>`), **read the stills**: the rail must not hide app content that a caption points at, no text bleeding through, no box or bubble under the rail, the SAMPLE pill clear.
+6. **Rehearse** (`REHEARSE=1 SAMPLE=1 REHEARSE_SHOTS=<dir>`), **read the stills**: the rail must not hide app content that a caption points at, no text bleeding through, no box or bubble under the rail, the SAMPLE pill clear. A caption drawn on a page that loads no design tokens (a raw JSON page such as `/.well-known/jwks.json`) renders transparent since final-ui wave 4 (the overlay has no fallbacks): draw it on an app page, or give that page the tokens. "Rail" in these docs always means the **chapter rail (video only)**, not `shared/rail` or the Flow step rail.
 7. **Sample, then both cuts** (`PROFILE=monitor` and `PROFILE=laptop`), through the lab's guarded take, gates 1-5 of `VIDEO.md` (wording hash, masking, redacted stills, machine ready, rehearse). First frame of each cut is the opening slide (rule 29); `chapters.txt` starts at `0:00`.
 8. **Review and approval:** frame review and contact sheet; `/code-review` on the diff; show the owner both cuts; publish a release only after the owner approves in the conversation; update the trackers.
 
@@ -63,7 +63,7 @@ VIDEO-ROLLOUT.md and VIDEOS.md (a docs PR) when the lab's cut is recorded.
 
 | Wave | Lab | Bridge | Mask + guarded take | Run-observability | Next step |
 |---|---|---|---|---|---|
-| 0 | meridian-air-LAB (reference) | yes | yes / yes | **no** | rule 27 PR, merge rail branch, then re-record (rail now, receipt after rule 27) |
+| 0 | airguard-LAB (reference) | yes | yes / yes | **no** | rule 27 PR, merge rail branch, then re-record (rail now, receipt after rule 27) |
 | 1 | privilege-a2a-anthropic-demo-LAB | yes | yes / yes | yes | adopt rail + receipt, re-record (this is the standards reference lab) |
 | 1 | poppy-demo-LAB | yes | yes / yes | yes | adopt rail + receipt, re-record |
 | 1 | ai-guard-demo-LAB | yes | yes / yes | no | adopt rail; rule 27 before the receipt |
@@ -81,5 +81,5 @@ Re-record order inside a wave is the owner's (decision D4: default is the order 
 
 | Lab | Vendored new overlay | Rail wired | Receipt | Re-recorded under the standard | PR |
 |---|---|---|---|---|---|
-| meridian-air-LAB | branch only (not merged) | branch only | waits for rule 27 | - | - |
+| airguard-LAB | branch only (not merged) | branch only | waits for rule 27 | - | - |
 | all others | - | - | - | - | - |

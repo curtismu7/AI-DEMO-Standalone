@@ -2,7 +2,7 @@
 
 **Status:** agreed on decisions D1-D3 and D5 (2026-11-29); ideas 3 and 6 built (prototype, rail on by default), not yet reviewed by the owner; archive step done; everything else not started   **Owner:** Curtis (decides every gate below)
 **Written:** 2026-11-29. Mocks: [2026-11-29-video-program-mock.html](2026-11-29-video-program-mock.html) (seven animated frames, open in a browser).
-**Branches (local, not pushed):** AI-DEMO-Standalone `feat/video-rail-receipt` (shared overlay, this spec); meridian-air-LAB `feat/video-chapter-rail` (recorder wiring).
+**Branches (local, not pushed):** AI-DEMO-Standalone `feat/video-rail-receipt` (shared overlay, this spec); airguard-LAB `feat/video-chapter-rail` (recorder wiring).
 
 ## Goal
 
@@ -14,7 +14,7 @@ Start every lab video again from one improved standard, instead of patching cuts
 |---|---|---|---|
 | D1 | What "wipe all videos" covers | **Lab recordings, archive first.** Published releases (A2A x2, Poppy x2, OBO x1) are NOT deleted; Desktop non-lab files (`A&F demo/`, `IMG_1298.mov`, `privilege-owasp-demo.mp4`, `pgc-mock-demo.mp4`) are left alone | **Done 2026-11-29:** 55 files (1.2 GB) moved to `~/Movies/_video-archive-2026-11-29/` with `MANIFEST.txt`; no take was running; nothing deleted |
 | D2 | Slide theme | **Keep dark cards.** The written "light by default" applies to the app theme; slide cards are dark | Recorded in `shared/story/VIDEO.md` |
-| D3 | Rail default | **On by default** (`RAIL=0` turns it off) | Done in meridian-air-LAB; each other lab gets it when its take.py adopts the shared bridge |
+| D3 | Rail default | **On by default** (`RAIL=0` turns it off) | Done in airguard-LAB; each other lab gets it when its take.py adopts the shared bridge |
 | D4 | Re-record order | Not asked; default stands: Meridian Air, A2A, Poppy, OBO, HITL, AI Guard, Cedar x2; SPIFFE after its take.py migration | Open, owner may change |
 | D5 | Receipt data in Meridian Air | **Roll rule 27 into Meridian first** (its own PR), then adopt the receipt | Not started (see "Next") |
 
@@ -101,7 +101,7 @@ Audio and narration; changing hop data or lab behaviour for a video; translating
 - Other sessions' takes and labs: never stopped.
 
 ## Verification plan
-- Unit: `node --test shared/story/*.test.mjs`; the vendored `story.test.jsx` in a lab (done in meridian-air-LAB: 56 pass); `video/test_chapters.py`, `video/test_story_bridge.py` (20 pass), `node --test test/videoBridge.test.js` (4 pass).
+- Unit: `node --test shared/story/*.test.mjs`; the vendored `story.test.jsx` in a lab (done in airguard-LAB: 56 pass); `video/test_chapters.py`, `video/test_story_bridge.py` (20 pass), `node --test test/videoBridge.test.js` (4 pass).
 - Browser: rehearsal stills of the real Meridian page with the rail (done), receipt renders at both profile sizes (done), then a SAMPLE take per idea, with the contact sheet read before showing the owner.
 - Live: a Real take only after the sample is approved; the Air was unreachable this session so tests ran locally (said here, as the rules require).
 - Review: `/code-review` on each branch with the diff handed over, before any merge.
