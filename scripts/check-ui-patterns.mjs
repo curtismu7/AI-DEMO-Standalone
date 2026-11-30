@@ -2147,9 +2147,9 @@ function ruleP10(u) {
       for (const d of r.decls) {
         if (!/^(?:background|background-color|background-image)$/.test(d.prop)) continue;
         const v = d.value;
-        const accentVar = /var\(\s*--(?:accent|accent-gradient|accent-deep)\b/.test(v);
+        const accentVar = /var\(\s*--(?:accent|accent-gradient|accent-deep)(?![\w-])/.test(v);
         const literal = scanColourLiterals(v).some((l) => /^#d20e0f$|^#aa0005$/i.test(l.text));
-        const mixAccent = /color-mix\([^)]*--accent\b/.test(v) && !/color-mix\([^)]*--accent-line\b/.test(v);
+        const mixAccent = /color-mix\([^)]*var\(--accent(?![-\w])/.test(v);
         if (accentVar || literal || mixAccent) bad.push({ file: r.file, line: d.line, msg: `selected control fills with the accent family (${v.trim().slice(0, 40)}): use the neutral pattern with --accent-line` });
       }
     }
@@ -2908,7 +2908,7 @@ function ruleS1(u) {
         let width = null;
         if (/^border-(left|right)$/.test(d.prop)) width = pxOf(d.value);
         else if (/^border-(left|right)-width$/.test(d.prop)) width = pxOf(d.value);
-        if (width !== null && width > 1 && !/^\.dg-/.test(r.selector)) bad.push({ file: r.file, line: d.line, msg: `${d.prop}: ${d.value.trim().slice(0, 40)} — side stripes over 1px are gone; use the tinted full border (rule S1)` });
+        if (width !== null && width > 1 && !selParts(r.selector).every((p) => /^\.dg-/.test(p))) bad.push({ file: r.file, line: d.line, msg: `${d.prop}: ${d.value.trim().slice(0, 40)} — side stripes over 1px are gone; use the tinted full border (rule S1)` });
       }
     }
   }
@@ -2934,9 +2934,6 @@ function ruleT5(u) {
         const p = fontPx(val, tokenMaps(u.sheets.flatMap((x) => x.parsed.rules)).light);
         if (p === null) continue;
         if (p > 0 && p < 13) bad.push({ file: r.file, line: d.line, msg: `${d.prop}: ${val.trim()} = ${Math.round(p * 100) / 100}px — under the 13px floor (rule T5)` });
-        else if (isSharedComponent && /px/.test(val.trim()) && !/^--/.test(d.prop) === false) {
-          // token definitions may use px? No: --fs-* tokens are rem. px font-size inside a shared component rule drifts.
-        }
         if (isSharedComponent && d.prop === 'font-size' && /px/.test(val)) {
           bad.push({ file: r.file, line: d.line, msg: `px font-size in a shared component (${val.trim()}): use rem / --fs-* (rule T5)` });
         }

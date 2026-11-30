@@ -72,6 +72,7 @@ for (const url of urls) {
     const toRgb = (s) => (s.match(/\d+(\.\d+)?/g) || []).slice(0, 3).map(Number);
     let n = 0;
     for (const el of document.querySelectorAll('button, [role="button"], a.btn')) {
+      if (!(el.offsetParent || el.getClientRects().length)) continue; // hidden or display:none elements are not idle-view chrome
       const cs = getComputedStyle(el);
       const bg = cs.backgroundColor;
       const rgb = toRgb(bg);

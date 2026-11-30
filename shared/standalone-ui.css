@@ -189,6 +189,19 @@ textarea {
   caret-color: var(--accent-line);
 }
 
+/* Legacy simulation banner: rule 2 (2026-11-28) replaces it with the mode modal, but five shipped
+   in-repo apps (standalone/ap-*) still render it. Kept one more wave, stripeless (rule S1), until
+   those apps migrate; labs that removed the banner are unaffected. */
+.banner {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.8125rem;
+}
+
 /* Controls: every unselected control has a visible border. */
 input,
 textarea,
