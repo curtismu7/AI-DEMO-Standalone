@@ -11,8 +11,8 @@ Written for: the owner and SEs deciding what to demo. Survey date 2026-11-30, by
 | OBO and ID-JAG | obo-lab-LAB, id-jag-standalone-LAB, idjag-runner-LAB, pf-privilege-obo-LAB | feature 23 | Covered |
 | LLM Gateway: virtual keys, spend, models | privilege-gateway-client-LAB, agent-kill-switch-LAB | features 3, 5, 6 | Covered |
 | 11-23 resilience: fallback, semantic cache, rate limits, Model Armor, assume-role credentials | privilege-model-fallback-LAB (mock providers), privilege-semantic-cache-LAB, privilege-rate-limit-LAB, privilege-model-armor-LAB, privilege-bedrock-assume-role-LAB (Mock+Real) | docs | Covered |
-| Gemini Live (WebSocket) | none | none | **Gap** (WP3a) |
-| Vertex attached service account | assume-role lab covers the AWS half | none | **Gap** (WP3a) |
+| Gemini Live (WebSocket) | privilege-model-armor-LAB (PR #10, open, not merged) | none | Built, awaiting merge |
+| Vertex attached service account | privilege-bedrock-assume-role-LAB (Vertex tab, three scenarios, editable IAM bindings); privilege-model-armor-LAB Vertex page (PR #10) | none | Covered (survey missed the existing Vertex tab) |
 | A2A, two agents four hops | a2a-lab-LAB, privilege-a2a-anthropic-demo-LAB, meridian-a2a-hop-LAB, hostile-a2a-LAB | features 13, 14 | Covered |
 | Non-human identity, workload tokens | federated-identity-LAB, ap-fed-identity-lab, spiffe-issuer-LAB, workload-identity-LAB | workload-identity doc | Covered |
 | Self-Hosted Agents, node sensor | federated-identity-LAB, ap-self-hosted-lab (mock) | feature 21 + Docker and K8s sensor runbooks (real) | Covered |
