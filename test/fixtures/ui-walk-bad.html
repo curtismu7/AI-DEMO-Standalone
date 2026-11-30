@@ -1,0 +1,46 @@
+<!doctype html>
+<!-- A page scripts/ui-walk.mjs MUST fail on (docs/specs/2026-11-29-final-ui-standard.md, 1 criterion 3 and 6a item 6).
+     Self-contained on purpose (its own tokens, no shared sheet), so it stays bad whatever shared/ becomes.
+     It breaks each walk gate once:
+       1. a selected element filled with the accent (aria-pressed, aria-selected, aria-current and .active)
+       2. more than one solid-red control in the idle view (two button.primary)
+       3. a console error on load
+       4. an axe serious finding (a button with no accessible name) -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ui-walk bad fixture</title>
+<style>
+  :root { --accent: #d20e0f; --accent-deep: #aa0005; --on-accent: #ffffff; --accent-gradient: linear-gradient(90deg, #d20e0f 55%, #aa0005); --surface: #ffffff; --surface-2: #eff0f1; --text: #051727; --border: #556070; }
+  body { margin: 0; padding: 16px; background: var(--surface); color: var(--text); font: 1rem/1.5 sans-serif; }
+  button { font: inherit; padding: 8px 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+  button.primary { background: var(--accent-gradient); color: var(--on-accent); border-color: transparent; }
+  button[aria-pressed="true"], button[aria-selected="true"], a[aria-current="page"], .tab.active { background: var(--accent); color: var(--on-accent); }
+  nav a { display: inline-block; padding: 8px 12px; color: var(--text); }
+</style>
+</head>
+<body>
+<header class="shell-bar">
+  <nav aria-label="Main"><a href="#one" aria-current="page">One</a> <a href="#two">Two</a></nav>
+</header>
+<main>
+  <h1>ui-walk bad fixture</h1>
+  <div role="tablist" aria-label="Views">
+    <button type="button" role="tab" aria-selected="true">Sequence</button>
+    <button type="button" role="tab" aria-selected="false">Flow</button>
+  </div>
+  <div role="group" aria-label="Mode">
+    <button type="button" aria-pressed="true">Mock</button>
+    <button type="button" aria-pressed="false">Real</button>
+  </div>
+  <button type="button" class="tab active">Legacy tab</button>
+  <p>
+    <button type="button" class="primary">Send</button>
+    <button type="button" class="primary">Run</button>
+    <button type="button"><svg width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="currentColor"></circle></svg></button>
+  </p>
+</main>
+<script>console.error('ui-walk fixture: deliberate console error');</script>
+</body>
+</html>

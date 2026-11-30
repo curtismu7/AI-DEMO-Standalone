@@ -140,7 +140,8 @@ const CASES = [
   ['T4', 'clean-static', { [CSS]: append('.dark { background: #000000; }') }, {}, 'PASS', 'a bare class (.dark) is not the page'],
   ['T4', 'clean-static', { [CSS]: append(':root { --bg-gradient: linear-gradient(#000000, #222222); }\nbody { background: var(--bg-gradient); }') }, {}, 'DRIFT', 'a custom property read by the page background carries a literal gradient'],
   ['T4', 'clean-static', { [CSS]: append(':root { --bg-gradient: linear-gradient(#000000, #222222); }') }, {}, 'PASS', 'a gradient custom property that no page background reads is exempt'],
-  ['T2', 'clean-static', { [CSS]: append('p { font-size: 8px; }') }, {}, 'DRIFT', 'font under 10px'],
+  // 8px is also under T5's 13px floor (final UI standard, advisory), so T5 may drift with it
+  ['T2', 'clean-static', { [CSS]: append('p { font-size: 8px; }') }, {}, 'DRIFT', 'font under 10px', ['T5']],
   ['A1', 'clean-static', { [HTML]: sub('<p>Body text.</p>', '<input type="text">') }, {}, 'DRIFT', 'unlabelled input'],
   ['A1', 'clean-static', { [HTML]: sub('<p>Body text.</p>', '<button type="button"></button>') }, {}, 'DRIFT', 'empty button'],
   ['A2', 'clean-static', { [CSS]: append('button { outline: none; }') }, {}, 'DRIFT', 'outline none, no replacement'],
@@ -167,6 +168,11 @@ const CASES = [
   ['P10', 'clean-react', { 'web/src/app.css': append('button { color: var(--brand-header-on); }') }, {}, 'DRIFT', 'react: button reads a brand token'],
   ['B1', 'clean-static', { [CSS]: append('.shell-brand__name { font-size: 1.4rem; }') }, {}, 'DRIFT', 'app CSS sets a font-size on .shell-brand*'],
   ['B1', 'clean-static', { [CSS]: append('.other { font-size: 1.4rem; }') }, {}, 'PASS', 'app CSS may set font-size on other selectors'],
+  // ---- final UI standard, wave 1 (docs/specs/2026-11-29-final-ui-standard.md 6a item 3)
+  ['S1', 'clean-static', { [CSS]: append('.note { border-left: 4px solid var(--border); }') }, {}, 'DRIFT', 'a side stripe wider than 1px'],
+  ['T5', 'clean-static', { [CSS]: append('.cap { font-size: 0.75rem; }') }, {}, 'DRIFT', 'text under the 13px floor'],
+  ['C2', 'clean-static', { [HTML]: sub('<p>Body text.</p>', '<p>Body text. <span class="chip" data-tone="ok">✓</span></p>') }, {}, 'DRIFT', 'a toned chip with a glyph and no word'],
+  ['P10', 'clean-static', { [CSS]: append('button[aria-pressed="true"] { background: var(--accent); }') }, {}, 'DRIFT', 'a pressed button filled with the accent'],
 ];
 
 for (const [rule, fixture, edits, extra, status, label, also = [], ignoreOther = false] of CASES) {

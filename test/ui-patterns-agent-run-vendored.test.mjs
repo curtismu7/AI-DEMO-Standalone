@@ -39,6 +39,17 @@ test('the vendored agent-run/agent-run.css is not judged by P10', () => {
   assert.ok(s.every((x) => x === 'PASS'), s.join(', '));
 });
 
+// Final UI standard 6a item 4: VENDORED_DIRS applies to every rule, so nobody may quietly drop (or add) a folder.
+// Changing this set needs the owner's go (handoff section 6); update this list in the same PR when that happens.
+const VENDORED_DIRS_TODAY = ['agent-run', 'diagram-kit', 'evidence', 'floating-dialog', 'gateway-trace', 'hop-detail', 'mode-modal', 'phone', 'return-link', 'run-observability', 'shelf-link', 'story'];
+test('VENDORED_DIRS in scripts/check-ui-patterns.mjs equals the 2026-11-29 set', () => {
+  const src = fs.readFileSync(path.resolve(HERE, '..', 'scripts', 'check-ui-patterns.mjs'), 'utf8');
+  const m = /const VENDORED_DIRS = new Set\(\[([^\]]*)\]\)/.exec(src);
+  assert.ok(m, 'VENDORED_DIRS = new Set([...]) not found in the checker');
+  const dirs = [...m[1].matchAll(/'([^']+)'|"([^"]+)"/g)].map((x) => x[1] ?? x[2]).sort();
+  assert.deepEqual(dirs, VENDORED_DIRS_TODAY);
+});
+
 test('the same stylesheet in a folder that is NOT vendored is still judged (the filter is by the registered folder, nothing wider)', () => {
   const s = p10Statuses('panels');
   assert.ok(s.includes('DRIFT'), s.join(', '));
