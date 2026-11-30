@@ -514,6 +514,8 @@ Every wave:
 
 The fleet re-vendor pass (§6b) starts only after the W3 CSS merges and its `standalone-ui.css` hash is final.
 
+**The airline default (§10):** 50 labs are done, 25 remain (the table in `docs/specs/2026-11-28-airline-default-fleet.md`, "Remaining work").
+
 **Converting a lab, one at a time or as a sweep:** `docs/CONVERT-A-LAB-TO-FINAL-UI.md` (the steps, the protocol for building a missing component, the sweep report and the conversion record). The component-by-component build map is `docs/final-ui-standard/BUILD-MAP.md`.
 
 ### 6a. Hard gates built in wave 1 (so later waves cannot drift)
@@ -709,3 +711,15 @@ These stay as today (or marked UNVERIFIED) until the owner answers:
 6. **MCP auth server.** In each lab that uses `mcp-as` (aeroguard, customer-agent, meridian-air), is the AS PingOne, PingFederate or a lab-made AS?
 7. **agent-kill-switch-LAB "Token service".** Does it depict PingOne (label "PingOne · mock") or stay a generic teaching stub?
 8. **Mock marker format.** "PingOne · mock" (middle dot, lower case, from `hop.mock` or the mode) or "PingOne (mock)"? And should aeroguard-agent-governance-LAB's diverged `lanes.js` copy be folded back into shared?
+
+## 10. Business story: AirGuard Airlines is the default (owner 2026-11-28, widened 2026-11-30)
+
+Every lab that tells a business story tells the same one: **AirGuard Airlines**, a fictional airline. The detail, the canonical vocabulary, the acceptance checks and the per-lab remaining work are in `docs/specs/2026-11-28-airline-default-fleet.md`. The rules a reviewer checks on every page:
+
+1. **The default and the active vertical are `airlines`.** The server default (`DEFAULT_VERTICAL` or its equivalent) and the web default are both `airlines`, so a fresh run, with no saved config, shows AirGuard Airlines. A lab that already uses `airline` keeps it as an alias. An unknown vertical id falls back to the airline default without crashing.
+2. **One airline, one vocabulary.** Host `airguard`, emails `@airguard.example`, flight prefix `AGA`, and the cast names in the airline spec. No other airline name appears on a default page: not Meridian Air, Skyline Air, Northwind Air, Contoso Air, AeroGuard Air, Larkspur Air, Aurelia Airways or Mock Air. Every host is `.example` or `.invalid`.
+3. **The older packs still work.** Finance, health and retail stay selectable and render their own brand. A saved config that names one keeps working.
+4. **Mock only.** The default changes in Mock. Real mode, tenant objects, scopes and Privilege object names (`privilege/NAMING-CONVENTION.md`) are not renamed by this rule. A lab pinned by a released video changes its Mock cast and default only; re-recording is a separate owner step.
+5. **Generated files are regenerated, not hand-edited** (`content-pack.json`, `mockTable.json`, the talk track), and the lab's drift tests pass.
+6. **Exceptions (owner):** AI-DEMO2 keeps Super Banking as its default (2026-11-30). A lab with no business story (protocol, token, diagram, tool, launcher) has nothing to change.
+7. **Where it lands in a conversion:** step 8 of `docs/CONVERT-A-LAB-TO-FINAL-UI.md`.

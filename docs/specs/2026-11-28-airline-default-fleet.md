@@ -1,6 +1,6 @@
 # Airline default across the labs: spec
 
-**Status:** agreed (owner, 2026-11-28, in chat)   **Owner:** curtismu7
+**Status:** agreed (owner, 2026-11-28, in chat); scope widened 2026-11-30 (section "Decisions (owner, 2026-11-30)")   **Owner:** curtismu7
 
 ## Goal
 Make "AirGuard Airlines", a fictional airline, the default business story in every lab that has one, so the family tells one consistent story (the A2A lab did this in PR #81). Protocol, token, diagram, tool and launcher labs have no business story and are left alone.
@@ -43,7 +43,7 @@ Every host is `.example` or `.invalid`. No real airline, person, tenant or accou
 - Privilege objects (doors, keys, policies) and anything named by the naming convention: no renames. `privilege-gateway-client`'s `lab-banking-*` doors and `meridian-a2a-hop`'s `meridian-payouts`/`meridian-payments` stay; those labs get a Mock-cast change only, or none.
 - Protocol names and real scopes (`accounts:read`, `act.sub`, `NonHumanIdentity`) stay. A story must never name a scope the real token does not carry.
 - Real-mode backends outside the repos (the shared banking MCP), the SE cluster deploys, released videos (re-recording is a separate step), Learning Hub packs (rebuilt after the lab merges).
-- meridian-a2a-hop stays Meridian Pay. mcp-resource-server gets airline as an added vertical; its banking default stays unless the owner says otherwise.
+- ~~meridian-a2a-hop stays Meridian Pay. mcp-resource-server gets airline as an added vertical; its banking default stays unless the owner says otherwise.~~ **Superseded 2026-11-30:** both switch to AirGuard Airlines (see the 2026-11-30 decisions). meridian-a2a-hop changes its Mock cast only; its Real tenant objects and Privilege object names stay.
 
 ## Process (Tier 2)
 One PR per lab, each from its own worktree on its own branch, `curtismu7` only, no AI attribution, no force-push. Tests run on the Air when reachable, else locally (say which). Each PR gets an independent diff review before merge; merge only on the owner's "merge N". The pilot (gateway-suite, privilege-demo, attack-gallery) settles the recipe before the waves start. After merge, the lab's submodule pin in AI-DEMO-Standalone is bumped in a separate PR.
@@ -61,3 +61,52 @@ One PR per lab, each from its own worktree on its own branch, `curtismu7` only, 
 
 ## Verification plan
 Per lab: the acceptance checks above with the test output pasted in the PR, plus a browser check of the default page (screenshot read, empty state, a long name). Fleet level: a final sweep listing every lab's default vertical, and the rule 10 text amended in `~/Development/STANDALONE-RULES.md` in the same change set. Nothing is deployed or re-recorded without the owner's go.
+
+## Decisions (owner, 2026-11-30)
+
+Answers to direct questions in the conversation, binding:
+1. **Every lab with a business story gets the AirGuard Airlines default,** including the labs this spec had held: observability-run (was Larkspur Air), aeroguard-agent-governance (was AeroGuard Air), p1az-inspector (the Larkspur Air preset) and meridian-a2a-hop (was Meridian Pay; Mock cast only, Real tenant objects and Privilege names unchanged).
+2. **mcp-resource-server's default becomes airlines.** Banking and healthcare stay selectable; every consumer that needs banking tools sets `VERTICAL=banking` explicitly.
+3. **AI-DEMO2 keeps Super Banking** as its default. Only the standalone labs change.
+4. **Who builds:** a GLM 5.3 agent, by sweep or one app at a time, following `docs/CONVERT-A-LAB-TO-FINAL-UI.md` (step 8 is this spec). The coordinating session writes the docs.
+5. **Released videos are not re-recorded** as part of this; a lab pinned by a video changes its Mock cast and default only. Re-recording is a separate owner step.
+
+## Remaining work (read-only audit of all 116 labs, 2026-11-30)
+
+50 labs are done, 41 have no business story (nothing to do). The 25 below remain. Re-read each lab's `origin/main` before you change it; the notes say where the default lives today.
+
+| Group | Lab | What is there today, and what changes |
+|---|---|---|
+| A | `intent-console-lab-LAB` | retail default (server cast.js), DiagramTab hard-coded vertical=retail in web/src/App.jsx. Add the airlines pack, flip server and web defaults. |
+| A | `privilege-google-secrets-LAB` | retail default, DiagramTab hard-coded vertical=retail (web/src/App.jsx), no selector. Add airlines pack, flip defaults. |
+| A | `agent-preferences-lab` | retail default (cast.js:15, App.jsx:34 and :108). Add airlines pack, flip defaults. Leave the banking-style tool names (get_my_accounts etc.) unless a test forces otherwise: they mirror the AI-DEMO2 scope topology. |
+| A | `agent-mcp-door-demo-LAB` | No packs: DEFAULT_CAST is Northwind Air / Northwind Miles / northwind (server/src/flow.js:8; diagrams use castBrand). Rename to AirGuard Airlines (rename-only wave). |
+| A | `agent-registry-demo-LAB` | server default is VERTICALS[0]='travel' from server/data/verticals.json; no AirGuard anywhere. Add an airlines vertical as the first entry (data-only, stories are {{cast}} data). |
+| A | `cimd-LAB` | DEFAULTS.vertical='travel' (customer.js:24); the default story is 'Meridian Journeys'; an 'airline' pack exists (stories/airline.json) as 'Aurelia Airways'. Rebrand the airline pack to AirGuard Airlines, make it the default, keep 'airline' as an alias. |
+| A | `intent-par-inspector-LAB` | default is the first entry of server/data/verticals.json = travel, merchant 'Skyline Air'. Rename to AirGuard Airlines as an airlines vertical and make it first. Check scripts/check-forbidden-strings and forbidden-allowlist.json do not reject the new names. |
+| A | `ping-gateway-route-LAB` | default VERTICALS[0]='travel' (unbranded). Add/rename an airlines vertical named AirGuard Airlines as first; docs/talk-track.md mentions the travel cast. |
+| A | `pingone-signin-LAB` | default travel pack, airline-flavoured but unbranded 'Mock Air' story with Mark Ellison, Dana Okafor, Priya Nair (core/src/seed.js, @travel.example; content-pack.json). Brand it AirGuard Airlines (@airguard.example), airlines vertical first, regenerate the content pack. |
+| A | `stolen-token-LAB` | default VERTICALS[0]='travel' (unbranded). Add an airlines vertical named AirGuard Airlines first (a small pack add; there is no old brand to rename). |
+| A | `session-LAB` | DEFAULT_VERTICAL='airline' (singular) in server/src/verticals.js:7 and web App.jsx:60, unbranded (Alex Rivera, Miles portal). Brand it AirGuard Airlines, make the id 'airlines' and keep 'airline' as an alias. |
+| B | `ciba-hitl-lab` | no packs; single default cast DEFAULTS={brand:'Fabrikam Bank', agentId:'personal-agent', personName:'Alex Person', host:'fabrikam'} (server/src/cast.js:11; diagram label {{castBrand}} application). Make the default cast AirGuard Airlines and keep the story coherent for an airline (a passenger approving an agent action by phone). |
+| B | `id-jag-standalone-LAB` | web-only story skin: DEFAULT_VERTICAL='generic' (web/src/story/stories.js:8, StoryPanel.jsx:15); an airlines pack exists but with displayName 'Airline' and generic wording. Make airlines the default with AirGuard Airlines wording; keep the other packs. |
+| B | `mfa-admin-mcp-lab` | web-only story skin: DEFAULT_VERTICAL='generic' (web/src/story/stories.js:8, StoryPanel.jsx:85; localStorage key persists a saved choice). An airlines pack exists with generic wording. Make airlines the default with AirGuard Airlines wording; a saved choice keeps working. |
+| B | `poppy-verification-LAB` | DEFAULT_VERTICAL='banking' (cast.js:15; packs banking Fabrikam Bank, retail Northwind Retail, travel Contoso Air), web useState('banking') App.jsx:70. Add airlines pack as AirGuard Airlines, default to it, keep the other packs. |
+| C | `poppy-demo-LAB` | DEFAULT_VERTICAL='banking' (cast.js:15; web App.jsx:42); packs banking, retail, travel. Released videos show the earlier story: DO NOT re-record or touch video/releases. Real PingFederate needs a CIMD policy keyed on the agent client URL: do not change Real-mode identifiers. The lab's main was rolled back (#72) to 959f8d0: branch from current origin/main and do not re-add re-vendors it dropped. |
+| C | `pf-privilege-obo-LAB` | DEFAULT_VERTICAL='finance' (cast.js:30) plus literal 'finance' fallbacks in /api/catalog and /api/cast-check (server/src/index.js:195, :212). A released video (2026-11-25) shows Fabrikam: do not re-record. Real mode uses a PingFederate/Privilege tenant with agent names like fabrikam-payments-agent: Mock cast change only, Real-mode identifiers untouched. |
+| C | `worker-demo-LAB` | No pack mechanism: DEFAULTS vertical 'utility' (server/src/customer.js:6), a hard-coded utility / NERC CIP persona copied from the privilege-demo utility pack; repos grid-ops-portal, meter-data-lake. Size L. Mock cast only: add the airlines pack (AirGuard Airlines) as the default; keep the utility pack selectable; Real-mode behaviour and released videos untouched. If a faithful airline story needs a design decision (for example, what the 'compliance evidence' scenarios become), pick the closest airline equivalent (safety and maintenance compliance evidence) and say what you chose in the PR. |
+| C | `privilege-gateway-client-LAB` | DEFAULT_VERTICAL='retail' (cast.js:11; verticalFrom falls back to retail). Doors lab-banking-full/limited/blocked are Privilege objects under NAMING-CONVENTION.md: DO NOT rename them. Mock cast change only; a Real run uses banking tools: do not change that. |
+| D | `observability-run-LAB` | Branded 'Larkspur Air' throughout (README, CLAUDE.md, the header and document title, health text, the agent line, the shelf entry). Rebrand lab-owned text and data to AirGuard Airlines; its story skin defaults to 'generic' (web/src/story/stories.js): make airlines the default. It edited five vendored agent-run files: never touch a vendored file here. |
+| D | `aeroguard-agent-governance-LAB` | Its own carrier 'AeroGuard Air' with host larkspur-air (server/src/cast.js; docs/talk-track.md; web/src/demoCases), id 'airline'. Switch the brand to AirGuard Airlines (host airguard, id airlines, keep 'airline' as an alias). The lab and repo name stay. |
+| D | `p1az-inspector-LAB` | One Console preset uses 'Larkspur Air' (web/src/pages/Console.jsx; server/src/mockEngine.js statement titles). Rename that preset to AirGuard Airlines in Mock text only; any live endpoint id, policy id or tenant object the Real path uses stays. |
+| D | `meridian-a2a-hop-LAB` | Single fixed story 'Meridian Pay' (payouts; README, talk track, server/src/flow/steps.js, payouts data). Mock cast only: the story becomes an airline A2A hop (a rebooking or refund handed between agents) in the canonical vocabulary. Real tenant objects and the meridian-payouts / meridian-payments Privilege names stay exactly as they are. |
+| D | `mcp-resource-server-LAB` | Env-driven default VERTICAL=banking (.env.example, docker-compose.yml). Add an airlines pack (get_itinerary, issue_refund, get_member_profile, request_rebooking, Mock seed data), make it the default, keep banking and healthcare selectable. List every consumer that expects banking tools (for example customer-agent's Real switch to Banking) and what each now sets (VERTICAL=banking); do not edit those repos in this PR. |
+| H | `hitl-mfa-lab-LAB` | Retail default (server/src/cast.js; web App.jsx). Waits until hitl PR #94 (Agent run and Story fixes) is merged, because both touch the same files; then the normal pack-and-flip. |
+
+Groups: **A** spec waves 1 and 3; **B** not on the original wave table; **C** pinned by a released video: Mock cast only; **D** released by the owner 2026-11-30; **H** waits for another PR.
+
+**Already in flight (do not duplicate):** a build started on 2026-11-30 and was stopped by the owner. It left PR **agent-preferences-lab-LAB #32** and PR **privilege-google-secrets-LAB #13** open (each with an independent review started), and unpushed local work for agent-mcp-door-demo and intent-console in a worktree you must not adopt. Ask the owner whether to finish, take over or close those two PRs before converting those labs.
+
+**Running containers:** 14 labs whose airline change is merged still run older images that show the old vertical (privilege-demo, delegation-lab, agent-identity-academy, mcp-tools, aggregate-entitlement, ciba-approval-sequence, privilege-rate-limit, privilege-semantic-cache, privilege-model-fallback, privilege-model-armor, progressive-trust-ladder, p1-third-party-exchange, federated-identity, muse). Rebuilding is the owner's step through the Demo Shelf; an implementing agent never restarts a container.
+
+**Also outside the labs:** the Demo Shelf tile `meridian-air-lab` still reads "Meridian Air LAB" (display text only; the id, port and proxy names stay), and `observability-run-lab` reads "Larkspur Air observability run lab". Both change with their labs.
