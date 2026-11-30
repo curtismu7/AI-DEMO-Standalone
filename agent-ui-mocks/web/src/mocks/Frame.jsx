@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 import TopMenu from "../top-menu/TopMenu.jsx";
+import ModeModal from "../mode-modal/ModeModal.jsx";
 import TalkTrackDialog from "../talk-track/TalkTrackDialog.jsx";
 import HelpDialog from "../help-dialog/HelpDialog.jsx";
 import "../top-menu/top-menu.css";
+import "../mode-modal/mode-modal.css";
 import "../floating-dialog/floating-dialog.css";
 import "../agent-run/agent-run.css";
 
-// The Ping page shell every mock wears: shell-bar + shared TopMenu + simulation banner. Not part of agent-run (the lab already has it).
-export default function Frame({ logo, name, tag, nav, banner, talk, help, onReset, children }) {
+// The Ping page shell every mock wears: shell-bar + shared TopMenu + the shared mode modal (rule 2: the banner is gone).
+export default function Frame({ logo, name, tag, nav, talk, help, onReset, children }) {
   const [theme, setTheme] = useState("auto");
   const [fontSize, setFontSize] = useState("M");
   const [present, setPresent] = useState(false);
@@ -37,7 +39,7 @@ export default function Frame({ logo, name, tag, nav, banner, talk, help, onRese
           />
         </div>
       </header>
-      <p className="banner" role="note">{banner}</p>
+      <ModeModal mode="mock" storageKey="mock.frame" />
       <main className="frame">{children}</main>
       <TalkTrackDialog isOpen={talkOpen} onClose={() => setTalkOpen(false)} talk={talk} title="Talk track" storageKey="mock.talk" />
       <HelpDialog isOpen={helpOpen} onClose={() => setHelpOpen(false)} sections={help} title="About this mock" storageKey="mock.help" />

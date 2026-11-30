@@ -342,7 +342,7 @@ describe("StoryBar", () => {
     act(() => s.set({ paused: true })); fireEvent.click(screen.getByTestId("story-play")); expect(s.calls.at(-1)[0]).toBe("resume");
   });
 
-  test("waiting on the viewer: the message says it is their turn and is marked for the red slow blink; not while a run is in flight or Play is playing", () => {
+  test("waiting on the viewer: the message says it is their turn and is marked for the amber wait tone; not while a run is in flight or Play is playing", () => {
     const s = fakeStory({ kind: "bubble", isPrompt: true, promptKind: "text" }); render(<StoryBar story={s} />);
     const msg = screen.getByTestId("story-msg");
     expect(msg).toHaveTextContent("Your turn: press Send, then Next"); expect(msg).toHaveAttribute("data-your-turn", "true");
