@@ -22,7 +22,7 @@
  *
  * Rules (stable ids; status PASS / DRIFT / WARN / INFO; DRIFT is what an enforced page may not have):
  *   P1  app shell: exactly one shell-bar (or InspectorShell) and one page header, styled
- *   P2  simulation banner is the FIRST content element, has text, and is not a hardcoded "live"
+ *   P2  simulation banner is the FIRST content element, has text, and is not a hardcoded "live" (or the page renders the shared <ModeModal>, which replaces it)
  *   P3  page content sits in <main> inside a centred max-width frame
  *   P4  cards: bordered, token top edge (accent edge optional)
  *   P6  inspector layout (Tester tier): three parts when used
@@ -925,7 +925,7 @@ const over = (fg, bg) => (fg.length > 3 && fg[3] < 1 ? fg.slice(0, 3).map((c, i)
 // ============================== files and imports ==============================
 
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', '.vite', '.next', '__tests__', 'tests', 'test', 'fixtures', 'docs', 'mocks', 'mock', 'e2e', 'playwright-report', 'data', '.data', 'storybook-static']);
-const VENDORED_DIRS = new Set(['floating-dialog', 'evidence', 'return-link', 'hop-detail', 'shelf-link', 'gateway-trace', 'diagram-kit', 'phone', 'story', 'run-observability']);
+const VENDORED_DIRS = new Set(['floating-dialog', 'evidence', 'return-link', 'hop-detail', 'shelf-link', 'gateway-trace', 'diagram-kit', 'phone', 'story', 'run-observability', 'agent-run', 'mode-modal']);
 // Single vendored files (shared/json): pinned byte for byte by their sha256 files, so the rules do not judge them.
 const VENDORED_FILES = new Set(['JsonPane.jsx', 'JsonPane.css', 'Json.jsx']);
 const isVendoredPath = (appDir, p) => VENDORED_FILES.has(path.basename(p)) || path.relative(appDir, p).split(path.sep).some((s) => VENDORED_DIRS.has(s));
@@ -1786,6 +1786,17 @@ const isBannerEl = (e) => BANNER_NAME.test(e.name) || hasClass(e, /^banner$|(?:^
 const CONTENT_TAG = /^(?:h[1-6]|section|article|form|table|p|pre|ul|ol|dl|button|input|select|textarea|details|img)$/;
 function ruleP2(u, tier) {
   const R = 'P2';
+  // Rule 2 (owner, 2026-11-28): the real-or-mock modal replaces the simulation banner. It is an overlay, so its position in the tree does not matter.
+  // Only the pinned component counts: the element must be imported from mode-modal/ModeModal (a local stub named ModeModal does not pass), and an old banner
+  // still rendered next to it is flagged, because the modal replaces the banner rather than adding to it.
+  const modal = u.els.find((e) => e.name === 'ModeModal');
+  // The import must be in the same file as the rendered element: an import elsewhere (a pin test) does not prove the rendered one is not a local stub.
+  const pinnedImport = !!modal && u.texts.some((x) => !x.vendored && x.file === modal.file && /\bimport\s+(?:ModeModal\b|\{[^}]*\bdefault\s+as\s+ModeModal\b[^}]*\})[^;]*\bfrom\s+["'][^"']*(?<![\w-])mode-modal\/ModeModal(?:\.jsx?)?["']/.test(x.text));
+  if (modal && pinnedImport) {
+    const oldBanner = u.els.find(isBannerEl);
+    if (oldBanner) return mk(R, 'WARN', `the real-or-mock modal is mounted (${fmt(loc(modal))}) but an old banner is still rendered at ${fmt(loc(oldBanner))}; the modal replaces it`, [loc(oldBanner, 'old banner')]);
+    return PASS(R, `real-or-mock modal at ${fmt(loc(modal))}`);
+  }
   const list = u.order.length ? u.order : u.els;
   const bi = list.findIndex(isBannerEl);
   let banner = bi >= 0 ? list[bi] : null;

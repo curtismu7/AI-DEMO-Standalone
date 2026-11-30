@@ -43,7 +43,7 @@ Demo|Story). Fix: a canonical right-cluster order, enforced as a new checker rul
 | privilege-logging-LAB | 8 | P9, P10, J1 (hand-rolled JSON) |
 | meridian-air-LAB | 8 | P9, P10 |
 | idjag-runner-LAB | 7 | P9, P10 |
-| appfire-agent-governance-LAB | 7 | P9, P10 |
+| aeroguard-agent-governance-LAB | 7 | P9, P10 |
 | customer-agent-LAB | 6 | P9, P10 |
 | ai-demo-standalone-LAB | 5 | P9, P10 |
 | privilege-bedrock-assume-role-LAB | 4 | P9, P10 |

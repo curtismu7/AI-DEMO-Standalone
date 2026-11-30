@@ -251,9 +251,9 @@
 [submodule "standalone/mcp-scanner-lab-LAB"]
 	path = standalone/mcp-scanner-lab-LAB
 	url = https://github.com/curtismu7/mcp-scanner-lab-lab.git
-[submodule "standalone/appfire-agent-governance-LAB"]
-	path = standalone/appfire-agent-governance-LAB
-	url = https://github.com/curtismu7/appfire-agent-governance-LAB
+[submodule "standalone/aeroguard-agent-governance-LAB"]
+	path = standalone/aeroguard-agent-governance-LAB
+	url = https://github.com/curtismu7/aeroguard-agent-governance-lab
 [submodule "standalone/mfa-admin-mcp-lab"]
 	path = standalone/mfa-admin-mcp-lab
 	url = https://github.com/curtismu7/mfa-admin-mcp-lab.git

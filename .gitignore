@@ -15,3 +15,7 @@ postman/**/*live.environment.json
 postman/dist/
 
 postman/globals/
+
+# Linked worktrees live beside or inside the shared checkout (rule 11) and the repo-root install: never stage them.
+*-wt/
+/node_modules/
