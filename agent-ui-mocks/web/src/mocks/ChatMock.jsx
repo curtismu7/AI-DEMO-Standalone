@@ -55,7 +55,6 @@ export default function ChatMock() {
 
   return (
     <Frame logo="MA" name="Meridian Air — agent demo" tag="Mock 1 · chat lab: Agent run is the default tab, every existing page kept" onReset={() => { live.reset(); setTurns([]); setHistory([]); }} talk={TALK} help={HELP}
-      banner="SIMULATED, Mock mode: the hops come from the shared evidence fixtures. No tenant, gateway or identity provider is touched."
       nav={<>
         <button type="button" aria-current={tab === "agent" ? "page" : undefined} onClick={() => setTab("agent")}>Agent run <span className="newdot" aria-label="new">new</span></button>
         {[["chat", "Chat"], ["history", "Run history"], ["diagram", "Diagram"]].map(([k, l]) => <button key={k} type="button" aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>{l}</button>)}</>}>
