@@ -190,6 +190,40 @@ test('F1 a transient failure is not permanent: the push fails once, the rerun me
   assert.equal(mergesFor(w, 'labA').length, 1);
 });
 
+test('a lab whose pin file is in a format its own check does not read is repinned with the lab\'s own --pin, and only for that failure', () => {
+  const check = [
+    '#!/bin/bash', 'root=$(cd "$(dirname "$0")/.." && pwd); copy=web/src/standalone-ui.css; pin=scripts/standalone-ui.sha256',
+    'hash() { shasum -a 256 "$1" | cut -d" " -f1; }',
+    'if [ "${1:-}" = "--pin" ]; then hash "$root/$copy" > "$root/$pin"; echo pinned; exit 0; fi', 'status=0',
+    'if cmp -s "$root/$copy" "$STANDALONE_UI_CANONICAL"; then echo "OK      $copy matches the canonical copy"; else echo "DRIFT   $copy differs from the canonical copy"; status=1; fi',
+    'if [ "$(hash "$root/$copy")" = "$(cat "$root/$pin")" ]; then echo "OK      matches the pinned hash"; else echo "DRIFT   $copy differs from scripts/standalone-ui.sha256 (edited copy, or re-vendored without --pin)"; status=1; fi',
+    'exit $status', ''].join('\n');
+  // labPin: the pin carries a filename (hash + name) but the lab's check reads the bare hash; labGood: bare pin, check passes without help; labBad: the COPY drifts from canonical, which --pin must not paper over
+  const w = world(['labPin', 'labGood'], { extra: {
+    labPin: { 'scripts/check-ui-standard.sh': check, 'scripts/standalone-ui.sha256': `${sha(V1.sheet)}  standalone-ui.css\n` },
+    labGood: { 'scripts/check-ui-standard.sh': check } } });
+  const r = w.go('--yes');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const show = (n, f) => git(w.remotes[n], 'show', `${w.state().branch}:${f}`);
+  for (const n of ['labPin', 'labGood']) {
+    const copy = show(n, 'web/src/standalone-ui.css');
+    assert.equal(show(n, 'scripts/standalone-ui.sha256').trim(), sha(copy), `${n}: the pin is the bare hash of the pushed copy`);
+  }
+  assert.equal(w.state().labs.labPin.repinned, true);
+  assert.equal(w.state().labs.labGood.repinned, undefined);
+  assert.match(w.callsOf('pr', 'create').map((c) => c.join(' ')).find((c) => /labPin/.test(c)) || '', /rewritten by the lab's own --pin/);
+});
+
+test('--pin is not used to hide a copy that differs from the canonical sheet', () => {
+  const check = '#!/bin/bash\nif [ "${1:-}" = "--pin" ]; then echo pinned; exit 0; fi\necho "DRIFT   web/src/standalone-ui.css differs from the canonical copy"\necho "DRIFT   web/src/standalone-ui.css differs from scripts/standalone-ui.sha256 (edited copy, or re-vendored without --pin)"\nexit 1\n';
+  const w = world(['labX'], { extra: { labX: { 'scripts/check-ui-standard.sh': check } } });
+  const r = w.go('--yes');
+  assert.equal(r.status, 1);
+  assert.match(w.state().labs.labX.error, /check-ui-standard\.sh failed/);
+  assert.equal(w.state().labs.labX.repinned, undefined);
+  assert.equal(hasBranch(w, 'labX'), false);
+});
+
 test('F2 check-ui-standard.sh fails, then passes: the rerun starts from a clean worktree and goes on (it is not "nothing to change")', () => {
   const w = world(['labA'], { extra: { labA: { 'scripts/check-ui-standard.sh': '#!/bin/bash\n[ -n "$CHECK_OK" ] || { echo "check says no"; exit 1; }\necho ok\n' } } });
   const r1 = w.go('--yes');
