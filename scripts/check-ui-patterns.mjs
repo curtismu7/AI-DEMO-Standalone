@@ -109,6 +109,9 @@ export const RULES = {
   V1: 'the page loads a standalone-ui.css identical to the canonical shared/standalone-ui.css',
   M1: 'a visible Mock / Real toggle on the page, wired to /api/mode',
   C1: 'token contrast of the primary gradient, chips, muted text, borders, and the focus ring on content and on the dark shell bar (4.5:1 text, 3:1 non-text)',
+  S1: 'no border-left / border-right wider than 1px anywhere (final UI standard 2026-11-29: notices use a full tinted border, no side stripes)',
+  T5: 'type floor 0.8125rem (13px) and rem only in shared component CSS (final UI standard 2026-11-29)',
+  C2: 'every .chip[data-tone] carries visible text; an empty or icon-only tone chip is DRIFT (final UI standard 2026-11-29)',
 };
 export const RULE_IDS = Object.keys(RULES);
 // Rules reported as DRIFT but NOT yet failing an enforced page (owner, 2026-11-14): J1 (JSON panes, Rule 24) lands before the labs have migrated and
@@ -116,7 +119,13 @@ export const RULE_IDS = Object.keys(RULES);
 // B1 (brand font-size in app CSS, header standard 2026-11-24) was WARN-only during the rollout; enforced (DRIFT) since 2026-11-25 — the rollout is complete and every vendored copy matches the canonical.
 // T4 (one palette, owner 2026-11-29) is advisory while the labs migrate onto the shared tokens: every lab that carries its own palette would turn CI red
 // at once. Remove T4 from this set (or run with T4_ENFORCE=1) when the offender list in docs/specs/2026-11-29-conformance-queue.txt is empty.
-const ADVISORY_RULES = new Set([...(process.env.J1_ENFORCE === '1' ? [] : ['J1']), ...(process.env.T4_ENFORCE === '1' ? [] : ['T4'])]);
+const ADVISORY_RULES = new Set([
+  ...(process.env.J1_ENFORCE === '1' ? [] : ['J1']),
+  ...(process.env.T4_ENFORCE === '1' ? [] : ['T4']),
+  // Final UI standard wave 1 (2026-11-29 §6a.2): S1, T5 and C2 land as advisory while the labs migrate.
+  // Remove from this set (or set S1_ENFORCE / T5_ENFORCE / C2_ENFORCE) when the conformance queue is empty.
+  ...(['S1', 'T5', 'C2'].filter((r) => !process.env[`${r}_ENFORCE`] || process.env[`${r}_ENFORCE`] !== '1')),
+]);
 
 // ============================== text helpers ==============================
 
@@ -2065,7 +2074,7 @@ function uniqLocs(locs) {
 }
 
 // ---- P10
-const SHARED_TOKENS = new Set(['--bg', '--surface', '--surface-2', '--text', '--text-body', '--muted', '--border', '--accent', '--accent-deep', '--on-accent', '--accent-soft', '--focus', '--danger-text', '--accent-gradient', '--status-ok', '--status-warn', '--status-info', '--primary-edge', '--bg-lab', '--control-border', '--box-dark', '--on-box', '--shadow-ink']);
+const SHARED_TOKENS = new Set(['--bg', '--surface', '--surface-2', '--text', '--text-body', '--muted', '--border', '--accent', '--accent-deep', '--on-accent', '--accent-soft', '--focus', '--danger-text', '--accent-gradient', '--status-ok', '--status-warn', '--status-info', '--primary-edge', '--bg-lab', '--control-border', '--box-dark', '--on-box', '--shadow-ink', '--accent-line', '--link', '--hairline', '--status-deny', '--on-box-line', '--on-box-mock', '--on-box-real']);
 const FIXED_TOKENS = new Set(['--accent', '--accent-gradient', '--on-accent', '--primary-edge', '--accent-deep']);
 const BTN_PROPS = /^(?:color|background(?:-color|-image)?|border(?:-(?:top|right|bottom|left))?(?:-color)?|outline(?:-color)?|box-shadow|fill|stroke)$/;
 function buttonClassSet(u) {
@@ -2124,6 +2133,25 @@ function ruleP10(u) {
   for (const x of u.texts.filter((t) => !t.vendored)) {
     for (const m of x.text.matchAll(/style\.setProperty\(\s*["'](--(?:accent|accent-gradient|on-accent|primary-edge))["']/g)) {
       bad.push({ file: x.file, line: lineIndexer(x.text)(m.index), msg: `${m[1]} is overridden at run time (customer accent): not statically verifiable`, warn: true });
+    }
+  }
+  // P10 extension (final UI standard 2026-11-29, owner decision 4): a SELECTED control never fills with
+  // the accent family. The shared sheet's selected rule now uses the neutral pattern; a lab rule that
+  // puts --accent / --accent-deep / --accent-gradient / #d20e0f / a color-mix() of --accent on a
+  // selected-state selector drifts.
+  const SELECTED_SEL = /\[(?:aria-(?:selected|pressed)|data-state)\s*=\s*["']?true["']?\]|\.(?:is-)?active\b|\.selected\b|\.is-selected\b/;
+  for (const s of sheets) {
+    if (s.name === 'standalone-ui.css') continue; // the shared sheet's own selected rule is the approved neutral pattern
+    for (const r of s.parsed.rules) {
+      if (!selParts(r.selector).some((p) => SELECTED_SEL.test(p))) continue;
+      for (const d of r.decls) {
+        if (!/^(?:background|background-color|background-image)$/.test(d.prop)) continue;
+        const v = d.value;
+        const accentVar = /var\(\s*--(?:accent|accent-gradient|accent-deep)\b/.test(v);
+        const literal = scanColourLiterals(v).some((l) => /^#d20e0f$|^#aa0005$/i.test(l.text));
+        const mixAccent = /color-mix\([^)]*--accent\b/.test(v) && !/color-mix\([^)]*--accent-line\b/.test(v);
+        if (accentVar || literal || mixAccent) bad.push({ file: r.file, line: d.line, msg: `selected control fills with the accent family (${v.trim().slice(0, 40)}): use the neutral pattern with --accent-line` });
+      }
     }
   }
   const hard = bad.filter((b) => !b.warn);
@@ -2862,7 +2890,82 @@ function ruleB1(u) {
   return PASS(R);
 }
 
-const RULE_FUNCS = [ruleP1, ruleP2, ruleP3, ruleP4, ruleP6, ruleP7, ruleP9, ruleP10, ruleP11, ruleH1, ruleH2, ruleH3, ruleT1, ruleT2, ruleT3, ruleT4, ruleA1, ruleA2, ruleA3, ruleJ1, ruleV1, ruleM1, ruleC1, ruleB1];
+// ---- S1 (final UI standard 2026-11-29): no side stripes over 1px, in lab CSS AND vendored sheets.
+// Notices use a full 1px tone border plus a tint; a 4-5px left edge is the old look.
+function ruleS1(u) {
+  const R = 'S1';
+  const bad = [];
+  const pxOf = (txt) => {
+    const m = /(^|\s)(\d*\.?\d+)(px|rem|em)\b/.exec(txt);
+    if (!m) return null;
+    const n = parseFloat(m[2]);
+    return m[3] === 'px' ? n : n * 16;
+  };
+  for (const s of u.sheets) { // vendored sheets INCLUDED (spec: S1 ignores isVendoredPath)
+    for (const r of s.parsed.rules) {
+      if (/@keyframes/.test(r.selector)) continue;
+      for (const d of r.decls) {
+        let width = null;
+        if (/^border-(left|right)$/.test(d.prop)) width = pxOf(d.value);
+        else if (/^border-(left|right)-width$/.test(d.prop)) width = pxOf(d.value);
+        if (width !== null && width > 1 && !/^\.dg-/.test(r.selector)) bad.push({ file: r.file, line: d.line, msg: `${d.prop}: ${d.value.trim().slice(0, 40)} — side stripes over 1px are gone; use the tinted full border (rule S1)` });
+      }
+    }
+  }
+  return bad.length ? mk(R, 'DRIFT', first(bad), bad) : PASS(R);
+}
+
+// ---- T5 (final UI standard 2026-11-29): 13px floor and rem-only font sizes in shared component CSS.
+function ruleT5(u) {
+  const R = 'T5';
+  const bad = [];
+  for (const s of u.sheets) {
+    const isSharedComponent = s.vendored || s.name === 'standalone-ui.css';
+    for (const r of s.parsed.rules) {
+      if (/@keyframes/.test(r.selector)) continue;
+      for (const d of r.decls) {
+        let val = null;
+        if (d.prop === 'font-size') val = d.value;
+        else if (d.prop === 'font') {
+          const m = /(?:^|\s)(\d*\.?\d+(?:px|rem|em|pt))(?:\/[^^\s]+)?\s+\S/.exec(d.value);
+          if (m) val = m[1];
+        } else if (/^--(?:font-size|fs-)/.test(d.prop)) val = d.value;
+        if (val === null) continue;
+        const p = fontPx(val, tokenMaps(u.sheets.flatMap((x) => x.parsed.rules)).light);
+        if (p === null) continue;
+        if (p > 0 && p < 13) bad.push({ file: r.file, line: d.line, msg: `${d.prop}: ${val.trim()} = ${Math.round(p * 100) / 100}px — under the 13px floor (rule T5)` });
+        else if (isSharedComponent && /px/.test(val.trim()) && !/^--/.test(d.prop) === false) {
+          // token definitions may use px? No: --fs-* tokens are rem. px font-size inside a shared component rule drifts.
+        }
+        if (isSharedComponent && d.prop === 'font-size' && /px/.test(val)) {
+          bad.push({ file: r.file, line: d.line, msg: `px font-size in a shared component (${val.trim()}): use rem / --fs-* (rule T5)` });
+        }
+      }
+    }
+  }
+  for (const e of u.els) {
+    const st = attrOf(e, 'style');
+    const m = st && /font-?[sS]ize['"]?\s*:\s*['"]?(\d*\.?\d+)(px|rem|em)?/.exec(st.text);
+    if (m) {
+      const p = m[2] === 'rem' || m[2] === 'em' ? parseFloat(m[1]) * 16 : parseFloat(m[1]);
+      if (p > 0 && p < 13) bad.push(loc(e, `inline font-size ${m[1]}${m[2] || 'px'} — under the 13px floor (rule T5)`));
+    }
+  }
+  return bad.length ? mk(R, 'DRIFT', first(bad), bad) : PASS(R);
+}
+
+// ---- C2 (final UI standard 2026-11-29): a .chip[data-tone] always carries visible text.
+function ruleC2(u) {
+  const R = 'C2';
+  const bad = [];
+  for (const e of u.els) {
+    if (!hasClass(e, /^(?:[\w]+-)?chip$/) || !e.attrs.has('data-tone')) continue;
+    if (!hasText(e) && !attrOf(e, 'aria-label') && !attrOf(e, 'children')) bad.push(loc(e, `.chip[data-tone=${attrText(e, 'data-tone')}] has no text (a shape or colour alone is not a status; rule C2)`));
+  }
+  return bad.length ? mk(R, 'DRIFT', first(bad), bad) : PASS(R);
+}
+
+const RULE_FUNCS = [ruleP1, ruleP2, ruleP3, ruleP4, ruleP6, ruleP7, ruleP9, ruleP10, ruleP11, ruleH1, ruleH2, ruleH3, ruleT1, ruleT2, ruleT3, ruleT4, ruleT5, ruleS1, ruleC2, ruleA1, ruleA2, ruleA3, ruleJ1, ruleV1, ruleM1, ruleC1, ruleB1];
 
 /** Apply the `ui-pattern: allow` escapes: a finding on the escape's line or the line below is let through. */
 function applyEscapes(results, u) {

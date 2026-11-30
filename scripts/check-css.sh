@@ -53,8 +53,13 @@ for app in "${apps[@]}"; do
   # Colour literals are allowed on a token DEFINITION line (--x: #hex in :root); the rule is
   # "use tokens", and the shared stylesheet itself defines its tokens this way. The grep -v
   # drops definition lines; what remains is a literal used directly in a rule.
+  # Final UI standard (2026-11-29, spec §6a.9): token definitions carrying a literal colour are
+  # REPORTED now (rule 30 one palette: alias the shared token) and any reference to the mock
+  # pack's chrome (final-ui.css, .review*) in a lab FAILS.
   hits_filter="grep -v -E '^[^:]+:[0-9]+:[[:space:]]*--[a-z0-9-]+:[[:space:]]*(var\(|#[0-9a-fA-F]{3,8}|rgba?\(|hsla?\(|linear-gradient|light-dark\()'"
   check_filtered "colour literals (use tokens)" '#[0-9a-fA-F]{3,8}([^0-9a-fA-F]|$)|rgba?\(|hsla?\(' "$hits_filter" fail
+  check "token definitions carrying a literal colour (rule 30 one palette: alias the shared token)" '^[[:space:]]*--[a-z0-9-]+:[[:space:]]*(#[0-9a-fA-F]{3,8}|rgba?\(|hsla?\()' report
+  check "references to the mock pack (final-ui.css / .review* are mock chrome, never lab or shared CSS)" 'final-ui\.css|\.review\b|review__' fail
   check "no prefers-color-scheme outside the shared file" '@media[^{]*prefers-color-scheme' fail
   check "no !important outside the shared file" '!important' fail
   check "no italics" 'font-style:[[:space:]]*italic' fail
