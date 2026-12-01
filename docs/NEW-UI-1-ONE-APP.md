@@ -77,6 +77,9 @@ Commit and push after each row.
 3. 1600, 1280, 900, 768 and 375px, light and dark. No sideways scroll, nothing hidden under a sticky bar, one red button at a time. **Look at the screenshots.** If you cannot view images, write "visual check NOT DONE".
 4. The feature list from B0, ticked off one by one.
 5. The default page shows the words "AirGuard Airlines" (apps with a business story): read it from the page, not from the code.
+6. Where the app provides export/import, run the production build in a browser with `acceptDownloads: true`; verify the actual import/export bytes and check that exact browser, rather than relying only on the harness (standard §11.10). Where the app has saved state or advanced Story tools, check both the no-saved-state and returning-user entrances, progressive disclosure and reduced-motion default (§11.11). A full Story and real Graph remain covered where provided; anything applicable but not reached is explicitly **NOT VERIFIED**. If a named feature is absent, record **N/A:** with its reason; do not call an applicable unreached path N/A.
+7. For apps with a docked chat or Story, follow §11.12 to §11.14 for those views: prove the real run's decisive control and composer fit in the first viewport; probe the composer, current question and active diagram target with geometry and `elementFromPoint`; inspect whole-page screenshots rather than assuming a page-wide class implements a correct slideshow. Keep the canonical `.agentcol__scroll` transcript genuinely scrollable with its native focusable-region behavior and portable help text (§11.13). If the app has neither feature, record **N/A:** with its reason.
+8. Report the verification domain honestly (§11.15 to §11.17). Keep full-route HTTP status, exact artifact and scripts, and distinguish axe/geometry findings from reading-order and workflow outcomes. A missing, blank, about:blank, route-blocked or irrelevant screenshot is not coverage.
 
 **Let the owner see it:** your worktree, Mock, a free loopback port the app accepts, no `.env`, `STANDALONE_ENV=/nonexistent/none`, `HOME` in a temp folder, and `GET /api/info` says mock. Put the command and URL in the PR. Never touch the owner's running container or its port.
 
@@ -87,6 +90,10 @@ Commit and push after each row.
 
 Any other red on the lab's `main`: write `BLOCKED: main is red: <step>` and stop. Any other red on your branch is yours.
 
-## 7. Report, then stop
+## 7. Record what changed in our understanding
 
-What works, what is parked and why, every BLOCKED question, PR links, the command and URL to look at it. The owner looks at it and merges. The submodule pin and the container rebuild happen on the owner's word.
+Follow standard §11.9 before reporting done. Record reusable implementation or review lessons in the standard with their evidence and unhappy paths, or report "no new durable lesson" and why. Keep app-specific findings in `docs/FINAL-UI-CONVERSION.md`; promote a shared defect to a separate meta-repo draft PR, never a shared-code edit or shared lesson that changes an acceptance rule inside the lab PR. Leave questions and unverified visual acceptance OPEN or BLOCKED. If a shared lesson needs its own PR, link it from the lab PR.
+
+## 8. Report, then stop
+
+What works, what is parked and why, every BLOCKED question, the lesson and its evidence or "no new durable lesson", PR links, the command and URL to look at it. The owner looks at it and merges. The submodule pin and the container rebuild happen on the owner's word.
