@@ -5,7 +5,7 @@ Paste the block below to the building agent (Kimi Pro, GLM or any other). It sta
 ## Why part A only, and why now
 
 - The fleet re-vendor pass (spec 6b) waits for A1 to A5, because A1 changes `shared/standalone-ui.css` again. Re-vendoring first means every lab needs a second pass.
-- A bare re-vendor is not safe. A trial on four labs failed every lab's own `test` check: the wave-4 header (#782) removed `data-testid="mode-select"` and `theme-select`. Each lab must move its takes, tests and e2e off the removed ids in the same PR as its re-vendor (doc 1 part B, step B2). The runbook has no compatibility ids; adding one is the owner's decision.
+- A bare re-vendor is not safe. A trial on four labs failed every lab's own `test` check: the wave-4 header (#782) removed `data-testid="mode-select"` and `theme-select`. Each lab must move its takes, tests and e2e off the removed ids in the same PR as its re-vendor (doc 1 part B, step B2). The runbook has no compatibility ids, and the owner decided on 2026-11-30 not to add any: the shared header keeps no \`mode-select\` or \`theme-select\`, and the labs convert.
 - State when this page was written (`origin/main` 4c734ead): all seven files that the doc 1 section 3 check looks for were MISSING, the branch `final-ui/hitl-pilot-shared` did not exist, and no open PR touched A1 to A5. `ui-patterns` was the only failing job on main (stale vendored `standalone-ui.css` and `top-menu.css`, rules V1 and P10).
 - `shared/story`: the owner said yes on one condition (the `feat/readable-holds` branch on main). PR #814 from that branch is merged, but #817 on the same branch was still open. If #817 touches `shared/story`, Story is PARKED.
 
