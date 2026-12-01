@@ -1177,7 +1177,8 @@ describe("amendment: the decision banner never claims ALLOWED for an outcome it 
     const d = screen.getByTestId("verdict-banner");
     expect(d).toHaveTextContent("STEP_UP");
     expect(d).not.toHaveTextContent("ALLOWED");
-    expect(d.className).toContain("card--neutral");
+    expect(d).toHaveClass("verdict");
+    expect(d).toHaveAttribute("data-verdict", "none");
     rerender(<EvidenceColumn {...props} decision={{ text: "x" }} />);
     expect(screen.getByTestId("verdict-banner")).toHaveTextContent("RESULT");
     rerender(<EvidenceColumn {...props} decision={null} />);
@@ -1336,12 +1337,13 @@ describe("amendment 2: What to type is a drop-down (the prompt picker)", () => {
 describe("amendment 3: the tall column (the CSS is pinned)", () => {
   const rule = (sel) => { const m = cssText.match(new RegExp(`(?:^|\\n)\\s*${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^}]*)\\}`)); return m ? m[1] : null; };
   const wide = cssText.slice(cssText.indexOf("@media (min-width: 900px)"), cssText.indexOf("@media (min-width: 900px)") + 900);
-  test("at 900px and up the column is twice the old height, not sticky; the dock is pinned to the window's bottom", () => {
-    expect(wide).toMatch(/\.agentcol \{[^}]*height: max\(840px, calc\(200vh - 392px\)\)/);
-    expect(wide).not.toMatch(/\.agentcol \{[^}]*position: sticky/);
-    expect(wide).not.toMatch(/max-height: max\(440px/);
-    expect(wide).toMatch(/\.agentcol__dock \{[^}]*position: sticky; bottom: 0/);
+  test("at 900px and up one column is sticky, only its transcript scrolls, and the dock stays within it", () => {
+    expect(wide).toMatch(/\.agentcol \{[^}]*position: sticky/);
+    expect(wide).toMatch(/\.agentcol \{[^}]*max-height: calc\(100dvh - 2 \* var\(--s-4\)\)/);
+    expect(wide).not.toMatch(/height: max\(840px/);
     expect(wide).toMatch(/\.agentcol__scroll \{[^}]*overflow-y: auto/);
+    expect(wide).toMatch(/\.agentcol__dock \{[^}]*z-index: 2/);
+    expect(wide).not.toMatch(/\.agentcol__dock \{[^}]*position: sticky/);
   });
   test("the composer itself is no longer the sticky piece (it could cover the chips); below 900px nothing is sticky or fixed-height", () => {
     expect(rule(".agentcol__compose")).not.toMatch(/sticky/);

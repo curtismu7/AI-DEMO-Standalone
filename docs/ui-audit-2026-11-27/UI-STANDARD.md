@@ -29,7 +29,7 @@ The design = **aeroguard-agent-governance's layout** (agent column + evidence co
   - Body (scrolls): first open = starter screen ("1 · `<agent>` at `<company>`" + one-line explainer); after a run = chat turns (You / AI, agent reply derived from the run — never invented, see customer-agent rule).
   - Foot: "What to type" prompt picker — see amendment 2 below.
   - Composer pinned at the bottom (input + Send). While running, show the dancing-Ping `PingSpinner` in the agent turn, not a text placeholder.
-  - **Height (amendment 3): the column is TWICE the window-derived height it used to be** — `height: max(840px, calc(200vh - 392px))` at ≥900px, scrolling with the page, the transcript scrolling inside it, and the composer pinned to the window's bottom edge while the column is in view. The old cap (`max-height: max(420px, calc(100vh - 196px))`, sticky to the top) is retired. Below 900px the column sizes to its content as before.
+  - **Height (superseded amendment 3; owner decision D1, 2026-11-30): one sticky column** — `position: sticky; top: var(--s-4); max-height: calc(100dvh - 2 * var(--s-4))` at ≥900px. Only the transcript scrolls; the Beat, Now line and composer stay in the dock. This supersedes amendment 3's twice-window height. Below 900px the evidence precedes the chat and the complete dock participates in normal page flow, so a tall approval never covers the composer.
 - **Evidence column (right, flexible):**
   - Header: "2 · Evidence" + hop count ("8 hops" / "nothing run yet").
   - **Never blank (amendment 1): even before the first run the column shows its starter state** — a starter card (kicker "What you will see after the first run", the cast of six actor tiles — browser, PingOne, agent, gateway, authorize, MCP tool — using the shared `--lane-*` colours and `.ev-ini` initials) plus, under the view tabs, each embedded view's starter line ("The sequence diagram draws here: …" / "The movie reel fills here: …" / "The delegation chain draws here: …" / "The tokens of a run appear here raw and decoded: …"). The tabs stay clickable, so the visitor sees what is coming before anything has run. Reference: aeroguard-agent-governance-LAB `EvidenceColumn.jsx` (`evidence-starter`, `sequence-starter`, `reel-starter`, `tokens-starter`) and `.ev-starter*` CSS.
@@ -81,7 +81,7 @@ The design = **aeroguard-agent-governance's layout** (agent column + evidence co
 - Shared evidence components stay unmodified (pins must match); lab-specific behaviour goes in lab CSS/App, never in the vendored component.
 - Existing routes/tests: a conversion may not break the lab's own tests; expect `sequence-empty` → never visible (castHops draws lanes), and test-mode instant reveal.
 - "Agent run" is the default tab; every other tab, route and panel stays reachable. No `localhost` URLs (lab-proxy origins only), no hardcoded secrets. The lab's tests that assumed the old default tab are updated in the same PR, and one new test asserts every old tab still opens.
-- The tall agent column's height rule is pinned by test (appfire `web/src/layout.test.js`): `height: max(840px, calc(200vh - 392px))` at ≥900px, transcript scrolls inside, composer sticky to the bottom, below 900px content-sized. A conversion copies the rule, not the numbers blindly — the test pins the numbers.
+- The shared agent column's D1 rule is pinned by test: at ≥900px the column is sticky with `max-height: calc(100dvh - 2 * var(--s-4))`, the transcript scrolls, and the dock stays within the column. This supersedes the earlier tall-column amendment 3.
 
 ## Provenance
 

@@ -32,20 +32,27 @@
 .turn--note { display: block; font-size: 13px; padding: 4px 0 4px 10px; border-left: 3px solid var(--focus); overflow-wrap: anywhere; }
 
 /* ===== 1 · the agent column (from appfire-agent-governance layout.css) ===== */
-.agentcol { flex: 1 1 clamp(380px, 30vw, 470px); min-width: 0; max-width: 100%; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.agentcol { flex: 1 1 clamp(380px, 30vw, 470px); min-width: 0; max-width: 100%; max-height: calc(100dvh - 2 * var(--s-4)); display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
 .agentcol__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
 .agentcol__who { margin: 0; flex: 1 1 200px; min-width: 0; font-size: 13px; color: var(--text-body); }
 .agentcol__body { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
-.agentcol__scroll { padding: 12px; min-height: 0; overflow-wrap: anywhere; }
+.agentcol__scroll { flex: 1 1 auto; padding: 12px; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; }
 .agentcol__foot { padding: 10px 12px; border-top: 1px solid var(--border); }
 .agentcol__compose { padding: 8px 12px 10px; }
-.agentcol__dock { position: relative; background: var(--surface); border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; }
+.agentcol__dock { position: relative; background: var(--surface); border-top: 1px solid var(--border); border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; }
+.agentcol__beat { padding: var(--s-3) var(--s-3) 0; }
+.agentcol__beat:empty { display: none; }
+.beat { min-width: 0; overflow-wrap: anywhere; }
+.beat:focus-visible { outline-offset: 2px; }
+.beat__title { min-width: 0; margin: 0; font-size: var(--fs-md); }
+.beat p { margin: 0; }
+.beat .chiprow { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
+.beat__count { font-variant-numeric: tabular-nums; font-weight: var(--w-bold); }
 @media (min-width: 900px) {
-  /* The tall column (owner amendment 3): twice the old window-derived height, not sticky, the page scrolls past it and the transcript scrolls inside it.
-     The dock (chips or note, prompt picker, composer) is pinned to the window's bottom edge while the column is in view; being one block it can never cover itself. */
-  .agentcol { height: max(840px, calc(200vh - 392px)); }
+  /* D1: one sticky column. Only its transcript scrolls; the approval, Now line and composer stay in its own dock. */
+  .agentcol { position: sticky; top: var(--s-4); max-height: calc(100dvh - 2 * var(--s-4)); }
   .agentcol__scroll { flex: 1 1 auto; overflow-y: auto; }
-  .agentcol__dock { position: sticky; bottom: 0; z-index: 2; border-top: 1px solid var(--border); }
+  .agentcol__dock { z-index: 2; }
   /* a reply or button reached with the keyboard is scrolled clear of the pinned dock */
   .agentcol__scroll :is(button, input, select, a, [tabindex]) { scroll-margin-bottom: 240px; }
   .agentcol__dock > .agentcol__foot { border-top: 0; }
@@ -56,6 +63,14 @@
 .wtt__select:disabled { opacity: 0.75; cursor: not-allowed; }
 .wtt__hint { display: block; min-height: 0; margin: 4px 0 0; font-size: 12px; color: var(--muted); }
 .wtt__hint:empty { display: none; }
+@supports (appearance: base-select) {
+  .wtt__select, .wtt__select::picker(select), .agentcol__suggest, .agentcol__suggest::picker(select) { appearance: base-select; }
+  .wtt__select::picker(select), .agentcol__suggest::picker(select) { background: var(--surface); border: 1px solid var(--border); }
+  .wtt__select optgroup, .agentcol__suggest optgroup { color: var(--link); font-size: var(--fs-sm); font-weight: 700; }
+  .wtt__select optgroup option, .agentcol__suggest optgroup option { color: var(--text); font-weight: 400; }
+  .wtt__select option:hover, .wtt__select option:focus, .agentcol__suggest option:hover, .agentcol__suggest option:focus { background: var(--surface-2); }
+  .wtt__select option:checked, .agentcol__suggest option:checked { background: var(--selection); color: var(--text); }
+}
 /* the evidence starter: a card before the first run saying who will appear, then one line per view */
 .ev-starter { margin: 8px 0; }
 .ev-starter .kicker { margin: 0 0 8px; }
@@ -166,7 +181,7 @@
 .flow-controls { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
 .flow-controls__speed { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--text); }
 .flow-controls__count { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); }
-.flow-reset { position: absolute; top: var(--s-2); right: var(--s-2); z-index: 5; background: var(--surface); }
+.flow-view__controls > span:empty { flex: 1; }
 .flow .dk-open { position: absolute; z-index: 20; max-width: min(380px, 90vw); }
 @media (prefers-reduced-motion: reduce) { .flow-packet { display: none; } .flow * { animation: none; transition: none; } }
 
@@ -180,7 +195,7 @@
 .tk-diff { display: grid; gap: 8px; min-width: 0; }
 .tk-diff__title { margin: 0; font-size: 1rem; }
 .tk-diff__cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
-@media (max-width: 900px) { .tk-diff__cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 899px) { .tk-diff__cols { grid-template-columns: minmax(0, 1fr); } }
 
 /* the prompt drop-down above the composer, and the spinner in the evidence header */
 .agentcol__suggest { width: 100%; margin: 0 0 6px; min-height: 36px; padding: 4px 8px; border: 1.5px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 13px; }
@@ -203,8 +218,8 @@
 .agentcol button[aria-disabled="true"], .evcol button[aria-disabled="true"] { opacity: 0.75; cursor: not-allowed; }
 .agentcol button.primary[aria-disabled="true"], .evcol button.primary[aria-disabled="true"] { background: var(--accent-inactive-gradient); border-color: var(--accent-inactive); opacity: 1; }
 
-/* Below 900px the page flows (no sticky, no fixed height), but the conversation is still its own scroller, so smart scroll works at every width */
-@media (max-width: 900px) { .agentcol__scroll { max-height: min(60vh, 480px); overflow-y: auto; } }
+/* Below 900px evidence precedes the chat and normal page scrolling holds the complete approval and dock. */
+@media (max-width: 899px) { .agentcol { max-height: none; } .evcol { order: -1; } }
 
-/* Once the chat has turns the prompts give the conversation room: the chips block scrolls inside itself instead of pushing the reply out of view */
+/* Once the chat has turns the prompts give the conversation room: one row wraps naturally, never a second inner scroller. */
 .agentcol[data-talking] .agentcol__foot { max-height: 108px; overflow-y: auto; }
