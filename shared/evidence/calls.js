@@ -7,7 +7,7 @@ const REQUEST_LINE = /^\s*(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(\S+)(?:\s+
 const RESPONSE_STATUS = /^\s*HTTP\/\d(?:\.\d)?\s+(\d{3})(?=\r?$|\s)(?:[ \t]+([^\r\n]+))?/i;
 
 export const secretHeader = (name) => SECRET_NAME.test(String(name)) && sensitive(name);
-export const headerText = (headers) => Object.entries(headers || {}).map(([name, value]) => `${visible(name)}: ${secretHeader(name) ? "<hidden>" : visible(Array.isArray(value) ? value.join(", ") : value ?? "")}`).join(" · ");
+export const headerText = (headers) => Object.entries(headers || {}).map(([name, value]) => `${visible(name)}: ${secretHeader(name) ? "<hidden>" : visible(recordedDetail(Array.isArray(value) ? value.join(", ") : value ?? ""))}`).join(" · ");
 
 function redactObject(value) {
   if (Array.isArray(value)) return value.map(recordedDetail);
@@ -45,7 +45,7 @@ function redactText(text) {
     const safe = candidates.find((candidate) => candidate !== value);
     return safe === undefined ? literal : JSON.stringify(safe);
   });
-  return redactJsonKeys(nested).replace(/(^|\r?\n)(\s*[A-Za-z][A-Za-z0-9-]*)(\s*:\s*)([^\r\n]*)/g, (whole, start, name, separator, value) => secretHeader(name) && !/[\r\n]|^\s*"/.test(value) ? `${start}${name}${separator}<hidden>` : whole)
+  return redactJsonKeys(nested).replace(/(^|\r?\n)(\s*[A-Za-z][A-Za-z0-9-]*)(\s*:\s*)([^\r\n]*)/g, (whole, start, name, separator, value) => secretHeader(name) && !/[\r\n]/.test(value) ? `${start}${name}${separator}<hidden>` : whole)
     .replace(/(^|[?&\s"'])((?:client[_-]secret|code[_-]verifier|password|api[_-]key|private[_-]key))=([^&\s"']*)/gim, "$1$2=<hidden>");
 }
 
@@ -100,7 +100,7 @@ export function callOf(hop, hops = []) {
   const own = requestOf(hop);
   if (own) return { request: own, response: responseOf(hop), hop, kind: "recorded" };
   if (hop?.answers != null) {
-    const source = hops.find((candidate) => candidate.n === hop.answers && candidate.from === hop.to && candidate.to === hop.from && requestOf(candidate));
+    const source = hops.find((candidate) => candidate && candidate.n === hop.answers && candidate.from === hop.to && candidate.to === hop.from && requestOf(candidate));
     if (source) return { request: requestOf(source), response: responseOf(hop), originalResponse: responseOf(source), hop: source, answer: true, kind: "answer" };
     return { kind: "none" };
   }

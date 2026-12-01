@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import CallLine from "./CallLine";
-import { callOf, recordedDetail, statusOf } from "./calls";
+import { callOf, headerText, recordedDetail, statusOf } from "./calls";
 import StepDetailPanel from "./StepDetailPanel";
 import SequenceView from "./SequenceView";
 import MovieReel from "./MovieReel";
@@ -93,6 +93,58 @@ describe("recorded API call lines", () => {
     expect(copied.request).toContain("copied-recursive-visible");
   });
 
+  test("quoted textual headers and structured header values share recursive redaction in details and copies", async () => {
+    const write = vi.fn().mockResolvedValue();
+    Object.assign(navigator, { clipboard: { writeText: write } });
+    expect(recordedDetail('Authorization: "Bearer quoted-secret"')).toBe("Authorization: <hidden>");
+    expect(recordedDetail('Cookie: "session=quoted-cookie-secret"')).toBe("Cookie: <hidden>");
+    for (const text of ['aUtHoRiZaTiOn: "Bearer quoted-upper-secret"', 'cOoKiE: "session=quoted-mixed-cookie"']) expect(recordedDetail(text)).not.toMatch(/quoted-upper-secret|quoted-mixed-cookie/);
+    expect(recordedDetail('X-Trace: "ordinary quoted text"')).toBe('X-Trace: "ordinary quoted text"');
+    const headers = { "X-Debug": '{"client_secret":"header-serialized-secret","access_token":"header-visible-access","actor_token":"header-visible-actor"}', "X-Trace": "benign" };
+    const safeHeaders = headerText(headers);
+    expect(safeHeaders).toContain("X-Trace: benign");
+    expect(safeHeaders).toContain("header-visible-access");
+    expect(safeHeaders).toContain("header-visible-actor");
+    expect(safeHeaders).not.toContain("header-serialized-secret");
+    expect(safeHeaders).toContain("X-Debug: {\"client_secret\":\"<hidden>\"");
+    const hop = {
+      n: 1, from: "agent", to: "gateway", title: "Synthetic redaction", response: JSON.stringify({ nested: { code_verifier: "quoted-response-verifier", subject_token: "visible-subject" } }),
+      request: { method: "POST", url: "/token", headers, body: JSON.stringify({ Authorization: 'Bearer nested-request-secret', "X-Note": 'Cookie: "session=nested-quoted-cookie"', access_token: "visible-request-access" }) },
+    };
+    const copied = {};
+    function CopyableJson({ value, label }) {
+      const key = label.includes("request") ? "request" : "response";
+      copied[key] = JSON.stringify(value ?? "");
+      return <><pre>{copied[key]}</pre><CopyButton text={copied[key]} label={`Copy ${key}`} /></>;
+    }
+    render(<><StepDetailPanel hops={[hop]} selected={1} JsonView={CopyableJson} /><CallLine hop={hop} /></>);
+    const rendered = document.body.textContent;
+    expect(rendered).not.toMatch(/header-serialized-secret|nested-request-secret|nested-quoted-cookie|quoted-response-verifier/);
+    expect(rendered).toContain("header-visible-access");
+    fireEvent.click(screen.getByRole("button", { name: "Copy request" }));
+    expect(write).toHaveBeenCalledWith(copied.request);
+    for (const text of [copied.request, copied.response, write.mock.calls.at(-1)[0]]) {
+      expect(text).not.toMatch(/header-serialized-secret|nested-request-secret|nested-quoted-cookie|quoted-response-verifier/);
+    }
+    for (const token of ["visible-request-access", "header-visible-access", "header-visible-actor", "visible-subject"]) expect(copied.request + copied.response).toContain(token);
+  });
+
+  test("explicit reverse answers ignore null candidates before and after the actual source", () => {
+    const actual = { ...call, n: 2 };
+    const explicit = { n: 3, from: "gateway", to: "agent", answers: 2, response: { status: 201 } };
+    const wrongNumber = { ...call, n: 9, request: { ...call.request, url: "/wrong-explicit" } };
+    for (const hops of [[null, actual, explicit], [actual, explicit, null], [null, wrongNumber, actual, explicit, null]]) {
+      const paired = callOf(explicit, hops);
+      expect(paired.hop).toBe(actual);
+      expect(paired.response.status).toBe(201);
+    }
+    expect(() => render(<CallLine hop={explicit} hops={[null, actual, explicit, null]} />)).not.toThrow();
+    expect(screen.getByTestId("api-call")).toHaveTextContent("POST https://id.example/v1/check");
+    expect(screen.getByTestId("api-call")).toHaveTextContent("201");
+    expect(callOf({ ...explicit, answers: 8 }, [null, actual, wrongNumber, explicit, null])).toEqual({ kind: "none" });
+    expect(callOf(explicit, [null, { ...actual, from: "idp", to: "factor" }, explicit, null])).toEqual({ kind: "none" });
+  });
+
   test("an explicit reverse answer names its call and retains its own 403", () => {
     render(<CallLine hop={answer} hops={[call, answer]} />);
     expect(screen.getByTestId("api-call")).toHaveTextContent("Answer to call 1");
@@ -137,6 +189,11 @@ describe("recorded API call lines", () => {
     const reply = { n: 2, from: "gateway", to: "agent", response: { status: 200 } };
     expect(callOf(reply, [gatewayCall, null, reply]).hop).toBe(gatewayCall);
     expect(callOf(reply, [null, reply, gatewayCall]).hop).toBe(gatewayCall);
+    expect(callOf(reply, [gatewayCall, null, reply, null]).hop).toBe(gatewayCall);
+    const wrongNumber = { ...gatewayCall, n: 9, request: { ...gatewayCall.request, url: "/wrong-implicit" } };
+    const laterWrongNumber = callOf(reply, [null, wrongNumber, gatewayCall, reply, null]);
+    expect(laterWrongNumber.hop).toBe(gatewayCall);
+    expect(laterWrongNumber.request.url).toBe("https://id.example/first");
   });
 
   test("only recorded positive integer HTTP statuses render", () => {
