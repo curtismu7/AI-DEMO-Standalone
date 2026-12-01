@@ -3,6 +3,7 @@ import EvidenceColumn from "../agent-run/EvidenceColumn";
 import FlowView from "../agent-run/FlowView";
 import { useRevealedHops } from "../agent-run/useRevealedHops";
 import JsonPane from "../components/JsonPane";
+import StoryMock from "./StoryMock";
 
 const HOPS = [
   { n: 1, from: "browser", to: "agent", title: "Request a refund", kind: "user-request", verdict: "ok", mock: true, label: "The customer asks for a refund." },
@@ -30,6 +31,7 @@ export default function FlowMock() {
       views={["sequence", "reel", "topology", "tokens", "flow"]} defaultView="flow" runKey="flow-preview" flowControls={live} JsonView={JsonPane} />
     <EvidenceColumn hops={EMPTY_HOPS} shown={EMPTY_HOPS} started selected={selected} onSelect={setSelected} decision={null}
       views={["flow"]} defaultView="flow" runKey="flow-preview" flowControls={false} JsonView={JsonPane} />
+    <StoryMock />
     <div data-testid="long-flow"><FlowView hops={longHops} shown={longHops} selected={1} controls={null} JsonView={JsonPane} /></div>
     <div data-testid="empty-flow"><FlowView hops={[]} shown={[]} controls={null} /></div>
   </main>;

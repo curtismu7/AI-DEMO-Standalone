@@ -427,7 +427,8 @@ test('a settled run publishes exact proof counts; change and Reset update it; Ex
   await go(r.story.start()); await go(r.story.next());
   assert.equal(r.calls.filter((c) => c[0] === 'proof').length, 0, 'no run, no proof');
   r.host.hops = [{ ran: true, decision: 'allowed', origin: 'simulated' }]; r.host.finishRun(true); await go(r.story.next()); await tick();
-  assert.deepEqual(r.last('proof'), { ...proofCells(proofCounts(r.host.hops, 'mock')), tag: 'Simulated', top: 0 });
+  assert.equal(r.last('proof').top(), 0);
+  assert.deepEqual({ ...r.last('proof'), top: 0 }, { ...proofCells(proofCounts(r.host.hops, 'mock')), tag: 'Simulated', top: 0 });
   await go(r.story.next()); await go(r.story.next()); assert.equal(r.story.state().status, 'done'); assert.equal(r.last('proof'), null);
   await go(r.story.back()); r.host.hops = []; await go(r.story.exit()); assert.equal(r.last('proof'), null);
   await go(r.story.start()); r.story.destroy(); assert.equal(r.last('proof'), null);
@@ -443,16 +444,37 @@ test('proof follows host.onRun even without a new story navigation; a host with 
 });
 
 test('a throwing or non-array runHops warns and removes proof without crashing; a bad header measurement also warns and falls back', async () => {
-  const r = rig({ steps: [{ key: 'p_prompt', type: 'bubble', trigger: 'load', target: '#input' }] });
+  const r = withRunState(rig({ steps: [{ key: 'p_prompt', type: 'bubble', trigger: 'load', target: '#input' }] }));
   r.host.runHops = () => { throw new Error('no run yet'); }; r.host.headerBottom = () => NaN;
   r.host.hops = [{ ran: true, decision: 'allowed', origin: 'logged' }];
   r.host.runHops = () => r.host.hops; await go(r.story.start());
   r.host.runHops = () => { throw new Error('no run yet'); }; await go(r.story.restart()); assert.equal(r.last('proof'), null);
   assert.match(r.story.state().warnings.join(), /proof hops could not be read/);
-  r.host.runHops = () => ({ nope: true }); await go(r.story.next()); assert.equal(r.last('proof'), null);
+  r.host.runHops = () => r.host.hops; await go(r.story.restart()); assert.equal(r.last('proof').cells[0].value, 1);
+  r.host.warnings = r.story.state().warnings.length;
+  r.host.runHops = () => { throw new Error('run event failed'); }; r.startRun(); assert.equal(r.last('proof'), null, 'a failed event also clears the published counts');
+  assert.equal(r.story.state().warnings.length, r.host.warnings + 1, 'an event-time failure is reported to the host');
+  r.host.runHops = () => r.host.hops; r.host.headerBottom = () => 64; await go(r.story.restart()); assert.equal(r.last('proof').cells[0].value, 1);
+  r.host.warnings = r.story.state().warnings.length;
+  r.host.runHops = () => ({ nope: true }); r.startRun(); assert.equal(r.last('proof'), null);
+  assert.equal(r.story.state().warnings.length, r.host.warnings + 1, 'non-array evidence is a warning, not a silent Reset');
   r.host.runHops = () => [{ ran: true, decision: 'allowed', origin: 'logged' }];
-  await go(r.story.restart()); assert.equal(r.last('proof').top, 0);
+  r.host.headerBottom = () => NaN;
+  r.host.header = () => ({ id: 'header' });
+  await go(r.story.restart()); assert.equal(r.last('proof').top(), 0); assert.equal(r.last('proof').header().id, 'header');
   assert.match(r.story.state().warnings.join(), /proof header offset could not be read/);
+});
+
+test('Exit clears an existing scene rail even when the current target has disappeared', async () => {
+  const r = rig({ steps: [{ key: 'p_prompt', type: 'bubble', trigger: 'load', target: '#input', scene: { key: 'ask', label: 'Ask' } }] });
+  await go(r.story.start()); assert.ok(r.last('rail')); r.here.clear(); await go(r.story.exit()); assert.equal(r.last('rail'), null);
+});
+
+test('proof gets a fresh, guarded header measurement on every redraw', async () => {
+  let height = 64; const r = rig({ steps: [{ key: 'p_prompt', type: 'bubble', trigger: 'load', target: '#input' }] });
+  r.host.runHops = () => [{ ran: true, decision: 'allowed', origin: 'logged' }]; r.host.headerBottom = () => height;
+  await go(r.story.start()); const top = r.last('proof').top; assert.equal(typeof top, 'function'); assert.equal(top(), 64); height = 96; assert.equal(top(), 96);
+  r.host.headerBottom = () => NaN; assert.equal(top(), 0); r.host.headerBottom = () => { throw new Error('gone'); }; assert.equal(top(), 0);
 });
 
 test('scenes count only eligible bubbles, survive missing targets and when-hidden steps, and Back crosses scene boundaries', async () => {
@@ -470,4 +492,15 @@ test('scenes count only eligible bubbles, survive missing targets and when-hidde
   await go(r.story.next()); assert.deepEqual(r.last('rail'), { scenes: [{ key: 'ask', label: 'Ask', weight: 1 }, { key: 'do', label: 'Do', weight: 2 }], index: 1, step: 1, steps: 2 });
   await go(r.story.back()); assert.equal(r.last('rail').index, 0); assert.equal(r.last('rail').step, 1);
   const plain = rig({ steps: [{ key: 'p_prompt', type: 'bubble', trigger: 'load', target: '#input' }] }); await go(plain.story.start()); assert.equal(plain.calls.some((c) => c[0] === 'rail' && c[1]), false);
+});
+
+test('a later scene may reuse a scene key without pointing at the first segment', async () => {
+  const r = rig({ steps: [
+    { key: 'p_prompt', type: 'bubble', trigger: 'load', target: '#input', scene: { key: 'again', label: 'First' } },
+    { key: 'p_handoff', type: 'bubble', trigger: 'load', target: '#who', scene: { key: 'middle', label: 'Middle' } },
+    { key: 'p_mcp', type: 'bubble', trigger: 'load', target: '#close', scene: { key: 'again', label: 'Last' } },
+  ] });
+  await go(r.story.start()); await go(r.story.next()); await go(r.story.next());
+  assert.deepEqual(r.last('rail'), { scenes: [{ key: 'again', label: 'First', weight: 1 }, { key: 'middle', label: 'Middle', weight: 1 }, { key: 'again', label: 'Last', weight: 1 }], index: 2, step: 1, steps: 1 });
+  await go(r.story.back()); assert.equal(r.last('rail').index, 1);
 });

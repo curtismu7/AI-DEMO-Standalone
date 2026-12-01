@@ -58,16 +58,18 @@ export function createStory({ steps, captions, overlay, host, store = null, pref
   let offProofRun = null; let proofPublished = false;
   const sceneAt = (index) => {
     const list = steps.map((s, i) => ({ s, available: isBubble(s) && !!targetOf(s) }))
-      .filter(({ s, available }) => isBubble(s) && s.scene?.key && eligible(s) && available);
-    const scenes = [];
-    list.forEach(({ s }) => {
+      .filter(({ s, available }) => isBubble(s) && s.scene?.key && eligible(s) && available)
+      .map(({ s }) => ({ ...s, at: steps.indexOf(s) }));
+    const scenes = []; let scene = -1;
+    list.forEach((s) => {
       if (scenes.at(-1)?.key === s.scene.key) scenes.at(-1).weight += 1;
-      else scenes.push({ key: s.scene.key, label: s.scene.label, weight: 1 });
+      else { scenes.push({ key: s.scene.key, label: s.scene.label, weight: 1 }); scene += 1; }
+      s.sceneIndex = scene;
     });
-    const key = steps[index]?.scene?.key;
-    const sceneIndex = scenes.findIndex((s) => s.key === key);
-    if (sceneIndex < 0) return null;
-    return { scenes, index: sceneIndex, step: list.findIndex(({ s }) => s === steps[index]) - scenes.slice(0, sceneIndex).reduce((n, s) => n + s.weight, 0) + 1, steps: scenes[sceneIndex].weight };
+    const current = list.find((s) => s.at === index);
+    if (!current) return null;
+    const sceneIndex = current.sceneIndex;
+    return { scenes, index: sceneIndex, step: list.findIndex((s) => s.at === index) - scenes.slice(0, sceneIndex).reduce((n, s) => n + s.weight, 0) + 1, steps: scenes[sceneIndex].weight };
   };
 
   const mode = () => (host.mode() === 'mock' ? 'mock' : 'real');
@@ -86,26 +88,36 @@ export function createStory({ steps, captions, overlay, host, store = null, pref
 
   const clearEffects = () => {
     if (typeof offProofRun === 'function') safe(offProofRun, undefined);
-    offProofRun = null; proofPublished = false;
+    offProofRun = null;
     if (overlay.proof && proofPublished) overlay.proof(null);
-    if (overlay.rail && sceneAt(st.index)) overlay.rail(null);
+    proofPublished = false;
+    if (overlay.rail) overlay.rail(null);
   };
   const updateProof = (allowEmpty = false) => {
     if (!overlay.proof || typeof host.runHops !== 'function') return;
     const value = host.runHops();
-    if (!Array.isArray(value) || (!allowEmpty && !value.length)) { if (proofPublished || allowEmpty) overlay.proof(null); proofPublished = false; return; }
+    if (!Array.isArray(value)) { if (proofPublished || allowEmpty) overlay.proof(null); proofPublished = false; warn('proof hops could not be read'); return; }
+    if (!allowEmpty && !value.length) { if (proofPublished || allowEmpty) overlay.proof(null); proofPublished = false; return; }
     const p = proofCells(proofCounts(value, mode()));
-    const top = safe(() => {
+    const top = () => safe(() => {
       if (typeof host.headerBottom !== 'function') return 0;
       const value = Number(host.headerBottom());
       if (!Number.isFinite(value) || value < 0) throw new Error('invalid header offset');
       return value;
     }, 0, 'proof header offset could not be read');
-    overlay.proof({ cells: p.cells, tag: mode() === 'mock' ? 'Simulated' : p.tag, top: Number.isFinite(top) && top >= 0 ? top : 0 });
+    const options = { cells: p.cells, tag: mode() === 'mock' ? 'Simulated' : p.tag, top };
+    if (typeof host.header === 'function') options.header = () => host.header();
+    else if (typeof host.headerBottom === 'function') options.header = () => safe(() => host.query('header'), null);
+    overlay.proof(options);
     proofPublished = true;
   };
   const readProof = () => {
-    safe(() => updateProof(), undefined, 'proof hops could not be read');
+    try { updateProof(); } catch {
+      warn('proof hops could not be read');
+      // A read error is also a Reset: old counts are never a substitute for fresh evidence.
+      if (overlay.proof) safe(() => overlay.proof(null), undefined);
+      proofPublished = false;
+    }
   };
   const observeProof = () => {
     if (offProofRun || typeof host.onRun !== 'function' || typeof host.runHops !== 'function') return;

@@ -6,6 +6,10 @@
 
 Story mode is a guided walk-through of a lab's live page: numbered pop-up bubbles and slides, a **Demo | Story** toggle in the shell bar, Next/Back, Play for me with a speed control, an amber "Your turn" wait prompt (no blink), and a first page that names the demo (rule 29). The shared code is in this folder; the A2A lab (`privilege-a2a-anthropic-demo-LAB`) is the complete reference, built, walked in Real and Mock, and shipped.
 
+## Live effects adopted after the shared S1–S4 package
+
+A lab that already has Story may opt in without changing its captions: add `spot` and `scene: { key, label }` to its script steps, and provide `runHops()` plus `headerBottom()` in its host only when those values are honestly measurable. `runHops()` describes the run currently on screen, including `[]` before its first hop and after reset. `headerBottom()` returns the current shell header's bottom; the overlay observes that header for wrapping. No app is converted as part of the shared package, and no fleet re-vendor is implied.
+
 ## Paste this to the agent that does the rollout
 
 ```
