@@ -66,7 +66,10 @@ describe("recorded API call lines", () => {
     rerender(<MovieReel hops={[call]} selected={1} />);
     expect(screen.getByTestId("reel-call-1")).toHaveTextContent("POST /v1/check");
     expect(screen.getByTestId("frame-1")).toHaveTextContent("sent");
-    expect(screen.getByTestId("frame-1")).toHaveTextContent("POST /v1/check");
+    expect(screen.getByTestId("frame-1")).toHaveTextContent("sent");
+    expect(screen.getByTestId("frame-1")).not.toHaveTextContent("POST /v1/check");
+    expect(screen.getByTestId("reel-call-1").closest("li").querySelector("[data-testid='frame-1']")).toBe(screen.getByTestId("frame-1"));
+    expect(screen.getByTestId("frame-1").nextElementSibling).toContainElement(screen.getByTestId("reel-call-1"));
     rerender(<StepDetailPanel hops={[{ ...call, request: {} }]} selected={1} />);
     expect(screen.getByText("No recorded request.")).toBeTruthy();
   });
