@@ -16,7 +16,7 @@ export default function ReleaseNotes({ version, onClose }) {
     <div className="rn-backdrop" data-testid="release-notes">
       <dialog className="rn-dialog" open aria-label={`Release notes for version ${version}`}>
         <h2>Version {version}</h2>
-        <p>No release notes are bundled with this lab. Its README in the repository says what the lab does and what changed.</p>
+        <p>No release notes are bundled with this lab. Its README in the repository says what the lab does.</p>
         <button type="button" ref={closeRef} onClick={onClose} data-testid="release-notes-close">Close</button>
       </dialog>
     </div>

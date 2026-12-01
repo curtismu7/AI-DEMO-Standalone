@@ -14,7 +14,7 @@ const LAYER_LABEL = {
   other: 'the gateway refused (see its own words below)',
 };
 
-export default function PrivilegeCheck({ apiBase = '', title = 'Privilege gateway', primaryRetry = false, onResult, headers }) {
+export default function PrivilegeCheck({ apiBase = '', title = 'Privilege gateway', primaryRetry = false, onResult, headers, skipInMock = false }) {
   const [state, setState] = useState({ phase: 'idle' });
   // onResult and headers are read through refs so a new callback or object each render never re-runs the check.
   const onResultRef = useRef(onResult);
@@ -24,13 +24,19 @@ export default function PrivilegeCheck({ apiBase = '', title = 'Privilege gatewa
   // Extra request headers the lab wants on both calls (a per-tab token, say). A function is read at call time, so a value
   // that appears after mount (an arm token) is picked up by the next check. A throwing function adds nothing.
   const extraHeaders = () => {
-    try { const h = headersRef.current; return (typeof h === 'function' ? h() : h) || {}; } catch { return {}; }
+    try {
+      const h = typeof headersRef.current === 'function' ? headersRef.current() : headersRef.current;
+      if (!h || typeof h !== 'object' || Object.getPrototypeOf(h) !== Object.prototype) return {};
+      // content-type and accept are the card's own, whatever the case the lab spells them in.
+      return Object.fromEntries(Object.entries(h).filter(([k]) => !['content-type', 'accept'].includes(k.toLowerCase())));
+    } catch { return {}; }
   };
 
   // One completed check: show it, and hand the lab the same object (a throwing callback never changes the card).
   const settle = useCallback((next) => {
     setState(next);
-    try { onResultRef.current?.(next); } catch { /* the lab's callback is its own business */ }
+    const { hidden, ...result } = next; // 'hidden' is the card's own business, not part of what the lab hears
+    try { onResultRef.current?.(result); } catch { /* the lab's callback is its own business */ }
   }, []);
 
   const refresh = useCallback(async () => {
@@ -47,8 +53,9 @@ export default function PrivilegeCheck({ apiBase = '', title = 'Privilege gatewa
         settle({ phase: 'not-configured', reason: info.realReason || info.realHowTo || 'Real is not available here.' });
         return;
       }
-      // Real is set up, but the lab is running in Mock: the gateway is not called (the lab would refuse it anyway).
-      if (info.source === 'mock') {
+      // Opt-in (skipInMock): a lab whose /api/gateway-check refuses in Mock, and which shows this card there, asks the card not
+      // to make a call that can only fail. Off by default, because in some labs `source` is the auth mode and the check runs in any mode.
+      if (skipInMock && info.source === 'mock') {
         settle({ phase: 'mock', reason: 'Mock mode: no gateway call is made. Switch to Real, then run the check.' });
         return;
       }

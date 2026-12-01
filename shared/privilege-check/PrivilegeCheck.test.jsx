@@ -39,18 +39,25 @@ describe("PrivilegeCheck without onResult (default behaviour)", () => {
 });
 
 describe("PrivilegeCheck in Mock, with no Real mode, and with extra headers", () => {
-  test("Real is set up but the lab runs in Mock: no gateway call, a Mock note, onResult hears phase mock", async () => {
+  test("skipInMock: Real is set up but the lab runs in Mock: no gateway call, a Mock note, onResult hears phase mock", async () => {
     const fn = stub({ info: { realAvailable: true, source: "mock" } });
     const onResult = vi.fn();
-    render(<PrivilegeCheck onResult={onResult} />);
+    render(<PrivilegeCheck skipInMock onResult={onResult} />);
     await screen.findByText(/Mock mode: no gateway call is made/);
     expect(fn.mock.calls.map((c) => c[0])).toEqual(["/api/info"]);
     expect(onResult).toHaveBeenCalledWith({ phase: "mock", reason: expect.stringMatching(/Mock mode/) });
   });
 
+  test("without skipInMock a lab reporting source mock still runs the check (in some labs source is the auth mode)", async () => {
+    const fn = stub({ info: { realAvailable: true, source: "mock" } });
+    render(<PrivilegeCheck />);
+    await screen.findByText(/2 tools in 12 ms/);
+    expect(fn.mock.calls.map((c) => c[0])).toEqual(["/api/info", "/api/gateway-check"]);
+  });
+
   test("the same info with source real still runs the check", async () => {
     const fn = stub({ info: { realAvailable: true, source: "real" } });
-    render(<PrivilegeCheck />);
+    render(<PrivilegeCheck skipInMock />);
     await screen.findByText(/2 tools in 12 ms/);
     expect(fn.mock.calls.map((c) => c[0])).toEqual(["/api/info", "/api/gateway-check"]);
   });
@@ -63,7 +70,7 @@ describe("PrivilegeCheck in Mock, with no Real mode, and with extra headers", ()
     expect(container.querySelector('[data-testid="privilege-check"]')).toBeNull();
     expect(screen.queryByText(/Real is not configured/)).toBeNull();
     expect(fn).toHaveBeenCalledTimes(1);
-    expect(onResult.mock.calls[0][0].phase).toBe("not-configured");
+    expect(onResult.mock.calls[0][0]).toEqual({ phase: "not-configured", reason: "Real is not available here." });
   });
 
   test("realAvailable false with no reason does not claim a setup step is missing", async () => {
@@ -95,6 +102,22 @@ describe("PrivilegeCheck in Mock, with no Real mode, and with extra headers", ()
     render(<PrivilegeCheck headers={() => { throw new Error("lab bug"); }} />);
     await screen.findByText(/2 tools in 12 ms/);
     expect(fn2.mock.calls[1][1].headers).toEqual({ "content-type": "application/json", accept: "application/json" });
+  });
+});
+
+describe("PrivilegeCheck headers guards", () => {
+  test("a non-plain-object result (string, array, promise) adds nothing, and a lab cannot replace accept or content-type in any case", async () => {
+    for (const bad of ["abc", ["x"], Promise.resolve({ "x-a": "1" })]) {
+      const fn = stub();
+      render(<PrivilegeCheck headers={() => bad} />);
+      await screen.findByText(/2 tools in 12 ms/);
+      expect(fn.mock.calls[1][1].headers).toEqual({ "content-type": "application/json", accept: "application/json" });
+      cleanup(); vi.unstubAllGlobals();
+    }
+    const fn = stub();
+    render(<PrivilegeCheck headers={{ Accept: "text/html", "Content-Type": "text/plain", "x-arm-token": "t" }} />);
+    await screen.findByText(/2 tools in 12 ms/);
+    expect(fn.mock.calls[1][1].headers).toEqual({ "x-arm-token": "t", "content-type": "application/json", accept: "application/json" });
   });
 });
 
