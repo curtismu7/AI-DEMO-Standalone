@@ -4,15 +4,17 @@
 export function scenesFromSteps(steps = [], mode = 'real') {
   const scenes = [];
   for (const step of steps) {
-    if (step?.type !== 'bubble' || !step.scene?.key) continue;
+    if (step?.type !== 'bubble') continue;
     let eligible = !step.modes || step.modes.includes(mode);
     try { if (step.when && step.when() === false) eligible = false; } catch { /* the engine also shows a failed condition */ }
     if (!eligible) continue;
+    if (!step.scene?.key) { scenes.push(null); continue; } // an ungrouped bubble separates repeated consecutive scene keys
     const current = scenes.at(-1);
-    if (current?.key === step.scene.key) { current.weight += 1; current.stepKeys.push(step.key); }
-    else scenes.push({ key: step.scene.key, label: step.scene.label || step.scene.key, weight: 1, stepKeys: [step.key] });
+    const label = step.scene.label || step.scene.key;
+    if (current?.key === step.scene.key && current.label === label) { current.weight += 1; current.stepKeys.push(step.key); }
+    else scenes.push({ key: step.scene.key, label, weight: 1, stepKeys: [step.key] });
   }
-  return scenes;
+  return scenes.filter(Boolean);
 }
 
 export function sceneAt(scenes = [], bubbleIndex = -1) {

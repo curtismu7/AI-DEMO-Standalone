@@ -2,7 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createStory, fillLive } from './engine.js';
+import { createLiveIndicator } from './liveIndicator.js';
 import { bubbleHold, slideHold, holdMs, readFloorSecs, slideWords, bubbleWords } from './hold.js';
+import { proofCells, proofCounts } from './proof.js';
+import { scenesFromSteps } from './sceneRail.js';
 
 const tick = () => new Promise((r) => setImmediate(r));
 // The UI never awaits a control: a step that waits for a run only settles when the run ends. So a test lets the control start, then lets the microtasks run.
@@ -30,7 +33,7 @@ function clock() {
 
 function rig({ mode = 'real', present = ['#input', '#who', '#close'], store = null, steps: over = null } = {}) {
   const clk = clock();
-  const calls = []; const overlay = { cap: (o) => calls.push(['cap', o]), slide: (o) => calls.push(['slide', o]), clear: () => calls.push(['clear']), scrollSlide: () => calls.push(['scroll']) };
+  const calls = []; const overlay = { cap: (o) => calls.push(['cap', o]), slide: (o) => calls.push(['slide', o]), clear: () => calls.push(['clear']), rail: (o) => calls.push(['rail', o]), proof: (o) => calls.push(['proof', o]), scrollSlide: () => calls.push(['scroll']) };
   const here = new Set(present);
   const host = {
     modeV: mode, mode() { return this.modeV; }, query: (s) => (here.has(s) ? { sel: s } : null),
@@ -61,20 +64,6 @@ function rig({ mode = 'real', present = ['#input', '#who', '#close'], store = nu
   const last = (kind) => [...calls].reverse().find((c) => c[0] === kind)?.[1];
   return { story, host, clk, calls, last, here, captions };
 }
-
-test('the optional read-only current run comes from runHops and changes when the host emits onRun', async () => {
-  const r = withRunState(rig());
-  assert.equal(r.story.current, null, 'a host without runHops keeps the old contract');
-  const hops = [{ n: 1, kind: 'tool-dispatched', label: 'Read balance', ran: true }];
-  r.host.runHops = () => hops;
-  let current = r.story.current;
-  assert.equal(current.index, 0); assert.equal(current.hop.label, 'Read balance');
-  assert.equal(Object.isFrozen(current.hops), true); assert.equal(Object.isFrozen(current.hop), true);
-  hops.push({ n: 2, kind: 'agent-reply', label: 'The answer', ran: true });
-  assert.equal(r.story.current.hop.kind, 'agent-reply');
-  r.host.runHops = () => { throw new Error('old node'); };
-  assert.equal(r.story.current, null, 'bad host data cannot leave stale activity on screen');
-});
 
 test('start shows the opening slide and counts the steps', async () => {
   const r = rig(); await go(r.story.start()); await tick();
@@ -426,4 +415,181 @@ test('regression: pressing Next while a step is still showing never double-count
   await go(r.story.next());                             // and again: every later step is still counted once
   const s = r.story.state();
   assert.ok(s.n <= s.total, `n (${s.n}) never exceeds total (${s.total})`);
+});
+test('engine.current tracks host hops without initialHop and createLiveIndicator follows run updates through finish', async () => {
+  const listeners = new Set();
+  const r = rig({ steps: [{ key: 'p_prompt', type: 'bubble', trigger: 'load', target: '#input' }] });
+  r.host.hops = [{ id: 'first', kind: 'tool-call' }];
+  r.host.runHops = () => r.host.hops;
+  r.host.onRun = (cb) => { listeners.add(cb); return () => listeners.delete(cb); };
+  await go(r.story.start());
+  const indicator = createLiveIndicator({ host: r.host, engine: r.story, getPhase: () => 'executing' });
+  assert.equal(indicator.read().text, 'Executing: The current hop is running');
+  assert.equal(Object.isFrozen(r.story.current.hops), true);
+  assert.equal(Object.isFrozen(r.story.current.hop), true);
+  assert.notEqual(r.story.current.hop, r.host.hops[0]);
+  r.host.hops = [{ id: 'first', kind: 'tool-call' }, { id: 'latest', kind: 'agent-reply', label: 'A fresh host reply' }];
+  listeners.forEach((f) => f());
+  assert.equal(r.story.current.index, 1);
+  assert.equal(indicator.read().text, 'Talking: A fresh host reply');
+  await go(r.story.next());
+  assert.equal(r.story.current, null);
+  assert.equal(indicator.read(), null);
+  r.host.hops = [{ id: 'stale', kind: 'agent-reply' }]; listeners.forEach((f) => f());
+  assert.equal(indicator.read(), null);
+  assert.equal(listeners.size, 1); // the inactive engine is detached; the indicator keeps its own subscription until destroyed
+  indicator.destroy();
+  assert.equal(listeners.size, 0);
+  r.story.destroy();
+});
+
+test('engine.current is null while active whenever readable non-empty run hops are unavailable', async () => {
+  const r = rig({ steps: [{ key: 'opening', type: 'slide', trigger: 'load' }] });
+  r.host.runHops = () => { throw new Error('gone'); };
+  await go(r.story.start());
+  assert.equal(r.story.current, null);
+  r.host.runHops = () => [];
+  assert.equal(r.story.current, null);
+  r.host.runHops = () => [{ id: 'current', ran: true }];
+  assert.equal(r.story.current.hop.id, 'current');
+});
+
+// ---- Live Story effects, S2: honest proof, opt-in spotlight and the chapter rail.
+const liveSteps = [
+  { key: 'opening', type: 'slide', trigger: 'load' },
+  { key: 'p_prompt', type: 'bubble', trigger: 'load', target: '#input', scene: { key: 'ask', label: 'Ask' }, spot: true },
+  { key: 'p_handoff', type: 'bubble', trigger: 'load', target: '#who', live: () => ({ who: 'Agent', status: '200' }), scene: { key: 'answer', label: 'Answer' } },
+  { key: 'p_mcp', type: 'bubble', trigger: 'load', target: '#mcp', scene: { key: 'answer', label: 'Answer' } },
+  { key: 'closing', type: 'slide', trigger: 'load' },
+];
+
+test('live bubbles pass spot through and consecutive scene keys become a measured chapter rail', async () => {
+  const r = rig({ steps: liveSteps }); await go(r.story.start());
+  assert.equal(r.calls.some((c) => c[0] === 'rail' && c[1]), false, 'the opening slide shows no chapters');
+  await go(r.story.next());
+  assert.equal(r.last('cap').spot, true);
+  assert.deepEqual(r.last('rail'), { scenes: [{ key: 'ask', label: 'Ask', weight: 1 }, { key: 'answer', label: 'Answer', weight: 1 }], index: 0, step: 1, steps: 1 });
+  r.here.add('#mcp'); await go(r.story.next());
+  assert.equal(r.story.state().key, 'p_handoff');
+  assert.deepEqual(r.last('rail'), { scenes: [{ key: 'ask', label: 'Ask', weight: 1 }, { key: 'answer', label: 'Answer', weight: 2 }], index: 1, step: 1, steps: 2 });
+  await go(r.story.next());
+  assert.equal(r.last('rail').step, 2); assert.equal(r.last('rail').steps, 2);
+  await go(r.story.back()); assert.equal(r.last('rail').step, 1);
+  await go(r.story.next()); await go(r.story.next());
+  assert.equal(r.last('rail'), null, 'a slide hides the chapters');
+  await go(r.story.back()); assert.equal(r.last('rail').step, 2);
+  await go(r.story.exit()); assert.equal(r.last('rail'), null);
+});
+
+test('ineligible, missing-target and ungrouped steps do not distort chapter weights or progress', async () => {
+  const steps = [
+    { key: 'p_prompt', type: 'bubble', trigger: 'load', target: '#input', scene: { key: 'a', label: 'A' } },
+    { key: 'p_handoff', type: 'bubble', trigger: 'load', target: '#gone', scene: { key: 'a', label: 'A' } },
+    { key: 'p_mcp', type: 'bubble', trigger: 'load', target: '#who', scene: { key: 'b', label: 'B' } },
+    { key: 'p_prompt', type: 'bubble', trigger: 'load', target: '#input' },
+  ];
+  const r = rig({ steps }); await go(r.story.start());
+  assert.deepEqual(r.last('rail'), { scenes: [{ key: 'a', label: 'A', weight: 1 }, { key: 'b', label: 'B', weight: 1 }], index: 0, step: 1, steps: 1 });
+  await go(r.story.next()); assert.equal(r.last('rail').index, 1); assert.equal(r.last('rail').step, 1);
+  await go(r.story.next()); assert.equal(r.last('rail'), null, 'a script without scene fields on this bubble has no rail');
+  await go(r.story.back()); assert.equal(r.last('rail').index, 1);
+});
+
+test('a repeated scene key selects its current consecutive group, not the first group with that key', async () => {
+  const steps = [
+    { key: 'opening', type: 'slide', trigger: 'load' },
+    { key: 'p_prompt', type: 'bubble', trigger: 'load', target: '#input', scene: { key: 'same', label: 'First' } },
+    { key: 'p_handoff', type: 'bubble', trigger: 'load', target: '#who', live: () => ({ who: 'Agent', status: '200' }), scene: { key: 'other', label: 'Other' } },
+    { key: 'p_mcp', type: 'bubble', trigger: 'load', target: '#mcp', scene: { key: 'same', label: 'First' } },
+  ];
+  const r = rig({ steps }); await go(r.story.start()); await go(r.story.next()); r.here.add('#mcp'); await go(r.story.next()); await go(r.story.next());
+  assert.equal(r.story.state().key, 'p_mcp');
+  assert.equal(r.last('rail').index, 2); assert.equal(r.last('rail').step, 1);
+});
+
+test('an ungrouped bubble separates two chapters that reuse the same scene key', async () => {
+  const steps = [
+    { key: 'first', type: 'bubble', trigger: 'load', target: '#input', scene: { key: 'a', label: 'A' } },
+    { key: 'gap', type: 'bubble', trigger: 'load', target: '#who' },
+    { key: 'second', type: 'bubble', trigger: 'load', target: '#input', scene: { key: 'a', label: 'A' } },
+  ];
+  assert.deepEqual(scenesFromSteps(steps), [{ key: 'a', label: 'A', weight: 1, stepKeys: ['first'] }, { key: 'a', label: 'A', weight: 1, stepKeys: ['second'] }]);
+  const r = rig({ steps, present: ['#input', '#who', '#first'] });
+  r.captions.steps.first = { title: 'First', text: 'First chapter' };
+  r.captions.steps.gap = { title: 'Gap', text: 'No chapter here' };
+  r.captions.steps.second = { title: 'Second', text: 'Second chapter' };
+  await go(r.story.start());
+  assert.equal(r.story.state().key, 'first');
+  assert.equal(r.last('rail').scenes.length, 2, 'the ungrouped bubble is a boundary, not an invisible join');
+  assert.equal(r.last('rail').index, 0);
+  await go(r.story.next()); assert.equal(r.last('rail'), null);
+  await go(r.story.next()); assert.equal(r.last('rail').index, 1);
+});
+
+test('proof is computed only from host.runHops and host.mode, appears after a settled run, and follows onRun resets', async () => {
+  const listeners = new Set();
+  const r = rig({ mode: 'mock', steps: [{ key: 'opening', type: 'slide', trigger: 'load' }] });
+  r.host.hops = []; r.host.runHops = () => r.host.hops;
+  r.host.onRun = (cb) => { listeners.add(cb); return () => listeners.delete(cb); };
+  await go(r.story.start());
+  assert.equal(r.last('proof'), null);
+  r.host.hops = [{ ran: true, decision: 'allowed', origin: 'logged' }, { ran: true, decision: 'refused', origin: 'simulated' }, { ran: false, origin: 'logged' }];
+  listeners.forEach((f) => f());
+  assert.deepEqual(r.last('proof'), proofCells(proofCounts(r.host.hops, 'mock')));
+  assert.equal(r.last('proof').cells.some((c) => /Logged/i.test(c.label)), false);
+  r.host.hops = []; listeners.forEach((f) => f());
+  assert.equal(r.last('proof'), null);
+  r.host.hops = [{ ran: true, decision: 'allowed', origin: 'logged' }]; listeners.forEach((f) => f());
+  assert.equal(r.last('proof').cells.length > 0, true);
+  await go(r.story.exit()); assert.equal(r.last('proof'), null);
+  r.story.destroy();
+});
+
+test('proof appears when a run settles, not before', async () => {
+  const r = rig();
+  r.host.hops = []; r.host.runHops = () => r.host.hops;
+  await go(r.story.start()); await go(r.story.next()); await go(r.story.next()); await tick();
+  assert.equal(r.story.state().status, 'waiting'); assert.equal(r.last('proof'), null);
+  r.host.hops = [{ ran: true, decision: 'allowed', origin: 'logged' }]; r.host.finishRun();
+  await tick();
+  assert.deepEqual(r.last('proof'), proofCells(proofCounts(r.host.hops, 'real')));
+});
+
+test('a missing, empty or invalid runHops host is quiet; errors are warned and never fabricated into counts', async () => {
+  const plain = rig({ steps: liveSteps }); await go(plain.story.start());
+  assert.equal(plain.calls.some((c) => c[0] === 'proof' && c[1]), false);
+  for (const bad of [null, {}, 'nope']) {
+    const r = rig({ steps: liveSteps }); r.host.runHops = () => bad;
+    await go(r.story.start());
+    assert.equal(r.last('proof'), null); assert.match(r.story.state().warnings.join('\n'), /run hops did not return an array/);
+  }
+  const r = rig({ steps: liveSteps }); r.host.runHops = () => { throw new Error('gone'); };
+  await go(r.story.start()); assert.equal(r.last('proof'), null);
+  assert.match(r.story.state().warnings.join('\n'), /run hops could not be read/);
+});
+
+test('a run update after finish or exit cannot recreate the proof strip', async () => {
+  const listeners = new Set();
+  const r = rig({ steps: liveSteps }); r.host.runHops = () => [{ ran: true, decision: 'allowed', origin: 'logged' }];
+  r.host.onRun = (cb) => { listeners.add(cb); return () => listeners.delete(cb); };
+  await go(r.story.start()); await go(r.story.exit());
+  for (const fn of [...listeners]) fn();
+  assert.equal(r.last('proof'), null); assert.equal(listeners.size, 0);
+});
+
+test('invalid header offsets fall back to zero with a warning', async () => {
+  const r = rig({ steps: liveSteps }); r.host.runHops = () => [{ ran: true, decision: 'allowed', origin: 'logged' }];
+  r.host.headerBottom = () => { throw new Error('no header'); };
+  await go(r.story.start()); assert.match(r.last('proof').top().toString(), /^0$/);
+  assert.match(r.story.state().warnings.join('\n'), /proof counter offset could not be read/);
+});
+
+test('finish and destroy remove live proof and rail as well as the caption', async () => {
+  const r = rig({ steps: [{ key: 'p_prompt', type: 'bubble', trigger: 'load', target: '#input', scene: { key: 'one', label: 'One' } }] });
+  r.host.runHops = () => [{ ran: true, decision: 'allowed', origin: 'logged' }];
+  await go(r.story.start()); await go(r.story.next());
+  assert.equal(r.story.state().status, 'done'); assert.equal(r.last('rail'), null); assert.equal(r.last('proof'), null);
+  const r2 = rig({ steps: liveSteps }); r2.host.runHops = () => [{ ran: true, decision: 'allowed', origin: 'logged' }];
+  await go(r2.story.start()); await go(r2.story.next()); r2.story.destroy();
+  assert.equal(r2.last('rail'), null); assert.equal(r2.last('proof'), null);
 });

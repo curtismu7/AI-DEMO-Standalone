@@ -13,7 +13,7 @@
 //     copied from the hop's own record, a missing one is simply not drawn. `decision` names the policy decision; a refused side without one says "refused: no policy decision recorded", never "policy check".
 //     `diff` is the pill between the halves (proof.js compareDiff(left, right).text), shown only if given.
 //   overlay.cap({ ..., basis: { kind: 'proven'|'spec'|'simulated', source } });   // a chip and a source line in the bubble (video idea 5); no basis, no change
-//   overlay.proof({ cells: [{ label, value, note }], tag, elapsed });   // the proof counter (video idea 2): a strip along the TOP (the rail owns the bottom). A cell whose value is not a whole number >= 0 is left out, never drawn as 0; proof(null) removes it
+//   overlay.proof({ cells: [{ label, value, note }], tag, elapsed, top });   // the proof counter (video idea 2): a strip along the TOP (the rail owns the bottom). A cell whose value is not a whole number >= 0 is left out, never drawn as 0; proof(null) removes it. Live top is a pixel number or function (the shell header's bottom), re-read on resize
 //   overlay.scrollSlide();  overlay.clear();  overlay.destroy();
 
 export const OVERLAY_Z = 2147483640;   // the Story bar sits above this (OVERLAY_Z + 7)
@@ -70,7 +70,7 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   .story-slide .receipt tfoot td{border-top:3px solid var(--text);font-weight:800;padding:14px 14px 10px;font-size:16px}
   .story-hl.spot{box-shadow:0 0 0 9999px color-mix(in srgb,var(--box-dark) 80%,transparent)}
   .story-rail{box-sizing:border-box;position:fixed;left:0;right:0;bottom:0;z-index:${z + 5};padding:${px(10)} ${px(18)} ${px(10)};background:color-mix(in srgb,var(--box-dark) 95%,transparent);border-top:${px(2)} solid color-mix(in srgb,var(--on-box) 25%,transparent);color:var(--on-box);font:${px(14)}/1.3 system-ui,sans-serif;pointer-events:none}
-  .story-rail .now{display:flex;justify-content:space-between;gap:12px;margin:0 0 ${px(7)};font-weight:700}
+  .story-rail .now{display:flex;justify-content:space-between;gap:12px;margin:0 0 ${px(7)};font-weight:700;background:transparent;color:inherit;border:0;padding:0;box-shadow:none}
   .story-rail .now .t{font-family:ui-monospace,Menlo,monospace;white-space:nowrap;opacity:.85}
   .story-rail .trk,.story-rail .lbl{display:flex;gap:${px(4)}}
   .story-rail .seg{position:relative;height:${px(6)};border-radius:99px;background:color-mix(in srgb,var(--on-box) 30%,transparent);overflow:hidden}
@@ -122,12 +122,12 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   };
   // Spotlight: the page body is scaled around the target (a transform, so nothing re-renders and nothing is re-read) and put back by wipe().
   let zoomed = null;
-  const unzoom = () => { if (!zoomed) return; const b = doc.body; if (b) { b.style.transform = zoomed.t; b.style.transformOrigin = zoomed.o; } root().style.overflow = zoomed.ov; zoomed = null; };
+  const unzoom = () => { if (!zoomed) return; const b = doc.body; if (b) { b.style.transform = zoomed.t; b.style.transformOrigin = zoomed.o; } if (!follow) root().style.overflow = zoomed.ov; zoomed = null; };
   const wipe = () => { unzoom(); while (els.length) els.pop().remove(); };
   let lastCap = null; let raf = null;
   let tick = null; let lastKey = null;
   const stopTick = () => { if (tick !== null) { clearInterval(tick); tick = null; } };
-  const clear = () => { lastCap = null; stopTick(); wipe(); };   // an explicit clear also stops the bubble following scrolls
+  const clear = () => { lastCap = null; stopTick(); effectsChanged(false); wipe(); };   // a bubble clear stops its follower; a surviving proof/rail still follows the viewport
   const el = (tag, cls, text) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   const view = doc.defaultView || globalThis;
   // A target is a selector, an Element or a function returning one, found again on every redraw: a page that re-renders replaces its nodes.
@@ -208,10 +208,17 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   // The chapter rail (the recorded video): one segment per scene, sized by `weight` (default 1), done scenes full, the current one filling by step/steps, the label of the current scene
   // above it with the elapsed time the caller formats. It sits under every slide card and above the spotlight dim (z + 5; the bubble is drawn after it, so it stays on top), so the opening and closing slides stay clean, and
   // it is not part of what a caption or a slide wipes: it stays until rail() is called with no scenes (or destroy). It never takes a click.
-  let railEl = null;
+  let railEl = null; let railPadding = null; let railResize = null;
+  const clearRailSpace = () => {
+    if (railResize) { railResize.disconnect(); railResize = null; }
+    if (railPadding !== null) { root().style.paddingBottom = railPadding; railPadding = null; }
+    root().style.removeProperty('--story-rail-h');
+  };
+  const measureRail = () => { if (!railEl) return; try { const h = railEl.getBoundingClientRect().height; if (Number.isFinite(h)) root().style.setProperty('--story-rail-h', `${h}px`); } catch { root().style.removeProperty('--story-rail-h'); } };
   function rail(o) {
     if (railEl) { railEl.remove(); railEl = null; }
-    if (!o || !Array.isArray(o.scenes) || !o.scenes.length) return;
+    clearRailSpace();
+    if (!o || !Array.isArray(o.scenes) || !o.scenes.length) { effectsChanged(false); return; }
     ensure();
     const n = o.scenes.length; const idx = Math.max(0, Math.min(n - 1, o.index | 0));
     const frac = o.steps > 0 ? Math.max(0, Math.min(1, (o.step || 0) / o.steps)) : 0;
@@ -225,29 +232,53 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
       const l = el('span', i === idx ? 'cur' : '', s.label); l.style.flex = `${w(s)} 1 0px`; lbl.append(l);
     });
     bar.append(now, trk, lbl); root().appendChild(bar); railEl = bar;
+    if (follow) {
+      railPadding = root().style.paddingBottom;
+      root().style.paddingBottom = railPadding ? `calc(${railPadding} + var(--story-rail-h))` : 'var(--story-rail-h)';
+      measureRail();
+    }
+    if (follow && typeof ResizeObserver !== 'undefined') { railResize = new ResizeObserver(measureRail); railResize.observe(bar); }
+    effectsChanged(true);
   }
 
   // The proof counter (idea 2): a strip along the top. Values are computed by the take from the run (proof.js proofCounts / proofCells); a cell that is not a whole number >= 0 is left OUT, never
   // shown as 0 or blank. Not wiped by a caption or a slide's clear; proof() with nothing removes it. The highlight and bubble treat its bottom edge as the top of the viewport (the rail is the bottom).
-  let proofEl = null;
+  let proofEl = null; let proofTop = null; let proofResize = null;
+  const clearProofOffset = () => { if (proofResize) { proofResize.disconnect(); proofResize = null; } proofTop = null; };
+  const measureProof = () => {
+    if (!proofEl) return;
+    let n = 0;
+    try { n = typeof proofTop === 'function' ? proofTop() : proofTop; } catch { n = 0; }
+    proofEl.style.top = `${Number.isFinite(n) ? n : 0}px`;
+  };
   function proof(o) {
     if (proofEl) { proofEl.remove(); proofEl = null; }
-    if (!o || !Array.isArray(o.cells)) return;
+    clearProofOffset();
+    if (!o || !Array.isArray(o.cells)) { effectsChanged(false); return; }
     const cells = o.cells.filter((c) => c && typeof c.label === 'string' && c.label !== '' && Number.isInteger(c.value) && c.value >= 0);
-    if (!cells.length) return;
+    if (!cells.length) { effectsChanged(false); return; }
+    proofTop = o.top ?? 0;
     ensure();
     const bar = el('div', 'story-proof'); bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Proof counters');
     cells.forEach((c) => { const d = el('div', 'cell'); const v = el('div', 'v', String(c.value)); if (typeof c.note === 'string' && c.note) v.append(el('span', 'n', c.note)); d.append(el('div', 'l', c.label), v); bar.append(d); });
     if (typeof o.tag === 'string' && o.tag) bar.append(el('span', 'tag', o.tag));
     if (typeof o.elapsed === 'string' && o.elapsed) bar.append(el('span', 't', o.elapsed));
-    root().appendChild(bar); proofEl = bar;
+    root().appendChild(bar); proofEl = bar; measureProof();
+    if (follow && typeof ResizeObserver !== 'undefined') {
+      const header = doc.querySelector('.shell-bar');
+      if (header) { proofResize = new ResizeObserver(measureProof); proofResize.observe(header); }
+    }
+    effectsChanged(true);
   }
 
   // The highlight and the bubble are measured when drawn; they are measured again when the page scrolls or the window is resized.
   // `follow: false` (the recorded video) draws a caption ONCE and leaves it exactly there: no re-measuring on scroll or resize, no watching the bar. Live Story follows.
-  const reflow = () => { if (!follow) return; if (raf !== null || !lastCap) return; raf = (view.requestAnimationFrame || ((f) => view.setTimeout(f, 16)))(() => { raf = null; if (lastCap) draw(lastCap, false); }); };
-  const listen = () => { if (!follow) return; view.addEventListener('resize', reflow); view.addEventListener('scroll', reflow, true); };
-  const unlisten = () => { view.removeEventListener('resize', reflow); view.removeEventListener('scroll', reflow, true); };
+  let listening = false; let disposed = false;
+  const reflow = () => { if (!follow || disposed) return; if (raf !== null || (!lastCap && !proofEl && !railEl)) return; raf = (view.requestAnimationFrame || ((f) => view.setTimeout(f, 16)))(() => { raf = null; if (disposed) return; measureProof(); measureRail(); if (lastCap) draw(lastCap, false); }); };
+  const cancelReflow = () => { if (raf === null) return; (view.cancelAnimationFrame || view.clearTimeout)(raf); raf = null; };
+  const listen = () => { if (!follow || disposed || listening) return; listening = true; view.addEventListener('resize', reflow); view.addEventListener('scroll', reflow, true); };
+  const unlisten = () => { if (listening) { view.removeEventListener('resize', reflow); view.removeEventListener('scroll', reflow, true); listening = false; } cancelReflow(); };
+  const effectsChanged = (present) => { if (follow && present) listen(); else if (!lastCap && !proofEl && !railEl) unlisten(); };
 
   // The bar changes size as its message changes, and may not be mounted yet when the first bubble is drawn: watch it, and draw once more on the next frame.
   let ro = null; let watched = null;
@@ -258,14 +289,14 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   const boxKey = (o) => { const t = resolve(o.target); if (!t) return ''; const r = t.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(','); };
   const startTick = () => { if (!follow || tick !== null) return; tick = view.setInterval(() => { if (!lastCap) return stopTick(); if (boxKey(lastCap) !== lastKey) draw(lastCap, false); }, 120); };
   function cap(o) { lastCap = o; listen(); draw(o, true); reflow(); startTick(); }
-
   function zoomTo(t, o, vw, vh, vt = 0) {
     const b = doc.body; if (!b) return;
     const r = t.getBoundingClientRect(); const w = r.right - r.left; const h = r.bottom - r.top; if (!(w > 0 && h > 0)) return;
     const k = Math.min(typeof o.spot === 'number' ? o.spot : 1.7, 0.6 * vw / w, 0.62 * vh / h); if (!(k > 1.05)) return;   // a target that already fills the screen is not zoomed
     const bo = b.getBoundingClientRect();
     zoomed = { t: b.style.transform, o: b.style.transformOrigin, ov: root().style.overflow };
-    b.style.transformOrigin = `${(r.left + r.right) / 2 - bo.left}px ${(r.top + r.bottom) / 2 - bo.top}px`; b.style.transform = `scale(${k})`; root().style.overflow = 'hidden';
+    b.style.transformOrigin = `${(r.left + r.right) / 2 - bo.left}px ${(r.top + r.bottom) / 2 - bo.top}px`; b.style.transform = `scale(${k})`;
+    if (!follow) root().style.overflow = 'hidden';
     const z = t.getBoundingClientRect(); const M = 24; let dx = 0; let dy = 0;   // keep the magnified box on screen
     if (z.right - z.left > vw - 2 * M || z.left < M) dx = M - z.left; else if (z.right > vw - M) dx = vw - M - z.right;
     if (z.bottom - z.top > vh - vt - 2 * M || z.top < M + vt) dy = M + vt - z.top; else if (z.bottom > vh - M) dy = vh - M - z.bottom;
@@ -274,7 +305,7 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
 
   function draw(o, scroll) {
     ensure(); wipe();
-    const vw = view.innerWidth || 1200; const vh = (view.innerHeight || 800) - (railEl ? railEl.getBoundingClientRect().height : 0); let W = Math.round(470 * S); const vt = proofEl ? proofEl.getBoundingClientRect().height : 0;   // the proof strip is the top edge   // the chapter rail is the bottom edge: a highlight or bubble never sits under it
+    const vw = view.innerWidth || 1200; const vh = (view.innerHeight || 800) - (railEl ? railEl.getBoundingClientRect().height : 0); let W = Math.round(470 * S); const vt = proofEl ? Math.max(0, proofEl.getBoundingClientRect().bottom) : 0;   // the proof strip's bottom (including its header offset) is the top edge   // the chapter rail is the bottom edge: a highlight or bubble never sits under it
     const GAP = 26; const M = 12;
     const t = resolve(o.target); lastKey = boxKey(o);
     if (scroll && t && t.scrollIntoView) {   // instant: a smooth scroll would be measured half way; the proof strip (top) and the chapter rail (bottom) are not part of the room the target may scroll into
@@ -325,7 +356,7 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
     const box = (l, t2) => ({ left: l, top: t2, right: l + W, bottom: t2 + H });
     const ring = r ? { left: r.left - 5, top: r.top - 5, right: r.right + 5, bottom: r.bottom + 5 } : null;    if (bb && bb.width && hit(box(left, top), bb)) {
       const tries = [[left, bb.top - 8 - H], [bb.left - 8 - W, top], [bb.left - 8 - W, bb.top - 8 - H], [left, bb.bottom + 8], [bb.right + 8, top], [left, M], [M, top]];   // above, beside, below and the far side of the bar, then the screen's edges
-      const clearsBar = (c) => c[0] >= M && c[1] >= M && c[0] + W <= vw - M && c[1] + H <= vh - M && !hit(box(c[0], c[1]), bb);
+      const clearsBar = (c) => c[0] >= M && c[1] >= M + vt && c[0] + W <= vw - M && c[1] + H <= vh - M && !hit(box(c[0], c[1]), bb);
       const pick = tries.find((c) => clearsBar(c) && !hit(box(c[0], c[1]), ring)) || tries.find(clearsBar);
       if (pick) { left = pick[0]; top = pick[1]; }
     }
@@ -350,6 +381,6 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
     const c = doc.querySelector('.story-slide .card');
     if (c && c.scrollHeight > c.clientHeight + 4 && c.scrollTo) c.scrollTo({ top: c.scrollHeight - c.clientHeight, behavior: 'smooth' });
   };
-  const destroy = () => { unlisten(); stopTick(); if (ro) { ro.disconnect(); ro = null; watched = null; } clear(); rail(null); proof(null); const st = doc.getElementById('story-style'); if (st) st.remove(); };
+  const destroy = () => { if (disposed) return; disposed = true; unlisten(); stopTick(); if (ro) { ro.disconnect(); ro = null; watched = null; } clear(); rail(null); proof(null); const st = doc.getElementById('story-style'); if (st) st.remove(); };
   return { cap, slide, clear, rail, proof, scrollSlide, destroy };
 }
