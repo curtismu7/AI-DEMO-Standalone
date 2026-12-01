@@ -1,10 +1,27 @@
-# Handoff: everything left from the 2026-11-23 deck gap-closure job (2026-12-01)
+# Handoff: everything left from the 2026-11-23 deck gap-closure job (2026-12-01, status updated 2026-12-01 after release 3.23)
 
 Written for: the building agent (Kimi Pro, or GLM) that works alone, one item at a time, and cannot ask the author questions. The coordinating session wrote this page and does not build these items (the two exceptions are named in section 2). **Owner:** curtismu7.
 
-**What this is.** In the 2026-11-30 session we compared the demos with the 2026-11-23 "Agentic Privilege" release deck, built the gaps (two new labs, three lab extensions, docs, a runbook, two studio diagrams), and shipped releases 3.19 to 3.22. This page lists **only what is still undone**, in the order to do it, with the exact files, the checks and the traps. Background and the full survey: `docs/deck-coverage-2026-11-23.md` and `docs/specs/2026-11-30-deck-gap-closure.md`. The earlier handoff `docs/HANDOFF-2026-11-30-deck-numbers-and-shared-fixes.md` holds the detailed findings for Parts A and B below; read it first. The deck is Ping-confidential and is in no repo: never paste or recreate its text.
+**What this is.** In the 2026-11-30 session we compared the demos with the 2026-11-23 "Agentic Privilege" release deck, built the gaps (two new labs, three lab extensions, docs, a runbook, two studio diagrams), and shipped releases 3.19 to 3.23. This page lists **only what is still undone**, in the order to do it, with the exact files, the checks and the traps. Background and the full survey: `docs/deck-coverage-2026-11-23.md` and `docs/specs/2026-11-30-deck-gap-closure.md`. The earlier handoff `docs/HANDOFF-2026-11-30-deck-numbers-and-shared-fixes.md` holds the detailed findings for Parts A and B below; read it first. The deck is Ping-confidential and is in no repo: never paste or recreate its text.
 
 **Tier.** Tier 1 for the labs and shared pieces (nothing deployed). The AI-DEMO2 items (section 5) are Tier 2: spec first, local gate, independent review, and merge only on the owner's word.
+
+## Status (2026-12-01, after release 3.23)
+
+| Item | State |
+|---|---|
+| A1, A2 | **Not started.** agent-governance-LAB has no open PR for them. |
+| A3 | **Not started.** privilege-model-fallback-LAB has no open PR for it. |
+| A4 | **DONE.** privilege-semantic-cache-LAB #9 merged (87a8ea92). |
+| A5 | **DONE.** coding-agents-LAB #37 merged (6d2ff4a4), the Provenance tab. |
+| B1 to B6 | **Not started.** No change to `shared/story`, `shared/json`, `shared/diagram-kit`, `shared/gateway-trace`, `shared/mode-modal` or `shared/top-menu` since 2026-12-01. (Open meta PRs #836, #841 and #842 are the new-UI and readable-holds work, not these items.) |
+| C1 | **Not started.** Both `diagrams.sha256` files still say the diagram is not in diagram-studio main. |
+| C2 | **Not started.** `docs/deck-coverage-2026-11-23.md` is unchanged since release 3.19. |
+| C3 | **Not started.** The tracker rows for `agent-governance-lab`, `ai-policies-lab` and `diagram-studio` are still `down` / `—` for the tile controls; `privilege-model-armor-lab` has proof by compose only, not through the tile. |
+| D | **Done for A4 and A5** (release 3.23, PR #839 merged; `VERSION` is now **3.23**). Open for everything else as it merges. |
+| E1, E2 | **Not started.** AI-DEMO2 has no open PR for them. |
+
+Releases so far: 3.19 (personal-agents-LAB, q4-targets-LAB), 3.20 (model-armor Gemini Live and Vertex, agent-governance Agent graph), 3.21 (ai-policies Slack approval channel), 3.22 (diagram-studio, two new diagrams), 3.23 (semantic-cache scope limits, coding-agents Provenance tab). Section 6 is unchanged. One new fact for it: `coding-agents-LAB` has an unrelated open PR #39 from another session; do not touch it.
 
 ## 0. Rules (repeat them to any subagent you start)
 
@@ -29,8 +46,8 @@ Details and file references for each row are in `HANDOFF-2026-11-30-deck-numbers
 | A1 | agent-governance-LAB | Delete works on **13** sources (the lab says twelve of thirteen, "Databricks in development"). Fix every occurrence (data.js lines 16 and 74, catalog.js line 7, OwnershipTab.jsx lines 103 to 104, README lines 22 and 34, docs/safety.md, the content pack and its build script), regenerate the content pack, and add a test that fails on the old wording. |
 | A2 | agent-governance-LAB | Databricks depth (Genie spaces, apps, endpoints, AI gateways) and Vertex depth (engines, sandboxes, sessions, memories): add as lab-invented illustrations labelled UNVERIFIED, or state plainly that they are not modelled. Do after A1, same lab. |
 | A3 | privilege-model-fallback-LAB | The deck says **one alternate hop**, only on eligible failures, **not on refusals and not after streaming begins**. The lab models a chain of 1 to 5 models. Limit to one alternate, or label "up to five" as the lab's own extension and add the exclusions to the not-modelled list. |
-| A4 | privilege-semantic-cache-LAB | Scope limits (English text only; excludes tool calls, media, flagged prompts) as not-modelled or a small scenario. **The coordinating session already started this** (branch `fix/semantic-cache-deck-scope`). Run `gh pr list -R curtismu7/privilege-semantic-cache-LAB`: if a PR exists, skip A4 and only review it. |
-| A5 | coding-agents-LAB | The provenance trailer (an agent-authored push carries a proxy-added trailer naming the agent). **Also started by the coordinating session** (branch `feat/coding-agents-provenance`). Check `gh pr list -R curtismu7/coding-agents-LAB`; skip if a PR exists. The demo trailer must use an invented key like `Agent-Provenance`, never `Co-Authored-By` or "Generated with". |
+| A4 | privilege-semantic-cache-LAB | **DONE (merged #9, pinned in 3.23).** Nothing left to do. |
+| A5 | coding-agents-LAB | **DONE (merged #37, pinned in 3.23).** Nothing left to do. The demo trailer key `Agent-Provenance` is lab-invented and labelled UNVERIFIED. |
 
 For each lab change: a short spec in the lab's `docs/specs/`, tests that fail without the change, the lab's doctor, the UI check (rule 8), then an independent skeptical review of the diff (a fresh subagent given the diff, not your summary), then the PR.
 
@@ -48,9 +65,9 @@ Process for each: reproduce at 375px first; fix in `AI-DEMO-Standalone/shared/`;
 
 ## 4. Part D: pin and release the merged lab changes
 
-When a Part A, B or C lab PR is merged by the owner, move its pin in AI-DEMO-Standalone. Recipe (the same as releases 3.20 to 3.22):
+When a Part A, B or C lab PR is merged by the owner, move its pin in AI-DEMO-Standalone. Recipe (the same as releases 3.20 to 3.23):
 
-1. New worktree of AI-DEMO-Standalone `origin/main`. Read `VERSION` on main (it was 3.22 on 2026-12-01; another session may have bumped it).
+1. New worktree of AI-DEMO-Standalone `origin/main`. Read `VERSION` on main (it was 3.23 on 2026-12-01 after release 3.23; another session may have bumped it).
 2. Pin: `git update-index --cacheinfo 160000,<full lab origin/main sha>,standalone/<lab>` (no checkout needed).
 3. `VERSION`: bump the minor. `RELEASE_NOTES.md`: a new `## <version> (<date>)` entry directly under the marker line, section **Improved** for changes to existing labs, **New labs** only for a new lab; one bullet per lab with its registry port (read it from `standalone/demo-shelf-LAB/data/demos.json`, for example agent-governance-lab is 7300). `UPDATES.md`: replace the banner text after the marker.
 4. If a lab joins or changes classification, `docs/REAL-PREREQUISITES.md` must list it (a drift test fails otherwise).
@@ -83,7 +100,7 @@ For every item: the PR link; the files changed; the test that fails on the old t
 
 **One item:** "In curtismu7/AI-DEMO-Standalone read docs/HANDOFF-2026-12-01-remaining-deck-work-for-kimi.md and follow it. Do item <A1> only. Worktree, own branch, one PR, do not merge. Report as in section 7. You cannot ask questions: write BLOCKED with the question and continue with the next independent step."
 
-**Part A in order:** "Read the same doc. Do items A1, A2, A3 (skip A4 and A5 if their PRs exist), one lab and one PR each. After each PR stop and report before the next."
+**Part A in order:** "Read the same doc. Do items A1, A2, A3 (A4 and A5 are done), one lab and one PR each. After each PR stop and report before the next."
 
 **Part B:** "Read the same doc. Do Part B item 1 only, as the doc says: reproduce at 375px, fix shared/story/story.css, update its tests, one PR against AI-DEMO-Standalone, do not re-vendor, do not merge."
 
