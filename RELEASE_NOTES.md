@@ -20,6 +20,12 @@ whenever you bump VERSION; never edit an old entry.
 
 <!-- SHELF RELEASES BELOW — newest first, one "## version" heading per release -->
 
+## 3.24 (2026-12-01)
+
+**Improved**
+
+- coding-agents-LAB (Demo, port 7150): the header's **Real** now sends `real` to the AI Gateway rather than the lab's local `live` engine. The local-script action stays explicitly on Mock, a saved legacy `live` selection reopens Mock with an explanation, and Real cannot silently continue without its settings. This pin also carries merged PR #39: hook-contract corrections, an empty native response for Cursor's observe-only post-tool hook, and unrecognized JSON-RPC replies counted inconclusive rather than allowed. No live AI Gateway call through the corrected header was tested. Existing limitation, not fixed here: with FailClosed off and the gateway down, Real still shows an incorrect lab-generated ALLOW verdict.
+
 ## 3.23 (2026-12-01)
 
 **Improved**
