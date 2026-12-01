@@ -20,6 +20,13 @@ whenever you bump VERSION; never edit an old entry.
 
 <!-- SHELF RELEASES BELOW — newest first, one "## version" heading per release -->
 
+## 3.27 (2026-12-01)
+
+**Improved**
+
+- coding-agents-LAB (Demo, port 7150): notes for three changes already in the 3.26 pin; the lab does not change in this release. **An action nobody checked is no longer shown as ALLOW or DENY.** With FailClosed off and the gateway down, Real showed a lab-generated ALLOW (the limitation stated in 3.24). It now says NOT CHECKED: PROCEEDED, or NOT CHECKED: REFUSED when FailClosed is on, with no decision or rule lines (merged PR #43). A Real reply that is still `working` or `submitted` is recorded as not completed and is no verdict; with FailClosed on it is refused (merged PR #44). PR #43 also repairs the web test that failed at the 3.24 and 3.25 pin. No live AI Gateway call was made.
+- coding-agents-LAB: in Mock with Cursor selected, Evaluate shows an **interactive Cursor window drawn by the lab**, with a chat, a prompt composer, a list of scripted tools, an inert editor and a terminal (merged PR #45). Choosing an action, or sending the exact text of a scripted prompt, runs the lab's existing Mock evaluation; any other text gets a reply that says there is no model behind it. After an MCP call the hook only observes, and Allow or Reject on an ask is an acknowledgement only. It is simulated: no Cursor, model, shell, file or MCP action runs.
+
 ## 3.26 (2026-12-01)
 
 **Improved**
