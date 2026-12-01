@@ -357,3 +357,6 @@
 [submodule "standalone/q4-targets-LAB"]
 	path = standalone/q4-targets-LAB
 	url = https://github.com/curtismu7/q4-targets-LAB.git
+[submodule "standalone/ping-provisioning-mcp-LAB"]
+	path = standalone/ping-provisioning-mcp-LAB
+	url = https://github.com/curtismu7/ping-provisioning-mcp-LAB.git

@@ -114,6 +114,10 @@ licence or the YES is missing. See `shared/ping-shared/README.md`, "Getting a lo
   `scripts/pingfederate-setup.sh` installs a local one. README "Settings file".
 - `poppy-demo-LAB`: a PingFederate CIMD policy for the agent URL and the app reachable over https.
   `docs/setup.md`.
+- `ping-provisioning-mcp-LAB`: `PINGFEDERATE_ADMIN_PASSWORD` (optionally `PINGFEDERATE_ADMIN_API_BASE`,
+  `PINGFEDERATE_ADMIN_USER`) in the `.env` beside the compose file or your shell, for the `pf_admin_*` and `ciba_run`
+  tools; they refuse to start a call until it is set. `token_replay` and the read-only `mcp_conformance_run` need
+  nothing. README "Run".
 - `token-workbench-LAB`: can use a PingFederate as the issuer (see section B).
 - **NOT YET STANDALONE: needs a repoint.** `jit-lab-LAB` PF path: `JIT_LAB_PF_CLIENT_SECRET` for client
   `jit-lab-agent` on a PingFederate engine at `https://local.ping-devops.com:9031` (the AI-DEMO2 address, not
