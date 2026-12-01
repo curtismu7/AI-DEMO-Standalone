@@ -83,6 +83,7 @@ export default function MovieReel({ hops = [], selected = null, onSelect }) {
                 <span className="rl-f__n">{h.n}</span>
                 <span className="rl-f__l">{lane.label}</span>
                 <b className="rl-f__t">{txt(h.title)}</b>
+                {h.narrative && <span className="rl-f__narrative">{txt(h.narrative)}</span>}
                 {density === "detailed" && h.fact && <span className="rl-f__fact">{txt(h.fact)}</span>}
                 <span className="rl-f__st">{verdictWord(h.verdict)}</span>
               </button>

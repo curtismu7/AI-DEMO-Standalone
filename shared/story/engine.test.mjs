@@ -368,7 +368,14 @@ test('the state says what kind of prompt is up: text (press Send) or press (an e
     { key: 'closing', type: 'slide', trigger: 'load' }] });
   await go(r.story.start()); assert.equal(r.story.state().promptKind, 'text');
   await go(r.story.next()); assert.equal(r.story.state().promptKind, 'press');
-  await go(r.story.next()); assert.equal(r.story.state().promptKind, null);
+  const cap = r.last('cap');
+  assert.equal(cap.target().sel, '#who');
+  assert.equal(cap.actionTarget().sel, '#who', 'the caption points at the exact button the viewer must press');
+  r.here.delete('#who');
+  assert.equal(cap.actionTarget(), null, 'a missing action falls back to the target rather than making the caption unusable');
+  r.here.add('#who');
+  await go(r.story.next()); assert.equal(r.story.state().promptKind, null, 'the closing slide has no prompt');
+  assert.equal(r.calls.filter((c) => c[0] === 'cap').at(-1)[1].actionTarget().sel, '#who', 'the last bubble highlight follows its page region again');
 });
 
 
