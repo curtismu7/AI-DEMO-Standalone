@@ -25,8 +25,8 @@ export default function BeatMock() {
     <button type="button" className="quiet" onClick={() => setTheme((t) => t === "light" ? "dark" : "light")}>Switch light / dark</button>
     <div className="work">
       <AgentColumn agent={{ initials: "AG", name: "Refund approval agent with a deliberately long name", actingFor: "AirGuard Airlines support" }}
-        status={open ? "waiting" : "done"} turns={[{ id: 1, you: "Refund $300", text: "The request is recorded. No money moved yet." }, { id: 2, text: "The last conversation line stays above the approval and composer." }]}
-        now={{ state: open ? "held" : "done", word: open ? "Waiting" : "Done", text: open ? "Your approval is needed before the tool runs." : "The approval has an answer.", announce: open ? "Waiting for approval" : "Done" }}
+        status="ready" turns={[{ id: 1, you: "Refund $300", text: "The request is recorded. No money moved yet." }, { id: 2, text: "The last conversation line stays above the approval and composer." }]}
+        now={{ state: open ? "working" : "done", word: open ? "Now" : "Done", text: open ? "The approval is pending while the agent remains ready." : "The approval has an answer.", announce: open ? "" : "Done" }}
         beat={open ? <Beat title="Approve the $300 refund" phase={phase} currentStep={2} expiresAt={Date.now() + 600000} receipt={<dl className="kv"><div><dt>Amount</dt><dd>$300</dd></div><div><dt>Authority</dt><dd>A person must approve this request.</dd></div></dl>}
           onApprove={async () => { if (failure) throw new Error("The approval service is unavailable."); setPhase("granted"); }} onDeny={async () => { setPhase("refused"); }} onExpire={expiry ? async () => expiry === "ok" : null} /> : null}
         composer={{ kind: "chat", onSubmit: setSent }} />
