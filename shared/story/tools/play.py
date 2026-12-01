@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Check Play for me in a real browser: Next never moves by itself, Play moves on by the video's hold, Pause freezes and Resume continues, a real click hands the story
-back, and a full unattended run reaches the end.  python3 play.py --base http://127.0.0.1:6881 [--count-selector '#messages .message.user'] [--max-seconds 420]
+back, and a full unattended run reaches the end.  python3 play.py --base http://127.0.0.1:6881 [--count-selector '#messages .message.user'] [--max-seconds 600]
 Same needs and testids as walk.py. Exit code 1 when a check fails. The unattended run is at Faster speed and can take minutes (the holds are real time)."""
 import argparse, json, sys, time
 from playwright.sync_api import sync_playwright
-ap = argparse.ArgumentParser(); ap.add_argument("--base", required=True); ap.add_argument("--count-selector", default=""); ap.add_argument("--max-seconds", type=int, default=420)
+ap = argparse.ArgumentParser(); ap.add_argument("--base", required=True); ap.add_argument("--count-selector", default=""); ap.add_argument("--max-seconds", type=int, default=600)
+SETTLE_MS = 18000   # longer than the longest Normal hold (hold.js SLIDE_MAX_SECS, 15 s): a shorter wait cannot tell "frozen" from "still holding"
 a = ap.parse_args(); BAR = "[data-testid=story-bar]"; rep = {"console_errors": []}
 st = lambda pg: pg.get_attribute(BAR, "data-status") if pg.locator(BAR).count() else None
 def shown(pg):
@@ -18,11 +19,11 @@ with sync_playwright() as p:
     pg.on("console", lambda m: rep["console_errors"].append(m.text) if m.type == "error" else None); pg.on("pageerror", lambda e: rep["console_errors"].append(str(e)))
     pg.goto(a.base + "/"); pg.wait_for_selector("[data-testid=story-toggle]")
     pg.click("[data-testid=story-toggle-story]"); pg.wait_for_selector(BAR)
-    first = shown(pg); pg.wait_for_timeout(14000); rep["next_mode_stays_put"] = shown(pg) == first
+    first = shown(pg); pg.wait_for_timeout(SETTLE_MS); rep["next_mode_stays_put"] = shown(pg) == first
     pg.select_option("[data-testid=story-speed]", "normal"); t0 = time.time(); pg.click("[data-testid=story-play]")
-    while shown(pg) == first and time.time() - t0 < 16: pg.wait_for_timeout(100)
+    while shown(pg) == first and time.time() - t0 < SETTLE_MS / 1000: pg.wait_for_timeout(100)
     rep["moved_on_after_hold"] = shown(pg) != first; rep["first_hold_seconds"] = round(time.time() - t0, 1)
-    cur = shown(pg); pg.click("[data-testid=story-pause]"); pg.wait_for_timeout(12000)
+    cur = shown(pg); pg.click("[data-testid=story-pause]"); pg.wait_for_timeout(SETTLE_MS)
     rep["pause_froze_it"] = shown(pg) == cur and pg.inner_text("[data-testid=story-play]") == "Resume"
     pg.click("[data-testid=story-play]"); pg.wait_for_timeout(500); rep["resume_works"] = pg.locator("[data-testid=story-pause]").count() == 1
     pg.mouse.click(5, 500); pg.wait_for_timeout(600)

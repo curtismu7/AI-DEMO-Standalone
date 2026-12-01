@@ -165,6 +165,13 @@ test('Play at Faster never holds a slide below its reading time (the floor), and
   await r.clk.advance(1); assert.equal(r.story.state().key, 'p_prompt', 'at the floor');
 });
 
+test('a prompt step keeps its own fixed seconds at Faster: no floor, however many words', async () => {
+  const r = rig(); r.captions.steps.p_prompt = { ...r.captions.steps.p_prompt, text: w(40) }; r.story.setSpeed('faster');
+  await go(r.story.start()); await go(r.story.next()); await tick(); r.story.play(); await tick();
+  await r.clk.advance(3014); assert.deepEqual(r.host.sent, [], 'not before 4.5 s x 0.67');
+  await r.clk.advance(1); assert.deepEqual(r.host.sent, ['p_prompt']);
+});
+
 test('a slide too long to read in its hold: Play keeps the 15 s ceiling at Normal, and Faster is not longer than Normal', async () => {
   for (const [speed, ms] of [['normal', 15000], ['faster', 15000], ['slower', 22500]]) {
     const r = rig(); r.captions.opening = { ...r.captions.opening, lead: w(93) }; r.story.setSpeed(speed);

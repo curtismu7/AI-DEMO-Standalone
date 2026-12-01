@@ -29,7 +29,7 @@ export function slideHold(slide) {
   return Math.min(SLIDE_MAX_SECS, Math.max(6.0, slideWords(slide) * 0.25 + 3.0));
 }
 
-// The least time the words need at READ_WPM_MAX. holdMs never takes Faster below it.
+// The least time the words need at READ_WPM_MAX. holdMs caps it at the hold itself. A step with its own fixed seconds (a prompt step) has no floor.
 export const readFloorSecs = (wordCount) => (Math.max(0, wordCount || 0) * 60) / READ_WPM_MAX;
 export const wordsPerMinute = (wordCount, secs) => (secs > 0 ? (wordCount * 60) / secs : Infinity);
 

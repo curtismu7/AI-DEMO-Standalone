@@ -2,7 +2,7 @@
 // (max(5.0, words*0.30+2.2); the slide formula min(10.0, max(6.0, words*0.25+3.0)) had its ceiling raised to 15.0 on 2026-11-30, see docs/specs/2026-11-30-readable-holds.md). node --test shared/story/*.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bubbleHold, slideHold, holdMs, speedFactor, words, SPEEDS, readFloorSecs, unreadable, wordsPerMinute, READ_WPM_MAX } from './hold.js';
+import { bubbleHold, slideHold, holdMs, speedFactor, words, SPEEDS, slideWords, bubbleWords, readFloorSecs, unreadable, wordsPerMinute, READ_WPM_MAX } from './hold.js';
 
 const w = (n) => Array.from({ length: n }, (_, i) => `w${i}`).join(' ');
 
@@ -44,7 +44,7 @@ test('words() splits on any whitespace like Python split(), and survives null', 
   assert.equal(words(null), 0);
 });
 
-test('the reading floor: no speed multiplier goes below words x 60 / 220; no floor given is the old behaviour', () => {
+test('the reading floor: Faster does not go below words x 60 / 220; no floor given is the old behaviour', () => {
   assert.equal(READ_WPM_MAX, 220);
   assert.equal(readFloorSecs(0), 0); assert.equal(readFloorSecs(null), 0);
   assert.equal(holdMs(8.2, 'faster', 7), 7000, 'Faster stops at the floor');
@@ -78,4 +78,19 @@ test('the floor never takes a hold above its own Normal hold: the 15 s slide cei
     assert.equal(faster, Math.round(Math.max(secs * 0.67, Math.min(floor, secs)) * 1000), `${n} words, Faster`);
   }
   assert.equal(holdMs(8.2, 'faster', 9), 8200, 'a floor above the hold stops at the hold');
+});
+
+test('unreadable: the boundary is 55 words (readable in 15 s) and 56 (not), for the opening, the closing and a named slide', () => {
+  const slide = (n) => ({ lead: w(n) });
+  for (const where of ['opening', 'closing']) {
+    assert.deepEqual(unreadable({ [where]: slide(55) }), [], `${where} 55`);
+    assert.deepEqual(unreadable({ [where]: slide(56) }).map((x) => x.key), [where], `${where} 56`);
+  }
+  assert.deepEqual(unreadable({ slides: { s: slide(55), t: slide(56) } }).map((x) => x.key), ['t']);
+});
+
+test('the word counts are literal: every slide field except the title, and the text of a bubble runs into its first line with no space', () => {
+  assert.equal(slideWords({ title: 'not counted at all', lead: 'a b', colA: { lines: ['c', 'd e'] }, colB: { lines: ['f g h'] }, verdict: 'i' }), 9);
+  assert.equal(bubbleWords('a b', ['c d', 'e']), 4, '"a bc d e": the text runs into the first line');
+  assert.equal(bubbleWords('a b', []), 2);
 });
