@@ -151,6 +151,18 @@ function audit(themeMap, label) {
   return seen;
 }
 
+test('all five chip states have contrast on their tint', () => {
+  for (const theme of ['light', 'dark']) {
+    const { light, darks } = blockMap(fs.readFileSync(SHEET, 'utf8'));
+    const tokens = theme === 'light' ? light : new Map([...light, ...darks[0]]);
+    const tone = { ok: ['--status-ok', '--ok-bg'], deny: ['--status-deny', '--deny-bg'], wait: ['--status-warn', '--warn-bg'], info: ['--status-info', '--info-bg'], neutral: ['--text', '--surface-2'] };
+    for (const [name, [fg, bg]] of Object.entries(tone)) {
+      const ratio = contrast(rgbOf(tokens.get(fg), tokens), rgbOf(tokens.get(bg), tokens));
+      assert.ok(ratio >= 4.5, `${theme} ${name}: ${fg} on ${bg} is ${ratio.toFixed(2)}:1`);
+    }
+  }
+});
+
 test('light theme: every PAIRS pair holds AA; no unpaired colour token', () => {
   const { light } = blockMap(fs.readFileSync(SHEET, 'utf8'));
   audit(light, 'light');
