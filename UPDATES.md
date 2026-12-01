@@ -11,4 +11,4 @@ To clear the notice: empty the file (or delete everything after the marker) and 
 
 <!-- SHELF NOTICE BELOW — text after this marker is shown to users -->
 
-3.24: **coding-agents-LAB** now sends Real to the AI Gateway, not the local engine. The local-script action stays on Mock. No live gateway call was tested; the known FailClosed-off ALLOW-on-gateway-down limitation is unchanged. Run update to pick it up.
+3.25: **privilege-semantic-cache-LAB** has a Real mode through your Privilege LLM gateway (needs your own gateway URL and key in its .env). Run update to pick it up.
