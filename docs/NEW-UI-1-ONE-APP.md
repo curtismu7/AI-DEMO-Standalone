@@ -9,7 +9,7 @@ Replace `<app>` (for example `hitl-mfa-lab-LAB`).
 ```
 Change <app> to the new UI. In curtismu7/AI-DEMO-Standalone, on main, read docs/NEW-UI-1-ONE-APP.md and follow it. Only this app.
 Build the shared pieces that are missing first, then stop and report (part A). After I say "continue", convert the app (part B).
-The owner has said go for shared/story: no.
+shared/story: only after feat/readable-holds is on main (section 3); otherwise park it.
 You cannot ask questions: write BLOCKED with the question and continue with the next step that does not depend on it.
 GitHub account curtismu7 only, no AI attribution, own worktrees, explicit staging, never force-push, never edit a vendored copy in a lab, Mock only, never merge. Tests first.
 ```
@@ -66,7 +66,7 @@ gh pr list --repo curtismu7/AI-DEMO-Standalone --state open
 
 Tests first for each piece. Tokens only. Rules keyed on data attributes, never bare `.chip` or `.verdict`. Add no library except `motion` at exactly `14.14.0`.
 
-**`shared/story` is not part of this** unless the prompt says the owner said go. Another session is editing it.
+**`shared/story`: the owner said yes (2026-11-30), on one condition:** the video session's branch `feat/readable-holds` (hold.js, engine.js, the pin) is merged to `main` first. Check: `gh pr list --repo curtismu7/AI-DEMO-Standalone --head feat/readable-holds --state merged` prints a row. If it does not, write `PARKED: waits for feat/readable-holds` for Story and do everything else. When it does, start from that `main`, build track E, and change nothing else in `shared/story`. It is its own commit, after A5.
 
 Then **stop and report**: the PR link, the test counts, what is BLOCKED, and the command to see the harness page.
 

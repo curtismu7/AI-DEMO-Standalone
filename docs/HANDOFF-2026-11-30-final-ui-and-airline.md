@@ -66,7 +66,7 @@ Build in the Map's phases: **H1** (mocks sync and harness), then **A to G and CS
 - **4.11 gates:** `test/top-menu-pin.test.mjs`, `test/mode-modal-pin.test.mjs`, `test/story-pin.test.mjs` (read-only on `shared/story`); implement or drop `check-top-menu.sh --pin`; vendor `mode-modal/`, `story/` and `th-bridge/` into the mocks with a page that mounts the header, the mode modal and the overlay.
 
 ### E. Live Story effects (not built; `docs/specs/2026-11-30-live-story-effects.md`)
-The spotlight, proof counter and chapter rail in live Story mode (owner 2026-11-30). **S1** overlay (a live spotlight that keeps the page scrollable, falling back to dim and box without magnify; `proof({ top })` under the shell header; `--story-rail-h` with the Story bar above the rail) and **S2** engine (`spot`, `host.runHops()`, `step.scene`, clearing on Exit, finish and destroy) go in ONE meta PR with **S3** (docs and pin). Then **S4** (the mocks story harness), then the owner merges, then **S5** (the hitl pilot), then **S6** (every other Story lab through the runbook's step 6). Its §4 has 11 acceptance criteria; the light theme is the one that matters. **`shared/story` belongs to another session: the owner's go first.** Gates to add with it: no hex or `rgba()` in `overlay.js` and `story.css`; every vendored `shared/story` file hashes to `main`; a `captions.md` using `## Style` passes `parseCaptions`; the dark-card pairs (title, lead, column headings, verdict) and the receipt tag pairs join `palette-contrast` PAIRS.
+The spotlight, proof counter and chapter rail in live Story mode (owner 2026-11-30). **S1** overlay (a live spotlight that keeps the page scrollable, falling back to dim and box without magnify; `proof({ top })` under the shell header; `--story-rail-h` with the Story bar above the rail) and **S2** engine (`spot`, `host.runHops()`, `step.scene`, clearing on Exit, finish and destroy) go in ONE meta PR with **S3** (docs and pin). Then **S4** (the mocks story harness), then the owner merges, then **S5** (the hitl pilot), then **S6** (every other Story lab through the runbook's step 6). Its §4 has 11 acceptance criteria; the light theme is the one that matters. **The owner's go for `shared/story` is given (2026-11-30), once `feat/readable-holds` is on `main`.** Gates to add with it: no hex or `rgba()` in `overlay.js` and `story.css`; every vendored `shared/story` file hashes to `main`; a `captions.md` using `## Style` passes `parseCaptions`; the dark-card pairs (title, lead, column headings, verdict) and the receipt tag pairs join `palette-contrast` PAIRS.
 
 ### F. Lab-owned tabs (the hitl pattern; mock pages `after-transfer-gate.html`, `after-diagram.html`, `after-talk-track.html`)
 These are **tabs of a lab**, each shown on its own mock page; they are not new routes or new apps. hitl-mfa-lab-LAB is the reference; any lab with the same kind of tab follows it in its conversion.
@@ -119,7 +119,7 @@ Unless the owner says otherwise:
 1. **B. W3 component CSS** (assigned to you).
 2. **C. Wave 2**, phase by phase (H1; A to G and CSS; I and J; K; L), each PR with its **H** docs.
 3. **D. Wave 4 leftovers.**
-4. **E. Live Story effects** (after the owner's go for `shared/story`).
+4. **E. Live Story effects** (the owner's go is given, 2026-11-30; it starts once `feat/readable-holds` is on `main`).
 5. **I. The pilots**, then conversions and sweeps, with **G** inside each conversion.
 
 The airline side task (section 9) does not re-vendor stylesheets, so the owner may run it in parallel.
@@ -152,7 +152,7 @@ Write each as a `BLOCKED` question when it affects your work; never decide it:
 
 ## 7. Boundaries, PR body, and traps
 
-**Boundaries:** `shared/story/` belongs to the Claude session `ai-demo-standalone-aa` (owner's go first). The fleet re-vendor pass has no owner: never run `scripts/rollout-palette.mjs` across the fleet. AI-DEMO2 is out of scope and read-only. Running containers are the owner's (the Demo Shelf). Never push to, adopt or close another agent's branch, worktree or PR (the 107 `palette-rollout-*` PRs were closed on 2026-11-30 as out of date; their branches remain, do not build on them). **Never merge.**
+**Boundaries:** `shared/story/`: the owner's go for track E is given (2026-11-30), once the video session's `feat/readable-holds` is on `main`; any other change there still needs the owner. The fleet re-vendor pass has no owner: never run `scripts/rollout-palette.mjs` across the fleet. AI-DEMO2 is out of scope and read-only. Running containers are the owner's (the Demo Shelf). Never push to, adopt or close another agent's branch, worktree or PR (the 107 `palette-rollout-*` PRs were closed on 2026-11-30 as out of date; their branches remain, do not build on them). **Never merge.**
 
 **Each component PR body:** an acceptance table (# | criterion | test | fails on `main`, quoting the expected and received values, never an import error | passes here); one mutation run per new test; the gate output with counts; the browser matrix (1600 and 375, light and dark, reduced motion on and off) with screenshot paths and every difference from the mock explained; the expected red (V1, `check-ui-standard.sh`, each lab's CI) next to `main`'s baseline; the independent review marked PENDING with the diff saved (you cannot review your own diff).
 
@@ -192,10 +192,10 @@ Then add one of these:
 - **8.1 W3:** `Build track B (W3 component CSS) as one PR. Ask (BLOCKED) whether the §3.1 buttons, forms and data states go in it if you are unsure.`
 - **8.2 Wave 2:** `Build track C, phase <H1 | A-G and CSS | I and J | K | L> (or package <WP-x>), one PR per package, with its track H documents.`
 - **8.3 Wave 4 leftovers:** `Build track D (D7 control bar, then the 4.11 pin tests), one PR each.`
-- **8.4 Live Story:** `Build track E: S1+S2+S3 as one meta PR. The owner has said go for shared/story: <yes | no>.`
+- **8.4 Live Story:** `Build track E: S1+S2+S3 as one meta PR. shared/story: only after feat/readable-holds is on main.`
 - **8.5 Documents:** `Do track H for the in-repo documents of waves <list>; list the owner's out-of-repo files in your report.`
 - **8.6 One lab:** `Convert <lab> (the runbook, single mode).`
-- **8.6b HITL, start to finish (the first test app):** `Build docs/HITL-FINAL-UI-TARGET.md from section 1a, step 0 to step <3 | 7 | 9>. The owner has said go for shared/story: <yes | no>.`
+- **8.6b HITL, start to finish (the first test app):** `Build docs/HITL-FINAL-UI-TARGET.md from section 1a, step 0 to step <3 | 7 | 9>. shared/story: only after feat/readable-holds is on main.`
 - **8.7 Sweep:** `Sweep <all | the labs> (the runbook, section 6). A sweep never builds components.`
 - **8.8 Airline:** `Airline sweep (section 9 of this handoff).`
 
