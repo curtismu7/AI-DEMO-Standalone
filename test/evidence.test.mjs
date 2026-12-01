@@ -18,6 +18,14 @@ test("evidence.sha256 pins every file a lab copies, including its tests and fixt
   for (const [hash, file] of pins) assert.equal(createHash("sha256").update(read(file)).digest("hex"), hash, `${file}: regenerate evidence.sha256`);
 });
 
+test("compact recorded method/path wraps in its available rail rather than clipping", () => {
+  const rule = read("evidence.css").match(/\.ev-call--compact \.ev-call__request\s*\{[^}]+\}/)?.[0] || "";
+  assert.match(rule, /overflow-wrap:\s*anywhere/);
+  assert.match(rule, /word-break:\s*break-word/);
+  assert.match(rule, /white-space:\s*pre-wrap/);
+  assert.doesNotMatch(rule, /text-overflow:\s*ellipsis|overflow:\s*hidden|white-space:\s*nowrap/);
+});
+
 test("evidence text meets the final UI scale and the sequence only scrolls horizontally", () => {
   const css = read("evidence.css").replace(/\/\*[\s\S]*?\*\//g, "");
   assert.doesNotMatch(css, /font-size:\s*[^;]*(?:\d+px|[^;]*\bem\b)/);

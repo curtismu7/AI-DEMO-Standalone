@@ -16,12 +16,12 @@ Written for: the building agent (Kimi Pro, or GLM) that works alone, one item at
 | A5 | **DONE.** coding-agents-LAB #37 merged (6d2ff4a4), the Provenance tab. |
 | B1 to B6 | **Not started.** No change to `shared/story`, `shared/json`, `shared/diagram-kit`, `shared/gateway-trace`, `shared/mode-modal` or `shared/top-menu` since 2026-12-01. (Open meta PRs #836, #841 and #842 are the new-UI and readable-holds work, not these items.) |
 | C1 | **Not started.** Both `diagrams.sha256` files still say the diagram is not in diagram-studio main. |
-| C2 | **Not started.** `docs/deck-coverage-2026-11-23.md` is unchanged since release 3.19. |
+| C2 | **DONE** (2026-12-01, PR #860 merged). The matrix marks the closed gaps and keeps A1 to A3, E1, E2, SIEM and the Endpoint Controller open. When A1 to A3 or E1 or E2 merge, edit the matching row there. |
 | C3 | **Not started.** The tracker rows for `agent-governance-lab`, `ai-policies-lab` and `diagram-studio` are still `down` / `—` for the tile controls; `privilege-model-armor-lab` has proof by compose only, not through the tile. |
-| D | **Done for A4 and A5** (release 3.23, PR #839 merged; `VERSION` is now **3.23**). Open for everything else as it merges. |
+| D | **Done for A4 and A5** (release 3.23, PR #839 merged; `VERSION` is now **3.25**). Open for everything else as it merges. |
 | E1, E2 | **Not started.** AI-DEMO2 has no open PR for them. |
 
-Releases so far: 3.19 (personal-agents-LAB, q4-targets-LAB), 3.20 (model-armor Gemini Live and Vertex, agent-governance Agent graph), 3.21 (ai-policies Slack approval channel), 3.22 (diagram-studio, two new diagrams), 3.23 (semantic-cache scope limits, coding-agents Provenance tab). Section 6 is unchanged. One new fact for it: `coding-agents-LAB` has an unrelated open PR #39 from another session; do not touch it.
+Releases so far: 3.19 (personal-agents-LAB, q4-targets-LAB), 3.20 (model-armor Gemini Live and Vertex, agent-governance Agent graph), 3.21 (ai-policies Slack approval channel), 3.22 (diagram-studio, two new diagrams), 3.23 (semantic-cache scope limits, coding-agents Provenance tab), 3.24 (another session: coding-agents Real goes to the AI Gateway), 3.25 (semantic-cache Real mode through the owner's LLM gateway; needs the owner's key, not run live). Section 6 is unchanged, plus one owner action: the key for the semantic-cache Real mode goes in that lab's `.env` and in Bitwarden.
 
 ## 0. Rules (repeat them to any subagent you start)
 
@@ -60,7 +60,7 @@ Process for each: reproduce at 375px first; fix in `AI-DEMO-Standalone/shared/`;
 ## 3. Part C: small follow-ups
 
 - **C1. Lab notes after the studio merge.** `personal-agents-LAB/server/diagrams/diagrams.sha256` and `q4-targets-LAB/server/diagrams/diagrams.sha256` still say the diagram is not in diagram-studio main. It is now (diagram-studio-LAB commit `0b9ff48`, PR #42), byte-identical, so the pinned hashes already match (`edd1bcfa7c1d...` and `2677868aa532...` prefixes). Edit only the comment lines: say the studio carries it, name that commit, keep the hash lines unchanged, and run each lab's tests (a test pins the file). One small PR per lab.
-- **C2. Coverage matrix.** Update `docs/deck-coverage-2026-11-23.md`: mark the gaps now closed (personal agents, Gemini Live, Vertex, agent graph, Q4 previews, Slack lab side, studio diagrams), the Part A rows when they merge, and keep SIEM and the real Endpoint Controller as open.
+- **C2. Coverage matrix. DONE 2026-12-01 (PR #860).** Keep it current as items merge. It was to update `docs/deck-coverage-2026-11-23.md`: mark the gaps now closed (personal agents, Gemini Live, Vertex, agent graph, Q4 previews, Slack lab side, studio diagrams), the Part A rows when they merge, and keep SIEM and the real Endpoint Controller as open.
 - **C3. Shelf controls sweep** for the labs whose tracker rows are `—` or were reset after rebuilds: `agent-governance-lab`, `privilege-model-armor-lab`, `ai-policies-lab`, `diagram-studio`. Follow `~/Development/HANDOFF-2026-11-22-shelf-controls-sweep.md` exactly (Details, Repo, Copy start command, Stop, the "This lab isn't running" page, Start), one lab at a time, and write each result in `~/Development/SHELF-START-SWEEP.md` as the procedure says. The cap is 60 running (read the header count first). Only stop a lab you are sweeping. A scripted Playwright run with clipboard permissions works well; the first down-page check must match the path without a slash (the page prints `agent-governance-lab`, not `/agent-governance-lab`).
 
 ## 4. Part D: pin and release the merged lab changes
