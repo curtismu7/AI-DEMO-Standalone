@@ -1,14 +1,15 @@
 // Story overlay, toggle and bar (vitest + Testing Library + jsdom). Run where the folder is vendored (web/src/story/).
+import storyCss from "./story.css?raw";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import StoryToggle, { readView, storyKey } from "./StoryToggle";
 import StoryBar from "./StoryBar";
 import { createOverlay } from "./overlay";
 
-beforeEach(() => { localStorage.clear(); document.documentElement.style.cssText = ""; document.body.innerHTML = ""; document.querySelectorAll(".story-hl,.story-bub,.story-slide,.story-rail,.story-proof").forEach((e) => e.remove()); });
+beforeEach(() => { localStorage.clear(); vi.spyOn(window, "scrollBy").mockImplementation(() => {}); document.documentElement.style.cssText = ""; document.body.innerHTML = ""; document.querySelectorAll(".story-hl,.story-bub,.story-slide,.story-rail,.story-proof").forEach((e) => e.remove()); });
 const made = [];
 const mk = (opts) => { const o = createOverlay(opts); made.push(o); return o; };   // every overlay is destroyed after its test: a live one keeps listening for resize
-afterEach(() => { made.splice(0).forEach((o) => o.destroy()); document.getElementById("story-style")?.remove(); });
+afterEach(() => { made.splice(0).forEach((o) => o.destroy()); document.getElementById("story-style")?.remove(); vi.restoreAllMocks(); });
 
 describe("createOverlay: run receipt slide", () => {
   const base = { title: "What this run left behind", lead: "From the logs.", verdict: "Excerpt.", style: "receipt" };
@@ -84,13 +85,13 @@ describe("createOverlay: chapter rail", () => {
     // jsdom's window is 768 high: the box ends at 768 - 70 (+5 ring) = 703, not 773
     expect(parseFloat(document.querySelector(".story-hl").style.top) + parseFloat(document.querySelector(".story-hl").style.height)).toBe(703);
   });
-  test("a target under the rail never gets a negative-height red box, and the scroll margins are put back", () => {
+  test("a target wholly under the rail has no highlight, and scroll margins are put back", () => {
     document.body.innerHTML = '<div id="t"></div>';
     const t = document.getElementById("t"); t.getBoundingClientRect = () => ({ left: 100, top: 740, width: 300, height: 60, right: 400, bottom: 800 });
     const o = mk(); o.rail({ scenes, index: 0, step: 0, steps: 1 });
     document.querySelector(".story-rail").getBoundingClientRect = () => ({ height: 70 });
     o.cap({ n: 1, total: 1, title: "t", text: "x", target: "#t" });
-    expect(parseFloat(document.querySelector(".story-hl").style.height)).toBeGreaterThanOrEqual(0);
+    expect(document.querySelector(".story-hl")).toBeNull();
     expect(t.style.scrollMarginBottom).toBe(""); expect(t.style.scrollMarginTop).toBe("");
   });
   test("a label is text, not markup", () => {
@@ -450,6 +451,7 @@ describe("createOverlay: proof counter (idea 2)", () => {
 describe("createOverlay", () => {
   test("a bubble shows the number, 'n of N', the title and text, and a highlight on its target", () => {
     document.body.innerHTML = '<button id="send">Send</button>';
+    document.getElementById("send").getBoundingClientRect = () => ({ left: 50, top: 100, width: 80, height: 30, right: 130, bottom: 130 });
     const o = mk();
     o.cap({ n: 2, total: 5, title: "Ask", text: "Press Send.", target: "#send", lines: ["asks: a question"] });
     expect(document.querySelector(".story-bub h3").textContent).toBe("Ask");
@@ -569,6 +571,198 @@ describe("createOverlay", () => {
       await new Promise((r) => setTimeout(r, 60));
       expect(under(placed(), bar)).toBe(false);
     } finally { HTMLElement.prototype.getBoundingClientRect = orig; }
+  });
+
+  test("regression: a late-growing Story bar scrolls an actionable phone control clear on the queued draw", async () => {
+    const rect = (x) => ({ ...x, right: x.left + x.width, bottom: x.top + x.height });
+    document.body.innerHTML = '<div id="t"><button id="control">PRIVILEGE</button></div><div class="story-bar"></div>';
+    const control = document.getElementById("control");
+    let barTop = 580;
+    let controlTop = 654;
+    control.getBoundingClientRect = () => rect({ left: 35, top: controlTop, width: 303, height: 35 });
+    control.scrollIntoView = vi.fn(() => { controlTop = 554; });
+    document.getElementById("t").getBoundingClientRect = () => rect({ left: 16, top: 212, width: 358, height: 624 });
+    document.querySelector(".story-bar").getBoundingClientRect = () => rect({ left: 14, top: barTop, width: 362, height: 756 - barTop });
+    const oldSize = Object.fromEntries(["innerWidth", "innerHeight"].map((name) => [name, Object.getOwnPropertyDescriptor(window, name)]));
+    Object.defineProperties(window, { innerWidth: { value: 390, configurable: true }, innerHeight: { value: 844, configurable: true } });
+    const nudge = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+    const o = mk();
+    try {
+      barTop = 580;
+      o.cap({ n: 1, total: 1, title: "t", text: "x", target: "#t", actionTarget: control, prefer: "below" });
+      await act(async () => { await new Promise((r) => setTimeout(r, 40)); });
+      expect(control.scrollIntoView).toHaveBeenCalledTimes(2);
+      expect(nudge).toHaveBeenCalledWith({ top: 18, left: 0, behavior: "instant" });
+      expect(control.style.scrollMarginBottom).toBe("");
+    } finally { o.destroy(); Object.defineProperties(window, oldSize); }
+  });
+
+  test("regression: a viewport-clamped highlight never becomes the placement target; a target's own controls stay clickable", () => {
+    const bar = { left: 14, top: 580, width: 362, height: 176 };
+    const target = { left: 16, top: 144, width: 358, height: 624 };
+    document.body.innerHTML = '<div id="t"><button id="allowed">ALLOW</button><button id="control">PRIVILEGE</button></div><div class="story-bar"></div>';
+    const rect = (x) => ({ left: x.left, top: x.top, width: x.width, height: x.height, right: x.left + x.width, bottom: x.top + x.height });
+    document.getElementById("t").getBoundingClientRect = () => rect(target);
+    const controlBox = rect({ left: 115, top: 434, width: 190, height: 47 });
+    document.getElementById("allowed").getBoundingClientRect = () => rect({ left: 115, top: 330, width: 190, height: 47 });
+    const control = document.getElementById("control");
+    control.getBoundingClientRect = () => controlBox;
+    control.scrollIntoView = vi.fn();
+    document.querySelector(".story-bar").getBoundingClientRect = () => rect(bar);
+    const orig = HTMLElement.prototype.getBoundingClientRect;
+    const oldSize = Object.fromEntries(["innerWidth", "innerHeight"].map((name) => [name, Object.getOwnPropertyDescriptor(window, name)]));
+    Object.defineProperties(window, { innerWidth: { value: 390, configurable: true }, innerHeight: { value: 844, configurable: true } });
+    HTMLElement.prototype.getBoundingClientRect = function () { return this.classList.contains("story-bub") ? rect({ left: 0, top: 0, width: 358, height: 160 }) : orig.call(this); };
+    try {
+      const o = mk(); o.cap({ n: 1, total: 1, title: "t", text: "x", target: "#t", actionTarget: () => document.getElementById("control"), prefer: "below" });
+      // The tall card may still be centered when no actionable control exists. The
+      // small press control must use end clearance instead, making room above it.
+      expect(control.scrollIntoView).toHaveBeenCalledWith({ block: 'end', inline: 'nearest', behavior: 'instant' });
+      const p = placed();
+      const hl = document.querySelector(".story-hl");
+      const liveControl = document.getElementById("control").getBoundingClientRect();
+      const hb = { left: parseFloat(hl.style.left), top: parseFloat(hl.style.top), width: parseFloat(hl.style.width), height: parseFloat(hl.style.height) };
+      // The old code placed below the viewport-clamped box, covering the real target and its control.
+      const liveBar = document.querySelector(".story-bar").getBoundingClientRect();
+      expect(under(p, liveBar, 358, 160)).toBe(false);
+      // The finite highlight is the card's first enabled scenario control. The caption does
+      // not cover that control or the tall card's remainder, so the next control stays clickable.
+      expect(liveControl.width).toBe(190);
+      expect(liveControl.height).toBe(47);
+      expect(hb.top).toBe(liveControl.top - 5);
+      expect(under(p, hb, 358, 160)).toBe(false);
+      expect(hb.top + hb.height).toBeLessThan(liveBar.top);
+      expect(p.top + 160).toBeLessThanOrEqual(hb.top);
+    } finally { HTMLElement.prototype.getBoundingClientRect = orig; Object.defineProperties(window, oldSize); }
+  });
+
+  // A non-actionable panel taller than the remaining phone band cannot be
+  // separated from a full-width caption without changing the presentation.
+  // Browser evidence keeps this residual intersection explicit and failing.
+
+  test("regression: a fully clipped target has no zero-sized placement highlight", () => {
+    document.body.innerHTML = '<button id="t">offscreen</button>';
+    document.getElementById("t").getBoundingClientRect = () => ({ left: 100, top: 900, width: 100, height: 30, right: 200, bottom: 930 });
+    const oldSize = Object.fromEntries(["innerWidth", "innerHeight"].map((name) => [name, Object.getOwnPropertyDescriptor(window, name)]));
+    Object.defineProperties(window, { innerWidth: { value: 390, configurable: true }, innerHeight: { value: 844, configurable: true } });
+    try {
+      const o = mk(); o.cap({ n: 1, total: 1, title: "t", text: "x", target: "#t" });
+      expect(document.querySelector(".story-hl")).toBeNull();
+      expect(document.querySelector(".story-tail")).toBeNull();
+    } finally { Object.defineProperties(window, oldSize); }
+  });
+
+  // Reduced-motion cascade is verified in Chromium, whose CSS engine implements
+  // prefers-reduced-motion and transition shorthand (jsdom does not). See the PR evidence.
+
+  test("regression: an explicit bottom-left phone caption clears its target and the bar", () => {
+    const rect = (x) => ({ ...x, right: x.left + x.width, bottom: x.top + x.height });
+    document.body.innerHTML = '<button id="t">audit</button><div class="story-bar"></div>';
+    document.getElementById("t").getBoundingClientRect = () => rect({ left: 16, top: 700, width: 100, height: 40 });
+    document.querySelector(".story-bar").getBoundingClientRect = () => rect({ left: 14, top: 570, width: 362, height: 110 });
+    const rail = document.createElement("div");
+    const o = mk();
+    o.proof({ cells: [{ label: "hops run", value: 1 }], top: () => 0 });
+    document.querySelector(".story-proof").getBoundingClientRect = () => rect({ left: 0, top: 0, width: 390, height: 129, bottom: 129 });
+    o.rail({ scenes: [{ key: "audit", label: "Audit" }], index: 0, step: 1, steps: 1 });
+    document.querySelector(".story-rail").getBoundingClientRect = () => rect({ left: 0, top: 764, width: 390, height: 80 });
+    const orig = HTMLElement.prototype.getBoundingClientRect;
+    const oldSize = Object.fromEntries(["innerWidth", "innerHeight"].map((name) => [name, Object.getOwnPropertyDescriptor(window, name)]));
+    Object.defineProperties(window, { innerWidth: { value: 390, configurable: true }, innerHeight: { value: 844, configurable: true } });
+    HTMLElement.prototype.getBoundingClientRect = function () { return this.classList.contains("story-bub") ? rect({ left: 0, top: 0, width: 358, height: 313 }) : orig.call(this); };
+    try {
+      const o = mk(); o.cap({ n: 1, total: 1, title: "audit", text: "x", target: "#t", place: "bl" });
+      const p = placed();
+      const hl = document.querySelector(".story-hl");
+      const hb = { left: parseFloat(hl.style.left), top: parseFloat(hl.style.top), width: parseFloat(hl.style.width), height: parseFloat(hl.style.height) };
+      expect(hb.width).toBe(110);
+      expect(hb.height).toBe(50);
+      expect(under(p, hb, 358, 313), JSON.stringify({ p, hb })).toBe(false);
+      expect(under(p, document.querySelector(".story-bar").getBoundingClientRect(), 358, 313)).toBe(false);
+      expect(p.top).toBeGreaterThanOrEqual(12);
+      o.destroy();
+    } finally { HTMLElement.prototype.getBoundingClientRect = orig; Object.defineProperties(window, oldSize); }
+  });
+
+  test("regression: below-first placement scrolls the target above the fixed bar and restores scroll margins", () => {
+    vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+    document.body.innerHTML = '<button id="t">Approve</button><div class="story-bar"></div>';
+    const t = document.getElementById("t");
+    const rect = (x) => ({ ...x, right: x.left + x.width, bottom: x.top + x.height });
+    t.getBoundingClientRect = () => rect({ left: 100, top: 720, width: 190, height: 37 });
+    document.querySelector(".story-bar").getBoundingClientRect = () => rect({ left: 14, top: 700, width: 362, height: 140 });
+    const oldSize = Object.fromEntries(["innerWidth", "innerHeight"].map((name) => [name, Object.getOwnPropertyDescriptor(window, name)]));
+    Object.defineProperties(window, { innerWidth: { value: 390, configurable: true }, innerHeight: { value: 844, configurable: true } });
+    const rail = document.createElement("div");
+    rail.getBoundingClientRect = () => rect({ left: 0, top: 780, width: 390, height: 64 });
+    const scroll = vi.spyOn(t, "scrollIntoView").mockImplementation(() => {});
+    const nudge = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+    const o = mk();
+    o.rail({ scenes: [{ key: "action", label: "Action" }], index: 0, step: 1, steps: 1 });
+    const originalRail = document.querySelector(".story-rail");
+    originalRail.remove();
+    o.rail(null);
+    rail.className = "story-rail";
+    document.body.append(rail);
+    try {
+      o.cap({ n: 1, total: 1, title: "t", text: "x", target: t, prefer: "left" });
+      expect(scroll).toHaveBeenCalledWith({ block: 'end', inline: 'nearest', behavior: 'instant' });
+      expect(t.style.scrollMarginBottom).toBe("");
+      expect(nudge).toHaveBeenCalledWith({ top: 66, left: 0, behavior: 'instant' });
+      t.style.scrollMarginTop = "21px";
+      let restored = null;
+      const localScroll = t.scrollIntoView;
+      t.scrollIntoView = () => { restored = { top: t.style.scrollMarginTop, bottom: t.style.scrollMarginBottom }; };
+      o.cap({ n: 1, total: 1, title: "t", text: "x", target: t, prefer: "left" });
+      // The previous caption is 26px high; its gap joins the bottom rail's clearance.
+      expect(restored.bottom).toBe("199px");
+      t.scrollIntoView = localScroll;      o.cap({ n: 1, total: 1, title: "t", text: "x", target: t, prefer: "left" });
+      expect(t.style.scrollMarginTop).toBe("21px");
+      o.clear(); expect(t.style.scrollMarginBottom).toBe("");
+    } finally { o.destroy(); scroll.mockRestore(); nudge.mockRestore(); Object.defineProperties(window, oldSize); }
+  });
+
+  test("regression: a fixed-sheet control gets temporary clearance and exact styles return on redraw", () => {
+    document.body.innerHTML = '<div id="sheet"><div id="body"><button id="approve">Approve</button></div></div><div class="story-bar"></div>';
+    const sheet = document.getElementById("sheet");
+    const body = document.getElementById("body");
+    const approve = document.getElementById("approve");
+    const rect = (x) => ({ ...x, right: x.left + x.width, bottom: x.top + x.height });
+    const oldSize = Object.fromEntries(["innerWidth", "innerHeight"].map((name) => [name, Object.getOwnPropertyDescriptor(window, name)]));
+    Object.defineProperties(window, { innerWidth: { value: 390, configurable: true }, innerHeight: { value: 844, configurable: true } });
+    sheet.getBoundingClientRect = () => rect({ left: 0, top: 300, width: 390, height: 544 });
+    body.getBoundingClientRect = () => rect({ left: 0, top: 350, width: 390, height: 494 });
+    approve.getBoundingClientRect = () => rect({ left: 30, top: 690, width: 120, height: 38 });
+    document.querySelector(".story-bar").getBoundingClientRect = () => rect({ left: 14, top: 580, width: 362, height: 176 });
+    sheet.style.setProperty("position", "fixed");
+    body.style.setProperty("overflow-y", "auto");
+    sheet.style.setProperty("transform", "scale(2)", "important");
+    const scroll = vi.spyOn(approve, "scrollIntoView").mockImplementation(() => {});
+    const o = mk();
+    try {
+      o.cap({ n: 1, total: 1, title: "Approve", text: "x", target: approve });
+      expect(scroll).toHaveBeenCalledWith({ block: 'end', inline: 'nearest', behavior: 'instant' });
+      o.clear();
+      expect(sheet.style.getPropertyValue("transform")).toBe("scale(2)");
+      expect(sheet.style.getPropertyPriority("transform")).toBe("important");
+      expect(body.getAttribute("style")).toBe("overflow-y: auto;");
+      expect(approve.style.scrollMarginBottom).toBe("");
+    } finally { o.destroy(); scroll.mockRestore(); Object.defineProperties(window, oldSize); }
+  });
+
+  test("recorded video keeps its original nearest scroll and never changes fixed-sheet styles", () => {
+    document.body.innerHTML = '<div><button id="approve">Approve</button></div><div class="story-bar"></div>';
+    const approve = document.getElementById("approve");
+    approve.getBoundingClientRect = () => ({ left: 30, top: 690, width: 120, height: 38, right: 150, bottom: 728 });
+    document.querySelector(".story-bar").getBoundingClientRect = () => ({ left: 14, top: 580, width: 362, height: 176, right: 376, bottom: 756 });
+    const scroll = vi.spyOn(approve, "scrollIntoView").mockImplementation(() => {});
+    const o = mk({ follow: false });
+    try {
+      o.cap({ n: 1, total: 1, title: "Approve", text: "x", target: approve });
+      expect(scroll).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+      expect(approve.parentElement.getAttribute("style")).toBeNull();
+      expect(document.querySelector(".story-hl")).not.toBeNull();
+    } finally { o.destroy(); scroll.mockRestore(); }
   });
 
   test("regression: the bubble is placed with its measured width (narrow screens), not the nominal 470", () => {
