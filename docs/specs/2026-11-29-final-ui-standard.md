@@ -1,6 +1,7 @@
 # Final UI standard: spec and implementation guide
 
 **Change log**
+- **2026-12-01:** §3.8 gains item 6, readable holds (a slide or bubble stays up long enough to read, and no longer), with its checker gate. The numbers come from `shared/story/hold.js` and `docs/specs/2026-11-30-readable-holds.md`.
 - **2026-11-30:** added the owner's 2026-11-29/30 rules. §1 criteria 13 to 16 (evidence views, live reveal, honest verdicts and labels, Story wiring) and the Protected rule "Takes keep working". New §3.8 (Story overlay and video), §3.9 (picker group headings), §3.10 (class names) and §9 (Ping product names, with the glossary). §6b (re-vendor passes, which also holds the fleet-hygiene rules) and the rollout status table. §7 gains the video and glossary documents. The numbering of every earlier section is unchanged.
 - 2026-11-29: approved (PR #762).
 
@@ -352,7 +353,15 @@ Read first: [`docs/specs/2026-11-29-video-program.md`](2026-11-29-video-program.
    - **Implementation guide for the live wiring:** `docs/specs/2026-11-30-live-story-effects.md` (design, acceptance criteria, work packages, kickoff prompt).
    - **Open (owner):** the overlay's slide CSS is sized in `px` and scaled by the viewport, and its receipt tags, compare stamp and response label are uppercase with tracking. The type and caps rules (§3.6, §3.7) and checker rule T5 do not scan `overlay.js`, because its CSS lives in a JS template. Either exempt slide cards as a video surface or convert them to the scale. The mock page follows the page rules (rem, no caps).
    - **Class names:** the overlay's `.story-slide .verdict` is scoped, but a lab's own global `.verdict` rule leaks into it (hitl draws a box around the verdict line). Prefix the overlay's class (`story-verdict`) when the live wiring is built.
-   - **Checker gates to add when built:** no hex or `rgba()` in `shared/story/overlay.js` and `story.css`; every vendored `shared/story` file hashes to `main`; a lab's `captions.md` that uses `## Style` passes `parseCaptions`.
+   - **Checker gates to add when built:** no hex or `rgba()` in `shared/story/overlay.js` and `story.css`; every vendored `shared/story` file hashes to `main`; a lab's `captions.md` that uses `## Style` passes `parseCaptions`.; `unreadable()` over a lab's parsed `captions.md` returns nothing (airguard-LAB runs it in `web/src/storyWiring.test.jsx`).
+
+6. **Readable holds** (owner 2026-11-30; spec [`docs/specs/2026-11-30-readable-holds.md`](2026-11-30-readable-holds.md); code `shared/story/hold.js`). Text stays up long enough to read and no longer, in live Story's Play for me and in a take alike (a lab's recorder reads the same `hold.js` through `story_bridge`).
+   - **Holds:** a slide holds `min(15, max(6, words x 0.25 + 3))` s, a bubble `max(5, words x 0.30 + 2.2)` s. The ceiling was 10 s until 2026-11-30.
+   - **Reading floor:** Faster (x0.67) never takes a hold below `words x 60 / 220` s (`READ_WPM_MAX`), and the floor is capped at the Normal hold, so it never lengthens Normal or Slower. A step with its own fixed seconds (a prompt step) has no floor.
+   - **Too many words is a wording problem, not a timing one.** A slide over about 55 words cannot be read at 15 s. Trim it (aim for 40 words or fewer, 13 s) and never stretch the hold. `unreadable(doc)` lists every slide or bubble whose floor is longer than its own Normal hold.
+   - **Words counted:** a slide's lead, column lines and verdict (not the title); a bubble's text and fact lines. A slide named `opening` or `closing` is checked under its own key.
+   - **Trimming changes the wording hash.** Wording the owner approved is pinned to the `captions.md` sha256 (gate 1 of `shared/story/VIDEO.md`), so a trim needs the owner's approval again, and a take is recorded only against the wording the lab serves.
+   - **A lab keeps the old 10 s hold until it re-vendors `hold.js`.** Re-vendoring lengthens its long slides at Normal and changes the golden numbers pinned in its `video/test_story_bridge.py`. A take's target length is re-measured after the change (airguard-LAB's Real short target went from 80 s to 125 s).
 
 **Glossary: three different things are called "rail".** Always write the full name.
 - **Chapter rail (video only)**: the scene bar drawn by the Story overlay (`.story-rail`).
