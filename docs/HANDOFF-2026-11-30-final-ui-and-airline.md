@@ -1,5 +1,7 @@
 # Handoff: build and roll out the final UI standard (2026-11-30)
 
+**Start pages for the building agent:** [one app](NEW-UI-1-ONE-APP.md) or [a sweep of all apps](NEW-UI-2-SWEEP.md). This page is the detailed list behind them.
+
 **The new UI is the job.** The AirGuard Airlines default is a short side task at the end (section 9).
 
 Written for: the building agent (Kimi Pro, GLM 5.3 or any other) that builds alone, either **one app at a time** or as a **sweep**, and cannot ask the author questions. This page is the entry point: every UI work item, its spec section, its status, its gate, the order, the decisions, and what you must not decide. The detail lives in the documents it links. Read them; do not build from this summary alone.
