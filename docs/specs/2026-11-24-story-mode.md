@@ -11,7 +11,7 @@ Any Ping demo can offer a **Story** mode: a guided walk-through of the live app 
 
 ### Amendments (owner, 2026-11-24, while building the first lab: A2A)
 - **Play for me is in** (not "later"): optional auto-play that sends the pre-filled prompt and advances on holds. Next/Back stays untimed.
-- **Speed: slower / normal / faster, plus Pause.** Normal is an exact match of the video (`max(5.0, words x 0.30 + 2.2)` per bubble, or the step's fixed `secs`; `min(10.0, max(6.0, words x 0.25 + 3.0))` per slide). Slower x1.5, faster x0.67. One shared hold function (`shared/story/hold.js`); a test compares it to the video's formula.
+- **Speed: slower / normal / faster, plus Pause.** Normal is an exact match of the video (`max(5.0, words x 0.30 + 2.2)` per bubble, or the step's fixed `secs`; `min(15.0, max(6.0, words x 0.25 + 3.0))` per slide; the ceiling was 10 s until `2026-11-30-readable-holds.md`). Slower x1.5, faster x0.67. One shared hold function (`shared/story/hold.js`); a test compares it to the video's formula.
 - **Observability slide = the live Run Observability panel**, not a captured image.
 - **Screenshots: unchanged.** None are committed; slides are text-only unless a local gitignored `assets/` folder is supplied.
 - **The shared code is built first, in `shared/story/`** (overlay, toggle, parser, engine, hold function), then vendored and pinned into the lab. `take.py` switches to it in the lab's last PR.

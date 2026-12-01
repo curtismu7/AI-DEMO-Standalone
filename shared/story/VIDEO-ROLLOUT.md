@@ -52,7 +52,7 @@ VIDEO-ROLLOUT.md and VIDEOS.md (a docs PR) when the lab's cut is recorded.
 ## The checklist per lab (the steps the prompt points to)
 
 1. **Worktree and spec.** Own worktree and branch; a one-page spec from the template (what the lab's video needs; unhappy paths: a scene that fails, the gateway not answering, the console down).
-2. **Re-vendor `shared/story` from `main`** (`overlay.js`, `captions.js`, `story.test.jsx`, `hold.js` as the lab already vendors them), regenerate the lab's `web/src/story/story.sha256`, run the pin check (`node scripts/story-checkPin.mjs .`) and the lab's story tests.
+2. **Re-vendor `shared/story` from `main`** (`overlay.js`, `captions.js`, `story.test.jsx`, `hold.js` as the lab already vendors them), update the slide-hold numbers in `video/test_story_bridge.py` (`ADDING-TO-A-LAB.md` section 9), regenerate the lab's `web/src/story/story.sha256`, run the pin check (`node scripts/story-checkPin.mjs .`) and the lab's story tests.
 3. **Bridge:** `story_bridge.py` exposes `rail` and passes `style`; `captions.py` `_flat` carries `style`; the bridge test expects `style` and checks `rail` is exposed.
 4. **Recorder:** add `chapters.py` + `test_chapters.py` (and the line in the lab's video test runner); in `take.py` mark each scene's start, call the rail at each scene step, clear it before the closing slide, write `scenes` to `result.json` and `chapters.txt`; lift the SAMPLE pill above the rail.
 5. **Observability and receipt** (labs with run-observability data): in `captions.md` add `## Style` / `receipt` to the observability slide. A lab without the panel gets rule 27 first (its own PR, `shared/run-observability/ADDING-TO-A-LAB.md`).
