@@ -36,6 +36,8 @@ jobs:
       - name: Component behavior tests
         working-directory: agent-ui-mocks/web
         run: npm test
+      - name: Shared Node tests
+        run: node --test shared/*/*.test.mjs
       - name: Production build
         working-directory: agent-ui-mocks/web
         run: npm run build
