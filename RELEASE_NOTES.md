@@ -20,6 +20,12 @@ whenever you bump VERSION; never edit an old entry.
 
 <!-- SHELF RELEASES BELOW — newest first, one "## version" heading per release -->
 
+## 3.27 (2026-12-01)
+
+**Improved**
+
+- coding-agents-LAB (Demo, port 7150): notes for two fixes already in the 3.26 pin; the lab does not change in this release. **An action nobody checked is no longer shown as ALLOW or DENY.** With FailClosed off and the gateway down, Real showed a lab-generated ALLOW (the limitation stated in 3.24). It now says NOT CHECKED: PROCEEDED, or NOT CHECKED: REFUSED when FailClosed is on, with no decision or rule lines (merged PR #43). A Real reply that is still `working` or `submitted` is recorded as not completed and is no verdict; with FailClosed on it is refused (merged PR #44). PR #43 also repairs the web test that failed at the 3.24 and 3.25 pin. No live AI Gateway call was made.
+
 ## 3.26 (2026-12-01)
 
 **Improved**
