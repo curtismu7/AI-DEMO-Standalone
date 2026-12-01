@@ -22,9 +22,11 @@ describe("Flow view", () => {
   it("uses the kit selectors for its real hop ids and exposes responsive layout", () => {
     render(<FlowView hops={hops} shown={hops} controls={controls()} />);
     expect(screen.getByTestId("flow-canvas")).toHaveAttribute("data-layout", "horizontal");
+    expect(document.querySelector(".flow-detail")).toBeTruthy();
     expect(document.querySelector(".flow-packet")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Reset positions" }));
     expect(document.querySelector(".flow-packet").style.opacity).toBe("0");
+    expect(screen.getByRole("button", { name: "Reset positions" }).closest(".flow-view__controls")).toBeTruthy();
   });
   it("reduced motion hides replay/play but preserves stepping", () => {
     render(<FlowControls {...controls()} reducedMotion />);
