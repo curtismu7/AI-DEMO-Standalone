@@ -11,4 +11,4 @@ To clear the notice: empty the file (or delete everything after the marker) and 
 
 <!-- SHELF NOTICE BELOW — text after this marker is shown to users -->
 
-3.20: two labs updated — **privilege-model-armor-LAB** (Gemini Live and Vertex AI pages) and **agent-governance-LAB** (an Agent graph tab). Run update to pick them up.
+3.21: **ai-policies-LAB** has a Slack approval channel (a stub by default; your own Slack app for Real). Run update to pick it up.
