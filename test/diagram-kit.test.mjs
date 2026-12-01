@@ -20,7 +20,21 @@ test('diagram-kit.sha256 pins exactly the files apps vendor, and they match', ()
   const pins = lines.filter((l) => l && !l.startsWith('#')).map((l) => l.split(/\s+/));
   assert.deepEqual(pins.map(([, f]) => f).sort(), [...VENDORED].sort());
   for (const [h, f] of pins) assert.equal(createHash('sha256').update(fs.readFileSync(path.join(dir, f))).digest('hex'), h, `${f} changed: re-pin (${lines[0].split('Re-pin: ')[1]})`);
-  assert.deepEqual(fs.readdirSync(dir).sort(), [...VENDORED, 'README.md', 'diagram-kit.sha256'].sort(), 'no stray files in the folder');
+  assert.deepEqual(fs.readdirSync(dir).sort(), [...VENDORED, 'README.md', 'animation', 'controls', 'diagram-kit.sha256'].sort(), 'no stray files in the folder');
+});
+
+test('animation/ ships its own tests, README and pin; motion use is confined to this package', () => {
+  const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'shared', 'diagram-kit', 'animation');
+  const files = ['ArrowAnimation.jsx', 'ArrowAnimation.test.js', 'arrowPlayer.js', 'arrowPlayer.test.js'];
+  assert.deepEqual(fs.readdirSync(dir).sort(), [...files, 'README.md', 'animation.sha256'].sort());
+  const lines = fs.readFileSync(path.join(dir, 'animation.sha256'), 'utf8').split('\n').filter((l) => l && !l.startsWith('#'));
+  for (const line of lines) {
+    const [hash, file] = line.split(/\s+/);
+    assert.equal(createHash('sha256').update(fs.readFileSync(path.join(dir, file))).digest('hex'), hash, `${file}: re-pin`);
+  }
+  assert.deepEqual(lines.map((l) => l.split(/\s+/)[1]).sort(), [...files].sort());
+  assert.match(fs.readFileSync(path.join(dir, 'README.md'), 'utf8'), /motion.*14\.14\.0/);
+  assert.match(fs.readFileSync(path.join(dir, 'ArrowAnimation.jsx'), 'utf8'), /from "motion\/react"/);
 });
 
 test('the stylesheet follows the CSS standard: tokens only, no forced priority, no italics, no dark-mode media query', () => {

@@ -1,7 +1,19 @@
 import "@testing-library/jest-dom/vitest";
+import { afterEach } from "vitest";
+import { cleanup } from "@testing-library/react";
+
+// The mocks include packages whose upstream test runner provides this cleanup.
+// Keep each mounted view and portal out of the next case.
+afterEach(() => { cleanup(); });
 
 // React Flow measures the DOM; jsdom has no layout, so give it the few browser APIs it reads.
-class RO { observe() {} unobserve() {} disconnect() {} }
+class RO {
+  static reads = [];
+  constructor(read) { this.read = read; RO.reads.push(this); }
+  observe(element) { this.read?.([{ target: element, contentRect: { width: element.clientWidth || 200, height: element.clientHeight || 80 } }]); }
+  unobserve() {}
+  disconnect() {}
+}
 globalThis.ResizeObserver = globalThis.ResizeObserver || RO;
 globalThis.DOMMatrixReadOnly = globalThis.DOMMatrixReadOnly || class { constructor() { this.m22 = 1; } };
 Object.defineProperties(HTMLElement.prototype, {
@@ -22,3 +34,7 @@ if (typeof globalThis.localStorage?.clear !== "function") {
 Element.prototype.scrollTo = Element.prototype.scrollTo || function scrollTo() {};
 Element.prototype.scrollIntoView = Element.prototype.scrollIntoView || function scrollIntoView() {};
 window.scrollTo = () => {};
+
+// The live motion preference and WAAPI are browser APIs jsdom does not implement.
+window.matchMedia = window.matchMedia || ((query) => ({ media: query, matches: false, addEventListener() {}, removeEventListener() {} }));
+Element.prototype.animate = Element.prototype.animate || function animate() { return { cancel() {}, finished: Promise.resolve() }; };

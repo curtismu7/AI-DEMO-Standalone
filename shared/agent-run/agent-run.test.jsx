@@ -1177,7 +1177,7 @@ describe("amendment: the decision banner never claims ALLOWED for an outcome it 
     const d = screen.getByTestId("verdict-banner");
     expect(d).toHaveTextContent("STEP_UP");
     expect(d).not.toHaveTextContent("ALLOWED");
-    expect(d.className).toContain("card--neutral");
+    expect(d).toHaveAttribute("data-verdict", "none");
     rerender(<EvidenceColumn {...props} decision={{ text: "x" }} />);
     expect(screen.getByTestId("verdict-banner")).toHaveTextContent("RESULT");
     rerender(<EvidenceColumn {...props} decision={null} />);

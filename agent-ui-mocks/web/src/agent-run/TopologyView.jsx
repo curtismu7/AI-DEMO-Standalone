@@ -4,7 +4,7 @@ import "@xyflow/react/dist/style.css";
 import { ArrowNoLabel, EdgeLabels, FitOpen, Passport, PassportActions } from "../diagram-kit/DiagramKit.jsx";
 import { boxPassport, sidePoint } from "../diagram-kit/diagramKit.js";
 import "../diagram-kit/diagram-kit.css";
-import { actorOf, actorsIn, laneVar } from "../evidence/lanes";
+import { actorOf, actorsIn, laneVar } from "../evidence/lanes.js";
 
 // The Topology view of the evidence column: who talks to whom, drawn with the shared diagram-kit (arrow labels that never overlap,
 // click a box to expand it in place). It is drawn from the run's own hops, so it can never show a box or an arrow the run did not
@@ -15,10 +15,10 @@ const nodeTypes = { box: Box };
 const edgeTypes = { arrow: ArrowNoLabel };
 const FIT = { padding: 0.12 };
 
-function Box({ data }) {
+export function Box({ data }) {
   // The box's NAME is a real button (Tab, then Enter or Space opens its details); the details are its sibling, not its child.
   return (
-    <div className={`tp-node${data.passport ? " dk-open" : ""}`} data-on={data.on ? "true" : "false"} style={{ "--lane": data.lane }} data-testid={`tp-node-${data.id}`}>
+    <div className={`tp-node${data.flow ? " flow-node" : ""}${data.passport ? " dk-open" : ""}`} data-on={data.on ? "true" : "false"} data-state={data.state} style={{ "--lane": data.lane }} data-testid={`tp-node-${data.id}`}>
       {HANDLES.map(([k, pos]) => (
         <span key={k}>
           <Handle id={`s-${k}`} type="source" position={pos} className="tp-handle" />

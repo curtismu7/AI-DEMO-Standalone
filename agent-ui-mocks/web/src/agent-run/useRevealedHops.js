@@ -35,6 +35,7 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
   const [revealed, setRevealed] = useState(hops.length);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(intervalMs);
+  const [replaySignal, setReplaySignal] = useState(0);
   const [settled, setSettled] = useState(runKey); // the run whose reveal state is on screen: `done` is never true for a run that has only just started (a stale 'done' from the run before)
   const timer = useRef(null);
   const at = useRef(hops.length); // the position as the ticks see it, so a tick never runs past a hold or the end before React re-renders
@@ -96,6 +97,7 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
   // Replay (owner 2026-11-28): play the same run again from the first hop (it stops again at a hold the run still has).
   const replay = useCallback(() => {
     if (!hops.length) return;
+    setReplaySignal((n) => n + 1);
     paused.current = false;
     if (instant()) { const h = holdAt(hops); setRevealed(h >= 0 ? h + 1 : hops.length); setPlaying(false); paused.current = h >= 0; return; }
     at.current = stepTo(hops, 0, pauseRef.current);
@@ -112,11 +114,28 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
     setRevealed(n); setPlaying(false);
   }, [hops]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Manual stepping pauses the reveal, but does not move past a hold or the run's ends.
+  const stepBack = useCallback(() => {
+    stop(); setPlaying(false);
+    if (!fresh || revealed <= 0) return;
+    // Go back to the previous reveal boundary. Skipped hops belong to that
+    // boundary too: never leave one displayed without its preceding real hop.
+    let n = revealed - 1;
+    while (n > 0 && hops[n]?.verdict === 'skip') n--;
+    at.current = n; setRevealed(n);
+  }, [fresh, revealed, hops]);
+  const stepForward = useCallback(() => {
+    stop(); setPlaying(false);
+    if (!fresh || held || revealed >= hops.length) return;
+    const n = stepTo(hops, revealed, pauseRef.current);
+    at.current = n; setRevealed(n);
+  }, [fresh, held, revealed, hops]);
+
   // On the render in which a new run starts nothing of the run before is shown (no flash of all its hops, no stale Now line, no Replay / Save enabled).
   return {
     shown: fresh ? hops.slice(0, revealed) : [], revealed: fresh ? revealed : 0, total: hops.length, playing: fresh && playing, held,
     done: fresh && hops.length > 0 && revealed >= hops.length && !held, last: fresh ? hops[revealed - 1] || null : null,
-    toggle, replay, skip, speed, setSpeed,
+    toggle, replay, skip, speed, setSpeed, stepBack, stepForward, replaySignal,
   };
 }
 export default useRevealedHops;

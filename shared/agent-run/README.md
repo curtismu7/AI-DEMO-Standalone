@@ -4,21 +4,22 @@
 
 The page every standalone `-LAB` with a run engine uses: an agent column (left) and an evidence column (right) in the Ping shell.
 Owner decisions 2026-11-28: **"Agent run" is the first and default tab**; the lab's existing tabs stay after it, unchanged;
-the evidence column has four views (Sequence, Movie reel, Topology, Tokens). Spec and decisions: `docs/ui-audit-2026-11-27/UI-STANDARD.md`.
+the evidence column has four default views (Sequence, Movie reel, Topology, Tokens); Flow is an opt-in fifth view. Spec and decisions: `docs/ui-audit-2026-11-27/UI-STANDARD.md`.
 
 ## Vendor it
 Copy every file in this folder into `web/src/agent-run/`, next to `web/src/evidence/`, `web/src/json/` and `web/src/diagram-kit/` (all four
-folders are needed; they import each other by sibling path). Add `import "./agent-run/agent-run.css"` and `@xyflow/react` ^12.12 to the lab.
-Never edit a lab's copy: change it here, re-pin (`agent-run.sha256`, added at approval), re-vendor.
+folders are needed; they import each other by sibling path). Add `import "./agent-run/agent-run.css"`, `@xyflow/react` ^12.12 and `motion` exactly `14.14.0` to the lab.
+Never edit a lab's copy: change it here, re-pin, re-vendor. Regenerate `agent-run.sha256` with the command in its first line.
 
 | File | What it is |
 |---|---|
 | `AgentColumn.jsx` | header + status, starter or chat turns, "What to type" / use-case chips, composer. `composer.kind` is `"chat"` (prompt + Send) or `"run"` (one Run button). A turn can carry `extra` (an approval card). |
-| `EvidenceColumn.jsx` | verdict banner, the four view chips, the step detail, the one-row reel strip, and `children` (the lab's own panels, which stay mounted). `views` limits the chips; `graph` gives Topology a diagram-studio document (rule 17); `tokenKinds` adds token-issuing hop kinds. |
-| `TopologyView.jsx` | who talks to whom, on the shared `diagram-kit` + React Flow, drawn from the run's hops. |
+| `EvidenceColumn.jsx` | verdict banner and always-mounted verdict status, the default view chips, the step detail, the one-row reel strip, and `children` (the lab's own panels, which stay mounted). `views` limits the chips; adding `"flow"` opts into Flow. `graph` gives Topology and Flow a diagram-studio document (rule 17); `runKey` restarts a Flow animation and `flowControls` controls its walkthrough bar. `reveal={live}` supplies the shared reveal controls. |
+| `TopologyView.jsx` | who talks to whom, on the shared `diagram-kit` + React Flow, drawn from the run's hops. Its `Box` is reused by Flow. |
+| `FlowView.jsx`, `FlowControls.jsx`, `flowSteps.js` | opt-in animated Flow: the same kit boxes, edge labels and passports, with one packet per newly revealed arrow. Replay / Play, Prev / Next and speed 0.5x / 1x / 2x operate the shared reveal hook. Reduced motion draws the end state and hides playback, but keeps Prev / Next. |
 | `TokensView.jsx` | the tokens issued in order and what each exchange changed, through the shared `JsonPane` (rule 24). |
 | `AgentRunLayout.jsx` | the two-column frame. |
-| `useRevealedHops.js` | `useRevealedHops({ hops, runKey })`: live reveal keyed by the run; pauses on a `held` hop and carries on when it is answered; Play / Pause / Replay and speed; instant in test mode and under reduced motion. |
+| `useRevealedHops.js` | `useRevealedHops({ hops, runKey })`: live reveal keyed by the run; pauses on a `held` hop and carries on when it is answered; Play / Pause / Replay, Prev / Next and speed; `replaySignal` restarts the packet. Instant in test mode and under reduced motion. |
 | `PingSpinner.jsx`, `ping-spinner.css`, `branding/ping-logo.png` | the dancing Ping mark. Copy the logo to the lab's `web/public/branding/`. |
 | `agent-run.test.jsx` | the component tests; they run in the lab (vitest + Testing Library + jsdom). |
 | `agent-run.css` | tokens only. Includes the quiet look of the evidence column (soft pressed buttons, muted lane colours). |

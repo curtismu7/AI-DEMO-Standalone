@@ -13,7 +13,7 @@ import { placeLabels } from "./diagramKit.js";
 /* ---------------------------------------------------------------- the arrow */
 
 /** The curve only. An SVG label would sit under the boxes, so the label is not drawn here. Register as edgeTypes={{ arrow: ArrowNoLabel }}. */
-export function ArrowNoLabel({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data: _data, label: _label, labelX: _lx, labelY: _ly, ...rest }) {
+export function ArrowNoLabel({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data: _data, label: _label, labelX: _lx, labelY: _ly, selected: _selected, animated: _animated, selectable: _selectable, deletable: _deletable, sourceHandleId: _sourceHandleId, targetHandleId: _targetHandleId, source: _source, target: _target, type: _type, pathOptions: _pathOptions, id, markerEnd, style, interactionWidth, ...edgeProps }) {
   // A detour routed under a box (bottom -> bottom between boxes in the same row) would otherwise hug the box's
   // bottom edge: bezier sag is derived from the vertical gap, which is ~0 there, so the arrow reads as crossing it.
   // Both endpoints drop by DETOUR_SAG, so the curve dips clearly below anything on its straight line.
@@ -24,7 +24,7 @@ export function ArrowNoLabel({ sourceX, sourceY, targetX, targetY, sourcePositio
     targetX, targetY: targetY + (under ? DETOUR_SAG : 0),
     sourcePosition, targetPosition,
   });
-  return <BaseEdge path={path} {...rest} />;
+  return <BaseEdge id={id} path={path} markerEnd={markerEnd} style={style} interactionWidth={interactionWidth} />;
 }
 
 /* ---------------------------------------------------------------- the labels */
