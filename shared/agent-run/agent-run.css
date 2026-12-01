@@ -173,3 +173,15 @@
 
 /* Once the chat has turns the prompts give the conversation room: the chips block scrolls inside itself instead of pushing the reply out of view */
 .agentcol[data-talking] .agentcol__foot { max-height: 108px; overflow-y: auto; }
+/* Human beats: normative surface from final-ui.css section 13. */
+.beat { border: 1px solid var(--status-warn); background: var(--warn-bg); border-radius: var(--r-md); padding: var(--s-3) var(--s-4); display: grid; gap: var(--s-3); }
+.beat__head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
+.beat__actions { display: flex; gap: var(--s-2); flex-wrap: wrap; }
+.beat__head h3, .beat p, .beat__receipt p { margin: 0; overflow-wrap: anywhere; }
+.beat .kv dt, .beat__hint { color: var(--text-body); }
+.beat__steps { display: flex; flex-wrap: wrap; gap: var(--s-2); list-style: none; margin: 0; padding: 0; }
+.beat__steps li { padding: var(--s-1) var(--s-2); border: 1px solid var(--border); border-radius: var(--r-pill); color: var(--text-body); font-size: var(--fs-xs); }
+.beat__steps li[data-state="current"] { border-color: var(--text); color: var(--text); font-weight: var(--w-bold); }
+.beat__steps li[data-state="done"] { border-color: var(--status-ok); }
+.beat__notice[data-tone="error"] { padding: var(--s-2); border: 1px solid var(--status-deny); border-radius: var(--r-sm); background: var(--deny-bg); color: var(--text-body); }
+.beat__receipt { display: grid; gap: var(--s-2); }
