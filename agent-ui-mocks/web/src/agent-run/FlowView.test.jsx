@@ -91,6 +91,16 @@ describe("FlowView", () => {
     expect(held.container.querySelector('[data-testid="tp-node-hitl"]')).toHaveAttribute('data-state', 'wait');
   });
 
+  it('leaves only the current hold active when the revealed slice moves on', () => {
+    const run = [...hops, { n: 4, from: 'hitl', to: 'gateway', verdict: 'held' }];
+    const { rerender } = render(<FlowView {...props} hops={run} shown={run.slice(0, 2)} />);
+    rerender(<FlowView {...props} hops={run} shown={run} />);
+    expect(screen.getByTestId('tp-node-authorize')).toHaveAttribute('data-state', 'idle');
+    expect(screen.getByTestId('tp-node-hitl')).toHaveAttribute('data-state', 'idle');
+    expect(screen.getByTestId('tp-node-gateway')).toHaveAttribute('data-state', 'wait');
+    expect(document.querySelectorAll('.flow-node[data-state="wait"]')).toHaveLength(1);
+  });
+
   it('wires replay and run changes to the player and prevents stale self-hop indexing', () => {
     const state = (step, sig, runKey = 0, replay = 0) => ({ step, sig, runKey, replay });
     expect(animateFrom(state(0, 'agent>authorize', 1, 0), state(0, 'agent>authorize', 1, 1))).toBe(0);

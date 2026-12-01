@@ -130,8 +130,8 @@ animation dependency: `PlaygroundStepper` accepts the same small `animate` funct
 - `<PlaygroundStepper hops={hops} getRoot={...} getPacket={...} resetPositions={...} />` wires the bar to an arrow player. Reset
   restores positions, rewinds the counter and cancels a running draw; a new run or unmount cancels too. Pass a class or attribute to
   `getPacket` that gives it both `dk-packet` and `data-component="arrow-packet"`, and import `controls/diagram-controls.css`.
-- `createArrowPlayer` and `restoreArrow` are exported from `animation/arrowPlayer.js`. Pass `edgeSelector(i, steps)` and
-  `boxSelector(id)` to match the host. The defaults use hop ids `h<n>` and box test ids `dk-node-<id>`. Missing paths wait a bounded
+- `createArrowPlayer` and `restoreArrow` are exported from `animation/arrowPlayer.js`. Pass `edgeSelector(i)` and
+  `boxSelector(id)` to match the host. Flow supplies hop ids `h<n>` and box test ids `tp-node-<id>`; its packet is centred by CSS. Missing paths wait a bounded
   number of frames; a self hop pulses its target instead of looking for an arrow. Geometry is re-read during every draw, so dragging
   a box mid-draw does not leave a stale packet. The player removes all borrowed inline arrow styles on finish, cancellation or a new
   play. `PlaygroundStepper` listens for reduced-motion changes: it hides Simulate/Pause/Resume and drawing while retaining Prev, Next

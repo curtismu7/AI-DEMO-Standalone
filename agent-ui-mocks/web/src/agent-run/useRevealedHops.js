@@ -121,7 +121,7 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
     // Go back to the previous reveal boundary. Skipped hops belong to that
     // boundary too: never leave one displayed without its preceding real hop.
     let n = revealed - 1;
-    while (n > 0 && hops[n]?.verdict === 'skip') n--;
+    while (n > 0 && hops[n - 1]?.verdict === 'skip') n--;
     at.current = n; setRevealed(n);
   }, [fresh, revealed, hops]);
   const stepForward = useCallback(() => {
