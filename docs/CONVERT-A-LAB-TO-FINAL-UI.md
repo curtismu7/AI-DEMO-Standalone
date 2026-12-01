@@ -2,6 +2,8 @@
 
 **Status:** agreed process (owner, 2026-11-30). **Owner:** curtismu7.
 
+**Start pages for the building agent:** [one app](NEW-UI-1-ONE-APP.md) or [a sweep](NEW-UI-2-SWEEP.md). This runbook is the detail behind both. Where it says the component PRs are separate, or that nothing is built in single mode without the owner's words, the start page's instructions apply.
+
 Written for: an implementing agent (GLM 5.3, or any other) that does the conversion alone and **cannot ask the author questions**. Read sections 1 to 3 before you touch a lab. Everything you need is in this repo; where something is missing, section 5 says what to do, and section 3 says what to do when you would normally "ask".
 
 ## 1. Two ways to be asked, one set of directions
@@ -72,7 +74,7 @@ Where a command below runs matters. The **meta checkout** is `~/Development/AI-D
   - `node scripts/check-ui-patterns.mjs --root <labs root> --app <lab>` ("no new DRIFT" later means no more rule hits than this baseline);
   - `bash scripts/check-css.sh <lab worktree>` and `bash scripts/check-pins.sh <lab worktree>`.
   - In the lab worktree: the lab's own tests, and `STANDALONE_UI_CANONICAL=<a file you wrote with "git -C <meta checkout> show origin/main:shared/standalone-ui.css"> bash scripts/check-ui-standard.sh` (without the variable it compares with the shared checkout, which can be behind `origin/main`).
-  - Record what is already red. A red you did not cause is reported, not fixed in this PR. If the lab's `main` CI is red before you start, write `BLOCKED: main is red` unless the owner told you to proceed.
+  - Record what is already red. A red you did not cause is reported, not fixed in this PR. If the lab's `main` CI is red before you start, look at which step: the stylesheet check (V1) and an attribution line in an old commit are known and do not stop you (`docs/NEW-UI-1-ONE-APP.md` section 6; run the skipped steps locally). For any other red write `BLOCKED: main is red` unless the owner told you to proceed.
 - "Before" screenshots, outside the repo (1600 and 375, light and dark), if you can view images; otherwise say "visual check NOT DONE".
 
 ### Step 1. Classify the lab
@@ -129,7 +131,7 @@ Read the baseline from step 0 only to learn where to look: it reads `origin/main
   - A retry after a hold joins the same run (same `runKey`) and never restarts at hop 1; the approve controls appear when the held hop is drawn.
   - The verdict banner comes from the call's HTTP status and error: a 4xx is never ALLOWED. A run is labelled REAL only when its hops came from a real call.
   - Human beats dock in the chat (the beat slot), never over the flow. The beat slot is a wave 2 component: until it is on `main`, park that item (`PARKED: waits for the beat slot`).
-- **The Flow view stays off** unless the owner named this lab and said to turn it on. The lab keeps Sequence as its default.
+- **The Flow view stays off** unless the owner named this lab and said to turn it on (so far: `hitl-mfa-lab-LAB`). The lab keeps Sequence as its default.
 - Lab-specific items in `BUILD-MAP.md` (for example hitl's stranded-receipt server bug) are wave 3 work and need the owner's go. Do not fix them unless you were told to.
 - **Check:** the guide's section 12 browser walk and section 14 definition of done, pasted in the PR, plus a test for each rule in the list above.
 
@@ -214,7 +216,7 @@ Within a group, alphabetical by lab name. Decide the group from the files (step 
 | `partial` | A record exists with Parked lines | Finish the parked steps whose component PRs have merged. |
 | `full` | No record | The whole conversion. |
 | `in-flight` | An open PR on the same files, or a `palette-rollout-*` / `palette-pins-*` branch | Do not touch. Report it. |
-| `blocked` | Red `main`, DIVERGED file, held lab, owner-must-confirm | Do not touch. Report the question. |
+| `blocked` | Red `main` for a reason not listed in `NEW-UI-1-ONE-APP.md` section 6, DIVERGED file, held lab, owner-must-confirm | Do not touch. Report the question. |
 | `skipped` | Not checked out, or not named by the owner | Report it. |
 
 **One lab at a time.** Finish a lab (PR open, diff saved, report row written) before you start the next. A lab does not wait for the owner to merge the previous one, unless it needs a shared component that has not merged: then park the steps that need it, finish the rest, and continue.

@@ -1,6 +1,6 @@
 # HITL MFA Lab: the approved final UI target
 
-**Status:** agreed (owner, 2026-11-30, in chat). **Owner:** curtismu7. **Tier:** 2. **Written for:** the building agent (Kimi Pro, GLM or any other) that works alone and cannot ask questions. **This is the one page to start from.** It takes `hitl-mfa-lab-LAB` from today to the new UI, including the shared pieces that do not exist yet.
+**Status:** agreed (owner, 2026-11-30, in chat). **Owner:** curtismu7. **Tier:** 2. **Written for:** the building agent (Kimi Pro, GLM or any other) that works alone and cannot ask questions. **Start from [`NEW-UI-1-ONE-APP.md`](NEW-UI-1-ONE-APP.md); this page holds what is special to HITL.** It takes `hitl-mfa-lab-LAB` from today to the new UI, including the shared pieces that do not exist yet.
 
 **Reference:** `docs/final-ui-standard/after-hitl-full-app.html`. Open it, pick "Refund $300", approve it, then press Story. Serve the folder (`python3 -m http.server 8650 --bind 127.0.0.1`).
 
