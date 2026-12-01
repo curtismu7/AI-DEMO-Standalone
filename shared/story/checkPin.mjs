@@ -17,6 +17,8 @@ export const VENDORED = {
   'hold.js': ['web/src/story/hold.js', 'server/src/story/hold.js'],
   'captions.js': ['server/src/story/captions.js'],
   'overlay.js': ['web/src/story/overlay.js'], 'proof.js': ['web/src/story/proof.js'], 'engine.js': ['web/src/story/engine.js'],
+  'liveSpotlight.js': ['web/src/story/liveSpotlight.js'], 'liveIndicator.js': ['web/src/story/liveIndicator.js'],
+  'liveIndex.js': ['web/src/story/liveIndex.js'], 'sceneRail.js': ['web/src/story/sceneRail.js'],
   'StoryToggle.jsx': ['web/src/story/StoryToggle.jsx'], 'StoryBar.jsx': ['web/src/story/StoryBar.jsx'],
   'story.css': ['web/src/story/story.css'], 'story.test.jsx': ['web/src/story/story.test.jsx'],
 };
