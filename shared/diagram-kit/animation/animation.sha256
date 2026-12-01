@@ -1,0 +1,5 @@
+# sha256 of the animation package; re-pin: shasum -a 256 arrowPlayer.js arrowPlayer.test.js ArrowAnimation.jsx ArrowAnimation.test.js
+9263cf21611745615cea0e84c422c34c07dcb45c99c2b1d1e068e22835428e63  arrowPlayer.js
+026cd86eb11bd0aad15c8bb0c329fd92157926e12e99b7e7c2a73a57a2bdd1e2  arrowPlayer.test.js
+20f5e46f4504f1ce0bbb4b22ec8621deb03c1edd6981d3bce0283b9ce84b9181  ArrowAnimation.jsx
+d179ccaa94e282819fb38ca6b82555a657b95a9b7f00dfe2f8ea2e830b37b099  ArrowAnimation.test.js

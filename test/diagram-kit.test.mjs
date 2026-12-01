@@ -17,10 +17,20 @@ const CODE = ['DiagramKit.jsx', 'diagramKit.js'];
 test('diagram-kit.sha256 pins exactly the files apps vendor, and they match', () => {
   const lines = read('diagram-kit.sha256').split('\n');
   assert.match(lines[0], /^# sha256 of the files apps copy unchanged into web\/src\/diagram-kit\//);
-  const pins = lines.filter((l) => l && !l.startsWith('#')).map((l) => l.split(/\s+/));
+  const pins = lines.filter((l) => l && !l.startsWith('#')).map((l) => l.trim().split(/\s+/));
   assert.deepEqual(pins.map(([, f]) => f).sort(), [...VENDORED].sort());
   for (const [h, f] of pins) assert.equal(createHash('sha256').update(fs.readFileSync(path.join(dir, f))).digest('hex'), h, `${f} changed: re-pin (${lines[0].split('Re-pin: ')[1]})`);
-  assert.deepEqual(fs.readdirSync(dir).sort(), [...VENDORED, 'README.md', 'diagram-kit.sha256'].sort(), 'no stray files in the folder');
+  assert.deepEqual(fs.readdirSync(dir).filter((f) => fs.statSync(path.join(dir, f)).isFile()).sort(), [...VENDORED, 'README.md', 'diagram-kit.sha256'].sort(), 'no stray files in the top-level folder');
+});
+
+test('animation.sha256 pins the promoted Motion layer and its vendoring documentation', () => {
+  const pinned = ['arrowPlayer.js', 'arrowPlayer.test.js', 'ArrowAnimation.jsx', 'ArrowAnimation.test.js'];
+  const lines = fs.readFileSync(path.join(dir, 'animation', 'animation.sha256'), 'utf8').split('\n');
+  assert.match(lines[0], /^# sha256/);
+  const pins = lines.filter((l) => l && !l.startsWith('#')).map((l) => l.trim().split(/\s+/));
+  assert.deepEqual(pins.map(([, f]) => f).sort(), [...pinned].sort());
+  for (const [hash, f] of pins) assert.equal(createHash('sha256').update(read(`animation/${f}`)).digest('hex'), hash, `${f} changed: re-pin`);
+  assert.ok(read('animation/README.md').includes('motion@14.14.0'));
 });
 
 test('the stylesheet follows the CSS standard: tokens only, no forced priority, no italics, no dark-mode media query', () => {

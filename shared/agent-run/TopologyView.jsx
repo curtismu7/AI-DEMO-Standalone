@@ -15,10 +15,10 @@ const nodeTypes = { box: Box };
 const edgeTypes = { arrow: ArrowNoLabel };
 const FIT = { padding: 0.12 };
 
-function Box({ data }) {
+export function Box({ data, type: nodeType = "topology" }) {
   // The box's NAME is a real button (Tab, then Enter or Space opens its details); the details are its sibling, not its child.
   return (
-    <div className={`tp-node${data.passport ? " dk-open" : ""}`} data-on={data.on ? "true" : "false"} style={{ "--lane": data.lane }} data-testid={`tp-node-${data.id}`}>
+    <div className={`${nodeType === "flow" ? "fnode" : "tp-node"}${data.passport ? " dk-open" : ""}`} data-on={data.on ? "true" : "false"} data-state={data.state} style={{ "--lane": data.lane }} data-testid={`tp-node-${data.id}`}>
       {HANDLES.map(([k, pos]) => (
         <span key={k}>
           <Handle id={`s-${k}`} type="source" position={pos} className="tp-handle" />
@@ -26,12 +26,13 @@ function Box({ data }) {
         </span>
       ))}
       <button type="button" className="tp-node__name" aria-expanded={!!data.passport} aria-label={`${data.label}: show details`} onClick={(e) => { e.stopPropagation(); data.toggle?.(); }}>{data.label}</button>
+      {nodeType === "flow" && <span className="fnode__sub">{data.sub}</span>}
       {data.passport && <Passport p={data.passport} />}
     </div>
   );
 }
 
-const sides = (a, b) => {
+export const sides = (a, b) => {
   const dx = b.x - a.x, dy = b.y - a.y;
   return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? ["r", "l"] : ["l", "r"]) : (dy > 0 ? ["b", "t"] : ["t", "b"]);
 };

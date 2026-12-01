@@ -1,0 +1,46 @@
+import { cleanup, render, screen, fireEvent } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import FlowView from "./FlowView";
+import FlowControls, { factorOf } from "./FlowControls";
+
+const hops = [{ n: 1, from: "agent", to: "gateway", verdict: "held", title: "Approval required" }];
+const controls = () => ({ revealed: 1, total: 3, speed: 650, toggle: vi.fn(), replay: vi.fn(), stepBack: vi.fn(), stepForward: vi.fn(), setSpeed: vi.fn() });
+afterEach(cleanup);
+describe("Flow view", () => {
+  it("draws only the run's actual actors, takes hops from the given reveal slice and keeps one selected step", () => {
+    render(<FlowView hops={hops} shown={hops} controls={controls()} onSelect={vi.fn()} />);
+    expect(screen.getByTestId("tp-node-agent")).toBeTruthy();
+    expect(screen.getByTestId("tp-node-gateway")).toHaveAttribute("data-state", "wait");
+    expect(screen.queryByText("not invented")).toBeNull();
+    cleanup();
+    const future = [...hops, { n: 2, from: "gateway", to: "api", verdict: "skip" }, { n: 3, from: "gateway", to: "hitl", verdict: "skip" }];
+    render(<FlowView hops={future} shown={hops} controls={controls()} />);
+    expect(screen.queryByTestId("tp-node-api")).toBeNull();
+    expect(screen.queryByTestId("tp-node-hitl")).toBeNull();
+    expect(screen.getAllByRole("button", { name: /show details/ })).toHaveLength(2);
+  });
+  it("uses the kit selectors for its real hop ids and exposes responsive layout", () => {
+    render(<FlowView hops={hops} shown={hops} controls={controls()} />);
+    expect(screen.getByTestId("flow-canvas")).toHaveAttribute("data-layout", "horizontal");
+    expect(document.querySelector(".flow-packet")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Reset positions" }));
+    expect(document.querySelector(".flow-packet").style.opacity).toBe("0");
+  });
+  it("reduced motion hides replay/play but preserves stepping", () => {
+    render(<FlowControls {...controls()} reducedMotion />);
+    expect(screen.queryByTestId("flow-replay")).toBeNull();
+    expect(screen.queryByTestId("flow-play")).toBeNull();
+    fireEvent.click(screen.getByTestId("flow-prev"));
+    fireEvent.change(screen.getByLabelText("Flow speed"), { target: { value: "2" } });
+    expect(screen.getByTestId("flow-count")).toHaveTextContent("Step 1 of 3");
+  });
+  it("maps 0.5/1/2 factors to the hook's milliseconds", () => {
+    const c = controls();
+    render(<FlowControls {...c} />);
+    fireEvent.change(screen.getByLabelText("Flow speed"), { target: { value: "0.5" } });
+    expect(c.setSpeed).toHaveBeenCalledWith(1300);
+    fireEvent.change(screen.getByLabelText("Flow speed"), { target: { value: "2" } });
+    expect(c.setSpeed).toHaveBeenCalledWith(325);
+    expect(factorOf(650)).toBe(1);
+  });
+});

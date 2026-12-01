@@ -16,7 +16,10 @@ import StepDetailPanel from "./evidence/StepDetailPanel";
 <SequenceView hops={run.hops} selected={n} onSelect={setN} />
 <MovieReel hops={run.hops} selected={n} onSelect={setN} />
 <StepDetailPanel hops={run.hops} selected={n} onSelect={setN} onClose={() => setN(null)} />
+{/* Optional: hot selects the JSON claims; JsonView supplies the lab's vendored JsonPane. */}
 ```
+
+`StepDetailPanel` accepts optional `hot` (JSON claims to emphasize) and `JsonView` (the lab's JsonPane component) props.
 
 Hops with `verdict: 'skip'` (steps not in this run) are hidden by default behind a "+N hops not in this run" button (`aria-expanded`); shown, they are drawn faint after every hop that ran. Arrow keys, slow mode and the step detail's Prev / Next never land on a hidden one. `SequenceView` also takes `castHops` (the whole run, so the actor lanes are drawn before the first hop and never move while hops arrive live) and `actorStrip={false}` (drops the actor chips above the diagram; the diagram's own lanes are the only actor display). Both default to the old behaviour.
 

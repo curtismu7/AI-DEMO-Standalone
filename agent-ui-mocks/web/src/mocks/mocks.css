@@ -1,3 +1,8 @@
+/* Preview harness only: Flow tokens are supplied by an adopting app's stylesheet. */
+.final-flow-mock { max-width: 1600px; margin: 0 auto; padding: var(--s-4); }
+.final-flow-mock .evcol { --flow-canvas: var(--surface-2); --flow-beam-idle: color-mix(in srgb, var(--muted) 55%, transparent); --flow-beam-seen: var(--status-info); --flow-glow: 25%; --box-dark: #051727; --on-box: #fcfcfc; --node-rest: transparent; }
+.final-flow-mock[data-theme="dark"] .evcol { --flow-canvas: #102840; --node-rest: color-mix(in srgb, var(--on-box) 26%, transparent); }
+
 /* review aids only (not part of the standard): the mock switcher and the "new" marker on the added tab */
 .mock-switch { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; margin: 16px auto 24px; width: fit-content; padding: 6px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); box-shadow: 0 2px 8px var(--border); font-size: 12px; }
 .mock-switch span { color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; font-size: 11px; }

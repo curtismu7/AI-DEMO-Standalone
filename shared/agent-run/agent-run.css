@@ -135,6 +135,41 @@
 .tp-edge--dim { opacity: 0.35; }
 .tp-edge--deny .react-flow__edge-path { stroke-dasharray: 6 3; }
 
+/* Opt-in Flow (D4 only): motion never reduces text contrast. */
+.flow-view { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 0.45fr); gap: var(--s-3); min-width: 0; }
+.flow-view__controls, .flow-view > .flow { grid-column: 1 / -1; }
+.flow-rail { min-width: 0; }
+.flow-rail .rl { grid-auto-flow: row; grid-template-columns: 1fr; overflow: visible; }
+@media (max-width: 899px) { .flow-view { grid-template-columns: minmax(0, 1fr); } .flow-rail .rl { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); } }
+.flow-view__controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
+.flow-view__controls button, .flow-view__reset { background: var(--surface); }
+.flow-rail { max-height: none; }
+.flow-detail { min-width: 0; }
+.flow { position: relative; height: clamp(300px, 34vh, 360px); border: 1px solid var(--hairline); border-radius: var(--r-lg); background: var(--flow-canvas); overflow: hidden; }
+.flow--v { height: clamp(360px, calc(var(--flow-rows, 2) * 130px), 800px); }
+.flow .react-flow { --xy-background-color-default: var(--flow-canvas); --xy-edge-stroke-default: var(--flow-beam-idle); --xy-edge-label-background-color-default: var(--surface); --xy-edge-label-color-default: var(--text); --xy-controls-button-background-color-default: var(--surface); --xy-controls-button-color-default: var(--text); --xy-controls-button-border-color-default: var(--border); --xy-background-pattern-dots-color-default: var(--border); }
+.flow .fnode { position: relative; width: 150px; min-height: 64px; border: 0; border-radius: var(--r-md); display: grid; gap: 2px; align-content: center; background: var(--box-dark); color: var(--on-box); box-shadow: 0 0 0 1px var(--node-rest), 0 0 0 2px var(--flow-canvas), 0 0 0 4px transparent; }
+.flow .fnode .tp-node__name { color: var(--on-box); font-size: var(--fs-sm); text-align: left; padding: var(--s-2); }
+.flow .fnode .fnode__sub { padding: 0 var(--s-2) var(--s-2); color: var(--on-box); font: var(--w-regular) var(--fs-xs)/1.3 var(--font-mono); overflow-wrap: anywhere; }
+.flow .fnode[data-state="idle"] { background: color-mix(in srgb, var(--box-dark) 70%, var(--flow-canvas)); outline: 1.5px dashed var(--muted); outline-offset: 3px; }
+.flow .fnode[data-state="active"], .flow .fnode[data-state="info"] { box-shadow: 0 0 0 2px var(--flow-canvas), 0 0 0 5px var(--status-info); }
+.flow .fnode[data-state="ok"] { box-shadow: 0 0 0 2px var(--flow-canvas), 0 0 0 5px var(--status-ok); }
+.flow .fnode[data-state="deny"] { box-shadow: 0 0 0 2px var(--flow-canvas), 0 0 0 5px var(--status-deny); }
+.flow .fnode[data-state="wait"] { box-shadow: 0 0 0 2px var(--flow-canvas), 0 0 0 5px var(--status-warn); }
+.flow .flow-edge .react-flow__edge-path { stroke: var(--flow-beam-idle); stroke-width: 2; stroke-dasharray: 6 6; }
+.flow .flow-edge--seen .react-flow__edge-path { stroke: var(--flow-beam-seen); stroke-width: 2.5; stroke-dasharray: none; }
+.flow .flow-edge--now .react-flow__edge-path { stroke-width: 3.5; }
+.flow .dk-label { font-size: var(--fs-xs); }
+.flow .dk-label--dim { opacity: 1; color: var(--muted); border-style: dashed; }
+.flow .dk-label--on { border-color: var(--flow-beam-seen); color: var(--text); }
+.flow-packet { position: absolute; left: 0; top: 0; width: 16px; height: 16px; border-radius: 50%; background: var(--pk, var(--status-info)); pointer-events: none; opacity: 0; box-shadow: 0 0 0 1.5px var(--surface), 0 0 14px 4px color-mix(in srgb, var(--pk, var(--status-info)) var(--flow-glow), transparent); }
+.flow-controls { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
+.flow-controls__speed { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--text); }
+.flow-controls__count { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); }
+.flow-reset { position: absolute; top: var(--s-2); right: var(--s-2); z-index: 5; background: var(--surface); }
+.flow .dk-open { position: absolute; z-index: 20; max-width: min(380px, 90vw); }
+@media (prefers-reduced-motion: reduce) { .flow-packet { display: none; } .flow * { animation: none; transition: none; } }
+
 /* Tokens view */
 .tk { display: grid; gap: 12px; min-width: 0; }
 .tk-chain { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
