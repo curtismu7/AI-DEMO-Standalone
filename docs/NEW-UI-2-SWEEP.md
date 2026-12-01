@@ -52,7 +52,7 @@ Known: `ai-guard-demo-LAB` hand-vendored its stylesheet (`blocked`). `observabil
 2. Its own worktree and branch `final-ui/convert`, from its `origin/main`.
 3. Doc 1 section 4 (B0 to B11), from shared `origin/main` only.
 4. Doc 1 section 5, all of it. **A grep is not a page.** Two apps were once reported done because their data said AirGuard and no page showed it.
-5. Draft PR titled `final-ui: convert <app>`; first line `NOT COMPLETE` if anything is parked. Save the diff for the owner's reviewer.
+5. Draft PR titled `final-ui: convert <app>`; first line `NOT COMPLETE` if anything is parked. Save the diff for the owner's reviewer. Complete doc 1 section 7: a durable lesson updates the standard in a separate meta-repo draft PR with evidence, or report "no new durable lesson"; never mix shared-code or standard changes into the lab PR.
 6. Stop your server by the PID you recorded, remove your worktree, finish the row. Only then the next app.
 
 **Flow stays off** (Sequence is the default) in every app except HITL, unless the prompt names the app.

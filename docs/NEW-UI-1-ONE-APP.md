@@ -87,6 +87,10 @@ Commit and push after each row.
 
 Any other red on the lab's `main`: write `BLOCKED: main is red: <step>` and stop. Any other red on your branch is yours.
 
-## 7. Report, then stop
+## 7. Record what changed in our understanding
 
-What works, what is parked and why, every BLOCKED question, PR links, the command and URL to look at it. The owner looks at it and merges. The submodule pin and the container rebuild happen on the owner's word.
+Follow standard §11.9 before reporting done. Record reusable implementation or review lessons in the standard with their evidence and unhappy paths, or report "no new durable lesson" and why. Keep app-specific findings in `docs/FINAL-UI-CONVERSION.md`; promote a shared defect to a separate meta-repo draft PR, never a shared-code edit or shared lesson that changes an acceptance rule inside the lab PR. Leave questions and unverified visual acceptance OPEN or BLOCKED. If a shared lesson needs its own PR, link it from the lab PR.
+
+## 8. Report, then stop
+
+What works, what is parked and why, every BLOCKED question, the lesson and its evidence or "no new durable lesson", PR links, the command and URL to look at it. The owner looks at it and merges. The submodule pin and the container rebuild happen on the owner's word.

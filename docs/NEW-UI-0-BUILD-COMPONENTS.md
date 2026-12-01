@@ -100,7 +100,8 @@ Work through one at a time: failing tests, code, tests pass, look at it in a bro
 3. Break your own code on purpose (remove the hold stop, the focus return, the cap, the reset) and show that a test fails each time.
 4. In a browser, on the mocks harness: light and dark; 1600, 1280, 900, 768, 375; keyboard only; reduced motion; a long name; the empty state. **Look at the screenshots.** If you cannot view images, write "visual check NOT DONE".
 5. Compare each component with its page in section 4 and list every difference.
+6. **Update the standard with what you learned.** Follow standard §11.9: record each durable lesson with its evidence, test and unhappy path, or report "no new durable lesson" and why. Keep unresolved questions OPEN or BLOCKED; never present a branch result or builder-reported check as merged acceptance. Put a standard clarification in this PR when it accurately describes this implementation and changes no owner decision. A contradiction or new owner decision is BLOCKED, not a silent edit. Do not change an app merely to record a lesson.
 
 ## 7. Report, then stop
 
-PR link. For each of A1 to A6: built, parked or BLOCKED (with the question), test counts, the command to see it, differences from the mock. Then `shasum -a 256 shared/standalone-ui.css`. The owner has it reviewed and merges it. Nothing in any app changes until doc 1.
+PR link. For each of A1 to A6: built, parked or BLOCKED (with the question), test counts, the command to see it, differences from the mock. List the standard lesson and its evidence, or "no new durable lesson", and every open acceptance question. Then `shasum -a 256 shared/standalone-ui.css`. The owner has it reviewed and merges it. Nothing in any app changes until doc 1.
