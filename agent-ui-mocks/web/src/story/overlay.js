@@ -444,7 +444,7 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
     }
     // A non-action fixed sheet remains app-owned content: do not move the
     // entire sheet, or hide a header, to force a caption fit.
-    if (shortPhone && scroll === false && action === anchor) {
+    if (shortPhone && scroll === false && anchor && action === anchor) {
       const roomBar = doc.querySelector('.story-bar')?.getBoundingClientRect();
       const roomRail = railEl?.getBoundingClientRect();
       const roomFloor = Math.min(roomBar?.height ? roomBar.top : view.innerHeight, roomRail?.height ? roomRail.top : view.innerHeight);

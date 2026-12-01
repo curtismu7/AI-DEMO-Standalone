@@ -489,6 +489,23 @@ describe("createOverlay", () => {
     expect(document.querySelector(".story-slide i, .story-slide u, .story-slide b, .story-slide s, .story-slide em")).toBeNull();
   });
 
+  test("regression: a missing target during a queued phone redraw keeps its caption without throwing", async () => {
+    const oldSize = Object.fromEntries(["innerWidth", "innerHeight"].map((name) => [name, Object.getOwnPropertyDescriptor(window, name)]));
+    Object.defineProperties(window, { innerWidth: { value: 390, configurable: true }, innerHeight: { value: 844, configurable: true } });
+    const errors = [];
+    const capture = (event) => { errors.push(event.error || event.message); event.preventDefault(); };
+    window.addEventListener("error", capture);
+    const o = mk();
+    try {
+      o.cap({ n: 1, total: 1, title: "Instruction", text: "Still readable.", target: "#missing", actionTarget: "#missing-action" });
+      await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
+      await act(async () => { window.dispatchEvent(new Event("resize")); await new Promise((r) => setTimeout(r, 40)); });
+      expect(errors).toEqual([]);
+      expect(document.querySelector(".story-bub").textContent).toContain("Still readable.");
+      expect(document.querySelector(".story-hl")).toBeNull();
+    } finally { window.removeEventListener("error", capture); o.destroy(); Object.defineProperties(window, oldSize); }
+  });
+
   test("a missing target gives a centred bubble with no highlight and no tail; a long answer line wraps and does not throw", () => {
     const o = mk();
     o.cap({ n: 1, total: 1, title: "t", text: "x", target: "#nope", lines: ["w".repeat(500)] });
