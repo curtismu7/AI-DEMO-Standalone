@@ -92,7 +92,7 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
         onStepForward={stepForward} onSpeed={setSpeed} />
         <button type="button" className="flow-view__reset" onClick={() => { setOpen(null); setSelectedActor(null); setResetKey((value) => value + 1); }}>Reset positions</button>
       </div>}
-      {!controlsEnabled && <button type="button" className="flow-view__reset flow-reset" onClick={() => { setOpen(null); setSelectedActor(null); setResetKey((value) => value + 1); }}>Reset positions</button>}
+      {!controlsEnabled && <div className="flow-view__controls"><span /><button type="button" className="flow-view__reset" onClick={() => { setOpen(null); setSelectedActor(null); setResetKey((value) => value + 1); }}>Reset positions</button></div>}
       <PassportActions.Provider value={actions}>
         <div className={`flow${narrow ? " flow--v" : ""}`} style={{ "--flow-rows": cast.length }} data-testid="flow-canvas" data-layout={narrow ? "vertical" : "horizontal"}>
           <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView fitViewOptions={FIT}

@@ -122,6 +122,9 @@ export function createArrowPlayer({ getRoot, getPacket, animate, nextFrame = def
     if (!(await find(from, my))) { /* the first arrow never appeared: draw the rest */ }
     const root = getRoot();
     for (let i = from; i <= to; i++) {
+      // Cancellation may land while `find` waited for a newly revealed edge.
+      // Check before borrowing anything, or a reduced-motion frame can leave a hidden arrow behind.
+      if (my !== token) return;
       const p = edgeOf(root, i);
       if (p && !steps[i]?.ghost) { hideArrow(p); borrowed.add(p); }
     }

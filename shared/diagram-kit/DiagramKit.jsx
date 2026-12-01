@@ -13,7 +13,8 @@ import { placeLabels } from "./diagramKit.js";
 /* ---------------------------------------------------------------- the arrow */
 
 /** The curve only. An SVG label would sit under the boxes, so the label is not drawn here. Register as edgeTypes={{ arrow: ArrowNoLabel }}. */
-export function ArrowNoLabel({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data: _data, label: _label, labelX: _lx, labelY: _ly, ...rest }) {
+// Strip React Flow's DOM-div wrappers: BaseEdge's SVG path accepts only SVG props.
+export function ArrowNoLabel({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data: _data, label: _label, labelX: _lx, labelY: _ly, selectable: _selectable, deletable: _deletable, selected: _selected, ...rest }) {
   // A detour routed under a box (bottom -> bottom between boxes in the same row) would otherwise hug the box's
   // bottom edge: bezier sag is derived from the vertical gap, which is ~0 there, so the arrow reads as crossing it.
   // Both endpoints drop by DETOUR_SAG, so the curve dips clearly below anything on its straight line.

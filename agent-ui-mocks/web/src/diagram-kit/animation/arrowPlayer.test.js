@@ -93,6 +93,19 @@ describe("arrowPlayer", () => {
     expect(t.packet.style.opacity).toBe("1");
   });
 
+  it("cancel while waiting for the first edge never hides a later-arriving arrow", async () => {
+    const t = setup({ missing: [0] });
+    const done = t.player.play({ from: 0, to: 1, steps, colorFor: () => "blue", dur: 0.5 });
+    await flush();
+    t.player.cancel(); // reduced motion can take effect while React Flow is still measuring
+    t.addEdge(0);
+    await t.tick();
+    await done;
+    expect(clean(t.paths[0])).toBe(true);
+    expect(clean(t.paths[1])).toBe(true);
+    expect(t.runs).toHaveLength(0);
+  });
+
   it("waits a few frames for an arrow the kit has not drawn yet instead of skipping it", async () => {
     const t = setup({ missing: [0] });
     t.player.play({ from: 0, to: 0, steps, colorFor: () => "blue", dur: 0.5 });
