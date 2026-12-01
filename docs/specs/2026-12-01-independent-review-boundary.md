@@ -11,7 +11,7 @@ Make every final-UI independent review reproducible and credential-free. During 
 1. `docs/NEW-UI-1-ONE-APP.md` requires the exact saved merge-base-to-HEAD diff to go through a read-only harness subagent; it forbids copied provider configuration/credentials, ad-hoc provider API review, and reviewer edits to the implementation worktree.
 2. The same section distinguishes a failed provider/CLI invocation from an independent review, and requires the reviewer identity, exact head, findings and resolution to be recorded.
 3. A shared defect requires a canonical, separately reviewable fix and failing-first proof, not a vendored exception, forced click or weakened checker.
-4. `git diff --check origin/main...HEAD` succeeds; the committed diff touches only this specification and the review-boundary runbook paragraph, with no configuration or credential value.
+4. `git diff --check origin/main...HEAD` succeeds; the committed diff touches only this specification and the review-boundary runbook paragraph, with no configuration or credential value. A repo-wide fleet drift result is compared with current `origin/main`, not described as caused by a documentation-only diff or silently called V1-only.
 
 ## Unhappy paths
 
