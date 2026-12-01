@@ -11,4 +11,4 @@ To clear the notice: empty the file (or delete everything after the marker) and 
 
 <!-- SHELF NOTICE BELOW — text after this marker is shown to users -->
 
-3.19: two new labs — **personal-agents-LAB** (Personal Agents discovery and enforcement, mock) and **q4-targets-LAB** (the seven Q4 2026 targets as previews, "Target, not shipped"). Run update to pick them up.
+3.20: two labs updated — **privilege-model-armor-LAB** (Gemini Live and Vertex AI pages) and **agent-governance-LAB** (an Agent graph tab). Run update to pick them up.
