@@ -75,6 +75,7 @@ Work through one at a time: failing tests, code, tests pass, look at it in a bro
 
 ### A5. Pins, harness and gates
 - The agent-run stylesheet cleanup (2.19 to 2.25), the J1 extension, the `motion` version check, the mocks harness, pins for every package you touched, the badge-overlap walk.
+- The mocks harness vendors the shared component packages byte-for-byte with `cp`: never hand-edit a mock copy. `test/agent-ui-mocks-vendored.test.mjs` checks that synchronization, the exact Motion pin, and the component-test globs in `agent-ui-mocks/web/vite.config.js`.
 - **Spec:** handoff 1C items 2.19 to 2.30; BUILD-MAP, including "Approval card required tests".
 
 ### A6. Live Story effects — apps with Story
@@ -86,7 +87,7 @@ Work through one at a time: failing tests, code, tests pass, look at it in a bro
 
 - Work only in the meta repo. **Change no app**, no lab, no container, no proxy, no tenant.
 - **Do not change `shared/top-menu`, the Mode control or any existing test id, and add no compatibility ids** (owner, 2026-11-30): the old header ids stay gone and each lab moves off them when it is converted. If you think the header needs a change, write `BLOCKED` with the question.
-- **Do not copy the new files into labs and do not start the fleet re-vendor.** A1 changes `standalone-ui.css` again, so every lab would need a second pass, and a copy without a conversion fails the lab's own tests (tried on 4 labs).
+- **When building the component PR itself, do not copy the new files into labs and do not start the fleet re-vendor.** A1 changes `standalone-ui.css` again, so every lab would need a second pass, and a copy without a conversion fails the lab's own tests (tried on 4 labs). Once the required components are merged to `main`, a single-app conversion copies them byte for byte under `NEW-UI-1-ONE-APP.md`; this component-build step alone never authorizes a fleet pass.
 - Check `uptime` before heavy runs; use `air-test` when the Air is reachable, and say when you ran locally.
 - Tokens only: no hex, no `rgba()`, no font size under 13px, no side stripe over 1px, no all caps, red only for the one primary button and deny.
 - Every changed package: README, pin regenerated with the package's own command, tests.

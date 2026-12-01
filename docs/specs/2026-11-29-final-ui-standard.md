@@ -1,8 +1,9 @@
 # Final UI standard: spec and implementation guide
 
 **Change log**
-- **2026-12-01:** added §11.10 to §11.17, production-build and browser-evidence lessons from reviewed component branches, plus the first-run Story tools, docked composer/ScrollArea, and Story slideshow geometry checks. These are implementation lessons and review requirements, not claims that those branches or `main` already implement them.
-- **2026-12-01:** added §11, implementation lessons verified by source review of draft component PR #836 at `bd3a98b1`, and the continuing lessons-update protocol (§11.9). Updated the W3 and D7 build status to distinguish a built branch from merged, accepted components. CI reconciliation and finished-pilot visual approval remain open; no acceptance criterion or owner decision changes.
+- **2026-12-01:** added §11.10 to §11.17, production-build and browser-evidence lessons from reviewed component branches, plus first-run Story tools, docked-composer scrolling and Story slideshow geometry checks. These are implementation lessons and review requirements, not claims that every app already implements them. Shared component PR #836 and HITL prerequisite PR #94 are now merged; finished-pilot visual approval remains open. App-specific story composition, a different desk ratio or a presenter-film traversal require an explicit owner decision and are **OPEN**, not new fleet-wide approval (§11.9, §11.11, §11.12).
+- **2026-12-01:** added §11, implementation lessons verified by source review of component PR #836 at `bd3a98b1`, and the continuing lessons-update protocol (§11.9). The components are on `main`; per-app acceptance and finished-pilot visual approval remain distinct. No acceptance criterion or owner decision changes.
+- **2026-12-01:** §3.8 gains item 6, readable holds (a slide or bubble stays up long enough to read, and no longer), with its checker gate. The numbers come from `shared/story/hold.js` and `docs/specs/2026-11-30-readable-holds.md`.
 - **2026-11-30:** added the owner's 2026-11-29/30 rules. §1 criteria 13 to 16 (evidence views, live reveal, honest verdicts and labels, Story wiring) and the Protected rule "Takes keep working". New §3.8 (Story overlay and video), §3.9 (picker group headings), §3.10 (class names) and §9 (Ping product names, with the glossary). §6b (re-vendor passes, which also holds the fleet-hygiene rules) and the rollout status table. §7 gains the video and glossary documents. The numbering of every earlier section is unchanged.
 - 2026-11-29: approved (PR #762).
 
@@ -354,7 +355,15 @@ Read first: [`docs/specs/2026-11-29-video-program.md`](2026-11-29-video-program.
    - **Implementation guide for the live wiring:** `docs/specs/2026-11-30-live-story-effects.md` (design, acceptance criteria, work packages, kickoff prompt).
    - **Open (owner):** the overlay's slide CSS is sized in `px` and scaled by the viewport, and its receipt tags, compare stamp and response label are uppercase with tracking. The type and caps rules (§3.6, §3.7) and checker rule T5 do not scan `overlay.js`, because its CSS lives in a JS template. Either exempt slide cards as a video surface or convert them to the scale. The mock page follows the page rules (rem, no caps).
    - **Class names:** the overlay's `.story-slide .verdict` is scoped, but a lab's own global `.verdict` rule leaks into it (hitl draws a box around the verdict line). Prefix the overlay's class (`story-verdict`) when the live wiring is built.
-   - **Checker gates to add when built:** no hex or `rgba()` in `shared/story/overlay.js` and `story.css`; every vendored `shared/story` file hashes to `main`; a lab's `captions.md` that uses `## Style` passes `parseCaptions`.
+   - **Checker gates to add when built:** no hex or `rgba()` in `shared/story/overlay.js` and `story.css`; every vendored `shared/story` file hashes to `main`; a lab's `captions.md` that uses `## Style` passes `parseCaptions`.; `unreadable()` over a lab's parsed `captions.md` returns nothing (airguard-LAB runs it in `web/src/storyWiring.test.jsx`).
+
+6. **Readable holds** (owner 2026-11-30; spec [`docs/specs/2026-11-30-readable-holds.md`](2026-11-30-readable-holds.md); code `shared/story/hold.js`). Text stays up long enough to read and no longer, in live Story's Play for me and in a take alike (a lab's recorder reads the same `hold.js` through `story_bridge`).
+   - **Holds:** a slide holds `min(15, max(6, words x 0.25 + 3))` s, a bubble `max(5, words x 0.30 + 2.2)` s. The ceiling was 10 s until 2026-11-30.
+   - **Reading floor:** Faster (x0.67) never takes a hold below `words x 60 / 220` s (`READ_WPM_MAX`), and the floor is capped at the Normal hold, so it never lengthens Normal or Slower. A step with its own fixed seconds (a prompt step) has no floor.
+   - **Too many words is a wording problem, not a timing one.** A slide over about 55 words cannot be read at 15 s. Trim it (aim for 40 words or fewer, 13 s) and never stretch the hold. `unreadable(doc)` lists every slide or bubble whose floor is longer than its own Normal hold.
+   - **Words counted:** a slide's lead, column lines and verdict (not the title); a bubble's text and fact lines. A slide named `opening` or `closing` is checked under its own key.
+   - **Trimming changes the wording hash.** The owner approves wording as one specific `captions.md` sha256, so a trim needs the owner's approval again (airguard-LAB's practice, not a rule in `VIDEO.md`). Gate 1 of `shared/story/VIDEO.md` then makes the lab serve exactly that file before a take, with `sourceSha256` matching.
+   - **A lab keeps the old 10 s hold until it re-vendors `hold.js`.** Re-vendoring lengthens its long slides at Normal and changes the golden numbers pinned in its `video/test_story_bridge.py`. A take's target length is re-measured after the change (airguard-LAB's Real short target went from 80 s to 125 s).
 
 **Glossary: three different things are called "rail".** Always write the full name.
 - **Chapter rail (video only)**: the scene bar drawn by the Story overlay (`.story-rail`).
@@ -505,12 +514,12 @@ Every wave:
 | 0 | Merged. |
 | 1: tokens, neutral selection, contrast gate | Merged: #775. |
 | 1: checker rules S1, T5, C2 and P10; the §6a hard gates | Merged: #781. |
-| 1: **W3 component CSS** (`.chip[data-tone]`, `.code-tag`, `.notice[data-tone]`, `.verdict`, `.now`, `.card`/`.card-grid`, `.well`, `.code .ln.hl`, `.step-num`) | **Built on draft PR #836, not merged or accepted on 2026-12-01.** It remains the last planned change to `shared/standalone-ui.css` before the fleet re-vendor pass, so the pass waits for it. Key every new rule on a data attribute (45 to 76 labs already define `.verdict`, `.chip` and `.step-num` in their own CSS). The `ui-patterns` CI reconciliation described in §11.8 is still open. |
+| 1: **W3 component CSS** (`.chip[data-tone]`, `.code-tag`, `.notice[data-tone]`, `.verdict`, `.now`, `.card`/`.card-grid`, `.well`, `.code .ln.hl`, `.step-num`) | **Merged on 2026-12-01 in shared component PR #836 (merge commit `55618516c`).** It was the last planned change to `shared/standalone-ui.css` before the fleet re-vendor pass. Key every new rule on a data attribute (45 to 76 labs already define `.verdict`, `.chip` and `.step-num` in their own CSS). Merged shared components do not establish per-app acceptance. |
 | 2 | Not started. |
 | 3 | Not started. |
 | 4: header, mode modal, story overlay tokens | Merged: #782. |
 | 4: story chapter rail, run receipt, light-theme slide fix | Merged: #784. `shared/story` is final and gained a vendored file, `proof.js`. |
-| 4: shared diagram control bar (D7) and the pin tests | Built on draft PR #836, not merged or accepted on 2026-12-01. |
+| 4: shared diagram control bar (D7) and the pin tests | Merged in shared component PR #836 on 2026-12-01; app conversion and app-level acceptance remain separate. |
 | 4: spotlight, proof counter and chapter rail on in live Story mode | Decided 2026-11-30 (§3.8), not built. A change to `shared/story` plus a host contract in each lab. |
 | 5 | Only `observability-run-LAB`. |
 
@@ -751,7 +760,7 @@ Every lab that tells a business story tells the same one: **AirGuard Airlines**,
 
 ## 11. Implementation lessons from the component build (2026-12-01)
 
-These lessons come from read-only source review of draft PR #836 at `bd3a98b1ea5582faffbf09ab01e9aec8f414f5b0` and the existing `main` failure documented in `docs/NEW-UI-0-BUILD-COMPONENTS.md`. They refine the contract above; they do not approve or supersede it. **The components are on a branch, not `main`.** The PR's 617 local tests, 451 mock tests, successful build, 245 browser assertions and 70 inspected screenshots are builder-reported evidence, not independently rerun verification for this note.
+These lessons come from read-only source review of PR #836 at `bd3a98b1ea5582faffbf09ab01e9aec8f414f5b0` and the existing `main` failure documented in `docs/NEW-UI-0-BUILD-COMPONENTS.md`. They refine the contract above; they do not approve or supersede it. **PR #836 was independently reviewed and merged to `main` on 2026-12-01 once its expected-red V1 baseline was reconciled.** The PR's 617 local tests, 451 mock tests, successful build, 245 browser assertions and 70 inspected screenshots are builder-reported evidence, not independently rerun verification for this note.
 
 ### 11.1 The empty state is a reachable state, not a missing value
 
@@ -788,10 +797,12 @@ Use roving focus among the enabled toolbar controls, with Home and End at the bo
 
 A rule's presence does not prove a usable component. Tests also pin paired foreground and background tones, non-colour chip shapes, full 1px notice borders, un-dimmed status text, wrapping action and header rows, `min-width:0`, and `overflow-wrap:anywhere` on content containers. Exercise long names, long evidence strings, late errors, narrow widths and both themes in a browser.
 
-### 11.8 Open: CI reconciliation and pilot acceptance are not complete
+### 11.8 Expected-red CI is reconciled; pilot acceptance remains open
 
-- **CI:** `ui-patterns` fails on PR #836 mainly because unconverted labs carry older `standalone-ui.css` copies. The other six checks passed when reviewed. This matches the pre-existing `main` condition, but branch acceptance is not "green CI" until the expected-red baseline and the required branch checks are reconciled. Do not suppress the check, re-vendor the fleet in the component PR, or call the branch fully green. §6a item 10 and §6b govern the later pass.
-- **HITL:** the full-page HTML mock is approved; the finished-app visual acceptance is not. The HITL pilot has not received that approval, and PR #94 remains open. Conversion from a branch and the first three-app sweep are both blocked by `docs/NEW-UI-2-SWEEP.md`. Stop the next builder after its draft PR; the owner reviews and merges, then the gates are checked from fresh `main`.
+- **CI, reconciled on 2026-12-01:** `ui-patterns` fails because unconverted labs carry older `standalone-ui.css` copies. PR #836's merge checkout had 264 enforced failures, all containing V1; fresh `main` before merging had 41, all V1. Merged `main` run [46644470849](https://github.com/curtismu7/AI-DEMO-Standalone/actions/runs/46644470849) at `55618516c` had 43, all V1, zero without V1; its other six checks passed. New lab pins can change the count while keeping it V1-only. The component branch was not called fully green, and no checker was suppressed or lab re-vendored to bypass it.
+
+  After merging a component PR, an independent reviewer must inspect the actual diff, reconcile the exact-head CI with a fresh `main` baseline, and identify any failure outside the documented V1 exception before owner-authorized merging. Then verify the required files on merged `main` and its completed CI as above. §6a item 10 and §6b govern the later re-vendor pass; this reconciliation procedure is separate and no longer pending for #836.
+- **HITL:** the full-page HTML mock is approved; the finished-app visual acceptance is not. Component PR #836 and HITL prerequisite PR #94 are merged, so the actual pilot may start from HITL `main` and canonical shared `main`. Conversion from a different component branch and the first three-app sweep before finished-app approval remain blocked by `docs/NEW-UI-2-SWEEP.md`. Stop the pilot builder after its draft PR; the owner reviews and merges, then the gates are checked from fresh `main`.
 
 ### 11.9 Keep learning: update this standard with each implementation or review
 

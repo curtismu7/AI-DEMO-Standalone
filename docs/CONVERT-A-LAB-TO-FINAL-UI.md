@@ -130,7 +130,8 @@ Read the baseline from step 0 only to learn where to look: it reads `origin/main
   - Every view draws from the revealed slice, one hop per tick; the header reads "n of N hops" while drawing.
   - A retry after a hold joins the same run (same `runKey`) and never restarts at hop 1; the approve controls appear when the held hop is drawn.
   - The verdict banner comes from the call's HTTP status and error: a 4xx is never ALLOWED. A run is labelled REAL only when its hops came from a real call.
-  - Human beats dock in the chat (the beat slot), never over the flow. The beat slot is a wave 2 component: until it is on `main`, park that item (`PARKED: waits for the beat slot`).
+  - Human beats dock in the chat (the beat slot), never over the flow. The beat slot is a wave 2 component: until it is on `main`, park that item (`PARKED: waits for the beat slot`). Once shared, D1 replaces amendment 3's tall column: at 900px and wider the column is sticky with `max-height: calc(100dvh - 2 * var(--s-4))`; only the transcript scrolls and Beat/Now/composer remain in its dock.
+- Wave 4 diagrams use the shared D7 package in `web/src/diagram-kit/controls/`: `useRunStepper(hops, verdictId, onReset)` plus `StepperBar`. Reset stops the walk, and the single `onReset` callback cancels a running draw and restores the initial box positions. Vendor its stylesheet and regenerate `controls.sha256` using its header. It is independent of Motion, React Flow and the optional animation package.
 - **The Flow view stays off** unless the owner named this lab and said to turn it on (so far: `hitl-mfa-lab-LAB`). The lab keeps Sequence as its default.
 - Lab-specific items in `BUILD-MAP.md` (for example hitl's stranded-receipt server bug) are wave 3 work and need the owner's go. Do not fix them unless you were told to.
 - **Check:** the guide's section 12 browser walk and section 14 definition of done, pasted in the PR, plus a test for each rule in the list above.

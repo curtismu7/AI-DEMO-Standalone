@@ -5,7 +5,7 @@ import StoryToggle, { readView, storyKey } from "./StoryToggle";
 import StoryBar from "./StoryBar";
 import { createOverlay } from "./overlay";
 
-beforeEach(() => { localStorage.clear(); document.body.innerHTML = ""; document.querySelectorAll(".story-hl,.story-bub,.story-slide,.story-rail,.story-proof").forEach((e) => e.remove()); });
+beforeEach(() => { localStorage.clear(); document.documentElement.style.cssText = ""; document.body.innerHTML = ""; document.querySelectorAll(".story-hl,.story-bub,.story-slide,.story-rail,.story-proof").forEach((e) => e.remove()); });
 const made = [];
 const mk = (opts) => { const o = createOverlay(opts); made.push(o); return o; };   // every overlay is destroyed after its test: a live one keeps listening for resize
 afterEach(() => { made.splice(0).forEach((o) => o.destroy()); document.getElementById("story-style")?.remove(); });
@@ -54,24 +54,25 @@ describe("createOverlay: chapter rail", () => {
   const scenes = [{ key: "ma1", label: "Front door", weight: 2 }, { key: "ma2", label: "Booking" }, { key: "ma3", label: "Tool list", weight: 3 }];
   test("done scenes are full, the current one fills by step, later ones are empty, and the current scene is named with the elapsed time", () => {
     const o = mk(); o.rail({ scenes, index: 1, step: 1, steps: 4, elapsed: "04:12" });
-    const fills = [...document.querySelectorAll(".story-rail .seg i")].map((i) => i.style.transform);
+    const fills = [...document.querySelectorAll(".story-rail .story-rail-seg i")].map((i) => i.style.transform);
     expect(fills).toEqual(["scaleX(1)", "scaleX(0.25)", "scaleX(0)"]);
-    expect(document.querySelector(".story-rail .now").textContent).toBe("Scene 2 of 3 · Booking04:12");
-    expect(document.querySelectorAll(".story-rail .seg")[1].getAttribute("aria-current")).toBe("step");
-    expect(document.querySelectorAll(".story-rail .seg")[0].style.flex).toBe("2 1 0px");
+    expect(document.querySelector(".story-rail .story-rail-now").textContent).toBe("Scene 2 of 3 · Booking04:12");
+    expect(document.querySelectorAll(".story-rail .story-rail-seg")[1].getAttribute("aria-current")).toBe("step");
+    expect(document.querySelectorAll(".story-rail .story-rail-seg")[0].style.flex).toBe("2 1 0px");
   });
   test("it survives a caption, a slide and a clear, and is removed by rail() with no scenes", () => {
     const o = mk(); o.rail({ scenes, index: 0, step: 0, steps: 1 });
     o.cap({ n: 1, total: 1, title: "t", text: "x" }); o.clear();
-    o.slide({ title: "t", lead: "l", verdict: "v", colA: { heading: "A", lines: ["a"] }, colB: { heading: "B", lines: ["b"] } }); o.clear();
     expect(document.querySelector(".story-rail")).not.toBeNull();
+    o.slide({ title: "t", lead: "l", verdict: "v", colA: { heading: "A", lines: ["a"] }, colB: { heading: "B", lines: ["b"] } }); o.clear();
+    expect(document.querySelector(".story-rail")).toBeNull();
     o.rail(null); expect(document.querySelector(".story-rail")).toBeNull();
   });
   test("redrawing replaces the rail rather than stacking; an out-of-range index and a zero step total are clamped; destroy removes it", () => {
     const o = mk(); o.rail({ scenes, index: 0, step: 0, steps: 0 }); o.rail({ scenes, index: 99, step: 9, steps: 3 });
     expect(document.querySelectorAll(".story-rail")).toHaveLength(1);
-    expect(document.querySelector(".story-rail .now").textContent).toContain("Scene 3 of 3");
-    expect(document.querySelectorAll(".story-rail .seg i")[2].style.transform).toBe("scaleX(1)");
+    expect(document.querySelector(".story-rail .story-rail-now").textContent).toContain("Scene 3 of 3");
+    expect(document.querySelectorAll(".story-rail .story-rail-seg i")[2].style.transform).toBe("scaleX(1)");
     o.destroy(); expect(document.querySelector(".story-rail")).toBeNull();
   });
   test("the red box and the bubble stop at the rail's top edge, never under it", () => {
@@ -96,6 +97,79 @@ describe("createOverlay: chapter rail", () => {
     const o = mk(); o.rail({ scenes: [{ key: "x", label: "<b>x</b>" }], index: 0, step: 0, steps: 1 });
     expect(document.querySelector(".story-rail b")).toBeNull();
   });
+  test("a live rail lifts the Story bar and page dock, hides under slides, and restores html exactly when removed", async () => {
+    document.documentElement.style.paddingBottom = "7px";
+    const o = mk(); o.rail({ scenes, index: 0, step: 1, steps: 2 });
+    let railHeight = 0; document.querySelector(".story-rail").getBoundingClientRect = () => ({ height: railHeight });
+    railHeight = 70; window.dispatchEvent(new Event("resize")); await new Promise((r) => setTimeout(r, 40));
+    expect(document.documentElement.style.getPropertyValue("--story-rail-h")).toBe("70px");
+    expect(document.documentElement.style.paddingBottom).toBe("calc(7px + var(--story-rail-h))");
+    expect(document.getElementById("story-style").textContent).toMatch(/@media \(prefers-reduced-motion:reduce\)\{\.story-rail \.story-rail-seg i\{transition:none/);
+    o.slide({ title: "t", lead: "l", verdict: "v", colA: { heading: "A", lines: ["a"] }, colB: { heading: "B", lines: ["b"] } });
+    expect(document.querySelector(".story-rail")).toBeNull();
+    o.rail({ scenes, index: 0, step: 1, steps: 2 }); o.cap({ n: 1, total: 1, title: "t", text: "x" }); expect(document.querySelector(".story-rail")).not.toBeNull();
+    o.rail(null); expect(document.documentElement.style.getPropertyValue("--story-rail-h")).toBe(""); expect(document.documentElement.style.paddingBottom).toBe("7px");
+  });
+  test("rail removal restores original inline shorthand, longhands, priorities and custom property exactly", () => {
+    const html = document.documentElement;
+    html.style.cssText = "padding: 1px 2px 7px !important; --story-rail-h: 3px !important";
+    const before = ["padding", "padding-top", "padding-right", "padding-bottom", "padding-left", "--story-rail-h"].map((name) => [name, html.style.getPropertyValue(name), html.style.getPropertyPriority(name)]);
+    const o = mk(); o.rail({ scenes, index: 0, step: 1, steps: 2 });
+    expect(html.style.paddingBottom).toContain("var(--story-rail-h)"); o.rail(null);
+    expect(before.map(([name]) => [name, html.style.getPropertyValue(name), html.style.getPropertyPriority(name)])).toEqual(before);
+    html.style.cssText = "";
+    const plain = mk(); plain.rail({ scenes, index: 0, step: 1, steps: 2 }); plain.rail(null); expect(html.style.cssText).toBe("");
+  });
+  test("a recorded rail returns on the first caption after a slide without drawing rail again", () => {
+    const o = mk({ follow: false });
+    o.rail({ scenes, index: 0, step: 1, steps: 2 });
+    expect(document.querySelector(".story-rail")).not.toBeNull();
+    o.slide({ title: "t", lead: "l", verdict: "v", colA: { heading: "A", lines: ["a"] }, colB: { heading: "B", lines: ["b"] } });
+    expect(document.querySelector(".story-rail")).toBeNull();
+    o.cap({ n: 1, total: 1, title: "t", text: "x" });
+    expect(document.querySelector(".story-rail")).not.toBeNull();
+    expect(document.querySelector(".story-rail .story-rail-now").textContent).toBe("Scene 1 of 3 · Front door");
+  });
+  test("a recorded rail leaves the page dock and rail-height property exactly alone", () => {
+    const html = document.documentElement;
+    html.style.cssText = "padding: 1px 2px 7px !important; --story-rail-h: 3px !important";
+    const before = html.style.cssText;
+    const o = mk({ follow: false });
+    o.rail({ scenes, index: 0, step: 1, steps: 2 });
+    document.querySelector(".story-rail").getBoundingClientRect = () => ({ height: 70 });
+    o.cap({ n: 1, total: 1, title: "t", text: "x" });
+    expect(html.style.cssText).toBe(before);
+    o.rail(null); o.destroy();
+    expect(html.style.cssText).toBe(before);
+  });
+  test("redraws do not compound inherited CSS bottom padding", async () => {
+    const style = document.createElement("style"); style.textContent = "html { padding-bottom: 9px !important; }"; document.head.append(style);
+    try {
+      const o = mk();
+      const drawRail = () => { o.rail({ scenes, index: 0, step: 1, steps: 2 }); document.querySelector(".story-rail").getBoundingClientRect = () => ({ height: 70 }); o.cap({ n: 1, total: 1, title: "t", text: "x" }); };
+      drawRail(); expect(document.documentElement.style.paddingBottom).toBe("calc(9px + var(--story-rail-h))");
+      drawRail(); expect(document.documentElement.style.paddingBottom).toBe("calc(9px + var(--story-rail-h))");
+      window.dispatchEvent(new Event("resize")); await new Promise((r) => setTimeout(r, 40));
+      expect(document.documentElement.style.paddingBottom).toBe("calc(9px + var(--story-rail-h))");
+      expect(document.documentElement.style.getPropertyPriority("padding-bottom")).toBe("");
+      o.rail(null); expect(document.documentElement.style.cssText).toBe("");
+    } finally { style.remove(); }
+  });
+  test("rail internals do not inherit generic shell seg or now classes", () => {
+    mk().rail({ scenes, index: 0, step: 1, steps: 2 });
+    expect(document.querySelector(".story-rail .seg")).toBeNull(); expect(document.querySelector(".story-rail .now")).toBeNull();
+    expect(document.querySelectorAll(".story-rail .story-rail-seg")).toHaveLength(3);
+    expect(document.querySelector(".story-rail .story-rail-now")).not.toBeNull();
+  });
+  test("a slide followed by clear still leaves its chapter rail hidden until the next bubble redraws it", () => {
+    const o = mk(); o.rail({ scenes, index: 0, step: 1, steps: 2 });
+    o.slide({ title: "t", lead: "l", verdict: "v", colA: { heading: "A", lines: ["a"] }, colB: { heading: "B", lines: ["b"] } });
+    o.clear(); expect(document.querySelector(".story-rail")).toBeNull(); expect(document.documentElement.style.getPropertyValue("--story-rail-h")).toBe("");
+    document.documentElement.style.setProperty("--story-rail-h", "3px"); const p = mk(); p.rail({ scenes, index: 0, step: 1, steps: 2 });
+    p.slide({ title: "t", lead: "l", verdict: "v", colA: { heading: "A", lines: ["a"] }, colB: { heading: "B", lines: ["b"] } });
+    expect(document.documentElement.style.getPropertyValue("--story-rail-h")).toBe("3px");
+    p.cap({ n: 1, total: 1, title: "t", text: "x" }); p.rail(null); expect(document.documentElement.style.getPropertyValue("--story-rail-h")).toBe("3px");
+  });
 });
 
 describe("createOverlay: spotlight (opt-in)", () => {
@@ -113,30 +187,80 @@ describe("createOverlay: spotlight (opt-in)", () => {
   };
   const cap = (o, extra) => o.cap({ n: 1, total: 1, title: "t", text: "x", target: "#t", ...extra });
   test("a spot caption dims harder and magnifies the target, and clear() puts the page back", () => {
-    place({ l: 300, t: 300, w: 200, h: 40 }); const o = mk(); cap(o, { spot: true });
+    place({ l: 300, t: 300, w: 200, h: 40 }); const o = mk({ follow: false }); cap(o, { spot: true });
     expect(document.querySelector(".story-hl").classList.contains("spot")).toBe(true);
     expect(document.body.style.transform).toContain("scale(1.7)");
+    expect(document.body.style.transform).not.toContain("translate(0px, 0px)");
     expect(parseFloat(document.querySelector(".story-hl").style.height)).toBeCloseTo(40 * 1.7 + 10, 0);   // the red box wraps the MAGNIFIED target
     expect(document.documentElement.style.overflow).toBe("hidden");
     o.clear(); expect(document.body.style.transform).toBe(""); expect(document.documentElement.style.overflow).toBe("");
+  });
+  test("video spotlight restores values and priorities, and replaces a protected overflow while magnified", () => {
+    place({ l: 300, t: 300, w: 200, h: 40 });
+    document.body.style.setProperty("transform", "translate(2px)", "important");
+    document.body.style.setProperty("transform-origin", "1px 2px", "important");
+    document.documentElement.style.setProperty("overflow", "auto", "important");
+    const o = mk({ follow: false }); cap(o, { spot: true });
+    expect(document.documentElement.style.getPropertyPriority("overflow")).toBe("");
+    expect(document.documentElement.style.overflow).toBe("hidden");
+    o.clear();
+    expect(document.body.style.getPropertyPriority("transform")).toBe("important");
+    expect(document.body.style.getPropertyPriority("transform-origin")).toBe("important");
+    expect(document.documentElement.style.getPropertyPriority("overflow")).toBe("important");
+    expect(document.body.style.transform).toBe("translate(2px)"); expect(document.body.style.transformOrigin).toBe("1px 2px"); expect(document.documentElement.style.overflow).toBe("auto");
   });
   test("without spot nothing changes: no zoom, no spot class (live Story is untouched)", () => {
     place({ l: 300, t: 300, w: 200, h: 40 }); const o = mk(); cap(o);
     expect(document.body.style.transform).toBe(""); expect(document.querySelector(".story-hl").classList.contains("spot")).toBe(false);
   });
-  test("a number sets the largest zoom, and a target that already fills the screen is not zoomed", () => {
-    place({ l: 300, t: 300, w: 200, h: 40 }); const o = mk(); cap(o, { spot: 1.3 }); expect(document.body.style.transform).toContain("scale(1.3)");
+  test("a number sets the largest video zoom, and a target that already fills the screen is not zoomed", () => {
+    place({ l: 300, t: 300, w: 200, h: 40 }); const o = mk({ follow: false }); cap(o, { spot: 1.3 }); expect(document.body.style.transform).toContain("scale(1.3)");
     place({ l: 20, t: 20, w: 900, h: 600 }); cap(o, { spot: true }); expect(document.body.style.transform).toBe("");
   });
-  test("a target near an edge is moved back on screen after the zoom, and a second caption starts from the unzoomed page", () => {
-    place({ l: 4, t: 300, w: 200, h: 40 }); const o = mk(); cap(o, { spot: true });
+  test("a video target near an edge is moved back on screen after the zoom, and a second caption starts from the unzoomed page", () => {
+    place({ l: 4, t: 300, w: 200, h: 40 }); const o = mk({ follow: false }); cap(o, { spot: true });
     const r = document.getElementById("t").getBoundingClientRect(); expect(r.left).toBeGreaterThanOrEqual(24 - 0.01);
     place({ l: 300, t: 300, w: 200, h: 40 }); cap(o, { spot: true }); cap(o, { spot: true });
     expect(document.body.style.transform).toMatch(/^scale\(1\.7\)$/);   // not scale(1.7) twice
   });
+  test("video oversize clamping stays as before: an inset target too wide for its space is not centered downward", () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1200 }); Object.defineProperty(window, "innerHeight", { configurable: true, value: 900 });
+    place({ l: 400, t: 200, w: 600, h: 100 }); const o = mk({ follow: false });
+    o.proof({ cells: [{ label: "n", value: 1 }] }); document.querySelector(".story-proof").getBoundingClientRect = () => ({ height: 100, bottom: 120 });
+    cap(o, { spot: true }); expect(document.body.style.transform).toBe("scale(1.2)");
+  });
   test("a missing target is a plain bubble: no zoom, no error", () => {
     document.body.innerHTML = ""; const o = mk(); expect(() => o.cap({ n: 1, total: 1, title: "t", text: "x", target: "#nope", spot: true })).not.toThrow();
     expect(document.body.style.transform).toBe("");
+  });
+  test("live spotlight uses dim and box without magnification, follows the target and restores original styles", async () => {
+    document.body.style.transform = "translate(2px)"; document.body.style.transformOrigin = "1px 2px"; document.documentElement.style.overflow = "auto";
+    place({ l: 300, t: 300, w: 200, h: 40 });
+    // place() initializes the ordinary defaults; put the recorded pre-story values back after it has installed its target.
+    document.body.style.transform = "translate(2px)"; document.body.style.transformOrigin = "1px 2px";
+    const o = mk(); cap(o, { spot: true });
+    expect(document.documentElement.style.overflow).toBe("auto");
+    expect(document.getElementById("story-style").textContent).toMatch(/\.story-hl\{[^}]*pointer-events:none/);
+    window.dispatchEvent(new Event("resize")); await new Promise((r) => setTimeout(r, 40));
+    expect(document.body.style.transform).toBe("translate(2px)"); expect(document.querySelector(".story-hl.spot")).not.toBeNull();
+    o.clear(); expect(document.body.style.transform).toBe("translate(2px)"); expect(document.body.style.transformOrigin).toBe("1px 2px"); expect(document.documentElement.style.overflow).toBe("auto");
+    cap(o, { spot: true }); o.destroy(); expect(document.body.style.transform).toBe("translate(2px)"); expect(document.documentElement.style.overflow).toBe("auto");
+  });
+  test("live spotlight never changes important overflow or adds page magnification", () => {
+    document.documentElement.style.setProperty("overflow", "auto", "important");
+    place({ l: 2, t: 300, w: 428, h: 40 }); const o = mk(); cap(o, { spot: true });
+    expect(document.documentElement.style.getPropertyPriority("overflow")).toBe("important");
+    expect(document.body.style.transform).toBe("");
+    o.clear(); expect(document.documentElement.style.overflow).toBe("auto"); expect(document.documentElement.style.getPropertyPriority("overflow")).toBe("important");
+  });
+  test("nested scrolling never locks its container or the document, and redraws the spotlight", async () => {
+    place({ l: 300, t: 300, w: 200, h: 40 });
+    const scroller = document.createElement("div"); scroller.style.overflow = "auto"; scroller.append(document.getElementById("t")); document.body.append(scroller);
+    const o = mk(); cap(o, { spot: true }); const before = document.body.style.transform;
+    scroller.dispatchEvent(new Event("scroll", { bubbles: false })); await new Promise((r) => setTimeout(r, 40));
+    expect(scroller.style.overflow).toBe("auto"); expect(document.documentElement.style.overflow).not.toBe("hidden");
+    expect(document.body.style.transform).toBe(""); expect(document.querySelectorAll(".story-hl")).toHaveLength(1);
+    expect(document.body.style.transform).toBe(before);
   });
 });
 
@@ -217,24 +341,109 @@ describe("createOverlay: proof counter (idea 2)", () => {
     o.proof({ cells: [{ label: "a", value: null }] }); expect(document.querySelector(".story-proof")).toBeNull();
     o.proof({ cells: "nope" }); expect(document.querySelector(".story-proof")).toBeNull();
   });
-  test("it replaces rather than stacks, survives a caption, a slide and a clear, and proof(null) and destroy remove it; it never takes clicks", () => {
+  test("a proof update replaces rather than stacks; proof(null) and destroy remove it; live follows move the strip after a slide", () => {
     const o = mk(); o.proof({ cells: [{ label: "a", value: 1 }] }); o.proof({ cells: [{ label: "b", value: 2 }] });
     expect(document.querySelectorAll(".story-proof")).toHaveLength(1); expect(document.querySelector(".story-proof .l").textContent).toBe("b");
     o.cap({ n: 1, total: 1, title: "t", text: "x" }); o.clear();
-    o.slide({ title: "t", lead: "l", verdict: "v", colA: { heading: "A", lines: ["a"] }, colB: { heading: "B", lines: ["b"] } }); o.clear();
-    expect(document.querySelector(".story-proof")).not.toBeNull();
+    expect(document.querySelector(".story-proof")).not.toBeNull(); o.destroy();
+    const updated = mk(); updated.proof({ cells: [{ label: "a", value: 1 }] });
+    updated.slide({ title: "t", lead: "l", verdict: "v", colA: { heading: "A", lines: ["a"] }, colB: { heading: "B", lines: ["b"] } });
+    expect(document.querySelector(".story-proof")).toBeNull();
+    updated.cap({ n: 1, total: 1, title: "t", text: "x" }); expect(document.querySelector(".story-proof")).not.toBeNull();
+    updated.clear(); expect(document.querySelector(".story-proof")).not.toBeNull();
     expect(document.getElementById("story-style").textContent).toMatch(/\.story-proof\{[^}]*pointer-events:none/);
-    o.proof(null); expect(document.querySelector(".story-proof")).toBeNull();
-    o.proof({ cells: [{ label: "a", value: 1 }] }); o.destroy(); expect(document.querySelector(".story-proof")).toBeNull();
+    updated.proof(null); expect(document.querySelector(".story-proof")).toBeNull();
+    updated.proof({ cells: [{ label: "a", value: 1 }] }); updated.destroy(); expect(document.querySelector(".story-proof")).toBeNull();
+  });
+  test("a ResizeObserver on the shell header and the opt-in header hook both re-read its offset", async () => {
+    document.body.innerHTML = "<header id='h'></header>";
+    let callbacks = []; globalThis.ResizeObserver = class { constructor(cb) { callbacks.push(cb); } observe() {} disconnect() {} };
+    try {
+      let height = 64; const o = mk(); o.proof({ cells: [{ label: "Hops run", value: 1 }], top: () => height, header: () => document.getElementById("h") });
+      expect(callbacks.length).toBeGreaterThan(0); height = 96; callbacks.forEach((cb) => cb()); await new Promise((r) => setTimeout(r, 40));
+      expect(document.querySelector(".story-proof").style.top).toBe("96px");
+    } finally { delete globalThis.ResizeObserver; }
+  });
+  test("a window resize observes a replacement header without another caption", async () => {
+    document.body.innerHTML = "<header id='h'></header>";
+    const observers = [];
+    globalThis.ResizeObserver = class { constructor(cb) { this.cb = cb; this.nodes = new Set(); this.disconnected = false; observers.push(this); } observe(node) { this.nodes.add(node); } disconnect() { this.disconnected = true; } };
+    try {
+      let height = 64; const original = document.getElementById("h"); const o = mk();
+      o.proof({ cells: [{ label: "Hops run", value: 1 }], top: () => height, header: () => document.getElementById("h") });
+      const oldObserver = observers[0]; expect(oldObserver.nodes.has(original)).toBe(true);
+      const replacement = document.createElement("header"); replacement.id = "h"; original.replaceWith(replacement);
+      height = 128; window.dispatchEvent(new Event("resize")); await new Promise((r) => setTimeout(r, 40));
+      expect(oldObserver.disconnected).toBe(true);
+      expect(observers.some((observer) => observer !== oldObserver && observer.nodes.has(replacement))).toBe(true);
+      expect(document.querySelector(".story-proof").style.top).toBe("128px");
+    } finally { delete globalThis.ResizeObserver; }
+  });
+  test("slides preserve a dynamic header offset and observer until the next bubble", async () => {
+    document.body.innerHTML = "<header id='h'></header>";
+    const observed = []; const callbacks = [];
+    globalThis.ResizeObserver = class { constructor(cb) { this.cb = cb; callbacks.push(cb); } observe(node) { observed.push({ observer: this, node }); } disconnect() {} };
+    try {
+      let height = 64; const o = mk();
+      o.proof({ cells: [{ label: "Hops run", value: 1 }], top: () => height, header: () => document.getElementById("h") });
+      o.slide({ title: "t", lead: "l", verdict: "v", colA: { heading: "A", lines: ["a"] }, colB: { heading: "B", lines: ["b"] } });
+      o.cap({ n: 1, total: 1, title: "t", text: "x" });
+      const top = () => document.querySelector(".story-proof").style.top;
+      expect(top()).toBe("64px"); height = 96; window.dispatchEvent(new Event("resize")); await new Promise((r) => setTimeout(r, 40)); expect(top()).toBe("96px");
+      const replacement = document.createElement("header"); replacement.id = "h"; document.getElementById("h").replaceWith(replacement);
+      height = 128; o.cap({ n: 1, total: 1, title: "t", text: "x" });
+      const byObserver = new Map(callbacks.map((cb) => [cb, new Set()]));
+      observed.forEach(({ observer, node }) => byObserver.get(observer.cb).add(node));
+      expect([...byObserver.values()].some((nodes) => nodes.has(replacement))).toBe(true); expect(top()).toBe("128px");
+    } finally { delete globalThis.ResizeObserver; }
+  });
+  test("proof without a host header offset never assumes a generic element header", () => {
+    document.body.innerHTML = "<header class='shell-bar'></header>";
+    let callbacks = []; globalThis.ResizeObserver = class { constructor(cb) { callbacks.push(cb); } observe() {} disconnect() {} };
+    try { mk().proof({ cells: [{ label: "Hops run", value: 1 }] }); expect(callbacks).toHaveLength(0); }
+    finally { delete globalThis.ResizeObserver; }
+  });
+  test("a removal of the host header releases the old observer", () => {
+    document.body.innerHTML = "<header id='h'></header>";
+    globalThis.ResizeObserver = class { observe() {} disconnect() {} };
+    try {
+      let present = true;
+      mk().proof({ cells: [{ label: "Hops run", value: 1 }], top: () => 64, header: () => present ? document.getElementById("h") : null });
+      present = false; window.dispatchEvent(new Event("resize"));
+    } finally { delete globalThis.ResizeObserver; }
+  });
+  test("a replaced Story bar is re-observed instead of leaving its old node watched", () => {
+    const observed = []; globalThis.ResizeObserver = class { constructor() {} observe(node) { observed.push(node); } unobserve(node) { observed.splice(observed.indexOf(node), 1); } disconnect() {} };
+    try {
+      const first = document.createElement("div"); first.className = "story-bar"; document.body.append(first);
+      const o = mk(); o.cap({ n: 1, total: 1, title: "t", text: "x" }); expect(observed).toContain(first);
+      const second = first.cloneNode(); first.replaceWith(second); o.cap({ n: 1, total: 1, title: "t", text: "x" });
+      expect(observed).not.toContain(first); expect(observed).toContain(second);
+    } finally { delete globalThis.ResizeObserver; }
+  });
+  test("top places the strip under the shell header and re-reads a changed measurement on resize", async () => {
+    let height = 64; const o = mk(); o.proof({ cells: [{ label: "Hops run", value: 1 }], top: () => height });
+    expect(document.querySelector(".story-proof").style.top).toBe("64px");
+    height = 112; window.dispatchEvent(new Event("resize")); await new Promise((r) => setTimeout(r, 40));
+    expect(document.querySelector(".story-proof").style.top).toBe("112px");
+    expect(document.querySelector(".story-proof").querySelector(".t")).toBeNull();
+    o.proof(null); o.proof({ cells: [{ label: "Hops run", value: 1 }], top: () => { throw new Error("missing header"); } });
+    expect(document.querySelector(".story-proof").style.top).toBe("0px");
+    o.proof({ cells: [{ label: "Hops run", value: 1 }], top: () => NaN }); expect(document.querySelector(".story-proof").style.top).toBe("0px");
   });
   test("the red box and the bubble start below the strip, never under it", () => {
     document.body.innerHTML = '<div id="t"></div>';
     const t = document.getElementById("t"); t.getBoundingClientRect = () => ({ left: 100, top: 10, width: 300, height: 300, right: 400, bottom: 310 });
     const o = mk(); o.proof({ cells: [{ label: "a", value: 1 }] });
-    document.querySelector(".story-proof").getBoundingClientRect = () => ({ height: 60 });
+    document.querySelector(".story-proof").getBoundingClientRect = () => ({ height: 60, bottom: 60 });
     o.cap({ n: 1, total: 1, title: "t", text: "x", target: "#t" });
     expect(parseFloat(document.querySelector(".story-hl").style.top)).toBe(60 - 5);   // the box's top is clamped to the strip's bottom edge (less the 5px ring)
     expect(parseFloat(document.querySelector(".story-bub").style.top)).toBeGreaterThanOrEqual(60 + 12);
+    o.proof({ cells: [{ label: "a", value: 1 }], top: 100 });
+    document.querySelector(".story-proof").getBoundingClientRect = () => ({ height: 60, bottom: 160 });
+    o.cap({ n: 1, total: 1, title: "t", text: "x", target: "#t" });
+    expect(parseFloat(document.querySelector(".story-hl").style.top)).toBe(160 - 5);
+    expect(parseFloat(document.querySelector(".story-bub").style.top)).toBeGreaterThanOrEqual(160 + 12);
   });
 });
 

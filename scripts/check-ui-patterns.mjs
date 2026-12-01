@@ -2643,12 +2643,17 @@ function ruleJ1(u) {
       const parts = selParts(r.selector);
       const isJson = parts.some((p) => /json/i.test(p));
       const isPre = parts.some((p) => /(?:^|[^a-z])pre(?:[^a-z]|$)/i.test(p));
-      if (!isJson && !isPre) continue;
+      // Full-view evidence panes too (2026-11-30, 2.26): step detail, tool lists, passports and call arguments.
+      // Match a whole class segment, so .tool-list-item does not become a .tool-list pane by accident.
+      const fullView = /(?:^|[ .#>+~])(?:sdp|step-detail|wtt__groups|tool-list|dk-passport|dk-call-detail|sdk-call-args)(?=$|[ :.#[>+~])/;
+      const isDetail = parts.some((p) => fullView.test(p));
+      if (!isJson && !isPre && !isDetail) continue;
       for (const d of r.decls) {
         const cap = (d.prop === 'max-height' && !NOT_A_CAP.test(d.value.trim())) || (/^overflow(?:-[xy])?$/.test(d.prop) && /\b(?:auto|scroll)\b/i.test(d.value));
         if (!cap) continue;
-        const where = { file: r.file, line: d.line, msg: `${r.selector} { ${d.prop}: ${d.value.trim()} } caps a ${isJson ? 'JSON' : 'pre'} pane (full view: it must grow to its content)` };
-        (isJson ? bad : warn).push(where);
+        const kind = isJson ? 'JSON' : isDetail ? 'detail/tool/passport' : 'pre';
+        const where = { file: r.file, line: d.line, msg: `${r.selector} { ${d.prop}: ${d.value.trim()} } caps a ${kind} pane (full view: it must grow to its content)` };
+        (isJson || isDetail ? bad : warn).push(where);
       }
     }
   }

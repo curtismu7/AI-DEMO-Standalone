@@ -1,6 +1,54 @@
+/* Preview harness only: Flow tokens are supplied by an adopting app's stylesheet. */
+.final-flow-mock { max-width: 1600px; margin: 0 auto; padding: var(--s-4); }
+.final-flow-mock .flow-view { position: relative; }
+.final-flow-mock .evcol { --flow-canvas: var(--surface-2); --flow-beam-idle: color-mix(in srgb, var(--muted) 55%, transparent); --flow-beam-seen: var(--status-info); --flow-glow: 25%; --box-dark: #051727; --on-box: #fcfcfc; --node-rest: transparent; }
+.final-flow-mock[data-theme="dark"] .evcol { --flow-canvas: #102840; --node-rest: color-mix(in srgb, var(--on-box) 26%, transparent); }
+.final-flow-mock > .work .evcol { flex: 1 1 360px; }
+
+.story-mock { margin-block: var(--s-6); }
+.story-mock-header { position: sticky; top: 0; z-index: 2; min-height: 64px; display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-3); padding: var(--s-3); border: 1px solid var(--border); background: var(--surface); }
+.story-mock-header h2 { flex: 1 1 420px; margin: 0; }
+.story-mock-header.wrapped { min-height: 110px; align-content: space-between; }
+.story-mock-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: var(--s-4); margin-block: var(--s-4); }
+.story-mock-nested { height: 240px; overflow: auto; border: 1px solid var(--border); padding: var(--s-3); }
+.story-mock-nested-space { height: 230px; }
+
+.diagram-mock-scene { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--s-4); padding: var(--s-6) var(--s-4); background: var(--flow-canvas); border: 1px solid var(--border); }
+.diagram-mock-box { min-width: 0; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-5) var(--s-3); border: 1px solid var(--node-rest); border-radius: var(--r-lg); background: var(--box-dark); color: var(--on-box); overflow-wrap: anywhere; }
+.diagram-mock-arrow { min-height: var(--s-1); width: 0; background: var(--status-info); grid-column: 1 / -1; transition: width var(--t-short) var(--ease-out); }
+@media (prefers-reduced-motion: reduce) { .diagram-mock-arrow { transition: none; } }
+
 /* review aids only (not part of the standard): the mock switcher and the "new" marker on the added tab */
 .mock-switch { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; margin: 16px auto 24px; width: fit-content; padding: 6px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); box-shadow: 0 2px 8px var(--border); font-size: 12px; }
 .mock-switch span { color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; font-size: 11px; }
 .mock-switch a { padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; color: var(--text); text-decoration: none; }
 .mock-switch a[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .newdot { margin-left: 4px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 10px; font-weight: 800; text-transform: uppercase; }
+
+/* Story harness only. These styles provide scrollable mock content, not Story effects. */
+.story-mock { min-width: 0; }
+.story-mock__header { position: sticky; top: 0; z-index: var(--z-sticky); margin: 0 -16px; }
+.story-mock__header .shell-brand { flex: 1 1 24rem; }
+.story-mock__header .shell-brand__name { min-width: 0; overflow-wrap: anywhere; }
+.story-mock__controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.story-mock__main { display: grid; gap: var(--s-4); max-width: 70rem; margin: 0 auto; padding: var(--s-5) var(--s-1) calc(96px + var(--story-rail-h, 0px) + var(--story-mock-controls-height, 0px)); }
+.story-mock__target, .story-mock__evidence, .story-mock__scroll-card { padding: var(--s-5); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
+.story-mock__target h1, .story-mock__target p { overflow-wrap: anywhere; }
+.story-mock__actions { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-block: var(--s-3); }
+.story-mock__evidence li { overflow-wrap: anywhere; margin-block: var(--s-2); }
+.story-mock__scroll-card { min-height: 65vh; }
+.story-mock__dock { position: fixed; left: var(--s-4); right: var(--s-4); bottom: calc(var(--story-rail-h, 0px) + var(--story-mock-controls-height, 0px)); z-index: var(--z-dock); display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-1); }
+.story-mock__dock input { flex: 1 1 15rem; min-width: 0; }
+.story-mock .story-toggle button { color: var(--on-box); }
+.story-mock .story-toggle button[aria-pressed="true"] { color: var(--on-box); background: transparent; border-color: var(--on-box); }
+/* Test-harness presentation only: the proof overlay is root-mounted and injects an equally specific, later stylesheet. Keep its 13px mock type explicit; shared component rules remain untouched. */
+.story-proof .l { font-family: var(--font-primary) !important; font-size: var(--fs-sm) !important; letter-spacing: 0 !important; overflow-wrap: normal; word-break: normal; }
+.story-proof .n { margin: var(--s-1) 0 0 !important; font-family: var(--font-primary) !important; font-size: var(--fs-sm) !important; }
+.story-proof .tag { font-family: var(--font-primary) !important; font-size: var(--fs-sm) !important; }
+@media (max-width: 600px) {
+  .story-proof { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; align-items: stretch !important; }
+  .story-proof .cell { min-width: 0; padding: var(--s-2) !important; }
+  .story-proof .v { font-size: var(--fs-xl); }
+  .story-proof .n { display: block; }
+  .story-proof .tag { align-self: stretch; margin: var(--s-2); padding: var(--s-1) var(--s-2); letter-spacing: 0; white-space: normal; }
+}

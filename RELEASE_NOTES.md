@@ -20,6 +20,13 @@ whenever you bump VERSION; never edit an old entry.
 
 <!-- SHELF RELEASES BELOW — newest first, one "## version" heading per release -->
 
+## 3.23 (2026-12-01)
+
+**Improved**
+
+- privilege-semantic-cache-LAB (Demo, port 7847): the Limits page now states what the semantic cache does not cover, in the lab's own words: English only, and it leaves out tool calls, media and flagged prompts. The lab's engine does not take those inputs, so this is a stated scope with no new scenario.
+- coding-agents-LAB (Demo, port 7150): a new **Provenance** tab. A push by a coding agent reaches the remote with a trailer line naming the agent; the developer's own push carries no trailer but names the same developer and device. If the proxy is unreachable the trailer cannot be added: the push continues and a gap is recorded, or is refused when FailClosed is on. Mock only. The trailer key (`Agent-Provenance`), the agent name and how the lab tells an agent push from a person's are the lab's own and UNVERIFIED.
+
 ## 3.22 (2026-11-30)
 
 **Improved**
