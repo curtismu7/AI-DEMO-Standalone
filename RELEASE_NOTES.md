@@ -20,6 +20,13 @@ whenever you bump VERSION; never edit an old entry.
 
 <!-- SHELF RELEASES BELOW — newest first, one "## version" heading per release -->
 
+## 3.20 (2026-11-30)
+
+**Improved**
+
+- privilege-model-armor-LAB (Demo, D149, port 7846): two new pages. **Gemini Live** shows a WebSocket session through the gateway: virtual-key authentication, model control, per-turn metering and an audit row per event (sizes and counts, never text), and it says plainly that no content inspection runs on that path. **Vertex AI** shows an LLM key with no stored credential: the gateway's attached service account reaches Vertex, a missing role is refused as the service account's problem, and policy and accounting still apply. Eight scripted scenarios; mock only; every product claim is UNVERIFIED.
+- agent-governance-LAB (Demo, D105, port 7300): a new **Agent graph** tab. One normalized graph for all thirteen sources: custodian, agent, tools, knowledge bases, execution identity and what each reaches, with the lab's existing findings highlighted in amber on the arrow they are about, one view per platform, and an auditor trail for one agent. Unknown agents after a partial sync are drawn dimmed, never dropped. The deck lists the graph's availability as unclear, so the lab shows that difference instead of resolving it.
+
 ## 3.19 (2026-11-30)
 
 **New labs**
