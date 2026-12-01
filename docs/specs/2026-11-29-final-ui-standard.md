@@ -360,7 +360,7 @@ Read first: [`docs/specs/2026-11-29-video-program.md`](2026-11-29-video-program.
    - **Reading floor:** Faster (x0.67) never takes a hold below `words x 60 / 220` s (`READ_WPM_MAX`), and the floor is capped at the Normal hold, so it never lengthens Normal or Slower. A step with its own fixed seconds (a prompt step) has no floor.
    - **Too many words is a wording problem, not a timing one.** A slide over about 55 words cannot be read at 15 s. Trim it (aim for 40 words or fewer, 13 s) and never stretch the hold. `unreadable(doc)` lists every slide or bubble whose floor is longer than its own Normal hold.
    - **Words counted:** a slide's lead, column lines and verdict (not the title); a bubble's text and fact lines. A slide named `opening` or `closing` is checked under its own key.
-   - **Trimming changes the wording hash.** Wording the owner approved is pinned to the `captions.md` sha256 (gate 1 of `shared/story/VIDEO.md`), so a trim needs the owner's approval again, and a take is recorded only against the wording the lab serves.
+   - **Trimming changes the wording hash.** The owner approves wording as one specific `captions.md` sha256, so a trim needs the owner's approval again (airguard-LAB's practice, not a rule in `VIDEO.md`). Gate 1 of `shared/story/VIDEO.md` then makes the lab serve exactly that file before a take, with `sourceSha256` matching.
    - **A lab keeps the old 10 s hold until it re-vendors `hold.js`.** Re-vendoring lengthens its long slides at Normal and changes the golden numbers pinned in its `video/test_story_bridge.py`. A take's target length is re-measured after the change (airguard-LAB's Real short target went from 80 s to 125 s).
 
 **Glossary: three different things are called "rail".** Always write the full name.
