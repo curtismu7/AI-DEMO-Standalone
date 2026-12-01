@@ -1,0 +1,211 @@
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import AgentRunLayout from "./AgentRunLayout";
+import AgentColumn from "./AgentColumn";
+import EvidenceColumn from "./EvidenceColumn";
+import FullScreen from "./FullScreen";
+import { Json } from "../components/JsonPane";
+import FloatingDialog from "../floating-dialog/FloatingDialog";
+
+const flowDrag = vi.hoisted(() => ({ current: null }));
+const nodeEvents = vi.fn();
+vi.mock("@xyflow/react", async (load) => {
+  const actual = await load();
+  return { ...actual, ReactFlow: ({ onNodesChange, nodes, ...props }) => {
+    flowDrag.current = onNodesChange;
+    nodeEvents({ nodes });
+    return <actual.ReactFlow nodes={nodes} onNodesChange={onNodesChange} {...props} />;
+  } };
+});
+
+const request = { method: "POST", url: "https://id.example/check", headers: { Authorization: "secret-never-visible" }, body: {} };
+const hops = [
+  { n: 1, from: "agent", to: "gateway", kind: "gateway-check", title: "Call", narrative: "Call", fact: "sent", request, response: { status: 202 } },
+  { n: 2, from: "gateway", to: "agent", kind: "tool-dispatched", title: "Answer", narrative: "Answer", fact: "refused", answers: 1, response: { status: 403 } },
+  { n: 3, from: "agent", to: "gateway", kind: "authorize-decision", title: "Held", narrative: "Held", fact: "waiting", request: { ...request, url: "https://id.example/wait" }, verdict: "held" },
+];
+function Page({ held = false, active = true, composer = { kind: "chat", onSubmit: () => {} } } = {}) {
+  return <AgentRunLayout agent={<AgentColumn agent={{ initials: "AI", name: "Test agent" }} status={held ? "held" : "ready"} turns={[{ id: "tool", text: "Tool checked" }, ...(held ? [{ id: "held", text: "Approval needed", extra: <div className="approval"><button type="button">Approve</button></div> }] : [])]} composer={composer} />}
+    evidence={<EvidenceColumn active={active} hops={hops} shown={hops} started selected={2} JsonView={Json} onSelect={() => {}} />} />;
+}
+beforeEach(() => localStorage.clear());
+afterEach(cleanup);
+describe("agent fold and in-page full screen", () => {
+  test("starts folded, remembers the choice, preserves a typed draft and opens on a hold", () => {
+    const { rerender, unmount } = render(<Page />);
+    expect(screen.getByTestId("agent-column")).toHaveAttribute("hidden");
+    fireEvent.click(screen.getByRole("button", { name: "Show the agent — Test agent" }));
+    const input = screen.getByLabelText("Message the agent");
+    fireEvent.change(input, { target: { value: "Draft survives the fold" } });
+    fireEvent.click(screen.getByRole("button", { name: "Fold the agent" }));
+    expect(screen.getByTestId("agent-column")).toHaveAttribute("hidden");
+    fireEvent.click(screen.getByRole("button", { name: "Show the agent — Test agent" }));
+    expect(input).toHaveValue("Draft survives the fold");
+    fireEvent.click(screen.getByTestId("evtab-reel"));
+    fireEvent.click(screen.getByTestId("evidence-fullscreen"));
+    fireEvent.keyDown(screen.getByRole("button", { name: "Exit full screen" }), { key: "Escape" });
+    expect(input).toHaveValue("Draft survives the fold");
+    fireEvent.click(screen.getByRole("button", { name: "Fold the agent" }));
+    rerender(<Page held />);
+    expect(screen.getByTestId("agent-column")).not.toHaveAttribute("hidden");
+    unmount();
+    render(<Page />);
+    expect(screen.getByTestId("agent-column")).not.toHaveAttribute("hidden");
+  });
+  test("call bar, evidence tabs, detail switch and fullscreen preserve the run", async () => {
+    render(<Page />);
+    expect(screen.getByTestId("evidence-call")).toHaveTextContent("Answer to call 1");
+    expect(screen.getByTestId("evidence-call")).toHaveTextContent("403");
+    expect(screen.getByTestId("agent-api-call")).toHaveTextContent("POST /check");    expect(screen.getByTestId("evidence-column").textContent).not.toContain("secret-never-visible");
+    expect(screen.queryByRole("button", { name: "Details" })).toBeNull();
+    expect(screen.getByTestId("step-detail")).toBeTruthy();
+    screen.getByTestId("evidence-fullscreen").focus();
+    fireEvent.click(screen.getByTestId("evidence-fullscreen"));
+    expect(screen.getByRole("dialog", { name: "Sequence view, full screen" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Details", pressed: false })).toBeTruthy();
+    const view = screen.getByTestId("evpanel");
+    fireEvent.click(screen.getByRole("button", { name: "Details", pressed: false }));
+    expect(screen.getByRole("dialog", { name: "Sequence view, full screen" })).toBeTruthy();
+    const detail = screen.getByTestId("step-detail");
+    expect(detail.parentElement).toHaveProperty("hidden", false);
+    fireEvent.click(screen.getByRole("button", { name: "Details", pressed: true }));
+    expect(screen.getByTestId("step-detail").parentElement).toHaveProperty("hidden", true);
+    fireEvent.click(screen.getByRole("button", { name: "Details", pressed: false }));
+    expect(screen.getByTestId("step-detail").parentElement).toHaveProperty("hidden", false);
+    expect(screen.getByTestId("step-detail")).toBe(detail);
+    expect(screen.getByTestId("evpanel")).toBe(view);
+    fireEvent.keyDown(screen.getByRole("button", { name: "Exit full screen" }), { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: /full screen/ })).toBeNull();
+    await vi.waitFor(() => expect(document.activeElement).toHaveAttribute("aria-label", "Full screen"));
+  });
+  test("a tool row with no recorded request never borrows another route", () => {
+    render(<AgentRunLayout agent={<AgentColumn agent={{ initials: "AI", name: "Test agent" }} turns={[{ id: "no-record", text: "Tool checked" }]} />}
+      evidence={<EvidenceColumn hops={[{ n: 9, from: "agent", to: "gateway", kind: "tool-dispatched", title: "Tool", fact: "No recorded tool request" }]} shown={[{ n: 9, from: "agent", to: "gateway", kind: "tool-dispatched", title: "Tool", fact: "No recorded tool request" }]} started onSelect={() => {}} />} />);
+    expect(screen.getByTestId("agent-api-call")).toHaveTextContent("No recorded request");
+  });
+  test("focus wraps both ways; a nested dialog and select own their first Escape", () => {
+    const closeFrame = vi.fn();
+    const { unmount } = render(<><button type="button">Outside</button><FullScreen label="Nested test" onClose={closeFrame}><button type="button">First</button><select aria-label="Speed"><option>Slow</option></select><button type="button">Last</button></FullScreen></>);
+    const exit = screen.getByRole("button", { name: "Exit full screen" });
+    fireEvent.keyDown(exit, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toHaveTextContent("Last");
+    fireEvent.keyDown(document.activeElement, { key: "Tab" });
+    expect(document.activeElement).toHaveAttribute("aria-label", "Exit full screen");
+    const select = screen.getByLabelText("Speed");
+    select.focus();
+    fireEvent.keyDown(select, { key: "Escape" });
+    expect(screen.getByRole("dialog", { name: "Nested test" })).toBeTruthy();
+    cleanup();
+    closeFrame.mockClear();
+    function ActorDialog() {
+      const [actorOpen, setActorOpen] = useState(true);
+      return <><FullScreen label="Nested test" onClose={closeFrame}><button type="button">Open actor details</button></FullScreen><FloatingDialog isOpen={actorOpen} onClose={() => setActorOpen(false)} title="Actor details" modal><p>Recorded actor</p></FloatingDialog></>;
+    }
+    render(<ActorDialog />);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Actor details" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Nested test" })).toBeTruthy();
+    expect(closeFrame).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole("button", { name: "Exit full screen" }), { key: "Escape" });
+    expect(closeFrame).toHaveBeenCalledOnce();
+    unmount();
+    expect(screen.queryByRole("dialog", { name: "Actor details" })).toBeNull();
+  });
+  test("without native inert external focus and pointer actions are kept outside the frame", async () => {
+    const inert = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "inert");
+    Object.defineProperty(HTMLElement.prototype, "inert", { configurable: true, value: undefined });
+    const clicked = vi.fn();
+    try {
+      render(<><button type="button" onClick={clicked}>Outside</button><Page /></>);
+      const outside = screen.getByRole("button", { name: "Outside", hidden: true });
+      fireEvent.click(screen.getByTestId("evidence-fullscreen"));
+      expect(outside).toHaveAttribute("aria-hidden", "true");
+      outside.focus();
+      fireEvent.focusIn(outside);
+      await vi.waitFor(() => expect(outside).not.toBe(document.activeElement));
+      expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true);
+      expect(fireEvent.pointerDown(outside)).toBe(false);
+      expect(fireEvent.click(outside)).toBe(false);
+      expect(clicked).not.toHaveBeenCalled();
+      fireEvent.keyDown(screen.getByRole("button", { name: "Exit full screen" }), { key: "Escape" });
+      await vi.waitFor(() => expect(outside).not.toHaveAttribute("inert"));
+      outside.focus();
+      expect(outside).not.toHaveAttribute("aria-hidden");
+      fireEvent.click(outside);
+      expect(clicked).toHaveBeenCalledOnce();
+    } finally {
+      if (inert) Object.defineProperty(HTMLElement.prototype, "inert", inert);
+      else delete HTMLElement.prototype.inert;
+    }
+  });
+  test("Story and an inactive evidence tab leave fullscreen; Story opens the agent", () => {
+    const { rerender } = render(<Page />);
+    expect(screen.getByTestId("agent-column")).toHaveAttribute("hidden");
+    fireEvent.click(screen.getByTestId("evidence-fullscreen"));
+    fireEvent(window, new CustomEvent("story:view", { detail: { on: true } }));
+    expect(screen.queryByRole("dialog", { name: /full screen/ })).toBeNull();
+    expect(screen.getByTestId("agent-column")).not.toHaveAttribute("hidden");
+    fireEvent.click(screen.getByTestId("evidence-fullscreen"));
+    rerender(<Page active={false} />);
+    expect(screen.queryByRole("dialog", { name: /full screen/ })).toBeNull();
+  });
+  test("Answer exits fullscreen and focuses the actual decision button", async () => {
+    render(<Page held />);
+    fireEvent.click(screen.getByTestId("evidence-fullscreen"));
+    fireEvent.click(screen.getByRole("button", { name: "Answer" }));
+    await vi.waitFor(() => expect(document.activeElement).toHaveTextContent("Approve"));
+    expect(screen.queryByRole("dialog", { name: /full screen/ })).toBeNull();
+    expect(screen.getByTestId("agent-column")).not.toHaveAttribute("hidden");
+  });
+  test("detail full screen can exit through its own controls", async () => {
+    render(<Page />);
+    screen.getByTestId("detail-fullscreen").focus();
+    fireEvent.click(screen.getByTestId("detail-fullscreen"));
+    expect(screen.getByRole("dialog", { name: "Step 2 details, full screen" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Details" })).toBeNull();
+    fireEvent.keyDown(screen.getByRole("button", { name: "Exit full screen" }), { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: /full screen/ })).toBeNull();
+
+    await vi.waitFor(() => expect(document.activeElement).toHaveAttribute("aria-label", "Full screen details"));
+  });
+  test("a supplied view keeps its mounted instance and local state through fullscreen", () => {
+    function StatefulView() {
+      const [count, setCount] = useState(0);
+      return <button type="button" data-testid="mounted-view" onClick={() => setCount((value) => value + 1)}>View edits {count}</button>;
+    }
+    render(<EvidenceColumn hops={hops} shown={hops} started selected={2} viewContent={{ sequence: <StatefulView /> }} onSelect={() => {}} />);
+    const view = screen.getByTestId("mounted-view");
+    fireEvent.click(view);
+    fireEvent.click(screen.getByTestId("evidence-fullscreen"));
+    expect(screen.getByTestId("mounted-view")).toBe(view);
+    expect(view).toHaveTextContent("View edits 1");
+    fireEvent.keyDown(screen.getByRole("button", { name: "Exit full screen" }), { key: "Escape" });
+    expect(screen.getByTestId("mounted-view")).toBe(view);
+    expect(view).toHaveTextContent("View edits 1");
+  });
+  test("Flow keeps the same nodes and visitor-arranged positions through fullscreen", () => {
+    render(<EvidenceColumn hops={hops} shown={hops} started selected={2} defaultView="flow" flowControls={false} onSelect={() => {}} />);
+    const node = () => screen.getByTestId("tp-node-agent");
+    const position = () => node().closest('[class*="react-flow__node"]').style.transform;
+    const original = node();
+    const untouched = position();
+    act(() => flowDrag.current([{ id: "agent", type: "position", dragging: true, position: { x: 345, y: 67 } }]));
+    act(() => flowDrag.current([{ id: "agent", type: "position", dragging: false, position: { x: 345, y: 67 } }]));
+    expect(position()).not.toBe(untouched);
+    const observed = nodeEvents.mock.calls.at(-1)[0].nodes.find((candidate) => candidate.id === "agent")?.position;
+    fireEvent.click(screen.getByTestId("evidence-fullscreen"));
+    expect(node()).toBe(original);
+    expect(nodeEvents.mock.calls.at(-1)[0].nodes.find((candidate) => candidate.id === "agent")?.position).toBe(observed);
+    fireEvent.keyDown(screen.getByRole("button", { name: "Exit full screen" }), { key: "Escape" });
+    expect(node()).toBe(original);
+    expect(nodeEvents.mock.calls.at(-1)[0].nodes.find((candidate) => candidate.id === "agent")?.position).toBe(observed);
+  });
+  test("no browser Fullscreen API is requested", () => {
+    document.documentElement.requestFullscreen = vi.fn(() => Promise.resolve());
+    const spy = document.documentElement.requestFullscreen;
+    render(<Page />);
+    fireEvent.click(screen.getByTestId("evidence-fullscreen"));
+    expect(spy).not.toHaveBeenCalled();
+  });
+});

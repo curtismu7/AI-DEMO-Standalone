@@ -1,4 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
+import ToolCallLine from "./ToolCallLine";
+import { useAgentFold } from "./AgentRunLayout";
+import { readPref, writePref } from "../evidence/lanes";
 import { Tag } from "../evidence/Tag";
 import PingSpinner from "./PingSpinner";
 import CopyButton from "./CopyButton";
@@ -68,6 +71,7 @@ function DefaultTurn({ t }) {
                 {t.outcome && <Tag state={OUTCOME[t.outcome] || "info"}>{t.outcome}</Tag>}
                 {t.text && <CopyButton text={t.text} label="Copy reply" />}
               </div>
+              <ToolCallLine />
               {t.governance && <p className="turn__gov" data-testid="turn-governance"><span className="turn__gov-k">Governance</span> {t.governance.text}</p>}
             </div>
           )}
@@ -234,7 +238,28 @@ function Chips({ chips, used, busy, focusInput }) {
   );
 }
 
-export default function AgentColumn({ agent, status = "ready", now, beat, starter, turns = [], renderTurn, scrollKey, chips, picker, foot, composer }) {
+export default function AgentColumn({ agent, status = "ready", now, beat, starter, turns = [], renderTurn, scrollKey, chips, picker, foot, composer,
+  folded: controlledFold, onFold, onAnswer, answerRequest = 0 }) {
+  const foldContext = useAgentFold();
+  if (onFold === undefined) onFold = foldContext.onFold;
+  if (onAnswer === undefined) onAnswer = foldContext.onAnswer;
+  const foldKey = `agent-run.folded:${typeof window === "undefined" ? "page" : window.location.pathname}`;
+  const [ownFold, setOwnFold] = useState(() => readPref(foldKey, (v) => v === "true" || v === "false", "true") === "true");
+  const folded = controlledFold ?? foldContext.folded ?? ownFold;
+  const setFolded = (next) => { const value = typeof next === "function" ? next(folded) : next; setOwnFold(value); writePref(foldKey, String(value)); onFold?.(value); };
+  const root = useRef(null);
+  const held = status === "held" || status === "waiting";
+  useEffect(() => { if (held) setFolded(false); }, [held]);
+  const focusBeat = () => {
+    const target = root.current?.querySelector('.beat:not([hidden]) button.primary, .beat:not([hidden]) button:not([aria-disabled="true"]):not([disabled]), .approval:not([hidden]) button.primary, .approval:not([hidden]) button, [data-testid="approval"]:not([hidden]) button');
+    target?.focus();
+  };
+  useEffect(() => {
+    if (!answerRequest) return;
+    setFolded(false);
+    requestAnimationFrame(focusBeat);
+  }, [answerRequest]);
+  const openHeld = () => { if (foldContext.onAnswer) foldContext.onAnswer(); else { setFolded(false); onAnswer?.(); requestAnimationFrame(focusBeat); } };
   const [state, label] = STATUS[status] || STATUS.ready;
   const box = useRef(null);
   const follow = useRef(true);       // the visitor is parked at the newest end
@@ -329,11 +354,14 @@ export default function AgentColumn({ agent, status = "ready", now, beat, starte
   const start = starter && !turns.length;
   const used = historyOf(composer, turns);
   return (
-    <section className="agentcol" aria-label="Agent" data-testid="agent-column" data-talking={turns.length ? "true" : undefined}>
+    <>
+    {folded && <div className="agentcol-fold" data-testid="agent-fold"><button type="button" aria-expanded="false" aria-label={`Show the agent — ${agent?.name || "agent"}`} onClick={() => held ? openHeld() : setFolded(false)}>› <span>{agent?.name || "Agent"}</span><Tag state={state}>{label}</Tag>{held && <span>Answer needed</span>}</button></div>}
+    <section className={`agentcol ${folded ? "agentcol--folded" : ""}`} aria-label="Agent" ref={root} hidden={folded} data-testid="agent-column" data-talking={turns.length ? "true" : undefined}>
       <header className="agentcol__head">
         <span className="avatar avatar--agent" aria-hidden="true">{agent.initials || "AI"}</span>
         <p className="agentcol__who"><b>{agent.name || "agent"}</b>{agent.actingFor ? <> acting for {agent.actingFor}</> : null}</p>
         <Tag state={state} testId="agent-status">{label}</Tag>
+        <button type="button" className="agentcol__fold" aria-label="Fold the agent" aria-expanded="true" onClick={() => setFolded(true)}>‹</button>
       </header>
       {/* the status region is always mounted, so the first announcement (the text appearing in an existing region) is spoken */}
       <span className="sr-only" role="status" data-testid="now-announce">{now ? now.announce : ""}</span>
@@ -368,6 +396,7 @@ export default function AgentColumn({ agent, status = "ready", now, beat, starte
         {composer && <div className="agentcol__compose"><Composer composer={composer} turns={turns} inputRef={inputRef} beatOpen={Boolean(beat)} /></div>}
       </div>
     </section>
+    </>
   );
 }
 
