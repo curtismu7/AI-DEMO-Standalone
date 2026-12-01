@@ -1,6 +1,6 @@
 # Handoff: build and roll out the final UI standard (2026-11-30)
 
-**Start pages for the building agent:** [one app](NEW-UI-1-ONE-APP.md) or [a sweep of all apps](NEW-UI-2-SWEEP.md). This page is the detailed list behind them.
+**Start pages for the building agent:** [build the components](NEW-UI-0-BUILD-COMPONENTS.md), then [one app](NEW-UI-1-ONE-APP.md) or [a sweep of all apps](NEW-UI-2-SWEEP.md). This page is the detailed list behind them.
 
 **The new UI is the job.** The AirGuard Airlines default is a short side task at the end (section 9).
 

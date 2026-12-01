@@ -1,6 +1,6 @@
-# New UI, doc 2 of 2: sweep ALL apps
+# New UI, doc 2 of 3: sweep ALL apps
 
-Written for: the building agent (Kimi Pro, GLM or any other). You work alone and cannot ask questions. **Owner:** curtismu7. One app is doc 1: [`NEW-UI-1-ONE-APP.md`](NEW-UI-1-ONE-APP.md). A sweep is doc 1 part B repeated, one app at a time, with the same result as converting each alone.
+Written for: the building agent (Kimi Pro, GLM or any other). You work alone and cannot ask questions. **Owner:** curtismu7. One app is doc 1: [`NEW-UI-1-ONE-APP.md`](NEW-UI-1-ONE-APP.md). The components are [`NEW-UI-0-BUILD-COMPONENTS.md`](NEW-UI-0-BUILD-COMPONENTS.md). A sweep is doc 1 section 4 repeated, one app at a time, with the same result as converting each alone.
 
 ## The prompt the owner pastes
 
@@ -14,7 +14,7 @@ GitHub account curtismu7 only, no AI attribution, own worktrees, explicit stagin
 
 ## 1. Do not start until all four are true
 
-1. **The shared pieces are on `main`.** The check in doc 1 section 3 prints `built` for every line.
+1. **The components are on `main`.** The check in doc 1 section 3 prints `built` for every line.
 2. **One app is finished and the owner approved how it looks** (HITL first).
 3. **No open PR in the meta repo touches `shared/standalone-ui.css`, `top-menu`, `mode-modal`, `agent-run`, `evidence` or `diagram-kit`.** An open `shared/story` PR parks the Story step only.
 4. **No fleet re-vendor is running:** no open `palette-rollout-*` or `palette-pins-*` PR.
@@ -36,7 +36,7 @@ Alphabetical inside a group. Decide the group from the files, never from the nam
 
 | State | When | Do |
 |---|---|---|
-| `full` | no `docs/FINAL-UI-CONVERSION.md` | doc 1 part B |
+| `full` | no `docs/FINAL-UI-CONVERSION.md` | doc 1 section 4 |
 | `partial` | a record with parked lines | finish the parked lines that are now possible |
 | `refresh` | a record, but shared files have moved | copy, re-pin, check the new rules |
 | `current` | a record, nothing behind, nothing parked | skip |
@@ -50,7 +50,7 @@ Known: `ai-guard-demo-LAB` hand-vendored its stylesheet (`blocked`). `observabil
 
 1. Set the state. Write its row.
 2. Its own worktree and branch `final-ui/convert`, from its `origin/main`.
-3. Doc 1 part B (B0 to B11), from shared `origin/main` only.
+3. Doc 1 section 4 (B0 to B11), from shared `origin/main` only.
 4. Doc 1 section 5, all of it. **A grep is not a page.** Two apps were once reported done because their data said AirGuard and no page showed it.
 5. Draft PR titled `final-ui: convert <app>`; first line `NOT COMPLETE` if anything is parked. Save the diff for the owner's reviewer.
 6. Stop your server by the PID you recorded, remove your worktree, finish the row. Only then the next app.

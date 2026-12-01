@@ -2,7 +2,7 @@
 
 **Status:** agreed process (owner, 2026-11-30). **Owner:** curtismu7.
 
-**Start pages for the building agent:** [one app](NEW-UI-1-ONE-APP.md) or [a sweep](NEW-UI-2-SWEEP.md). This runbook is the detail behind both. Where it says the component PRs are separate, or that nothing is built in single mode without the owner's words, the start page's instructions apply.
+**Start pages for the building agent:** [build the components](NEW-UI-0-BUILD-COMPONENTS.md), then [one app](NEW-UI-1-ONE-APP.md) or [a sweep](NEW-UI-2-SWEEP.md). This runbook is the detail behind both. Where it says the component PRs are separate, or that nothing is built in single mode without the owner's words, the start page's instructions apply.
 
 Written for: an implementing agent (GLM 5.3, or any other) that does the conversion alone and **cannot ask the author questions**. Read sections 1 to 3 before you touch a lab. Everything you need is in this repo; where something is missing, section 5 says what to do, and section 3 says what to do when you would normally "ask".
 
