@@ -7,8 +7,8 @@
 //   { key, type: 'bubble' | 'slide', trigger: 'load' | 'run-done' | 'frame',
 //     target,          // bubble: a CSS selector, an Element, or a function returning either. Missing at show time => the step is SKIPPED
 //     prefer, place,   // bubble placement hints (overlay.cap)
-//     spot, basis,     // opt-in live spotlight and its claim provenance (overlay.cap)
-//     scene,           // { key, label }: consecutive bubbles with one key form one chapter
+//     spot,            // optional live/video spotlight, passed unchanged to overlay.cap
+//     scene,           // optional {key,label}: consecutive bubble steps form a live chapter
 //     modes,           // ['real'] / ['mock']: shown only in that mode (default: both)
 //     sampleKey,       // Mock wording: the caption key used instead of `key` in Mock mode (the "sample_*" variants)
 //     when,            // () => false hides the step (a conditional scene)
@@ -20,7 +20,8 @@
 //     tab, before, after,  // host.switchTab(tab); before(): may open a pop-out (may be async); after(): closes it when the step is left
 //     transform }      // (slide, mode) => slide : a last tweak to a slide's wording
 // host: { mode(), query(selector) -> Element|null, mark(), waitForRun(marker, timeoutMs) -> Promise<{ok, reason?}>, prefill(step), send(step), switchTab(tab), assetUrl(name),
-//         runStarted(marker) -> boolean, runInFlight() -> boolean, onRun(cb) -> unsubscribe }   runInFlight/onRun (optional, recommended): let the wait for a run say whose turn it is (
+//         runStarted(marker) -> boolean, runInFlight() -> boolean, onRun(cb) -> unsubscribe,
+//         runHops() -> hops of the run on screen (optional; drives the live proof counter), headerBottom() -> optional proof top offset }
 //         nothing running = the viewer's: press Send) and accept a result the page already shows when the viewer sent the question early
 //           runStarted (optional, recommended): true when a run began since mark(), so Play never sends a question the viewer already sent
 
@@ -55,20 +56,7 @@ export function createStory({ steps, captions, overlay, host, store = null, pref
   let gen = 0; let shown = []; let marker = null; let current = null;
   let holdTimer = null; let scrollTimer = null; let holdEndsAt = 0; let holdRemaining = 0; let holdAction = null; let holdSlide = false; let curSecs = 0; let curFloor = 0;
   let passed = new Set();   // steps the story has moved past: a prompt in here was already asked, so Play never sends it again
-  let offProofRun = null; let proofPublished = false;
-  const sceneAt = (index) => {
-    const list = steps.map((s, i) => ({ s, available: isBubble(s) && !!targetOf(s) }))
-      .filter(({ s, available }) => isBubble(s) && s.scene?.key && eligible(s) && available);
-    const scenes = [];
-    list.forEach(({ s }) => {
-      if (scenes.at(-1)?.key === s.scene.key) scenes.at(-1).weight += 1;
-      else scenes.push({ key: s.scene.key, label: s.scene.label, weight: 1 });
-    });
-    const key = steps[index]?.scene?.key;
-    const sceneIndex = scenes.findIndex((s) => s.key === key);
-    if (sceneIndex < 0) return null;
-    return { scenes, index: sceneIndex, step: list.findIndex(({ s }) => s === steps[index]) - scenes.slice(0, sceneIndex).reduce((n, s) => n + s.weight, 0) + 1, steps: scenes[sceneIndex].weight };
-  };
+  let offRun = null;
 
   const mode = () => (host.mode() === 'mock' ? 'mock' : 'real');
   const whenOk = (s) => { if (!s.when) return true; try { return s.when() !== false; } catch { warn(`"${s.key}": its condition could not be read, so the step is shown`); return true; } };
@@ -83,34 +71,36 @@ export function createStory({ steps, captions, overlay, host, store = null, pref
   const warn = (m) => { if (!st.warnings.includes(m)) st.warnings.push(m); };
   // A host or script callback that throws must never wedge the story: it is reported and the story carries on.
   const safe = (fn, fallback, message) => { try { return fn(); } catch { if (message) warn(message); return fallback; } };
-
-  const clearEffects = () => {
-    if (typeof offProofRun === 'function') safe(offProofRun, undefined);
-    offProofRun = null; proofPublished = false;
-    if (overlay.proof && proofPublished) overlay.proof(null);
-    if (overlay.rail && sceneAt(st.index)) overlay.rail(null);
+  const clearEffects = () => { overlay.proof(null); overlay.rail(null); overlay.clear(); };
+  const updateProof = () => {
+    if (!st.active) return;
+    if (!host.runHops) { overlay.proof(null); return; }
+    const hops = safe(() => host.runHops(), null, 'The run hops could not be read, so no proof counters are shown');
+    if (!Array.isArray(hops)) { warn('The run hops did not return an array, so no proof counters are shown'); overlay.proof(null); return; }
+    const result = safe(() => proofCells(proofCounts(hops, mode())), null, 'The run hops could not be counted, so no proof counters are shown');
+    const cells = Array.isArray(result?.cells) ? result.cells : [];
+    if (!hops.length || !cells.length || !cells.some((c) => c.value > 0)) { overlay.proof(null); return; }
+    const top = host.headerBottom || host.top;
+    overlay.proof({ cells, tag: result.tag, ...(top ? { top: () => { const n = safe(() => top(), 0, 'The proof counter offset could not be read; using 0'); return Number.isFinite(n) ? n : 0; } } : {}) });
   };
-  const updateProof = (allowEmpty = false) => {
-    if (!overlay.proof || typeof host.runHops !== 'function') return;
-    const value = host.runHops();
-    if (!Array.isArray(value) || (!allowEmpty && !value.length)) { if (proofPublished || allowEmpty) overlay.proof(null); proofPublished = false; return; }
-    const p = proofCells(proofCounts(value, mode()));
-    const top = safe(() => {
-      if (typeof host.headerBottom !== 'function') return 0;
-      const value = Number(host.headerBottom());
-      if (!Number.isFinite(value) || value < 0) throw new Error('invalid header offset');
-      return value;
-    }, 0, 'proof header offset could not be read');
-    overlay.proof({ cells: p.cells, tag: mode() === 'mock' ? 'Simulated' : p.tag, top: Number.isFinite(top) && top >= 0 ? top : 0 });
-    proofPublished = true;
-  };
-  const readProof = () => {
-    safe(() => updateProof(), undefined, 'proof hops could not be read');
-  };
-  const observeProof = () => {
-    if (offProofRun || typeof host.onRun !== 'function' || typeof host.runHops !== 'function') return;
-    offProofRun = safe(() => host.onRun(() => { readProof(); }), null, 'proof updates could not be observed');
-  };
+  const stopRunWatch = () => { if (typeof offRun === 'function') safe(offRun, undefined); offRun = null; };
+  // Only target-backed, eligible bubbles build chapters. showChapters computes this from the actually reached index,
+  // so Back, Next, missing targets, slides and when()-hidden steps cannot advance a scene counter incorrectly.
+  function showChapters(i) {
+    if (steps[i]?.type !== 'bubble' || !steps[i].scene) { overlay.rail(null); return; }
+    const eligibleBubbles = steps.filter((s) => isBubble(s) && eligible(s) && !!targetOf(s));
+    const groups = [];
+    for (const s of eligibleBubbles) {
+      if (!s.scene) continue;
+      const last = groups.at(-1);
+      if (last && last.key === s.scene.key && last.label === s.scene.label) last.weight += 1;
+      else groups.push({ key: s.scene.key, label: s.scene.label, weight: 1, members: [s] });
+      if (groups.at(-1).members.at(-1) !== s) groups.at(-1).members.push(s);
+    }
+    const index = groups.findIndex((g) => g.members.includes(steps[i]));
+    const members = groups[index]?.members || [];
+    overlay.rail(index < 0 ? null : { scenes: groups.map(({ members: ignored, ...g }) => g), index, step: members.indexOf(steps[i]) + 1, steps: members.length });
+  }
 
   const targetOf = (s) => safe(() => {
     const t = typeof s.target === 'function' ? s.target() : s.target;
@@ -139,7 +129,7 @@ export function createStory({ steps, captions, overlay, host, store = null, pref
       const inFlight = () => safe(() => !!(host.runInFlight && host.runInFlight()), false);
       const started = () => safe(() => !!(host.runStarted && host.runStarted(marker)), false);
       // The viewer sent the question before this step (or before a reload) and its result is already on the page, with nothing running: show it, do not wait for another run.
-      if (host.runInFlight && !inFlight() && !started() && targetOf(s)) { readProof(); return { ok: true }; }
+      if (host.runInFlight && !inFlight() && !started() && targetOf(s)) return { ok: true };
       // Say who we are waiting on, and keep saying it truthfully as a run starts and ends: nothing running is the VIEWER's turn (press Send); a run in flight is the run's.
       const say = () => {
         const viewer = host.runInFlight ? !inFlight() && !started() : false;
@@ -152,7 +142,6 @@ export function createStory({ steps, captions, overlay, host, store = null, pref
       let r;
       try { r = await host.waitForRun(marker, waitTimeoutMs); } catch { r = { ok: false, reason: 'The run could not be checked. Press Next to carry on, or Exit.' }; }
       finally { if (typeof off === 'function') safe(off, undefined); st.waitingOn = null; }
-      if (my === gen && r?.ok) readProof();
       return my === gen ? r : { ok: false, stale: true };
     }
     // 'frame': poll for the target. A target that never appears means the step does not apply to this run: it is skipped, not an error.
@@ -195,7 +184,7 @@ export function createStory({ steps, captions, overlay, host, store = null, pref
     st.index = i; st.key = s.key; st.status = 'showing'; st.message = ''; st.isPrompt = !!s.prompt; st.promptKind = s.prompt ? (s.prompt.press ? 'press' : 'text') : null; st.stalledAt = -1;
     st.kind = s.type; st.n = shown.slice(0, st.pos + 1).filter((i) => isBubble(steps[i])).length; st.total = shown.filter((i) => isBubble(steps[i])).length + remainingAfter(shown[shown.length - 1]);
     if (s.type === 'slide') {
-      if (overlay.rail) overlay.rail(null);
+      overlay.rail(null);
       overlay.slide({ ...cap, image: cap.image && host.assetUrl ? host.assetUrl(cap.image) : null });
       curSecs = slideHold(cap); curFloor = readFloorSecs(slideWords(cap));
     } else {
@@ -204,11 +193,11 @@ export function createStory({ steps, captions, overlay, host, store = null, pref
       [...title.missing, ...text.missing].forEach((m) => warn(`"${s.key}": {${m}} could not be read from the page`));
       let lines;
       if (s.lines) { try { lines = (s.lines(values) || []).filter(Boolean); } catch { warn(`"${s.key}": its fact lines could not be read from the page`); lines = []; } }
-      readProof();
-      if (overlay.rail) overlay.rail(sceneAt(i));
+      showChapters(i);
       overlay.cap({ n: st.n, total: st.total, title: title.text, text: text.text, target: () => targetOf(s), lines, prefer: s.prefer, place: s.place, spot: s.spot, basis: s.basis });
       curSecs = bubbleHold(text.text, lines || [], s.fixedSecs ?? null); curFloor = s.fixedSecs == null ? readFloorSecs(bubbleWords(text.text, lines || [])) : 0;
     }
+    updateProof();
     emit();
     prepareHold(s, curSecs, curFloor);
     if (st.playing && !st.paused) startHold();
@@ -260,15 +249,16 @@ export function createStory({ steps, captions, overlay, host, store = null, pref
   }
 
   function finish() {
-    clearHold(); clearEffects(); overlay.clear(); stopPlay();
+    clearHold(); clearEffects(); stopRunWatch(); stopPlay();
     st.status = 'done'; st.message = 'End of the story.'; st.isPrompt = false; st.promptKind = null; emit();
   }
 
   // ---- the viewer's controls
   async function start() {
-    gen += 1; clearHold(); await leave(); clearEffects(); overlay.clear();
-    shown = []; marker = null; passed = new Set(); observeProof();
+    gen += 1; clearHold(); await leave(); overlay.clear(); clearEffects(); stopRunWatch();
+    shown = []; marker = null; passed = new Set();
     Object.assign(st, { active: true, status: 'showing', index: -1, pos: -1, n: 0, total: 0, kind: null, key: null, playing: false, paused: false, message: '', warnings: [], isPrompt: false, promptKind: null, stalledAt: -1 });
+    offRun = safe(() => (host.onRun ? host.onRun(() => { if (st.active) updateProof(); }) : null), null, 'Run updates could not be watched');
     emit();
     return advance(0);
   }
@@ -284,10 +274,12 @@ export function createStory({ steps, captions, overlay, host, store = null, pref
   async function back() {
     if (!st.active || st.status === 'waiting' || st.pos < (cleared() ? 0 : 1)) return undefined;
     if (st.playing) stopPlay();
+    // Finish stops the run watcher; looking at an earlier caption restores its live proof and must watch again.
+    if (!offRun) offRun = safe(() => (host.onRun ? host.onRun(() => { if (st.active) updateProof(); }) : null), null, 'Run updates could not be watched');
     return replayAt(cleared() ? st.pos : st.pos - 1);
   }
   async function exit() {
-    gen += 1; clearHold(); await leave(); clearEffects(); overlay.clear();
+    gen += 1; clearHold(); await leave(); overlay.clear(); clearEffects(); stopRunWatch();
     Object.assign(st, { active: false, status: 'idle', playing: false, paused: false, message: '', isPrompt: false });
     emit();
   }
@@ -318,6 +310,6 @@ export function createStory({ steps, captions, overlay, host, store = null, pref
   return {
     start, next, back, exit, play, pause, resume, setSpeed, manualInput, restart: start,
     state: snapshot, subscribe: (f) => { subs.add(f); return () => subs.delete(f); },
-    destroy: () => { gen += 1; clearHold(); clearEffects(); overlay.clear(); subs.clear(); },
+    destroy: () => { gen += 1; clearHold(); overlay.clear(); clearEffects(); stopRunWatch(); subs.clear(); },
   };
 }

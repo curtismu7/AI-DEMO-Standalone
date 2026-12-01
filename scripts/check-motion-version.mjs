@@ -26,25 +26,36 @@ function sourceProblems(dir, base, problems) {
 
 export function motionProblems(root) {
   const problems = [];
+  // Labs may be a single package or npm workspaces: validate web/package.json too, against the lockfile that actually governs it.
+  const packages = [root, path.join(root, "web")].filter((dir, i, all) => fs.existsSync(path.join(dir, "package.json")) && all.findIndex((d) => fs.realpathSync(d) === fs.realpathSync(dir)) === i);
+  if (!packages.length) return [`${root}: package.json and package-lock.json are required`];
+  return packages.flatMap((dir) => packageProblems(dir, fs.existsSync(path.join(dir, "package-lock.json")) ? dir : root));
+}
+
+function packageProblems(root, lockRoot) {
+  const problems = [];
   const packagePath = path.join(root, "package.json");
-  const lockPath = path.join(root, "package-lock.json");
+  const lockPath = path.join(lockRoot, "package-lock.json");
   if (!fs.existsSync(packagePath) || !fs.existsSync(lockPath)) return [`${root}: package.json and package-lock.json are required`];
   let pkg; let lock;
   try { pkg = JSON.parse(fs.readFileSync(packagePath, "utf8")); } catch (e) { return [`${packagePath}: ${e.message}`]; }
   try { lock = JSON.parse(fs.readFileSync(lockPath, "utf8")); } catch (e) { return [`${lockPath}: ${e.message}`]; }
-  for (const dir of ["src", "shared"]) sourceProblems(path.join(root, dir), root, problems);
+  for (const dir of ["src", "shared"]) sourceProblems(path.join(root, dir), lockRoot, problems);
   const direct = pkg.dependencies?.motion;
   if (direct !== "14.14.0") problems.push(`${packagePath}: dependencies.motion must be exactly "14.14.0" (got ${JSON.stringify(direct)})`);
   for (const field of ["devDependencies", "peerDependencies", "optionalDependencies", "overrides"]) {
     if (pkg[field]?.motion !== undefined) problems.push(`${packagePath}: motion must not also appear in ${field}`);
   }
-  if (lock.packages?.[""]?.dependencies?.motion !== "14.14.0") problems.push(`${lockPath}: the root dependency must be exactly motion@14.14.0`);
-  for (const [name, entry] of Object.entries(lock.packages || {})) {
-    if (/(?:^|\/)node_modules\/motion$/.test(name)) {
-      if (entry.version !== "14.14.0") problems.push(`${lockPath}: ${name} resolves to ${entry.version}, not 14.14.0`);
-    }
+  const workspace = path.relative(lockRoot, root).split(path.sep).join("/");
+  if (lock.packages?.[workspace]?.dependencies?.motion !== "14.14.0") problems.push(`${lockPath}: the ${workspace || "root"} dependency must be exactly motion@14.14.0`);
+  const resolved = Object.entries(lock.packages || {}).filter(([name]) => /(?:^|\/)node_modules\/motion$/.test(name));
+  if (!resolved.length) problems.push(`${lockPath}: motion must resolve to 14.14.0 in the lockfile`);
+  for (const [name, entry] of resolved) {
+    if (entry.version !== "14.14.0") problems.push(`${lockPath}: ${name} resolves to ${entry.version}, not 14.14.0`);
   }
-  if (pkg.dependencies?.["framer-motion"] || pkg.devDependencies?.["framer-motion"]) problems.push(`${packagePath}: do not install framer-motion directly; motion supplies its own compatible transitive copy`);
+  for (const field of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies", "overrides"]) {
+    if (pkg[field]?.["framer-motion"]) problems.push(`${packagePath}: do not install framer-motion directly; motion supplies its own compatible transitive copy`);
+  }
   return problems;
 }
 

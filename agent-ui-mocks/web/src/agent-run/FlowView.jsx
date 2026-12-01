@@ -37,7 +37,7 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
   const [replaySignal, setReplaySignal] = useState(0);
   const { fitView } = useReactFlow();
   const seenSteps = useMemo(() => stepsOf(hops, shown.length), [hops, shown.length]);
-  const cast = useMemo(() => actorsForFlow(seenSteps), [seenSteps]);
+  const cast = useMemo(() => actorsForFlow(seenSteps), [seenSteps.map((s) => s.n).join("\0")]);
   const steps = seenSteps;
   const latest = seenSteps.at(-1);
   const currentStep = latest ? steps.findIndex((hop) => hop.n === latest.n) : -1;
@@ -77,7 +77,13 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
     style: { visibility: "visible" },
     data: { ...node.data, state: node.id === selectedActor && open ? "active" : states[node.id], toggle: () => openActor(node.id), passport: node.id === open ? boxPassport(graph, node.id) : null, JsonView },
   }));
-  useEffect(() => { setFlowNodes(initialNodes); }, [initialNodes, setFlowNodes]);
+  useEffect(() => {
+    // A newly revealed actor joins the cast without moving actors the viewer arranged. Reset positions still uses initialNodes directly.
+    setFlowNodes((current) => initialNodes.map((node) => {
+      const previous = current.find((candidate) => candidate.id === node.id);
+      return previous ? { ...node, position: previous.position } : node;
+    }));
+  }, [initialNodes, setFlowNodes]);
   const edges = steps.map((hop, index) => {
     const seen = seenSteps.some((candidate) => candidate.n === hop.n);
     const current = latest?.n === hop.n;

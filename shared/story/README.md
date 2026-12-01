@@ -38,6 +38,13 @@ A **prompt** step pre-fills the exact question. Its bubble says "press Send". Th
 
 A step whose target is missing is **skipped**. The "n of N" counter numbers the **bubbles** only, as the video does (1 to 27); a slide is not numbered (the bar says "Slide"). N counts the bubbles shown so far plus the ones still to come that apply to this run, so it falls as steps are skipped.
 
+### Optional live effects (2026-11-30)
+- `spot: true` (or a maximum zoom number) dims and magnifies the target. Live Story keeps the page scrollable and follows the target; the video's `follow: false` transform and overflow lock are unchanged. Exit, Back, Next and destroy restore inline styles.
+- `scene: { key, label }` groups consecutive bubbles into a chapter. The chapter rail shows the current scene and bubble progress, with no live clock; slides and ungrouped bubbles hide it. The rail reserves its measured height so the Story bar and the page's bottom content are not covered.
+- A host with `runHops()` supplies the hops currently on screen. After a settled run and on each `onRun` update, the engine computes the honest counters with `proofCells(proofCounts(runHops(), mode()))`: no host function means no strip, zero hops means no strip, and unsupported cells are omitted rather than invented. Mock is tagged **Simulated**.
+- `headerBottom()` returns the shell header's bottom in pixels and positions the proof strip below it. A header resize, window resize or scroll re-reads it. `top()` is accepted as an equivalent host hook for older wiring. Live proof has no elapsed clock.
+- All three effects are opt-in. A script or host that supplies none keeps the previous rendering. The proof and rail clear on empty/reset data, Exit, finish and destroy.
+
 Live values (the answer's first sentence, states, challenge parameters) are read by one small page function that uses the same DOM selectors as the video.
 
 ## Pacing: Next/Back, and Play for me (amended 2026-11-24)
@@ -83,7 +90,7 @@ A test checks that every `# Step:` and `# Slide:` key in `captions.md` has a mat
 ## Wiring it into a lab
 1. The lab's server reads `captions.md`, runs `parseCaptions`, and serves the result at `GET /api/story` (the page and the video both read that).
 2. The lab writes its **script**: one entry per caption key, with the target, trigger and live values (`engine.js` documents the fields). A test calls `parity(captions, { steps, slides, sampleKeys })` and asserts no problems (`sampleKeys` are the Mock wording keys the steps use).
-3. The lab's `host` gives the engine `mode()`, `query(selector)`, `mark()` and `waitForRun(marker, timeoutMs)` (the page's own run-finished event), `prefill(step)`, `send(step)`, `switchTab(tab)`, and optionally `assetUrl(name)` and `runStarted(marker)` (true when a run began since `mark()`, so Play never sends a question the viewer already sent). `send` must click the real Send button with a script-made event (not a trusted one), so Play for me never counts as the viewer's own input.
+3. The lab's `host` gives the engine `mode()`, `query(selector)`, `mark()` and `waitForRun(marker, timeoutMs)` (the page's own run-finished event), `prefill(step)`, `send(step)`, `switchTab(tab)`, and optionally `assetUrl(name)` and `runStarted(marker)` (true when a run began since `mark()`, so Play never sends a question the viewer already sent). Optional live effects add `runHops()`, `headerBottom()` (or `top()`), `runInFlight()` and `onRun(cb)`. `send` must click the real Send button with a script-made event (not a trusted one), so Play for me never counts as the viewer's own input.
 4. The toggle goes in the shell's extra slot. When Story is on, the lab lazy-loads its story module, builds `createStory({ steps, captions, overlay: createOverlay(), host, store: localStorage, prefix })` and renders `<StoryBar story={...} mock={...} />`.
 5. Next/Back controls are never awaited by the page: a step that waits for a run only settles when the run ends.
 

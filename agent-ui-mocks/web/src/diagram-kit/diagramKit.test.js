@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { Position, getBezierPath } from "@xyflow/react";
 import { arrowPath, boxPassport, curveOf, inOutPoint, labelOverlaps, labelSize, placeLabels, pointAt, sidePoint, slotPoint, sourceHref, sourceLabel } from "./diagramKit.js";
+import { graphWithRunHops } from "../agent-run/TopologyView.jsx";
 
 const REV = "d".repeat(40);
 const box = (x, y, w = 200, h = 64) => ({ x, y, w, h });
@@ -77,6 +78,11 @@ describe("boxPassport", () => {
       const pa = boxPassport(gd(), "a"); const pb = boxPassport(gd(), "b");
       expect(pa.calls).toEqual([{ id: "a->b", from: "a", to: "b", arrow: "exchange", hop: hop(1) }]);
       expect(pb.calls.map((c) => [c.id, c.from, c.to])).toEqual([["a->b", "a", "b"], ["b->c", "b", "c"]]);
+    });
+    it("an explicit graph's edge id joins the run hop carried by the Topology canvas", () => {
+      const graph = graphWithRunHops({ nodes: [{ id: "a" }, { id: "b" }], edges: [{ id: "h1", source: "a", target: "b" }] }, [hop(1)]);
+      expect(graph.edges[0].hop).toEqual(hop(1));
+      expect(boxPassport(graph, "b").calls[0].hop).toEqual(hop(1));
     });
     it("a box the hop does not touch has no calls; an edge without a hop adds none", () => {
       expect(boxPassport(gd(), "e").calls).toEqual([]);

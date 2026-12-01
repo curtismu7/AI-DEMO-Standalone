@@ -16,6 +16,31 @@ function workspace(version, { transitive = false } = {}) {
   return root;
 }
 
+test("a workspace web package uses the root lock and must actually resolve Motion", () => {
+  const root = workspace("14.14.0");
+  const lock = JSON.parse(fs.readFileSync(path.join(root, "package-lock.json"), "utf8"));
+  fs.mkdirSync(path.join(root, "web", "src"), { recursive: true });
+  fs.writeFileSync(path.join(root, "web", "package.json"), fs.readFileSync(path.join(root, "package.json"), "utf8"));
+  fs.rmSync(path.join(root, "package.json"));
+  lock.packages.web = lock.packages[""]; delete lock.packages[""];
+  fs.writeFileSync(path.join(root, "package-lock.json"), JSON.stringify(lock));
+  assert.deepEqual(motionProblems(root), []);
+  delete lock.packages["node_modules/motion"];
+  fs.writeFileSync(path.join(root, "package-lock.json"), JSON.stringify(lock));
+  assert.match(motionProblems(root).join("\n"), /must resolve/);
+});
+
+test("direct framer-motion dependencies fail in every dependency field", () => {
+  const root = workspace("14.14.0");
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+  for (const field of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies", "overrides"]) {
+    pkg[field] = { "framer-motion": "14.14.0" };
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify(pkg));
+    assert.match(motionProblems(root).join("\n"), /framer-motion/);
+    delete pkg[field];
+  }
+});
+
 test("the mocks use exactly motion 14.14.0", () => {
   assert.deepEqual(motionProblems(path.resolve("agent-ui-mocks/web")), []);
 });

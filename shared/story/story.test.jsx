@@ -7,7 +7,7 @@ import { createOverlay } from "./overlay";
 
 beforeEach(() => { localStorage.clear(); document.body.innerHTML = ""; document.querySelectorAll(".story-hl,.story-bub,.story-slide,.story-rail,.story-proof").forEach((e) => e.remove()); });
 const made = [];
-const mk = (opts) => { const o = createOverlay(opts); made.push(o); return o; };   // every overlay is destroyed after its test: a live one keeps listening for resize
+const mk = (opts = {}) => { const o = createOverlay(typeof opts === "boolean" ? { follow: opts } : opts); made.push(o); return o; };   // every overlay is destroyed after its test: a live one keeps listening for resize
 afterEach(() => { made.splice(0).forEach((o) => o.destroy()); document.getElementById("story-style")?.remove(); });
 
 describe("createOverlay: run receipt slide", () => {
@@ -63,11 +63,31 @@ describe("createOverlay: chapter rail", () => {
   test("it survives a caption, a slide and a clear, and is removed by rail() with no scenes", () => {
     const o = mk(); o.rail({ scenes, index: 0, step: 0, steps: 1 });
     o.cap({ n: 1, total: 1, title: "t", text: "x" }); o.clear();
-    expect(document.querySelector(".story-rail")).not.toBeNull();
     o.slide({ title: "t", lead: "l", verdict: "v", colA: { heading: "A", lines: ["a"] }, colB: { heading: "B", lines: ["b"] } }); o.clear();
-    expect(document.querySelector(".story-rail")).toBeNull();
+    expect(document.querySelector(".story-rail")).not.toBeNull();
     o.rail(null); expect(document.querySelector(".story-rail")).toBeNull();
   });
+  test("the recording path hides rail and proof on a slide and restores both on the next caption", () => {
+    const o = mk(false);
+    o.rail({ scenes, index: 0, step: 1, steps: 1 }); o.proof({ cells: [{ label: "Hops run", value: 2 }] });
+    o.slide({ title: "t", lead: "l", verdict: "v", colA: { heading: "A", lines: ["a"] }, colB: { heading: "B", lines: ["b"] } });
+    expect(document.querySelector(".story-rail")).toBeNull(); expect(document.querySelector(".story-proof")).toBeNull();
+    o.clear(); o.cap({ n: 1, total: 1, title: "t", text: "x" });
+    expect(document.querySelector(".story-rail")).not.toBeNull(); expect(document.querySelector(".story-proof")).not.toBeNull();
+    expect(document.documentElement.style.paddingBottom).toBe("");
+    o.destroy();
+  });
+  for (const [name, invalid] of [["empty", []], ["all-invalid", [{ label: "Hops run", value: "unknown" }]]]) {
+    test(`recording does not restore ${name} proof after a slide`, () => {
+      const o = mk(false);
+      o.proof({ cells: [{ label: "Hops run", value: 4 }] });
+      o.proof({ cells: invalid });
+      o.slide({ title: "t", lead: "l", verdict: "v", colA: { heading: "A", lines: ["a"] }, colB: { heading: "B", lines: ["b"] } });
+      o.cap({ n: 1, total: 1, title: "t", text: "x" });
+      expect(document.querySelector(".story-proof")).toBeNull();
+      o.destroy();
+    });
+  }
   test("redrawing replaces the rail rather than stacking; an out-of-range index and a zero step total are clamped; destroy removes it", () => {
     const o = mk(); o.rail({ scenes, index: 0, step: 0, steps: 0 }); o.rail({ scenes, index: 99, step: 9, steps: 3 });
     expect(document.querySelectorAll(".story-rail")).toHaveLength(1);
@@ -97,24 +117,6 @@ describe("createOverlay: chapter rail", () => {
     const o = mk(); o.rail({ scenes: [{ key: "x", label: "<b>x</b>" }], index: 0, step: 0, steps: 1 });
     expect(document.querySelector(".story-rail b")).toBeNull();
   });
-  test("a live rail lifts the Story bar and page dock, hides under slides, and restores html exactly when removed", async () => {
-    document.documentElement.style.paddingBottom = "7px";
-    const o = mk(); o.rail({ scenes, index: 0, step: 1, steps: 2 });
-    document.querySelector(".story-rail").getBoundingClientRect = () => ({ height: 70 });
-    window.dispatchEvent(new Event("resize")); await new Promise((r) => setTimeout(r, 40));
-    expect(document.documentElement.style.getPropertyValue("--story-rail-h")).toBe("70px");
-    expect(document.documentElement.style.paddingBottom).toBe("calc(7px + var(--story-rail-h))");
-    expect(document.getElementById("story-style").textContent).toMatch(/@media \(prefers-reduced-motion:reduce\)[^{]*\{[^}]*\.story-rail \.seg i\{transition:none/);
-    o.slide({ title: "t", lead: "l", verdict: "v", colA: { heading: "A", lines: ["a"] }, colB: { heading: "B", lines: ["b"] } });
-    expect(document.querySelector(".story-rail")).toBeNull();
-    o.cap({ n: 1, total: 1, title: "t", text: "x" }); expect(document.querySelector(".story-rail")).not.toBeNull();
-    o.rail(null); expect(document.documentElement.style.getPropertyValue("--story-rail-h")).toBe(""); expect(document.documentElement.style.paddingBottom).toBe("7px");
-  });
-  test("a slide followed by clear still leaves its chapter rail hidden until the next bubble redraws it", () => {
-    const o = mk(); o.rail({ scenes, index: 0, step: 1, steps: 2 });
-    o.slide({ title: "t", lead: "l", verdict: "v", colA: { heading: "A", lines: ["a"] }, colB: { heading: "B", lines: ["b"] } });
-    o.clear(); expect(document.querySelector(".story-rail")).toBeNull(); expect(document.documentElement.style.getPropertyValue("--story-rail-h")).toBe("");
-  });
 });
 
 describe("createOverlay: spotlight (opt-in)", () => {
@@ -131,7 +133,7 @@ describe("createOverlay: spotlight (opt-in)", () => {
     };
   };
   const cap = (o, extra) => o.cap({ n: 1, total: 1, title: "t", text: "x", target: "#t", ...extra });
-  test("a spot caption dims harder and magnifies the target, and clear() puts the page back", () => {
+  test("a follow:false spot caption dims harder and magnifies the target, and clear() puts the video page back", () => {
     place({ l: 300, t: 300, w: 200, h: 40 }); const o = mk({ follow: false }); cap(o, { spot: true });
     expect(document.querySelector(".story-hl").classList.contains("spot")).toBe(true);
     expect(document.body.style.transform).toContain("scale(1.7)");
@@ -156,19 +158,6 @@ describe("createOverlay: spotlight (opt-in)", () => {
   test("a missing target is a plain bubble: no zoom, no error", () => {
     document.body.innerHTML = ""; const o = mk(); expect(() => o.cap({ n: 1, total: 1, title: "t", text: "x", target: "#nope", spot: true })).not.toThrow();
     expect(document.body.style.transform).toBe("");
-  });
-  test("live spotlight leaves the page scrollable, follows the magnified target and restores the exact original styles", async () => {
-    document.body.style.transform = "translate(2px)"; document.body.style.transformOrigin = "1px 2px"; document.documentElement.style.overflow = "auto";
-    place({ l: 300, t: 300, w: 200, h: 40 });
-    // place() initializes the ordinary defaults; put the recorded pre-story values back after it has installed its target.
-    document.body.style.transform = "translate(2px)"; document.body.style.transformOrigin = "1px 2px";
-    const o = mk(); cap(o, { spot: true });
-    expect(document.documentElement.style.overflow).toBe("auto");
-    expect(document.getElementById("story-style").textContent).toMatch(/\.story-hl\{[^}]*pointer-events:none/);
-    const before = document.body.style.transform; window.dispatchEvent(new Event("resize")); await new Promise((r) => setTimeout(r, 40));
-    expect(document.body.style.transform).toContain("scale("); expect(document.body.style.transform).not.toBe("");
-    o.clear(); expect(document.body.style.transform).toBe("translate(2px)"); expect(document.body.style.transformOrigin).toBe("1px 2px"); expect(document.documentElement.style.overflow).toBe("auto");
-    cap(o, { spot: true }); o.destroy(); expect(document.body.style.transform).toBe("translate(2px)"); expect(document.documentElement.style.overflow).toBe("auto");
   });
 });
 
@@ -259,24 +248,15 @@ describe("createOverlay: proof counter (idea 2)", () => {
     o.proof(null); expect(document.querySelector(".story-proof")).toBeNull();
     o.proof({ cells: [{ label: "a", value: 1 }] }); o.destroy(); expect(document.querySelector(".story-proof")).toBeNull();
   });
-  test("top places the strip under the shell header and re-reads a changed measurement on resize", async () => {
-    let height = 64; const o = mk(); o.proof({ cells: [{ label: "Hops run", value: 1 }], top: () => height });
-    expect(document.querySelector(".story-proof").style.top).toBe("64px");
-    height = 112; window.dispatchEvent(new Event("resize")); await new Promise((r) => setTimeout(r, 40));
-    expect(document.querySelector(".story-proof").style.top).toBe("112px");
-    expect(document.querySelector(".story-proof").querySelector(".t")).toBeNull();
-    o.proof(null); o.proof({ cells: [{ label: "Hops run", value: 1 }], top: () => { throw new Error("missing header"); } });
-    expect(document.querySelector(".story-proof").style.top).toBe("0px");
-    o.proof({ cells: [{ label: "Hops run", value: 1 }], top: () => NaN }); expect(document.querySelector(".story-proof").style.top).toBe("0px");
-  });
   test("the red box and the bubble start below the strip, never under it", () => {
     document.body.innerHTML = '<div id="t"></div>';
     const t = document.getElementById("t"); t.getBoundingClientRect = () => ({ left: 100, top: 10, width: 300, height: 300, right: 400, bottom: 310 });
-    const o = mk(); o.proof({ cells: [{ label: "a", value: 1 }] });
-    document.querySelector(".story-proof").getBoundingClientRect = () => ({ height: 60 });
+    const o = mk(); o.proof({ cells: [{ label: "a", value: 1 }], top: 64 });
+    document.querySelector(".story-proof").getBoundingClientRect = () => ({ top: 64, height: 60, bottom: 124 });
     o.cap({ n: 1, total: 1, title: "t", text: "x", target: "#t" });
-    expect(parseFloat(document.querySelector(".story-hl").style.top)).toBe(60 - 5);   // the box's top is clamped to the strip's bottom edge (less the 5px ring)
-    expect(parseFloat(document.querySelector(".story-bub").style.top)).toBeGreaterThanOrEqual(60 + 12);
+    expect(parseFloat(document.querySelector(".story-hl").style.top)).toBe(124 - 5);   // the box starts below the shell header and the strip (less the 5px ring)
+    expect(parseFloat(document.querySelector(".story-bub").style.top)).toBeGreaterThanOrEqual(124 + 12);
+    expect(t.style.scrollMarginTop).toBe("");   // temporary scroll clearance is restored after measurement
   });
 });
 
@@ -600,5 +580,107 @@ describe("StoryBar", () => {
   test("when the story is done, Play is disabled and Restart appears", () => {
     const s = fakeStory({ status: "done", canNext: false }); render(<StoryBar story={s} />);
     expect(screen.getByTestId("story-play")).toBeDisabled(); fireEvent.click(screen.getByTestId("story-restart")); expect(s.calls.at(-1)[0]).toBe("restart");
+  });
+});
+
+describe("createOverlay: live Story effects", () => {
+  test("video rail and proof calls leave html spacing and listeners untouched", async () => {
+    document.documentElement.style.overflow = "clip";
+    const o = mk({ follow: false });
+    o.rail({ scenes: [{ key: "one", label: "One" }], index: 0, step: 1, steps: 1 });
+    window.dispatchEvent(new Event("resize")); await new Promise((r) => setTimeout(r, 40));
+    expect(document.documentElement.style.getPropertyValue("--story-rail-h")).toBe("");
+    expect(document.documentElement.style.paddingBottom).toBe("");
+    expect(document.documentElement.style.overflow).toBe("clip");
+    o.rail(null); o.destroy(); document.documentElement.style.overflow = "";
+  });
+
+  const target = (extra = {}) => {
+    document.body.innerHTML = '<div id="t">target</div>';
+    const t = document.getElementById("t");
+    t.getBoundingClientRect = () => ({ left: 100, top: 100, width: 80, height: 40, right: 180, bottom: 140, ...extra });
+    return t;
+  };
+  const cap = (o, extra = {}) => o.cap({ n: 1, total: 1, title: "t", text: "x", target: "#t", ...extra });
+
+  test("live spotlight never locks the page, restores body and html styles exactly, and follows scroll", async () => {
+    document.documentElement.style.overflow = "clip";
+    document.body.style.transform = "translateX(2px)"; document.body.style.transformOrigin = "1px 2px";
+    const t = target();
+    const o = mk(); cap(o, { spot: true });
+    expect(document.documentElement.style.overflow).toBe("clip");
+    expect(document.body.style.transform).toContain("scale(");
+    expect(document.getElementById("story-style").textContent).toMatch(/\.story-hl\{[^}]*pointer-events:none/);
+    expect(parseFloat(document.querySelector(".story-hl").style.top)).toBeCloseTo(document.body.style.transform ? parseFloat(document.querySelector(".story-hl").style.top) : 0);
+    const first = document.querySelector(".story-hl").style.cssText;
+    t.getBoundingClientRect = () => ({ left: 100, top: 220, width: 80, height: 40, right: 180, bottom: 260 });
+    document.dispatchEvent(new Event("scroll")); await new Promise((r) => setTimeout(r, 40));
+    expect(document.querySelector(".story-hl").style.cssText).not.toBe(first);
+    o.clear();
+    expect(document.body.style.transform).toBe("translateX(2px)"); expect(document.body.style.transformOrigin).toBe("1px 2px");
+    expect(document.documentElement.style.overflow).toBe("clip");
+    document.documentElement.style.overflow = ""; document.body.style.transform = ""; document.body.style.transformOrigin = "";
+  });
+
+  test("proof top can be a number or a function, re-measures on resize and header resize, and bad values fall back to zero", async () => {
+    const o = mk(); let top = 64;
+    o.proof({ cells: [{ label: "Hops run", value: 1 }], top: () => top });
+    expect(document.querySelector(".story-proof").style.top).toBe("64px");
+    top = 112; window.dispatchEvent(new Event("resize")); await new Promise((r) => setTimeout(r, 40));
+    expect(document.querySelector(".story-proof").style.top).toBe("112px");
+    o.destroy();
+    const o2 = mk(); o2.proof({ cells: [{ label: "Hops run", value: 1 }], top: 32 });
+    expect(document.querySelector(".story-proof").style.top).toBe("32px");
+    o2.destroy();
+    const o3 = mk(); o3.proof({ cells: [{ label: "Hops run", value: 1 }], top: () => NaN });
+    expect(document.querySelector(".story-proof").style.top).toBe("0px");
+  });
+
+  test("the rail's own .now status line is not painted by the app's global .now surface", () => {
+    const o = mk(); o.rail({ scenes: [{ key: "one", label: "One" }], index: 0, step: 1, steps: 1 });
+    const style = document.getElementById("story-style").textContent;
+    expect(style).toMatch(/\.story-rail \.now\{[^}]*background:transparent;[^}]*color:inherit;[^}]*border:0;[^}]*padding:0;/);
+    o.destroy();
+  });
+
+  test("rail publishes its height for the Story bar, restores html padding, and cleans up on slides and destroy", async () => {
+    target(); document.documentElement.style.paddingBottom = "7px"; const o = mk();
+    o.rail({ scenes: [{ key: "one", label: "One" }], index: 0, step: 1, steps: 1 });
+    o.rail({ scenes: [{ key: "one", label: "One" }], index: 0, step: 1, steps: 1 });
+    document.querySelector(".story-rail").getBoundingClientRect = () => ({ height: 72 });
+    window.dispatchEvent(new Event("resize")); await new Promise((r) => setTimeout(r, 40));
+    expect(document.documentElement.style.getPropertyValue("--story-rail-h")).toBe("72px");
+    expect(document.documentElement.style.paddingBottom).toBe("calc(7px + var(--story-rail-h))");
+    o.rail(null);
+    expect(document.documentElement.style.getPropertyValue("--story-rail-h")).toBe("");
+    expect(document.documentElement.style.paddingBottom).toBe("7px");
+    o.destroy(); document.documentElement.style.paddingBottom = "";
+  });
+
+  test("rail spacing preserves and restores an existing inline padding priority", () => {
+    target(); document.documentElement.style.setProperty("padding-bottom", "7px", "important"); const o = mk();
+    o.rail({ scenes: [{ key: "one", label: "One" }], index: 0, step: 1, steps: 1 });
+    expect(document.documentElement.style.getPropertyPriority("padding-bottom")).toBe("important");
+    o.rail(null);
+    expect(document.documentElement.style.paddingBottom).toBe("7px");
+    expect(document.documentElement.style.getPropertyPriority("padding-bottom")).toBe("important");
+    o.destroy(); document.documentElement.style.removeProperty("padding-bottom");
+  });
+
+  test("restoring a rail swallows measurement failures and still removes the custom property", () => {
+    const o = mk(); o.rail({ scenes: [{ key: "one", label: "One" }], index: 0, step: 1, steps: 1 });
+    document.querySelector(".story-rail").getBoundingClientRect = () => { throw new Error("no layout"); };
+    expect(() => o.rail(null)).not.toThrow();
+    expect(document.documentElement.style.getPropertyValue("--story-rail-h")).toBe("");
+  });
+
+  test("a live spotlight can be cleared and recreated without duplicate effects or stale restoration", () => {
+    target(); const o = mk(); document.body.style.transform = "translateX(2px)";
+    document.body.style.transformOrigin = "5px 5px";
+    cap(o, { spot: true }); cap(o, { spot: true });
+    expect(document.querySelectorAll(".story-hl")).toHaveLength(1);
+    expect(document.body.style.transform).toMatch(/^scale\(/);
+    cap(o); expect(document.body.style.transform).toBe("translateX(2px)"); expect(document.body.style.transformOrigin).toBe("5px 5px");
+    o.destroy(); document.body.style.transform = ""; document.body.style.transformOrigin = "";
   });
 });

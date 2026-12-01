@@ -43,6 +43,14 @@ Copy from the A2A lab and change only the lab's selectors and live values.
 - Never `await` an engine control (`next`, `back`, `start`) in page code: a step that waits for a run only settles when the run ends.
 - The toggle goes in the shell's `extra` slot; the story module is lazy-loaded (`React.lazy`) so Demo mode does not pay for it; Exit must put the toggle back on Demo, remember it, and drop `?story=1` from the address (the A2A `Shell.jsx` does this).
 
+### Live spotlight, proof counters and chapters (shared S1–S3)
+These effects are optional; they do not change Demo mode or the video's `follow: false` behavior.
+- A step may add `spot: true` (or a maximum numeric zoom) and `scene: { key: 'decision', label: 'Policy decides' }`. `spot` belongs beside the target in the script, not in wording. Consecutive eligible bubbles with the same scene key and label form a chapter. Skipped and `when()`-hidden steps do not contribute weight or progress.
+- `runHops()` returns the current run's hop array (the same records accepted by `proofCounts`). Return `[]` before a run and after Reset; the engine removes the strip. Keep every count sourced from that array: in Mock, return simulated records only and never append product-logged ones. `onRun(cb)` must fire for start, end and Reset so the counters update and clear. A non-array or a throw is warned about and produces no strip.
+- `headerBottom()` returns `document.querySelector('.shell-bar').getBoundingClientRect().bottom`; the proof strip moves when that header resizes or wraps. `top()` is an equivalent host hook for existing wiring.
+- Worked wiring: `{ key: 'policy', type: 'bubble', trigger: 'run-done', target: '#decision', spot: true, scene: { key: 'decision', label: 'Policy decides' } }`, with host `{ runHops: () => currentHops, headerBottom: () => document.querySelector('.shell-bar').getBoundingClientRect().bottom }`.
+- Test empty hops, a settled run, Reset, Exit, Back/Next across scenes, a wrapped shell header and keyboard scrolling under a spotlight. Check light/dark at 1600 and 375 with reduced motion, and confirm no rail/proof remains after Exit.
+
 ## 6. Tests (copy `test/story.test.ts` and adapt; a lab's `npm test` must fail on drift)
 Pin check · parity both ways · **the bubble order, the live and simulated bubble counts, the mode flags, the questions and the fixed holds all read from `take.py`** (this caught a wrong hold in the A2A lab) · public-safe wording · no tracked screenshot · the route (200, a broken file is a 500 without a path, an edit shows without a restart, Demo page does not mention Story) · wiring tests (host events, prompt fill and send, tab switch, target finders, pop-out hooks, live lines, the Mock closing slide). Heavy runs go to the Air: `air-test <lab>` (git add new files first).
 

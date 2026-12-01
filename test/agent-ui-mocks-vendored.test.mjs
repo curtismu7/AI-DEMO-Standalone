@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const shared = path.join(root, "shared");
 const src = path.join(root, "agent-ui-mocks", "web", "src");
-const packages = [["agent-run", "agent-run"], ["diagram-kit", "diagram-kit"], ["evidence", "evidence"], ["floating-dialog", "floating-dialog"], ["json", "components"], ["error-boundary", "error-boundary"]];
+const packages = [["agent-run", "agent-run"], ["diagram-kit", "diagram-kit"], ["evidence", "evidence"], ["floating-dialog", "floating-dialog"], ["json", "components"], ["error-boundary", "error-boundary"], ["story", "story"]];
 const files = (dir, prefix = "") => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
   const name = prefix ? `${prefix}/${entry.name}` : entry.name;
   return entry.isDirectory() ? files(path.join(dir, entry.name), name) : [name];
@@ -31,7 +31,7 @@ test("each shared component used by the mocks is synchronized byte for byte", ()
 
 test("the mock harness runs every included component suite and supplies browser API stubs", () => {
   const vite = fs.readFileSync(path.join(src, "..", "vite.config.js"), "utf8");
-  for (const glob of ["src/agent-run/*.test.jsx", "src/evidence/*.test.jsx", "src/diagram-kit/**/*.test.js*", "src/floating-dialog/*.test.jsx", "src/components/*.test.jsx"]) assert.ok(vite.includes(`"${glob}"`), glob);
+  for (const glob of ["src/agent-run/*.test.jsx", "src/evidence/*.test.jsx", "src/diagram-kit/**/*.test.js*", "src/floating-dialog/*.test.jsx", "src/components/*.test.jsx", "src/story/*.test.jsx", "src/mocks/*.test.jsx"]) assert.ok(vite.includes(`"${glob}"`), glob);
   const setup = fs.readFileSync(path.join(src, "testSetup.js"), "utf8");
   assert.match(setup, /matchMedia/);
   assert.match(setup, /Element\.prototype\.animate/);

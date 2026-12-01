@@ -58,10 +58,11 @@
   }
 
   // A label sitting on top of a node box (not the node's own label).
-  const nodes = Array.from(document.querySelectorAll('.react-flow__node')).map((el) => ({ text: textOf(el).slice(0, 40), box: rectOf(el) })).filter((n) => visible(n.box));
+  const nodes = Array.from(document.querySelectorAll('.react-flow__node')).map((el) => ({ el, text: textOf(el).slice(0, 40), box: rectOf(el) })).filter((n) => visible(n.box));
   const nodeHits = [];
   for (const l of labels) {
     for (const n of nodes) {
+      if (l.el.closest('.react-flow') !== n.el.closest('.react-flow')) continue;
       const area = overlapArea(l.box, n.box);
       if (area / (l.box.w * l.box.h || 1) > 0.25) nodeHits.push({ label: l.text, node: n.text, coveredPct: Math.round((area / (l.box.w * l.box.h || 1)) * 100) });
     }
