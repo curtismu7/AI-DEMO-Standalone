@@ -49,7 +49,7 @@ export default function ChatMock() {
     setSel(PROMPTS.find((p) => p.run === hit.run && [p.text, ...p.more].includes(hit.text)) || sel); send(text, hit.run, hit.answer); };
   const reply = live.done ? replyOf(live.hops, answer) : null;
   // Associate the actual tool dispatch and its run with this turn, not with a later run selected in the inspector.
-  const answerHop = [...live.hops].reverse().find((h) => h.kind === "tool-dispatched" && h.from === "mcp");
+  const answerHop = [...live.hops].reverse().find((h) => h.kind === "tool-dispatched" && h.to === "mcp");
   useEffect(() => { if (live.done) setTurns((t) => t.map((x, i) => (i === t.length - 1 && x.working ? { id: x.id, you: x.you, ...replyOf(live.hops, answer), governance: governanceOf(live.hops), call: answerHop ? { hop: answerHop, hops: live.hops } : null } : x))); }, [live.done]); // eslint-disable-line react-hooks/exhaustive-deps
   const [tab, setTab] = useState("agent");
   const toolResult = live.shown.find((h) => h.kind === "tool-dispatched" && h.verdict === "ok");

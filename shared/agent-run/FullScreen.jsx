@@ -53,8 +53,8 @@ export default function FullScreen({ children, label, onClose, onStoryStart, wai
     const keys = (event) => {
       if (event.key === "Escape") {
         if (event.defaultPrevented) return;
-        // Native selects and already-open custom menus/dialogs get their own first Escape.
-        if (event.target.closest?.("select")) return;
+        // A closed native <select> cannot tell DOM handlers whether a platform popup is open. A focused
+        // select with no expanded state therefore exits; only an explicitly expanded custom control consumes Escape.
         const expanded = event.target.closest?.('[aria-expanded="true"]');
         if (expanded) { event.preventDefault(); event.stopPropagation(); expanded.click(); return; }
         const actorDialog = event.target.closest?.(".fd-panel[role=\"dialog\"]");

@@ -76,6 +76,29 @@ describe("Flow view", () => {
     expect(styles()).toContainEqual(["tp-node-agent", "translate(345px,67px)"]);
     expect(styles().map(([id]) => id)).toContain("tp-node-api");
   });
+  it("fits the actual changed canvas size without resetting moved node data", () => {
+    const observers = [];
+    class Observer {
+      constructor(callback) { this.callback = callback; observers.push(this); }
+      observe(target) { this.target = target; }
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("ResizeObserver", Observer);
+    try {
+      render(<FlowView hops={hops} shown={hops} controls={controls()} />);
+      fitView.mockClear();
+      const latest = nodeEvents.at(-1).nodes.find((node) => node.id === "agent");
+      const observer = observers.find((candidate) => candidate.target === screen.getByTestId("flow-canvas"));
+      expect(observer).toBeTruthy();
+      Object.defineProperties(observer.target, { clientWidth: { configurable: true, value: 1100 }, clientHeight: { configurable: true, value: 700 } });
+      const entry = { target: observer.target, contentRect: { width: 900, height: 600 } };
+      observer.callback([entry]);
+      observer.callback([{ ...entry, contentRect: { width: 1100, height: 700 } }]);
+      expect(fitView).toHaveBeenCalledWith({ padding: 0.15, duration: 0 });
+      expect(nodeEvents.at(-1).nodes.find((node) => node.id === "agent").position).toBe(latest.position);
+    } finally { vi.unstubAllGlobals(); }
+  });
   it("reduced motion hides replay/play but preserves stepping", () => {
     render(<FlowControls {...controls()} reducedMotion />);
     expect(screen.queryByTestId("flow-replay")).toBeNull();

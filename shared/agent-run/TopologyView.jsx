@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useState } from "react";
-import { Background, BackgroundVariant, Controls, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider } from "@xyflow/react";
+import { Background, BackgroundVariant, Controls, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { ArrowNoLabel, EdgeLabels, FitOpen, Passport, PassportActions } from "../diagram-kit/DiagramKit.jsx";
 import { boxPassport, sidePoint } from "../diagram-kit/diagramKit.js";
 import "../diagram-kit/diagram-kit.css";
 import { actorOf, actorsIn, laneVar } from "../evidence/lanes";
+import { useContainerFit } from "./FlowView";
 
 // The Topology view of the evidence column: who talks to whom, drawn with the shared diagram-kit (arrow labels that never overlap,
 // click a box to expand it in place). It is drawn from the run's own hops, so it can never show a box or an arrow the run did not
@@ -65,6 +66,7 @@ export function graphWithRunHops(graph, hops) {
 
 function Canvas({ hops, shown, selected, onSelect, graph, JsonView }) {
   const [open, setOpen] = useState(null);
+  const canvas = useContainerFit(useReactFlow().fitView);
   const cast = useMemo(() => actorsIn(hops), [hops]);
   const g = useMemo(() => graphWithRunHops(graph, hops) || {
     nodes: cast.map((id) => ({ id, label: actorOf(id).label, group: actorOf(id).lane })),
@@ -99,7 +101,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView }) {
   const pick = useCallback((item) => onSelect(Number(String(item.id).slice(1))), [onSelect]);
 
   return (
-    <div className="tp-canvas" data-testid="topology-canvas">
+    <div ref={canvas} className="tp-canvas" data-testid="topology-canvas">
       <PassportActions.Provider value={actions}>
         <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView fitViewOptions={FIT} nodesConnectable={false} nodesFocusable={false} minZoom={0.3}
           onNodeClick={(_, n) => setOpen((o) => (o === n.id ? null : n.id))} onPaneClick={() => setOpen(null)} proOptions={{ hideAttribution: true }}>

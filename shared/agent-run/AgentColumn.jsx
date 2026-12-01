@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import ToolCallLine from "./ToolCallLine";
 import { useAgentFold } from "./AgentRunLayout";
 import { readPref, writePref } from "../evidence/lanes";
@@ -248,10 +248,21 @@ export default function AgentColumn({ agent, status = "ready", now, beat, starte
   // The standard fold starts inside AgentRunLayout. A standalone AgentColumn keeps its existing public behavior.
   const [ownFold, setOwnFold] = useState(() => readPref(foldKey, (v) => v === "true" || v === "false", String(foldContext.defaultFolded === true)) === "true");
   const folded = controlledFold ?? foldContext.folded ?? ownFold;
-  const setFolded = (next) => { const value = typeof next === "function" ? next(folded) : next; setOwnFold(value); writePref(foldKey, String(value)); onFold?.(value); };
+  const focusFold = useRef(false);
+  const setFolded = (next) => { const value = typeof next === "function" ? next(folded) : next; focusFold.current = true; setOwnFold(value); writePref(foldKey, String(value)); onFold?.(value); };
   const root = useRef(null);
-  const held = status === "held" || status === "waiting";
-  useEffect(() => { if (held) setFolded(false); }, [held]);
+  const unfoldButton = useRef(null);
+  const pending = Boolean(beat || now?.state === "held" || turns.some((turn) => turn?.extra));
+  const held = status === "held" || status === "waiting" || pending;
+  const pendingFocus = useRef(false);
+  useEffect(() => { if (held && folded) pendingFocus.current = true; if (held) setFolded(false); }, [held]);
+  useLayoutEffect(() => {
+    if (folded) {
+      if (root.current?.contains(document.activeElement) || document.activeElement === document.body) unfoldButton.current?.focus({ preventScroll: true });
+      focusFold.current = false;
+    } else if (pending && pendingFocus.current) { focusBeat(); pendingFocus.current = false; }
+    else if (focusFold.current) root.current?.querySelector(".agentcol__fold")?.focus({ preventScroll: true });
+  }, [folded, pending]);
   const focusBeat = () => {
     const target = root.current?.querySelector('.beat:not([hidden]) button.primary, .beat:not([hidden]) button:not([aria-disabled="true"]):not([disabled]), .approval:not([hidden]) button.primary, .approval:not([hidden]) button, [data-testid="approval"]:not([hidden]) button');
     target?.focus();
@@ -357,7 +368,7 @@ export default function AgentColumn({ agent, status = "ready", now, beat, starte
   const used = historyOf(composer, turns);
   return (
     <>
-    {folded && <div className="agentcol-fold" data-testid="agent-fold"><button type="button" aria-expanded="false" aria-label={`Show the agent — ${agent?.name || "agent"}`} onClick={() => held ? openHeld() : setFolded(false)}>› <span>{agent?.name || "Agent"}</span><Tag state={state}>{label}</Tag>{held && <span>Answer needed</span>}</button></div>}
+    {folded && <div className="agentcol-fold" data-testid="agent-fold"><button ref={unfoldButton} type="button" aria-expanded="false" aria-label={`Show the agent — ${agent?.name || "agent"}`} onClick={() => held ? openHeld() : setFolded(false)}>› <span>{agent?.name || "Agent"}</span><Tag state={state}>{label}</Tag>{held && <span>Answer needed</span>}</button></div>}
     <section className={`agentcol ${folded ? "agentcol--folded" : ""}`} aria-label="Agent" ref={root} hidden={folded} data-testid="agent-column" data-talking={turns.length ? "true" : undefined}>
       <header className="agentcol__head">
         <span className="avatar avatar--agent" aria-hidden="true">{agent.initials || "AI"}</span>

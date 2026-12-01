@@ -1,10 +1,11 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, test } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import CallLine from "./CallLine";
-import { callOf } from "./calls";
+import { callOf, recordedDetail, statusOf } from "./calls";
 import StepDetailPanel from "./StepDetailPanel";
 import SequenceView from "./SequenceView";
 import MovieReel from "./MovieReel";
+import CopyButton from "../agent-run/CopyButton";
 // The raw CSS wrap contract is checked by test/evidence.test.mjs (Vite does not expose imported CSS here).
 
 const call = { n: 1, from: "agent", to: "gateway", kind: "gateway-check", title: "Call", narrative: "Call", fact: "sent", request: { method: "POST", url: "https://id.example/v1/check", headers: { Authorization: "Bearer actual-key-that-must-not-appear", "X-Trace": "abc" }, body: { amount: 120 } }, response: { status: 202 } };
@@ -25,6 +26,56 @@ describe("recorded API call lines", () => {
     expect(line).not.toHaveTextContent("another-hidden-secret");
     expect(line.querySelector(".ev-call__request").className).toContain("ev-call__request");
   });
+  test("textual transcripts redact named secrets everywhere without hiding benign tokens", () => {
+    const requestText = "POST /token HTTP/1.1\nAuthorization: Bearer wire-auth-secret\nCookie: session=wire-cookie-secret\nX-Trace: retained\n\nclient_id=public-client&client_secret=wire-client-secret&code_verifier=wire-verifier-secret&access_token=visible-access-token";
+    const responseText = 'HTTP/1.1 200 OK\nSet-Cookie: wire-response-cookie\nContent-Type: application/json\n\n{"access_token":"visible-response-token","client_secret":"wire-json-secret"}';
+    const safeRequest = recordedDetail(requestText);
+    const safeResponse = recordedDetail(responseText);
+    expect(safeRequest).toContain("Authorization: <hidden>");
+    expect(safeRequest).toContain("Cookie: <hidden>");
+    expect(safeRequest).toContain("client_secret=<hidden>");
+    expect(safeRequest).toContain("code_verifier=<hidden>");
+    expect(safeRequest).toContain("client_id=public-client");
+    expect(safeRequest).toContain("access_token=visible-access-token");
+    expect(safeResponse).toContain("Set-Cookie: <hidden>");
+    expect(safeResponse).toContain('"client_secret":"<hidden>"');
+    expect(safeResponse).toContain('"access_token":"visible-response-token"');
+    for (const secret of ["wire-auth-secret", "wire-cookie-secret", "wire-client-secret", "wire-verifier-secret", "wire-response-cookie", "wire-json-secret"]) {
+      expect(safeRequest).not.toContain(secret);
+      expect(safeResponse).not.toContain(secret);
+    }
+    const nested = recordedDetail({ access_token: "visible-object-token", client_secret: "object-secret", nested: { code_verifier: "verifier-secret" } });
+    expect(nested).toEqual({ access_token: "visible-object-token", client_secret: "<hidden>", nested: { code_verifier: "<hidden>" } });
+    expect(recordedDetail({ nested: "client_secret=nested-text-secret&access_token=visible", records: ["Authorization: array-text-secret"] })).toEqual({ nested: "client_secret=<hidden>&access_token=visible", records: ["Authorization: <hidden>"] });
+    expect(recordedDetail('{"response":{"client_secret":"nested-wire-secret"}}')).toBe('{"response":{"client_secret":"<hidden>"}}');
+    expect(recordedDetail('POST /token?client_secret=url-secret&access_token=visible-url-token HTTP/1.1')).toBe('POST /token?client_secret=<hidden>&access_token=visible-url-token HTTP/1.1');
+    expect(recordedDetail('[{"client_secret":"array-json-secret"},{"access_token":"still-visible"}]')).toBe('[{"client_secret":"<hidden>"},{"access_token":"still-visible"}]');
+    expect(recordedDetail('{ "client_secret" : "spaced-secret", "code_verifier" : "spaced-verifier", "access_token" : "visible" }')).toBe('{ "client_secret" : "<hidden>", "code_verifier" : "<hidden>", "access_token" : "visible" }');
+    expect(recordedDetail('{ "password": unquoted-secret, "client_secret": "quoted-ignored-secret" }')).toBe('{ "password": "<hidden>", "client_secret": "<hidden>" }');
+  });
+
+  test("textual request and response details and copied JSON carry the same redaction", async () => {
+    const write = vi.fn().mockResolvedValue();
+    Object.assign(navigator, { clipboard: { writeText: write } });
+    const hop = { ...call, request: "POST /token HTTP/1.1\nAuthorization: Bearer copied-wire-secret\n\nclient_secret=copied-form-secret", response: 'HTTP/1.1 200 OK\nCookie: copied-response-secret' };
+    const copied = {};
+    function CopyableJson({ value, label }) {
+      const key = String(label).includes("request") ? "request" : "response";
+      copied[key] = JSON.stringify(value ?? "");
+      return <><pre>{copied[key]}</pre><CopyButton text={copied[key]} label={`Copy recorded ${key}`} /></>;
+    }
+    render(<StepDetailPanel hops={[hop]} selected={1} JsonView={CopyableJson} />);
+    expect(screen.getByTestId("step-detail")).not.toHaveTextContent(/copied-wire-secret|copied-form-secret|copied-response-secret/);
+    fireEvent.click(screen.getByRole("button", { name: "Copy recorded request" }));
+    expect(write).toHaveBeenLastCalledWith(copied.request);
+    for (const text of [copied.request, write.mock.calls.at(-1)[0]]) {
+      expect(text).toContain("Authorization: <hidden>");
+      expect(text).toContain("client_secret=<hidden>");
+      expect(text).not.toMatch(/copied-wire-secret|copied-form-secret/);
+    }
+    expect(await screen.findByText("Copied to the clipboard")).toBeTruthy();
+  });
+
   test("an explicit reverse answer names its call and retains its own 403", () => {
     render(<CallLine hop={answer} hops={[call, answer]} />);
     expect(screen.getByTestId("api-call")).toHaveTextContent("Answer to call 1");
@@ -59,6 +110,25 @@ describe("recorded API call lines", () => {
     expect(callOf(first, [call, independent, first, second]).hop).toBe(call);
     expect(callOf(second, [call, independent, first, second]).hop).toBe(independent);
   });
+  test("an explicitly answered source never leaks into implicit pairing, including missing and null records", () => {
+    const gatewayCall = { n: 1, from: "agent", to: "gateway", request: { method: "GET", url: "https://id.example/first" } };
+    const explicit = { n: 2, from: "gateway", to: "agent", answers: 1, response: { status: 200 } };
+    const unrelated = { n: 3, from: "gateway", to: "factor", response: { status: 204 } };
+    expect(callOf(unrelated, [gatewayCall, explicit, unrelated])).toEqual({ kind: "none" });
+    expect(callOf(null, [gatewayCall, null])).toEqual({ kind: "none" });
+    expect(callOf({ n: 3, answers: 1, to: "agent" }, [gatewayCall, { n: 3, answers: 1, to: "agent" }])).toEqual({ kind: "none" });
+  });
+
+  test("only recorded positive integer HTTP statuses render", () => {
+    for (const status of [null, undefined, "", "   ", 0, "0", -1, 99, 600, "unknown", {}, 200.5]) {
+      expect(statusOf({ response: { status } }), String(status)).toBeNull();
+    }
+    for (const status of [200, 204, 404, "202", "403", " 201 "]) {
+      expect(statusOf({ response: { status } })).toBe(String(status).trim());
+    }
+    expect(callOf({ request: { method: "GET", url: "https://id.example/status" }, response: { status: null } }).response.status).toBeUndefined();
+  });
+
   test("compact long method/path content is intact; CSS permits it to wrap in test/evidence.test.mjs", () => {
     const endpoint = "authentication-context/authorize/refresh";
     render(<CallLine hop={{ ...call, request: { method: "POST", url: `https://id.example/${endpoint}` } }} compact />);

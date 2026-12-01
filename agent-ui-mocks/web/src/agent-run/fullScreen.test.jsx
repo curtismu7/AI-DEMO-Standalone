@@ -57,6 +57,39 @@ describe("agent fold and in-page full screen", () => {
     render(<Page />);
     expect(screen.getByTestId("agent-column")).not.toHaveAttribute("hidden");
   });
+  test("a supplied pending Beat unfolds and focuses even when the lab status stays ready", async () => {
+    function PendingBeat() {
+      return <div className="beat" data-testid="pending-beat"><button type="button" className="primary">Approve pending beat</button></div>;
+    }
+    const agent = <AgentColumn agent={{ name: "Ready agent" }} status="ready" turns={[]} composer={{ kind: "chat", onSubmit: () => {} }} />;
+    const evidence = <EvidenceColumn hops={[]} shown={[]} started={false} onSelect={() => {}} />;
+    const { rerender } = render(<AgentRunLayout agent={agent} evidence={evidence} />);
+    expect(screen.getByTestId("agent-column")).toHaveAttribute("hidden");
+    rerender(<AgentRunLayout agent={<AgentColumn agent={{ name: "Ready agent" }} status="ready" beat={<PendingBeat />} turns={[]} composer={{ kind: "chat", onSubmit: () => {} }} />} evidence={evidence} />);
+    await vi.waitFor(() => expect(screen.getByTestId("agent-column")).not.toHaveAttribute("hidden"));
+    await vi.waitFor(() => expect(document.activeElement).toHaveTextContent("Approve pending beat"));
+  });
+
+  test.each([
+    ["a turn extra", { turns: [{ id: "approval", text: "Approval", extra: <div className="approval"><button type="button" className="primary">Approve turn</button></div> }] }],
+    ["a held Now line", { now: { state: "held", text: "Waiting for an approval", word: "Waiting" } }],
+    ["a ready status with a Beat", { beat: <div className="beat"><button type="button" className="primary">Approve Beat</button></div> }],
+  ])("%s unfolds independently of status", async (_name, extra) => {
+    render(<AgentRunLayout agent={<AgentColumn agent={{ name: "Independent approval" }} status="ready" composer={{ kind: "chat", onSubmit: () => {} }} {...extra} />} evidence={<EvidenceColumn hops={[]} shown={[]} started={false} onSelect={() => {}} />} />);
+    await vi.waitFor(() => expect(screen.getByTestId("agent-column")).not.toHaveAttribute("hidden"));
+    if (extra.turns || extra.beat) await vi.waitFor(() => expect(document.activeElement).toHaveTextContent(/Approve/));
+  });
+
+  test("folding and unfolding transfer focus to the surviving reciprocal controls", async () => {
+    render(<Page />);
+    const show = screen.getByRole("button", { name: "Show the agent — Test agent" });
+    show.focus();
+    fireEvent.click(show);
+    await vi.waitFor(() => expect(document.activeElement).toHaveAttribute("aria-label", "Fold the agent"));
+    fireEvent.click(document.activeElement);
+    await vi.waitFor(() => expect(document.activeElement).toHaveAttribute("aria-label", "Show the agent — Test agent"));
+  });
+
   test("call bar, evidence tabs, detail switch and fullscreen preserve the run", async () => {
     render(<Page />);
     expect(screen.getByTestId("evidence-call")).toHaveTextContent("Answer to call 1");
@@ -98,7 +131,7 @@ describe("agent fold and in-page full screen", () => {
       evidence={<EvidenceColumn hops={[{ n: 9, from: "agent", to: "gateway", kind: "tool-dispatched", title: "Tool", fact: "No recorded tool request" }]} shown={[{ n: 9, from: "agent", to: "gateway", kind: "tool-dispatched", title: "Tool", fact: "No recorded tool request" }]} started onSelect={() => {}} />} />);
     expect(screen.getByTestId("agent-api-call")).toHaveTextContent("No recorded request");
   });
-  test("focus wraps both ways; a nested dialog and select own their first Escape", () => {
+  test("focus wraps both ways; a nested custom dialog gets the first Escape, a closed select exits (native popup timing is not emulated)", () => {
     const closeFrame = vi.fn();
     const { unmount } = render(<><button type="button">Outside</button><FullScreen label="Nested test" onClose={closeFrame}><button type="button">First</button><select aria-label="Speed"><option>Slow</option></select><button type="button">Last</button></FullScreen></>);
     const exit = screen.getByRole("button", { name: "Exit full screen" });
@@ -109,7 +142,7 @@ describe("agent fold and in-page full screen", () => {
     const select = screen.getByLabelText("Speed");
     select.focus();
     fireEvent.keyDown(select, { key: "Escape" });
-    expect(screen.getByRole("dialog", { name: "Nested test" })).toBeTruthy();
+    expect(closeFrame).toHaveBeenCalledOnce();
     cleanup();
     closeFrame.mockClear();
     function ActorDialog() {
