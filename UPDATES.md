@@ -11,4 +11,4 @@ To clear the notice: empty the file (or delete everything after the marker) and 
 
 <!-- SHELF NOTICE BELOW — text after this marker is shown to users -->
 
-3.25: **privilege-semantic-cache-LAB** has a Real mode through your Privilege LLM gateway (needs your own gateway URL and key in its .env). Run update to pick it up.
+3.26: **coding-agents-LAB** no longer shows ALLOW or DENY for an action nobody checked (gateway down, or a reply that is not completed). No live gateway call was made. Run update to pick it up.
