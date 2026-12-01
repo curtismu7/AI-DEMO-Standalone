@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Beat, { receiptSeconds } from "./Beat.jsx";
 
@@ -74,6 +74,45 @@ describe("Beat", () => {
     }
   });
 
+  it("shows controlled failure honestly and keeps the decision buttons available", () => {
+    open({ phase: "failed" });
+    expect(screen.getByText("Failed")).toHaveAttribute("data-tone", "deny");
+    expect(screen.queryByText("Lapsed")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Deny" })).toBeInTheDocument();
+  });
+
+  it("shows a controlled executed response as completed, never lapsed", () => {
+    open({ phase: "executed", receiptId: "rc-1" });
+    expect(screen.getByText("Executed", { selector: ".chip" })).toHaveAttribute("data-tone", "ok");
+    expect(within(screen.getByRole("group", { name: "Execution confirmation" })).getByText("The approved action was executed.")).toBeInTheDocument();
+    expect(screen.getByText("rc-1")).toBeInTheDocument();
+    expect(screen.queryByText("Lapsed")).not.toBeInTheDocument();
+  });
+
+  it("renders a server-returned failed phase as Failed, not a pending approval", async () => {
+    const onOutcome = vi.fn();
+    const { container } = open({ onApprove: async () => ({ phase: "failed", message: "The gateway did not record that decision." }), onOutcome });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Approve" })));
+    expect(container.firstChild).toHaveAttribute("data-phase", "failed");
+    expect(screen.getByText("Failed", { selector: ".chip" })).toHaveAttribute("data-tone", "deny");
+    expect(screen.queryByText("Waiting")).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("The gateway did not record that decision.");
+    expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
+    expect(onOutcome).toHaveBeenCalledWith(expect.objectContaining({ phase: "failed", outcome: "failed" }));
+  });
+
+  it("renders a server-returned executed phase as completed", async () => {
+    const onOutcome = vi.fn();
+    open({ onApprove: async () => ({ phase: "executed", receiptId: "rc-1" }), onOutcome });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Approve" })));
+    expect(screen.getByText("Executed", { selector: ".chip" })).toHaveAttribute("data-tone", "ok");
+    expect(within(screen.getByRole("group", { name: "Execution confirmation" })).getByText("The approved action was executed.")).toBeInTheDocument();
+    expect(screen.getByText("rc-1")).toBeInTheDocument();
+    expect(screen.queryByText("Lapsed")).not.toBeInTheDocument();
+    expect(onOutcome).toHaveBeenCalledWith(expect.objectContaining({ phase: "executed", outcome: "executed", receiptId: "rc-1" }));
+  });
+
   it("moves focus into the stable card on phase changes and restores it to the composer", () => {
     const { container, composerRef, rerender, unmount } = open();
     const card = container.firstChild;
@@ -125,6 +164,20 @@ describe("Beat", () => {
     expect(container.firstChild).toBe(container.querySelector(".beat"));
     expect(screen.getByText("0:00 remaining")).toBeInTheDocument();
     expect(onOutcome).toHaveBeenLastCalledWith(expect.objectContaining({ outcome: "lapsed", phase: "lapsed", receipt: "rc-1" }));
+  });
+
+  it("keeps a controlled executed outcome after its receipt locally expires, without losing the receipt id", async () => {
+    const onOutcome = vi.fn();
+    const { container, rerender, composerRef } = open({ phase: "receipt", receiptId: "rc-1", expiresAt: at(30), onOutcome });
+    act(() => vi.advanceTimersByTime(30000));
+    expect(container.firstChild).toHaveAttribute("data-phase", "lapsed");
+    rerender(<Beat title="Approved" phase="executed" receiptId="rc-1" expiresAt={at(-1)} composerRef={composerRef} onOutcome={onOutcome} />);
+    expect(container.firstChild).toHaveAttribute("data-phase", "executed");
+    expect(within(screen.getByRole("group", { name: "Execution confirmation" })).getByText("rc-1")).toBeInTheDocument();
+    expect(screen.queryByText("Lapsed")).not.toBeInTheDocument();
+    rerender(<Beat title="Approved" phase="receipt" receiptId="rc-1" expiresAt={at(-1)} composerRef={composerRef} onOutcome={onOutcome} />);
+    expect(container.firstChild).toHaveAttribute("data-phase", "lapsed");
+    expect(onOutcome).toHaveBeenCalledTimes(1); // the authoritative transition does not emit another local expiry
   });
 
   it("renders a past receipt as lapsed on mount without starting a timer", () => {

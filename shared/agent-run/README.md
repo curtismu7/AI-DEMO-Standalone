@@ -7,7 +7,7 @@ Owner decisions 2026-11-28: **"Agent run" is the first and default tab**; the la
 the evidence column has four views (Sequence, Movie reel, Topology, Tokens). Spec and decisions: `docs/ui-audit-2026-11-27/UI-STANDARD.md`.
 
 ## Vendor it
-Copy every file in this folder into `web/src/agent-run/`, next to `web/src/evidence/`, `web/src/json/` and `web/src/diagram-kit/` (all four
+Copy every file in this folder into `web/src/agent-run/`, next to `web/src/evidence/`, `web/src/json/`, `web/src/diagram-kit/` and `web/src/error-boundary/` (all five
 folders are needed; they import each other by sibling path). Add `import "./agent-run/agent-run.css"` and `@xyflow/react` ^12.12 to the lab.
 Never edit a lab's copy: change it here, re-pin (`agent-run.sha256`, added at approval), re-vendor.
 
@@ -84,15 +84,15 @@ import Beat from "./agent-run/Beat.jsx";
 - **Receipt countdown:** `receiptSeconds(expiresAt, now)` rounds UP to whole seconds, so the card never shows 0 while the receipt is still valid;
   at expiry the status chip reads **Lapsed** (`chip[data-tone=wait]`), the clock reads `0:00 remaining`, `onOutcome({ outcome: "lapsed" … })`
   fires once and timers are cancelled on unmount. `expiresAt` takes an ISO string, epoch ms or a Date; the receipt may also be passed as one
-  `receipt={{ id, expiresAt }}` object. An unparseable expiry shows "Invalid receipt expiry. Try again." (with a Try again button wired to
+  `receipt={{ id, expiresAt }}` object. Controlled `phase="failed"` keeps the decision actions and a **Failed** chip; controlled `phase="executed"` shows **Executed** and the execution confirmation with its receipt id, never "Lapsed". An unparseable expiry shows "Invalid receipt expiry. Try again." (with a Try again button wired to
   `onReset`), never an endless countdown; no `expiresAt` means no clock.
 - **Honesty:** a failed approve / deny / expire (a rejected promise, `{ ok: false }`, `{ outcome: "failed" }` or `{ error }`) stays on the prompt
   with the server's reason and reports `outcome: "failed"` — it never looks like a success; an approval answer with no receipt is an error. The
   buttons lock while a call runs (a double click sends one call), and a stale answer after `runKey` changes is ignored without clearing the newer
-  call's busy flag. State changes land in an always-mounted `role=status` region; the ticking clock is not a live region. Reduced motion renders
+  call's busy flag. The shared `ErrorBoundary` wraps the beat slot, so a failed card/chunk leaves the composer and the rest of the page available. State changes land in an always-mounted `role=status` region; the ticking clock is not a live region. Reduced motion renders
   the receipt at once.
 - **D1 layout (supersedes amendment 3, the tall column):** at 900px and wider `.agentcol` is sticky (`top: var(--s-4)`,
-  `max-height: calc(100dvh - 2 * var(--s-4))`) and only the transcript scrolls. The superseded tall-column height rule is removed; the gold
+  `height` and `max-height: calc(100dvh - 2 * var(--s-4))`) and only the transcript scrolls. The explicit viewport-sized flex track keeps even a tall dock inside the column. The superseded tall-column height rule is removed; the gold
   height-size breakpoint keeps only the new viewport cap. Below 900px the evidence column comes first (`order: -1`) and the dock sticks to the
   bottom of the screen. Starter prompts collapse to one horizontal row once the chat is talking; secondary selectors and lists retain only their
   ordinary, local scrolling. Never put `overflow: hidden` on `.agentcol` (it breaks the sticky dock).
@@ -103,11 +103,12 @@ import Beat from "./agent-run/Beat.jsx";
   expire, a failing decision, a short receipt lifetime and an MFA code body, in light and dark (`?theme=dark`).
 
 ## Re-pin after any change to a runtime file
+Regenerate `agent-run.sha256` with the command in its first line; the command covers the vendored source, stylesheet, tests and branding asset. The mock byte-equality check prevents drift between those copies.
 `agent-run.sha256` pins the vendored runtime files (including `Beat.jsx`); the `*.test.jsx` files are lab fixtures, byte-checked by
 `test/agent-ui-mocks-vendored.test.mjs`. Regenerate from the meta repo root:
 
 ```
-cd shared/agent-run && shasum -a 256 $(find . -maxdepth 1 -type f \( -name '*.js' -o -name '*.jsx' -o -name '*.css' \) ! -name '*.test.js' ! -name '*.test.jsx' -exec basename {} \; | sort) branding/ping-logo.png > agent-run.sha256
+cd shared/agent-run && (printf '%s\n' '# sha256 of the files apps copy unchanged into web/src/agent-run/. Re-pin: LC_ALL=C shasum -a 256 $(find . -type f ! -name README.md ! -name agent-run.sha256 | sed '"'"'s#^\./##'"'"' | LC_ALL=C sort) > agent-run.sha256'; shasum -a 256 $(find . -type f ! -name README.md ! -name agent-run.sha256 | sed 's#^\./##' | LC_ALL=C sort)) > agent-run.sha256
 ```
 
 Keep the first comment line (it carries this command). Meta checks: `node --test test/agent-run-pin.test.mjs test/agent-ui-mocks-vendored.test.mjs`.

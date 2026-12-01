@@ -43,12 +43,14 @@ export default function Beat({
   const activeReceiptId = suppliedReceiptId || state.receipt?.id;
   const activeExpiresAt = suppliedReceiptExpiry ?? state.receipt?.expiresAt;
   const receiptKey = `${activeReceiptId || ""}\u0000${String(activeExpiresAt || "")}`;
-  const phase = expiredReceipt.current === receiptKey || state.phase === "lapsed" ? "lapsed" : controlledPhase || state.phase;
+  const phase = controlledPhase === "executed" ? "executed" : expiredReceipt.current === receiptKey || state.phase === "lapsed" ? "lapsed" : controlledPhase || state.phase;
   const remaining = phase === "lapsed" ? 0 : state.remaining;
   const announcement = state.phase === phase ? state.announcement : phase === "receipt"
     ? `Approved. Receipt ${activeReceiptId || ""}.`
     : phase === "denied" ? "Denied. The request was refused."
-      : phase === "lapsed" ? "Lapsed. The approval receipt expired." : "";
+      : phase === "failed" ? "The approval failed. Try again."
+        : phase === "executed" ? "The approved action was executed."
+          : phase === "lapsed" ? "Lapsed. The approval receipt expired." : "";
 
   if (lastRunKey.current !== runKey) {
     lastRunKey.current = runKey;
@@ -102,10 +104,10 @@ export default function Beat({
     busyRef.current = true;
     const call = ++generation.current;
     setState((current) => ({ ...current, busy: true, action: kind, error: "" }));
-    const fail = (message) => {
+    const fail = (message, failurePhase = "approval") => {
       if (call !== generation.current) return;
-      const next = { outcome: "failed", phase: "approval", message };
-      setState((current) => ({ ...current, ...next, error: message, busy: false, action: null }));
+      const next = { outcome: "failed", phase: failurePhase, message };
+      setState((current) => ({ ...current, ...next, error: message, busy: false, action: null, announcement: failurePhase === "failed" ? "The approval failed. Try again." : "" }));
       latestOnOutcome.current?.(next);
     };
     try {
@@ -115,8 +117,8 @@ export default function Beat({
       }
       const answer = await callback();
       if (call !== generation.current) return;
-      if (!answer || answer.ok === false || answer.outcome === "failed" || answer.error) {
-        fail(answer?.message || answer?.error || `The ${kind} was not accepted. Try again.`);
+      if (!answer || answer.ok === false || answer.outcome === "failed" || answer.phase === "failed" || answer.error) {
+        fail(answer?.message || answer?.error || `The ${kind} was not accepted. Try again.`, answer?.phase === "failed" ? "failed" : "approval");
         return;
       }
       const nextPhase = answer.phase || (kind === "approve" ? "receipt" : kind === "deny" ? "denied" : "lapsed");
@@ -127,8 +129,8 @@ export default function Beat({
         return;
       }
       const next = { outcome: answer.outcome || nextPhase, phase: nextPhase, receipt: id, receiptId: id, expiresAt: receiptExpiry };
-      const nextAnnouncement = nextPhase === "receipt" ? `Approved. Receipt ${id}.` : nextPhase === "denied" ? "Denied. The request was refused." : "Lapsed. The approval receipt expired.";
-      setState((current) => ({ ...current, ...next, receipt: nextPhase === "receipt" ? { id, expiresAt: receiptExpiry } : null, busy: false, action: null, error: "", remaining: nextPhase === "lapsed" ? 0 : null, announcement: nextAnnouncement }));
+      const nextAnnouncement = nextPhase === "receipt" ? `Approved. Receipt ${id}.` : nextPhase === "denied" ? "Denied. The request was refused." : nextPhase === "executed" ? "The approved action was executed." : "Lapsed. The approval receipt expired.";
+      setState((current) => ({ ...current, ...next, receipt: id ? { id, expiresAt: receiptExpiry } : null, busy: false, action: null, error: "", remaining: nextPhase === "lapsed" ? 0 : null, announcement: nextAnnouncement }));
       latestOnOutcome.current?.(next);
     } catch (error) {
       fail(error?.message || "The server did not respond. Try again.");
@@ -137,16 +139,17 @@ export default function Beat({
     }
   };
 
-  const expired = phase === "lapsed";
-  const status = phase === "approval" ? "Waiting" : phase === "receipt" ? "Approved" : phase === "denied" ? "Denied" : "Lapsed";
+  const status = { approval: "Waiting", receipt: "Approved", denied: "Denied", failed: "Failed", executed: "Executed", lapsed: "Lapsed" }[phase] || "Waiting";
+  const tone = phase === "receipt" || phase === "executed" ? "ok" : phase === "denied" || phase === "failed" ? "deny" : "wait";
+  const heading = phase === "lapsed" ? "The approval request lapsed" : phase === "denied" ? "Request denied" : phase === "receipt" ? "Approved. The agent now holds a receipt." : phase === "executed" ? "Approved action executed." : phase === "failed" ? "The approval failed. Try again." : title;
   return (
     <section ref={cardRef} className="beat beat--approval" data-phase={phase} tabIndex={-1} role="region" aria-label="Approval" aria-busy={state.busy || undefined}>
-      <div className="beat__head"><h3>{expired ? "The approval request lapsed" : phase === "denied" ? "Request denied" : phase === "receipt" ? "Approved. The agent now holds a receipt." : title}</h3><span className="chip" data-tone={phase === "receipt" ? "ok" : phase === "denied" ? "deny" : "wait"}>{status}</span></div>
+      <div className="beat__head"><h3>{heading}</h3><span className="chip" data-tone={tone}>{status}</span></div>
       {steps.length > 0 && <ol className="beat__steps" aria-label="Approval steps">{steps.map((label, index) => <li key={`${index}-${label}`} aria-current={index === (STEP_INDEX[phase] ?? 0) ? "step" : undefined} data-state={index < (STEP_INDEX[phase] ?? 0) ? "done" : index === (STEP_INDEX[phase] ?? 0) ? "current" : "upcoming"}>{label}</li>)}</ol>}
       {state.error && <div className="beat__notice" data-tone="error" role="alert">{state.error}</div>}
       {description && <p>{description}</p>}
       {children}
-      {phase === "approval" && <div className="beat__actions">
+      {(phase === "approval" || phase === "failed") && <div className="beat__actions">
         <button type="button" className="primary" aria-disabled={state.busy || undefined} onClick={() => submit("approve", onApprove)}>{state.action === "approve" ? "Approving…" : "Approve"}</button>
         {onDeny && <button type="button" className="danger" aria-disabled={state.busy || undefined} onClick={() => submit("deny", onDeny)}>{state.action === "deny" ? "Denying…" : denyLabel}</button>}
         {showExpire && <button type="button" className="quiet" aria-disabled={state.busy || undefined} onClick={() => submit("expire", onExpire)}>{state.action === "expire" ? "Expiring…" : "Let it expire"}</button>}
@@ -156,6 +159,10 @@ export default function Beat({
         <p>One approval, one use.</p>
         {activeReceiptId && <p>Receipt <span className="beat__code code-tag">{activeReceiptId}</span></p>}
         {remaining !== null && <p aria-label="Receipt time remaining">{clockOf(remaining)}</p>}
+      </div>}
+      {phase === "executed" && <div className="beat__receipt" role="group" aria-label="Execution confirmation">
+        <p>The approved action was executed.</p>
+        {activeReceiptId && <p>Receipt <span className="beat__code code-tag">{activeReceiptId}</span></p>}
       </div>}
       {remaining === 0 && <p className="beat__receipt" aria-label="Receipt time remaining">{clockOf(0)}</p>}
       {state.error === "Invalid receipt expiry. Try again." && <button type="button" className="quiet" onClick={() => onReset?.()}>Try again</button>}

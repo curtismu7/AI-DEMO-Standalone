@@ -68,6 +68,8 @@ export default function ChatMock() {
           composer={{ kind: "chat", onSubmit: submit, running: live.running, maxLength: 400, placeholder: "Type what a traveller would say", history, suggestions: { label: `Possible prompts: ${sel.text}`, items: [sel.text, ...sel.more].map((t) => ({ id: t, text: t })) } }} />}
         evidence={
           <EvidenceColumn JsonView={Json} working={live.running} onReplay={live.replay} saveTurns={turns.slice(-1)} hops={live.hops.length ? live.hops : UC1_RUN} shown={live.shown} started={live.started} selected={live.selected} onSelect={live.setSelected}
+            views={["sequence", "reel", "topology", "tokens", "flow"]} defaultView={location.hash === "#flow" ? "flow" : "sequence"}
+            reveal={live} runKey={live.runId}
             decision={reply && { outcome: reply.outcome, text: reply.outcome === "PERMIT" ? "The delegated token carried the right scope; the gateway passed; the policy permitted at call time." : "The gateway refused the tool call: insufficient scope. Nothing reached the tool." }}>
             {toolResult && (
               <section className="card card--neutral" aria-label="Tool result (lab panel, kept)" data-testid="kept-panel">

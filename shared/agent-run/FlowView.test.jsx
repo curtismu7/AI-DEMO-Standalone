@@ -1,10 +1,19 @@
+import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ReactFlowProvider } from "@xyflow/react";
+import { FitOpen } from "../diagram-kit/DiagramKit.jsx";
 import { animateFrom } from '../diagram-kit/animation/ArrowAnimation.jsx';
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import EvidenceColumn from "./EvidenceColumn";
 import FlowView from "./FlowView";
 import { useRevealedHops } from "./useRevealedHops";
 import { act, renderHook } from "@testing-library/react";
+
+vi.mock("@xyflow/react", async (importOriginal) => {
+  const actual = await importOriginal();
+  const ReactFlow = React.forwardRef((props, ref) => { observedNodes = props.nodes; observedOnNodesChange = props.onNodesChange; return React.createElement(actual.ReactFlow, { ...props, ref }); });
+  return { ...actual, ReactFlow, useReactFlow: () => ({ fitView }) };
+});
 
 const hops = [
   { n: 1, from: "agent", to: "authorize", title: "Check the transfer", label: "policy", verdict: "ok", request: '{"amount":40}', response: '{"effect":"PERMIT"}' },
@@ -13,9 +22,81 @@ const hops = [
 ];
 const props = { hops, shown: hops.slice(0, 1), started: true, selected: null, onSelect: () => {}, runKey: "run-1" };
 
-beforeEach(() => { cleanup(); });
+beforeEach(() => { cleanup(); vi.useRealTimers(); fitView = vi.fn().mockResolvedValue(true); observedNodes = null; observedOnNodesChange = null; });
+
+let fitView;
+let observedNodes;
+let observedOnNodesChange;
+const resizeCanvas = (width) => {
+  const observer = ResizeObserver.reads.find((ro) => ro.target?.dataset.testid === 'flow-canvas');
+  if (!observer) throw new Error('The Flow canvas ResizeObserver was not registered');
+  act(() => observer.read([{ contentRect: { width } }]));
+};
+function FitHarness({ compact, open = null }) {
+  return <FitOpen open={open} fitKey={compact} maxZoom={compact ? 1.5 : 1} />;
+}
 
 describe("FlowView", () => {
+  it("refits when its responsive layout direction changes", async () => {
+    const { rerender } = render(<ReactFlowProvider><FitHarness compact={false} /></ReactFlowProvider>);
+    expect(fitView).not.toHaveBeenCalled();
+    rerender(<ReactFlowProvider><FitHarness compact /></ReactFlowProvider>);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 130)); });
+    expect(fitView).toHaveBeenCalledOnce();
+    expect(fitView).toHaveBeenCalledWith({ padding: 0.12, duration: 250 });
+  });
+  it("bounds a narrow passport to readable canvas geometry", async () => {
+    render(<ReactFlowProvider><FitHarness compact open="agent" /></ReactFlowProvider>);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 130)); });
+    expect(fitView).toHaveBeenCalledWith({ nodes: [{ id: "agent" }], padding: 0.2, maxZoom: 1.5, duration: 250 });
+  });
+  it("uses fresh horizontal coordinates after a compact-to-wide resize, without resetting measurements", async () => {
+    render(<FlowView {...props} />);
+    const vertical = observedNodes.map(({ position, measured }) => ({ position, measured }));
+    resizeCanvas(1000);
+    expect(observedNodes.map((node) => node.position.x)).toEqual([0, 750, 1500]);
+    await act(async () => {});
+    observedNodes.forEach((node, index) => {
+      expect(node.position.x).toBe(index * 750);
+      if (index > 0) expect(node.position.y).not.toBe(vertical[index].position.y);
+      expect(node.measured).toEqual(vertical[index].measured);
+    });
+  });
+
+  it("keeps a dragged position and measurement when the data updates", async () => {
+    const horizontal = hops.map((hop) => ({ ...hop }));
+    const { rerender } = render(<FlowView {...props} hops={horizontal} />);
+    resizeCanvas(1000);
+    await act(async () => {});
+    const before = observedNodes.find(({ id }) => id === 'agent');
+    act(() => observedOnNodesChange([{ id: 'agent', type: 'position', position: { x: 76, y: 34 }, dragging: true }]));
+    await act(async () => {});
+    rerender(<FlowView {...props} hops={hops.map((hop) => ({ ...hop }))} shown={hops.slice(0, 2)} />);
+    await act(async () => {});
+    const after = observedNodes.find(({ id }) => id === 'agent');
+    expect(after.position).toEqual({ x: 76, y: 34 });
+    expect(after.dragging).toBe(true);
+    expect(after.measured).toEqual(before.measured);
+  });
+
+  it("keeps the controlled Flow mounted without a synchronization render loop", async () => {
+    render(<FlowView {...props} />);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    expect(screen.getByRole("button", { name: "Agent: show details" })).toBeInTheDocument();
+  });
+
+  it("keeps a dragged box position when the run's data updates", async () => {
+    const { container, rerender } = render(<FlowView {...props} />);
+    const box = screen.getByRole("button", { name: "Agent: show details" }).closest(".react-flow__node");
+    box.setAttribute("tabindex", "0");
+    fireEvent.focus(box);
+    fireEvent.keyDown(box, { key: "ArrowRight" });
+    const dragged = box.style.transform;
+    rerender(<FlowView {...props} shown={hops.slice(0, 2)} />);
+    await act(async () => {});
+    expect(container.querySelector('[data-id="agent"]').style.transform).toBe(dragged);
+  });
+
   it('uses the existing starter line and adds unknown actors without losing a self-hop', () => {
     render(<FlowView {...props} hops={[]} shown={[]} />);
     expect(screen.getByTestId('flow-starter')).toHaveTextContent('The flow draws here, hop by hop, when the agent runs.');
@@ -72,7 +153,7 @@ describe("FlowView", () => {
     render(<FlowView {...props} {...controls} />);
     fireEvent.click(screen.getByRole("button", { name: "Play" }));
     fireEvent.click(screen.getByRole("button", { name: "Replay", exact: true }));
-    fireEvent.click(screen.getByRole("button", { name: "Previous hop" }));
+    fireEvent.click(screen.getByRole("button", { name: "Prev hop" }));
     fireEvent.click(screen.getByRole("button", { name: "Next hop" }));
     fireEvent.change(screen.getByRole("combobox", { name: "Playback speed" }), { target: { value: "2" } });
     expect(controls.toggle).toHaveBeenCalledOnce();
@@ -121,7 +202,7 @@ describe("FlowView", () => {
     expect(screen.queryByRole("button", { name: "Play" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Replay", exact: true })).toBeNull();
     expect(screen.queryByRole("combobox", { name: "Playback speed" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Previous hop" })).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Prev hop" })).not.toBeNull();
     expect(screen.getByRole("button", { name: "Next hop" })).not.toBeNull();
   });
 });
@@ -138,6 +219,17 @@ describe("reveal stepping", () => {
     act(() => result.current.stepForward());
     expect(result.current.revealed).toBe(2);
     expect(result.current.playing).toBe(false);
+  });
+
+  it("Prev from a hold followed only by skips keeps the first hop and its control", () => {
+    const run = [hops[0], hops[1], { ...hops[2], verdict: "skip" }, { ...hops[2], n: 4, verdict: "skip" }];
+    const { result } = renderHook(() => useRevealedHops({ hops: run, runKey: "trailing-skips", animate: false }));
+    expect(result.current.revealed).toBe(2);
+    act(() => result.current.stepBack());
+    expect(result.current.revealed).toBe(1);
+    expect(result.current.held).toBe(false);
+    act(() => result.current.stepBack());
+    expect(result.current.revealed).toBe(0);
   });
 
   it("does not step past a hold and reports replay explicitly", () => {

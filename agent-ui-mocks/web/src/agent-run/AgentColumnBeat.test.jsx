@@ -81,6 +81,7 @@ describe("AgentColumn beat slot", () => {
     expect(onSubmit).not.toHaveBeenCalled();
     rerender(<AgentColumn agent={agent} composer={composer} beat={null} />);
     expect(screen.getByTestId("composer-run")).not.toHaveAttribute("aria-disabled");
+    expect(screen.getByTestId("composer-run")).toHaveFocus();
     fireEvent.click(screen.getByTestId("composer-run"));
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
@@ -140,6 +141,16 @@ describe("AgentColumn beat slot", () => {
     expect(verify).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps a broken card inside its own error boundary, with the composer still present", () => {
+    const Broken = () => { throw new Error("The card chunk failed"); };
+    const onError = vi.spyOn(console, "error").mockImplementation(() => {});
+    render(<AgentColumn agent={agent} composer={chat()} beat={<Broken />} />);
+    expect(screen.getByTestId("beat-error")).toHaveTextContent("approval card could not be drawn");
+    expect(screen.getByTestId("composer-input")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    onError.mockRestore();
+  });
+
   it("does not announce the beat through the Now live region", () => {
     render(<AgentColumn agent={agent} now={null} composer={chat()} beat={<Beat title="Approve?" onApprove={async () => ({ receipt: "r-1" })} />} />);
     expect(screen.getByTestId("now-announce")).toBeEmptyDOMElement();
@@ -156,9 +167,12 @@ describe("A3 stylesheet contract (final-ui §4.5, §3.9)", () => {
     expect(wide).toMatch(/\.agentcol \{[^}]*max-height: calc\(100dvh - 2 \* var\(--s-4\)\)/);
   });
 
-  it("the column never hides its overflow (that broke the sticky dock), only the transcript scrolls", () => {
+  it("the column is viewport-sized so only the transcript scrolls and the whole dock remains visible", () => {
     expect(cssText).not.toMatch(/\.agentcol \{[^}]*overflow: hidden/);
     expect(cssText).toMatch(/\.agentcol__scroll \{[^}]*overflow-y: auto/);
+    expect(wide).toMatch(/\.agentcol \{[^}]*height: calc\(100dvh - 2 \* var\(--s-4\)\)/);
+    expect(wide).toMatch(/\.agentcol__dock \{[^}]*flex: 0 0 auto/);
+    expect(wide).toMatch(/\.agentcol__head \{[^}]*flex-shrink: 0/);
   });
 
   it("below 900px the evidence column comes first and the dock sticks to the bottom of the screen", () => {

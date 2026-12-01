@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Background, BackgroundVariant, Controls, MarkerType, ReactFlow, ReactFlowProvider } from '@xyflow/react';
+import { Background, BackgroundVariant, Controls, MarkerType, ReactFlow, ReactFlowProvider, useNodesState } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { ArrowNoLabel, EdgeLabels, FitOpen, PassportActions } from '../diagram-kit/DiagramKit.jsx';
 import { boxPassport, sidePoint } from '../diagram-kit/diagramKit.js';
@@ -21,12 +21,12 @@ const sides = (a, b) => {
 
 const layout = (nodes, compact, positions) => Object.fromEntries(nodes.map((node, n) => [node.id, node.x != null && node.y != null
   ? { x: node.x, y: node.y }
-  : { x: compact ? 50 : n * (positions?.length ? 1500 / Math.max(positions.length - 1, 1) : 215), y: compact ? n * 130 : Math.sin(n / Math.max(nodes.length - 1, 1) * Math.PI * 2) * 65 },
+  : { x: compact ? 0 : n * (positions?.length ? 1500 / Math.max(positions.length - 1, 1) : 215), y: compact ? n * 90 : Math.sin(n / Math.max(nodes.length - 1, 1) * Math.PI * 2) * 65 },
 ]));
 
 function Canvas({ hops, shown, graph, selected, onSelect, runKey, replaySignal, controls }) {
   const [open, setOpen] = useState(null);
-  const [compact, setCompact] = useState(false);
+  const [compact, setCompact] = useState(true);
   const canvas = useRef(null);
   const g = useMemo(() => flowGraph(hops, graph), [hops, graph]);
   const steps = useMemo(() => flowSteps(hops, shown.length), [hops, shown.length]);
@@ -52,16 +52,29 @@ function Canvas({ hops, shown, graph, selected, onSelect, runKey, replaySignal, 
     if (shown.length < hops.length && lastDrawable && (lastDrawable.from === id || lastDrawable.to === id)) return 'active';
     return 'idle';
   };
-  const nodes = g.nodes.map((node) => ({ id: node.id, type: 'box', className: 'flow-node', position: positions[node.id], draggable: true, zIndex: node.id === open ? 10 : undefined,
+  const nodes = useMemo(() => g.nodes.map((node) => ({ id: node.id, type: 'box', className: 'flow-node', position: positions[node.id], draggable: true, zIndex: node.id === open ? 10 : undefined,
     data: { id: node.id, label: node.label, flow: true, lane: laneVar(node.id), on: !!selectedHop && (selectedHop.from === node.id || selectedHop.to === node.id), state: stateOf(node.id), toggle: () => setOpen((id) => id === node.id ? null : node.id), passport: node.id === open ? boxPassport(g, node.id) : null },
-  }));
+  })), [g, open, positions, selectedHop, lastHop, lastDrawable, steps.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [flowNodes, setFlowNodes, onNodesChange] = useNodesState(nodes);
+  const layoutKey = useMemo(() => `${compact}|${g.nodes.map(({ id, x, y }) => `${id}:${x ?? ''}:${y ?? ''}`).join('|')}`, [compact, g.nodes]);
+  const previousLayout = useRef(layoutKey);
+  const placed = flowNodes.length === nodes.length ? flowNodes : nodes;
   const edges = steps.map((hop, i) => {
-    const [a, b] = sides(positions[hop.from], positions[hop.to]);
+    const point = (id) => placed.find((node) => node.id === id)?.position || positions[id];
+    const [a, b] = sides(point(hop.from), point(hop.to));
     return { id: `h${hop.n}`, source: hop.from, target: hop.to, sourceHandle: `s-${a}`, targetHandle: `t-${b}`, type: 'arrow', a,
       animated: false, className: `flow-arrow flow-arrow--${i === step ? 'now' : 'seen'} flow-arrow--${i === step ? toneOf(hop) : 'info'}`, data: { hop },
       markerEnd: { type: MarkerType.ArrowClosed, color: i === step ? ({ ok: 'var(--status-ok)', deny: 'var(--status-deny)', wait: 'var(--status-warn)', info: 'var(--flow-info)' }[toneOf(hop)]) : 'var(--flow-beam-seen)' },
     };
   });
+  useEffect(() => {
+    const relayout = previousLayout.current !== layoutKey;
+    previousLayout.current = layoutKey;
+    setFlowNodes((current) => nodes.map((node) => {
+      const previous = current.find(({ id }) => id === node.id);
+      return previous ? { ...node, position: relayout ? node.position : previous.position, dragging: previous.dragging, ...(previous.measured ? { measured: previous.measured } : {}) } : node;
+    }));
+  }, [nodes, layoutKey, setFlowNodes]);
   const labels = steps.map((hop, i) => ({ id: `h${hop.n}`, text: `${hop.n}. ${hop.title || hop.label || hop.kind}`, source: hop.from, target: hop.to, sourceHandle: edges[i].sourceHandle, targetHandle: edges[i].targetHandle, active: selected === hop.n, dim: false }));
   const actions = useMemo(() => ({ open: setOpen, close: () => setOpen(null), link: (id) => { const url = new URL(window.location.href); url.searchParams.set('box', id); return url.toString(); } }), []);
   const pick = useCallback((item) => onSelect?.(Number(String(item.id).slice(1))), [onSelect]);
@@ -73,14 +86,14 @@ function Canvas({ hops, shown, graph, selected, onSelect, runKey, replaySignal, 
     return () => observer.disconnect();
   }, []);
 
-  return <div ref={canvas} className="tp-canvas flow-canvas" data-testid="flow-canvas">
+  return <div ref={canvas} className={`tp-canvas flow-canvas${compact ? " flow-canvas--vertical" : ""}`} data-testid="flow-canvas">
     <PassportActions.Provider value={actions}>
-      <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView fitViewOptions={FIT} nodesConnectable={false} nodesFocusable={false} minZoom={0.25}
+      <ReactFlow nodes={flowNodes} onNodesChange={onNodesChange} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView fitViewOptions={FIT} nodesConnectable={false} nodesFocusable={false} minZoom={0.25}
         onNodeClick={(_, node) => setOpen((id) => id === node.id ? null : node.id)} onPaneClick={() => setOpen(null)} proOptions={{ hideAttribution: true }}>
         <Background variant={BackgroundVariant.Dots} gap={18} />
         <Controls showInteractive={false} fitViewOptions={FIT} />
         <EdgeLabels items={labels} pointFor={(box, handle) => sidePoint(box, String(handle).split('-')[1])} fallback={{ w: 150, h: 56 }} onSelect={pick} />
-        <FitOpen open={open} closePadding={FIT.padding} />
+        <FitOpen open={open} closePadding={FIT.padding} fitKey={compact} maxZoom={compact ? 1.5 : 1} />
         <ArrowAnimation steps={steps} step={step} tone={toneOf(lastDrawable)} stepMs={controls?.speed} replaySignal={replaySignal} runKey={runKey} hidePacket={!!open}
           edgeSelector={(i) => `.react-flow__edge[data-id="h${steps[i]?.n}"] path.react-flow__edge-path`}
           boxSelector={(id) => `[data-testid="tp-node-${id}"]`} />

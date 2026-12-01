@@ -1337,7 +1337,9 @@ describe("D1: the sticky column beside the evidence (supersedes amendment 3)", (
   const rule = (sel) => { const m = cssText.match(new RegExp(`(?:^|\\n)\\s*${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^}]*)\\}`)); return m ? m[1] : null; };
   const wide = cssText.slice(cssText.lastIndexOf("@media (min-width: 900px)"));
   test("at 900px and up the column is sticky beside the evidence and capped by the viewport", () => {
-    expect(wide).toMatch(/\.agentcol \{[^}]*position: sticky; top: var\(--s-4\); max-height: calc\(100dvh - 2 \* var\(--s-4\)\)/);
+    expect(wide).toMatch(/\.agentcol \{[^}]*position: sticky; top: var\(--s-4\);/);
+    expect(wide).toMatch(/\.agentcol \{[^}]*height: calc\(100dvh - 2 \* var\(--s-4\)\)/);
+    expect(wide).toMatch(/\.agentcol \{[^}]*max-height: calc\(100dvh - 2 \* var\(--s-4\)\)/);
     expect(wide).not.toMatch(/height: max\(840px/);
     expect(cssText).toMatch(/\.agentcol__dock \{[^}]*position: sticky; bottom: 0/);
     expect(cssText).toMatch(/\.agentcol__scroll \{[^}]*overflow-y: auto/);

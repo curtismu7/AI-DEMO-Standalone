@@ -49,9 +49,10 @@
 .agentcol__compose { padding: 8px 12px 10px; }
 .agentcol__dock { position: relative; background: var(--surface); border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; }
 @media (min-width: 900px) {
-  .agentcol { position: sticky; top: var(--s-4); max-height: calc(100dvh - 2 * var(--s-4)); }
+  .agentcol { position: sticky; top: var(--s-4); height: calc(100dvh - 2 * var(--s-4)); max-height: calc(100dvh - 2 * var(--s-4)); }
+  .agentcol__head { flex-shrink: 0; }
   .agentcol__scroll { flex: 1 1 auto; overflow-y: auto; }
-  .agentcol__dock { z-index: 2; border-top: 1px solid var(--border); }
+  .agentcol__dock { flex: 0 0 auto; z-index: 2; border-top: 1px solid var(--border); }
   /* Keyboard-focused replies clear the pinned dock. */
   .agentcol__scroll :is(button, input, select, a, [tabindex]) { scroll-margin-bottom: 240px; }
   .agentcol__dock > .agentcol__foot { border-top: 0; }
@@ -143,6 +144,7 @@
 
 /* Flow view: the same kit boxes and labels as Topology, with tone rings, tone arrowheads and one travelling packet. */
 .flow-canvas { background: var(--flow-canvas); }
+.flow-canvas--vertical { height: 650px; }
 .flow-canvas .react-flow { --xy-background-color-default: var(--flow-canvas); --xy-background-pattern-dots-color-default: var(--flow-beam-idle); }
 .flow-node { min-width: 150px; background: var(--box-dark); color: var(--on-box); border-color: var(--node-rest); box-shadow: 0 0 0 1px var(--node-rest), 0 0 0 2px var(--flow-canvas), 0 0 0 5px transparent; }
 .flow-node .tp-node__name { color: var(--on-box); overflow-wrap: anywhere; }

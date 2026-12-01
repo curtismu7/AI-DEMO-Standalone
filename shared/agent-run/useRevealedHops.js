@@ -121,6 +121,8 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
     // Go back to the previous reveal boundary. Skipped hops belong to that
     // boundary too: never leave one displayed without its preceding real hop.
     let n = revealed - 1;
+    // Keep the first real hop with its trailing skipped hops, even from a
+    // boundary that later coalesced all of them into one reveal.
     while (n > 0 && hops[n - 1]?.verdict === 'skip') n--;
     at.current = n; setRevealed(n);
   }, [fresh, revealed, hops]);

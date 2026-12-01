@@ -8,8 +8,8 @@ export default function FlowControls({ playing, held = false, revealed = 0, tota
   return <div className="flow-controls" role="toolbar" aria-label="Walk-through" data-testid="flow-controls">
     {!reduce && <button type="button" className="withic" onClick={replay} disabled={!total || held}><ReplayIcon />Replay</button>}
     {!reduce && <button type="button" className="withic" onClick={toggle} disabled={held || !total}>{playing ? 'Pause' : 'Play'}</button>}
-    <button type="button" onClick={stepBack} disabled={!revealed} aria-label="Previous hop">Prev</button>
-    <button type="button" onClick={stepForward} disabled={revealed >= total || held} aria-label="Next hop">Next</button>
+    <button type="button" onClick={stepBack} disabled={!revealed} aria-label="Prev hop">Prev</button>
+    <button type="button" onClick={stepForward} disabled={revealed >= total || held} aria-label="Next hop" title="Next hop">Next</button>
     {!reduce && <label>Speed <select value={650 / speed} onChange={(event) => setSpeed?.(650 / Number(event.target.value))} aria-label="Playback speed"><option value="0.5">0.5x</option><option value="1">1x</option><option value="2">2x</option></select></label>}
     <span className="flow-controls__count" role="status" aria-live="polite" aria-atomic="true">Hop {revealed} of {total}</span>
   </div>;

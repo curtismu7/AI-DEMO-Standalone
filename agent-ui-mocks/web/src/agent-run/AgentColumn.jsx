@@ -1,6 +1,7 @@
 import { cloneElement, isValidElement, useEffect, useId, useRef, useState } from "react";
 import { Tag } from "../evidence/Tag";
 import PingSpinner from "./PingSpinner";
+import ErrorBoundary from "../error-boundary/ErrorBoundary";
 import CopyButton from "./CopyButton";
 import { isParked } from "./smartScroll";
 import { norm, tryNext } from "./tryNext";
@@ -99,7 +100,7 @@ function Composer({ composer, turns, inputRef, beatOpen = false }) {
     const why = busy ? "A run is in progress." : beatOpen ? "An approval is open. Answer it before starting another run." : composer.disabledReason || "Not available right now.";
     return (
       <>
-        <button type="button" className="primary agentcol__run" aria-disabled={off ? "true" : undefined} aria-describedby={off ? hintId : undefined}
+        <button ref={input} type="button" className="primary agentcol__run" aria-disabled={off ? "true" : undefined} aria-describedby={off ? hintId : undefined}
           onClick={() => { if (!off) composer.onSubmit(); }} data-testid="composer-run">
           {busy ? "Running…" : composer.label || "Run"}
         </button>
@@ -357,7 +358,7 @@ export default function AgentColumn({ agent, status = "ready", now, starter, tur
         {(missed > 0 || behind) && (
           <button type="button" className="agentcol__jump" onClick={jump} data-testid="jump-latest">{missed > 0 ? `${missed} new` : "New reply"} · Jump to latest</button>
         )}
-        {beatOpen && <div className="agentcol__beat" data-testid="beat-slot">{isValidElement(beat) ? cloneElement(beat, { composerRef: beat.props.composerRef || inputRef }) : beat}</div>}
+        {beatOpen && <div className="agentcol__beat" data-testid="beat-slot"><ErrorBoundary testId="beat-error" message="The approval card could not be drawn. The rest of the run is still available.">{isValidElement(beat) ? cloneElement(beat, { composerRef: beat.props.composerRef || inputRef }) : beat}</ErrorBoundary></div>}
         {now && <p className="agentcol__now now" data-state={now.state} data-testid="now-line"><span className="agentcol__now-k">{now.word}</span> <span>{now.text}</span></p>}
         {foot ? <div className="agentcol__foot">{foot}</div> : chips && chips.items.length > 0 && <Chips chips={chips} used={used} busy={composer && composer.kind !== "run" ? busyOf(composer, turns) : false} focusInput={composer && composer.kind !== "run" ? focusInput : null} />}
         {picker && <Picker picker={picker} used={used} busy={composer && composer.kind !== "run" ? busyOf(composer, turns) : false} focusInput={composer && composer.kind !== "run" ? focusInput : null} />}

@@ -10,7 +10,7 @@ afterEach(() => { cleanup(); });
 class RO {
   static reads = [];
   constructor(read) { this.read = read; RO.reads.push(this); }
-  observe(element) { this.read?.([{ target: element, contentRect: { width: element.clientWidth || 200, height: element.clientHeight || 80 } }]); }
+  observe(element) { this.target = element; this.read?.([{ target: element, contentRect: { width: element.clientWidth || 200, height: element.clientHeight || 80 } }]); }
   unobserve() {}
   disconnect() {}
 }

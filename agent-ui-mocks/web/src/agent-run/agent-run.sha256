@@ -1,15 +1,20 @@
-# vendored byte for byte from curtismu7/AI-DEMO-Standalone shared/agent-run (main); re-vendor, do not edit. Regenerate: cd shared/agent-run && shasum -a 256 $(ls | grep -v -E '^(README.md|agent-run.sha256)$' | grep -v '\.test\.jsx$' | grep -v /) branding/ping-logo.png > agent-run.sha256 (keep this line first; the vendored *.test.jsx files are lab fixtures, pinned by test/agent-ui-mocks-vendored.test.mjs)
-04f092ed65d9bb31ccf0f8a1000174efad63af3b07704771cb2945762166b96b  AgentColumn.jsx
+# sha256 of the files apps copy unchanged into web/src/agent-run/. Re-pin: LC_ALL=C shasum -a 256 $(find . -type f ! -name README.md ! -name agent-run.sha256 | sed 's#^\./##' | LC_ALL=C sort) > agent-run.sha256
+268482ac8d9c0cf4e51d0b0e4da0ad85361ee373e5389b24873d0aa70a44dc6d  AgentColumn.jsx
+9aa1ca9f1f725ad138aba4c3ecca39a9c4aa3724c38f2156d26d3c85fff8cb4d  AgentColumnBeat.test.jsx
 d961ea96d3f644e3080571c90a375531c913fc530183a1c6ce9c64403c3ca502  AgentRunLayout.jsx
-7e887d247027d8dea92bcd77b24eea0e128632fc4582834640aeb90ab7cd6724  Beat.jsx
+ac467c0f488073e5ed438ac4ca4c2947daa6d89986f6e1902b8917b3f03b7130  Beat.jsx
+f23043409a2e8c701606f577186cbad4caf1e381cdd741828e046315bc87eb3d  Beat.test.jsx
 e7945827eefb8d5f6a962c59b8aac51722d85a01757ba0ee4eb9374e3019b5c4  CopyButton.jsx
 dc4f7989b2e5749e29dce5d2656ee5b493f6d37fde52347d386e509dee298493  EvidenceColumn.jsx
-1277ae53a8f157db44f1935ead81c69f7c5b7b9da0621b9663b42561c75f5e28  FlowControls.jsx
-41f75e4878b943d8eab58152650d936098ad1dabfbead74d4cdcd5e25d7b3527  FlowView.jsx
-347ae4f26d0efd3b148c6cf271662f011eb643fa8ec28e2faa2616c090aa5181  PingSpinner.jsx
+abd43c8bf0ae2da192af98c4e895956f17fe72eefa0666fe440b19bc1689de6b  FlowControls.jsx
+214e6b220f5154f7e0461de85308c35a0aa9e0f814ab3200795b450dbe6e058a  FlowView.jsx
+837eb3e22c524476787f21ff74a7dc402825360c6e19d47159c061ad8db4404d  FlowView.test.jsx
+16717f4cc1dfc3ec7ae777a2058131182f77775139ff68c46bd643a9eb775ecf  PingSpinner.jsx
 ac801b29ee0371b1b22168f341c7938b154728121b3bf26511fbd2c5cffa47f1  TokensView.jsx
 df97cc42f2a8ed51bf3e545e21d535467389d96c920fa22d0e6c350fcdd936cb  TopologyView.jsx
-37795f1357b30244859cc85c2ce4646a3ec8532b8101ec575bc358987eacf960  agent-run.css
+99025fe4fcee43db49ebfbe12e965a355c714028e5be69d906ba74327948b5d3  agent-run.css
+6bcbc6460c5091f2a6c0b42946e2f12ab4732a2ce1cfe180704792eefe5fb4dc  agent-run.test.jsx
+62c0f68d596b2d26591ecfa89046be008e237eeebd40e89beab7360892eee78c  branding/ping-logo.png
 7672b39731b95d58fc5c166c015653b39826e1bd654f69c4232f1e3a249f6561  flowSteps.js
 8df91b462605cee325fc1008a53b40898e3eba66d86513217262a9f02e8c62ec  governance.js
 0f440c01f356275506d21b517900bf607fdaa50508060452862239539352c821  nowLine.js
@@ -17,5 +22,4 @@ fbf197ce408c2d594695ad8101e6b56756ae32280483cef628030b2b369ecbfd  ping-spinner.c
 744b75f93267f7d3faf421d0d916737b678c6fe03eff883f0ad8363b5adcc330  runFile.js
 e3f38bbd9b519967f2b171288238177333b1107450476b0f26f76ec0e3fb1ade  smartScroll.js
 98f735fa3f635cdaaeb0b894f03f1ba3d6c8d4accf4726c7a71e3bd76805146e  tryNext.js
-13218fc03aa5ea19fb1f5d40b214fffe54fb47efd1c8837ba3d56a5ddba2ddcd  useRevealedHops.js
-62c0f68d596b2d26591ecfa89046be008e237eeebd40e89beab7360892eee78c  branding/ping-logo.png
+b75d632c49dbfa7edb12600331468fa9ec1c476b0a85835170aa5ea7d468daf7  useRevealedHops.js

@@ -8,7 +8,7 @@ export function useRun() {
   const [selected, setSelected] = useState(null);
   useEffect(() => { if (live.last) setSelected(live.last.n); }, [live.revealed, run.key]); // eslint-disable-line react-hooks/exhaustive-deps
   return {
-    ...live, hops: run.hops, started: live.revealed > 0, running: live.playing, selected, setSelected,
+    ...live, hops: run.hops, runId: run.key, started: live.revealed > 0, running: live.playing, selected, setSelected,
     start: (hops) => { setSelected(null); setRun((r) => ({ hops, key: r.key + 1 })); },
     update: (hops) => setRun((r) => ({ ...r, hops })), // the same run, answered hold: carries on from where it stopped
     reset: () => { setSelected(null); setRun((r) => ({ hops: [], key: r.key + 1 })); },
