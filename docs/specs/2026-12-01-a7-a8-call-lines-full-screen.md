@@ -1,0 +1,45 @@
+# A7/A8: recorded API call lines and an agent fold/full-screen frame
+
+**Status:** one-page implementation spec, 2026-12-01. Tier 2 shared-component work for `docs/NEW-UI-0-BUILD-COMPONENTS.md`, A7 and A8. Build once in `shared/`; do not convert a lab, re-vendor the fleet, change a tenant, or merge this work.
+
+## What and for whom
+
+Builders and adopters of standalone agent-run labs need the final-UI treatment of the existing evidence without interpreting or embellishing a run. A7 supplies one small recorded-call line wherever the shared UI discusses a hop. A8 lets an agent-run reader recover the evidence width or inspect one view/detail in-page while retaining live agent state.
+
+Reuse the existing components, tokens, language, Story/takes DOM, test IDs and Flow state. These are extensions to the established final UI, not a new visual direction.
+
+## Acceptance criteria
+
+### A7 — recorded call lines
+
+- Add `shared/evidence/calls.js` and `CallLine.jsx`, with `StepDetailPanel`, `SequenceView`, `MovieReel`, the `EvidenceColumn` call bar and the `AgentColumn` tool row using that one component/derivation. Add it to a shared run-record API-call column only where shared code owns such a column; otherwise record N/A.
+- Derive the label from recorded request data only. Prefer `{ method, url }`; for textual requests, prefer a first line matching an HTTP method plus `/path`, otherwise display the supplied text as-is. Do not infer calls from narrative, construct hosts, invent status, or read live provider/config state.
+- Handle absent and `{}` requests distinctly from text/object evidence; `{}` reads **No recorded request**. Redact secret headers with a placeholder in all renderings. Wrap long URLs, retain textual 4xx status and danger/warn tone, and keep the selected hop's fact available in the reel.
+- Support explicit `answers: <n>` reverse pairing. Without it, pair only a reverse hop between the same two actors when exactly one outstanding same-actor call fits. Never pair an ambiguous call, self-hop, unrelated actor, unrelated path or narrative-only match. Gap-only adjacent requests remain unpaired.
+- Keep Sequence as the default, one evidence view at a time, and all current public props/test IDs. Mocks copies are produced byte-for-byte by script, not edited directly.
+- Add independent A7 behaviour tests, pin/README updates and focused CSS/pin/synchronization checks. Existing evidence tests owned by another builder remain untouched.
+
+### A8 — agent fold and in-page full screen
+
+- `AgentRunLayout` folds by default with no prop, using an accessible `AgentColumn` header control. Folding hides but never unmounts its run/completes/composer state. The evidence grid reflows without browser Fullscreen API.
+- Any hold/approval opens the agent column. `Answer` both opens it and focuses the actual decisive approval control; ordinary sends/evidence selection do not unfold. Closing a fold or full screen restores focus to its invoking control where possible.
+- Sequence/reel/topology/tokens/flow script and details inspect in-page with one reusable `FullScreen` frame. Include the Details switch in full screen; keep the ordinary selected detail below other views. A selected detail is shown beside the view from 1000px, below it below 1000px. Story exits via the existing `story:view` event and opens the agent; `active={false}` exits on a tab change.
+- The frame has a dialog name, close control and a focus trap; Tab/Shift+Tab wrap, Escape closes it, and background content is inert with a no-native-inert fallback. An open select/pop-up/dialog dismisses itself first, not the frame. No full-screen nesting or browser fullscreen.
+- Preserve Story, takes, Flow positions and run tokens. Do not change Story/takes DOM or use story CSS beyond the existing layout. Flow must remeasure on return without replacing stored node positions. Cancel/drag geometry has no new unsanctioned animation or positional CSS animation.
+- Touch 44px targets, long labels/URLs wrap or scroll appropriately, no horizontal page scroll, and tokens only. No font below 13px, color literals or uppercase transform.
+
+## Unhappy paths
+
+Missing/empty/text request; placeholders and secrets; explicit missing answer; competing possible answers; 4xx; long and foreign-language URLs; no selected hop; empty view; fold while a run continues; hold while folded; already-open frame followed by hold; Escape while an inner pop-up/select is open; focus-invoker removed; missing `inert`; tab/Shift+Tab at both ends; reduced motion; narrow and wide layouts; Flow moved boxes.
+
+## Tests and evidence
+
+First add focused failing tests, then implement. Run A7 and A8 tests separately; preserve unrelated builder tests. Use existing harness dependencies (no install/new dependency). Deferred heavy full-suite/build commands stay explicitly NOT RUN while local load exceeds 60 and the Air is unreachable. Never describe those as passed.
+
+Before this PR can be accepted: browser-check the real copied mocks at 1600, 1280, 900, 768 and 375, light/dark, keyboard and reduced motion where available. Inspect screenshots and record measured layout, A7 data cases, A8 focus/inert/hold/takes/Flow cases. Applicable but unreached checks are NOT VERIFIED, not N/A. Full mock review, independent exact base-to-head diff review and lab conversion/re-vendor/gate work remain outside this implementation claim.
+
+Implementation results (2026-12-01): A7 `callLine.test.jsx` **5/5 passed**; A8 `fullScreen.test.jsx` plus the existing `agent-run.test.jsx` and `evidenceColumn.test.jsx` **164/164 passed**; mock vendoring tests **2/2 passed** and the two copied package trees compare byte-for-byte. `shared/evidence/evidence.test.jsx` is byte-identical to its base and has one intentional text assertion delta: `movie reel > one frame per hop ...` expects frame 4 to end at `done`, while criterion 19 now inserts the visible recorded `POST /as/token` and `200` call before `done`. The reel line stays visible; this is **NOT a passing full evidence suite**. Complete mock suite, production build and all real-browser/visual checks remain **NOT VERIFIED**. `MovieReel.jsx` and `evidence.css` are expected textual overlaps with the separate a11y builder: a later merge must preserve both its visible narrative/accessible-name correction and this call line, then run both features' tests.
+
+## Scope and non-goals
+
+Only `shared/evidence`, `shared/agent-run`, their CSS/README/pins/new tests, canonical mock script/copies, this spec and necessary A7/A8 mock fixture controls. No lab modification/conversion, external credentials, visual approval, app deployment, browser fullscreen, standard-owner decision rewrite, or fleet sweep. Leave unrelated Story/a11y/run-observability files and other builders' worktrees alone.

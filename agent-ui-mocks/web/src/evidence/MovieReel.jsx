@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import CallLine from "./CallLine";
 import { actorOf, laneVar, readPref, stepKey, txt, verdictWord, withSkipped, writePref } from "./lanes";
 import "./evidence.css";
 
@@ -83,6 +84,7 @@ export default function MovieReel({ hops = [], selected = null, onSelect }) {
                 <span className="rl-f__l">{lane.label}</span>
                 <b className="rl-f__t">{txt(h.title)}</b>
                 {density === "detailed" && h.fact && <span className="rl-f__fact">{txt(h.fact)}</span>}
+                <CallLine hop={h} hops={hops} compact tool={h.kind === "tool-dispatched" ? "tools/call" : h.tool} testId={`reel-call-${h.n}`} />
                 <span className="rl-f__st">{verdictWord(h.verdict)}</span>
               </button>
             </li>
