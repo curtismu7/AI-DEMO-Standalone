@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import TopMenu from "./top-menu/TopMenu.jsx";
 import TalkTrackDialog from "./talk-track/TalkTrackDialog.jsx";
-import PingSpinner from "./customer-agent/PingSpinner";
+import PingSpinner from "./agent-run/PingSpinner";
 import HelpDialog from "./help-dialog/HelpDialog.jsx";
 import SequenceView from "./evidence/SequenceView";
 import MovieReel from "./evidence/MovieReel";

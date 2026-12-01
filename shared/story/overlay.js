@@ -3,11 +3,11 @@
 // never innerHTML with data. Vendor to web/src/story/overlay.js, byte-for-byte; never edit a lab's copy.
 //
 //   const overlay = createOverlay({ scale: 1 });          // scale: 1 normal; the video's monitor profile uses a larger one for large text; follow: false (the video) draws once and never redraws
-//   overlay.cap({ n, total, title, text, target, lines, prefer, place });   // a bubble pointing at `target` (an Element or a CSS selector)
+//   overlay.cap({ n, total, title, text, target, lines, prefer, place, spot, basis });   // a bubble pointing at `target` (an Element or a CSS selector)
 //   overlay.slide({ title, lead, colA:{heading,lines}, colB:{heading,lines}, verdict, image, wide });
 //   overlay.slide({ ..., style: 'receipt' });   // the run receipt: the lines of both columns become timestamped rows, each with its origin tag (logged / simulated / reply / not logged)
 //   overlay.rail({ scenes:[{ key, label, weight }], index, step, steps, elapsed });   // the chapter rail (the video): one segment per scene, the current one filling; rail() with no scenes removes it
-//   overlay.cap({ ..., spot: true });   // spotlight (opt-in, the video): dim everything but the target and magnify it (spot: a number sets the largest zoom, default 1.7); a caption without spot is unchanged
+//   overlay.cap({ ..., spot: true });   // spotlight: live dims and boxes the target; the video also magnifies it (spot: a number sets the largest zoom, default 1.7); a caption without spot is unchanged
 //   overlay.slide({ ..., style: 'compare', left: SIDE, right: SIDE, diff });   // an allowed call and a refused call side by side (video idea 4). The overlay does NOT resolve hops: the take
 //     passes records it resolved from the run (proof.js compareCheck refuses a pair that is not allowed-then-refused). SIDE = { outcome, title, request, tool, amount, key, status, decision, reason }, every field
 //     copied from the hop's own record, a missing one is simply not drawn. `decision` names the policy decision; a refused side without one says "refused: no policy decision recorded", never "policy check".
@@ -22,6 +22,8 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   if (!doc) throw new Error('createOverlay needs a document');
   const S = scale; const px = (n) => `${Math.round(n * S)}px`; const z = OVERLAY_Z;
   const css = `
+  @media (prefers-reduced-motion:reduce){.story-rail .story-rail-seg i{transition:none !important}}
+  .story-rail[hidden],.story-proof[hidden]{display:none}
   .story-hl{position:fixed;z-index:${z + 4};border:3px solid var(--accent);border-radius:10px;box-shadow:0 0 0 9999px color-mix(in srgb, var(--box-dark) 30%, transparent);pointer-events:none;transition:all .25s}
   .story-bub{box-sizing:border-box;position:fixed;z-index:${z + 5};width:${px(470)};max-width:calc(100vw - 24px);background:var(--surface);color:var(--text);border:3px solid var(--accent);border-radius:20px;padding:${px(14)} ${px(20)} ${px(14)} ${px(64)};font:${px(18)}/1.4 var(--font-primary),sans-serif;box-shadow:0 14px 36px var(--shadow-ink)}
   .story-bub .n{position:absolute;left:${px(14)};top:${px(14)};width:${px(36)};height:${px(36)};border-radius:50%;background:var(--accent);color:var(--on-accent);font:700 ${px(19)}/${px(36)} var(--font-primary),sans-serif;text-align:center}
@@ -70,15 +72,15 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   .story-slide .receipt tfoot td{border-top:3px solid var(--text);font-weight:800;padding:14px 14px 10px;font-size:16px}
   .story-hl.spot{box-shadow:0 0 0 9999px color-mix(in srgb,var(--box-dark) 80%,transparent)}
   .story-rail{box-sizing:border-box;position:fixed;left:0;right:0;bottom:0;z-index:${z + 5};padding:${px(10)} ${px(18)} ${px(10)};background:color-mix(in srgb,var(--box-dark) 95%,transparent);border-top:${px(2)} solid color-mix(in srgb,var(--on-box) 25%,transparent);color:var(--on-box);font:${px(14)}/1.3 system-ui,sans-serif;pointer-events:none}
-  .story-rail .now{display:flex;justify-content:space-between;gap:12px;margin:0 0 ${px(7)};font-weight:700}
-  .story-rail .now .t{font-family:ui-monospace,Menlo,monospace;white-space:nowrap;opacity:.85}
-  .story-rail .trk,.story-rail .lbl{display:flex;gap:${px(4)}}
-  .story-rail .seg{position:relative;height:${px(6)};border-radius:99px;background:color-mix(in srgb,var(--on-box) 30%,transparent);overflow:hidden}
-  .story-rail .seg.cur{height:${px(8)};margin-top:${px(-1)};outline:${px(1)} solid color-mix(in srgb,var(--on-box) 90%,transparent);outline-offset:${px(1)}}
-  .story-rail .seg i{position:absolute;inset:0;background:var(--on-box);transform-origin:left;border-radius:99px}
-  .story-rail .lbl{margin-top:${px(6)}}
-  .story-rail .lbl span{font-size:${px(12)};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.7}
-  .story-rail .lbl span.cur{opacity:1;font-weight:700}
+  .story-rail .story-rail-now{display:flex;justify-content:space-between;gap:12px;margin:0 0 ${px(7)};font-weight:700}
+  .story-rail .story-rail-now .t{font-family:ui-monospace,Menlo,monospace;white-space:nowrap;opacity:.85}
+  .story-rail .story-rail-trk,.story-rail .story-rail-lbl{display:flex;gap:${px(4)}}
+  .story-rail .story-rail-seg{position:relative;height:${px(6)};border-radius:99px;background:color-mix(in srgb,var(--on-box) 30%,transparent);overflow:hidden}
+  .story-rail .story-rail-seg.cur{height:${px(8)};margin-top:${px(-1)};outline:${px(1)} solid color-mix(in srgb,var(--on-box) 90%,transparent);outline-offset:${px(1)}}
+  .story-rail .story-rail-seg i{position:absolute;inset:0;background:var(--on-box);transform-origin:left;border-radius:99px}
+  .story-rail .story-rail-lbl{margin-top:${px(6)}}
+  .story-rail .story-rail-lbl span{font-size:${px(12)};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.7}
+  .story-rail .story-rail-lbl span.cur{opacity:1;font-weight:700}
   .story-slide .card.cmp{width:min(1500px,calc(96vw / ${S}));background:transparent;border:0;box-shadow:none;padding:0;overflow:visible;color:var(--on-box)}
   .story-slide .card.cmp h1{font-size:30px;margin:0 0 4px}
   .story-slide .card.cmp .lead{margin:0 0 14px;font-size:18px;color:color-mix(in srgb,var(--on-box) 78%,transparent)}
@@ -115,21 +117,52 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   .story-proof .tag{padding:${px(2)} ${px(10)};border-radius:99px;border:1px solid color-mix(in srgb,var(--on-box) 45%,transparent)}
   .story-proof .t{font-family:ui-monospace,Menlo,monospace;opacity:.85}`;
   const root = () => doc.documentElement;
+  const view = doc.defaultView || globalThis;
+  const inlineValue = (style, name) => ({ value: style.getPropertyValue(name), priority: style.getPropertyPriority(name) });
+  const computedValue = (element, name) => view.getComputedStyle?.(element)?.getPropertyValue(name) || '';
+  const restore = (style, name, saved) => { if (saved.value) style.setProperty(name, saved.value, saved.priority); else style.removeProperty(name); };
   const els = [];
   const ensure = () => {
     if (!root() || doc.getElementById('story-style')) return;
     const st = doc.createElement('style'); st.id = 'story-style'; st.textContent = css; (doc.head || root()).appendChild(st);
   };
-  // Spotlight: the page body is scaled around the target (a transform, so nothing re-renders and nothing is re-read) and put back by wipe().
+  // Recorded video magnifies the body. Live Story uses only dim + red box: any body transform changes fixed headers and docks into a different containing block.
   let zoomed = null;
-  const unzoom = () => { if (!zoomed) return; const b = doc.body; if (b) { b.style.transform = zoomed.t; b.style.transformOrigin = zoomed.o; } root().style.overflow = zoomed.ov; zoomed = null; };
+  const unzoom = () => { if (!zoomed) return; const b = doc.body; if (b) { restore(b.style, 'transform', zoomed.t); restore(b.style, 'transform-origin', zoomed.o); } restore(root().style, 'overflow', zoomed.ov); zoomed = null; };
+  // Slides cover the rail and proof without discarding the next bubble's chapter position or run counts.
+  let savedRail = null; let railPad = null; let proofOptions = null;
+  const dockRoom = () => {
+    // Only the live Story bar reads this property; changing the recorded page's dock would alter the video.
+    if (!follow) return;
+    const r = root();
+    if (railEl) {
+      if (!railPad) railPad = { variable: inlineValue(r.style, '--story-rail-h'), padding: inlineValue(r.style, 'padding'), bottom: computedValue(r, 'padding-bottom') || '0px', sides: Object.fromEntries(['top', 'right', 'bottom', 'left'].map((side) => [side, inlineValue(r.style, `padding-${side}`)])) };
+      const h = Math.max(0, railEl.getBoundingClientRect().height || 0);
+      r.style.setProperty('--story-rail-h', `${h}px`);
+      r.style.setProperty('padding-bottom', `calc(${railPad.bottom} + var(--story-rail-h))`, railPad.sides.bottom.priority);
+    } else dockRestore();
+  };
+  const measureEffects = () => {
+    if (proofOptions) {
+      let top = 0;
+      try { if (typeof proofOptions.top === 'function') { const n = Number(proofOptions.top()); top = Number.isFinite(n) && n >= 0 ? n : 0; }
+        else if (typeof proofOptions.top === 'number') top = Number.isFinite(proofOptions.top) && proofOptions.top >= 0 ? proofOptions.top : 0; } catch { top = 0; }
+      if (proofEl) proofEl.style.top = `${top}px`;
+    }
+    dockRoom();
+  };
+  const slideEffects = () => { if (railEl) { savedRail = railOptions; dockRestore(); railEl.remove(); railEl = null; } if (proofEl) { proofEl.remove(); proofEl = null; } };
   const wipe = () => { unzoom(); while (els.length) els.pop().remove(); };
   let lastCap = null; let raf = null;
   let tick = null; let lastKey = null;
   const stopTick = () => { if (tick !== null) { clearInterval(tick); tick = null; } };
-  const clear = () => { lastCap = null; stopTick(); wipe(); };   // an explicit clear also stops the bubble following scrolls
+  const clear = () => { lastCap = null; stopTick(); wipe(); if (raf !== null) { (view.cancelAnimationFrame || view.clearTimeout)(raf); raf = null; } };   // an explicit clear also stops the bubble following scrolls
   const el = (tag, cls, text) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-  const view = doc.defaultView || globalThis;
+  const restorePadding = () => {
+    const r = root(); ['top', 'right', 'bottom', 'left'].forEach((side) => restore(r.style, `padding-${side}`, railPad.sides[side])); restore(r.style, 'padding', railPad.padding);
+    restore(r.style, '--story-rail-h', railPad.variable); railPad = null;
+  };
+  const dockRestore = () => { if (railPad) { restorePadding(); } };
   // A target is a selector, an Element or a function returning one, found again on every redraw: a page that re-renders replaces its nodes.
   const resolve = (t) => { const v = typeof t === 'function' ? t() : t; const e = typeof v === 'string' ? doc.querySelector(v) : v || null; return e && e.isConnected !== false ? e : null; };
 
@@ -179,7 +212,7 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   }
 
   function slide(o) {
-    lastCap = null; ensure(); wipe();
+    lastCap = null; ensure(); wipe(); slideEffects();
     const card = el('div', 'card');
     const cols = o.style === 'receipt' ? receipt(o) : o.style === 'compare' ? compare(o) : el('div', 'cols');
     const col = (cls, c) => { const d = el('div', `col ${cls}`); d.append(el('h2', '', c.heading)); const ul = el('ul'); c.lines.forEach((l) => ul.append(el('li', '', l))); d.append(ul); return d; };
@@ -208,23 +241,25 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   // The chapter rail (the recorded video): one segment per scene, sized by `weight` (default 1), done scenes full, the current one filling by step/steps, the label of the current scene
   // above it with the elapsed time the caller formats. It sits under every slide card and above the spotlight dim (z + 5; the bubble is drawn after it, so it stays on top), so the opening and closing slides stay clean, and
   // it is not part of what a caption or a slide wipes: it stays until rail() is called with no scenes (or destroy). It never takes a click.
-  let railEl = null;
+  let railEl = null; let railOptions = null;
   function rail(o) {
     if (railEl) { railEl.remove(); railEl = null; }
-    if (!o || !Array.isArray(o.scenes) || !o.scenes.length) return;
+    railOptions = o;
+    if (!o || !Array.isArray(o.scenes) || !o.scenes.length) { savedRail = null; dockRoom(); return; }
+    savedRail = null;
     ensure();
     const n = o.scenes.length; const idx = Math.max(0, Math.min(n - 1, o.index | 0));
     const frac = o.steps > 0 ? Math.max(0, Math.min(1, (o.step || 0) / o.steps)) : 0;
     const w = (s) => (s.weight > 0 ? s.weight : 1);
     const bar = el('div', 'story-rail'); bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Chapters');
-    const now = el('div', 'now'); now.append(el('span', '', `Scene ${idx + 1} of ${n} · ${o.scenes[idx].label}`)); if (o.elapsed) now.append(el('span', 't', o.elapsed));
-    const trk = el('div', 'trk'); const lbl = el('div', 'lbl');
+    const now = el('div', 'story-rail-now'); now.append(el('span', '', `Scene ${idx + 1} of ${n} · ${o.scenes[idx].label}`)); if (o.elapsed) now.append(el('span', 'story-rail-t', o.elapsed));
+    const trk = el('div', 'story-rail-trk'); const lbl = el('div', 'story-rail-lbl');
     o.scenes.forEach((s, i) => {
-      const seg = el('div', i === idx ? 'seg cur' : 'seg'); seg.style.flex = `${w(s)} 1 0px`; if (i === idx) seg.setAttribute('aria-current', 'step');
+      const seg = el('div', i === idx ? 'story-rail-seg cur' : 'story-rail-seg'); seg.style.flex = `${w(s)} 1 0px`; if (i === idx) seg.setAttribute('aria-current', 'step');
       const fill = el('i'); fill.style.transform = `scaleX(${i < idx ? 1 : i === idx ? frac : 0})`; seg.append(fill); trk.append(seg);
       const l = el('span', i === idx ? 'cur' : '', s.label); l.style.flex = `${w(s)} 1 0px`; lbl.append(l);
     });
-    bar.append(now, trk, lbl); root().appendChild(bar); railEl = bar;
+    bar.append(now, trk, lbl); root().appendChild(bar); railEl = bar; listen(); dockRoom();
   }
 
   // The proof counter (idea 2): a strip along the top. Values are computed by the take from the run (proof.js proofCounts / proofCells); a cell that is not a whole number >= 0 is left OUT, never
@@ -232,41 +267,74 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   let proofEl = null;
   function proof(o) {
     if (proofEl) { proofEl.remove(); proofEl = null; }
-    if (!o || !Array.isArray(o.cells)) return;
+    if (!o || !Array.isArray(o.cells)) { proofOptions = null; return; }
+    if (!railEl) listen();
+    proofOptions = o;
     const cells = o.cells.filter((c) => c && typeof c.label === 'string' && c.label !== '' && Number.isInteger(c.value) && c.value >= 0);
-    if (!cells.length) return;
+    if (!cells.length) { proofOptions = null; return; }
     ensure();
     const bar = el('div', 'story-proof'); bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Proof counters');
     cells.forEach((c) => { const d = el('div', 'cell'); const v = el('div', 'v', String(c.value)); if (typeof c.note === 'string' && c.note) v.append(el('span', 'n', c.note)); d.append(el('div', 'l', c.label), v); bar.append(d); });
     if (typeof o.tag === 'string' && o.tag) bar.append(el('span', 'tag', o.tag));
     if (typeof o.elapsed === 'string' && o.elapsed) bar.append(el('span', 't', o.elapsed));
-    root().appendChild(bar); proofEl = bar;
+    root().appendChild(bar); proofEl = bar; measureEffects(); watchHeader();
   }
 
   // The highlight and the bubble are measured when drawn; they are measured again when the page scrolls or the window is resized.
   // `follow: false` (the recorded video) draws a caption ONCE and leaves it exactly there: no re-measuring on scroll or resize, no watching the bar. Live Story follows.
-  const reflow = () => { if (!follow) return; if (raf !== null || !lastCap) return; raf = (view.requestAnimationFrame || ((f) => view.setTimeout(f, 16)))(() => { raf = null; if (lastCap) draw(lastCap, false); }); };
+  const reflow = () => { if (!follow || raf !== null) return; raf = (view.requestAnimationFrame || ((f) => view.setTimeout(f, 16)))(() => { raf = null; measureEffects(); watchHeader(); if (lastCap) draw(lastCap, false); }); };
   const listen = () => { if (!follow) return; view.addEventListener('resize', reflow); view.addEventListener('scroll', reflow, true); };
   const unlisten = () => { view.removeEventListener('resize', reflow); view.removeEventListener('scroll', reflow, true); };
 
   // The bar changes size as its message changes, and may not be mounted yet when the first bubble is drawn: watch it, and draw once more on the next frame.
   let ro = null; let watched = null;
-  const watch = (bar) => { if (watched === bar || typeof ResizeObserver === 'undefined') return; if (!ro) ro = new ResizeObserver(() => reflow()); ro.observe(bar); watched = bar; };
+  let roActive = false;
+  const watch = (bar) => {
+    const Observer = view.ResizeObserver || globalThis.ResizeObserver;
+    if (watched === bar && roActive) return;
+    if (typeof Observer !== 'function') return;
+    if (!ro) { ro = new Observer(() => reflow()); roActive = true; }
+    if (watched) ro.unobserve?.(watched);
+    ro.observe(bar); watched = bar;
+  };
+  const watchHeader = () => {
+    if (!follow) return;
+    const header = safeHeader();
+    const target = header ? (header.closest?.('header') || header) : null;
+    if (!target) {
+      if (headerObserver) { headerObserver.disconnect(); headerObserver = null; }
+      return;
+    }
+    if (target === headerObserver?.target) return;
+    headerObserver?.disconnect(); headerObserver = null; observeShellHeader(target);
+  };
+  const safeHeader = () => { try { return typeof proofOptions?.header === 'function' ? proofOptions.header() : null; } catch { return null; } };
+  let headerObserver = null;
+  const observeShellHeader = (target = safeHeader()) => {
+    if (!target || !follow) return;
+    const Observer = view.ResizeObserver || globalThis.ResizeObserver;
+    if (typeof Observer !== 'function') return;
+    // Keep the whole header in the observer, even when the offset is derived from one child.
+    const e = target.closest?.('header') || target;
+    if (!headerObserver) headerObserver = new Observer(() => reflow());
+    headerObserver.target = e;
+    headerObserver.observe(e);
+  };
 
   // A target that moves or resizes with nothing scrolling (a modal that opens with an animation or grows when its device list loads, a floating panel that is dragged)
   // would leave the red box where the target WAS. While a caption is up, look at the target's box a few times a second and redraw when it changed.
   const boxKey = (o) => { const t = resolve(o.target); if (!t) return ''; const r = t.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(','); };
   const startTick = () => { if (!follow || tick !== null) return; tick = view.setInterval(() => { if (!lastCap) return stopTick(); if (boxKey(lastCap) !== lastKey) draw(lastCap, false); }, 120); };
-  function cap(o) { lastCap = o; listen(); draw(o, true); reflow(); startTick(); }
+  function cap(o) { lastCap = o; listen(); if (savedRail && !railEl) rail(savedRail); if (proofOptions && !proofEl) proof(proofOptions); measureEffects(); watchHeader(); draw(o, true); reflow(); startTick(); }
 
   function zoomTo(t, o, vw, vh, vt = 0) {
     const b = doc.body; if (!b) return;
     const r = t.getBoundingClientRect(); const w = r.right - r.left; const h = r.bottom - r.top; if (!(w > 0 && h > 0)) return;
     const k = Math.min(typeof o.spot === 'number' ? o.spot : 1.7, 0.6 * vw / w, 0.62 * vh / h); if (!(k > 1.05)) return;   // a target that already fills the screen is not zoomed
     const bo = b.getBoundingClientRect();
-    zoomed = { t: b.style.transform, o: b.style.transformOrigin, ov: root().style.overflow };
-    b.style.transformOrigin = `${(r.left + r.right) / 2 - bo.left}px ${(r.top + r.bottom) / 2 - bo.top}px`; b.style.transform = `scale(${k})`; root().style.overflow = 'hidden';
-    const z = t.getBoundingClientRect(); const M = 24; let dx = 0; let dy = 0;   // keep the magnified box on screen
+    zoomed = { t: inlineValue(b.style, 'transform'), o: inlineValue(b.style, 'transform-origin'), ov: inlineValue(root().style, 'overflow') };
+    b.style.transformOrigin = `${(r.left + r.right) / 2 - bo.left}px ${(r.top + r.bottom) / 2 - bo.top}px`; b.style.transform = `scale(${k})`; if (!follow) root().style.overflow = 'hidden';
+    const z = t.getBoundingClientRect(); const M = 24; let dx = 0; let dy = 0;   // keep the magnified box on screen (unchanged video algorithm)
     if (z.right - z.left > vw - 2 * M || z.left < M) dx = M - z.left; else if (z.right > vw - M) dx = vw - M - z.right;
     if (z.bottom - z.top > vh - vt - 2 * M || z.top < M + vt) dy = M + vt - z.top; else if (z.bottom > vh - M) dy = vh - M - z.bottom;
     if (dx || dy) b.style.transform = `translate(${dx}px, ${dy}px) scale(${k})`;
@@ -274,7 +342,7 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
 
   function draw(o, scroll) {
     ensure(); wipe();
-    const vw = view.innerWidth || 1200; const vh = (view.innerHeight || 800) - (railEl ? railEl.getBoundingClientRect().height : 0); let W = Math.round(470 * S); const vt = proofEl ? proofEl.getBoundingClientRect().height : 0;   // the proof strip is the top edge   // the chapter rail is the bottom edge: a highlight or bubble never sits under it
+    const vw = view.innerWidth || 1200; const vh = (view.innerHeight || 800) - (railEl ? railEl.getBoundingClientRect().height : 0); let W = Math.round(470 * S); const vt = proofEl ? Math.max(0, proofEl.getBoundingClientRect().bottom) : 0;   // the proof strip's bottom is the top edge; the chapter rail is the bottom edge
     const GAP = 26; const M = 12;
     const t = resolve(o.target); lastKey = boxKey(o);
     if (scroll && t && t.scrollIntoView) {   // instant: a smooth scroll would be measured half way; the proof strip (top) and the chapter rail (bottom) are not part of the room the target may scroll into
@@ -282,7 +350,7 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
       if (vt) st.scrollMarginTop = `${vt}px`; if (railEl) st.scrollMarginBottom = `${railEl.getBoundingClientRect().height}px`;
       t.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' }); st.scrollMarginTop = pt; st.scrollMarginBottom = pb;
     }
-    if (o.spot && t) zoomTo(t, o, vw, vh, vt);
+    if (o.spot && t && !follow) zoomTo(t, o, vw, vh, vt);
     const r0 = t ? t.getBoundingClientRect() : null;
     // Clamp the highlight to the viewport: a target wider or taller than the screen (a floating panel dragged
     // partly off-screen, a modal that hangs over an edge) drew a red box cut off by the screen, which reads
@@ -350,6 +418,6 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
     const c = doc.querySelector('.story-slide .card');
     if (c && c.scrollHeight > c.clientHeight + 4 && c.scrollTo) c.scrollTo({ top: c.scrollHeight - c.clientHeight, behavior: 'smooth' });
   };
-  const destroy = () => { unlisten(); stopTick(); if (ro) { ro.disconnect(); ro = null; watched = null; } clear(); rail(null); proof(null); const st = doc.getElementById('story-style'); if (st) st.remove(); };
+  const destroy = () => { unlisten(); stopTick(); if (ro) { ro.disconnect(); ro = null; watched = null; } if (headerObserver) { headerObserver.disconnect(); headerObserver = null; } clear(); rail(null); proof(null); const st = doc.getElementById('story-style'); if (st) st.remove(); };
   return { cap, slide, clear, rail, proof, scrollSlide, destroy };
 }

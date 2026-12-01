@@ -40,6 +40,29 @@ A step whose target is missing is **skipped**. The "n of N" counter numbers the 
 
 Live values (the answer's first sentence, states, challenge parameters) are read by one small page function that uses the same DOM selectors as the video.
 
+## Live effects: spotlight, proof and chapters
+
+These are **opt-in**. A script without `spot`, `scene`, or a host with `runHops()` keeps its previous presentation.
+
+- A bubble step may add `spot: true`. Live Story dims and boxes the target while the page remains scrollable; the box follows window and nested-container scrolling. It deliberately does not magnify the page: a body transform changes the containing block of fixed headers and docks, so the spec's stable live fallback is dim + box only. Next, Back, Exit, Play ending and destruction leave the original inline transform, transform origin and overflow untouched. The recorded `follow: false` path keeps its magnification, one-shot measurement and overflow lock, including a numeric maximum zoom.
+- A bubble step may add `scene: { key, label }`. Consecutive eligible bubbles with the same key form one chapter; its weight is the number of those bubbles. The rail reports scene and within-scene progress, excludes missing and `when()`-hidden bubbles, lifts the Story bar and reserves dock padding. A slide hides the rail; the engine redraws it with the next bubble. A skipped or hidden step therefore changes the planned counts rather than displaying an impossible position.
+- `host.runHops()` is optional and returns the hops currently on screen. The engine publishes `proofCells(proofCounts(runHops(), mode()))` after a settled run, on every `host.onRun` notification, and when presenting a bubble. An empty result, a reset or an unreadable result removes the strip. A host without the hook never displays counts. Mock displays `Simulated` and never a product-logging count.
+- `host.headerBottom()` is the optional number-or-function measurement for the strip's top offset (normally the shell header's bottom). When supplied, the overlay also observes `host.query('header')` so wrapping changes re-measure it. An exceptional or invalid offset falls back to 0 with a Story warning. Advanced hosts may instead provide `header()` returning the element to observe.
+
+```js
+const steps = [{
+  key: 'question', type: 'bubble', trigger: 'load', target: '#question',
+  spot: true, scene: { key: 'ask', label: 'Ask' },
+}];
+const host = {
+  ...existingHost,
+  runHops: () => currentRun.hops,
+  headerBottom: () => document.querySelector('header').getBoundingClientRect().bottom,
+};
+```
+
+A valid but empty list of proof cells produces no strip. A host error never leaves an old count on screen. The strip and rail do not contain a live elapsed clock; the recorded video can still provide one.
+
 ## Pacing: Next/Back, and Play for me (amended 2026-11-24)
 - **Next/Back/Exit** is the default and has no timers. A bubble stays until the viewer moves on.
 - **Play for me** is optional. It sends the pre-filled prompt for the viewer and advances on a per-step hold. It never runs in Demo mode, and it stops on any manual input (click, key, Exit).
@@ -83,7 +106,7 @@ A test checks that every `# Step:` and `# Slide:` key in `captions.md` has a mat
 ## Wiring it into a lab
 1. The lab's server reads `captions.md`, runs `parseCaptions`, and serves the result at `GET /api/story` (the page and the video both read that).
 2. The lab writes its **script**: one entry per caption key, with the target, trigger and live values (`engine.js` documents the fields). A test calls `parity(captions, { steps, slides, sampleKeys })` and asserts no problems (`sampleKeys` are the Mock wording keys the steps use).
-3. The lab's `host` gives the engine `mode()`, `query(selector)`, `mark()` and `waitForRun(marker, timeoutMs)` (the page's own run-finished event), `prefill(step)`, `send(step)`, `switchTab(tab)`, and optionally `assetUrl(name)` and `runStarted(marker)` (true when a run began since `mark()`, so Play never sends a question the viewer already sent). `send` must click the real Send button with a script-made event (not a trusted one), so Play for me never counts as the viewer's own input.
+3. The lab's `host` gives the engine `mode()`, `query(selector)`, `mark()` and `waitForRun(marker, timeoutMs)` (the page's own run-finished event), `prefill(step)`, `send(step)`, `switchTab(tab)`, and optionally `assetUrl(name)` and `runStarted(marker)` (true when a run began since `mark()`, so Play never sends a question the viewer already sent). `send` must click the real Send button with a script-made event (not a trusted one), so Play for me never counts as the viewer's own input. The optional live-effect hooks are `runHops()` and `headerBottom()`; see “Live effects” above.
 4. The toggle goes in the shell's extra slot. When Story is on, the lab lazy-loads its story module, builds `createStory({ steps, captions, overlay: createOverlay(), host, store: localStorage, prefix })` and renders `<StoryBar story={...} mock={...} />`.
 5. Next/Back controls are never awaited by the page: a step that waits for a run only settles when the run ends.
 

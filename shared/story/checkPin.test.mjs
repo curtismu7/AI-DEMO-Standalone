@@ -19,6 +19,17 @@ function lab({ without = [], pin = null } = {}) {
 }
 const withLab = (opts, fn) => { const root = lab(opts); try { return fn(root); } finally { fs.rmSync(root, { recursive: true, force: true }); } };
 
+test('Story overlay styles read colors from tokens, with no hex or rgba literals', () => {
+  for (const name of ['overlay.js', 'story.css']) {
+    assert.doesNotMatch(fs.readFileSync(path.join(HERE, name), 'utf8'), /#[\da-f]{3,8}\b|rgba\s*\(/i, `${name}: use a standalone-ui.css token, not a color literal or fallback`);
+  }
+});
+
+test('the dark Story bar uses the on-box focus token in both themes', () => {
+  const rules = fs.readFileSync(path.join(HERE, 'story.css'), 'utf8').match(/[^{}]+\{[^{}]*\}/g) || [];
+  assert.ok(rules.some((rule) => rule.trimStart().startsWith('.story-bar{') && rule.includes('--story-focus:var(--on-box);')));
+});
+
 test('story.sha256 here is current (re-run: node shared/story/checkPin.mjs --write) and the folder passes its own pin', () => {
   assert.equal(fs.readFileSync(path.join(HERE, 'story.sha256'), 'utf8'), pinText(HERE));
   withLab({}, (root) => assert.deepEqual(checkPin(root), []));
