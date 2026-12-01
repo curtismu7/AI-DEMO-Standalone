@@ -113,3 +113,35 @@ and no `response` (a decision-only step) shows only its verdict and fact.
 - `diagramKit.test.js` and `DiagramKit.test.jsx` run wherever the folder is vendored (vitest): the passport, the point helpers (the middle
   of each curve is exactly where React Flow puts a label), the placement over 120 generated scenes, and the label layer in a real `<ReactFlow>`.
 - Each lab proves its own wiring in a real browser (expand, collapse, deep link, no overlapping labels).
+
+## Optional walkthrough controls and arrow player
+
+The `controls/` and `animation/` directories are separate opt-in packages. Vendor each whole directory byte for byte beside the kit,
+including its tests and `<directory>.sha256`; run the re-pin command on the pin file's first line after changing a file. The controls
+promote privilege-gateway-client's reducer, hook and presentational bar. They need React and `standalone-ui.css`, but no runtime
+animation dependency: `PlaygroundStepper` accepts the same small `animate` function as the player.
+
+- `initial`, `reduce`, `SPEEDS` and `speedMs` are exported from `controls/stepper.js`.
+- `useRunStepper` and `planRun` are exported from `controls/useRunStepper.js`. The returned `counter` says `Step N of M`; empty runs
+  say `Step 0 of 0`. Simulate starts playing, Prev/Next start paused at Step 1, and the terminal hop pauses. Self hops remain in the
+  run; skipped hops do not.
+- `<StepperBar stepper={stepper} live onReset={...} />` provides Simulate/Pause/Resume, Prev, Next, 0.5x/1x/2x and Reset positions.
+  Native buttons support Enter and Space. Give only the visible copy `live` so its counter is announced once.
+- `<PlaygroundStepper hops={hops} getRoot={...} getPacket={...} resetPositions={...} />` wires the bar to an arrow player. Reset
+  restores positions, rewinds the counter and cancels a running draw; a new run or unmount cancels too. Pass a class or attribute to
+  `getPacket` that gives it both `dk-packet` and `data-component="arrow-packet"`, and import `controls/diagram-controls.css`.
+- `createArrowPlayer` and `restoreArrow` are exported from `animation/arrowPlayer.js`. Pass `edgeSelector(i, steps)` and
+  `boxSelector(id)` to match the host. The defaults use hop ids `h<n>` and box test ids `dk-node-<id>`. Missing paths wait a bounded
+  number of frames; a self hop pulses its target instead of looking for an arrow. Geometry is re-read during every draw, so dragging
+  a box mid-draw does not leave a stale packet. The player removes all borrowed inline arrow styles on finish, cancellation or a new
+  play. `PlaygroundStepper` listens for reduced-motion changes: it hides Simulate/Pause/Resume and drawing while retaining Prev, Next
+  and Reset, and cleans up if the preference changes during a draw. A host using the player directly calls `setHidePacket(true)` and
+  gives it an immediate `animate` implementation.
+
+The controls CSS uses only the shared palette. The packet glow deliberately uses the standard's tokenised `color-mix` expression;
+other colour functions and literal colours are not allowed. These optional directories are not listed in the original root
+`diagram-kit.sha256`, which continues to pin only the original kit files.
+
+- The controls and player have their own Vitest files in their directories, including keyboard, terminal, reset/unmount, late SVG,
+  self-hop and in-progress cancellation checks. `../../test/standalone-diagram-components.test.mjs` checks their public contract,
+  token-only styles and byte pins with Node's built-in test runner.

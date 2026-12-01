@@ -1,0 +1,26 @@
+/* Shared, opt-in diagram controls and packet. All colours come from standalone-ui.css. */
+.dk-stepper[data-component="stepper"] { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.dk-stepper[data-component="stepper"] button { min-height: 44px; padding: var(--s-2) var(--s-3); border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--control-bg); color: var(--text); font: var(--w-semi) var(--fs-sm)/1.4 var(--font-primary); cursor: pointer; }
+.dk-stepper[data-component="stepper"] button:hover:not(:disabled) { background: var(--surface-2); }
+.dk-stepper[data-component="stepper"] button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.dk-stepper[data-component="stepper"] button[aria-pressed="true"] { background: var(--surface-2); box-shadow: inset 0 -3px 0 var(--accent-line); }
+.dk-stepper[data-component="stepper"] button:disabled { opacity: 0.5; cursor: not-allowed; }
+.dk-stepper[data-component="stepper"] .dk-stepper__reset { margin-inline-start: auto; background: var(--surface); color: var(--muted); }
+.dk-stepper[data-component="stepper"] .dk-stepper__speed { display: inline-flex; align-items: center; gap: var(--s-1); color: var(--muted); font-size: var(--fs-sm); }
+.dk-stepper[data-component="stepper"] .dk-stepper__speed button { border-radius: 0; margin-inline-start: -1px; }
+.dk-stepper[data-component="stepper"] .dk-stepper__speed button:first-of-type { border-start-start-radius: var(--r-sm); border-end-start-radius: var(--r-sm); }
+.dk-stepper[data-component="stepper"] .dk-stepper__speed button:last-of-type { border-start-end-radius: var(--r-sm); border-end-end-radius: var(--r-sm); }
+.dk-stepper[data-component="stepper"] .dk-stepper__count { color: var(--text); font-weight: var(--w-bold); font-size: var(--fs-sm); white-space: nowrap; }
+
+.dk-packet[data-component="arrow-packet"] { position: absolute; left: 0; top: 0; width: 16px; height: 16px; border-radius: 999px; background: var(--pk, var(--status-info)); box-shadow: 0 0 0 1.5px var(--surface), 0 0 14px 4px color-mix(in srgb, var(--pk, var(--status-info)) var(--flow-glow), transparent); opacity: 0; pointer-events: none; z-index: var(--z-dock); }
+.dk-packet[data-component="arrow-packet"][data-tone="ok"] { --pk: var(--status-ok); }
+.dk-packet[data-component="arrow-packet"][data-tone="deny"] { --pk: var(--status-err, var(--status-deny)); }
+.dk-packet[data-component="arrow-packet"][data-tone="wait"] { --pk: var(--status-warn); }
+
+@media (max-width: 599px) {
+  .dk-stepper[data-component="stepper"] .dk-stepper__reset { margin-inline-start: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dk-packet[data-component="arrow-packet"] { display: none; }
+  .dk-stepper[data-component="stepper"] button { transition: none; }
+}
