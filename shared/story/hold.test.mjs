@@ -1,8 +1,8 @@
 // hold.js must equal the video's hold() / hold_slide() EXACTLY at Normal. The expected numbers below were computed by running take.py's own formulas
-// (max(5.0, words*0.30+2.2) and min(10.0, max(6.0, words*0.25+3.0))). node --test shared/story/*.test.mjs
+// (max(5.0, words*0.30+2.2); the slide formula min(10.0, max(6.0, words*0.25+3.0)) had its ceiling raised to 15.0 on 2026-11-30, see docs/specs/2026-11-30-readable-holds.md). node --test shared/story/*.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bubbleHold, slideHold, holdMs, speedFactor, words, SPEEDS } from './hold.js';
+import { bubbleHold, slideHold, holdMs, speedFactor, words, SPEEDS, readFloorSecs, unreadable, wordsPerMinute, READ_WPM_MAX } from './hold.js';
 
 const w = (n) => Array.from({ length: n }, (_, i) => `w${i}`).join(' ');
 
@@ -20,9 +20,9 @@ test('a prompt step holds its own fixed seconds (4.5 / 5.0), not the formula', (
   assert.equal(bubbleHold(w(1), [], 5.0), 5.0);
 });
 
-test('Normal slide hold equals the video (golden numbers from take.py hold_slide()), capped at 10 s', () => {
+test('Normal slide hold: the video formula with the ceiling raised from 10 s to 15 s (2026-11-30)', () => {
   const slide = (n) => ({ lead: w(n), colA: { lines: [] }, colB: { lines: [] }, verdict: 'v' });
-  for (const [n, want] of [[1, 6.0], [12, 6.25], [20, 8.25], [40, 10.0], [80, 10.0]]) assert.equal(slideHold(slide(n)), want, `${n} words`);
+  for (const [n, want] of [[1, 6.0], [12, 6.25], [20, 8.25], [40, 13.25], [80, 15.0]]) assert.equal(slideHold(slide(n)), want, `${n} words`);
   assert.equal(slideHold({ lead: 'l a', colA: { lines: ['x y z', 'q'] }, colB: { lines: ['m n'] }, verdict: 'done now' }), 6.0);
 });
 
@@ -42,4 +42,27 @@ test('speeds: normal x1, slower x1.5, faster x0.67; milliseconds are rounded', (
 test('words() splits on any whitespace like Python split(), and survives null', () => {
   assert.equal(words('  a\tb\n c  '), 3);
   assert.equal(words(null), 0);
+});
+
+test('the reading floor: no speed multiplier goes below words x 60 / 220; no floor given is the old behaviour', () => {
+  assert.equal(READ_WPM_MAX, 220);
+  assert.equal(readFloorSecs(0), 0); assert.equal(readFloorSecs(null), 0);
+  assert.equal(holdMs(8.2, 'faster', 9), 9000);
+  assert.equal(holdMs(8.2, 'faster'), Math.round(8.2 * 0.67 * 1000));
+  assert.equal(holdMs(8.2, 'slower', 9), 12300, 'the floor never changes Slower');
+  assert.equal(holdMs(8.2, 'normal', 0), 8200);
+  assert.equal(Math.round(readFloorSecs(40) * 1000) / 1000, 10.909);
+});
+
+test('unreadable: a 70-word slide is listed, a 40-word slide is not, a fixed-seconds step is skipped', () => {
+  const slide = (n) => ({ lead: w(n), colA: { lines: [] }, colB: { lines: [] }, verdict: 'v' });
+  const got = unreadable({ opening: slide(70), closing: slide(40), slides: { s40: slide(40), s90: slide(90) }, steps: { fast: { text: w(20) }, prompt: { text: w(200), fixedSecs: 4.5 } } });
+  assert.deepEqual(got.map((x) => x.key).sort(), ['opening', 's90']);
+  assert.equal(got.find((x) => x.key === 's90').wpm, Math.round(wordsPerMinute(91, 15)));
+  assert.deepEqual(unreadable({}), []);
+});
+
+test('a step shown at Faster is held at least its reading time even when the formula x 0.67 is shorter', () => {
+  const text = w(50);   // 50 words: formula 17.2 s, x0.67 = 11.5 s, floor 13.6 s
+  assert.equal(holdMs(bubbleHold(text, []), 'faster', readFloorSecs(50)), Math.round(readFloorSecs(50) * 1000));
 });

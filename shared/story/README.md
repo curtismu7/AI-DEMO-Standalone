@@ -22,7 +22,7 @@ One file holds every bubble and slide. Each demo keeps its own `video/captions.m
 - **First page title (owner, 2026-11-24; STANDALONE-RULES rule 29):** the `# Opening Slide` has a `## Header` naming what the demo shows (for example "A2A, and A2A with an AWS agent"); the overlay shows it above the slide's title, and the parser refuses an opening slide without one. If a mode shows another slide first (a Mock "this is simulated" note), give that slide the same `## Header`: whatever the viewer sees first carries it, in the live Story and in the video.
 - `---` separates sections. Keep each bullet on its own line starting with `- `.
 - Live values go in `{braces}`, for example `{status}`, `{tools}`, `{words}`. The page fills them from the DOM.
-- Keep slide text to about 40 words, so a slide is never held longer than 10 s in a video.
+- Keep slide text to about 40 words (lead, bullets and verdict; the title is not counted): a slide is held up to 15 s, and a viewer can read about 55 words in that time at 220 words per minute. Run `unreadable(doc)` from `hold.js` in a lab test over the parsed captions; it lists every slide or bubble that cannot be read in its own hold. The fix is fewer words, never a longer hold.
 - Say only what the run proved. The gateway gives no reason for a 401: say so, never claim the cause.
 - No internal hostnames, tenant ids, keys or screenshots in the file. The repo is public.
 
@@ -44,8 +44,8 @@ Live values (the answer's first sentence, states, challenge parameters) are read
 - **Next/Back/Exit** is the default and has no timers. A bubble stays until the viewer moves on.
 - **Play for me** is optional. It sends the pre-filled prompt for the viewer and advances on a per-step hold. It never runs in Demo mode, and it stops on any manual input (click, key, Exit).
 - **Speed: slower / normal / faster, plus Pause.** The choice persists in `localStorage` and defaults to Normal.
-  - **Normal is an exact match of the video:** a bubble is held `max(5.0, words x 0.30 + 2.2)` seconds, or the step's own fixed `secs` (for example a prompt step); a slide is held `min(10.0, max(6.0, words x 0.25 + 3.0))` seconds.
-  - Slower multiplies every hold by 1.5 and faster by 0.67. Pause freezes the current bubble, and resume continues with the time left.
+  - **Normal is an exact match of the video (both read hold.js):** a bubble is held `max(5.0, words x 0.30 + 2.2)` seconds, or the step's own fixed `secs` (for example a prompt step); a slide is held `min(15.0, max(6.0, words x 0.25 + 3.0))` seconds (the ceiling was 10 until 2026-11-30).
+  - Slower multiplies every hold by 1.5 and faster by 0.67, but no speed takes a hold below its reading floor (words x 60 / 220 seconds), so Faster shortens the padding and never the reading time. Pause freezes the current bubble, and resume continues with the time left.
 - The hold formulas live in **one shared function** (`shared/story/hold.js`). The video's `take.py` uses it too, so Normal cannot drift from the video. A test computes the shared function and the video's formula over every step and fails on any difference.
 - Play never advances on a timer **past a run**: it waits for the step's trigger (`run-done` or `frame`), with a timeout, and stops with a message if the run failed or timed out. It never skips past a failed run.
 
@@ -64,7 +64,7 @@ A test checks that every `# Step:` and `# Slide:` key in `captions.md` has a mat
 ## Files (built 2026-11-24)
 | File | Vendor to | What |
 |---|---|---|
-| `hold.js` | `web/src/story/` **and** `server/src/story/` (same bytes) | the video's hold formulas, the speeds, `bubbleHold`, `slideHold`, `holdMs`. Pure |
+| `hold.js` | `web/src/story/` **and** `server/src/story/` (same bytes) | the video's hold formulas, the speeds, `bubbleHold`, `slideHold` (ceiling 15 s), `holdMs(secs, speed, floorSecs)`, `readFloorSecs`, `unreadable`. Pure |
 | `captions.js` | `server/src/story/` | `parseCaptions(text)` (the wording file -> what `/api/story` serves) and `parity(captions, scriptKeys)`. Pure; the lab reads the file |
 | `overlay.js` | `web/src/story/` | the bubbles and slide cards, ported from the video's overlay; text only, no network |
 | `proof.js` | `web/src/story/` | the pure checks and counts a video take runs before it draws a compare slide, a basis chip or the proof counter (`compareCheck`, `basisCheck`, `proofCounts`, `proofCells`); no DOM, no network |

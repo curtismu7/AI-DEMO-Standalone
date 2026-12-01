@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createStory, fillLive } from './engine.js';
-import { bubbleHold, slideHold, holdMs } from './hold.js';
+import { bubbleHold, slideHold, holdMs, readFloorSecs, slideWords, bubbleWords } from './hold.js';
 
 const tick = () => new Promise((r) => setImmediate(r));
 // The UI never awaits a control: a step that waits for a run only settles when the run ends. So a test lets the control start, then lets the microtasks run.
@@ -156,10 +156,19 @@ test('two quick Next clicks move one step', async () => {
 });
 
 // ---- Play for me
+test('Play at Faster never holds a slide below its reading time (the floor), and Normal is unchanged', async () => {
+  const r = rig(); r.captions.opening = { ...r.captions.opening, lead: w(40) }; r.story.setSpeed('faster');
+  const floorMs = holdMs(slideHold(r.captions.opening), 'faster', readFloorSecs(slideWords(r.captions.opening)));
+  assert.ok(floorMs > holdMs(slideHold(r.captions.opening), 'faster'), 'the floor really binds in this case');
+  await go(r.story.start()); r.story.play(); await tick();
+  await r.clk.advance(floorMs - 1); assert.equal(r.story.state().key, 'opening', 'not before the floor');
+  await r.clk.advance(1); assert.equal(r.story.state().key, 'p_prompt', 'at the floor');
+});
+
 for (const speed of ['normal', 'slower', 'faster']) {
   test(`Play at ${speed}: each hold is the video's hold at that speed; the prompt step sends the question; it waits for the run`, async () => {
     const r = rig(); r.story.setSpeed(speed); await go(r.story.start()); r.story.play(); await tick();
-    const slideMs = holdMs(slideHold(r.captions.opening), speed);
+    const slideMs = holdMs(slideHold(r.captions.opening), speed, readFloorSecs(slideWords(r.captions.opening)));   // the floor binds at Faster (2026-11-30)
     await r.clk.advance(slideMs - 1); assert.equal(r.story.state().key, 'opening', 'not before the hold');
     await r.clk.advance(1); assert.equal(r.story.state().key, 'p_prompt', 'at the hold');
     const promptMs = holdMs(4.5, speed);
@@ -167,7 +176,7 @@ for (const speed of ['normal', 'slower', 'faster']) {
     await r.clk.advance(1); assert.deepEqual(r.host.sent, ['p_prompt']); assert.equal(r.story.state().status, 'waiting');
     await r.clk.advance(60000); assert.equal(r.story.state().status, 'waiting', 'Play never advances past a run on a timer');
     r.host.finishRun(true); await tick();
-    const text = `${w(30)} status 200`; const bMs = holdMs(bubbleHold(text, ['status 200']), speed);
+    const text = `${w(30)} status 200`; const bMs = holdMs(bubbleHold(text, ['status 200']), speed, readFloorSecs(bubbleWords(text, ['status 200'])));
     await r.clk.advance(bMs - 1); assert.equal(r.story.state().key, 'p_handoff');
     await r.clk.advance(1); await r.clk.advance(3000);
     assert.equal(r.story.state().key, 'closing');
