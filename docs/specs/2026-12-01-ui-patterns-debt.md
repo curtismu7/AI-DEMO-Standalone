@@ -1,6 +1,6 @@
 # ui-patterns CI debt: get `main` green without weakening rules
 
-**Status:** draft   **Owner:** Curtis Muir
+**Status:** agreed — owner picked **Option A** on 2026-12-01 (all enforced pages stay enforced; CI stays red per batch until each page converts)   **Owner:** Curtis Muir
 
 ## Goal
 Restore the `ui-patterns` CI job to green on `main` by re-vendoring the current shared stylesheet and converting the enforced pages that genuinely drift — never by weakening a rule or shrinking the enforced list to hide drift.
@@ -35,10 +35,11 @@ Restore the `ui-patterns` CI job to green on `main` by re-vendoring the current 
 - Story/video effects, real-lab feature changes, tenant or proxy changes.
 - Merging anything without the owner's explicit go.
 
-## Open owner decision (do not pick silently)
-- **Allowlist re-baseline:** the 264 enforced pages were baselined against the 2026-11-10 standard. Option A: keep them enforced and fix all (recommended; CI stays red until each batch lands). Option B: temporarily drop unconverted pages back to advisory so CI greens early, then re-enforce per batch. This is a process/risk call for the owner.
+## Owner decision (resolved 2026-12-01)
+- **Allowlist re-baseline:** the 264 enforced pages were baselined against the 2026-11-10 standard. **Owner chose Option A:** keep them enforced and fix all; CI stays red until each batch lands. No temporary downgrade to advisory, no allowlist shrinking.
 
 ## Verification plan
 - Phase gates: criteria 1–5 above after each phase.
+- Per lab (rule 15): update that lab's row in `~/Development/UI-STANDARD-STATUS.md` in the same step its status changes; re-measure with `node scripts/fleet-drift.mjs --json --prs` from the AI-DEMO-Standalone checkout before each batch.
 - Browser spot-check per converted lab at 1920×1080 and 375px, both themes (screenshots read, per global rule 9).
 - Independent review (`/code-review` on the diff) before any merge; owner says go before each merge and before any allowlist change.
