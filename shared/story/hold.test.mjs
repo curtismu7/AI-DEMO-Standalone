@@ -94,3 +94,12 @@ test('the word counts are literal: every slide field except the title, and the t
   assert.equal(bubbleWords('a b', ['c d', 'e']), 4, '"a bc d e": the text runs into the first line');
   assert.equal(bubbleWords('a b', []), 2);
 });
+
+test('unreadable: a slide keyed "opening" or "closing" is checked too; the Opening/Closing slides never overwrite it (2026-12-01 review)', () => {
+  const slide = (n) => ({ lead: w(n), colA: { lines: [] }, colB: { lines: [] }, verdict: 'v' });
+  const clash = unreadable({ opening: slide(40), closing: slide(40), slides: { opening: slide(90), closing: slide(90) } });
+  assert.deepEqual(clash.map((x) => [x.key, x.where]).sort(), [['closing', 'slides'], ['opening', 'slides']], 'the unreadable named slides are not lost');
+  const both = unreadable({ opening: slide(90), slides: { opening: slide(90) } });
+  assert.deepEqual(both.map((x) => x.where).sort(), ['opening', 'slides'], 'both are listed, told apart by where');
+  assert.deepEqual(unreadable({ opening: slide(40), slides: { opening: slide(40) } }), []);
+});
