@@ -262,10 +262,10 @@ describe("step detail", () => {
     const onClose = vi.fn();
     function P() { const [s, setS] = useState(1); return <StepDetailPanel hops={UC1_RUN} selected={s} onSelect={setS} onClose={onClose} />; }
     render(<P />);
-    expect(screen.getByRole("button", { name: "Previous step" }).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Prev step" }).disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Next step" }));
     expect(detail().getAttribute("aria-label")).toBe("Step 2 detail");
-    fireEvent.click(screen.getByRole("button", { name: "Larger text" }));
+    fireEvent.click(screen.getByRole("button", { name: "A+ larger text" }));
     expect(screen.getByTestId("sdp-zoom").textContent).toBe("130%");
     fireEvent.click(screen.getByRole("button", { name: "Close step detail" }));
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -295,7 +295,7 @@ describe("step detail", () => {
       fireEvent.click(btn);
       expect(btn.getAttribute("aria-pressed")).toBe("false");
       fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
-      fireEvent.click(screen.getByRole("button", { name: "Larger text" }));
+      fireEvent.click(screen.getByRole("button", { name: "A+ larger text" }));
       expect(screen.getByTestId("seq-zoom").textContent).toBe("110%");
     } finally {
       if (own) Object.defineProperty(window, "localStorage", own); else delete window.localStorage;
@@ -434,7 +434,7 @@ describe("hops not in this run", () => {
     render(<P start={4} />);
     expect(screen.getByTestId("sdp-status").textContent).toBe("not in this path");
     expect(detail().textContent).toContain("No step-up: not in this run.");
-    fireEvent.click(screen.getByRole("button", { name: "Previous step" }));
+    fireEvent.click(screen.getByRole("button", { name: "Prev step" }));
     expect(detail().getAttribute("aria-label")).toBe("Step 9 detail");
   });
 });

@@ -79,8 +79,9 @@ test('cards, key-value pairs, code tags and wells use the normative layout and h
   assert.equal(declaration('.kv', 'grid-template-columns'), 'max-content 1fr');
   assert.equal(declaration('.kv dt', 'font-weight'), 'var(--w-semi)');
   assert.equal(declaration('.kv dd', 'overflow-wrap'), 'anywhere');
-  const stacked = rules.find((r) => r.at.some((a) => a.includes('599')) && r.selector === '.kv');
-  assert.ok(stacked?.decls.some((d) => d.prop === 'grid-template-columns' && d.value === '1fr'), 'kv stacks only below 600px');
+  const stacked = rules.filter((r) => r.at.some((a) => a.includes('599')) && r.selector.split(',').map((s) => s.trim()).includes('.kv'));
+  assert.equal(stacked.length, 1, 'the phone .kv rule is the only later broad selector');
+  assert.ok(stacked[0]?.decls.some((d) => d.prop === 'grid-template-columns' && d.value === '1fr'), 'kv stacks only below 600px');
   assert.equal(declaration('.code-tag', 'background'), 'var(--surface-2)');
   assert.match(declaration('.code-tag', 'font') || '', /var\(--fs-xs\)\/1 var\(--font-mono\)/);
   assert.equal(declaration('.code-tag', 'overflow-wrap'), 'anywhere', 'long ids wrap');

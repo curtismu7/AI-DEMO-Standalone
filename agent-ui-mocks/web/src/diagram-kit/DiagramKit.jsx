@@ -84,15 +84,17 @@ export function EdgeLabels({ items, pointFor, present = false, onSelect, fallbac
 /* ---------------------------------------------------------------- the view */
 
 /** An expanded box is brought fully into view (zoomed in, up to 100%, so its details are readable); collapsing it fits everything again. */
-export function FitOpen({ open, closePadding = 0.12 }) {
+export function FitOpen({ open, closePadding = 0.12, fitKey, maxZoom = 1 }) {
   const rf = useReactFlow();
   const was = useRef(null);
+  const wasFitKey = useRef(fitKey);
   useEffect(() => {
     const before = was.current; was.current = open;
-    if (!open && !before) return undefined;
-    const t = setTimeout(() => rf.fitView(open ? { nodes: [{ id: open }], padding: 0.2, maxZoom: 1, duration: 250 } : { padding: closePadding, duration: 250 }), 120); // after the box has been re-measured
+    const resized = wasFitKey.current !== fitKey; wasFitKey.current = fitKey;
+    if (!open && !before && !resized) return undefined;
+    const t = setTimeout(() => rf.fitView(open ? { nodes: [{ id: open }], padding: 0.2, maxZoom, duration: 250 } : { padding: closePadding, duration: 250 }), 120); // after the box has been re-measured
     return () => clearTimeout(t);
-  }, [open, rf, closePadding]);
+  }, [open, rf, closePadding, fitKey, maxZoom]);
   return null;
 }
 

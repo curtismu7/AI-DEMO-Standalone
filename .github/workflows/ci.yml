@@ -21,6 +21,18 @@ jobs:
       - name: Test
         run: node --test test/*.test.mjs scripts/*.test.mjs
 
+  motion:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+      - name: Motion imports and dependency pins
+        run: node scripts/check-motion.mjs .
+
   gitleaks:
     runs-on: ubuntu-latest
     steps:

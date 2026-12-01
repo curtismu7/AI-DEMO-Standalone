@@ -13,15 +13,19 @@ const read = (p) => fs.readFileSync(p, 'utf8');
 // shared folder -> every file the harness vendors from it.
 const VENDORED = {
   'agent-run': ['AgentColumn.jsx', 'AgentColumnBeat.test.jsx', 'AgentRunLayout.jsx', 'Beat.jsx', 'Beat.test.jsx', 'CopyButton.jsx', 'EvidenceColumn.jsx', 'FlowControls.jsx', 'FlowView.jsx', 'FlowView.test.jsx', 'PingSpinner.jsx', 'TokensView.jsx', 'TopologyView.jsx', 'agent-run.css', 'agent-run.sha256', 'agent-run.test.jsx', 'flowSteps.js', 'governance.js', 'nowLine.js', 'ping-spinner.css', 'runFile.js', 'smartScroll.js', 'tryNext.js', 'useRevealedHops.js', 'branding/ping-logo.png'],
+  'error-boundary': ['ErrorBoundary.jsx', 'README.md'],
+  'evidence': ['ActorCard.jsx', 'evidence.css', 'evidence.sha256', 'evidence.test.jsx', 'fixtures.js', 'lanes.js', 'MovieReel.jsx', 'safeText.js', 'SequenceView.jsx', 'StepDetailPanel.jsx', 'Tag.jsx'],
+  'diagram-kit': ['DiagramKit.jsx', 'DiagramKit.test.jsx', 'diagram-kit.css', 'diagram-kit.sha256', 'diagramKit.js', 'diagramKit.test.js', 'animation/ArrowAnimation.jsx', 'animation/ArrowAnimation.test.js', 'animation/animation.sha256', 'animation/arrowPlayer.js', 'animation/arrowPlayer.test.js', 'controls/diagram-controls.css', 'controls/PlaygroundStepper.jsx', 'controls/PlaygroundStepper.test.jsx', 'controls/StepperBar.jsx', 'controls/StepperBar.test.jsx', 'controls/controls.sha256', 'controls/stepper.js', 'controls/stepper.test.js', 'controls/useRunStepper.js', 'controls/useRunStepper.test.jsx'],
+  'story': ['StoryBar.jsx', 'StoryToggle.jsx', 'engine.js', 'engine.test.mjs', 'hold.js', 'liveIndicator.js', 'liveIndex.js', 'liveSpotlight.js', 'overlay.js', 'proof.js', 'sceneRail.js', 'story.css', 'story.sha256', 'story.test.jsx'],
 };
 
-test('every vendored agent-run file is byte-identical to shared/agent-run', () => {
+test('every file vendored by the harness is byte-identical to its shared source', () => {
   const problems = [];
-  for (const f of VENDORED['agent-run']) {
-    const shared = path.join(root, 'shared', 'agent-run', f);
-    const copy = path.join(mocks, 'src', 'agent-run', f);
-    if (!fs.existsSync(copy)) { problems.push(`${f}: not vendored`); continue; }
-    if (!fs.readFileSync(shared).equals(fs.readFileSync(copy))) problems.push(`${f}: differs; re-copy with cp shared/agent-run/${f} agent-ui-mocks/web/src/agent-run/${f}`);
+  for (const folder of Object.keys(VENDORED)) for (const f of VENDORED[folder]) {
+    const shared = path.join(root, 'shared', folder, f);
+    const copy = path.join(mocks, 'src', folder, f);
+    if (!fs.existsSync(copy)) { problems.push(`${folder}/${f}: not vendored`); continue; }
+    if (!fs.readFileSync(shared).equals(fs.readFileSync(copy))) problems.push(`${folder}/${f}: differs; re-copy with cp shared/${folder}/${f} agent-ui-mocks/web/src/${folder}/${f}`);
   }
   assert.deepEqual(problems, []);
 });

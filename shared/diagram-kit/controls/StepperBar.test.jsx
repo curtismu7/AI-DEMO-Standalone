@@ -18,7 +18,7 @@ describe("StepperBar", () => {
     expect(screen.getByTestId("step-counter")).toHaveAttribute("aria-live", "polite");
     for (const key of ["step-toggle", "step-prev", "step-next", "step-reset"]) screen.getByTestId(key).focus();
     fireEvent.click(screen.getByRole("button", { name: "Simulate" }));
-    fireEvent.click(screen.getByRole("button", { name: "Previous step" }));
+    fireEvent.click(screen.getByRole("button", { name: "Prev step" }));
     fireEvent.click(screen.getByRole("button", { name: "Next step" }));
     fireEvent.click(screen.getByRole("button", { name: "Reset positions" }));
     expect(stepper.toggle).toHaveBeenCalledOnce();
@@ -47,6 +47,7 @@ describe("StepperBar", () => {
   it("keeps manual navigation and reset under reduced motion", () => {
     render(<StepperBar stepper={state()} reducedMotion />);
     expect(screen.queryByTestId("step-toggle")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Speed" })).not.toBeInTheDocument();
     expect(screen.getByTestId("step-prev")).toBeEnabled();
     expect(screen.getByTestId("step-next")).toBeEnabled();
     expect(screen.getByTestId("step-reset")).toBeEnabled();

@@ -6,11 +6,38 @@
 // an axe serious finding; a console error. --compare compares a mock page with the branch build:
 // .shell-bar height, button.primary, the selected button, each .chip[data-tone], .notice and .verdict.
 // Exit 0 clean, 1 findings. Install: npm i playwright axe-core (scratchpad only).
-import { chromium } from 'playwright';
+// Badge geometry is pure and exported for focused tests; the browser injects
+// collectBadgeOverlaps so the exact same detector runs against React Flow.
+export function badgeOverlaps(boxes, tolerance = 0.5) {
+  const labels = boxes.filter((box) => box.kind === 'label');
+  const nodes = boxes.filter((box) => box.kind === 'node');
+  const overlaps = [];
+  for (const label of labels) for (const node of nodes) {
+    const x = Math.max(0, Math.min(label.right, node.right) - Math.max(label.left, node.left));
+    const y = Math.max(0, Math.min(label.bottom, node.bottom) - Math.max(label.top, node.top));
+    if (x > tolerance && y > tolerance) overlaps.push({ label: label.id, node: node.id, width: x, height: y });
+  }
+  return overlaps;
+}
+export function collectBadgeOverlaps() {
+  const rect = (element, kind) => {
+    const r = element.getBoundingClientRect();
+    const cs = getComputedStyle(element);
+    return { id: element.dataset.testid || element.dataset.labelId || element.id || element.tagName, kind, left: r.left, right: r.right, top: r.top, bottom: r.bottom, hidden: cs.display === 'none' || cs.visibility === 'hidden' || r.width <= 0 || r.height <= 0 };
+  };
+  return [...document.querySelectorAll('[data-testid^="dk-label-"]')].map((el) => rect(el, 'label'))
+    .concat([...document.querySelectorAll('.react-flow__node')].map((el) => rect(el, 'node'))).filter((box) => !box.hidden);
+}
+
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
 
-const args = process.argv.slice(2);
+const invoked = process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href;
+if (invoked) {
+  const { chromium } = await import('playwright');
+  const args = process.argv.slice(2);
 const urls = [];
 let width = '1600x950', theme = null, reduced = false, out = null, compare = null, shotDir = 'ui-walk-shots';
 for (let i = 0; i < args.length; i += 1) {
@@ -85,16 +112,20 @@ for (const url of urls) {
     return n;
   });
   if (redCount > 1) findings.push({ url, check: 'one-primary-per-view', detail: `${redCount} red controls visible when idle` });
-  // 3. axe serious findings
+  // 3. Arrow badges may not touch any React Flow node, at either harness width.
+  const badgeBoxes = await page.evaluate(collectBadgeOverlaps);
+  const badgeBad = badgeOverlaps(badgeBoxes);
+  for (const overlap of badgeBad) findings.push({ url, check: 'diagram-badge-overlap', detail: `${overlap.label} intersects ${overlap.node} (${overlap.width.toFixed(1)}×${overlap.height.toFixed(1)}px)` });
+  // 4. axe serious findings
   let axeCount = 0;
   try {
-    await page.addScriptTag({ path: new URL('../node_modules/axe-core/axe.min.js', import.meta.url).pathname });
+    await page.addScriptTag({ path: createRequire(import.meta.url).resolve('axe-core/axe.min.js') });
     const res = await page.evaluate(() => window.axe.run(document, { resultTypes: ['violations'] }));
     axeCount = res.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').length;
     if (axeCount) findings.push({ url, check: 'axe', detail: `${axeCount} serious/critical axe violations` });
   } catch { /* axe not installed in the scratchpad: recorded, not fatal */ cells.push({ note: 'axe unavailable' }); }
   if (consoleErrors.length) findings.push({ url, check: 'console', detail: consoleErrors[0], count: consoleErrors.length });
-  cells.push({ url, buildSha, width, theme: theme || 'auto', reducedMotion: reduced, consoleErrors, axeCount, screenshot: shot, selectedBad, redCount });
+  cells.push({ url, buildSha, width, theme: theme || 'auto', reducedMotion: reduced, consoleErrors, axeCount, screenshot: shot, selectedBad, redCount, badgeOverlaps: badgeBad });
   await ctx.close();
 }
 
@@ -129,3 +160,4 @@ if (out) fs.writeFileSync(out, JSON.stringify(report, null, 1));
 else console.log(JSON.stringify(report, null, 1));
 if (findings.length) { console.error(`ui-walk: ${findings.length} finding(s)`); process.exit(1); }
 console.error('ui-walk: clean');
+}

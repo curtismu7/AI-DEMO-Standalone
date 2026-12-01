@@ -1,3 +1,4 @@
+# sha256 of the optional diagram animation. Re-pin: shasum -a 256 ArrowAnimation.jsx ArrowAnimation.test.js arrowPlayer.js arrowPlayer.test.js > animation.sha256
 1e9484cb460960fe1349b817b2eb6cdfc269f43f9cab82e71164d169633c4976  ArrowAnimation.jsx
 d179ccaa94e282819fb38ca6b82555a657b95a9b7f00dfe2f8ea2e830b37b099  ArrowAnimation.test.js
 4fabcdbe48f9b991dfcf73bf79e8986db526fdea2013f8f9ae21b254cc8cdd29  arrowPlayer.js

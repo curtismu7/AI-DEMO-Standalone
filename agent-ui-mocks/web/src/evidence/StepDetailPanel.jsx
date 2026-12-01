@@ -102,12 +102,12 @@ export default function StepDetailPanel({ hops = [], selected = null, onSelect, 
         </div>
         <span className="ev-spacer" />
         <span className="sq-grp" role="group" aria-label="Detail text size">
-          <button type="button" aria-label="Smaller text" disabled={zoom <= Z_MIN} onClick={() => stepZoom(-Z_STEP)}>A−</button>
+          <button type="button" aria-label="A− smaller text" title="Smaller text" disabled={zoom <= Z_MIN} onClick={() => stepZoom(-Z_STEP)}>A−</button>
           <span data-testid="sdp-zoom">{zoom}%</span>
-          <button type="button" aria-label="Larger text" disabled={zoom >= Z_MAX} onClick={() => stepZoom(Z_STEP)}>A+</button>
+          <button type="button" aria-label="A+ larger text" title="Larger text" disabled={zoom >= Z_MAX} onClick={() => stepZoom(Z_STEP)}>A+</button>
         </span>
         <button type="button" aria-pressed={rfc} onClick={toggleRfc} data-testid="rfc-toggle">RFC info</button>
-        <button type="button" aria-label="Previous step" disabled={!prev} onClick={() => prev && onSelect?.(prev.n)}>‹ Prev</button>
+        <button type="button" aria-label="Prev step" disabled={!prev} onClick={() => prev && onSelect?.(prev.n)}>‹ Prev</button>
         <button type="button" aria-label="Next step" disabled={!next} onClick={() => next && onSelect?.(next.n)}>Next ›</button>
         {onClose && <button type="button" aria-label="Close step detail" onClick={onClose}>×</button>}
       </div>

@@ -1,5 +1,5 @@
 // Final UI standard wave 1, hard gate 5 (spec 2026-11-29 §6a.5): the shared sheet's structure.
-// Asserts: the .kv one-column rule is inside @media (max-width: 599px); [hidden] is the last rule
+// Asserts: legacy broad panel rules cannot undo the shared .kv phone layout; [hidden] is the last rule
 // with its variants; the selected-state rule has no accent background; .shell-bar :focus-visible
 // still uses --on-box; there is no .review selector.
 import test from 'node:test';
@@ -14,12 +14,16 @@ const SHEET = path.resolve(HERE, '..', 'shared', 'standalone-ui.css');
 const src = fs.readFileSync(SHEET, 'utf8');
 const parsed = parseCss(src, 'standalone-ui.css');
 
-test('the .kv one-column rule is inside @media (max-width: 599px)', () => {
+test('the .kv one-column rule is inside @media (max-width: 599px) and cannot be overridden by a legacy panel rule', () => {
   const rules = parsed.rules.filter((r) => /\.kv\b/.test(r.selector) && /grid-template-columns/.test(JSON.stringify(r.decls)));
-  assert.ok(rules.length >= 1, 'a .kv grid-template-columns rule exists');
-  for (const r of rules) {
-    const inMedia = r.at.some((a) => /max-width:\s*599px/.test(a));
-    assert.ok(inMedia, `.kv one-column rule must be inside @media (max-width: 599px), found at-rules: [${r.at.join(', ')}]`);
+  const desktop = rules.find((r) => r.selector === '.kv' && r.at.length === 0);
+  assert.equal(desktop?.decls.find((d) => d.prop === 'grid-template-columns')?.value, 'max-content 1fr', 'desktop is two columns');
+  const mobile = rules.filter((r) => r.selector.split(',').some((s) => s.trim() === '.kv') && r.at.some((a) => /max-width:\s*599px/.test(a)));
+  assert.equal(mobile.length, 1);
+  assert.equal(mobile[0].decls.find((d) => d.prop === 'grid-template-columns')?.value, '1fr');
+  assert.ok(mobile[0].line > (desktop?.line || 0), 'the phone rule follows the desktop component');
+  for (const r of rules.filter((r) => r.selector !== '.kv' && r.selector.split(',').some((s) => s.trim() === '.kv'))) {
+    assert.ok(r.at.some((a) => /max-width:\s*599px/.test(a)), `.kv may not occur in a broad unconditional selector: ${r.selector}`);
   }
 });
 

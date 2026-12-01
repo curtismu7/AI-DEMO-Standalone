@@ -757,10 +757,10 @@ input[aria-invalid="true"] { border-color: var(--danger-text); }
   margin-left: 0.25rem;
 }
 
-/* Phone width: key-value lists drop to one column (final UI standard §2.4: this was
-   unconditional and forced every .kv everywhere; wrapped in 2026-11-29). */
+/* Phone width: legacy key-value panels drop to one column (final UI standard §2.4).
+   The standard .kv component has its own two-column / phone rule in the component block. */
 @media (max-width: 599px) {
-  .story__summary, .poison dl, .hashes, .kv {
+  .story__summary, .poison dl, .hashes {
     grid-template-columns: 1fr;
   }
 }
