@@ -10,7 +10,7 @@ export default function AgentRunLayout({ agent, evidence, folded, onFold, onAnsw
   const [answerRequest, setAnswerRequest] = useState(0);
   const [call, setCall] = useState(null);
   const requestAnswer = useCallback(() => { setAnswerRequest((value) => value + 1); }, []);
-  const value = useMemo(() => ({ folded, onFold, onAnswer: requestAnswer }), [folded, onFold, requestAnswer]);
+  const value = useMemo(() => ({ folded, onFold, onAnswer: requestAnswer, defaultFolded: true }), [folded, onFold, requestAnswer]);
   const callChange = useCallback((next) => setCall(next), []);
   return (
     <AgentFold.Provider value={value}>

@@ -244,7 +244,8 @@ export default function AgentColumn({ agent, status = "ready", now, beat, starte
   if (onFold === undefined) onFold = foldContext.onFold;
   if (onAnswer === undefined) onAnswer = foldContext.onAnswer;
   const foldKey = `agent-run.folded:${typeof window === "undefined" ? "page" : window.location.pathname}`;
-  const [ownFold, setOwnFold] = useState(() => readPref(foldKey, (v) => v === "true" || v === "false", "true") === "true");
+  // The standard fold starts inside AgentRunLayout. A standalone AgentColumn keeps its existing public behavior.
+  const [ownFold, setOwnFold] = useState(() => readPref(foldKey, (v) => v === "true" || v === "false", String(foldContext.defaultFolded === true)) === "true");
   const folded = controlledFold ?? foldContext.folded ?? ownFold;
   const setFolded = (next) => { const value = typeof next === "function" ? next(folded) : next; setOwnFold(value); writePref(foldKey, String(value)); onFold?.(value); };
   const root = useRef(null);

@@ -32,6 +32,10 @@ function Page({ held = false, active = true, composer = { kind: "chat", onSubmit
 beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 describe("agent fold and in-page full screen", () => {
+  test("a direct AgentColumn keeps its existing expanded approval card by default", () => {
+    render(<AgentColumn agent={{ name: "Test agent" }} renderTurn={() => <div className="approval"><button type="button">Approve</button></div>} turns={[{ id: 1 }]} composer={<p>Composer</p>} />);
+    expect(screen.getByRole("button", { name: "Approve" })).toBeTruthy();
+  });
   test("starts folded, remembers the choice, preserves a typed draft and opens on a hold", () => {
     const { rerender, unmount } = render(<Page />);
     expect(screen.getByTestId("agent-column")).toHaveAttribute("hidden");
