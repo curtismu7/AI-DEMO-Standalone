@@ -1,5 +1,4 @@
 // Story overlay, toggle and bar (vitest + Testing Library + jsdom). Run where the folder is vendored (web/src/story/).
-import storyCss from "./story.css?raw";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import StoryToggle, { readView, storyKey } from "./StoryToggle";
@@ -636,6 +635,86 @@ describe("createOverlay", () => {
     } finally { HTMLElement.prototype.getBoundingClientRect = orig; Object.defineProperties(window, oldSize); }
   });
 
+  test("regression: a long actionable phone instruction remains fully readable without covering its control", () => {
+    document.body.innerHTML = '<div id="evidence"><button id="go">Call as the agent</button></div><div class="story-bar"></div>';
+    const go = document.getElementById("go");
+    go.scrollIntoView = vi.fn();
+    const rect = (x) => ({ ...x, right: x.left + x.width, bottom: x.top + x.height });
+    let goTop = 720;
+    go.getBoundingClientRect = () => rect({ left: 46, top: goTop, width: 134, height: 44 });
+    go.scrollIntoView = vi.fn(() => { goTop = 481; });
+    document.getElementById("evidence").getBoundingClientRect = () => rect({ left: 12, top: 400, width: 366, height: 150 });
+    const bar = { left: 14, top: 580, width: 362, height: 156 };
+    document.querySelector(".story-bar").getBoundingClientRect = () => rect(bar);
+    const orig = HTMLElement.prototype.getBoundingClientRect;
+    const oldSize = Object.fromEntries(["innerWidth", "innerHeight"].map((name) => [name, Object.getOwnPropertyDescriptor(window, name)]));
+    Object.defineProperties(window, { innerWidth: { value: 390, configurable: true }, innerHeight: { value: 844, configurable: true } });
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      if (this.classList.contains("story-bub")) {
+        const constrained = this.style.maxHeight ? Math.min(371, parseFloat(this.style.maxHeight)) : 371;
+        return rect({ left: parseFloat(this.style.left) || 0, top: parseFloat(this.style.top) || 0, width: 366, height: constrained });
+      }
+      return orig.call(this);
+    };
+    const oldScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight");
+    Object.defineProperty(HTMLElement.prototype, "scrollHeight", { configurable: true, get() { return this.classList.contains("story-bub") ? 371 : 0; } });
+    const o = mk({ follow: true });
+    o.proof({ cells: [{ label: "hops run", value: 1 }], top: () => 0 });
+    document.querySelector(".story-proof").getBoundingClientRect = () => rect({ left: 0, top: 0, width: 390, height: 129, bottom: 129 });
+    o.rail({ scenes: [{ key: "decision", label: "Decision" }], index: 0, step: 1, steps: 1 });
+    document.querySelector(".story-rail").getBoundingClientRect = () => rect({ left: 0, top: 764, width: 390, height: 80 });
+    try {
+      o.cap({ n: 1, total: 1, title: "Executed once, and the approval is spent", text: "x", target: "#evidence", actionTarget: go, prefer: "below", lines: ["PERMITTED — it executed", "receipt — single-use, amount-bound."] });
+      // The second (late-bar) draw uses the previous card's measured geometry.
+      o.cap({ n: 1, total: 1, title: "Executed once, and the approval is spent", text: "x", target: "#evidence", actionTarget: go, prefer: "below", lines: ["PERMITTED — it executed", "receipt — single-use, amount-bound."] });
+      const p = placed(); const action = go.getBoundingClientRect();
+      const liveBubble = document.querySelector(".story-bub");
+      const maxHeight = liveBubble.style.maxHeight;
+      expect(maxHeight, JSON.stringify({ p, maxHeight, calls: go.scrollIntoView.mock.calls })).not.toBe("");
+      expect(p.top + parseFloat(maxHeight)).toBeLessThan(action.top);
+      expect(document.querySelector(".story-bub").tabIndex).toBe(0);
+      expect(document.querySelector(".story-bub").getAttribute("role")).toBe("region");
+      expect(document.querySelector(".story-bub").getAttribute("aria-label")).toContain("Scroll for the complete instruction.");
+      expect(document.querySelector(".story-bub").style.overflowY).toBe("auto");
+      expect(document.querySelector(".story-bub").scrollHeight).toBe(371);
+      expect([...document.querySelectorAll(".story-bub li")].map((e) => e.textContent)).toContain("receipt — single-use, amount-bound.");
+      const hl = document.querySelector(".story-hl");
+      expect(action.top - 5).toBe(parseFloat(hl.style.top));
+      expect(action.bottom + 5).toBeLessThan(bar.top);
+      liveBubble.focus();
+      o.cap({ n: 1, total: 1, title: "Executed once, and the approval is spent", text: "x", target: "#evidence", actionTarget: go, prefer: "below", lines: ["PERMITTED — it executed", "receipt — single-use, amount-bound."] });
+      expect(document.activeElement).toBe(document.querySelector(".story-bub-action"));
+      fireEvent.keyDown(document.activeElement, { key: "End" });
+      expect(document.activeElement.scrollTop).toBe(371);
+      fireEvent.keyDown(document.activeElement, { key: "Home" });
+      fireEvent.keyDown(document.activeElement, { key: "ArrowDown" });
+      expect(document.activeElement.scrollTop).toBe(40);
+      o.cap({ n: 1, total: 1, title: "Executed once, and the approval is spent", text: "x", target: "#evidence", actionTarget: go, prefer: "below", lines: ["PERMITTED — it executed", "receipt — single-use, amount-bound."] });
+      expect(document.activeElement).toBe(document.querySelector(".story-bub-action"));
+      expect(document.activeElement.scrollTop).toBe(40);
+    } finally { o.destroy(); if (oldScrollHeight) Object.defineProperty(HTMLElement.prototype, "scrollHeight", oldScrollHeight); else delete HTMLElement.prototype.scrollHeight; HTMLElement.prototype.getBoundingClientRect = orig; Object.defineProperties(window, oldSize); }
+  });
+
+  test("long informational captions and video prompts retain their whole unclipped presentation", () => {
+    document.body.innerHTML = '<button id="go">Go</button>';
+    const rect = (x) => ({ ...x, right: x.left + x.width, bottom: x.top + x.height });
+    const go = document.getElementById("go");
+    go.scrollIntoView = vi.fn();
+    document.getElementById("go").getBoundingClientRect = () => rect({ left: 46, top: 481, width: 134, height: 44 });
+    const orig = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function () { return this.classList.contains("story-bub") ? rect({ left: 0, top: 0, width: 366, height: 371 }) : orig.call(this); };
+    const oldSize = Object.fromEntries(["innerWidth", "innerHeight"].map((name) => [name, Object.getOwnPropertyDescriptor(window, name)]));
+    Object.defineProperties(window, { innerWidth: { value: 390, configurable: true }, innerHeight: { value: 844, configurable: true } });
+    try {
+      mk().cap({ n: 1, total: 1, title: "Full facts", text: "All text stays.", target: go });
+      expect(document.querySelector(".story-bub").style.maxHeight).toBe("");
+      expect(document.querySelector(".story-bub").getAttribute("tabindex")).toBeNull();
+      mk({ follow: false }).cap({ n: 1, total: 1, title: "Video facts", text: "All text stays.", target: go, actionTarget: go });
+      expect(document.querySelector(".story-bub").style.maxHeight).toBe("");
+      expect(document.querySelector(".story-bub").getAttribute("tabindex")).toBeNull();
+    } finally { HTMLElement.prototype.getBoundingClientRect = orig; Object.defineProperties(window, oldSize); }
+  });
+
   // A non-actionable panel taller than the remaining phone band cannot be
   // separated from a full-width caption without changing the presentation.
   // Browser evidence keeps this residual intersection explicit and failing.
@@ -652,8 +731,14 @@ describe("createOverlay", () => {
     } finally { Object.defineProperties(window, oldSize); }
   });
 
-  // Reduced-motion cascade is verified in Chromium, whose CSS engine implements
-  // prefers-reduced-motion and transition shorthand (jsdom does not). See the PR evidence.
+  test("the injected highlight and shared rail transitions stop under reduced motion", () => {
+    mk().cap({ n: 1, total: 1, title: "t", text: "x" });
+    const injected = document.getElementById("story-style");
+    expect(injected.textContent).toContain("@media (prefers-reduced-motion:no-preference){.story-hl{transition:all .25s}}");
+    expect(injected.textContent).toContain("@media (prefers-reduced-motion:reduce){.story-rail .story-rail-seg i{transition:none !important}}");
+    // The actual cascaded values are separately measured in Chromium; jsdom
+    // does not implement prefers-reduced-motion or the transition shorthand.
+  });
 
   test("regression: an explicit bottom-left phone caption clears its target and the bar", () => {
     const rect = (x) => ({ ...x, right: x.left + x.width, bottom: x.top + x.height });
@@ -787,6 +872,19 @@ describe("createOverlay", () => {
     expect(document.querySelector(".story-hl").style.top).toBe("95px");          // still where it was drawn
     expect(document.querySelector(".story-bub")).toBe(bub);                      // the very same node: nothing was redrawn
     o.destroy();
+  });
+
+  test("regression: a narrow recorded video keeps nearest scrolling and never changes fixed-sheet styles", () => {
+    document.body.innerHTML = '<div style="position:fixed"><button id="send">Send</button></div>';
+    const oldSize = Object.fromEntries(["innerWidth", "innerHeight"].map((name) => [name, Object.getOwnPropertyDescriptor(window, name)]));
+    Object.defineProperties(window, { innerWidth: { value: 390, configurable: true }, innerHeight: { value: 844, configurable: true } });
+    const t = document.getElementById("send");
+    const scroll = vi.spyOn(t, "scrollIntoView").mockImplementation(() => {});
+    try {
+      const o = mk({ follow: false }); o.cap({ n: 1, total: 1, title: "t", text: "x", target: t });
+      expect(scroll).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+      expect(t.parentElement.getAttribute("style")).toBe("position:fixed");
+    } finally { Object.defineProperties(window, oldSize); }
   });
 
   test("regression: the highlight follows a resize, and stops following once cleared", async () => {
@@ -956,6 +1054,16 @@ describe("StoryBar", () => {
     const s = fakeStory({ playing: true }); render(<StoryBar story={s} />);
     document.getElementById("page").dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
     expect(s.calls.filter((c) => c[0] === "manualInput")).toHaveLength(0);
+  });
+
+  test("a bounded action instruction keeps its own vertical scrolling and Escape, while horizontal arrows still navigate", () => {
+    document.body.innerHTML = '<div class="story-bub-action" tabindex="0" role="region" aria-label="Instruction. Scroll for the complete instruction."></div>';
+    const s = fakeStory(); render(<StoryBar story={s} />);
+    const reader = document.querySelector(".story-bub-action"); reader.focus();
+    for (const key of ["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End"]) fireEvent.keyDown(reader, { key });
+    expect(s.calls.map((c) => c[0]).filter((n) => n !== "manualInput")).toEqual([]);
+    fireEvent.keyDown(reader, { key: "ArrowRight" }); fireEvent.keyDown(reader, { key: "ArrowLeft" }); fireEvent.keyDown(reader, { key: "Escape" });
+    expect(s.calls.map((c) => c[0]).filter((n) => n !== "manualInput")).toEqual(["next", "back", "exit"]);
   });
 
   test("when the story is done, Play is disabled and Restart appears", () => {

@@ -24,7 +24,8 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   const css = `
   @media (prefers-reduced-motion:reduce){.story-rail .story-rail-seg i{transition:none !important}}
   .story-rail[hidden],.story-proof[hidden]{display:none}
-  .story-hl{position:fixed;z-index:${z + 4};border:3px solid var(--accent);border-radius:10px;box-shadow:0 0 0 9999px color-mix(in srgb, var(--box-dark) 30%, transparent);pointer-events:none;transition:all .25s}
+  .story-hl{position:fixed;z-index:${z + 4};border:3px solid var(--accent);border-radius:10px;box-shadow:0 0 0 9999px color-mix(in srgb, var(--box-dark) 30%, transparent);pointer-events:none}
+  @media (prefers-reduced-motion:no-preference){.story-hl{transition:all .25s}}
   .story-bub{box-sizing:border-box;position:fixed;z-index:${z + 5};width:${px(470)};max-width:calc(100vw - 24px);background:var(--surface);color:var(--text);border:3px solid var(--accent);border-radius:20px;padding:${px(14)} ${px(20)} ${px(14)} ${px(64)};font:${px(18)}/1.4 var(--font-primary),sans-serif;box-shadow:0 14px 36px var(--shadow-ink)}
   .story-bub .n{position:absolute;left:${px(14)};top:${px(14)};width:${px(36)};height:${px(36)};border-radius:50%;background:var(--accent);color:var(--on-accent);font:700 ${px(19)}/${px(36)} var(--font-primary),sans-serif;text-align:center}
   .story-bub h3{margin:0 0 4px;font-size:${px(19)};color:var(--text) !important;font-weight:800}
@@ -294,8 +295,9 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   // The highlight and the bubble are measured when drawn; they are measured again when the page scrolls or the window is resized.
   // `follow: false` (the recorded video) draws a caption ONCE and leaves it exactly there: no re-measuring on scroll or resize, no watching the bar. Live Story follows.
   const reflow = (scroll = false) => { if (!follow || raf !== null) return; raf = (view.requestAnimationFrame || ((f) => view.setTimeout(f, 16)))(() => { raf = null; measureEffects(); watchHeader(); if (lastCap) draw(lastCap, scroll && (view.innerWidth || 1200) < 600); }); };
-  const listen = () => { if (!follow) return; view.addEventListener('resize', reflow); view.addEventListener('scroll', reflow, true); };
-  const unlisten = () => { view.removeEventListener('resize', reflow); view.removeEventListener('scroll', reflow, true); };
+  const scrolled = (e) => { if (e.target?.classList?.contains('story-bub-action')) return; reflow(); };
+  const listen = () => { if (!follow) return; view.addEventListener('resize', reflow); view.addEventListener('scroll', scrolled, true); };
+  const unlisten = () => { view.removeEventListener('resize', reflow); view.removeEventListener('scroll', scrolled, true); };
 
   // The bar changes size as its message changes, and may not be mounted yet when the first bubble is drawn: watch it, and draw once more on the next frame.
   let ro = null; let watched = null;
@@ -360,7 +362,7 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   }
 
   function phoneScrollRoom(anchor, scroll, center = false, tr0 = null, caption = null) {
-    if (!scroll || !anchor) return;
+    if (!follow || !scroll || !anchor) return;
     const vw = view.innerWidth || 1200;
     if (vw >= 600) return;
     const bar = doc.querySelector('.story-bar');
@@ -419,6 +421,11 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   function draw(o, scroll) {
     const sameFixedTarget = fixedRoom && scroll === false && (resolve(o.actionTarget) || resolve(o.target)) === fixedRoom.target;
     if (!sameFixedTarget) restoreFixedRoom();
+    // A geometry redraw can replace a focused reading card. Preserve its reading
+    // position as well as focus; its own scroll events do not trigger this redraw.
+    const activeReading = doc.activeElement?.classList?.contains('story-bub-action') ? doc.activeElement : null;
+    const readingFocus = !!activeReading;
+    const readingTop = activeReading?.scrollTop || 0;
     ensure(); wipe();
     const vw = view.innerWidth || 1200; const vh = (view.innerHeight || 800) - (railEl ? railEl.getBoundingClientRect().height : 0); let W = Math.round(470 * S); const vt = proofEl ? Math.max(0, proofEl.getBoundingClientRect().bottom) : 0;   // the proof strip's bottom is the top edge; the chapter rail is the bottom edge
     const GAP = 26; const M = 12;
@@ -465,7 +472,36 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
       b.append(bs);
     }
     b.style.visibility = 'hidden'; root().appendChild(b); els.push(b);
-    const br = b.getBoundingClientRect(); const H = br.height; if (br.width) W = br.width;   // measured: on a narrow screen the bubble is narrower than 470
+    let br = b.getBoundingClientRect();
+    // The phone prompt is an instruction beside a control. If its full
+    // reading card cannot coexist with that control and the bar, keep every
+    // word in a keyboard-focusable scroll area rather than covering the only
+    // enabled press target. Desktop/video and informational panels are intact.
+    const actionBefore = r0 || action?.getBoundingClientRect();
+    const actionBar = doc.querySelector('.story-bar')?.getBoundingClientRect();
+    /* Geometry is measured, not assumed, on every redraw. */
+    if (shortPhone && action && actionBefore && actionBar?.width) {
+      const available = Math.min(br.height, actionBefore.top - vt - GAP, actionBar.top - vt - M * 2);
+      if (available >= 100 && available < br.height) {
+        b.classList.add('story-bub-action');
+        b.tabIndex = 0;
+        b.setAttribute('role', 'region');
+        b.setAttribute('aria-label', `${o.title}. Scroll for the complete instruction.`);
+        b.style.maxHeight = `${Math.floor(available)}px`;
+        b.style.overflowY = 'auto';
+        b.style.overscrollBehavior = 'contain';
+        b.addEventListener('keydown', (e) => {
+          if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+          const page = Math.max(40, b.clientHeight - 20);
+          const moves = { ArrowDown: 40, ArrowUp: -40, PageDown: page, PageUp: -page };
+          if (!(e.key in moves) && !['Home', 'End'].includes(e.key)) return;
+          e.preventDefault();
+          b.scrollTop = e.key === 'Home' ? 0 : e.key === 'End' ? b.scrollHeight : Math.max(0, b.scrollTop + moves[e.key]);
+        });
+        br = b.getBoundingClientRect();
+      }
+    }
+    const H = br.height; if (br.width) W = br.width;   // measured: on a narrow screen the bubble is narrower than 470
     let left; let top; let side = null;
     if (o.place === 'bl') { left = M + 8; top = vh - H - 24; }
     else if (!r) { left = (vw - W) / 2; top = vh - H - 40; }
@@ -514,6 +550,7 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
       side = fin.left >= r.right ? 'right' : fin.right <= r.left ? 'left' : fin.top >= r.bottom ? 'below' : fin.bottom <= r.top ? 'above' : null;
     }
     b.style.left = `${left}px`; b.style.top = `${top}px`; b.style.visibility = 'visible';
+    if (readingFocus && b.classList.contains('story-bub-action')) { b.focus({ preventScroll: true }); b.scrollTop = Math.min(readingTop, Math.max(0, b.scrollHeight - b.clientHeight)); }
     if (r && r.width > 0 && r.height > 0 && side && o.place !== 'bl') {
       const tail = el('div', 'story-tail');
       const cx = Math.max(left + 26, Math.min(left + W - 26, (r.left + r.right) / 2)); const cy = Math.max(top + 26, Math.min(top + H - 26, (r.top + r.bottom) / 2));

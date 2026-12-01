@@ -92,6 +92,7 @@
 .rl-f__n { display: inline-flex; align-items: center; justify-content: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; border: 2px solid var(--lane, var(--border)); background: var(--surface-2); color: var(--text); font-weight: 800; font-size: var(--fs-xs); }
 .rl-f__l { font-size: var(--fs-xs); color: var(--muted); font-weight: 700; }
 .rl-f__t { color: var(--text); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.rl-f__narrative { color: var(--text); font-size: var(--fs-xs); overflow-wrap: anywhere; }
 .rl-f__fact { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--status-info); overflow-wrap: anywhere; }
 .rl-f__st { margin-top: auto; font-size: var(--fs-xs); color: var(--status-ok); font-weight: 700; }
 .rl-f[data-verdict="deny"] .rl-f__st { color: var(--danger-text); }

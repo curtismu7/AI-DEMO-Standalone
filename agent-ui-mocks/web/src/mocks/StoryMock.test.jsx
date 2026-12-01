@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
-import { describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 import StoryMock from "./StoryMock";
 
 const next = async () => { await act(async () => { fireEvent.click(screen.getByTestId("story-next")); }); };
@@ -7,6 +7,14 @@ const back = async () => { await act(async () => { fireEvent.click(screen.getByT
 const story = async () => { await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Story", exact: true })); }); };
 const openingSlide = () => waitFor(() => expect(document.querySelector('.story-slide')).toHaveTextContent('One page, three Story effects'));
 
+// Restore explicit geometry here: shared overlay tests replace the prototype's
+// zero-sized jsdom boxes, and defer their own restoration to an async teardown.
+beforeEach(() => {
+  HTMLElement.prototype.getBoundingClientRect = function () {
+    if (this.classList?.contains("story-bar")) return { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 };
+    return { left: 20, top: 100, width: 300, height: 100, right: 320, bottom: 200 };
+  };
+});
 describe("isolated Story mock harness", () => {
   test("starts with an opening slide and reaches spotlight and chapter bubbles", async () => {
     render(<StoryMock />);
@@ -83,12 +91,20 @@ describe("isolated Story mock harness", () => {
 
   test("repeated Story to Demo switches destroy every overlay listener and observer", async () => {
     const disconnects = [];
-    const additions = [];
-    const removals = [];
+    const active = new Set();
+    const overlayListener = (listener, event, callback) => listener === window && ((event === 'resize' && callback.name === 'reflow') || (event === 'scroll' && callback.name === 'scrolled'));
     const origAdd = window.addEventListener;
     const origRemove = window.removeEventListener;
-    window.addEventListener = function(...args) { additions.push([this, ...args]); return origAdd.apply(this, args); };
-    window.removeEventListener = function(...args) { removals.push([this, ...args]); return origRemove.apply(this, args); };
+    window.addEventListener = function(...args) {
+      const result = origAdd.apply(this, args);
+      if (overlayListener(this, ...args) && ![...active].some((entry) => entry[0] === this && entry[1] === args[0] && entry[2] === args[1])) active.add([this, args[0], args[1]]);
+      return result;
+    };
+    window.removeEventListener = function(...args) {
+      const result = origRemove.apply(this, args);
+      for (const entry of active) if (entry[0] === this && entry[1] === args[0] && entry[2] === args[1]) active.delete(entry);
+      return result;
+    };
     const Observer = globalThis.ResizeObserver;
     globalThis.ResizeObserver = class extends Observer {
       constructor(callback) { super(callback); this.disconnected = false; disconnects.push(this); }
@@ -98,11 +114,9 @@ describe("isolated Story mock harness", () => {
       const app = render(<StoryMock />);
       for (let i = 0; i < 3; i += 1) {
         await story(); await openingSlide(); await next();
-        expect(additions.some(([, event, callback]) => (event === 'resize' || event === 'scroll') && callback.name === 'reflow')).toBe(true);
-        additions.length = 0; removals.length = 0;
+        expect(active).toHaveLength(2);
         await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Demo", exact: true })); });
-        expect(removals.filter(([, event, callback]) => (event === 'resize' || event === 'scroll') && callback.name === 'reflow')).toHaveLength(2);
-        expect(additions.filter(([, event, callback]) => (event === 'resize' || event === 'scroll') && callback.name === 'reflow')).toHaveLength(0);
+        expect(active).toHaveLength(0);
       }
       expect(disconnects.length).toBeGreaterThan(0);
       expect(disconnects.every((observer) => observer.disconnected)).toBe(true);
