@@ -1,0 +1,5 @@
+# Who must review changes to the ui-patterns check (the per-page UI pattern gate in CI).
+# Owner: curtismu7. The check, its rules, its allowlist of enforced pages and its tests.
+/scripts/check-ui-patterns.mjs        @curtismu7
+/scripts/ui-pattern-converted.txt     @curtismu7
+/test/ui-patterns*.test.mjs           @curtismu7
