@@ -45,7 +45,7 @@ Live values (the answer's first sentence, states, challenge parameters) are read
 - **Play for me** is optional. It sends the pre-filled prompt for the viewer and advances on a per-step hold. It never runs in Demo mode, and it stops on any manual input (click, key, Exit).
 - **Speed: slower / normal / faster, plus Pause.** The choice persists in `localStorage` and defaults to Normal.
   - **Normal is an exact match of the video (both read hold.js):** a bubble is held `max(5.0, words x 0.30 + 2.2)` seconds, or the step's own fixed `secs` (for example a prompt step); a slide is held `min(15.0, max(6.0, words x 0.25 + 3.0))` seconds (the ceiling was 10 until 2026-11-30).
-  - Slower multiplies every hold by 1.5 and faster by 0.67, but no speed takes a hold below its reading floor (words x 60 / 220 seconds), so Faster shortens the padding and never the reading time. Pause freezes the current bubble, and resume continues with the time left.
+  - Slower multiplies every hold by 1.5 and faster by 0.67, but Faster never takes a hold below its reading floor (words x 60 / 220 seconds, and never above the Normal hold), so it shortens the padding and never the reading time. Normal and Slower are the plain formula. Pause freezes the current bubble, and resume continues with the time left.
 - The hold formulas live in **one shared function** (`shared/story/hold.js`). The video's `take.py` uses it too, so Normal cannot drift from the video. A test computes the shared function and the video's formula over every step and fails on any difference.
 - Play never advances on a timer **past a run**: it waits for the step's trigger (`run-done` or `frame`), with a timeout, and stops with a message if the run failed or timed out. It never skips past a failed run.
 

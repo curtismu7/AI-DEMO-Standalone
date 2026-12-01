@@ -47,7 +47,7 @@ test('words() splits on any whitespace like Python split(), and survives null', 
 test('the reading floor: no speed multiplier goes below words x 60 / 220; no floor given is the old behaviour', () => {
   assert.equal(READ_WPM_MAX, 220);
   assert.equal(readFloorSecs(0), 0); assert.equal(readFloorSecs(null), 0);
-  assert.equal(holdMs(8.2, 'faster', 9), 9000);
+  assert.equal(holdMs(8.2, 'faster', 7), 7000, 'Faster stops at the floor');
   assert.equal(holdMs(8.2, 'faster'), Math.round(8.2 * 0.67 * 1000));
   assert.equal(holdMs(8.2, 'slower', 9), 12300, 'the floor never changes Slower');
   assert.equal(holdMs(8.2, 'normal', 0), 8200);
@@ -65,4 +65,17 @@ test('unreadable: a 70-word slide is listed, a 40-word slide is not, a fixed-sec
 test('a step shown at Faster is held at least its reading time even when the formula x 0.67 is shorter', () => {
   const text = w(50);   // 50 words: formula 17.2 s, x0.67 = 11.5 s, floor 13.6 s
   assert.equal(holdMs(bubbleHold(text, []), 'faster', readFloorSecs(50)), Math.round(readFloorSecs(50) * 1000));
+});
+
+test('the floor never takes a hold above its own Normal hold: the 15 s slide ceiling stands, and Slower is the plain multiple', () => {
+  const slide = (n) => ({ lead: w(n), colA: { lines: [] }, colB: { lines: [] }, verdict: 'v' });
+  for (const n of [1, 12, 40, 54, 55, 82, 83, 92, 200]) {
+    const secs = slideHold(slide(n)); const floor = readFloorSecs(n + 1);
+    assert.equal(holdMs(secs, 'normal', floor), Math.round(secs * 1000), `${n} words, Normal`);
+    assert.equal(holdMs(secs, 'slower', floor), Math.round(secs * 1.5 * 1000), `${n} words, Slower`);
+    const faster = holdMs(secs, 'faster', floor);
+    assert.ok(faster <= Math.round(secs * 1000), `${n} words: Faster is never slower than Normal`);
+    assert.equal(faster, Math.round(Math.max(secs * 0.67, Math.min(floor, secs)) * 1000), `${n} words, Faster`);
+  }
+  assert.equal(holdMs(8.2, 'faster', 9), 8200, 'a floor above the hold stops at the hold');
 });
