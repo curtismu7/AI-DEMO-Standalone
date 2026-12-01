@@ -1,5 +1,7 @@
 # Final UI build map: what exists, what to reuse, what to build (waves 2 and 4)
 
+> **Implementation reconciliation (2026-12-01).** A1–A6 are built and verified in shared packages and `agent-ui-mocks`; no lab conversion or fleet re-vendor is part of that work. The surveys and package row statuses below are historical planning context. Current behavior, evidence and caveats: `docs/specs/2026-12-01-shared-gates-a5.md`; current binding runtime rules: `docs/specs/2026-11-29-final-ui-standard.md`. Section 5's questions are answered by the binding **OWNER DECISIONS** below; they are not a fresh invitation to reverse them.
+
 > **Status (2026-11-30).** Read with `docs/specs/2026-11-29-final-ui-standard.md` (the contract) and `docs/CONVERT-A-LAB-TO-FINAL-UI.md` (how a lab is converted, and the protocol for building a missing component). This map was surveyed before #775, #781 and #782, so every line number is as of the commits named below: re-check each with `git show origin/main:<path>` before you edit. Since the survey: **wave 4 rows 4.1 to 4.9 are DONE** (#782), including D6 (the TopMenu `children` nav slot and the phone sheet). **4.10 (D7, the shared diagram control bar) and 4.11 (the pin tests and `check-top-menu.sh --pin`) are NOT done.** The tokens listed as missing in section 0 (`--fs-*`, `--hop-ms`, `--flow-*`, `--accent-line`, `--z-dock`, `.seg`, `.mode-chip`) now exist on main (#781, #782). `.step-num`, `.chip[data-tone]`, `.code-tag`, `.notice[data-tone]`, `.verdict`, `.now`, `.card-grid`, `.well` and `.ln.hl` (the W3 component CSS) are still missing, and all of wave 2 is still to build. Where a row below says "the owner decided", the decision is binding (section "OWNER DECISIONS").
 
 Read-only merge of surveys 1-3. Checked again with `git show` on AI-DEMO-Standalone origin/main **6cd8c05c** and each lab's origin/main: hitl-mfa-lab-LAB **67d1661**, privilege-gateway-client-LAB (pgc) **3c560cd**, customer-agent-LAB **074c924**, and hitl `origin/shadcn-approval-desk` **a2c6b1a**. Spec: `docs/specs/2026-11-29-final-ui-standard.md` (on main).
@@ -116,7 +118,9 @@ Build order runs top to bottom. Packages in the same phase can run in parallel.
 3. **WP4-H2 Close-out.** Re-sync the mocks, run the Playwright walk at 1600 and 375 in light and dark (header height ≤64px, 200% text wraps to the sheet), and record the expected red. Then roll out to the 112 labs in batches of 5 with `revendor-all.mjs` and `rollout-palette.mjs`.
 4. (Only if D7 is approved.) **WP4-X diagram controls** (4.10). Owns `shared/diagram-kit/controls/**` and needs a coordinated edit of `test/diagram-kit.test.mjs`. Run it after WP-A has merged, because both touch that test.
 
-## 5. Decisions needed before building
+## 5. Original questions; use the resolved decisions below
+
+D1–D7 are decided in **OWNER DECISIONS** below. D1's sticky viewport-capped column supersedes amendment 3; D2 makes the five-stage approval stepper shared; D3 keeps Motion checking in the separate meta `scripts/check-motion.mjs`; D4 scopes beams/arrowheads/quiet badges to Flow; D5 adds the evidence pin; D6 supplies the TopMenu nav slot; D7 builds shared diagram controls. Retaining these original questions explains the surveyed alternatives, but builders must follow the resolutions and current standard rather than reopen them.
 
 - **D1 (blocks WP-J and the `.beat` part of WP-CSS):** the column layout. Spec §4.5 wants a sticky `.agentcol` (`max-height: calc(100dvh - 2*var(--s-4))`). Main has the owner's amendment 3 "tall column" (`agent-run.css:43-48`: `height: max(840px, calc(200vh - 392px))`, not sticky, with the dock sticky at the bottom). The spec also moves the Now line into the dock; today it sits above the body (AgentColumn.jsx:330).
 - **D2:** is the approval stepper (Request > Policy > Human > Receipt > Executed) shared or hitl-only? Recommendation: hitl-only in wave 3. Shared `Beat` gets only the countdown and "Lapsed".
@@ -142,6 +146,13 @@ Build order runs top to bottom. Packages in the same phase can run in parallel.
 - **D5** add a pin file for `shared/evidence` (WP-C), like agent-run.
 - **D6 TopMenu gets a nav slot.** Labs pass their tabs; TopMenu lays out brand, tabs and tools in one row and moves the tabs into the phone menu sheet. Each lab's header markup changes once (wave 4 re-vendor + a small lab edit, done in the wave 4 lab passes).
 - **D7 build the shared diagram control bar in wave 4** (Simulate, Pause, Prev, Next, Speed, Reset, "Step N of M"), based on privilege-gateway-client's `stepper.js`/`useRunStepper.js`/`StepperBar.jsx`, not the legacy DiagramControls. Add it to the guide §6 wave 4 in the wave 4 PR.
+
+## Verified lessons folded into the standard (2026-12-01)
+- Compact Flow retains a vertical 650px canvas and 1.5 passport-fit cap. Relayout only for compactness, topology/order or explicit-coordinate changes; ordinary updates retain dragged geometry and measurements.
+- Reduced motion removes timed playback and speed, not Prev/Next/Reset or counters. Controlled Executed outranks receipt expiry and never renders Lapsed; revisiting the same expired receipt emits no second expiry.
+- Live Story proof follows the measured visible header. Clearing a caption retains effect listeners while proof/rail survives; listeners stop when empty/destroyed. Group only consecutive matching scene key **and label**; an ungrouped bubble is a boundary. Opening/compare/closing slides stay dark with light text in both themes.
+- Verify real browsers at 1600/1280/900/768/375, light/dark, keyboard-only and normal/reduced motion with long names and empty states. Inspect screenshots, run complete suites, preserve mutation evidence, and hand the independent reviewer the actual diff.
+- Generate pins only after file edits stop and never run competing aggregate suites in one worktree. Missing lab submodules and pre-existing pattern drift are disclosed fleet limitations, not reasons to weaken checks or convert labs in a shared-only change.
 
 
 ## Required test cases for the approval card (from two code reviews of the closed #87 desk; sent by ai-demo-standalone-40, 2026-11-30)

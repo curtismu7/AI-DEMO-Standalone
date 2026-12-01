@@ -1,6 +1,7 @@
 # Final UI standard: spec and implementation guide
 
 **Change log**
+- **2026-12-01:** recorded verified A1–A6 shared-component behavior. D1's sticky viewport-capped chat supersedes amendment 3. Added controlled approval precedence, coalesced-hold stepping, Flow relayout stability, reduced-motion controls, live Story lifecycle and mock-evidence lessons. Component APIs and normative CSS values are unchanged.
 - **2026-11-30:** added the owner's 2026-11-29/30 rules. §1 criteria 13 to 16 (evidence views, live reveal, honest verdicts and labels, Story wiring) and the Protected rule "Takes keep working". New §3.8 (Story overlay and video), §3.9 (picker group headings), §3.10 (class names) and §9 (Ping product names, with the glossary). §6b (re-vendor passes, which also holds the fleet-hygiene rules) and the rollout status table. §7 gains the video and glossary documents. The numbering of every earlier section is unchanged.
 - 2026-11-29: approved (PR #762).
 
@@ -311,10 +312,10 @@ Read first: [`docs/specs/2026-11-29-video-program.md`](2026-11-29-video-program.
    - The card is the `--box-dark` family with `--on-box` text, in light and in dark. See `.story-slide .card` in `shared/story/overlay.js`.
    - Never `--surface` for the card, and never `--on-box` text on `--surface`. That pair measures 1.03:1 and the title and verdict vanish in light theme. Wave 4 (#782) shipped exactly that, and #784 restored the dark card.
    - "Light by default" is the rule for the app page. It never applies to the slide card. Every take defaults to `THEME=light`, so this is the case that matters.
-2. **Chapter rail (video only).** On by default.
+2. **Chapter rail (video; live behavior follows item 5).** On by default in video.
    - `take.py` calls the shared overlay's `rail()` at each scene. `RAIL=0` turns it off.
    - It sits at the bottom, under the bubbles, and is hidden under every slide card, so the opening and closing slides stay clean (rule 29). It never takes clicks.
-   - The live Story bar never draws it. Only a take does.
+   - For video, the take draws the rail and a slide card hides it. Live Story follows item 5: the Story bar remains above the rail and a slide calls `rail(null)` to hide it.
    - A take with the rail also writes `chapters.txt` and the scene start times (`scenes` in `result.json`).
    - A lab gets the rail when its `take.py` adopts the shared `story_bridge` (`shared/story/VIDEO-ROLLOUT.md`). Today the reference lab is airguard-LAB (formerly meridian-air-LAB).
 3. **Receipt slide style.** An observability slide may declare `## Style` / `receipt` in `captions.md`. It then draws as a timestamped receipt, one row per log line with its origin tag (logged, simulated, reply, not logged) and a total. Same data and same rule 27 as before. Only the presentation changes. The bridge passes `style` through `story_bridge.slide_payload`.
@@ -329,9 +330,9 @@ Read first: [`docs/specs/2026-11-29-video-program.md`](2026-11-29-video-program.
 
    | Effect | API (`shared/story/overlay.js` unless noted) | Where it runs today |
    |---|---|---|
-   | Spotlight (dims all but the target, magnifies it up to 1.7x) | `cap({..., spot})` | Video only |
-   | Proof counter (a strip along the top: hops run, allowed, refused, not run) | `proof({cells, tag, elapsed})`; `proofCounts`, `proofCells` in `proof.js` | Video only |
-   | Chapter rail | `rail({scenes, index, step, steps, elapsed})` | Video only (decision) |
+   | Spotlight | Video: `cap({..., spot})` dims and magnifies up to 1.7x. Live: `createLiveSpotlight` dims/outlines without magnification. | Video and isolated live harness; lab adoption needs host wiring |
+   | Proof counter (a strip along the top: hops run, allowed, refused, not run) | `proof({cells, tag, elapsed, top})`; `proofCounts`, `proofCells` in `proof.js` | Video and isolated live harness; lab adoption needs `runHops()` and measured host offsets |
+   | Chapter rail | `rail({scenes, index, step, steps, elapsed})`; live scene helpers in `sceneRail.js` | Video and isolated live harness; lab adoption needs host wiring |
    | Allow \| Refuse (two halves, same fields, a "what differs" pill) | `slide({style:'compare', left, right, diff})` | Video only |
    | Claim chips (proven in this run, from the spec, simulated) | `cap({..., basis:{kind, source}})`; `basisCheck` | Video only |
    | Run receipt | `slide({style:'receipt'})` | Video only |
@@ -342,11 +343,13 @@ Read first: [`docs/specs/2026-11-29-video-program.md`](2026-11-29-video-program.
    - **Receipt tag colours are semantic and never red:** logged is ok, simulated is warn, reply is info, not logged is muted. Their text and background pairs, and the dark-card pairs (title, lead, column headings and verdict on the card), join the pairs in `test/palette-contrast.test.mjs` when that gate is extended. The test does not cover them today.
    - **Motion:** only the rail's fill and the spotlight's instant zoom move. Nothing blinks.
    - **Honesty:** a receipt row is only a line the lab recorded. `logged` is never used for a simulated row. A `proven` chip needs a hop that exists in the run, and is refused in a Mock run. A counter never shows a number it cannot compute: a cell with no data is left out, never drawn as 0. There is no "keys held by the agent" cell, because it has no honest data source.
-   - **Live Story (owner 2026-11-30): the spotlight, the proof counter and the chapter rail are ON in Story mode in a live app.** They are not built yet: `engine.js` passes none of the new fields to the overlay today. The build must meet these conditions, each with a test:
-     - **Spotlight:** the page stays scrollable and usable while the spotlight is up. Today the zoom is a transform on `<body>` plus `overflow:hidden` on `<html>`, which stops scrolling; that must change before it can run live. Test: scroll the page under the dim.
-     - **Proof counter:** the strip sits **under the shell header**, never over it, so Mode, Present and the Story toggle stay visible (a top-offset option on `proof()`). It appears once a run has hops. A cell with no data stays out. The host supplies `runHops()` returning `{ id, ran, decision, origin }`, and `engine.js` calls `proof()` after each run.
-     - **Chapter rail:** the Story bar sits **above** the rail, never under it (see the mock). The host supplies the scenes. A slide card hides the rail.
-     - **Every live effect** is checked in a real browser in the **light** theme (the dark-card regression was a light-theme bug), with a long lab name and the empty state (no run yet), and the screenshots are read.
+   - **Live Story (owner 2026-11-30): the spotlight, the proof counter and the chapter rail are ON in Story mode in a live app.** The optional live helpers and overlay support are in `shared/story`; an isolated host exercises them in `agent-ui-mocks`. Adoption still requires each lab's own host wiring and browser checks.
+     - **Spotlight:** the page stays scrollable and usable while the spotlight is up. The live helper outlines and clips around the target without scrolling, focusing, transforming or locking the page; it re-measures on scroll and resize, and restores only its own styles on teardown. This is not the video's magnifying transform.
+     - **Proof counter:** measure the **visible host header's bottom**, not an assumed fixed height, and place the strip below it so Mode, Present and the Story toggle stay visible. It appears once a run has hops. A cell with no data stays out. The read-only host supplies `runHops()` returning `{ id, ran, decision, origin }`; a missing, malformed or throwing reader produces no live activity, never invented proof.
+     - **Chapter rail:** the Story bar sits **above** the rail, never under it. Reserve its measured bottom space. A slide card hides the rail. Only consecutive eligible bubbles with the same `scene.key` **and** `scene.label` group; an eligible ungrouped bubble is a chapter boundary even if the next bubble reuses an earlier key and label.
+     - **Caption/effect lifecycle:** `overlay.clear()` removes the caption follower but retains scroll/resize listeners while a proof strip or chapter rail survives. Recompute placement so the highlight and bubble clear the proof's measured bottom and the rail's measured top. Listeners stop only when no caption/proof/rail remains or the overlay is destroyed.
+     - **Opening, compare and closing slides retain their fixed `--box-dark` panel and `--on-box` text in both host themes.** Do not convert them to a light surface during an app-theme pass.
+     - **Every live effect** is checked in a real browser in **light and dark**, at 1600/1280/900/768/375, with keyboard-only operation, normal and reduced motion, a long lab name and the empty state. Read the screenshots: a machine-readable zero-error result is not visual approval.
    - **Still video-only (not decided):** the receipt, Allow | Refuse, claim chips and three lengths. Receipt and Allow | Refuse need a finished run on the page, so a live version must define the "no run yet" state first. Claim chips need the host to expose the run's hops so `basisCheck` can run.
    - **Visual reference:** `docs/final-ui-standard/after-story.html` (light and dark; mirrors `shared/story/overlay.js`).
    - **Implementation guide for the live wiring:** `docs/specs/2026-11-30-live-story-effects.md` (design, acceptance criteria, work packages, kickoff prompt).
@@ -355,7 +358,7 @@ Read first: [`docs/specs/2026-11-29-video-program.md`](2026-11-29-video-program.
    - **Checker gates to add when built:** no hex or `rgba()` in `shared/story/overlay.js` and `story.css`; every vendored `shared/story` file hashes to `main`; a lab's `captions.md` that uses `## Style` passes `parseCaptions`.
 
 **Glossary: three different things are called "rail".** Always write the full name.
-- **Chapter rail (video only)**: the scene bar drawn by the Story overlay (`.story-rail`).
+- **Chapter rail (video and live Story)**: the scene bar drawn by the Story overlay (`.story-rail`); the two contexts have the rules above.
 - **Shared rail**: `shared/rail`, the setup sidebar.
 - **Flow step rail**: the numbered step strip under the Flow view (§4.4).
 
@@ -412,7 +415,7 @@ Hold behaviour:
   - arrow travel `min(0.9 s, 0.7 × speed)`, where speed is 650 ms by default, so about 0.46 s
   - node pulse: scale 1 → 1.06 → 1 over 420 ms through WAAPI, with no fill
   - ease: `easeInOut` for travel, `--ease-out` for the rest
-- **Reduced motion** (live `matchMedia` listener): no packet and no draw-in. Arrows render in their end state, and Replay and the play controls are hidden (Prev and Next stay; they move the step detail).
+- **Reduced motion** (live `matchMedia` listener): no packet and no draw-in. Arrows render in their end state. Timed Replay/Simulate/Play and speed controls are hidden in both Flow and diagram-kit controls; **Prev, Next, Reset and the single counter remain operable**. Never remove manual navigation as a side effect of reducing motion.
 - **Cleanup:** every inline style the player sets (`animation`, `stroke-dasharray`, `stroke-dashoffset`, `stroke`, `marker-end`) is removed on finish, cancel, a newer run, Reset positions and unmount. The test from section 1, item 6d proves this against a fake diagram.
 
 ### 4.4 Layout
@@ -420,18 +423,24 @@ Hold behaviour:
   - Use `lanes.js` order, then `fitView`.
   - Node boxes are `--box-dark` with `--on-box` text, 150px wide.
   - State is a 3px ring outside a 2px canvas gap: active info, then ok, deny or wait. The ring passes against the canvas in both themes (the audit's fix for rings on navy).
-- **Below 600px:** a vertical layout (actors stacked top to bottom). Reuse ReactFlow with positions computed for a column.
+- **Below 600px measured canvas width:** a vertical layout (actors stacked top to bottom). Reuse ReactFlow with positions computed for a column. The compact canvas intentionally stays **650px** tall and `FitOpen` caps compact passport fitting at **1.5 zoom** so long content remains usable; these are deliberate deviations from the hardcoded reference page, not arbitrary lab choices.
+- **Stable geometry:** recompute node positions only when compactness, topology/order or explicit coordinates change. Ordinary controlled-node updates (selection, class, labels or reveal state) preserve user-dragged positions and known measurements. Test both compact-to-wide and wide-to-compact transitions and coalesced hop updates; otherwise a viewport resize can collapse every node onto the origin.
+- **Coalesced hold/skip boundary:** Prev first returns to the held hop (hop 1); a second Prev clears to hop 0. Leading skipped hops may join the first reveal, and a run containing only skipped hops displays its preceding real hop. Sequence remains the default; Flow is opt-in.
 - **Idle (not contacted) boxes** are dimmed by fill (`color-mix(in srgb, var(--box-dark) 70%, var(--flow-canvas))`) plus a dashed outline. **Never by opacity**: the text must keep full contrast, and the boxes are still clickable. After a run ends, keep status rings only on the deciding node and the end node.
 - **Composition:** the canvas is `clamp(300px, 34vh, 360px)`, with the node row about 35% from the top. Return arcs use the space above, and human actors sit below. Hop numbers are drawn by the kit's `EdgeLabels` (`placeLabels`), never a new placer; they never overlap a box or an earlier label (the mock's `clearOf` is the mock's own version of that rule).
 - **Under the canvas:** the step rail sits directly below the flow, then **one** detail card with a `Hop | Box` switch. Clicking a node switches it to Box, so two cards never stack. For return hops, the two wells are labelled "Received" and "Passed on".
 - Under the canvas, reuse the **reel strip** as the numbered step rail (the current step gets the neutral pressed style) and `StepDetailPanel` with `JsonPane hot`.
 
 ### 4.5 Human beats dock in the chat (W4)
+
+**Owner D1, 2026-11-30: this supersedes the earlier tall-column amendment.** At 900px and wider the chat column is sticky with an explicit viewport-sized flex track capped at `calc(100dvh - 2 * var(--s-4))`. Only the transcript scrolls. The Beat, Now line and composer remain visible in the dock even when the approval card is tall. The old `height: max(840px, calc(200vh - 392px))` rule must not return.
 - `AgentColumn` gains a **`beat` slot**: a node rendered inside `.dock`, above the Now line and the composer, as `.beat` (the warn tint, a 1px warn border, a title and the actions). **The layout that makes this work:**
   - At 900px and wider, `.agentcol` is `position: sticky; top: var(--s-4); max-height: calc(100dvh - 2*var(--s-4))`, and only `.turns` scrolls. Never `overflow:hidden` on the column: it broke the sticky dock in the first mock.
   - Below 900px, the evidence column comes first (`order:-1`) and `.dock` sticks to the bottom of the screen, so the request, the beat and the flow share one phone screen.
   - Starter prompts collapse to one row after the first run.
 - Labs pass their consent, MFA, push, CIBA and Privilege UIs into it on the Agent run tab, instead of opening FloatingDialog modals.
+- **Receipt precedence (verified 2026-12-01):** controlled `phase="executed"` outranks a receipt that expired earlier, preserves its receipt ID and never renders or announces Lapsed. Re-rendering the same expired receipt produces one expiry outcome, not another callback on every visit. A new `runKey` is the run boundary that clears this remembered expiry.
+- **Honest outcomes:** failed callbacks keep the decision actions and show the server's reason; a receipt answer without an ID is an error, not success. Buttons are busy-guarded against duplicate calls, stale async answers cannot clear a newer run's busy state, and an omitted `onDeny` renders no pretend denial action.
 - Focus:
   - Moves into the beat when it appears.
   - Phase changes keep the same container (no re-key), so focus is never lost (fixes the approval desk's known gap).
@@ -498,6 +507,8 @@ Every wave:
 
 ### Rollout status (2026-11-30)
 
+**Historical snapshot:** the W3/wave-2/wave-4 "not built" rows below describe 2026-11-30, not current shared readiness. A1–A6 are now built in shared packages and the isolated harness and verified per `docs/specs/2026-12-01-shared-gates-a5.md`; wave 3 lab adoption and fleet re-vendoring remain unstarted here.
+
 | Wave | State |
 |---|---|
 | 0 | Merged. |
@@ -547,6 +558,16 @@ The fleet re-vendor pass (§6b) starts only after the W3 CSS merges and its `sta
 10. **Expected red, recorded in the PR (not a test).** Changing a vendored shared file makes V1, `check-ui-standard.sh` and each lab's CI fail until the labs are re-vendored. List those as expected, with the `main` baseline run beside them. Never "fix" them by re-vendoring outside the wave's batch.
 
 ### 6b. Rolling a shared change out to the labs (re-vendor pass)
+
+**A1–A6 shared readiness, verified 2026-12-01 (not fleet adoption):** the normative mock comparisons, intentional differences, mutation results, exact logs and independent-review record live in `docs/specs/2026-12-01-shared-gates-a5.md`. The complete isolated mock suite passed **437/437 across 18 files**, shared Node suites **221/221**, and the aggregate meta suite **646 passed, 0 failed, 1 skipped** (the absent real-submodule fixture). Flow/Diagram/Story passed **60/60 browser cells** across five widths, both themes and both motion preferences; approval passed **10 responsive cells** plus failure, expiry, keyboard and focus cases. Final pin/equality/component checks passed **51/51**, Motion is exactly **14.14.0**, and the production mock build succeeded with only Vite's chunk-size warning.
+
+- A test-count claim names the command, directory and final run. Do not count interrupted or competing aggregate invocations as evidence.
+- Run aggregate commands that regenerate manifests/pins **one at a time in a worktree**. Competing runs temporarily truncated pins during A5. Restore canonical/harness copies from the verified source, regenerate pins only after edits stop, then rerun byte equality and pin tests.
+- Run the mock Vitest suite from `agent-ui-mocks/web` (`npm exec -- vitest run`), not the meta root. Every changed shared runtime/test file must be copied byte-for-byte to its mock counterpart and pinned using the command in that package's own pin header.
+- `scripts/check-ui-standard.sh` needs checked-out lab submodules; "no vendored copies found" is a missing-fixture limitation, not a green fleet check. `scripts/check-ui-patterns.mjs --require-checkout` currently retains pre-existing advisory drift and absent allowlisted apps. Report these separately and never convert/re-vendor labs to make a shared-component PR appear green.
+- Independent review receives the actual updated diff, not a summary. The A1–A6 follow-up had no remaining findings; residual test risk is explicit-coordinate and topology-removal layout cases.
+- A server stopping at its process timeout is not a test failure. Approved-reference 404s for optional uncommitted before-screenshots likewise do not invalidate component evidence; disclose them if they affect the comparison.
+
 
 Source: the palette rollout of 2026-11-29/30 (runner `scripts/rollout-palette.mjs`, `scripts/revendor-all.mjs`). These rules apply to every pass, for every vendored package (`standalone-ui.css`, `top-menu`, `mode-modal`, `story`, and later the wave 2 packages in the wave 3 lab passes).
 

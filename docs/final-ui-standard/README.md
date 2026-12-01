@@ -1,6 +1,6 @@
 # Final UI standard: mock pack
 
-The visual reference for `docs/specs/2026-11-29-final-ui-standard.md`. Open `index.html` in a browser (serve the folder, for example `python3 -m http.server 8650 --bind 127.0.0.1`, so the relative `assets/` and icon links resolve).
+The visual reference for `docs/specs/2026-11-29-final-ui-standard.md`. Start with `BUILD-MAP.md` for binding D1–D7 decisions; `docs/specs/2026-12-01-shared-gates-a5.md` records the implemented A1–A6 comparison, evidence and known limitations. Behavioral lessons learned during that build have been folded back into the standard; these static mocks do not encode every runtime edge case. Open `index.html` in a browser (serve the folder, for example `python3 -m http.server 8650 --bind 127.0.0.1`, so the relative `assets/` and icon links resolve).
 
 - `assets/final-ui.css`: the normative token and component values the guide refers to. When the guide and this file disagree, this file wins; report the gap.
 - `assets/icons.svg`: the one icon set (24px grid, 1.75 stroke, `currentColor`).
