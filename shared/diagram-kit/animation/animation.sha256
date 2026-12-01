@@ -1,0 +1,3 @@
+# sha256 of the optional diagram arrow player. Re-pin: shasum -a 256 arrowPlayer.js arrowPlayer.test.js
+1ff9f6d3bc8fbd1c4486871343dc94778a790c62d62cdad2733dc6ac3e817e06  arrowPlayer.js
+fe6a5e74150f8207f84615f7ac22b8fa286d74028f370ebe5749f76144f2026c  arrowPlayer.test.js
