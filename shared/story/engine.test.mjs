@@ -504,3 +504,33 @@ test('a later scene may reuse a scene key without pointing at the first segment'
   assert.deepEqual(r.last('rail'), { scenes: [{ key: 'again', label: 'First', weight: 1 }, { key: 'middle', label: 'Middle', weight: 1 }, { key: 'again', label: 'Last', weight: 1 }], index: 2, step: 1, steps: 1 });
   await go(r.story.back()); assert.equal(r.last('rail').index, 1);
 });
+
+test('Back after Finish resumes run updates so an empty reset removes restored proof', async () => {
+  const listeners = new Set();
+  const r = rig({ steps: [{ key: 'p_prompt', type: 'bubble', trigger: 'load', target: '#input' }] });
+  r.host.hops = [{ ran: true, decision: 'allowed', origin: 'logged' }];
+  r.host.runHops = () => r.host.hops;
+  r.host.onRun = (cb) => { listeners.add(cb); return () => listeners.delete(cb); };
+  await go(r.story.start()); await go(r.story.next());
+  assert.equal(r.story.state().status, 'done'); assert.equal(r.last('proof'), null); assert.equal(listeners.size, 0);
+  await go(r.story.back());
+  assert.equal(r.last('proof').cells.length > 0, true); assert.equal(listeners.size, 1);
+  r.host.hops = []; listeners.forEach((f) => f());
+  assert.equal(r.last('proof'), null);
+  await go(r.story.exit());
+});
+
+test('a run update after finish or exit cannot recreate the proof strip', async () => {
+  const listeners = new Set();
+  const r = rig({ steps: [{ key: 'p_prompt', type: 'bubble', trigger: 'load', target: '#input', scene: { key: 'one', label: 'One' } }] });
+  r.host.runHops = () => [{ ran: true, decision: 'allowed', origin: 'logged' }];
+  r.host.onRun = (cb) => { listeners.add(cb); return () => listeners.delete(cb); };
+  await go(r.story.start()); await go(r.story.next());
+  assert.equal(r.story.state().status, 'done'); assert.equal(r.last('rail'), null); assert.equal(r.last('proof'), null);
+  listeners.forEach((f) => f()); assert.equal(r.last('proof'), null); assert.equal(listeners.size, 0);
+  await go(r.story.back()); await go(r.story.exit());
+  listeners.forEach((f) => f()); assert.equal(r.last('proof'), null); assert.equal(listeners.size, 0);
+  const r2 = rig({ steps: [{ key: 'p_prompt', type: 'bubble', trigger: 'load', target: '#input', scene: { key: 'one', label: 'One' } }] });
+  r2.host.runHops = () => [{ ran: true, decision: 'allowed', origin: 'logged' }];
+  await go(r2.story.start()); r2.story.destroy(); assert.equal(r2.last('rail'), null); assert.equal(r2.last('proof'), null);
+});

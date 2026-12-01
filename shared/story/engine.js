@@ -121,7 +121,7 @@ export function createStory({ steps, captions, overlay, host, store = null, pref
   };
   const observeProof = () => {
     if (offProofRun || typeof host.onRun !== 'function' || typeof host.runHops !== 'function') return;
-    offProofRun = safe(() => host.onRun(() => { readProof(); }), null, 'proof updates could not be observed');
+    offProofRun = safe(() => host.onRun(() => { if (st.active) readProof(); }), null, 'proof updates could not be observed');
   };
 
   const targetOf = (s) => safe(() => {
@@ -231,6 +231,8 @@ export function createStory({ steps, captions, overlay, host, store = null, pref
   async function replayAt(pos) {
     gen += 1; const my = gen; clearHold(); await leave();
     if (my !== gen) return undefined;
+    // Finish stops run observation. Returning to a visible caption restores its live proof listener.
+    observeProof();
     st.pos = pos;
     const s = steps[shown[pos]];
     if (s.tab && host.switchTab) safe(() => host.switchTab(s.tab), undefined, `"${s.key}": its tab could not be opened`);

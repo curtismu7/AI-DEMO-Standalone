@@ -75,6 +75,7 @@ Work through one at a time: failing tests, code, tests pass, look at it in a bro
 
 ### A5. Pins, harness and gates
 - The agent-run stylesheet cleanup (2.19 to 2.25), the J1 extension, the `motion` version check, the mocks harness, pins for every package you touched, the badge-overlap walk.
+- The mocks harness vendors the shared component packages byte-for-byte with `cp`: never hand-edit a mock copy. `test/agent-ui-mocks-vendored.test.mjs` checks that synchronization, the exact Motion pin, and the component-test globs in `agent-ui-mocks/web/vite.config.js`.
 - **Spec:** handoff 1C items 2.19 to 2.30; BUILD-MAP, including "Approval card required tests".
 
 ### A6. Live Story effects — apps with Story

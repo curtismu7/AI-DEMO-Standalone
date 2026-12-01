@@ -21,6 +21,27 @@ jobs:
       - name: Test
         run: node --test test/*.test.mjs scripts/*.test.mjs
 
+  mocks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: agent-ui-mocks/web/package-lock.json
+      - name: Install mock harness dependencies
+        working-directory: agent-ui-mocks/web
+        run: npm ci
+      - name: Component behavior tests
+        working-directory: agent-ui-mocks/web
+        run: npm test
+      - name: Shared Node tests
+        run: node --test shared/*/*.test.mjs
+      - name: Production build
+        working-directory: agent-ui-mocks/web
+        run: npm run build
+
   gitleaks:
     runs-on: ubuntu-latest
     steps:

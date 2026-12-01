@@ -267,8 +267,8 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   let proofEl = null;
   function proof(o) {
     if (proofEl) { proofEl.remove(); proofEl = null; }
-    if (!railEl) listen();
     if (!o || !Array.isArray(o.cells)) { proofOptions = null; return; }
+    if (!railEl) listen();
     proofOptions = o;
     const cells = o.cells.filter((c) => c && typeof c.label === 'string' && c.label !== '' && Number.isInteger(c.value) && c.value >= 0);
     if (!cells.length) { proofOptions = null; return; }

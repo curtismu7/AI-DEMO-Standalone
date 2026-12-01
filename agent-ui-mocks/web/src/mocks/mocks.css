@@ -24,3 +24,31 @@
 .mock-switch a { padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; color: var(--text); text-decoration: none; }
 .mock-switch a[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .newdot { margin-left: 4px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 10px; font-weight: 800; text-transform: uppercase; }
+
+/* Story harness only. These styles provide scrollable mock content, not Story effects. */
+.story-mock { min-width: 0; }
+.story-mock__header { position: sticky; top: 0; z-index: var(--z-sticky); margin: 0 -16px; }
+.story-mock__header .shell-brand { flex: 1 1 24rem; }
+.story-mock__header .shell-brand__name { min-width: 0; overflow-wrap: anywhere; }
+.story-mock__controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.story-mock__main { display: grid; gap: var(--s-4); max-width: 70rem; margin: 0 auto; padding: var(--s-5) var(--s-1) calc(96px + var(--story-rail-h, 0px) + var(--story-mock-controls-height, 0px)); }
+.story-mock__target, .story-mock__evidence, .story-mock__scroll-card { padding: var(--s-5); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
+.story-mock__target h1, .story-mock__target p { overflow-wrap: anywhere; }
+.story-mock__actions { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-block: var(--s-3); }
+.story-mock__evidence li { overflow-wrap: anywhere; margin-block: var(--s-2); }
+.story-mock__scroll-card { min-height: 65vh; }
+.story-mock__dock { position: fixed; left: var(--s-4); right: var(--s-4); bottom: calc(var(--story-rail-h, 0px) + var(--story-mock-controls-height, 0px)); z-index: var(--z-dock); display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-1); }
+.story-mock__dock input { flex: 1 1 15rem; min-width: 0; }
+.story-mock .story-toggle button { color: var(--on-box); }
+.story-mock .story-toggle button[aria-pressed="true"] { color: var(--on-box); background: transparent; border-color: var(--on-box); }
+/* Test-harness presentation only: the proof overlay is root-mounted and injects an equally specific, later stylesheet. Keep its 13px mock type explicit; shared component rules remain untouched. */
+.story-proof .l { font-family: var(--font-primary) !important; font-size: var(--fs-sm) !important; letter-spacing: 0 !important; overflow-wrap: normal; word-break: normal; }
+.story-proof .n { margin: var(--s-1) 0 0 !important; font-family: var(--font-primary) !important; font-size: var(--fs-sm) !important; }
+.story-proof .tag { font-family: var(--font-primary) !important; font-size: var(--fs-sm) !important; }
+@media (max-width: 600px) {
+  .story-proof { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; align-items: stretch !important; }
+  .story-proof .cell { min-width: 0; padding: var(--s-2) !important; }
+  .story-proof .v { font-size: var(--fs-xl); }
+  .story-proof .n { display: block; }
+  .story-proof .tag { align-self: stretch; margin: var(--s-2); padding: var(--s-1) var(--s-2); letter-spacing: 0; white-space: normal; }
+}

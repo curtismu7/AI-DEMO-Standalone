@@ -5,6 +5,7 @@ import AgentColumn from "./AgentColumn";
 import EvidenceColumn from "./EvidenceColumn";
 import TokensView from "./TokensView";
 import { useRevealedHops } from "./useRevealedHops";
+import { graphWithRunHops } from "./TopologyView";
 import CopyButton from "./CopyButton";
 import { nowOf } from "./nowLine";
 import { tryNext } from "./tryNext";
@@ -499,6 +500,38 @@ describe("Topology calls", () => {
     expect(screen.getByTestId("dk-passport-received")).toHaveTextContent("Received · 1");
     fireEvent.click((await screen.findByTestId("dk-passport-received")).querySelector("button"));
     expect(await screen.findByTestId("json-request")).toHaveTextContent("limited");
+  });
+
+  test("an explicit graph keeps the run hop evidence attached to its edges", async () => {
+    const calls = [
+      { ...UC1_RUN[0], n: 1, from: "browser", to: "agent", title: "Outgoing check", request: { body: { grant: "limited" } } },
+      { ...UC1_RUN[0], n: 2, from: "agent", to: "browser", title: "Incoming reply", response: { body: { allowed: true } } },
+    ];
+    const graph = {
+      nodes: calls.flatMap((hop) => [{ id: hop.from, label: hop.from }, { id: hop.to, label: hop.to }]).filter((node, index, all) => all.findIndex((other) => other.id === node.id) === index),
+      edges: calls.map((hop) => ({ source: hop.from, target: hop.to, label: `${hop.n}. ${hop.title}` })),
+    };
+    render(<EvidenceColumn hops={calls} shown={calls} view="topology" views={["topology"]} graph={graph} JsonView={JsonView} />);
+    fireEvent.click(screen.getByTestId("tp-node-agent").querySelector("button"));
+    expect(screen.getByTestId("dk-passport-sent")).toHaveTextContent("Sent · 1");
+    expect(screen.getByTestId("dk-passport-received")).toHaveTextContent("Received · 1");
+    fireEvent.click(screen.getByTestId("dk-passport-received").querySelector("button"));
+    expect(await screen.findByTestId("json-request")).toHaveTextContent("limited");
+  });
+  test("an unmatched supplied edge keeps its existing hop evidence", () => {
+    const supplied = { n: 99, from: "x", to: "y", title: "Existing evidenced edge" };
+    const graph = graphWithRunHops({ nodes: [{ id: "x" }, { id: "y" }], edges: [{ id: "legacy", source: "x", target: "y", hop: supplied }] }, []);
+    expect(graph.edges[0].hop).toBe(supplied);
+  });
+  test("repeated reordered routes consume each request/response once, in run order when ids are absent", () => {
+    const calls = [1, 2, 3].map((n) => ({ n, from: "a", to: "b", title: n === 2 ? "Response" : "Request" }));
+    const graph = graphWithRunHops({ nodes: [{ id: "a" }, { id: "b" }], edges: [
+      { id: "h2", source: "a", target: "b" },
+      { source: "a", target: "b" },
+      { source: "a", target: "b" },
+    ] }, calls);
+    expect(graph.edges.map((edge) => edge.hop?.n)).toEqual([2, 1, 3]);
+    expect(new Set(graph.edges.map((edge) => edge.hop)).size).toBe(3);
   });
 });
 

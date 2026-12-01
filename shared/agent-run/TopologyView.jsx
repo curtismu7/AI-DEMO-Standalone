@@ -47,10 +47,26 @@ function layout(cast) {
   return Object.fromEntries(cast.map((id, i) => { const row = Math.floor(i / cols), c = i % cols; return [id, { x: (row % 2 ? cols - 1 - c : c) * 240, y: row * 150 }]; }));
 }
 
+// A supplied diagram has its own edge ids, but its passport still needs the actual run's request/response records.
+export function graphWithRunHops(graph, hops) {
+  if (!graph) return graph;
+  const steps = hops.filter((h) => h.from !== h.to && h.verdict !== "skip");
+  const available = new Set(steps);
+  // h<n> wins; the remaining edges take the next unused hop on their route in run order, even when the graph is drawn in another order.
+  const joined = graph.edges.map((edge) => {
+    const byId = steps.find((h) => edge.id && `h${h.n}` === edge.id);
+    const byRoute = steps.find((h) => available.has(h) && h.from === edge.source && h.to === edge.target);
+    const hop = byId || byRoute || edge.hop;
+    available.delete(hop);
+    return { ...edge, hop };
+  });
+  return { ...graph, edges: joined };
+}
+
 function Canvas({ hops, shown, selected, onSelect, graph, JsonView }) {
   const [open, setOpen] = useState(null);
   const cast = useMemo(() => actorsIn(hops), [hops]);
-  const g = useMemo(() => graph || {
+  const g = useMemo(() => graphWithRunHops(graph, hops) || {
     nodes: cast.map((id) => ({ id, label: actorOf(id).label, group: actorOf(id).lane })),
     edges: hops.filter((h) => h.from !== h.to && h.verdict !== "skip").map((h) => ({ source: h.from, target: h.to, label: `${h.n}. ${h.title}`, hop: h })),
   }, [graph, cast, hops]);
