@@ -46,13 +46,13 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
   const initialNodes = useMemo(() => cast.map((id) => ({
     id, type: "flow", position: positions[id], draggable: true,
     data: { id, label: actorLabel(id), sub: actorOf(id).initials },
-  })), [cast, positions]);
+  })), [cast.join("\0"), positions]);
   const [flowNodes, setFlowNodes, onNodesChange] = useNodesState(initialNodes);
   const resetPositions = useCallback(() => {
     setOpen(null); setSelectedActor(null); setResetKey((value) => value + 1);
     setFlowNodes(initialNodes);
   }, [initialNodes, setFlowNodes]);
-  useEffect(() => { if (resetKey) fitView(FIT); }, [resetKey, fitView]);
+  useEffect(() => { if (resetKey) requestAnimationFrame(() => fitView(FIT)); }, [resetKey, fitView]);
   const states = useMemo(() => nodeStates(shown, playing, done), [shown, playing, done]);
   const graph = useMemo(() => ({ nodes: cast.map((id) => ({ id, label: actorLabel(id), group: actorOf(id).lane })), edges: hops.filter((hop) => hop.from !== hop.to && hop.verdict !== "skip").map((hop) => ({ source: hop.from, target: hop.to, label: hop.title, hop })) }), [cast, hops]);
   // Preserve the actor through a skip/self-hop so the detail does not disappear while its rail frame is selected.

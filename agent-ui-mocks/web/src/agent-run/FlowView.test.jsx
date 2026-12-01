@@ -41,6 +41,14 @@ describe("Flow view", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Check grant" }));
     expect(await screen.findByTestId("flow-json-Request")).toHaveTextContent("limited");
   });
+  it("keeps one actor when a new hop starts and uses the layout's own fit control after reset", () => {
+    const { rerender } = render(<FlowView hops={hops} shown={hops} controls={controls()} />);
+    const agent = document.querySelector('[data-testid="tp-node-agent"]');
+    const next = [...hops, { n: 2, from: "gateway", to: "api", verdict: "ok", title: "Issue the refund" }];
+    rerender(<FlowView hops={next} shown={next} controls={controls()} />);
+    expect(document.querySelector('[data-testid="tp-node-agent"]')).toBe(agent);
+    expect(document.querySelector(".react-flow__controls-fitview")).toBeTruthy();
+  });
   it("reduced motion hides replay/play but preserves stepping", () => {
     render(<FlowControls {...controls()} reducedMotion />);
     expect(screen.queryByTestId("flow-replay")).toBeNull();
