@@ -48,7 +48,7 @@ simulation with zero outbound calls (README "Mock and live modes" or "Mock and R
 - Mock only, Real not built (the toggle is disabled with the reason): `privilege-bedrock-assume-role-LAB` (an LLM key reaches Bedrock under an assumed IAM role with no stored cloud credential; thirteen scenarios and a Vertex tab) and `privilege-model-armor-LAB` (one external inspector per key and the authority cap; eleven scenarios; a fork of `ai-guard-sidecar-LAB`). Both are simulated and UNVERIFIED beyond the 2026-11-21 release notes.
 - Mock only, Real not built (the toggle is disabled with the reason): `privilege-semantic-cache-LAB` (the embedding score against the strictness decides hit or miss; a hit is answered from the cache and never reaches the model; the Similarity card shows the score that decided). Simulated and UNVERIFIED beyond the 2026-11-21 release notes.
 - Mock only, Real locked (the toggle is disabled with the reason): `personal-agents-LAB` (a real run needs the owner's Endpoint Controller, which this repo does not have; the server answers 409) and `q4-targets-LAB` (no product exists to call: seven Q4 2026 targets previewed, "Target, not shipped").
-- Live is a local simulation, no credential: `agent-governance-LAB`, `ai-policies-LAB`, `coding-agents-LAB`,
+- Live is a local simulation, no credential: `agent-governance-LAB`, `ai-policies-LAB`,
   `data-protection-LAB`, `federated-identity-LAB`, `intent-purpose-behaviour-LAB`, `mcp-surface-LAB`,
   `saas-access-LAB`, `secrets-vault-LAB`.
 - Mock scaffolds of a product contract (the README says what is real and what is not): `aeroguard-agent-governance-LAB`
@@ -152,6 +152,10 @@ gateway moved to another port is not found by the probe. Not fixed here.
   `PGC_PINGONE_ENVIRONMENT_ID`, `PGC_PINGONE_REGION`, `PGC_USER_CLIENT_ID`. Real is owner-run and was only exercised against
   a loopback stub; unset keeps Real refused with the missing names listed. `.env.example`.
 - `privilege-logging-LAB`: `PRIV_LOG_GATEWAY_URL`, `PRIV_LOG_AGENT_KEY`, optionally a search URL or kubectl proxy.
+- `coding-agents-LAB`: owner-run Real needs `CODING_AGENTS_LAB_AIGATEWAY_URL` and
+  `CODING_AGENTS_LAB_AIGATEWAY_BEARER`, or the family's `CENTRAL_AGENT_A2A_*` keys in the shared settings file.
+  Without them Real opens Mock with an explanation; the typed local-hook action stays explicitly on Mock. A live
+  AI Gateway call through the corrected header was not tested. README "Real mode: what this lab uses in PingOne Privilege".
 - `gateway-suite-LAB`: `CENTRAL_AGENT_A2A_URL` and an optional bearer. `.env.example`.
 - `workload-identity-LAB`: `WI_REAL_GATEWAY_URL` and `WI_REAL_CLIENT_SECRET` in the compose-side `.env`; unset keeps Real
   refused with the reason. README "Real mode settings".
