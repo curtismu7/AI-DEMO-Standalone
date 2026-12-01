@@ -1,6 +1,7 @@
 # Final UI standard: spec and implementation guide
 
 **Change log**
+- **2026-12-01:** added §11, implementation lessons verified by source review of draft component PR #836 at `bd3a98b1`. Updated the W3 and D7 build status to distinguish a built branch from merged, accepted components. CI reconciliation and finished-pilot visual approval remain open; no acceptance criterion or owner decision changes.
 - **2026-11-30:** added the owner's 2026-11-29/30 rules. §1 criteria 13 to 16 (evidence views, live reveal, honest verdicts and labels, Story wiring) and the Protected rule "Takes keep working". New §3.8 (Story overlay and video), §3.9 (picker group headings), §3.10 (class names) and §9 (Ping product names, with the glossary). §6b (re-vendor passes, which also holds the fleet-hygiene rules) and the rollout status table. §7 gains the video and glossary documents. The numbering of every earlier section is unchanged.
 - 2026-11-29: approved (PR #762).
 
@@ -503,12 +504,12 @@ Every wave:
 | 0 | Merged. |
 | 1: tokens, neutral selection, contrast gate | Merged: #775. |
 | 1: checker rules S1, T5, C2 and P10; the §6a hard gates | Merged: #781. |
-| 1: **W3 component CSS** (`.chip[data-tone]`, `.code-tag`, `.notice[data-tone]`, `.verdict`, `.now`, `.card`/`.card-grid`, `.well`, `.code .ln.hl`, `.step-num`) | **Not built.** The owner assigned it to the GLM agent on 2026-11-30, as its own PR. It is the **last planned change to `shared/standalone-ui.css`** before the fleet re-vendor pass, so the pass waits for it. Key every new rule on a data attribute (45 to 76 labs already define `.verdict`, `.chip` and `.step-num` in their own CSS). |
+| 1: **W3 component CSS** (`.chip[data-tone]`, `.code-tag`, `.notice[data-tone]`, `.verdict`, `.now`, `.card`/`.card-grid`, `.well`, `.code .ln.hl`, `.step-num`) | **Built on draft PR #836, not merged or accepted on 2026-12-01.** It remains the last planned change to `shared/standalone-ui.css` before the fleet re-vendor pass, so the pass waits for it. Key every new rule on a data attribute (45 to 76 labs already define `.verdict`, `.chip` and `.step-num` in their own CSS). The `ui-patterns` CI reconciliation described in §11.8 is still open. |
 | 2 | Not started. |
 | 3 | Not started. |
 | 4: header, mode modal, story overlay tokens | Merged: #782. |
 | 4: story chapter rail, run receipt, light-theme slide fix | Merged: #784. `shared/story` is final and gained a vendored file, `proof.js`. |
-| 4: shared diagram control bar (D7) and the pin tests | Not built. |
+| 4: shared diagram control bar (D7) and the pin tests | Built on draft PR #836, not merged or accepted on 2026-12-01. |
 | 4: spotlight, proof counter and chapter rail on in live Story mode | Decided 2026-11-30 (§3.8), not built. A change to `shared/story` plus a host contract in each lab. |
 | 5 | Only `observability-run-LAB`. |
 
@@ -744,3 +745,49 @@ Every lab that tells a business story tells the same one: **AirGuard Airlines**,
 5. **Generated files are regenerated, not hand-edited** (`content-pack.json`, `mockTable.json`, the talk track), and the lab's drift tests pass.
 6. **Exceptions (owner):** AI-DEMO2 keeps Super Banking as its default (2026-11-30). A lab with no business story (protocol, token, diagram, tool, launcher) has nothing to change.
 7. **Where it lands in a conversion:** step 8 of `docs/CONVERT-A-LAB-TO-FINAL-UI.md`.
+
+---
+
+## 11. Implementation lessons from the component build (2026-12-01)
+
+These lessons come from read-only source review of draft PR #836 at `bd3a98b1ea5582faffbf09ab01e9aec8f414f5b0` and the existing `main` failure documented in `docs/NEW-UI-0-BUILD-COMPONENTS.md`. They refine the contract above; they do not approve or supersede it. **The components are on a branch, not `main`.** The PR's 617 local tests, 451 mock tests, successful build, 245 browser assertions and 70 inspected screenshots are builder-reported evidence, not independently rerun verification for this note.
+
+### 11.1 The empty state is a reachable state, not a missing value
+
+Keep the empty diagram mounted when the host must expose its test id, toolbar, keyboard navigation or another stable target. Put "No run yet" in the controls and render the explanatory message without unmounting those targets. A component that returns the message before mounting its shell leaves browser tests and keyboard users with disappearing targets. Do not disable a populated walk merely because the default `stepper.step` is `-1`; distinguish `total === 0` from a walk that has not started.
+
+### 11.2 Manual Next and autoplay share one hold and cleanup contract
+
+Route both through the same reveal advance. On a hold, Next pauses without advancing; moving back is not an approval. Manual movement stops the interval before moving the cursor so a queued tick cannot advance beyond the requested hop. Reset calls the hook's reset once; the hook invokes the owner's callback, which cancels drawing and restores positions. Never wire the visible Reset separately to both functions. Skip and self hops remain in evidence but do not create drawable movement or an extra packet.
+
+### 11.3 Only the visible control owns announcements
+
+A view mounted behind another evidence tab must set its live count to empty or `aria-live="off"`. Exactly one visible walkthrough bar owns the polite counter. Screen readers receive the visible step, including waiting for approval, and malformed transitions cannot expose a count greater than the total. This is separate from the always-mounted verdict status in §3.4.
+
+### 11.4 Positioning and refitting preserve user arrangement
+
+A newly revealed actor joins the diagram without resetting actors the visitor dragged. Reset positions is the explicit operation that restores initial positions and refits the canvas. Keep human and identity-provider lanes below their caller on wide screens, use a vertical layout below 600px, and account for a flow fitting inside the evidence column rather than the full viewport. Unknown actor ids remain explicit; never silently rename them to a familiar product or lane.
+
+### 11.5 A shared Beat guards the lab-owned workflow
+
+The lab owns its approval endpoints and phase transitions. Beat owns presentation, countdown, initial focus and the safety of supplied Promise callbacks. Apply these boundaries:
+
+- Reject, throw or resolve `false` when the server did not accept an answer; a fulfilled callback alone does not prove acceptance.
+- Latch an accepted response before polling. A failed poll must never send the same approval twice.
+- Guard pending, busy and error paths against double activation. A throw must release the pending guard so a retry is possible.
+- Invalidate outstanding callbacks on generation change or unmount; late replies cannot change the new request's state.
+- Move focus once on an actual phase change, not on every title or body render. Keep the container across phases. Return focus to the composer when the beat closes, as §4.5 requires.
+- Announce the phase, action failure and lapse without using the visual countdown as a live region.
+
+### 11.6 Toolbar keyboard tests must exercise native select behaviour
+
+Use roving focus among the enabled toolbar controls, with Home and End at the boundaries. A native speed select retains its Up/Down value-change behaviour; test that path, not only Left/Right toolbar navigation. Enter and Space explicitly activate the focused button in browser and DOM-test environments, and disabled controls do nothing. Give Reset an accessible explanation that it stops the walk, cancels drawing and restores positions.
+
+### 11.7 CSS drift checks include real content, not selectors alone
+
+A rule's presence does not prove a usable component. Tests also pin paired foreground and background tones, non-colour chip shapes, full 1px notice borders, un-dimmed status text, wrapping action and header rows, `min-width:0`, and `overflow-wrap:anywhere` on content containers. Exercise long names, long evidence strings, late errors, narrow widths and both themes in a browser.
+
+### 11.8 Open: CI reconciliation and pilot acceptance are not complete
+
+- **CI:** `ui-patterns` fails on PR #836 mainly because unconverted labs carry older `standalone-ui.css` copies. The other six checks passed when reviewed. This matches the pre-existing `main` condition, but branch acceptance is not "green CI" until the expected-red baseline and the required branch checks are reconciled. Do not suppress the check, re-vendor the fleet in the component PR, or call the branch fully green. §6a item 10 and §6b govern the later pass.
+- **HITL:** the full-page HTML mock is approved; the finished-app visual acceptance is not. The HITL pilot has not received that approval, and PR #94 remains open. Conversion from a branch and the first three-app sweep are both blocked by `docs/NEW-UI-2-SWEEP.md`. Stop the next builder after its draft PR; the owner reviews and merges, then the gates are checked from fresh `main`.
