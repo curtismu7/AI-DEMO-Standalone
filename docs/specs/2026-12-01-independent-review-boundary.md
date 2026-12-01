@@ -1,6 +1,6 @@
 # Independent review boundary spec
 
-**Status:** built · implementation verified; documentation PR and owner review pending  **Owner:** curtismu7
+**Status:** built · documentation checks complete; independent review and owner approval pending  **Owner:** curtismu7
 
 ## Goal
 
@@ -16,7 +16,7 @@ Make every final-UI independent review reproducible and credential-free. During 
 ## Unhappy paths
 
 - Provider authentication fails or the CLI cannot run: review is not performed and remains pending.
-- A reviewer proposes changes: the builder resolves findings at a new exact head, which receives another independent review.
+- A reviewer proposes changes: record each finding and its resolution in the PR review and conversion record; give the changed exact head another independent review.
 - Evidence came only from the builder: identify it as builder-run, not independent evidence.
 - The defect is in a shared source: keep the lab vendored copy unchanged and open a separate canonical repair.
 
