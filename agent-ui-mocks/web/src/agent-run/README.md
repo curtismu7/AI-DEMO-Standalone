@@ -9,7 +9,7 @@ the evidence column has four views by default (Sequence, Movie reel, Topology, T
 ## Vendor it
 Copy every file in this folder into `web/src/agent-run/`, next to `web/src/evidence/`, `web/src/json/` and `web/src/diagram-kit/` (all four
 folders are needed; they import each other by sibling path). Add `import "./agent-run/agent-run.css"`, `@xyflow/react` ^12.12 and `motion` **exactly 14.14.0** to the lab. The stylesheet needs the shared `--flow-canvas`, `--flow-beam-idle`, `--flow-beam-seen`, `--flow-glow`, `--box-dark`, `--on-box` and `--node-rest` tokens (standard 4.1); `standalone-ui.css` currently leaves those tokens to the next adoption change.
-Never edit a lab's copy: change it here, re-pin (`agent-run.sha256`, added at approval), re-vendor.
+Never edit a lab's copy: change it here, re-pin using the `Re-pin:` command on the first line of `agent-run.sha256`, re-vendor.
 
 | File | What it is |
 |---|---|
@@ -23,7 +23,7 @@ Never edit a lab's copy: change it here, re-pin (`agent-run.sha256`, added at ap
 | `useRevealedHops.js` | `useRevealedHops({ hops, runKey })`: live reveal keyed by the run; pauses on a `held` hop and carries on when it is answered; Play / Pause / Replay, `stepBack()` / `stepForward()` and speed; instant in test mode and under reduced motion. |
 | `PingSpinner.jsx`, `ping-spinner.css`, `branding/ping-logo.png` | the dancing Ping mark. Copy the logo to the lab's `web/public/branding/`. |
 | `agent-run.test.jsx` | the component tests; they run in the lab (vitest + Testing Library + jsdom). |
-| `agent-run.css` | tokens only. Includes the quiet look of the evidence column (soft pressed buttons, muted lane colours). |
+| `agent-run.css` | tokens only. Includes neutral selected controls, 1px side edges and the `--fs-*` type scale (13px minimum). Only the chat transcript scrolls vertically; prompt groups, step detail and tool lists grow to their content. |
 
 ## Every agent has these (owner 2026-11-28; all built in, a lab only feeds data; a lab's own `.agentcol` / `.evcol` / `.turn` / `.composer` CSS must be deleted, it overrides this file)
 1. **Up / Down arrow** in the composer walks the prompts used before (Down past the newest restores the half-typed draft).

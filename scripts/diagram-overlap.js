@@ -1,7 +1,7 @@
 // Diagram label overlap detector. Evaluate this in a page that shows a ReactFlow diagram, after the diagram has rendered:
 //   page.evaluate(open('scripts/diagram-overlap.js').read())     (Playwright, Python)
-// It returns { labels, overlaps, duplicates, nodeHits } measured in screen pixels. Zero overlaps and zero duplicates is the pass.
-// Edge labels are found by the ReactFlow classes (SVG text wrapper or HTML label renderer). Node boxes are .react-flow__node.
+// It returns { labels, overlaps, duplicates, nodeHits, clipped } measured in screen pixels. All five collections must be empty to pass.
+// Edge labels are found by the ReactFlow classes, HTML labels, and diagram-kit data-testid="dk-label-*" badges. Node boxes are .react-flow__node.
 (() => {
   const textOf = (el) => (el.textContent || '').replace(/\s+/g, ' ').trim();
   const rectOf = (el) => {
@@ -14,6 +14,7 @@
     '.react-flow__edge-textwrapper',   // SVG label group (rect plus text)
     '.react-flow__edge-label',         // HTML label renderer
     '.react-flow__edgelabel-renderer > *',
+    '[data-testid^="dk-label-"]',
   ].join(',');
   const raw = Array.from(document.querySelectorAll(labelSelector));
   // Keep the outermost element per label so a wrapper and its child are not counted twice.
@@ -66,10 +67,14 @@
     }
   }
 
-  // Labels that the viewport clips (cut off at the canvas edge).
-  const canvas = document.querySelector('.react-flow');
-  const cb = canvas ? canvas.getBoundingClientRect() : null;
-  const clipped = cb ? labels.filter((l) => l.box.x < cb.left - 1 || l.box.r > cb.right + 1 || l.box.y < cb.top - 1 || l.box.b > cb.bottom + 1).map((l) => l.text) : [];
+  // A page can contain several diagrams. Measure each badge against its OWN canvas, not the first one on the page.
+  // Labels at the top/bottom boundary of a taller node are outside that node's canvas but not actually clipped by it.
+  const clipped = labels.filter((l) => {
+    const canvas = l.el.closest('.react-flow');
+    if (!canvas) return false;
+    const cb = canvas.getBoundingClientRect();
+    return l.box.x < cb.left - 1 || l.box.r > cb.right + 1 || l.box.y < cb.top - 1 || l.box.b > cb.bottom + 1;
+  }).map((l) => l.text);
 
   return {
     labels: labels.length,
@@ -77,6 +82,6 @@
     duplicates,
     nodeHits,
     clipped,
-    pass: overlaps.length === 0 && duplicates.length === 0 && nodeHits.length === 0,
+    pass: labels.length > 0 && overlaps.length === 0 && duplicates.length === 0 && nodeHits.length === 0 && clipped.length === 0,
   };
 })()

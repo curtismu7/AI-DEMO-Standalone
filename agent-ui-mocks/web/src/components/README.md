@@ -47,7 +47,9 @@ A lab whose point is the raw wire JSON can open on the JSON view: `setDefaultJso
 Default important keys: `sub act may_act aud scope client_id azp iss cnf grant_type subject_token actor_token
 access_token authorization`. Error / decision keys (`error error_description detail_code outcome decision verdict
 reason note`) show in the alert color. A lab adds the keys that matter in ITS payloads with the `hot` prop
-(e.g. `hot={["tool", "risk"]}`); they stand out in both views.
+(e.g. `hot={["tool", "risk"]}`); they stand out in both views with a tint and a 1px full edge.
+
+Shared-label text uses the `--fs-*` scale (floor 13px). The Form | JSON selected state is a neutral surface with weight and an underline, not a red selection.
 
 ### 4. Full view, no scrolling
 A JSON pane never scrolls: no `max-height`, no `overflow: auto|scroll` on it or its wrapper. It grows to its content,

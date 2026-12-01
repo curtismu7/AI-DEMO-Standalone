@@ -25,7 +25,7 @@ Hops with `verdict: 'skip'` (steps not in this run) are hidden by default behind
 
 All components are presentational and never fetch. Every actor tile, lifeline box, step row and reel frame is a button; arrow keys, Home and End move between steps; Escape closes the actor card and the step detail. The actor card is a `FloatingDialog` (`../floating-dialog/`): drag, resize or pop it out; vendor that folder next to this one. Every status is a word, never colour alone.
 
-`evidence.test.jsx` and `fixtures.js` are the tests a copy must keep passing (vitest + Testing Library + jsdom).
+`evidence.test.jsx` and `fixtures.js` are the tests a copy must keep passing (vitest + Testing Library + jsdom). `evidence.sha256` pins every copied file; regenerate it with the `Re-pin:` command on its first line. Text uses the `--fs-*` scale and retains a 13px floor when the evidence zoom or text-size control is reduced. The sequence scrolls horizontally only; step detail and tool panes grow to their content.
 
 ## Not ported (yet)
 

@@ -1,7 +1,7 @@
 // The kit's own tests. They run wherever the kit is vendored (it is not copied with it): vitest, jsdom or node.
 import { describe, expect, it } from "vitest";
 import { Position, getBezierPath } from "@xyflow/react";
-import { boxPassport, curveOf, inOutPoint, labelOverlaps, labelSize, placeLabels, pointAt, sidePoint, slotPoint, sourceHref, sourceLabel } from "./diagramKit.js";
+import { arrowPath, boxPassport, curveOf, inOutPoint, labelOverlaps, labelSize, placeLabels, pointAt, sidePoint, slotPoint, sourceHref, sourceLabel } from "./diagramKit.js";
 
 const REV = "d".repeat(40);
 const box = (x, y, w = 200, h = 64) => ({ x, y, w, h });
@@ -87,6 +87,18 @@ describe("boxPassport", () => {
       const d = gd({ edges: [{ source: "a", target: "ghost", hop: hop(9) }] });
       expect(boxPassport(d, "a").calls.length).toBe(1); // only the real edge
     });
+  });
+});
+
+describe("arrow and badge geometry", () => {
+  it("uses the exact same bottom-detour path for the SVG edge and the placement curve", () => {
+    const edge = { sourceX: 100, sourceY: 100, sourcePosition: Position.Bottom, targetX: 300, targetY: 100, targetPosition: Position.Bottom };
+    const path = arrowPath(edge);
+    const curve = curveOf([edge.sourceX, edge.sourceY, edge.sourcePosition], [edge.targetX, edge.targetY, edge.targetPosition]);
+    const numbers = path.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g).map(Number);
+    expect(curve).toEqual([[numbers[0], numbers[1]], [numbers[2], numbers[3]], [numbers[4], numbers[5]], [numbers[6], numbers[7]]]);
+    expect(curve[0][1]).toBe(edge.sourceY + 44);
+    expect(arrowPath({ ...edge, sourcePosition: Position.Right, targetPosition: Position.Left })).toBe(getBezierPath({ ...edge, sourcePosition: Position.Right, targetPosition: Position.Left })[0]);
   });
 });
 

@@ -487,6 +487,21 @@ describe("3. try next", () => {
   });
 });
 
+describe("Topology calls", () => {
+  test("TopologyView wires each real hop and the lab JsonPane into the expanded box", async () => {
+    const calls = [
+      { ...UC1_RUN[0], n: 1, from: "browser", to: "agent", title: "Outgoing check", request: { body: { grant: "limited" } } },
+      { ...UC1_RUN[0], n: 2, from: "agent", to: "browser", title: "Incoming reply", response: { body: { allowed: true } } },
+    ];
+    render(<EvidenceColumn hops={calls} shown={calls} view="topology" views={["topology"]} JsonView={JsonView} />);
+    fireEvent.click(screen.getByTestId("tp-node-agent").querySelector("button"));
+    expect(screen.getByTestId("dk-passport-sent")).toHaveTextContent("Sent · 1");
+    expect(screen.getByTestId("dk-passport-received")).toHaveTextContent("Received · 1");
+    fireEvent.click((await screen.findByTestId("dk-passport-received")).querySelector("button"));
+    expect(await screen.findByTestId("json-request")).toHaveTextContent("limited");
+  });
+});
+
 describe("4. save run and replay", () => {
   const props = { hops: UC1_RUN, shown: UC1_RUN, selected: 4, onSelect() {}, started: true, JsonView };
   test("runToJson: plain data only (no React nodes, no functions), the hops untouched", () => {
@@ -1352,7 +1367,7 @@ describe("amendment 3: the tall column (the CSS is pinned)", () => {
     expect(before).not.toMatch(/position: sticky/);
   });
   test("small fixes: step detail cap scoped to the evidence column, dark Topology tokens, the pill shadow token", () => {
-    expect(cssText).toMatch(/\.evcol \.sdp \{ max-height: 380px/);
+    expect(cssText).toMatch(/\.evcol \.sdp \{ max-height: none; overflow: visible;/);
     expect(cssText).not.toMatch(/(^|\n)\.sdp \{/);
     expect(cssText).toMatch(/\.tp-canvas \.react-flow \{[^}]*--xy-background-color-default: var\(--surface\)/);
     expect(cssText).toMatch(/\.agentcol__jump \{[^}]*box-shadow: 0 2px 8px var\(--shadow-ink\)/);
@@ -1469,7 +1484,7 @@ describe("review fixes: the newest reply stays above the dock when the column's 
     expect(cssText).toMatch(/\.agentcol__jump \{[^}]*bottom: 100%/);
   });
   test("pressed is a bar as well as a tint (never colour alone); focus is scrolled clear of the pinned dock", () => {
-    expect(cssText).toMatch(/\.evcol button\[aria-pressed="true"\], \.agentcol button\[aria-pressed="true"\] \{ box-shadow: inset 0 -3px 0 var\(--accent\)/);
+    expect(cssText).toMatch(/\.evcol button\[aria-pressed="true"\], \.agentcol button\[aria-pressed="true"\] \{ box-shadow: inset 0 -3px 0 var\(--accent-line\)/);
     expect(cssText).toMatch(/\.agentcol__scroll :is\(button, input, select, a, \[tabindex\]\) \{ scroll-margin-bottom: 240px/);
   });
   test("EvidenceColumn: 'Show all steps' appears while the run is drawn and calls skip; the no-view text can be the lab's own", () => {

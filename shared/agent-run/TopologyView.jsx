@@ -27,7 +27,7 @@ export function Box({ data, type: nodeType = "topology" }) {
       ))}
       <button type="button" className="tp-node__name" aria-expanded={!!data.passport} aria-label={`${data.label}: show details`} onClick={(e) => { e.stopPropagation(); data.toggle?.(); }}>{data.label}</button>
       {nodeType === "flow" && <span className="fnode__sub">{data.sub}</span>}
-      {data.passport && <Passport p={data.passport} />}
+      {data.passport && <Passport p={data.passport} JsonView={data.JsonView} />}
     </div>
   );
 }
@@ -47,12 +47,12 @@ function layout(cast) {
   return Object.fromEntries(cast.map((id, i) => { const row = Math.floor(i / cols), c = i % cols; return [id, { x: (row % 2 ? cols - 1 - c : c) * 240, y: row * 150 }]; }));
 }
 
-function Canvas({ hops, shown, selected, onSelect, graph }) {
+function Canvas({ hops, shown, selected, onSelect, graph, JsonView }) {
   const [open, setOpen] = useState(null);
   const cast = useMemo(() => actorsIn(hops), [hops]);
   const g = useMemo(() => graph || {
     nodes: cast.map((id) => ({ id, label: actorOf(id).label, group: actorOf(id).lane })),
-    edges: hops.filter((h) => h.from !== h.to && h.verdict !== "skip").map((h) => ({ source: h.from, target: h.to, label: `${h.n}. ${h.title}` })),
+    edges: hops.filter((h) => h.from !== h.to && h.verdict !== "skip").map((h) => ({ source: h.from, target: h.to, label: `${h.n}. ${h.title}`, hop: h })),
   }, [graph, cast, hops]);
   const steps = useMemo(() => hops.filter((h) => h.from !== h.to && h.verdict !== "skip"), [hops]);
   const positions = useMemo(() => { const auto = layout(g.nodes.map((n) => n.id)); return Object.fromEntries(g.nodes.map((n) => [n.id, n.x != null && n.y != null ? { x: n.x, y: n.y } : auto[n.id]])); }, [g]);
@@ -60,7 +60,7 @@ function Canvas({ hops, shown, selected, onSelect, graph }) {
 
   const nodes = g.nodes.map((n) => ({
     id: n.id, type: "box", position: positions[n.id], draggable: true, zIndex: n.id === open ? 10 : undefined,
-    data: { id: n.id, label: n.label, lane: laneVar(n.id), on: !!sel && (sel.from === n.id || sel.to === n.id), toggle: () => setOpen((o) => (o === n.id ? null : n.id)), passport: n.id === open ? boxPassport(g, n.id) : null },
+    data: { id: n.id, label: n.label, lane: laneVar(n.id), on: !!sel && (sel.from === n.id || sel.to === n.id), toggle: () => setOpen((o) => (o === n.id ? null : n.id)), passport: n.id === open ? boxPassport(g, n.id) : null, JsonView },
   }));
   const edges = steps.map((h, i) => {
     let [a, b] = sides(positions[h.from], positions[h.to]);

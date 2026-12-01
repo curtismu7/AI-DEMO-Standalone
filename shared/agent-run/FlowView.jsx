@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Background, BackgroundVariant, Controls, MarkerType, ReactFlow, ReactFlowProvider } from "@xyflow/react";
+import { Background, BackgroundVariant, Controls, MarkerType, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { ArrowNoLabel, EdgeLabels, FitOpen, PassportActions } from "../diagram-kit/DiagramKit.jsx";
 import { boxPassport, sidePoint } from "../diagram-kit/diagramKit.js";
@@ -35,6 +35,7 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
   const [detailMode, setDetailMode] = useState("hop");
   const [resetKey, setResetKey] = useState(0);
   const [replaySignal, setReplaySignal] = useState(0);
+  const { fitView } = useReactFlow();
   const seenSteps = useMemo(() => stepsOf(hops, shown.length), [hops, shown.length]);
   const cast = useMemo(() => actorsForFlow(seenSteps), [seenSteps]);
   const steps = seenSteps;
@@ -42,8 +43,18 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
   const currentStep = latest ? steps.findIndex((hop) => hop.n === latest.n) : -1;
   const tone = toneOf(latest);
   const positions = useMemo(() => positionsForFlow(cast, narrow), [cast, narrow]);
+  const initialNodes = useMemo(() => cast.map((id) => ({
+    id, type: "flow", position: positions[id], draggable: true,
+    data: { id, label: actorLabel(id), sub: actorOf(id).initials },
+  })), [cast, positions]);
+  const [flowNodes, setFlowNodes, onNodesChange] = useNodesState(initialNodes);
+  const resetPositions = useCallback(() => {
+    setOpen(null); setSelectedActor(null); setResetKey((value) => value + 1);
+    setFlowNodes(initialNodes);
+  }, [initialNodes, setFlowNodes]);
+  useEffect(() => { if (resetKey) fitView(FIT); }, [resetKey, fitView]);
   const states = useMemo(() => nodeStates(shown, playing, done), [shown, playing, done]);
-  const graph = useMemo(() => ({ nodes: cast.map((id) => ({ id, label: actorLabel(id), group: actorOf(id).lane })), edges: hops.filter((hop) => hop.from !== hop.to && hop.verdict !== "skip").map((hop) => ({ source: hop.from, target: hop.to, label: hop.title })) }), [cast, hops]);
+  const graph = useMemo(() => ({ nodes: cast.map((id) => ({ id, label: actorLabel(id), group: actorOf(id).lane })), edges: hops.filter((hop) => hop.from !== hop.to && hop.verdict !== "skip").map((hop) => ({ source: hop.from, target: hop.to, label: hop.title, hop })) }), [cast, hops]);
   // Preserve the actor through a skip/self-hop so the detail does not disappear while its rail frame is selected.
   const selectedHop = shown.find((hop) => hop.n === selected) || shown.findLast?.((hop) => hop.n <= selected) || shown.at(-1);
   const [selectedActor, setSelectedActor] = useState(null);
@@ -59,13 +70,14 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
     setDetailMode("hop"); setOpen(null); onSelect?.(Number(String(id).replace(/^h/, "")));
   }, [onSelect]);
 
-  const nodes = cast.map((id) => ({
-    id, type: "flow", position: positions[id], draggable: true, zIndex: id === open ? 10 : undefined,
+  const nodes = flowNodes.map((node) => ({
+    ...node, zIndex: node.id === open ? 10 : undefined,
     // CSS gives the closed box its stable dimensions up front; never hide the first render while XYFlow measures it.
     // After measuring (or a long-name / passport resize) React Flow's own observed size takes over.
     style: { visibility: "visible" },
-    data: { id, label: actorLabel(id), sub: actorOf(id).initials, state: id === selectedActor && open ? "active" : states[id], toggle: () => openActor(id), passport: id === open ? boxPassport(graph, id) : null },
+    data: { ...node.data, state: node.id === selectedActor && open ? "active" : states[node.id], toggle: () => openActor(node.id), passport: node.id === open ? boxPassport(graph, node.id) : null, JsonView },
   }));
+  useEffect(() => { setFlowNodes(initialNodes); }, [initialNodes, setFlowNodes]);
   const edges = steps.map((hop, index) => {
     const seen = seenSteps.some((candidate) => candidate.n === hop.n);
     const current = latest?.n === hop.n;
@@ -90,12 +102,12 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
       {controlsEnabled && <div className="flow-view__controls"><FlowControls {...{ revealed, total, playing, held, speed, reducedMotion, active }}
         onToggle={toggle} onReplay={() => { setReplaySignal((value) => value + 1); onReplay?.(); }} onStepBack={stepBack}
         onStepForward={stepForward} onSpeed={setSpeed} />
-        <button type="button" className="flow-view__reset" onClick={() => { setOpen(null); setSelectedActor(null); setResetKey((value) => value + 1); }}>Reset positions</button>
+        <button type="button" className="flow-view__reset" onClick={resetPositions}>Reset positions</button>
       </div>}
-      {!controlsEnabled && <div className="flow-view__controls"><span /><button type="button" className="flow-view__reset" onClick={() => { setOpen(null); setSelectedActor(null); setResetKey((value) => value + 1); }}>Reset positions</button></div>}
+      {!controlsEnabled && <div className="flow-view__controls"><span /><button type="button" className="flow-view__reset" onClick={resetPositions}>Reset positions</button></div>}
       <PassportActions.Provider value={actions}>
         <div className={`flow${narrow ? " flow--v" : ""}`} style={{ "--flow-rows": cast.length }} data-testid="flow-canvas" data-layout={narrow ? "vertical" : "horizontal"}>
-          <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView fitViewOptions={FIT}
+          <ReactFlow nodes={nodes} edges={edges} onNodesChange={onNodesChange} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView fitViewOptions={FIT}
             nodesConnectable={false} nodesFocusable={false} onlyRenderVisibleElements={false} minZoom={0.25} onNodeClick={(_, node) => openActor(node.id)}
             onPaneClick={() => { setOpen(null); setSelectedActor(null); }} proOptions={{ hideAttribution: true }}>
             <Background variant={BackgroundVariant.Dots} gap={18} />

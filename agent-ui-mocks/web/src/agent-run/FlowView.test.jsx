@@ -1,5 +1,7 @@
-import { cleanup, render, screen, fireEvent } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+const fitView = vi.hoisted(() => vi.fn());
+vi.mock("@xyflow/react", async (load) => ({ ...(await load()), useReactFlow: () => ({ fitView }) }));
 import FlowView from "./FlowView";
 import FlowControls, { factorOf } from "./FlowControls";
 
@@ -19,12 +21,25 @@ describe("Flow view", () => {
     expect(screen.queryByTestId("tp-node-hitl")).toBeNull();
     expect(screen.getAllByRole("button", { name: /show details/ })).toHaveLength(2);
   });
-  it("uses the kit selectors for its real hop ids and exposes responsive layout", () => {
+  it("uses the kit selectors for its real hop ids and exposes responsive layout", async () => {
     render(<FlowView hops={hops} shown={hops} controls={controls()} />);
     expect(screen.getByTestId("flow-canvas")).toHaveAttribute("data-layout", "horizontal");
+    expect(document.querySelector(".flow-detail")).toBeTruthy();
     expect(document.querySelector(".flow-packet")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Reset positions" }));
     expect(document.querySelector(".flow-packet").style.opacity).toBe("0");
+    expect(screen.getByRole("button", { name: "Reset positions" }).closest(".flow-view__controls")).toBeTruthy();
+    await waitFor(() => expect(fitView).toHaveBeenCalled());
+  });
+  it("passes the real hop and the lab JsonPane to an expanded box", async () => {
+    const JsonView = ({ value, label }) => <div data-testid={`flow-json-${label}`}>{JSON.stringify(value)}</div>;
+    const calls = [{ ...hops[0], title: "Check grant", request: { body: { grant: "limited" } }, response: { body: { allowed: true } } }];
+    render(<FlowView hops={calls} shown={calls} controls={controls()} JsonView={JsonView} />);
+    fireEvent.click(screen.getByRole("button", { name: "Agent: show details" }));
+    expect(await screen.findByTestId("dk-passport-sent")).toHaveTextContent("Sent · 1");
+    expect(screen.getByTestId("dk-passport-sent")).toHaveTextContent("Check grant");
+    fireEvent.click(await screen.findByRole("button", { name: "Check grant" }));
+    expect(await screen.findByTestId("flow-json-Request")).toHaveTextContent("limited");
   });
   it("reduced motion hides replay/play but preserves stepping", () => {
     render(<FlowControls {...controls()} reducedMotion />);

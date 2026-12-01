@@ -23,7 +23,7 @@ Never edit a lab's copy: change it here, re-pin using the `Re-pin:` command on t
 | `useRevealedHops.js` | `useRevealedHops({ hops, runKey })`: live reveal keyed by the run; pauses on a `held` hop and carries on when it is answered; Play / Pause / Replay, `stepBack()` / `stepForward()` and speed; instant in test mode and under reduced motion. |
 | `PingSpinner.jsx`, `ping-spinner.css`, `branding/ping-logo.png` | the dancing Ping mark. Copy the logo to the lab's `web/public/branding/`. |
 | `agent-run.test.jsx` | the component tests; they run in the lab (vitest + Testing Library + jsdom). |
-| `agent-run.css` | tokens only. Includes the quiet look of the evidence column (soft pressed buttons, muted lane colours). |
+| `agent-run.css` | tokens only. Includes neutral selected controls, 1px side edges and the `--fs-*` type scale (13px minimum). Only the chat transcript scrolls vertically; prompt groups, step detail and tool lists grow to their content. |
 
 ## Every agent has these (owner 2026-11-28; all built in, a lab only feeds data; a lab's own `.agentcol` / `.evcol` / `.turn` / `.composer` CSS must be deleted, it overrides this file)
 1. **Up / Down arrow** in the composer walks the prompts used before (Down past the newest restores the half-typed draft).

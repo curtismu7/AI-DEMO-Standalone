@@ -1,7 +1,7 @@
 // The kit's own tests. They run wherever the kit is vendored (it is not copied with it): vitest, jsdom or node.
 import { describe, expect, it } from "vitest";
 import { Position, getBezierPath } from "@xyflow/react";
-import { boxPassport, curveOf, inOutPoint, labelOverlaps, labelSize, placeLabels, pointAt, sidePoint, slotPoint, sourceHref, sourceLabel } from "./diagramKit.js";
+import { arrowPath, boxPassport, curveOf, inOutPoint, labelOverlaps, labelSize, placeLabels, pointAt, sidePoint, slotPoint, sourceHref, sourceLabel } from "./diagramKit.js";
 
 const REV = "d".repeat(40);
 const box = (x, y, w = 200, h = 64) => ({ x, y, w, h });
@@ -64,10 +64,41 @@ describe("boxPassport", () => {
     for (let t = 0; t < 200; t++) {
       const n = 2 + rnd(10); const nodes = Array.from({ length: n }, (_, i) => ({ id: `n${i}`, label: `N${i}` }));
       const edges = Array.from({ length: rnd(18) }, () => ({ source: `n${rnd(n)}`, target: `n${rnd(n)}` }));
-      let up = 0; let down = 0; let out = 0; let inn = 0;
-      for (const x of nodes) { const p = boxPassport({ nodes, edges }, x.id); up += p.upstream; down += p.downstream; out += p.outgoing.length; inn += p.incoming.length; expect(p.upstream).toBeLessThan(n); expect(p.downstream).toBeLessThan(n); }
-      expect(up).toBe(down); expect(out).toBe(edges.length); expect(inn).toBe(edges.length);
+      let up = 0; let down = 0; let out = 0; let inn = 0; let calls = 0;
+      for (const x of nodes) { const p = boxPassport({ nodes, edges }, x.id); up += p.upstream; down += p.downstream; out += p.outgoing.length; inn += p.incoming.length; calls += p.calls.length; expect(p.upstream).toBeLessThan(n); expect(p.downstream).toBeLessThan(n); }
+      expect(up).toBe(down); expect(out).toBe(edges.length); expect(inn).toBe(edges.length); expect(calls).toBe(0);
     }
+  });
+
+  describe("calls (the API calls on the box's arrows)", () => {
+    const hop = (n, kind = "token-exchange") => ({ n, kind, from: "a", to: "b", title: `Call ${n}`, narrative: "", fact: "tokens issued", verdict: "ok", spec: { refs: [{ label: "RFC 8693", url: "https://www.rfc-editor.org/rfc/rfc8693" }], mandate: "m", why: "w", failure: "f" }, request: { method: "POST" }, response: { status: 200 } });
+    const gd = (extra = {}) => g({ ...extra, edges: [{ source: "a", target: "b", label: "exchange", hop: hop(1) }, { source: "b", target: "c", hop: hop(2, "mcp-call") }, ...extra.edges ?? []] });
+    it("an edge with a hop gives every box it touches the call, with direction", () => {
+      const pa = boxPassport(gd(), "a"); const pb = boxPassport(gd(), "b");
+      expect(pa.calls).toEqual([{ id: "a->b", from: "a", to: "b", arrow: "exchange", hop: hop(1) }]);
+      expect(pb.calls.map((c) => [c.id, c.from, c.to])).toEqual([["a->b", "a", "b"], ["b->c", "b", "c"]]);
+    });
+    it("a box the hop does not touch has no calls; an edge without a hop adds none", () => {
+      expect(boxPassport(gd(), "e").calls).toEqual([]);
+      expect(boxPassport(gd({ edges: [{ source: "c", target: "d", hop: hop(3) }] }), "d").calls.length).toBe(1);
+      expect(boxPassport(g(), "a").calls).toEqual([]);
+    });
+    it("calls list nothing for an arrow to a ghost box", () => {
+      const d = gd({ edges: [{ source: "a", target: "ghost", hop: hop(9) }] });
+      expect(boxPassport(d, "a").calls.length).toBe(1); // only the real edge
+    });
+  });
+});
+
+describe("arrow and badge geometry", () => {
+  it("uses the exact same bottom-detour path for the SVG edge and the placement curve", () => {
+    const edge = { sourceX: 100, sourceY: 100, sourcePosition: Position.Bottom, targetX: 300, targetY: 100, targetPosition: Position.Bottom };
+    const path = arrowPath(edge);
+    const curve = curveOf([edge.sourceX, edge.sourceY, edge.sourcePosition], [edge.targetX, edge.targetY, edge.targetPosition]);
+    const numbers = path.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g).map(Number);
+    expect(curve).toEqual([[numbers[0], numbers[1]], [numbers[2], numbers[3]], [numbers[4], numbers[5]], [numbers[6], numbers[7]]]);
+    expect(curve[0][1]).toBe(edge.sourceY + 44);
+    expect(arrowPath({ ...edge, sourcePosition: Position.Right, targetPosition: Position.Left })).toBe(getBezierPath({ ...edge, sourcePosition: Position.Right, targetPosition: Position.Left })[0]);
   });
 });
 

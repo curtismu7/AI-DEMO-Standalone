@@ -21,7 +21,7 @@ One copy for every lab's React Flow diagram. Vendored, never imported across rep
    `# vendored byte for byte from curtismu7/AI-DEMO-Standalone shared/diagram-kit at <commit> (main); re-vendor, do not edit.`
    and add a pin test (copy `web/src/diagram-kit.pin.test.js` from the first lab that vendors it, hitl-mfa-lab-LAB). Change the
    files here, re-pin, then re-vendor; never edit a lab's copy.
-   The optional `animation/` subfolder adds the run's moving packet; vendor its README and files too and install `motion` exactly `14.14.0`. The `controls/` subfolder (the diagram's Simulate / Prev / Next / speed / Reset bar) is independent of the animation layer and does not require Motion.
+   The optional `animation/` subfolder adds the run's moving packet; vendor its README and files too and install `motion` exactly `14.14.0`. This preview uses the walkthrough controls from `agent-run`, independently of the animation layer; the D7 controls in this preview do not require Motion.
 2. Needs `@xyflow/react` 12, React 18, the shared `standalone-ui.css` tokens (the older `--th-*` tokens work as fallbacks), and for
    the tests vitest, Testing Library and jsdom (a `ResizeObserver` stub, as React Flow already needs).
 
@@ -30,7 +30,7 @@ One copy for every lab's React Flow diagram. Vendored, never imported across rep
 The details sit on a small card of their own inside the box, so the status colours are always read against `--surface` (their
 documented contrast, light and dark) whatever colour the box is. **Blue** is where a box is: its group, its source links. **Green** is
 what it sends to: Outgoing and Downstream. **Amber** is what reaches it: Incoming and Upstream. Every section also says so in words, so
-colour is never the only cue. The active arrow's label uses the accent (override with `--dk-active` / `--dk-active-text`).
+colour is never the only cue. The active arrow's label uses the accent for its edge (override with `--dk-active`), with readable text (`--dk-active-text`, default `--text`). Dimmed labels use dashed edges and muted text rather than opacity. Text follows the `--fs-*` scale (13px minimum), and passport and call-detail lists grow to their content.
 
 ## Wire it in (about ten lines)
 
