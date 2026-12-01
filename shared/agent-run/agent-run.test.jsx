@@ -1333,15 +1333,14 @@ describe("amendment 2: What to type is a drop-down (the prompt picker)", () => {
   });
 });
 
-describe("amendment 3: the tall column (the CSS is pinned)", () => {
+describe("D1: the sticky column beside the evidence (supersedes amendment 3)", () => {
   const rule = (sel) => { const m = cssText.match(new RegExp(`(?:^|\\n)\\s*${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^}]*)\\}`)); return m ? m[1] : null; };
-  const wide = cssText.slice(cssText.indexOf("@media (min-width: 900px)"), cssText.indexOf("@media (min-width: 900px)") + 900);
-  test("at 900px and up the column is twice the old height, not sticky; the dock is pinned to the window's bottom", () => {
-    expect(wide).toMatch(/\.agentcol \{[^}]*height: max\(840px, calc\(200vh - 392px\)\)/);
-    expect(wide).not.toMatch(/\.agentcol \{[^}]*position: sticky/);
-    expect(wide).not.toMatch(/max-height: max\(440px/);
-    expect(wide).toMatch(/\.agentcol__dock \{[^}]*position: sticky; bottom: 0/);
-    expect(wide).toMatch(/\.agentcol__scroll \{[^}]*overflow-y: auto/);
+  const wide = cssText.slice(cssText.lastIndexOf("@media (min-width: 900px)"));
+  test("at 900px and up the column is sticky beside the evidence and capped by the viewport", () => {
+    expect(wide).toMatch(/\.agentcol \{[^}]*position: sticky; top: var\(--s-4\); max-height: calc\(100dvh - 2 \* var\(--s-4\)\)/);
+    expect(wide).not.toMatch(/height: max\(840px/);
+    expect(cssText).toMatch(/\.agentcol__dock \{[^}]*position: sticky; bottom: 0/);
+    expect(cssText).toMatch(/\.agentcol__scroll \{[^}]*overflow-y: auto/);
   });
   test("the composer itself is no longer the sticky piece (it could cover the chips); below 900px nothing is sticky or fixed-height", () => {
     expect(rule(".agentcol__compose")).not.toMatch(/sticky/);
@@ -1349,8 +1348,8 @@ describe("amendment 3: the tall column (the CSS is pinned)", () => {
     expect(before).not.toMatch(/height: max\(840px/);
     expect(before).not.toMatch(/position: sticky/);
   });
-  test("small fixes: step detail cap scoped to the evidence column, dark Topology tokens, the pill shadow token", () => {
-    expect(cssText).toMatch(/\.evcol \.sdp \{ max-height: 380px/);
+  test("small fixes: the step detail has no cap, dark Topology tokens, the pill shadow token", () => {
+    expect(cssText).toMatch(/\.evcol \.sdp \{ max-height: none; overflow: visible; \}/);
     expect(cssText).not.toMatch(/(^|\n)\.sdp \{/);
     expect(cssText).toMatch(/\.tp-canvas \.react-flow \{[^}]*--xy-background-color-default: var\(--surface\)/);
     expect(cssText).toMatch(/\.agentcol__jump \{[^}]*box-shadow: 0 2px 8px var\(--shadow-ink\)/);
@@ -1467,7 +1466,7 @@ describe("review fixes: the newest reply stays above the dock when the column's 
     expect(cssText).toMatch(/\.agentcol__jump \{[^}]*bottom: 100%/);
   });
   test("pressed is a bar as well as a tint (never colour alone); focus is scrolled clear of the pinned dock", () => {
-    expect(cssText).toMatch(/\.evcol button\[aria-pressed="true"\], \.agentcol button\[aria-pressed="true"\] \{ box-shadow: inset 0 -3px 0 var\(--accent\)/);
+    expect(cssText).toMatch(/\.evcol button\[aria-pressed="true"\], \.agentcol button\[aria-pressed="true"\] \{ box-shadow: inset 0 -3px 0 var\(--accent-line\)/);
     expect(cssText).toMatch(/\.agentcol__scroll :is\(button, input, select, a, \[tabindex\]\) \{ scroll-margin-bottom: 240px/);
   });
   test("EvidenceColumn: 'Show all steps' appears while the run is drawn and calls skip; the no-view text can be the lab's own", () => {
