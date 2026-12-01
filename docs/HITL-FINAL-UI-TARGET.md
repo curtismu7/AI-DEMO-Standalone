@@ -38,7 +38,7 @@ Each in its own worktree. Commit per step, push after each step, explicit stagin
 | 3 | shared | Track D7: the diagram control bar | its tests |
 | 4 | lab | Vendor all of it, re-pin, header, palette, chips, notices (rows 1 to 3) | lab tests, build, doctor |
 | 5 | lab | AirGuard Airlines (section 4) | the default page says it |
-| 6 | lab | Agent run, Flow by default, docked beats (rows 4 to 7) | section 6 checks 1 to 4 |
+| 6 | lab | Agent run, Flow by default, docked beats, API calls, fold and full screen (rows 4 to 7, 12 and 13) | section 6 checks 1 to 4 |
 | 7 | lab | Transfer gate, Diagram, Talk track (rows 8 to 10) | section 3 checklist |
 | 8 | both | Story (row 11), once `feat/readable-holds` is on `main` (section 1a) | section 6 check 6 |
 | 9 | lab | Everything in section 6 | evidence in the PR |
