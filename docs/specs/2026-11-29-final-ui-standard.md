@@ -1,7 +1,8 @@
 # Final UI standard: spec and implementation guide
 
 **Change log**
-- **2026-12-01:** §3.8 gains item 6, readable holds (a slide or bubble stays up long enough to read, and no longer), with its checker gate. The numbers come from `shared/story/hold.js` and `docs/specs/2026-11-30-readable-holds.md`.
+- **2026-12-01 (A1–A6 follow-up):** recorded the shared A1–A6 implementation merged in PR #836: messages and surfaces, opt-in Flow, docked approval Beat, diagram controls, package pins/test harness and opt-in live Story effects. Updated §3.8's former video-only descriptions, added the manual-reveal, graph-join, focus/failure, toolbar/reset and harness-boundary rules, and documented the shared Node glob in CI. These are **shared implementation contracts only**: no lab has converted; each lab re-vendor still waits for its owner's-go wave.
+- **2026-12-01 (readable holds):** §3.8 gains item 6, readable holds (a slide or bubble stays up long enough to read, and no longer), with its checker gate. The numbers come from `shared/story/hold.js` and `docs/specs/2026-11-30-readable-holds.md`.
 - **2026-11-30:** added the owner's 2026-11-29/30 rules. §1 criteria 13 to 16 (evidence views, live reveal, honest verdicts and labels, Story wiring) and the Protected rule "Takes keep working". New §3.8 (Story overlay and video), §3.9 (picker group headings), §3.10 (class names) and §9 (Ping product names, with the glossary). §6b (re-vendor passes, which also holds the fleet-hygiene rules) and the rollout status table. §7 gains the video and glossary documents. The numbering of every earlier section is unchanged.
 - 2026-12-01 (mode honesty): §1 gains criterion 17 (the mode shown is the mode that runs) and criterion 18 (drawn product windows), §5 says what the Mode control may show. From coding-agents-LAB #38 and #42.
 - 2026-11-29: approved (PR #762).
@@ -72,6 +73,9 @@ Every lab tells one run as a story a room can follow: the chat asks, the flow sh
     - For the hook to resume, the retry's `hops` must be the whole path (attempt, hold, human beat, executed), not a shorter list. If the held hop is gone from the new list, nothing new is drawn.
     - The hook pauses only on a hop whose `verdict` is `"held"`. The hop that waits for a person (consent, step-up, push, Privilege hold) therefore carries `verdict: "held"`. A hold marked `obligation`, or `ok` because a label did not match, never pauses and the controls below cannot line up with the drawing.
     - The approve and decline controls appear when the held hop is drawn (`live.held`), not when the response arrives. Gating the controls on `live.held` is only safe once every hold hop carries `held`, otherwise the controls never show.
+    - **Manual inspection does not bypass a decision.** `stepForward()` stops the reveal timer before advancing and never advances beyond a visible held hop. `stepBack()` also pauses; it may expose earlier evidence, but it does not answer or dismiss the hold. A queued tick must never advance past the requested hop. Prev/Next preserve the detail of skipped (`verdict: "skip"`) hops: they are not animation steps, but remain selectable evidence and are labelled "not in this run". The verdict line stays mounted while the evidence view changes.
+    - **Answerable holds pause; terminal simulated holds do not.** The default is `holds: "pause"`; the same value goes to `useRevealedHops` and `EvidenceColumn`. Only a simulated hold that ends the run and has no answer uses `holds: "terminal"` in both places. The held hop remains visible, playback continues to the end, and Replay and Save become available when the last hop is shown. Never use terminal mode for a case with Approve/Deny controls.
+    - **Only a newly received run animates.** `animate: false` shows an old result, a persona or Mock/Real mode switch, or a return to the page immediately (up to an unanswered hold). On the first render of a new `runKey`, the previous run's `shown`, `revealed`, `last`, `done`, Replay and Save state are not exposed: there is no stale-result flash.
 15. **Honest verdicts and labels** (owner 2026-11-30).
     - The verdict banner and the chat reply come from the call's HTTP status and error. A 4xx answer is never ALLOWED and never "Done". An error the lab does not recognise is DENY or HOLD, never PERMIT. Hops that describe a step that has not happened yet (a CIBA approval, a poll) carry `obligation` or `held`, never `ok`.
     - A run is labelled REAL only when its hops came from a real call. Hops from a mock engine stay `mock: true` and keep the MOCK tag whatever the Mock | Real switch says. Do not write "REAL gateway" over mock hops.
@@ -323,10 +327,10 @@ Read first: [`docs/specs/2026-11-29-video-program.md`](2026-11-29-video-program.
    - The card is the `--box-dark` family with `--on-box` text, in light and in dark. See `.story-slide .card` in `shared/story/overlay.js`.
    - Never `--surface` for the card, and never `--on-box` text on `--surface`. That pair measures 1.03:1 and the title and verdict vanish in light theme. Wave 4 (#782) shipped exactly that, and #784 restored the dark card.
    - "Light by default" is the rule for the app page. It never applies to the slide card. Every take defaults to `THEME=light`, so this is the case that matters.
-2. **Chapter rail (video only).** On by default.
+2. **Chapter rail (video by default; live Story opt-in).** On by default in a video take.
    - `take.py` calls the shared overlay's `rail()` at each scene. `RAIL=0` turns it off.
    - It sits at the bottom, under the bubbles, and is hidden under every slide card, so the opening and closing slides stay clean (rule 29). It never takes clicks.
-   - The live Story bar never draws it. Only a take does.
+   - Live Story draws it only when the script supplies scenes (item 5). The video take controls its own rail; the shared live wiring does not change the take's default.
    - A take with the rail also writes `chapters.txt` and the scene start times (`scenes` in `result.json`).
    - A lab gets the rail when its `take.py` adopts the shared `story_bridge` (`shared/story/VIDEO-ROLLOUT.md`). Today the reference lab is airguard-LAB (formerly meridian-air-LAB).
 3. **Receipt slide style.** An observability slide may declare `## Style` / `receipt` in `captions.md`. It then draws as a timestamped receipt, one row per log line with its origin tag (logged, simulated, reply, not logged) and a total. Same data and same rule 27 as before. Only the presentation changes. The bridge passes `style` through `story_bridge.slide_payload`.
@@ -341,9 +345,9 @@ Read first: [`docs/specs/2026-11-29-video-program.md`](2026-11-29-video-program.
 
    | Effect | API (`shared/story/overlay.js` unless noted) | Where it runs today |
    |---|---|---|
-   | Spotlight (dims all but the target, magnifies it up to 1.7x) | `cap({..., spot})` | Video only |
-   | Proof counter (a strip along the top: hops run, allowed, refused, not run) | `proof({cells, tag, elapsed})`; `proofCounts`, `proofCells` in `proof.js` | Video only |
-   | Chapter rail | `rail({scenes, index, step, steps, elapsed})` | Video only (decision) |
+   | Spotlight (dims and boxes the target live; video also magnifies it up to 1.7x) | `cap({..., spot})`; script `spot` opts in live | Video magnification by default; opt-in live dim + box |
+   | Proof counter (a strip below the header: hops run, allowed, refused, not run) | `proof({cells, tag, elapsed, top})`; `proofCounts`, `proofCells` in `proof.js`; host `runHops()` opts in live | Video by default; opt-in live Story, no live clock |
+   | Chapter rail | `rail({scenes, index, step, steps, elapsed})`; script `scene` opts in live | Video by default; opt-in live Story, no live clock |
    | Allow \| Refuse (two halves, same fields, a "what differs" pill) | `slide({style:'compare', left, right, diff})` | Video only |
    | Claim chips (proven in this run, from the spec, simulated) | `cap({..., basis:{kind, source}})`; `basisCheck` | Video only |
    | Run receipt | `slide({style:'receipt'})` | Video only |
@@ -354,11 +358,11 @@ Read first: [`docs/specs/2026-11-29-video-program.md`](2026-11-29-video-program.
    - **Receipt tag colours are semantic and never red:** logged is ok, simulated is warn, reply is info, not logged is muted. Their text and background pairs, and the dark-card pairs (title, lead, column headings and verdict on the card), join the pairs in `test/palette-contrast.test.mjs` when that gate is extended. The test does not cover them today.
    - **Motion:** only the rail's fill and the spotlight's instant zoom move. Nothing blinks.
    - **Honesty:** a receipt row is only a line the lab recorded. `logged` is never used for a simulated row. A `proven` chip needs a hop that exists in the run, and is refused in a Mock run. A counter never shows a number it cannot compute: a cell with no data is left out, never drawn as 0. There is no "keys held by the agent" cell, because it has no honest data source.
-   - **Live Story (owner 2026-11-30): the spotlight, the proof counter and the chapter rail are ON in Story mode in a live app.** They are not built yet: `engine.js` passes none of the new fields to the overlay today. The build must meet these conditions, each with a test:
-     - **Spotlight:** the page stays scrollable and usable while the spotlight is up. Today the zoom is a transform on `<body>` plus `overflow:hidden` on `<html>`, which stops scrolling; that must change before it can run live. Test: scroll the page under the dim.
-     - **Proof counter:** the strip sits **under the shell header**, never over it, so Mode, Present and the Story toggle stay visible (a top-offset option on `proof()`). It appears once a run has hops. A cell with no data stays out. The host supplies `runHops()` returning `{ id, ran, decision, origin }`, and `engine.js` calls `proof()` after each run.
-     - **Chapter rail:** the Story bar sits **above** the rail, never under it (see the mock). The host supplies the scenes. A slide card hides the rail.
-     - **Every live effect** is checked in a real browser in the **light** theme (the dark-card regression was a light-theme bug), with a long lab name and the empty state (no run yet), and the screenshots are read.
+   - **Live Story (shared implementation merged in PR #836, 2026-12-01): the spotlight, proof counter and chapter rail are opt-in in Story mode.** `engine.js` passes a script's `spot` to `cap`, derives proof from the host and groups script scenes; an app without those inputs renders as before. **S1–S4 only.** No lab has adopted this wiring; S5/S6 are still lab-conversion work, not part of the shared/mock change. The shared contract is:
+     - **Spotlight:** the page stays scrollable and usable while the spotlight is up. `createOverlay({ follow: true })` recomputes the target/highlight on scrolling and resize and does not lock document overflow. **Live deliberately does not magnify:** a body transform changes the containing block of fixed headers and docks, so the stable live fallback is dim + red box only. Next, Back, Exit, finish and destroy leave the original inline transform, origin and overflow exactly as they were. **Protected video path:** `follow: false` retains its existing magnification and overflow lock. Test manual wheel and keyboard scrolling as well as style restoration.
+     - **Proof counter:** the strip sits **under the shell header**, never over it, using the host's measured `headerBottom()`; `proof()` accepts the resulting `top` option, but `host.top()` is not a supported hook; resize and header-size changes re-measure it. It appears only when `runHops()` supplies a non-empty run with countable cells, refreshes after a run and on `onRun`, and clears on empty/reset, Exit, finish and destroy. Unsupported or malformed host data warns and produces no strip, never an invented zero. Live has no elapsed clock or Logged cell in Mock.
+     - **Chapter rail:** the host script supplies `scene: { key, label }` on bubble steps. Membership comes from eligible, target-backed bubbles that declare `scene`: **consecutive members with the same key join a chapter, and a later chapter group with that key is separate**. Slides, ungrouped bubbles, missing targets and `when()`-hidden steps do not advance its counters. The Story bar sits above the rail; the rail reserves its measured height for fixed bottom content and hides under slides. Live has no elapsed clock and reduced motion removes the fill animation.
+     - **Every live effect** requires the detailed unhappy-path checks in `docs/specs/2026-11-30-live-story-effects.md`, including missing targets, host exceptions, repeated stories and mid-effect teardown. Browser verification uses both themes, 1600 and 375px, a long lab name and the no-run state; screenshots are read.
    - **Still video-only (not decided):** the receipt, Allow | Refuse, claim chips and three lengths. Receipt and Allow | Refuse need a finished run on the page, so a live version must define the "no run yet" state first. Claim chips need the host to expose the run's hops so `basisCheck` can run.
    - **Visual reference:** `docs/final-ui-standard/after-story.html` (light and dark; mirrors `shared/story/overlay.js`).
    - **Implementation guide for the live wiring:** `docs/specs/2026-11-30-live-story-effects.md` (design, acceptance criteria, work packages, kickoff prompt).
@@ -375,7 +379,7 @@ Read first: [`docs/specs/2026-11-29-video-program.md`](2026-11-29-video-program.
    - **A lab keeps the old 10 s hold until it re-vendors `hold.js`.** Re-vendoring lengthens its long slides at Normal and changes the golden numbers pinned in its `video/test_story_bridge.py`. A take's target length is re-measured after the change (airguard-LAB's Real short target went from 80 s to 125 s).
 
 **Glossary: three different things are called "rail".** Always write the full name.
-- **Chapter rail (video only)**: the scene bar drawn by the Story overlay (`.story-rail`).
+- **Chapter rail (video or opt-in live Story)**: the scene bar drawn by the Story overlay (`.story-rail`).
 - **Shared rail**: `shared/rail`, the setup sidebar.
 - **Flow step rail**: the numbered step strip under the Flow view (§4.4).
 
@@ -397,24 +401,29 @@ Read first: [`docs/specs/2026-11-29-video-program.md`](2026-11-29-video-program.
 ### 4.1 Files
 | File | Change |
 |---|---|
-| `shared/agent-run/FlowView.jsx` NEW | The view. Built on the diagram kit (ReactFlow) like `TopologyView.jsx`, plus the animation layer. |
-| `shared/diagram-kit/animation/arrowPlayer.js` NEW | Move from `hitl-mfa-lab-LAB` PR #88 (`web/src/components/arrowPlayer.js`). Generalise the edge selector (section 4.3). |
-| `shared/diagram-kit/animation/ArrowAnimation.jsx` NEW | Move from PR #88. Keep `animateFrom`, `travelSeconds` and `usePrefersReducedMotion`. |
-| `shared/diagram-kit/animation/*.test.js(x)` NEW | Move the PR #88 tests, plus the new cases in section 1, item 6. |
-| `shared/agent-run/EvidenceColumn.jsx` | `ALL` gains `"flow"`, `LABELS.flow = "Flow"`, and `STARTER.flow` = "The flow draws here, hop by hop, when the agent runs." `views` defaults to `["sequence","reel","topology","tokens"]` (Flow is **not** in the default list: opt-in). New props: `runKey`, `flowControls` (boolean, default true). The verdict status line moves here (3.4). |
-| `shared/agent-run/useRevealedHops.js` | Add `stepBack()` and `stepForward()`, which pause and move `revealed` by one, to the returned object. `speed`, `setSpeed`, `toggle` and `replay` already exist. |
+| `shared/agent-run/FlowView.jsx` | The view. Built on the diagram kit (ReactFlow) like `TopologyView.jsx`, plus the animation layer. |
+| `shared/diagram-kit/animation/arrowPlayer.js` | Move from `hitl-mfa-lab-LAB` PR #88 (`web/src/components/arrowPlayer.js`). Generalise the edge selector (section 4.3). |
+| `shared/diagram-kit/animation/ArrowAnimation.jsx` | Move from PR #88. Keep `animateFrom`, `travelSeconds` and `usePrefersReducedMotion`. |
+| `shared/diagram-kit/animation/*.test.js(x)` | Move the PR #88 tests, plus the new cases in section 1, item 6. |
+| `shared/agent-run/EvidenceColumn.jsx` | `ALL` gains `"flow"`, `LABELS.flow = "Flow"`, and `STARTER.flow` = "The flow draws here, hop by hop, when the agent runs." `views` defaults to `["sequence","reel","topology","tokens"]` (Flow is **not** in the default list: opt-in). Props also include `runKey`, `flowControls` (hook controls, `{}` for defaults, or `false` to hide playback), `holds`, `stale` and `active`. The verdict status line moves here (3.4). |
+| `shared/agent-run/useRevealedHops.js` | `{ hops, runKey, intervalMs, animate, holds }` reveals data and returns playback state plus `skip()`, `stepBack()` and `stepForward()`. See §1 item 14 and §4.2 for its run/hold contract. |
 | `shared/agent-run/agent-run.css` | Flow canvas, node ring states, packet, badges and the control bar (rules from the mock stylesheet section 12). Tokens only. |
-| `shared/agent-run/agent-run.sha256`, `diagram-kit.sha256` | Re-pin. |
-| `shared/agent-run/README.md` | Document `views` including `"flow"`, `runKey`, `flowControls` and the beat slot (4.5). |
+| `shared/agent-run/Beat.jsx` | The docked approval surface (§4.5): supplied steps/actions/content, Promise locking, countdown, stale-generation safety and error boundary. |
+| `shared/agent-run/agent-run.sha256`, `diagram-kit.sha256` | Re-pin. Each new vendored subpackage also has its own pin and README. |
+| `shared/agent-run/README.md` | Document the public component contracts, `views`, Flow, Beat and package dependencies. |
+
+**Shared implementation status (merged PR #836):** these files and their tests are on `main`. `shared/diagram-kit/controls/` is the optional Simulate/Pause/Prev/Next/Speed/Reset/`Step N of M` package (D7); `Beat.jsx` requires `shared/error-boundary/ErrorBoundary.jsx`. A re-vendor includes all dependencies, not only the visible component.
 
 ### 4.2 How the chat drives the flow
 - `AgentColumn` sends a prompt and the lab's adapter produces `hops` (the `demo-hop/1` shape).
 - `useRevealedHops({ hops, runKey, intervalMs: 650 })` paces them and returns `shown`.
 - `EvidenceColumn` passes `hops`, `shown`, `runKey` and the hook's controls to `FlowView`.
 - `FlowView` builds `steps = hops.slice(0, shown).filter(h => h.from !== h.to && h.verdict !== "skip")` and gives `ArrowAnimation` the `step` index of the newest drawable hop. The packet therefore leaves exactly when the chat's tool-call row for that hop appears.
+- A skipped hop has no packet or drawable arrow but stays in the revealed evidence and numbered detail rail. Following skip hops arrive in the same tick as the preceding drawable hop. Prev moves one raw hop back and pauses; Next pauses, reveals the following skip group and stops at a hold. Skip/self-hop detail keeps the relevant actor selected rather than losing the detail card.
+- **A supplied Topology graph joins evidence, not screen order.** For each edge, `graphWithRunHops` prefers an exact `h<n>` edge-id match to hop `n`; otherwise it takes the next unused hop with the same `source` and `target` in run order, even when the graph is drawn in another order. The fallback consumes matched run hops once; explicit-id matches and a pre-existing `edge.hop` fallback are not reserved in a separate pass and can repeat evidence, so a conversion that needs strict uniqueness must supply unique edges and validate this join with its own run. Skip and self hops are not drawable edges. Unknown actors/routes remain explicit: never relabel an unknown id as a familiar Ping product.
 
 Hold behaviour:
-- The hook pauses at a `held` hop, the arrow to the approver marches amber, and the beat card docks in the chat.
+- The hook pauses at an answerable `held` hop, the arrow to the approver marches amber, and the beat card docks in the chat.
 - Answering the beat resumes the hook (the lab's existing human-beat endpoints).
 - The new hops append, so `animateFrom` draws only the new arrows.
 
@@ -445,6 +454,13 @@ Hold behaviour:
 - **Composition:** the canvas is `clamp(300px, 34vh, 360px)`, with the node row about 35% from the top. Return arcs use the space above, and human actors sit below. Hop numbers are drawn by the kit's `EdgeLabels` (`placeLabels`), never a new placer; they never overlap a box or an earlier label (the mock's `clearOf` is the mock's own version of that rule).
 - **Under the canvas:** the step rail sits directly below the flow, then **one** detail card with a `Hop | Box` switch. Clicking a node switches it to Box, so two cards never stack. For return hops, the two wells are labelled "Received" and "Passed on".
 - Under the canvas, reuse the **reel strip** as the numbered step rail (the current step gets the neutral pressed style) and `StepDetailPanel` with `JsonPane hot`.
+- **Late actors do not undo the viewer's arrangement.** A newly revealed actor joins the cast without moving previously dragged nodes. **Reset positions** is the explicit action that restores computed positions and then fits the canvas; ordinary reveal ticks do not refit it.
+
+### 4.4a Optional diagram walkthrough controls (A4)
+- `shared/diagram-kit/controls/` is independent of Motion, React Flow and the animation package. `stepper.js` is a pure reducer; `useRunStepper` owns the timer; `StepperBar` is presentational. The component owner owns layout, positions and cancellation. The owner decides which hops are runnable; skipped hops are detail, not walk steps.
+- The visible bar uses roving focus among enabled controls, with Home/End boundaries. The native speed select keeps Up/Down value selection; Enter and Space activate a focused button. Test native select behavior, not only left/right toolbar navigation.
+- Exactly one visible bar (`live`) announces its polite counter. A hidden/mounted-behind view uses no live announcement; do not confuse this with the always-mounted verdict status line (§3.4). An empty run keeps the diagram and controls mounted with a "No run yet" target; do not remove stable keyboard/browser targets.
+- Reset calls stepper.reset once; the hook invokes the owner's `onReset` exactly once. The owner cancels the running draw, restores positions and refits. The bar must never invoke the owner a second time. Reset has an accessible description covering stopping the walk, cancelling drawing and restoring positions.
 
 ### 4.5 Human beats dock in the chat (W4)
 - `AgentColumn` gains a **`beat` slot**: a node rendered inside `.dock`, above the Now line and the composer, as `.beat` (the warn tint, a 1px warn border, a title and the actions). **The layout that makes this work:**
@@ -452,10 +468,15 @@ Hold behaviour:
   - Below 900px, the evidence column comes first (`order:-1`) and `.dock` sticks to the bottom of the screen, so the request, the beat and the flow share one phone screen.
   - Starter prompts collapse to one row after the first run.
 - Labs pass their consent, MFA, push, CIBA and Privilege UIs into it on the Agent run tab, instead of opening FloatingDialog modals.
+- While `beat` is present, Send, Run, prompt choices and starter chips are unavailable. They use `aria-disabled` plus the reason "Respond to the approval request first." and remain focusable. The lab removes the beat after the approval closes; the shared column does not infer closure from a phase label.
 - Focus:
-  - Moves into the beat when it appears.
+  - Moves into the beat once: shared Beat moves it on the first actual phase change when initial focus is enabled, so the lab presents a pending card before calling it granted/refused. Title/body rerenders do not move it.
   - Phase changes keep the same container (no re-key), so focus is never lost (fixes the approval desk's known gap).
   - Back to the composer when the beat closes.
+- **The lab owns the workflow and its callbacks; Beat owns presentation, countdown and callback safety.** `onApprove`/`onRespond`, `onDeny`, `onExpire` and `onPoll` return Promises. Reject, throw or resolve `false` when the answer was not accepted; failure leaves the card pending with the reason and "Try again", never success.
+- An answer in flight locks actions against duplicates. Latch a successful answer before polling: a failed poll is retried through `onPoll` only, never by approving the same request again. A failed expire likewise leaves the card pending.
+- Increment `generation` for Start over or a new run. Late answers, errors and expiry from an older generation cannot change the current card or clear its busy flag. A throw must release the pending guard so a retry is possible. A render failure is contained by Beat's error boundary; include `shared/error-boundary/` when vendoring it.
+- Phase, failure and lapse use a status region; the changing visual countdown is not a live region. The supplied `steps`, receipt and misuse slots come from the lab; the default `currentStep` is Human, not a workflow decision made by the card.
 - On lab-owned tabs (for example `hitl-mfa-lab-LAB` Transfer gate), open the same content in `FloatingDialog` with `noBackdrop` (it docks at the right edge, as today).
 - **True modals** (backdrop, focus trap, scroll lock) only for:
   - the mode modal (rule 2)
@@ -517,20 +538,20 @@ Every wave:
 - the meta-repo pin PR after each lab merges, **on the owner's go**
 - one PR per repo per wave, titled `final-ui wave N: …`
 
-### Rollout status (2026-11-30)
+### Rollout status (updated 2026-12-01)
 
 | Wave | State |
 |---|---|
 | 0 | Merged. |
 | 1: tokens, neutral selection, contrast gate | Merged: #775. |
 | 1: checker rules S1, T5, C2 and P10; the §6a hard gates | Merged: #781. |
-| 1: **W3 component CSS** (`.chip[data-tone]`, `.code-tag`, `.notice[data-tone]`, `.verdict`, `.now`, `.card`/`.card-grid`, `.well`, `.code .ln.hl`, `.step-num`) | **Not built.** The owner assigned it to the GLM agent on 2026-11-30, as its own PR. It is the **last planned change to `shared/standalone-ui.css`** before the fleet re-vendor pass, so the pass waits for it. Key every new rule on a data attribute (45 to 76 labs already define `.verdict`, `.chip` and `.step-num` in their own CSS). |
-| 2 | Not started. |
+| 1: **W3 component CSS** (`.chip[data-tone]`, `.code-tag`, `.notice[data-tone]`, `.verdict`, `.now`, `.card`/`.card-grid`, `.well`, `.code .ln.hl`, `.step-num`) | **Shared code merged in #836; not adopted by the fleet.** The re-vendor pass still waits for its owner's-go wave. Key every rule on a data attribute (45 to 76 labs already define `.verdict`, `.chip` and `.step-num` in their own CSS). Fleet conversions remain open. |
+| 2 | Shared A1–A5 components, harness and gates merged in #836; labs not converted. |
 | 3 | Not started. |
 | 4: header, mode modal, story overlay tokens | Merged: #782. |
-| 4: story chapter rail, run receipt, light-theme slide fix | Merged: #784. `shared/story` is final and gained a vendored file, `proof.js`. |
-| 4: shared diagram control bar (D7) and the pin tests | Not built. |
-| 4: spotlight, proof counter and chapter rail on in live Story mode | Decided 2026-11-30 (§3.8), not built. A change to `shared/story` plus a host contract in each lab. |
+| 4: story chapter rail, run receipt, light-theme slide fix | Merged: #784. `shared/story` gained a vendored file, `proof.js`. |
+| 4: shared diagram control bar (D7) and the pin tests | Shared code merged in #836; not adopted by labs. |
+| 4: opt-in live Story spotlight, proof counter and chapter rail (S1–S4) | Shared/mock implementation merged in #836; not adopted by labs. S5/S6 remain lab work; receipt, Allow \| Refuse and claim chips stay video-only. |
 | 5 | Only `observability-run-LAB`. |
 
 The fleet re-vendor pass (§6b) starts only after the W3 CSS merges and its `standalone-ui.css` hash is final.
@@ -565,7 +586,11 @@ The fleet re-vendor pass (§6b) starts only after the W3 CSS merges and its `sta
 7. **`scripts/check-pins.sh`** (NEW, report-only in wave 1). A lab's `<pkg>.sha256` must equal `shared/<pkg>/<pkg>.sha256` at **some** commit in the meta repo's history. This catches a lab that edits a vendored file and re-hashes it.
 8. **Allowlist-shrink guard** (NEW CI step and `scripts/check-allowlist-shrink.sh`). CI fails if `scripts/ui-pattern-converted.txt` loses a line compared with the base branch, unless the PR body says `Owner go: allowlist removal`.
 9. **`check-css.sh`** (extend). Fails on any reference to `final-ui.css`, `.review` or `review__` in `shared/` or in lab CSS.
-10. **Expected red, recorded in the PR (not a test).** Changing a vendored shared file makes V1, `check-ui-standard.sh` and each lab's CI fail until the labs are re-vendored. List those as expected, with the `main` baseline run beside them. Never "fix" them by re-vendoring outside the wave's batch.
+10. **Shared Node tests belong in CI.** The `mocks` job explicitly runs `node --test shared/*/*.test.mjs` alongside the vendored harness suite and production build. A command named only in the component report is not enforcement. Use a glob, not a directory; shared packages include both Node and jsdom/Vite tests. Run the real detector against a DOM fixture rather than adding `jsdom` solely to a Node-only test.
+11. **Rendered-content checks, not selectors alone.** Pin foreground/background pairs, non-colour chip shapes, un-dimmed status text, `min-width: 0`, wrapping and evidence strings. Browser and mutation tests cover long names, late errors, Reset, holds and narrow widths; a selector's presence does not prove the component works.
+12. **The mock harness is not an adoption implementation.** Copy vendored package files byte-for-byte from `shared/`. `agent-ui-mocks/web/src/mocks/` owns fixture hops, targets, scenes, wrapper layouts and preview tokens. Flow previews may initially select Flow for review; that never changes an adopting lab's Sequence default or the owner's go for that lab.
+13. **Narrow proof presentation is harness-only.** `agent-ui-mocks/web/src/mocks/mocks.css` styles the root-mounted `.story-proof` with an explicit two-column narrow grid and typography because the shared overlay injects a later stylesheet. These overrides, its fixture-specific hop data and its simulated controls are not normative shared Story styling and are not copied into labs. Shared overlay code remains responsible for scrolling, measurement, counts, chapter state and teardown.
+14. **Expected red, recorded in the PR (not a test).** Changing a vendored shared file makes V1, `check-ui-standard.sh` and each lab's CI fail until the labs are re-vendored. List those as expected, with the `main` baseline run beside them. Never "fix" them by re-vendoring outside the wave's batch.
 
 ### 6b. Rolling a shared change out to the labs (re-vendor pass)
 
@@ -574,7 +599,7 @@ Source: the palette rollout of 2026-11-29/30 (runner `scripts/rollout-palette.mj
 1. **Land every shared change first, then run ONE pass on the final main.** A lab that is re-vendored while shared files are still changing has to move again. Before a pass, list the shared PRs still open that touch a vendored package and wait for them.
 2. **Compare every file of every vendored package with shared main, never only the files changed since a ref.** `revendor-all.mjs` re-vendors only files that differ from its `--since` ref, so a file whose last change is older than the ref never moves. In the first rollout, 12 of 14 Story labs kept the 11-24 `overlay.js` and 13 of 14 kept an `engine.js` without the "22 of 11" counter fix. Classify each lab file as CURRENT, BEHIND (equals an earlier shared version), DIVERGED (equals no shared version) or MISSING. The fleet drift report (`scripts/fleet-drift.mjs`, its own PR) is the one place that comparison lives; the pass reuses it, and until it is on `main` the comparison is done by hand with the same four classes.
 3. **A DIVERGED copy is reported and never touched.** A lab that edited a vendored file, or vendored a sheet by hand, is the owner's decision; do not overwrite it and do not open a PR for it.
-4. **Lab CI downloads the canonical sheet from the meta repo's `main`** (the CI cliff). Any change to a shared file turns every lab's CI red until the lab re-vendors, so never merge a lab PR that carries a stale sheet: its main goes red when CI reruns. Record the expected red in the PR body next to the main baseline (§6a item 10).
+4. **Lab CI downloads the canonical sheet from the meta repo's `main`** (the CI cliff). Any change to a shared file turns every lab's CI red until the lab re-vendors, so never merge a lab PR that carries a stale sheet: its main goes red when CI reruns. Record the expected red in the PR body next to the main baseline (§6a item 14).
 5. **The lab PR carries everything the change breaks in that lab:**
    - the take and e2e (§1 "Takes keep working"), with a `REHEARSE=1` run;
    - lab tests that pin an old value, such as a hex colour or a snapshot of the old top-menu markup.
