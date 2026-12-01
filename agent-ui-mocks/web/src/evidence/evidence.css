@@ -85,8 +85,8 @@
 .ev-call__status, .ev-call__headers, .ev-call__tool { color: var(--muted); }
 .ev-call__status--error { color: var(--danger-text); font-weight: 700; }
 .ev-call__headers { flex-basis: 100%; overflow-wrap: anywhere; }
-.ev-call--compact { display: block; padding: 0; border: 0; background: transparent; font-size: var(--fs-xs); overflow: hidden; }
-.ev-call--compact .ev-call__request { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ev-call--compact { display: block; min-width: 0; max-width: 100%; padding: 0; border: 0; background: transparent; font-size: var(--fs-xs); }
+.ev-call--compact .ev-call__request { display: block; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; white-space: pre-wrap; }
 .ev-call--compact .ev-call__status { margin-left: 6px; }
 .ev-call--compact .ev-call__tool { display: block; }
 .rl-f__call { display: block; min-width: 0; margin: 0 10px 6px; }

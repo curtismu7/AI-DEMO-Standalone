@@ -5,6 +5,7 @@ import { callOf } from "./calls";
 import StepDetailPanel from "./StepDetailPanel";
 import SequenceView from "./SequenceView";
 import MovieReel from "./MovieReel";
+// The raw CSS wrap contract is checked by test/evidence.test.mjs (Vite does not expose imported CSS here).
 
 const call = { n: 1, from: "agent", to: "gateway", kind: "gateway-check", title: "Call", narrative: "Call", fact: "sent", request: { method: "POST", url: "https://id.example/v1/check", headers: { Authorization: "Bearer actual-key-that-must-not-appear", "X-Trace": "abc" }, body: { amount: 120 } }, response: { status: 202 } };
 const answer = { n: 2, from: "gateway", to: "agent", kind: "gateway-check", title: "Answer", narrative: "Answer", fact: "received", response: { status: 403, error: "insufficient_scope" }, answers: 1 };
@@ -58,6 +59,12 @@ describe("recorded API call lines", () => {
     expect(callOf(first, [call, independent, first, second]).hop).toBe(call);
     expect(callOf(second, [call, independent, first, second]).hop).toBe(independent);
   });
+  test("compact long method/path content is intact; CSS permits it to wrap in test/evidence.test.mjs", () => {
+    const endpoint = "authentication-context/authorize/refresh";
+    render(<CallLine hop={{ ...call, request: { method: "POST", url: `https://id.example/${endpoint}` } }} compact />);
+    expect(screen.getByTestId("api-call").querySelector(".ev-call__request")).toHaveTextContent(endpoint);
+  });
+
   test("the detail, sequence and movie reel reuse the same line", () => {
     const { rerender } = render(<StepDetailPanel hops={[call]} selected={1} />);
     expect(screen.getByTestId("step-call")).toHaveTextContent("POST https://id.example/v1/check");
@@ -66,7 +73,7 @@ describe("recorded API call lines", () => {
     rerender(<MovieReel hops={[call]} selected={1} />);
     expect(screen.getByTestId("reel-call-1")).toHaveTextContent("POST /v1/check");
     expect(screen.getByTestId("frame-1")).toHaveTextContent("sent");
-    expect(screen.getByTestId("frame-1")).toHaveTextContent("sent");
+    expect(screen.getByTestId("reel-call-1").querySelector(".ev-call__request")).toHaveTextContent("POST /v1/check");
     expect(screen.getByTestId("frame-1")).not.toHaveTextContent("POST /v1/check");
     expect(screen.getByTestId("reel-call-1").closest("li").querySelector("[data-testid='frame-1']")).toBe(screen.getByTestId("frame-1"));
     expect(screen.getByTestId("frame-1").nextElementSibling).toContainElement(screen.getByTestId("reel-call-1"));

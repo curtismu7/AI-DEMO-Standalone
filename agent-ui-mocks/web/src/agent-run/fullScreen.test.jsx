@@ -83,6 +83,16 @@ describe("agent fold and in-page full screen", () => {
     expect(screen.queryByRole("dialog", { name: /full screen/ })).toBeNull();
     await vi.waitFor(() => expect(document.activeElement).toHaveAttribute("aria-label", "Full screen"));
   });
+  test("each completed chat turn keeps its own tool hops while the inspector shows the latest run", () => {
+    const earlier = { ...hops[0], n: 11, request: { method: "POST", url: "https://id.example/earlier" }, response: { status: 200 } };
+    const latest = { ...hops[0], n: 21, request: { method: "GET", url: "https://id.example/latest" }, response: { status: 200 } };
+    render(<AgentRunLayout agent={<AgentColumn agent={{ name: "Test agent" }} turns={[{ id: "first", text: "First", call: { hop: earlier, hops: [earlier] } }, { id: "latest", text: "Latest", call: { hop: latest, hops: [latest] } }]} />}
+      evidence={<EvidenceColumn hops={[latest]} shown={[latest]} selected={null} started onSelect={() => {}} />} />);
+    expect(within(screen.getAllByTestId("turn")[0]).getByTestId("agent-api-call")).toHaveTextContent("POST /earlier");
+    expect(within(screen.getAllByTestId("turn")[1]).getByTestId("agent-api-call")).toHaveTextContent("GET /latest");
+    expect(within(screen.getAllByTestId("turn")[0]).getByTestId("agent-api-call")).not.toHaveTextContent("GET /latest");
+  });
+
   test("a tool row with no recorded request never borrows another route", () => {
     render(<AgentRunLayout agent={<AgentColumn agent={{ initials: "AI", name: "Test agent" }} turns={[{ id: "no-record", text: "Tool checked" }]} />}
       evidence={<EvidenceColumn hops={[{ n: 9, from: "agent", to: "gateway", kind: "tool-dispatched", title: "Tool", fact: "No recorded tool request" }]} shown={[{ n: 9, from: "agent", to: "gateway", kind: "tool-dispatched", title: "Tool", fact: "No recorded tool request" }]} started onSelect={() => {}} />} />);

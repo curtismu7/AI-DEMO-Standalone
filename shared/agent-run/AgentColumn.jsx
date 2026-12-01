@@ -17,7 +17,8 @@ import { norm, tryNext } from "./tryNext";
 //   beat       node, usually <Beat>                  docked above Now and the composer; Send/Run wait until this approval closes
 //   starter    node, or { title, blurb }            shown until the first turn
 //   turns      array, and renderTurn(turn) => <li>  the lab's own turn (its replies, hand-off cards, notes); default: one You / AI exchange
-//              default turn fields: { id, you, who, text, outcome, working, workingNode, extra, governance }   governance = governanceOf(hops)
+//              default turn fields: { id, you, who, text, outcome, working, workingNode, extra, governance, call }   governance = governanceOf(hops)
+//              call { hop, hops } is the turn's own tool dispatch + same run (never the selected inspector's record)
 //   scrollKey  anything that changes when the newest turn changes (smart scroll)
 //   chips      { label, items: [{ id, text, onPick, pressed, stops?, outcome? }], tryNext?: false, nextLabel?, stopsLabel? }   "What to type" chips, or use cases
 //   picker     { heading, label, groups: [{ label, items: [{ id, text, title?, testId?, onPick }] }] }   "What to type" as a drop-down (owner amendment 2) above
@@ -71,7 +72,7 @@ function DefaultTurn({ t }) {
                 {t.outcome && <Tag state={OUTCOME[t.outcome] || "info"}>{t.outcome}</Tag>}
                 {t.text && <CopyButton text={t.text} label="Copy reply" />}
               </div>
-              <ToolCallLine />
+              <ToolCallLine call={t.call} />
               {t.governance && <p className="turn__gov" data-testid="turn-governance"><span className="turn__gov-k">Governance</span> {t.governance.text}</p>}
             </div>
           )}

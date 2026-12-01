@@ -34,6 +34,8 @@ import { actorOf, laneVar } from "../evidence/lanes";
 //              come when the last hop is shown. Use the same value as useRevealedHops({ holds }).
 //   onSkip     the hook's skip(): while the run is still being drawn a "Show all steps" button appears (nobody has to wait for the reveal)
 //   noViewText text for the no-view state (default: "No evidence view is embedded. Pick a tab above.")
+//   onCallChange ({ hop: the tool dispatch, hops: the SAME RUN }) tells the layout about the latest inspector record.
+//                This is only the newest-unassociated-turn fallback: a completed AgentColumn turn supplies its own `call`.
 //   starterCast  actor ids of the starter card shown before the first run (default browser, idp, agent, gateway, authorize, mcp), or [{ id, label }]
 //   Before the first run the column is never blank (owner amendment 1): a starter card with the cast and, under each view chip, a line saying what
 //   draws there. A view the lab supplies in viewContent keeps its own content; the card goes when the run starts.
@@ -43,7 +45,7 @@ const LABELS = { sequence: "Sequence", reel: "Movie reel", topology: "Topology",
 const BANNER = { PERMIT: ["ALLOWED", "allow"], DENY: ["REFUSED", "deny"], HOLD: ["WAITING FOR APPROVAL", "wait"] };
 // An outcome this banner does not know is never read as ALLOWED: it shows its own word on a neutral card (a lab passes decision={null} when it has no verdict to claim).
 const bannerOf = (d) => BANNER[d.outcome] || [d.outcome ? String(d.outcome).slice(0, 40) : "RESULT", "none"];
-const shownTool = (hops) => [...(hops || [])].reverse().find((hop) => hop.kind === "tool-dispatched" && hop.from === "agent");
+const shownTool = (hops) => [...(hops || [])].reverse().find((hop) => hop.kind === "tool-dispatched");
 // Fullscreen resizes the live view container; the diagram's existing resize observer retains visited positions.
 const STARTER_CAST = ["browser", "idp", "agent", "gateway", "authorize", "mcp"];
 const STARTER = {
