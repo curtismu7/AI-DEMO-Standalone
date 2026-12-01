@@ -7,6 +7,7 @@
 - **2026-12-01 (readable holds):** §3.8 gains item 6, readable holds (a slide or bubble stays up long enough to read, and no longer), with its checker gate. The numbers come from `shared/story/hold.js` and `docs/specs/2026-11-30-readable-holds.md`.
 
 - **2026-11-30:** added the owner's 2026-11-29/30 rules. §1 criteria 13 to 16 (evidence views, live reveal, honest verdicts and labels, Story wiring) and the Protected rule "Takes keep working". New §3.8 (Story overlay and video), §3.9 (picker group headings), §3.10 (class names) and §9 (Ping product names, with the glossary). §6b (re-vendor passes, which also holds the fleet-hygiene rules) and the rollout status table. §7 gains the video and glossary documents. The numbering of every earlier section is unchanged.
+- 2026-12-01 (Real is only for a real call): the owner answered the open question in §5. §1 criterion 17 says what a run nobody checked looks like.
 - 2026-12-01 (mode honesty): §1 gains criterion 17 (the mode shown is the mode that runs) and criterion 18 (drawn product windows), §5 says what the Mode control may show. From coding-agents-LAB #38 and #42.
 - 2026-11-29: approved (PR #762).
 
@@ -96,7 +97,7 @@ Every lab tells one run as a story a room can follow: the chat asks, the flow sh
     - A saved mode is a wish, not a fact. A saved Real without its settings, and a saved word whose meaning changed, open Mock with one plain line saying so. Neither ever opens Real silently.
     - Changing what a mode button does lists first what the page could reach only through the old behaviour, and keeps it.
     - **A fallback is chosen before the run, from the settings, never from a failure.** Where the owner allows a lab to run Real without its gateway (coding-agents-LAB, 2026-12-01), it is "Real, offline", labelled on the run and in its record. With the settings there and the gateway down, slow or refusing, the run shows the gap. With half the settings there it does not run.
-    - An action that went ahead because nobody answered (fail open) is not ALLOWED by the product. Criterion 15 applies: the word and the tone say it was not checked.
+    - An action that went ahead because nobody answered (fail open) is not ALLOWED by the product. Criterion 15 applies: the word and the tone say it was not checked. Say the same of a refusal by the failure policy: "Not checked: proceeded" (wait tone) or "Not checked: refused" (deny tone), and no line beside it that names a decision, a rule or an evaluation. The raw answer the agent receives does not change.
     - Text beside a run names its own mode: a note that says "Mock" in Real, or "nothing leaves" in Real, is a defect.
 18. **A drawn product window says it is drawn** (coding-agents-LAB, 2026-12-01). A lab may draw a third-party editor or agent window in Mock. A "simulated" chip stays visible inside it, one line says it was drawn by the lab, and there is no product logo or artwork. It shows only outcomes the lab computed, never a block the product did not make, and it never stands in for the real program in Real.
 
@@ -514,7 +515,9 @@ Hold behaviour:
 - **Height:** at most 64px at both widths. Today it is 101-115px at 1600 and 258-288px at 375.
 - **Gradient rule:** the 3px gradient rule under the bar stays (brand), but **not** under each control.
 - **Owner approval:** the top-menu layout was approved on 2026-11-12. This change is the owner's 2026-11-29 approval of the mock, recorded here.
-- **Open question for the owner (2026-12-01): a Real that is the lab's own engine.** In at least three labs the header's Real runs a local engine and their own pop-up line says it is still a simulation (intent-purpose-behaviour, mcp-surface, secrets-vault). Three more mix a local engine with an optional real call (ai-policies, federated-identity, data-protection). Read from their pop-up lines, not run. Until it is answered a conversion keeps the behaviour and the honest line, and reports the lab.
+- **Real is only for a real call (owner, 2026-12-01).** The control offers Real only when the lab has a call it makes to a real service (a gateway, PingOne, a real agent program). A lab that has none offers Mock only, and what its own engine did in Real stays reachable in Mock, labelled as the lab's own engine (§1 criterion 17, fourth bullet). Do not delete the engine.
+    - **A lab that has both** keeps Real for the real call. Everything its own engine answers stays marked simulated in Real too (§1 criterion 15), next to the result and not only in the pop-up. Its Real is locked when the settings for that call are missing.
+    - **How to decide:** read the server for an outbound call. The pop-up line is not evidence. Six labs read from source on 2026-12-01: mcp-surface has no outbound call. intent-purpose-behaviour and data-protection (`POST /api/privilege-check`), and secrets-vault, ai-policies and federated-identity (`gatewayReal.js`) have one, so they keep Real. An earlier version of this line listed intent-purpose-behaviour and secrets-vault as having none. It was read from their pop-up lines and was wrong.
 - **Mode modal:** unchanged component (`shared/mode-modal`). Restyle only:
   - the word MOCK or REAL in the `.mode-chip` style
   - two short sentences
