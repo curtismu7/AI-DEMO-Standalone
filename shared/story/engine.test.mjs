@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createStory, fillLive } from './engine.js';
 import { bubbleHold, slideHold, holdMs, readFloorSecs, slideWords, bubbleWords } from './hold.js';
+import { proofCells, proofCounts } from './proof.js';
 
 const tick = () => new Promise((r) => setImmediate(r));
 // The UI never awaits a control: a step that waits for a run only settles when the run ends. So a test lets the control start, then lets the microtasks run.
@@ -30,7 +31,7 @@ function clock() {
 
 function rig({ mode = 'real', present = ['#input', '#who', '#close'], store = null, steps: over = null } = {}) {
   const clk = clock();
-  const calls = []; const overlay = { cap: (o) => calls.push(['cap', o]), slide: (o) => calls.push(['slide', o]), clear: () => calls.push(['clear']), scrollSlide: () => calls.push(['scroll']) };
+  const calls = []; const overlay = { cap: (o) => calls.push(['cap', o]), slide: (o) => calls.push(['slide', o]), clear: () => calls.push(['clear']), scrollSlide: () => calls.push(['scroll']), proof: (o) => calls.push(['proof', o]), rail: (o) => calls.push(['rail', o]) };
   const here = new Set(present);
   const host = {
     modeV: mode, mode() { return this.modeV; }, query: (s) => (here.has(s) ? { sel: s } : null),
@@ -412,4 +413,61 @@ test('regression: pressing Next while a step is still showing never double-count
   await go(r.story.next());                             // and again: every later step is still counted once
   const s = r.story.state();
   assert.ok(s.n <= s.total, `n (${s.n}) never exceeds total (${s.total})`);
+});
+
+// ---- live Story effects, S1-S4: opt-in spotlight, honest proof and scene-local chapter progress
+test('live spotlight is opt-in per script step, without changing the caption wording', async () => {
+  const r = rig({ steps: [{ key: 'p_prompt', type: 'bubble', trigger: 'load', target: '#input', spot: true, basis: { kind: 'simulated', source: 'mock run' } }] });
+  await go(r.story.start()); assert.equal(r.last('cap').spot, true); assert.deepEqual(r.last('cap').basis, { kind: 'simulated', source: 'mock run' });
+});
+
+test('a settled run publishes exact proof counts; change and Reset update it; Exit, finish and destroy remove it', async () => {
+  const r = rig({ mode: 'mock' }); r.host.hops = [];
+  r.host.runHops = () => r.host.hops;
+  await go(r.story.start()); await go(r.story.next());
+  assert.equal(r.calls.filter((c) => c[0] === 'proof').length, 0, 'no run, no proof');
+  r.host.hops = [{ ran: true, decision: 'allowed', origin: 'simulated' }]; r.host.finishRun(true); await go(r.story.next()); await tick();
+  assert.deepEqual(r.last('proof'), { ...proofCells(proofCounts(r.host.hops, 'mock')), tag: 'Simulated', top: 0 });
+  await go(r.story.next()); await go(r.story.next()); assert.equal(r.story.state().status, 'done'); assert.equal(r.last('proof'), null);
+  await go(r.story.back()); r.host.hops = []; await go(r.story.exit()); assert.equal(r.last('proof'), null);
+  await go(r.story.start()); r.story.destroy(); assert.equal(r.last('proof'), null);
+});
+
+test('proof follows host.onRun even without a new story navigation; a host with no hops never shows it', async () => {
+  const r = withRunState(rig({ mode: 'mock' })); r.host.hops = []; r.host.runHops = () => r.host.hops;
+  await go(r.story.start()); await go(r.story.next()); await go(r.story.next());
+  r.here.add('#who'); r.host.hops = [{ ran: true, decision: 'allowed', origin: 'simulated' }]; r.endRun(); await tick();
+  assert.equal(r.last('proof').cells[0].value, 1); assert.equal(r.last('proof')?.elapsed, undefined);
+  r.host.hops = []; r.startRun(); assert.equal(r.last('proof'), null);
+  const plain = rig(); await go(plain.story.start()); assert.equal(plain.calls.some((c) => c[0] === 'proof'), false);
+});
+
+test('a throwing or non-array runHops warns and removes proof without crashing; a bad header measurement also warns and falls back', async () => {
+  const r = rig({ steps: [{ key: 'p_prompt', type: 'bubble', trigger: 'load', target: '#input' }] });
+  r.host.runHops = () => { throw new Error('no run yet'); }; r.host.headerBottom = () => NaN;
+  r.host.hops = [{ ran: true, decision: 'allowed', origin: 'logged' }];
+  r.host.runHops = () => r.host.hops; await go(r.story.start());
+  r.host.runHops = () => { throw new Error('no run yet'); }; await go(r.story.restart()); assert.equal(r.last('proof'), null);
+  assert.match(r.story.state().warnings.join(), /proof hops could not be read/);
+  r.host.runHops = () => ({ nope: true }); await go(r.story.next()); assert.equal(r.last('proof'), null);
+  r.host.runHops = () => [{ ran: true, decision: 'allowed', origin: 'logged' }];
+  await go(r.story.restart()); assert.equal(r.last('proof').top, 0);
+  assert.match(r.story.state().warnings.join(), /proof header offset could not be read/);
+});
+
+test('scenes count only eligible bubbles, survive missing targets and when-hidden steps, and Back crosses scene boundaries', async () => {
+  const r = rig({ steps: [
+    { key: 'opening', type: 'slide', trigger: 'load' },
+    { key: 'p_prompt', type: 'bubble', trigger: 'load', target: '#input', scene: { key: 'ask', label: 'Ask' } },
+    { key: 'missing', type: 'bubble', trigger: 'load', target: '#missing', scene: { key: 'ask', label: 'Ask' } },
+    { key: 'hidden', type: 'bubble', trigger: 'load', target: '#input', when: () => false, scene: { key: 'do', label: 'Do' } },
+    { key: 'p_handoff', type: 'bubble', trigger: 'load', target: '#who', scene: { key: 'do', label: 'Do' } },
+    { key: 'p_mcp', type: 'bubble', trigger: 'load', target: '#close', scene: { key: 'do', label: 'Do' } },
+  ] });
+  r.captions.steps.missing = { title: 'Missing', text: 'x' }; r.captions.steps.hidden = { title: 'Hidden', text: 'x' };
+  await go(r.story.start()); assert.equal(r.last('rail'), null, 'a slide hides the rail');
+  await go(r.story.next()); assert.deepEqual(r.last('rail'), { scenes: [{ key: 'ask', label: 'Ask', weight: 1 }, { key: 'do', label: 'Do', weight: 2 }], index: 0, step: 1, steps: 1 });
+  await go(r.story.next()); assert.deepEqual(r.last('rail'), { scenes: [{ key: 'ask', label: 'Ask', weight: 1 }, { key: 'do', label: 'Do', weight: 2 }], index: 1, step: 1, steps: 2 });
+  await go(r.story.back()); assert.equal(r.last('rail').index, 0); assert.equal(r.last('rail').step, 1);
+  const plain = rig({ steps: [{ key: 'p_prompt', type: 'bubble', trigger: 'load', target: '#input' }] }); await go(plain.story.start()); assert.equal(plain.calls.some((c) => c[0] === 'rail' && c[1]), false);
 });

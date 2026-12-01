@@ -3,7 +3,7 @@
 // never innerHTML with data. Vendor to web/src/story/overlay.js, byte-for-byte; never edit a lab's copy.
 //
 //   const overlay = createOverlay({ scale: 1 });          // scale: 1 normal; the video's monitor profile uses a larger one for large text; follow: false (the video) draws once and never redraws
-//   overlay.cap({ n, total, title, text, target, lines, prefer, place });   // a bubble pointing at `target` (an Element or a CSS selector)
+//   overlay.cap({ n, total, title, text, target, lines, prefer, place, spot, basis });   // a bubble pointing at `target` (an Element or a CSS selector)
 //   overlay.slide({ title, lead, colA:{heading,lines}, colB:{heading,lines}, verdict, image, wide });
 //   overlay.slide({ ..., style: 'receipt' });   // the run receipt: the lines of both columns become timestamped rows, each with its origin tag (logged / simulated / reply / not logged)
 //   overlay.rail({ scenes:[{ key, label, weight }], index, step, steps, elapsed });   // the chapter rail (the video): one segment per scene, the current one filling; rail() with no scenes removes it
@@ -22,6 +22,7 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   if (!doc) throw new Error('createOverlay needs a document');
   const S = scale; const px = (n) => `${Math.round(n * S)}px`; const z = OVERLAY_Z;
   const css = `
+  @media (prefers-reduced-motion:reduce){.story-rail .seg i{transition:none !important}}
   .story-hl{position:fixed;z-index:${z + 4};border:3px solid var(--accent);border-radius:10px;box-shadow:0 0 0 9999px color-mix(in srgb, var(--box-dark) 30%, transparent);pointer-events:none;transition:all .25s}
   .story-bub{box-sizing:border-box;position:fixed;z-index:${z + 5};width:${px(470)};max-width:calc(100vw - 24px);background:var(--surface);color:var(--text);border:3px solid var(--accent);border-radius:20px;padding:${px(14)} ${px(20)} ${px(14)} ${px(64)};font:${px(18)}/1.4 var(--font-primary),sans-serif;box-shadow:0 14px 36px var(--shadow-ink)}
   .story-bub .n{position:absolute;left:${px(14)};top:${px(14)};width:${px(36)};height:${px(36)};border-radius:50%;background:var(--accent);color:var(--on-accent);font:700 ${px(19)}/${px(36)} var(--font-primary),sans-serif;text-align:center}
@@ -123,11 +124,42 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   // Spotlight: the page body is scaled around the target (a transform, so nothing re-renders and nothing is re-read) and put back by wipe().
   let zoomed = null;
   const unzoom = () => { if (!zoomed) return; const b = doc.body; if (b) { b.style.transform = zoomed.t; b.style.transformOrigin = zoomed.o; } root().style.overflow = zoomed.ov; zoomed = null; };
+  // Rail and proof are separate live effects: slides hide them, a later bubble restores them. A slide therefore never destroys the next bubble's chapter position.
+  let savedRail = null; let railHidden = false; let railPad = null; let proofOptions = null;
+  const dockRoom = () => {
+    const r = root();
+    if (!railPad && (r.style.getPropertyValue('--story-rail-h') || r.style.paddingBottom)) railPad = { value: r.style.paddingBottom, priority: r.style.getPropertyPriority('padding-bottom') };
+    if (railEl && !railHidden) {
+      railEl.hidden = false;
+      const h = Math.max(0, railEl.getBoundingClientRect().height || 0);
+      railEl.hidden = true;
+      r.style.setProperty('--story-rail-h', `${h}px`);
+      if (!railPad) railPad = { value: r.style.paddingBottom, priority: r.style.getPropertyPriority('padding-bottom') };
+      r.style.paddingBottom = railPad.value.trim() ? `calc(${railPad.value} + var(--story-rail-h))` : 'var(--story-rail-h)';
+    } else {
+      r.style.removeProperty('--story-rail-h');
+      if (railPad) { r.style.setProperty('padding-bottom', railPad.value, railPad.priority); railPad = null; }
+    }
+  };
+  const measureEffects = () => {
+    if (proofEl && proofOptions) {
+      let top = 0;
+      try { if (typeof proofOptions.top === 'function') { const n = Number(proofOptions.top()); top = Number.isFinite(n) && n >= 0 ? n : 0; }
+        else if (typeof proofOptions.top === 'number') top = Number.isFinite(proofOptions.top) && proofOptions.top >= 0 ? proofOptions.top : 0; } catch { top = 0; }
+      proofEl.style.top = `${top}px`;
+    }
+    dockRoom();
+  };
+  const hideEffects = () => { railHidden = true; if (railEl) railEl.hidden = true; dockRoom(); if (proofEl) { proofEl.remove(); proofEl = null; } };
+  const restoreEffects = () => {
+    if (proofOptions) proof(proofOptions);
+    if (savedRail && railEl) { railHidden = false; dockRoom(); }
+  };
   const wipe = () => { unzoom(); while (els.length) els.pop().remove(); };
   let lastCap = null; let raf = null;
   let tick = null; let lastKey = null;
   const stopTick = () => { if (tick !== null) { clearInterval(tick); tick = null; } };
-  const clear = () => { lastCap = null; stopTick(); wipe(); };   // an explicit clear also stops the bubble following scrolls
+  const clear = () => { lastCap = null; stopTick(); wipe(); if (raf !== null) { (view.cancelAnimationFrame || view.clearTimeout)(raf); raf = null; } };   // an explicit clear also stops the bubble following scrolls
   const el = (tag, cls, text) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   const view = doc.defaultView || globalThis;
   // A target is a selector, an Element or a function returning one, found again on every redraw: a page that re-renders replaces its nodes.
@@ -179,7 +211,7 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   }
 
   function slide(o) {
-    lastCap = null; ensure(); wipe();
+    lastCap = null; savedRail = railEl; ensure(); wipe(); hideEffects();
     const card = el('div', 'card');
     const cols = o.style === 'receipt' ? receipt(o) : o.style === 'compare' ? compare(o) : el('div', 'cols');
     const col = (cls, c) => { const d = el('div', `col ${cls}`); d.append(el('h2', '', c.heading)); const ul = el('ul'); c.lines.forEach((l) => ul.append(el('li', '', l))); d.append(ul); return d; };
@@ -211,7 +243,8 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   let railEl = null;
   function rail(o) {
     if (railEl) { railEl.remove(); railEl = null; }
-    if (!o || !Array.isArray(o.scenes) || !o.scenes.length) return;
+    if (!o || !Array.isArray(o.scenes) || !o.scenes.length) { savedRail = null; railHidden = false; dockRoom(); return; }
+    savedRail = null; railHidden = false;
     ensure();
     const n = o.scenes.length; const idx = Math.max(0, Math.min(n - 1, o.index | 0));
     const frac = o.steps > 0 ? Math.max(0, Math.min(1, (o.step || 0) / o.steps)) : 0;
@@ -232,32 +265,35 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
   let proofEl = null;
   function proof(o) {
     if (proofEl) { proofEl.remove(); proofEl = null; }
-    if (!o || !Array.isArray(o.cells)) return;
+    if (!o || !Array.isArray(o.cells)) { proofOptions = null; return; }
+    proofOptions = o;
     const cells = o.cells.filter((c) => c && typeof c.label === 'string' && c.label !== '' && Number.isInteger(c.value) && c.value >= 0);
-    if (!cells.length) return;
+    if (!cells.length) { proofOptions = null; return; }
     ensure();
     const bar = el('div', 'story-proof'); bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Proof counters');
     cells.forEach((c) => { const d = el('div', 'cell'); const v = el('div', 'v', String(c.value)); if (typeof c.note === 'string' && c.note) v.append(el('span', 'n', c.note)); d.append(el('div', 'l', c.label), v); bar.append(d); });
     if (typeof o.tag === 'string' && o.tag) bar.append(el('span', 'tag', o.tag));
     if (typeof o.elapsed === 'string' && o.elapsed) bar.append(el('span', 't', o.elapsed));
-    root().appendChild(bar); proofEl = bar;
+    root().appendChild(bar); proofEl = bar; measureEffects(); watchHeader();
   }
 
   // The highlight and the bubble are measured when drawn; they are measured again when the page scrolls or the window is resized.
   // `follow: false` (the recorded video) draws a caption ONCE and leaves it exactly there: no re-measuring on scroll or resize, no watching the bar. Live Story follows.
-  const reflow = () => { if (!follow) return; if (raf !== null || !lastCap) return; raf = (view.requestAnimationFrame || ((f) => view.setTimeout(f, 16)))(() => { raf = null; if (lastCap) draw(lastCap, false); }); };
+  const reflow = () => { if (!follow || raf !== null) return; raf = (view.requestAnimationFrame || ((f) => view.setTimeout(f, 16)))(() => { raf = null; measureEffects(); if (lastCap) draw(lastCap, false); }); };
   const listen = () => { if (!follow) return; view.addEventListener('resize', reflow); view.addEventListener('scroll', reflow, true); };
   const unlisten = () => { view.removeEventListener('resize', reflow); view.removeEventListener('scroll', reflow, true); };
 
   // The bar changes size as its message changes, and may not be mounted yet when the first bubble is drawn: watch it, and draw once more on the next frame.
   let ro = null; let watched = null;
   const watch = (bar) => { if (watched === bar || typeof ResizeObserver === 'undefined') return; if (!ro) ro = new ResizeObserver(() => reflow()); ro.observe(bar); watched = bar; };
+  const watchHeader = () => { if (!follow || !proofOptions?.header || typeof ResizeObserver === 'undefined') return; const header = safeHeader(); if (header) watch(header); };
+  const safeHeader = () => { try { return typeof proofOptions?.header === 'function' ? proofOptions.header() : null; } catch { return null; } };
 
   // A target that moves or resizes with nothing scrolling (a modal that opens with an animation or grows when its device list loads, a floating panel that is dragged)
   // would leave the red box where the target WAS. While a caption is up, look at the target's box a few times a second and redraw when it changed.
   const boxKey = (o) => { const t = resolve(o.target); if (!t) return ''; const r = t.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(','); };
   const startTick = () => { if (!follow || tick !== null) return; tick = view.setInterval(() => { if (!lastCap) return stopTick(); if (boxKey(lastCap) !== lastKey) draw(lastCap, false); }, 120); };
-  function cap(o) { lastCap = o; listen(); draw(o, true); reflow(); startTick(); }
+  function cap(o) { lastCap = o; listen(); restoreEffects(); measureEffects(); draw(o, true); reflow(); startTick(); }
 
   function zoomTo(t, o, vw, vh, vt = 0) {
     const b = doc.body; if (!b) return;
