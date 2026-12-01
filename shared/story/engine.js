@@ -18,11 +18,13 @@
 //     tab, before, after,  // host.switchTab(tab); before(): may open a pop-out (may be async); after(): closes it when the step is left
 //     transform }      // (slide, mode) => slide : a last tweak to a slide's wording
 // host: { mode(), query(selector) -> Element|null, mark(), waitForRun(marker, timeoutMs) -> Promise<{ok, reason?}>, prefill(step), send(step), switchTab(tab), assetUrl(name),
-//         runStarted(marker) -> boolean, runInFlight() -> boolean, onRun(cb) -> unsubscribe }   runInFlight/onRun (optional, recommended): let the wait for a run say whose turn it is (
+//         runStarted(marker) -> boolean, runInFlight() -> boolean, onRun(cb) -> unsubscribe, runHops() -> array }   runInFlight/onRun (optional, recommended): let the wait for a run say whose turn it is (
 //         nothing running = the viewer's: press Send) and accept a result the page already shows when the viewer sent the question early
 //           runStarted (optional, recommended): true when a run began since mark(), so Play never sends a question the viewer already sent
+//           runHops (optional): the live run on screen, exposed read-only as engine.current = { hop, index, hops }; null when absent/empty/unreadable.
 
 import { bubbleHold, slideHold, holdMs, speedFactor, SPEED_NAMES, slideWords, bubbleWords, readFloorSecs } from './hold.js';
+import { liveIndex } from './liveIndex.js';
 
 export const WAIT_TIMEOUT_MS = 180000;
 export const FRAME_TIMEOUT_MS = 2500;
@@ -269,6 +271,8 @@ export function createStory({ steps, captions, overlay, host, store = null, pref
   return {
     start, next, back, exit, play, pause, resume, setSpeed, manualInput, restart: start,
     state: snapshot, subscribe: (f) => { subs.add(f); return () => subs.delete(f); },
+    // A read-only view for a live indicator: no current run when runHops is absent, empty or bad. onRun remains the host's change notification.
+    get current() { return host.runHops ? (() => { const value = liveIndex(null, host); return value.hop ? value : null; })() : null; },
     destroy: () => { gen += 1; clearHold(); overlay.clear(); subs.clear(); },
   };
 }

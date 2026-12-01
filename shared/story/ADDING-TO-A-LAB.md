@@ -43,6 +43,9 @@ Copy from the A2A lab and change only the lab's selectors and live values.
 - Never `await` an engine control (`next`, `back`, `start`) in page code: a step that waits for a run only settles when the run ends.
 - The toggle goes in the shell's `extra` slot; the story module is lazy-loaded (`React.lazy`) so Demo mode does not pay for it; Exit must put the toggle back on Demo, remember it, and drop `?story=1` from the address (the A2A `Shell.jsx` does this).
 
+## 5a. Optional live helpers
+Vendor `liveSpotlight.js`, `liveIndicator.js`, `liveIndex.js` and `sceneRail.js` with the rest of the pin. Use them only when the lab wants these effects; no default behavior changes. `runHops()` returns the current hops read-only and works with `engine.current`; `onRun` remains its optional notification. `createLiveIndicator` distinguishes executing work hops from agent-reply Talking. `createLiveSpotlight` dims and outlines without auto-scroll, focus, body zoom or scroll lock. `scenesFromSteps`, `sceneAt`, `sceneSection`, `sceneRail` and `createSceneControls` provide scene progress and unfocused Previous/scene/Next controls. Read the APIs and example in `README.md`; page or parent shared CSS supplies styling and reduced-motion rules.
+
 ## 6. Tests (copy `test/story.test.ts` and adapt; a lab's `npm test` must fail on drift)
 Pin check · parity both ways · **the bubble order, the live and simulated bubble counts, the mode flags, the questions and the fixed holds all read from `take.py`** (this caught a wrong hold in the A2A lab) · public-safe wording · no tracked screenshot · the route (200, a broken file is a 500 without a path, an edit shows without a restart, Demo page does not mention Story) · wiring tests (host events, prompt fill and send, tab switch, target finders, pop-out hooks, live lines, the Mock closing slide). Heavy runs go to the Air: `air-test <lab>` (git add new files first).
 

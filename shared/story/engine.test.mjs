@@ -62,6 +62,20 @@ function rig({ mode = 'real', present = ['#input', '#who', '#close'], store = nu
   return { story, host, clk, calls, last, here, captions };
 }
 
+test('the optional read-only current run comes from runHops and changes when the host emits onRun', async () => {
+  const r = withRunState(rig());
+  assert.equal(r.story.current, null, 'a host without runHops keeps the old contract');
+  const hops = [{ n: 1, kind: 'tool-dispatched', label: 'Read balance', ran: true }];
+  r.host.runHops = () => hops;
+  let current = r.story.current;
+  assert.equal(current.index, 0); assert.equal(current.hop.label, 'Read balance');
+  assert.equal(Object.isFrozen(current.hops), true); assert.equal(Object.isFrozen(current.hop), true);
+  hops.push({ n: 2, kind: 'agent-reply', label: 'The answer', ran: true });
+  assert.equal(r.story.current.hop.kind, 'agent-reply');
+  r.host.runHops = () => { throw new Error('old node'); };
+  assert.equal(r.story.current, null, 'bad host data cannot leave stale activity on screen');
+});
+
 test('start shows the opening slide and counts the steps', async () => {
   const r = rig(); await go(r.story.start()); await tick();
   const s = r.story.state();

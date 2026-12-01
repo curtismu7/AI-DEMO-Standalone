@@ -69,6 +69,7 @@ A test checks that every `# Step:` and `# Slide:` key in `captions.md` has a mat
 | `overlay.js` | `web/src/story/` | the bubbles and slide cards, ported from the video's overlay; text only, no network |
 | `proof.js` | `web/src/story/` | the pure checks and counts a video take runs before it draws a compare slide, a basis chip or the proof counter (`compareCheck`, `basisCheck`, `proofCounts`, `proofCells`); no DOM, no network |
 | `engine.js` | `web/src/story/` | the walker: steps, triggers, skip, counter, Next/Back/Exit, Play for me, speed, Pause. No DOM: the lab passes a `host` |
+| `liveSpotlight.js`, `liveIndicator.js`, `liveIndex.js`, `sceneRail.js` | `web/src/story/` | opt-in live helpers: scroll-safe spotlight; honest executing/talking status; read-only `runHops()`/`engine.current`; scene sections and controls |
 | `StoryToggle.jsx`, `StoryBar.jsx`, `story.css` | `web/src/story/` | the Demo / Story control and the Story bar |
 | `story.test.jsx` | `web/src/story/` | vitest + Testing Library; runs in the lab |
 | `story.sha256`, `checkPin.mjs` | `web/src/story/story.sha256`, `scripts/story-checkPin.mjs` | the pin and its check (`node checkPin.mjs --write` here re-pins) |
@@ -86,6 +87,30 @@ A test checks that every `# Step:` and `# Slide:` key in `captions.md` has a mat
 3. The lab's `host` gives the engine `mode()`, `query(selector)`, `mark()` and `waitForRun(marker, timeoutMs)` (the page's own run-finished event), `prefill(step)`, `send(step)`, `switchTab(tab)`, and optionally `assetUrl(name)` and `runStarted(marker)` (true when a run began since `mark()`, so Play never sends a question the viewer already sent). `send` must click the real Send button with a script-made event (not a trusted one), so Play for me never counts as the viewer's own input.
 4. The toggle goes in the shell's extra slot. When Story is on, the lab lazy-loads its story module, builds `createStory({ steps, captions, overlay: createOverlay(), host, store: localStorage, prefix })` and renders `<StoryBar story={...} mock={...} />`.
 5. Next/Back controls are never awaited by the page: a step that waits for a run only settles when the run ends.
+
+## Live helpers (opt-in)
+These are small building blocks for a lab's own Story wiring. They do not change the existing overlay, story controls, captions or run behavior, and add no external stylesheet or motion CSS by themselves. A caller passing `doc` to the indicator injects only its single fixed status strip; the spotlight and scene helpers mutate the DOM only when explicitly called.
+
+- **Read-only current run:** `host.runHops()` optionally returns the hops on screen. `engine.current` is `{ hop, index, hops }`, with shallow-frozen copies of each hop and the list, or `null` when there is no readable non-empty array. `createLiveIndicator({ doc, host, engine, getPhase })` uses `host.onRun(cb)` and/or an engine `subscribe`/`onRun` when supplied; there is no polling. The helper reads, but does not emit, `onRun` changes. `liveIndex(engine, host)` is available without an engine too. A tool or policy hop says **Executing**; only an agent reply/message says **Talking**. An unknown hop never says Talking. With `doc`, one hidden-until-active `.story-live-indicator` is fixed at `top: var(--head-h, 0px)` (or a supplied `top` pixel/header function), reserves `--story-live-indicator-h`, and is removed on destroy. `initialHop` is a host-supplied explicit hop, not stale retained state; `read()` is pure, `refresh()` re-renders.
+- **Scroll-safe spotlight:** `createLiveSpotlight({ target, top })` accepts a selector, node or target function. It outlines the target and adds an `aria-hidden`, pointer-transparent dim, re-measured on capture-phase scroll and resize; it never scrolls, focuses, transforms or locks the page. `top` is optional; pass a pixel offset, a function returning one/header bottom, or a header element to clip below the sticky header (reading root `--head-h` is the fallback when an invalid override is supplied). The page keeps all existing scrolling and keyboard behavior. Destroy restores only inline outline properties and classes it added. This is the live dim/box option, not the video's magnifying transform.
+- **Scene helpers:** `scenesFromSteps(steps, mode)` groups consecutive eligible bubbles carrying `{ scene: { key, label } }` and ignores slides and hidden/mode-ineligible steps. `sceneAt(scenes, zeroBasedBubblePosition)` yields `{ index, step, steps }` for Next and Back. `sceneSection({ id, title, label })` returns a labelled `.story-scene` with `--head-h` top and `--story-rail-h` bottom scroll margins and no `tabindex`. `sceneRail(...)` builds read-only scene navigation markup; `createSceneControls({ rail, onPrevious, onNext })` supplies Previous, scene disclosure and Next with 44px minimum targets and never moves focus. The page or parent shared CSS supplies appearance and reduced-motion behavior.
+
+Example, with the host deciding what phase means run work is active:
+
+```js
+const indicator = createLiveIndicator({
+  host,
+  engine: story,
+  getPhase: () => host.runInFlight() ? 'executing' : 'idle',
+});
+const off = indicator.subscribe((value) => {
+  statusNode.textContent = value?.text || '';
+});
+const spotlight = createLiveSpotlight({ target: '#approval', top: header });
+// On teardown: off(); indicator.destroy(); spotlight.destroy();
+```
+
+The host must not pass a callback that sends a run, writes hops or scrolls/focuses a target. A missing, malformed or throwing `runHops` shows no live activity. Existing hosts without `runHops` see no change.
 
 ## Vendoring and the pin
 1. Canonical code lives in `shared/story/` of AI-DEMO-Standalone.

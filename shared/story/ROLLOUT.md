@@ -4,7 +4,7 @@
 >
 > **Videos:** rolling the new video standard (chapter rail, run receipt) out to every lab with a recorder is its own plan: `VIDEO-ROLLOUT.md`.
 
-Story mode is a guided walk-through of a lab's live page: numbered pop-up bubbles and slides, a **Demo | Story** toggle in the shell bar, Next/Back, Play for me with a speed control, an amber "Your turn" wait prompt (no blink), and a first page that names the demo (rule 29). The shared code is in this folder; the A2A lab (`privilege-a2a-anthropic-demo-LAB`) is the complete reference, built, walked in Real and Mock, and shipped.
+Story mode is a guided walk-through of a lab's live page: numbered pop-up bubbles and slides, a **Demo | Story** toggle in the shell bar, Next/Back, Play for me with a speed control, an amber "Your turn" wait prompt (no blink), and a first page that names the demo (rule 29). The shared code is in this folder; the A2A lab (`privilege-a2a-anthropic-demo-LAB`) is the complete reference, built, walked in Real and Mock, and shipped. Optional live spotlight, honest activity and scene helpers are documented in `README.md`; they do not change existing lab wiring until a lab explicitly uses them.
 
 ## Paste this to the agent that does the rollout
 
