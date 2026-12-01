@@ -97,6 +97,8 @@ Any other red on the lab's `main`: write `BLOCKED: main is red: <step>` and stop
 
 Follow standard §11.9 before reporting done. Record reusable implementation or review lessons in the standard with their evidence and unhappy paths, or report "no new durable lesson" and why. Keep app-specific findings in `docs/FINAL-UI-CONVERSION.md`; promote a shared defect to a separate meta-repo draft PR, never a shared-code edit or shared lesson that changes an acceptance rule inside the lab PR. Leave questions and unverified visual acceptance OPEN or BLOCKED. If a shared lesson needs its own PR, link it from the lab PR.
 
+An independent reviewer gets the saved, exact merge-base-to-HEAD diff through the harness's read-only subagent. **Never** copy provider configuration, API keys, tokens, or credentials into a temporary reviewer configuration, send the diff through an ad-hoc provider API, or let the reviewer edit the implementation worktree. A provider call or CLI invocation that failed to authenticate is not an independent review. Record the reviewer identity, exact reviewed head, findings and their resolution; implementation evidence does not become independent evidence merely by being quoted. A shared-file defect gets a separately reviewable canonical fix and failing-first proof—not a vendored-file exception, forced click, or weakened checker.
+
 ## 8. Report, then stop
 
 What works, what is parked and why, every BLOCKED question, the lesson and its evidence or "no new durable lesson", PR links, the command and URL to look at it. The owner looks at it and merges. The submodule pin and the container rebuild happen on the owner's word.
