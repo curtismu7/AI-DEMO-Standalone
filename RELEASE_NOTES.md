@@ -20,6 +20,12 @@ whenever you bump VERSION; never edit an old entry.
 
 <!-- SHELF RELEASES BELOW — newest first, one "## version" heading per release -->
 
+## 3.22 (2026-11-30)
+
+**Improved**
+
+- diagram-studio-LAB (Tool, port 6001): two new lab flows, both under **Lab flows** on the All diagrams page and tagged PingOne Privilege. **Personal Agents** draws endpoint discovery, audit first and enforcement by rollout group (personal-agents-LAB); **Seven Q4 2026 targets beside one gateway decision** draws the roadmap previews, each marked a target and not shipped (q4-targets-LAB). The library now has 99 diagrams. Each is the same data the lab loads by name, so the lab and the studio show one diagram.
+
 ## 3.21 (2026-11-30)
 
 **Improved**
