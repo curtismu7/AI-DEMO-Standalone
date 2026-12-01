@@ -20,6 +20,12 @@ whenever you bump VERSION; never edit an old entry.
 
 <!-- SHELF RELEASES BELOW — newest first, one "## version" heading per release -->
 
+## 3.21 (2026-11-30)
+
+**Improved**
+
+- ai-policies-LAB (Demo, D109, port 7500): a **Slack approval channel**. A held call whose rule names Slack is posted with Approve and Deny buttons, and a click from a mapped person goes through the lab's own engine, which still applies role, no self-approval, sign-in level, single use, the exact call and expiry, and never lifts a hard denial. Mock posts nothing. Real with no Slack settings runs an in-process stub with a "click as" picker and no outbound calls. Real with your own Slack app (bot token, app-level token, channel id and a user-to-approver mapping in the lab's untracked `.env`) posts over Slack's Web API and receives the click over Socket Mode, so no public URL is needed. Tokens are write-only and never shown or logged. Tested against a stub and a fake Slack on loopback only; nothing has been run against real Slack, and the lab does not claim how Privilege itself delivers to Slack. Setup: `docs/slack-setup.md` and `docs/slack-app-manifest.json` in the lab.
+
 ## 3.20 (2026-11-30)
 
 **Improved**
