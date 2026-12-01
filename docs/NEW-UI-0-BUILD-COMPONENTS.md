@@ -35,12 +35,14 @@ In an up-to-date checkout:
 ```
 git fetch -q origin
 for f in shared/agent-run/FlowView.jsx shared/agent-run/FlowControls.jsx shared/agent-run/flowSteps.js shared/agent-run/Beat.jsx \
-         shared/diagram-kit/animation/arrowPlayer.js shared/diagram-kit/controls/StepperBar.jsx test/standalone-ui-components.test.mjs; do
+         shared/diagram-kit/animation/arrowPlayer.js shared/diagram-kit/controls/StepperBar.jsx test/standalone-ui-components.test.mjs \
+         shared/evidence/CallLine.jsx shared/agent-run/FullScreen.jsx; do
   git cat-file -e "origin/main:$f" 2>/dev/null && echo "built    $f" || echo "MISSING  $f"; done
 git ls-remote --heads origin 'refs/heads/final-ui/*'
 gh pr list --repo curtismu7/AI-DEMO-Standalone --state open
 ```
 
+- **On 2026-12-01 A1 to A6 are on `main` (#836). A7 and A8 are the work that is left**; build them on branch `final-ui/a7-a8`, one draft PR.
 - Built: skip that component.
 - Branch `final-ui/hitl-pilot-shared` exists and you did not create it: write `BLOCKED: another run has started on that branch` and stop.
 - Otherwise: create it from `origin/main` in your own worktree, and open one **draft** PR after the first push.
@@ -83,6 +85,17 @@ Work through one at a time: failing tests, code, tests pass, look at it in a bro
 - **Spec:** [`specs/2026-11-30-live-story-effects.md`](specs/2026-11-30-live-story-effects.md), packages S1, S2, S3 and S4 only; S5 and S6 are per app. **Look:** `after-story.html` and Story in `after-hitl-full-app.html`.
 - **Change nothing else in `shared/story`.** Open a question instead (handoff section 6) for magnify, text size and the `.verdict` class name.
 
+### A7. The API call line — apps with an agent run
+- **Build in** `shared/evidence/`: `CallLine.jsx` (the line) and `calls.js` (which call a hop sent, or answers), used by `StepDetailPanel.jsx`, `SequenceView.jsx` and `MovieReel.jsx`. **In** `shared/agent-run/`: the call bar under every view in `EvidenceColumn.jsx`, the chat's tool row in `AgentColumn.jsx`, the run record's "API call" column where the shared package draws one.
+- **Data:** the hop's existing `request` (`{method, url, headers, body}`) and `response` (`{status, ...}`). Add one optional hop field, `answers: <n>`, for a hop that is the answer to hop n. Labs send it; with it missing, pair only when the hop goes back between the same two actors and exactly one unanswered call fits. Otherwise show no pairing. Some labs record `request` as text whose first line is `POST /path`: read that line; show other text as it is.
+- **Spec:** standard §1 criterion 19. **Look:** `after-hitl-full-app.html`: run "Refund $120", click each step, then Sequence; run "Refund $300" and look at the hold; run "$2,500".
+- **Must hold:** one component draws the line everywhere; nothing is invented; a secret header is a placeholder in every place; a 4xx keeps its status and tone; a long URL wraps; `{}` as a request means "No recorded request".
+
+### A8. Fold the agent, and full screen — apps with an agent run
+- **Build in** `shared/agent-run/`: `FullScreen.jsx` (the frame, its bar, focus and inert), fold in `AgentRunLayout.jsx` and `AgentColumn.jsx`, the buttons in `EvidenceColumn.jsx` and `StepDetailPanel.jsx`.
+- **Spec:** standard §1 criterion 20. **Look:** `after-hitl-full-app.html`: the arrow in the agent's header, then Full screen on the view and on the detail, then the Details switch; run "Refund $300" while folded.
+- **Must hold:** on by default in every lab that uses the layout, with no prop needed, and no existing test id changes; hidden, not unmounted; a hold always opens the column; Answer focuses the card; Escape inside an open dialog or select closes that first; Story and takes work as before; the Flow canvas refits and keeps moved boxes; never the browser's Fullscreen API.
+
 ## 5. Rules
 
 - Work only in the meta repo. **Change no app**, no lab, no container, no proxy, no tenant.
@@ -106,4 +119,4 @@ Work through one at a time: failing tests, code, tests pass, look at it in a bro
 
 ## 7. Report, then stop
 
-PR link. For each of A1 to A6: built, parked or BLOCKED (with the question), test counts, the command to see it, differences from the mock. List the standard lesson and its evidence, or "no new durable lesson", and every open acceptance question. Then `shasum -a 256 shared/standalone-ui.css`. The owner has it reviewed and merges it. Nothing in any app changes until doc 1.
+PR link. For each component: built, parked or BLOCKED (with the question), test counts, the command to see it, differences from the mock. List the standard lesson and its evidence, or "no new durable lesson", and every open acceptance question. Then `shasum -a 256 shared/standalone-ui.css`. The owner has it reviewed and merges it. Nothing in any app changes until doc 1.

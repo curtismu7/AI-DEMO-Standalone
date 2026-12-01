@@ -9,6 +9,7 @@
 - **2026-11-30:** added the owner's 2026-11-29/30 rules. §1 criteria 13 to 16 (evidence views, live reveal, honest verdicts and labels, Story wiring) and the Protected rule "Takes keep working". New §3.8 (Story overlay and video), §3.9 (picker group headings), §3.10 (class names) and §9 (Ping product names, with the glossary). §6b (re-vendor passes, which also holds the fleet-hygiene rules) and the rollout status table. §7 gains the video and glossary documents. The numbering of every earlier section is unchanged.
 - 2026-12-01 (mode honesty): §1 gains criterion 17 (the mode shown is the mode that runs) and criterion 18 (drawn product windows), §5 says what the Mode control may show. From coding-agents-LAB #38 and #42.
 - 2026-11-29: approved (PR #762).
+- 2026-12-01 (see the call, full screen): §1 gains criterion 19 (every step shows its API call) and criterion 20 (the agent folds to the side; a view or the details fill the page). Shown in `after-hitl-full-app.html`; components A7 and A8 in `NEW-UI-0-BUILD-COMPONENTS.md`.
 
 **Status:** agreed. The owner approved the mocks and this guide on 2026-11-29 (PR #762). Each implementation wave still needs the owner's go before it merges.
 **Owner:** curtismu7. **Date:** 2026-11-29.
@@ -99,6 +100,20 @@ Every lab tells one run as a story a room can follow: the chat asks, the flow sh
     - An action that went ahead because nobody answered (fail open) is not ALLOWED by the product. Criterion 15 applies: the word and the tone say it was not checked.
     - Text beside a run names its own mode: a note that says "Mock" in Real, or "nothing leaves" in Real, is a defect.
 18. **A drawn product window says it is drawn** (coding-agents-LAB, 2026-12-01). A lab may draw a third-party editor or agent window in Mock. A "simulated" chip stays visible inside it, one line says it was drawn by the lab, and there is no product logo or artwork. It shows only outcomes the lab computed, never a block the product did not make, and it never stands in for the real program in Real.
+19. **Every step shows its API call** (owner, 2026-12-01: "I see the results but not the actual API call used").
+    - A step that sent a call shows the request line (method and full URL), the tool for an MCP call, and the status once there is an answer. The same line, from one shared component, is in: the call bar under every evidence view, the step detail, the step rail and Sequence (method and path), the chat's tool row, and an "API call" column in the run record.
+    - The detail shows the whole call: request line, headers, body, then status and response. Long URLs wrap; nothing is cut off.
+    - **A step that is an answer shows the call it answers**: "Answer to call 1", that call's request, then this response. The step a run ends on is usually an answer, so without this the visitor sees a result and no call. "Received" and "Passed on" panes are gone.
+    - A call with no answer yet (a hold) says "No answer yet". A step that sent nothing says "No API call" and why ("The mock policy runs inside the lab").
+    - **Nothing is made up.** The line comes from the hop's recorded `request` and `response`. A Mock run shows the lab's own routes and keeps the "Simulated" chip; a Real run shows what was sent. A hop with no recorded request says so. A secret, key or client secret is a placeholder ("Bearer <agent access key, hidden>"), never the value, in the line, the detail and anything copied. Tokens follow the lab's existing rule.
+    - Tests: each kind of step (call, answer, hold, no call, refused, no recorded request), a 200-character URL, a key that must not appear.
+20. **The agent folds to the side, and a view or the details fill the page** (owner, 2026-12-01).
+    - **Fold.** A button in the agent column's header folds it to a narrow rail on the side (from 900px up; a one-line bar below that). The evidence takes the width. The rail shows "Show the agent", the status word and the agent's name. The chat, a typed draft and a running run are kept: the column is hidden, not unmounted. The choice is remembered per lab.
+    - **A person's decision is never hidden.** When a run is held, the column opens by itself. While a view fills the page, its bar says "Waiting for approval" with an Answer button that leaves full screen, opens the column and focuses the approval card.
+    - **Full screen.** Every evidence view (Sequence, Movie reel, Topology, Tokens, Flow) and the step detail have a Full screen button. It fills the page, not the monitor (no browser permission, works in a take). The view tabs, walk-through controls, call bar and step rail stay. A Details switch puts the step detail beside the view (from 1000px up; below that, under it).
+    - Escape and "Exit full screen" both leave. Focus moves in and returns to the button that opened it. The rest of the page is inert while it is open. The Story bar stays on top, starting Story leaves full screen and opens the column, and changing tab leaves full screen.
+    - Sequence draws to the full width. Flow and Topology refit after a fold, a full screen and a resize, and keep the boxes a visitor moved.
+    - Tests: fold keeps a draft and a run; a hold unfolds; Answer reaches the card; Escape and focus return; inert; no sideways scroll at 1600, 1280, 900, 768 and 375 in light and dark.
 
 ### Unhappy paths (each needs a test or a recorded browser check)
 - **Zero hops** (before the first run): the Flow view shows its starter line ("The flow draws here, hop by hop, when the agent runs"), with no canvas errors.
