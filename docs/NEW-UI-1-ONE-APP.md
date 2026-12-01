@@ -26,6 +26,8 @@ Open `docs/final-ui-standard/after-hitl-full-app.html` (serve that folder: `pyth
 6. **Story** (apps that have it): dark slides in both themes, "Your turn" in amber. Live spotlight, proof counter and chapter rail only once `shared/story` has them.
 7. **Words:** Ping product names; AirGuard Airlines visible on the default page of any app with a business story; no "H2 2026" labels.
 8. **Nothing lost:** every feature, tab, scenario, link, test id consumer, Real mode path and recorder the app has today still works.
+9. **Every step shows its API call** (method, URL, status, the whole request and response), and an answer shows the call it answers. The lab sends `request` and `response` on every hop, and `answers` on a hop that is an answer. Standard §1 criterion 19.
+10. **The agent folds to the side, and any view or the details can fill the page.** A hold opens the agent again. Standard §1 criterion 20.
 
 An app without an agent run, Story or a business story skips those items. Say "N/A: reason".
 
@@ -43,7 +45,8 @@ Where two disagree: the standard, then this page, then the runbook. Report the d
 ```
 git fetch -q origin main
 for f in shared/agent-run/FlowView.jsx shared/agent-run/FlowControls.jsx shared/agent-run/flowSteps.js shared/agent-run/Beat.jsx \
-         shared/diagram-kit/animation/arrowPlayer.js shared/diagram-kit/controls/StepperBar.jsx test/standalone-ui-components.test.mjs; do
+         shared/diagram-kit/animation/arrowPlayer.js shared/diagram-kit/controls/StepperBar.jsx test/standalone-ui-components.test.mjs \
+         shared/evidence/CallLine.jsx shared/agent-run/FullScreen.jsx; do
   git cat-file -e "origin/main:$f" 2>/dev/null && echo "built    $f" || echo "MISSING  $f"; done
 ```
 

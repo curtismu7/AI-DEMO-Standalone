@@ -38,7 +38,7 @@ Each in its own worktree. Commit per step, push after each step, explicit stagin
 | 3 | shared | Track D7: the diagram control bar | its tests |
 | 4 | lab | Vendor all of it, re-pin, header, palette, chips, notices (rows 1 to 3) | lab tests, build, doctor |
 | 5 | lab | AirGuard Airlines (section 4) | the default page says it |
-| 6 | lab | Agent run, Flow by default, docked beats (rows 4 to 7) | section 6 checks 1 to 4 |
+| 6 | lab | Agent run, Flow by default, docked beats, API calls, fold and full screen (rows 4 to 7, 12 and 13) | section 6 checks 1 to 4 |
 | 7 | lab | Transfer gate, Diagram, Talk track (rows 8 to 10) | section 3 checklist |
 | 8 | both | Story (row 11), once `feat/readable-holds` is on `main` (section 1a) | section 6 check 6 |
 | 9 | lab | Everything in section 6 | evidence in the PR |
@@ -73,6 +73,8 @@ Each row names the shared piece. If it is not on `main`, it comes from your shar
 | 9 | Diagram: control bar, boxes that move and open, Reset positions | D7 (track D) |
 | 10 | Talk track: beats, each with a "Run" link to its scenario | track F; handoff question 7 decides the fleet, not this lab |
 | 11 | Story: dark opening and closing slides; spotlight that leaves the page scrollable; proof counter under the header, hidden until a run has hops; chapter rail under the Story bar; "Your turn" is an amber chip, no blink; Next is not red, so Approve stays the only red | track E (S5), once `feat/readable-holds` is on `main` |
+| 12 | The API call on every step (call bar, detail, rail, Sequence, chat row, run record); an answer shows the call it answers. The routes are the lab's own (`server/src/trace.js`); the policy runs in process, so its step says "No API call" | A7, standard §1 criterion 19 |
+| 13 | The agent folds to the side; a view or the details fill the page; a hold opens the agent; Answer from full screen | A8, standard §1 criterion 20 |
 
 Below 900px the evidence comes first and the dock is fixed to the bottom, in front of the page.
 
