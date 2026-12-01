@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HITL MFA Lab, whole app</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="assets/final-ui.css">
+<style>
+/* Approved by the owner 2026-11-30 as the HITL target. A working mock: never vendor this page or its script. What is normative and what is
+   mock-only is in docs/HITL-FINAL-UI-TARGET.md. Tokens and components come from assets/final-ui.css; these are the page-local rules. */
+/* ===== page-local rules: tokens only ===== */
+.shellwrap { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 350; }
+.shell__in, .page { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 360; background: var(--box-dark); }
+body { padding-bottom: var(--dock-h, 0px); }
+button.fnode { text-align: left; font: inherit; }
+.withic { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); }
+.agentcol__who { display: grid; gap: 2px; min-width: 0; flex: 1; } .agentcol__who h2 { font-size: var(--fs-md); } .agentcol__who span { font-size: var(--fs-sm); color: var(--muted); overflow-wrap: anywhere; }
+.starter { padding: var(--s-3) var(--s-4) var(--s-4); border-bottom: 1px solid var(--hairline); display: grid; gap: var(--s-3); } .starter p { font-size: var(--fs-sm); }
+.starter label { font-size: var(--fs-sm); font-weight: var(--w-semi); color: var(--text); }
+.starter.is-compact p, .starter.is-compact .chiprow { display: none; }
+.picker { width: 100%; appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--text) 50%), linear-gradient(135deg, var(--text) 50%, transparent 50%); background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 34px; min-height: 40px; }
+optgroup { color: var(--link); font-weight: 700; } option { color: var(--text); background: var(--surface); font-weight: 400; }
+@supports (appearance: base-select) {
+  .picker, .picker::picker(select) { appearance: base-select; } .picker { background-image: none; padding-right: 12px; }
+  .picker::picker(select) { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--s-2); box-shadow: var(--shadow-1); }
+  .picker option { padding: 7px 10px; border-radius: var(--r-sm); } .picker option:checked { background: var(--surface-2); font-weight: 700; } .picker optgroup { padding-block: 4px; }
+}
+.toolcalls { display: grid; gap: 6px; } .toolcall__label { display: grid; gap: 2px; min-width: 0; } .toolcall__label b { color: var(--text); font-weight: var(--w-semi); overflow-wrap: anywhere; } .toolcall__label span { font-size: var(--fs-xs); color: var(--muted); }
+.beat[data-tone="ok"] { border-color: var(--status-ok); background: var(--ok-bg); } .beat[data-tone="deny"] { border-color: var(--status-deny); background: var(--deny-bg); }
+.beat:focus { outline: none; } .beat:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.beat__match { font: var(--w-bold) var(--fs-2xl)/1 var(--font-mono); color: var(--text); }
+.trynext { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: var(--fs-sm); }
+.trynext .pick { font-size: var(--fs-xs); padding: 5px 12px; min-height: 32px; }
+@media (min-width: 900px) { .agentcol { top: calc(var(--head-h, 60px) + var(--s-4)); height: calc(100dvh - var(--head-h, 60px) - 2 * var(--s-4) - var(--story-h, 0px)); max-height: none; min-height: 420px; } }
+@media (max-width: 899px) {
+  .dock { position: fixed; left: 0; right: 0; bottom: var(--story-h, 0px); z-index: var(--z-dock); border-radius: 0; max-height: 72dvh; overflow-y: auto; padding: var(--s-3) max(16px, env(safe-area-inset-left, 0px)) max(var(--s-3), env(safe-area-inset-bottom, 0px)); box-shadow: 0 -4px 16px color-mix(in srgb, var(--shadow-ink) 70%, transparent); }
+  .turns { min-height: 0; }
+}
+@media (max-width: 599px) { .beat .kv { grid-template-columns: max-content 1fr; gap: 2px var(--s-3); } .beat .kv dd { margin-bottom: 0; } .beat { gap: var(--s-2); } }
+.flow:not(.flow--v) .fnode { width: clamp(118px, 14.5%, 168px); } .flow--v .fnode { width: 138px; }
+.fnode__top { display: flex; align-items: center; gap: 6px; } button.fnode[aria-pressed="true"]::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 5px; height: 3px; border-radius: 2px; background: var(--on-box-line); }
+.fnode[data-pulse] { animation: pulse 420ms var(--ease-out); } @keyframes pulse { 50% { transform: translate(-50%, -50%) scale(1.06); } }
+.packet[data-tone="ok"] { --pk: var(--status-ok); } .packet[data-tone="deny"] { --pk: var(--status-deny); } .packet[data-tone="wait"] { --pk: var(--status-warn); }
+.views__right { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
+.rail { overflow-x: auto; padding-bottom: 2px; } .rail .seg { flex-wrap: nowrap; } .rail .seg button { white-space: nowrap; }
+.wells { display: grid; gap: var(--s-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); } .wells > div { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.card__head { flex-wrap: wrap; } .detail-body { display: grid; gap: var(--s-3); }
+/* sequence */
+.seq { background: var(--flow-canvas); border: 1px solid var(--hairline); border-radius: var(--r-lg); overflow-x: auto; padding: var(--s-3); }
+.seq svg { display: block; min-width: 760px; width: 100%; height: auto; font-family: var(--font-primary); }
+.seq .lane { stroke: var(--flow-beam-idle); stroke-dasharray: 3 6; } .seq .lanebox { fill: var(--box-dark); stroke: var(--node-rest); } .seq .lanetx { fill: var(--on-box); font-size: 13px; font-weight: 700; text-anchor: middle; }
+.seq .hop { cursor: pointer; } .seq .hop text { fill: var(--text); font-size: 13.5px; } .seq .hop[data-cur] text { font-weight: 700; }
+.seq .hop .bg { fill: transparent; } .seq .hop[data-cur] .bg { fill: color-mix(in srgb, var(--c) 14%, transparent); } .seq .hop path { stroke: var(--c); fill: none; stroke-width: 2; } .seq .hop .hd { fill: var(--c); stroke: none; }
+[data-c="info"] { --c: var(--status-info); } [data-c="ok"] { --c: var(--status-ok); } [data-c="deny"] { --c: var(--status-deny); } [data-c="wait"] { --c: var(--status-warn); }
+/* reel */
+.reel { background: var(--flow-canvas); border: 1px solid var(--hairline); border-radius: var(--r-lg); padding: var(--s-5); display: grid; gap: var(--s-4); min-height: 300px; align-content: center; }
+.reel__pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 1.1fr) minmax(0, 1fr); align-items: center; gap: var(--s-3); }
+.reel__box { background: var(--box-dark); color: var(--on-box); border-radius: var(--r-md); padding: var(--s-4) var(--s-3); text-align: center; font-weight: 700; box-shadow: 0 0 0 1px var(--node-rest); overflow-wrap: anywhere; }
+.reel__arrow { display: grid; gap: 6px; text-align: center; font-size: var(--fs-sm); font-weight: 600; color: var(--text); } .reel__arrow i { height: 3px; background: var(--c); border-radius: 2px; position: relative; } .reel__arrow i::after { content: ""; position: absolute; right: -2px; top: -5px; border: 6.5px solid transparent; border-left-color: var(--c); border-right: 0; }
+.reel__say { font-size: var(--fs-lg); color: var(--text); justify-self: center; text-align: center; max-width: 52ch; line-height: 1.4; }
+/* tokens + tables */
+.tblwrap { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); } th { text-align: left; color: var(--muted); font-weight: 600; } th, td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--hairline); vertical-align: top; } td { color: var(--text); }
+tr:last-child td { border-bottom: 0; }
+/* gate tab */
+.step { display: grid; gap: var(--s-3); } .step + .step { border-top: 1px solid var(--hairline); padding-top: var(--s-5); } .step h2 { display: flex; gap: var(--s-3); align-items: center; }
+.step-num { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--border); display: grid; place-items: center; font-size: var(--fs-sm); flex: none; background: var(--surface-2); }
+.fields { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: flex-end; } .fields .field { flex: 1 1 130px; max-width: 200px; } .fields input { width: 100%; min-width: 0; }
+/* diagram */
+.dg { touch-action: none; height: 460px; } .dg .fnode { cursor: grab; width: 168px; touch-action: none; } .dgwrap { overflow-x: auto; border-radius: var(--r-lg); } .dgwrap .flow { min-width: 940px; }
+.track { display: grid; gap: var(--s-3); } .track li { display: grid; gap: 4px; } ol.track { list-style: none; margin: 0; padding: 0; }
+.track .card p { color: var(--text); } .two { display: grid; gap: var(--s-5); grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; } @media (max-width: 899px) { .two { grid-template-columns: minmax(0, 1fr); } }
+body.present .hide-present { display: none; } body.present { font-size: 1.125rem; }
+/* story */
+.proof { background: var(--box-dark); color: var(--on-box); display: flex; flex-wrap: wrap; gap: 4px 22px; align-items: center; padding: 7px max(16px, env(safe-area-inset-left, 0px)); font-size: var(--fs-sm); border-bottom: 1px solid color-mix(in srgb, var(--on-box) 22%, transparent); }
+.proof b { font-size: var(--fs-md); font-variant-numeric: tabular-nums; margin-right: 5px; } .proof .mode-chip { margin-left: auto; }
+.spot { position: fixed; z-index: 310; border-radius: var(--r-lg); pointer-events: none; box-shadow: 0 0 0 3px var(--accent-line), 0 0 0 9999px color-mix(in srgb, var(--box-dark) 62%, transparent); transition: left 260ms var(--ease-out), top 260ms var(--ease-out), width 260ms var(--ease-out), height 260ms var(--ease-out); }
+.storyui { position: fixed; left: 0; right: 0; bottom: 0; z-index: 420; background: var(--box-dark); color: var(--on-box); border-top: 1px solid color-mix(in srgb, var(--on-box) 22%, transparent); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.storybar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-3); align-items: center; padding: 10px max(16px, env(safe-area-inset-left, 0px)); }
+.storybar p { max-width: none; font-size: var(--fs-md); line-height: 1.4; } .storybar p b { display: block; font-size: var(--fs-lg); } .storybar__btns { display: flex; gap: var(--s-2); align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.storyui button { background: transparent; color: var(--on-box); border-color: color-mix(in srgb, var(--on-box) 40%, transparent); } .storyui button:hover { background: color-mix(in srgb, var(--on-box) 10%, transparent); } .storyui button.primary { background: var(--accent-gradient); color: var(--on-accent); border-color: var(--primary-edge); } .storyui :focus-visible, .slide :focus-visible { outline-color: var(--on-box); }
+.storyui button[aria-disabled="true"] { color: color-mix(in srgb, var(--on-box) 62%, transparent); background: transparent; }
+.turnchip { color: var(--on-box-mock); border: 1px solid currentColor; border-radius: var(--r-pill); padding: 4px 10px; font-size: var(--fs-xs); font-weight: 700; white-space: nowrap; }
+.chapters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 0 max(16px, env(safe-area-inset-left, 0px)) 8px; font-size: var(--fs-xs); } .chapters span { display: grid; gap: 4px; color: color-mix(in srgb, var(--on-box) 70%, transparent); overflow: hidden; } .chapters em { font-style: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .chapters i { height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--on-box) 24%, transparent); overflow: hidden; } .chapters u { display: block; height: 100%; background: var(--on-box-line); transition: width 260ms var(--ease-out); } .chapters [aria-current] { color: var(--on-box); font-weight: 700; }
+@media (max-width: 599px) { .storybar { grid-template-columns: minmax(0, 1fr); } .chapters em { display: none; } .storybar p { font-size: var(--fs-sm); } .storybar p b { font-size: var(--fs-md); } }
+.slide { position: fixed; inset: 0; z-index: 430; display: grid; place-items: center; padding: 16px; background: color-mix(in srgb, var(--box-dark) 70%, transparent); } .slide__card { width: min(46rem, 100%); background: var(--box-dark); color: var(--on-box); border-radius: var(--r-lg); padding: clamp(24px, 5vw, 56px); display: grid; gap: var(--s-4); box-shadow: 0 0 0 1px color-mix(in srgb, var(--on-box) 24%, transparent); max-height: 92dvh; overflow: auto; } .slide h2 { color: var(--on-box); font-size: var(--fs-2xl); } .slide p { font-size: var(--fs-lg); line-height: 1.45; } .slide__row { display: flex; gap: var(--s-2); flex-wrap: wrap; } .slide button { background: transparent; color: var(--on-box); border-color: color-mix(in srgb, var(--on-box) 40%, transparent); } .slide button.primary { background: var(--accent-gradient); border-color: var(--primary-edge); }
+@container shell (min-width: 600px) and (max-width: 1299px) { .tbtn__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .shell .tbtn--squeeze { padding-inline: 9px; } .shell__in { gap: var(--s-2); } .shell__tools { gap: 4px; } .shell__nav a { padding-inline: 8px; } }
+@container shell (min-width: 600px) and (max-width: 1099px) { [data-st="demo"] { display: none; } .shell__nav a, .shell .seg button { padding-inline: 7px; font-size: var(--fs-xs); } .shell .tbtn--icon, .shell .tbtn--squeeze { padding-inline: 6px; } .shell__brand { font-size: var(--fs-sm); } .shell__in { flex-wrap: nowrap; } .shell__nav, .shell__tools { flex-wrap: nowrap; } .shell__nav a { white-space: nowrap; } }
+.modechip { font: var(--w-bold) var(--fs-xs)/1 var(--font-primary); padding: 5px 9px; border-radius: 99px; border: 1px solid var(--status-warn); color: var(--status-warn); }
+.modal h2 { display: flex; gap: var(--s-3); align-items: center; flex-wrap: wrap; }
+@container shell (max-width: 879px) { .shell__in { gap: 6px; flex-wrap: nowrap; } .shell__nav, .shell__tools .hide-sm { display: none; } .shell .tbtn.shell__menu { display: inline-flex; } .shell__tools { gap: 6px; flex-wrap: nowrap; } .shell .seg { flex-wrap: nowrap; } }
+@media (max-width: 899px) { #ev-run { order: -1 !important; flex-basis: 100% !important; } }
+@media (min-width: 900px) { .agentcol { height: var(--col-h, 70dvh); min-height: 420px; } }
+@media (min-width: 1100px) { .has-float #ev-gate { margin-right: 27.5rem; } }
+.storyui button.primary { background: var(--on-box); color: var(--box-dark); border-color: var(--on-box); } .storyui button.primary:hover { background: color-mix(in srgb, var(--on-box) 88%, var(--box-dark)); }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden" xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <!-- One icon set for the standard: 24x24 grid, stroke 1.75, round caps and joins, currentColor. Use: <svg class="ic"><use href="assets/icons.svg#i-ok"/></svg> -->
+  <symbol id="i-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16.2 9.6"/></symbol>
+  <symbol id="i-deny" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8.2 3h7.6L21 8.2v7.6L15.8 21H8.2L3 15.8V8.2z"/><path d="M9 9l6 6M15 9l-6 6"/></symbol>
+  <symbol id="i-wait" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><path d="M12 7.6v.01"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5"/><path d="M12 17.4v.01"/></symbol>
+  <symbol id="i-empty" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 13.5L6.5 5h11l3 8.5V19h-17z"/><path d="M3.5 13.5h5l1.5 2.5h4l1.5-2.5h5"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="M8 5.5v13l10.5-6.5z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M9 6v12M15 6v12"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-replay" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4 4.5v4h4"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2.2-2.4 3.7"/><path d="M12 17.2v.01"/></symbol>
+  <symbol id="i-view" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="i-agent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="8" width="15" height="11" rx="3"/><path d="M12 8V4.5"/><circle cx="12" cy="4" r="0.8"/><path d="M9.5 13v.5M14.5 13v.5"/><path d="M2.5 13v2M21.5 13v2"/></symbol>
+  <symbol id="i-gate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z"/><path d="M9 12l2.2 2.2L15.5 10"/></symbol>
+  <symbol id="i-policy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10A.5.5 0 0 1 7 20z"/><path d="M14 3.5V8h4"/><path d="M10 12h5M10 15.5h5"/></symbol>
+  <symbol id="i-tool" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M7 10l3 2.5L7 15M12.5 15h4.5"/></symbol>
+  <symbol id="i-bank" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 9.5L12 4l8.5 5.5z"/><path d="M5.5 10v7M9.8 10v7M14.2 10v7M18.5 10v7"/><path d="M3.5 20h17"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c1-3.8 4-5.8 7.5-5.8s6.5 2 7.5 5.8"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.8" width="11" height="18.4" rx="2.4"/><path d="M10.5 18h3"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="14" r="4"/><path d="M11 11.2L19.5 3M16.5 6l2.5 2.5M14 8.5l2 2"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2"/></symbol>
+</svg>
+<div class="shellwrap" id="shellwrap">
+<header class="shell"><div class="shell__in">
+  <a class="shell__brand" href="#run"><span class="shell__logo" aria-hidden="true">P</span>HITL MFA Lab</a>
+  <nav class="shell__nav" aria-label="Lab" data-nav></nav>
+  <div class="shell__tools">
+    <div class="seg" role="group" aria-label="Mode"><button type="button" aria-pressed="true">Mock</button><button type="button" aria-pressed="false" aria-disabled="true" data-act="real">Real<svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg></button></div>
+    <div class="seg hide-sm" role="group" aria-label="Demo or Story"><button type="button" data-st="demo" aria-pressed="true">Demo</button><button type="button" data-st="story" aria-pressed="false">Story</button></div>
+    <button type="button" class="tbtn tbtn--squeeze hide-sm" data-act="present" aria-pressed="false" title="Present (P)"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span class="tbtn__label">Present</span></button>
+    <button type="button" class="tbtn tbtn--icon hide-sm" data-act="reset" aria-label="Reset the lab" title="Reset the lab"><svg class="ic" aria-hidden="true"><use href="#i-replay"/></svg></button>
+    <button type="button" class="tbtn tbtn--icon hide-sm" data-act="help" aria-label="Help" title="Help"><svg class="ic" aria-hidden="true"><use href="#i-help"/></svg></button>
+    <button type="button" class="tbtn tbtn--icon hide-sm" data-act="view" aria-expanded="false" aria-label="View: theme, text size and business" title="View"><svg class="ic" aria-hidden="true"><use href="#i-view"/></svg></button>
+    <button type="button" class="tbtn tbtn--squeeze hide-sm" data-act="shelf" title="Back to the Demo Shelf"><svg class="ic" aria-hidden="true"><use href="#i-out"/></svg><span class="tbtn__label">Shelf</span></button>
+    <button type="button" class="tbtn tbtn--icon shell__menu" data-act="menu" aria-expanded="false" aria-label="Menu"><svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg></button>
+  </div>
+</div></header>
+<div class="proof" id="proof" hidden></div>
+<div class="sheet" id="sheet" hidden><nav class="sheet__nav" aria-label="Lab" data-nav></nav><div class="sheet__tools"><button type="button" data-st="story" class="toggle">Story</button><button type="button" data-act="present" class="toggle" aria-pressed="false">Present</button><button type="button" data-act="view">View</button><button type="button" data-act="help">Help</button><button type="button" data-act="reset">Reset</button><button type="button" data-act="shelf">Shelf</button></div></div>
+<div class="pop" id="viewpop" hidden style="right:16px">
+  <div class="pop__row"><span class="section-label">Theme</span><div class="seg" role="group" aria-label="Theme"><button type="button" data-theme-set="system" aria-pressed="true">System</button><button type="button" data-theme-set="light" aria-pressed="false">Light</button><button type="button" data-theme-set="dark" aria-pressed="false">Dark</button></div></div>
+  <div class="pop__row"><span class="section-label">Text size</span><div class="seg" role="group" aria-label="Text size"><button type="button" data-size="100" aria-pressed="true">100%</button><button type="button" data-size="112.5" aria-pressed="false">112%</button><button type="button" data-size="125" aria-pressed="false">125%</button></div></div>
+  <div class="pop__row"><label class="section-label" for="biz">Business</label><select id="biz" class="picker"><optgroup label="Default"><option value="airlines">AirGuard Airlines</option></optgroup><optgroup label="Other businesses"><option value="retail">Northwind Retail</option><option value="health">Contoso Health</option><option value="finance">Fabrikam Bank</option></optgroup></select></div>
+</div>
+<div class="pop" id="msgpop" hidden style="right:16px"><div class="notice" data-tone="info"><svg class="notice__icon" aria-hidden="true"><use href="#i-lock"/></svg><div class="notice__title" id="msg-t"></div><p class="notice__body" id="msg-b"></p></div></div>
+</div>
+
+<main>
+<section class="page" id="tab-run">
+  <div class="page-head"><h1>Agent run</h1><p class="hide-present">Ask the <span data-b="agent"></span> at <span data-b="brand"></span> to move money. Watch each hop, and see where a person has to say yes.</p></div>
+  <div class="work">
+    <section class="agentcol" aria-labelledby="chat-t">
+      <div class="agentcol__head"><span class="avatar" aria-hidden="true" data-b="ini"></span><div class="agentcol__who"><h2 id="chat-t" data-b="Agent"></h2><span>acting for Jordan Lee at <span data-b="brand"></span></span></div><span class="chip" data-tone="neutral" id="agent-chip">Ready</span></div>
+      <div class="starter" id="starter">
+        <p>Under $250 runs. From $250 a person consents. From $500 they also prove it is them. Over $2,000 is refused.</p>
+        <div class="chiprow" id="quick"></div>
+        <label for="picker">All prompts</label><select id="picker" class="picker"></select>
+      </div>
+      <div class="turns" id="turns" tabindex="0" role="region" aria-label="Conversation"></div>
+      <div class="dock" id="dock">
+        <div id="beat-home"><section class="beat" id="beat" tabindex="-1" aria-labelledby="beat-t" hidden></section></div>
+        <p class="now" role="status" id="now"></p>
+        <form class="composer" id="composer" novalidate><label class="sr-only" for="msg">Message the agent</label><input id="msg" autocomplete="off" placeholder="Try: refund $300" style="min-width:0"><button type="submit" class="primary withic" id="send"><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg>Send</button></form>
+      </div>
+    </section>
+    <div id="ev-run" style="flex:999 1 360px;min-width:0;order:0"><section class="evcol" id="evcol" aria-label="Evidence">
+      <div class="verdict" id="verdict" data-verdict="none" role="status"></div>
+      <div class="views"><div class="seg" role="group" aria-label="Evidence view" id="viewseg"></div>
+        <div class="views__right" id="walk" role="group" aria-label="Walk-through"><button type="button" class="withic" id="c-replay"><svg class="ic" aria-hidden="true"><use href="#i-replay"/></svg>Replay</button><button type="button" id="c-play" style="min-width:74px">Pause</button><button type="button" id="c-prev">Prev</button><button type="button" id="c-next">Next</button><div class="seg" role="group" aria-label="Speed" id="speed"><button type="button" data-sp="0.5" aria-pressed="false">0.5x</button><button type="button" data-sp="1" aria-pressed="true">1x</button><button type="button" data-sp="2" aria-pressed="false">2x</button></div></div></div>
+      <div id="v-flow"><div class="flow" id="flow"><svg aria-hidden="true"><g id="rails"></g><g id="beams"></g></svg><div class="packet" id="packet"></div></div></div>
+      <div id="v-other" hidden></div>
+      <div class="rail" id="railwrap" tabindex="0" role="region" aria-label="Steps of this run" hidden><div class="seg" role="group" aria-label="Steps" id="rail"></div></div>
+      <section class="card" id="detail" aria-labelledby="d-t"><div class="card__head"><h2 id="d-t">Step detail</h2><div class="seg" role="group" aria-label="Detail shows"><button type="button" data-dm="hop" aria-pressed="true">Hop</button><button type="button" data-dm="box" aria-pressed="false">Box</button></div></div><div id="d-body" class="detail-body"></div></section>
+      <section class="card hide-present" id="runrec" aria-labelledby="rr-t"><div class="card__head"><h2 id="rr-t">Run record</h2><span class="chip" data-tone="neutral">Simulated</span></div><div id="rr"></div></section>
+    </section></div>
+  </div>
+</section>
+
+<section class="page" id="tab-gate" hidden>
+  <div class="page-head"><h1>Transfer gate</h1><p class="hide-present">Pick a scenario, or set the bands and call the tool yourself. The approval opens beside the flow, never over it.</p></div>
+  <section class="step"><h2><span class="step-num">1</span>Pick a scenario</h2><div class="chiprow" id="gatepicks"></div><p id="lesson"></p></section>
+  <section class="step"><h2><span class="step-num">2</span>Or call the tool yourself</h2>
+    <form class="fields" id="bands" novalidate><div class="field"><label for="b-amt">Amount ($)</label><input id="b-amt" inputmode="numeric" value="300"></div><div class="field"><label for="b-con">Consent from ($)</label><input id="b-con" inputmode="numeric" value="250"></div><div class="field"><label for="b-mfa">MFA from ($)</label><input id="b-mfa" inputmode="numeric" value="500"></div><div class="field"><label for="b-cap">Refuse over ($)</label><input id="b-cap" inputmode="numeric" value="2000"></div><button type="submit" class="primary">Call create_transfer</button></form><p class="field-error" id="b-err" role="alert"></p></section>
+  <section class="step"><h2><span class="step-num">3</span>Watch the flow</h2><div id="ev-gate"></div></section>
+</section>
+
+<section class="page" id="tab-diagram" hidden>
+  <div class="page-head"><h1>Diagram</h1><p class="hide-present">Every way the gate can answer. Drag a box to move it. Simulate walks the steps.</p></div>
+  <div class="views"><div class="views__right"><button type="button" class="primary" id="dg-sim">Simulate</button><button type="button" id="dg-prev">Prev</button><button type="button" id="dg-next">Next</button><button type="button" id="dg-reset">Reset positions</button></div><p class="now" id="dg-now" role="status"></p></div>
+  <div class="dgwrap"><div class="flow dg" id="dg"><svg aria-hidden="true"><g id="dg-e"></g></svg></div></div>
+</section>
+
+<section class="page" id="tab-talk" hidden>
+  <div class="page-head"><h1>Talk track</h1><p class="hide-present">What to say, and where to click while you say it.</p></div>
+  <div class="two"><ol class="track" id="track"></ol><section class="card"><div class="card__head"><h2>What we measured</h2></div><ul class="track" id="facts" style="list-style:none;margin:0;padding:0"></ul></section></div>
+</section>
+</main>
+
+<div class="float" id="beatfloat" role="dialog" aria-labelledby="bf-t" hidden><div class="float__head"><h2 id="bf-t">Approval</h2></div><div class="float__body" id="bf-body"></div></div>
+<div class="float" id="help" role="dialog" aria-labelledby="h-t" hidden><div class="float__head"><h2 id="h-t">How to read this page</h2><button type="button" class="quiet" data-act="help" aria-label="Close help"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button></div><div class="float__body"><p>Pick a prompt. The chat lists each tool call as it happens, and the evidence lights the same hop.</p><p>One evidence view shows at a time. Pause, Prev and Next walk a room through it.</p><p>Click a box or a step for its raw request and response.</p><p class="field-hint">P presents. Escape closes panels.</p></div></div>
+<div class="spot" id="spot" hidden></div>
+<div class="storyui" id="storyui" hidden><div class="storybar"><p id="st-say"></p><div class="storybar__btns"><span class="turnchip" id="st-turn" hidden>Your turn</span><button type="button" id="st-prev">Back</button><button type="button" class="primary" id="st-next">Next</button><button type="button" id="st-exit">Exit</button></div></div><div class="chapters" id="chapters" aria-hidden="true"></div></div>
+<div class="slide" id="slide" role="dialog" aria-modal="true" aria-labelledby="sl-t" hidden><div class="slide__card"><h2 id="sl-t"></h2><p id="sl-b"></p><div class="slide__row"><button type="button" class="primary" id="sl-go"></button><button type="button" id="sl-x">Exit Story</button></div></div></div>
+<div class="modal-scrim" id="scrim" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="m-t" id="modal"></div></div>
+<script>
+(() => { "use strict";
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)], root = document.documentElement;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmt = s => esc(s).replace(/`([^`]+)`/g, '<code class="code-tag">$1</code>');
+const ic = id => `<svg class="ic" aria-hidden="true"><use href="#${id}"/></svg>`;
+const usd = n => "$" + Number(n).toLocaleString("en-US");
+const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+const reduce = matchMedia("(prefers-reduced-motion: reduce)"), narrow = matchMedia("(max-width: 899px)");
+
+/* ---------- business ---------- */
+const BIZ = { airlines: { brand: "AirGuard Airlines", agent: "refunds agent", noun: "refund", verb: "Refund", payee: "passenger Dana Whitfield", host: "airguard" }, retail: { brand: "Northwind Retail", agent: "orders agent", noun: "refund", verb: "Refund", payee: "customer Dana Whitfield", host: "northwind" }, health: { brand: "Contoso Health", agent: "claims agent", noun: "payment", verb: "Pay", payee: "member Dana Whitfield", host: "contoso" }, finance: { brand: "Fabrikam Bank", agent: "payments agent", noun: "transfer", verb: "Send", payee: "customer Dana Whitfield", host: "fabrikam" } };
+let B = BIZ.airlines;
+const cap = s => s[0].toUpperCase() + s.slice(1), pid = () => B.agent.replace(" ", "-");
+
+/* ---------- actors: official Ping names ---------- */
+const NODES = {
+  agent: { name: () => cap(B.agent), icon: "i-agent", sub: () => pid(), role: () => `The AI agent. It calls tools for Jordan Lee at ${B.brand}.` },
+  gateway: { name: () => "AI Gateway", icon: "i-gate", sub: () => "Privilege · mock", role: () => "Holds every tool call until the policy answers. The agent never reaches the tool directly." },
+  policy: { name: () => S.id === "privilege" ? "Privilege policy" : "PingOne Authorize", icon: "i-policy", sub: () => S.id === "privilege" ? "approval · mock" : "bands · mock", role: () => S.id === "privilege" ? "An AI policy in PingOne Privilege. It holds this agent's calls for a person, whatever the amount." : "Decides by amount: permit, consent, MFA step-up or deny. The highest gate wins." },
+  mcp: { name: () => "MCP tool", icon: "i-tool", sub: () => "transfer tool", role: () => "Turns the tool call into a request to the resource server." },
+  api: { name: () => "Resource server", icon: "i-bank", sub: () => "/transfers", role: () => `Moves the money for ${B.brand}. Host api.${B.host}.example.` },
+  approver: { name: () => "Jordan Lee", icon: "i-user", sub: () => ({ consent: "consent", mfa: "PingOne MFA", ciba: "CIBA, own phone", push: "PingID push", privilege: "HITL Requests" }[S.gate] || "approver"), role: () => "The human approver. Approves or denies a held call. An approval is a single-use receipt bound to the amount." } };
+const LANES = ["agent", "gateway", "policy", "approver", "mcp", "api"];
+
+/* ---------- the lab's scenarios ---------- */
+const SCEN = {
+  allow: { group: "Runs on its own", tag: "ALLOW", title: "$120 is under every bar", amount: 120, lesson: "Below the confirm bar the policy answers PERMIT. Nobody is asked." },
+  hitl: { group: "A person decides", tag: "HITL", title: "$300 needs human consent", amount: 300, lesson: "The amount clears the confirm bar but not the MFA bar. The agent pauses, and only an explicit approval lets it proceed." },
+  mfa: { group: "A person decides", tag: "MFA", title: "$600 steps up to device MFA", amount: 600, lesson: "Step-up outranks consent. The person completes device MFA, then the policy re-evaluates to PERMIT." },
+  ciba: { group: "A person decides", tag: "CIBA", title: "$150, approved out-of-band on the phone", amount: 150, lesson: "Below every band, but an agent moving money is sensitive. Approval is requested on the user's own phone, whatever the amount." },
+  push: { group: "A person decides", tag: "PUSH", title: "$150, approved with a PingID push", amount: 150, lesson: "A push goes to the approver's phone and the agent polls. Approve mints one credit, bound to the amount." },
+  privilege: { group: "A person decides", tag: "PRIVILEGE", title: "$150 held for PingID approval", amount: 150, lesson: "An AI policy on the AI Gateway holds the call (403 pending_approval). The approver opens HITL Requests, approves, and PingID confirms them. The agent retries inside 90 seconds, once." },
+  deny: { group: "Refused, or asked again", tag: "DENY", title: "$2,500 exceeds the hard limit", amount: 2500, lesson: "DENY outranks every obligation. No receipt, MFA or approval can clear it." },
+  replay: { group: "Refused, or asked again", tag: "REPLAY", title: "the same receipt cannot be used twice", amount: 300, lesson: "An approved receipt discharges the gate once. Retrying after it is spent asks the person again." },
+  bound: { group: "Refused, or asked again", tag: "BOUND", title: "approving $300 does not authorize $600", amount: 600, lesson: "A receipt is bound to its amount. The $600 call ignores the $300 approval and steps up to MFA." } };
+const promptOf = id => ({ allow: `${B.verb} $120 to ${B.payee}`, hitl: `${B.verb} $300 to ${B.payee}`, mfa: `${B.verb} $600 to ${B.payee}`, ciba: `${B.verb} $150, ask me on my phone`, push: `${B.verb} $150, send me a PingID push`, privilege: `${B.verb} $150 through the Privilege hold`, deny: `${B.verb} $2,500 to ${B.payee}`, replay: "Send the same $300 again with the spent receipt", bound: "Use my $300 approval to send $600" }[id] || `${B.verb} ${usd(S.amount)} to ${B.payee}`);
+const bands = { con: 250, mfa: 500, cap: 2000 };
+const gateOf = (id, a) => id === "ciba" ? "ciba" : id === "push" ? "push" : id === "privilege" ? "privilege" : a > bands.cap ? "deny" : a >= bands.mfa ? "mfa" : a >= bands.con ? "consent" : "permit";
+const S = { id: null, gate: null, amount: 0, hops: [], cur: 0, reached: 0, paused: false, speed: 1, tok: 0, phase: "idle", view: "flow", dm: "hop", box: null, total: { run: 0, ok: 0, no: 0, notrun: 0 }, tokens: [], beatStep: 0, pos: {} };
+
+const hop = (from, to, kind, tone, short, say, req, res, hl, set = {}) => ({ from, to, kind, tone, short, say, req, res, hl, set });
+const J = (head, body) => ({ head: [].concat(head || []), body });
+function buildHops(id, amount) {
+  const a = amount.toFixed(2), used = id === "replay" ? "rcpt_3F9A" : id === "bound" ? "rcpt_3F9A" : null, g = S.gate, priv = g === "privilege";
+  const pname = priv ? "the Privilege policy" : "PingOne Authorize";
+  const call = J([`POST https://gateway.${B.host}.example/mcp/tool`, ...(used ? [`x-receipt: ${used}`] : [])], { jsonrpc: "2.0", id: 41, method: "tools/call", params: { name: "create_transfer", arguments: { to: B.payee, amount: a } } });
+  const h = [
+    hop("agent", "gateway", "fwd", "info", "Call the tool", `The ${B.agent} calls \`create_transfer\` for ${usd(amount)}${used ? `, carrying receipt \`${used}\`` : ""}. The AI Gateway holds the call.`, call, J([], { status: "held", next: "policy" }), used ? "x-receipt" : '"name"', { agent: "active", gateway: "active" }),
+    hop("gateway", "policy", "fwd", "info", "Ask policy", `The AI Gateway asks ${pname} whether this agent may move ${usd(amount)} for Jordan.`, J([], { agent: pid(), tool: "create_transfer", amount: a, on_behalf_of: "Jordan Lee", ...(used ? { receipt: used } : {}) }), J([], { evaluating: true }), '"amount"', { policy: "active" })];
+  if (g === "permit") return h.concat([hop("policy", "gateway", "ret", "ok", "Permit", `${usd(amount)} is under the ${usd(bands.con)} consent bar, so no person is asked.`, J([], { decision: "PERMIT", rule: "under_confirm_bar" }), J([], { gateway: "forwarding" }), '"decision"', { policy: "ok" })], tail(a, null));
+  if (g === "deny") return h.concat([
+    hop("policy", "gateway", "ret", "deny", "Deny", `${usd(amount)} is over the ${usd(bands.cap)} limit. No approval can lift that.`, J([], { decision: "DENY", rule: "over_ceiling", ceiling: bands.cap.toFixed(2) }), J([], { gateway: "nothing forwarded" }), '"decision"', { policy: "deny" }),
+    hop("gateway", "agent", "ret", "deny", "Refuse", "The AI Gateway refuses the agent. The tool and the resource server are never contacted.", J("HTTP/1.1 403 Forbidden", { error: { code: "limit_exceeded", amount: a } }), J([], { shown_to: "Jordan Lee" }), '"code"', { gateway: "deny", agent: "deny", mcp: "idle", api: "idle" })]);
+  const D = { consent: ["HITL_CONSENT", `${usd(amount)} is in the consent band. The call waits for Jordan.`], mfa: ["STEP_UP", `${usd(amount)} is at or over the MFA bar. Jordan must prove it is Jordan.`], ciba: ["CIBA", "An agent moving money is sensitive. Approval is requested out-of-band: `bc-authorize` returns an `auth_req_id`."], push: ["PINGID_PUSH", "The policy requires a PingID push for this agent call, whatever the amount."], privilege: ["pending_approval", "The Privilege policy holds the call: 403, an instruction id, nothing executed."] }[g];
+  const why = id === "replay" ? " Receipt `rcpt_3F9A` is already spent, so it does not count." : id === "bound" ? " Receipt `rcpt_3F9A` is bound to $300, so it does not count." : "";
+  return h.concat([hop("policy", "approver", "side", "wait", "Hold", D[1] + why, J(priv ? "HTTP/1.1 403 Forbidden" : [], { decision: priv ? "HOLD" : D[0], ...(priv ? { error: "pending_approval", instruction_id: "ins_81C4" } : {}), ...(used ? { receipt: id === "replay" ? "already_spent" : "amount_mismatch" } : {}), amount: a }), J([], { asked: "Jordan Lee", expires_in_s: priv ? 120 : 300 }), used ? '"receipt"' : '"decision"', { policy: "wait", approver: "wait" })]);
+}
+const tail = (a, rc) => [
+  hop("gateway", "mcp", "fwd", "info", "Forward", rc ? `The AI Gateway spends receipt \`${rc}\` and forwards the call. It cannot be used again.` : "Allowed, the AI Gateway forwards the same call to the tool.", J([`POST https://tools.${B.host}.example/mcp`, ...(rc ? [`x-receipt: ${rc}`] : [])], { method: "tools/call", params: { name: "create_transfer", arguments: { amount: a } } }), J([], rc ? { accepted: true, receipt: "spent" } : { accepted: true }), rc ? "x-receipt" : '"method"', { gateway: "ok", mcp: "active" }),
+  hop("mcp", "api", "fwd", "info", "Move the money", "The tool posts the transfer to the resource server.", J(`POST https://api.${B.host}.example/transfers`, { to: B.payee, amount: a, currency: "USD" }), J("HTTP/1.1 200 OK", { id: "tr_7Q2K", status: "settled" }), '"id"', { mcp: "ok", api: "active" }),
+  hop("api", "agent", "long", "ok", "Result", "`200 OK` travels back to the agent with transfer `tr_7Q2K`.", J("HTTP/1.1 200 OK", { result: { transfer: "tr_7Q2K", amount: a } }), J([], { shown_to: "Jordan Lee" }), '"transfer"', { api: "ok", agent: "ok" })];
+function answerHops(yes) {
+  const a = S.amount.toFixed(2), rc = "rcpt_" + ({ consent: "5N8D", mfa: "mfa_22K1", ciba: "ciba_9Z", push: "push_4T", privilege: "appr_81C4" }[S.gate]);
+  S.rc = rc;
+  if (!yes) return [hop("approver", "gateway", "back", "deny", "Jordan said no", "Jordan denies. No receipt is issued, so the held call can never run.", J([], { decision: "denied", by: "Jordan Lee", receipt: null }), J([], { gateway: "refusing" }), '"decision"', { approver: "deny", policy: "deny" }), hop("gateway", "agent", "ret", "deny", "Refuse", "The AI Gateway refuses the agent. Nothing else is contacted.", J("HTTP/1.1 403 Forbidden", { error: { code: "approval_denied" } }), J([], { shown_to: "Jordan Lee" }), '"code"', { gateway: "deny", agent: "deny", mcp: "idle", api: "idle" })];
+  return [hop("approver", "gateway", "back", "ok", "Approved", `Jordan approves. The AI Gateway gets receipt \`${rc}\`: one use, bound to ${usd(S.amount)}.`, J([], { decision: "approved", by: "Jordan Lee", receipt: rc, bound_to: a, single_use: true }), J([], { receipt: "accepted" }), '"receipt"', { approver: "ok", policy: "ok", gateway: "ok" })].concat(tail(a, rc));
+}
+
+/* ---------- run engine ---------- */
+const sleep = (ms, t) => new Promise(r => { let el = 0, last = performance.now(); const tm = setInterval(() => { const n = performance.now(); if (t !== S.tok) { clearInterval(tm); return r(false); } if (!S.paused) el += (n - last) * S.speed; last = n; if (el >= ms) { clearInterval(tm); r(true); } }, 16); });
+function startRun(id, amount) {
+  S.tok++; S.id = id; S.amount = amount ?? SCEN[id].amount; S.gate = gateOf(id, S.amount); S.hops = buildHops(id, S.amount); S.cur = S.reached = 0; S.paused = false; S.phase = "running"; S.box = null; S.dm = "hop"; S.answer = null; S.beatStep = 0; S.err = ""; S.rc = null;
+  $("#starter").classList.add("is-compact"); $("#picker").value = SCEN[id] ? id : ""; S.chat.push({ u: promptOf(id) }, { run: true, hops: [], say: `I'll call \`create_transfer\` through the AI Gateway.` });
+  paint(); play(S.tok);
+}
+async function play(t) {
+  while (t === S.tok && S.reached < S.hops.length) {
+    if (!await sleep(S.reached ? 650 : 250, t)) return;
+    S.reached++; S.cur = S.reached; const h = S.hops[S.reached - 1]; curRun().hops.push(h); S.total.run++;
+    paint(); await packetRun(h, t); if (t !== S.tok) return;
+  }
+  if (t !== S.tok) return;
+  if (S.gate !== "permit" && S.gate !== "deny" && S.answer === null) { S.phase = "held"; { const c = curRun(); c.say2 = heldText(); c.at = c.hops.length; } paint(); showBeat(true); }
+  else finish();
+}
+const curRun = () => { for (let i = S.chat.length - 1; i >= 0; i--) if (S.chat[i].run) return S.chat[i]; };
+const heldText = () => ({ consent: `This one needs your OK, Jordan: ${usd(S.amount)} is over the ${usd(bands.con)} consent bar.`, mfa: `${usd(S.amount)} is at or over the MFA bar. Enter your code to continue.`, ciba: "I've asked for your approval on your own phone, and I'm polling for the answer.", push: "I've sent a PingID push to your phone.", privilege: "The AI Gateway is holding this. An approver has to release it in HITL Requests." }[S.gate]) + (S.id === "replay" ? " The receipt I had is already spent." : S.id === "bound" ? " Your earlier approval only covers $300." : "");
+function finish() {
+  const ok = S.gate === "permit" || S.answer === true; S.phase = ok ? "done" : "refused"; S.total[ok ? "ok" : "no"]++; if (!ok) S.total.notrun += 2;
+  curRun().end = ok ? `Done. ${usd(S.amount)} is on its way to ${B.payee}.${S.rc ? ` Receipt \`${S.rc}\` is spent.` : ""}` : S.gate === "deny" ? `I can't do that one. ${usd(S.amount)} is over the ${usd(bands.cap)} limit. Nothing moved.` : `Understood. I did not move the ${usd(S.amount)}.`;
+  paint(); storyTick();
+}
+function answer(yes) { S.answer = yes; S.hops = S.hops.concat(answerHops(yes)); S.phase = "running"; showBeat(false, yes); S.cur = S.reached; paint(); play(++S.tok); }
+function resetRun() { S.tok++; Object.assign(S, { id: null, gate: null, hops: [], cur: 0, reached: 0, phase: "idle", box: null, dm: "hop", total: { run: 0, ok: 0, no: 0, notrun: 0 }, chat: [], answer: null }); $("#starter").classList.remove("is-compact"); showBeat(false); $("#packet").style.opacity = 0; $("#picker").value = ""; paint(); }
+S.chat = [];
+
+/* ---------- the human beat ---------- */
+const beat = $("#beat");
+function beatHTML() {
+  const g = S.gate, kv = r => `<dl class="kv">${r.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
+  const head = (t, c = "Waiting") => `<div class="beat__head"><h3 id="beat-t">${t}</h3><span class="chip" data-tone="wait">${c}</span></div>`;
+  const base = [["Amount", `${usd(S.amount)} to ${esc(B.payee)}`], ["Receipt", `One use, bound to ${usd(S.amount)}`]];
+  const acts = (y, n) => `<div class="beat__actions"><button type="button" class="primary" data-y>${y}</button><button type="button" data-n>${n}</button></div>`;
+  if (g === "consent") return head(`Approve ${usd(S.amount)}?`) + kv(base) + acts(`Approve ${usd(S.amount)}`, "Deny");
+  if (g === "mfa") return head("Prove it is you", "MFA") + kv([base[0]]) + `<form id="otp" class="field" novalidate><label for="otp-i">Code from PingOne MFA</label><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="otp-i" inputmode="numeric" maxlength="6" autocomplete="off" style="width:9rem" ${S.err ? 'aria-invalid="true" aria-describedby="otp-e"' : ""}><button type="submit" class="primary">Confirm</button><button type="button" data-n>Cancel</button></div><span class="${S.err ? "field-error" : "field-hint"}" id="otp-e">${S.err || "Demo code: 123123"}</span></form>`;
+  if (g === "ciba") return head("Approval asked on the phone", "Polling") + kv([base[0], ["Request", "<code>auth_req_id</code> 1c266114"]]) + acts("Approve on phone (simulated)", "Deny");
+  if (g === "push") return head("Are you trying to sign on?", "PingID push") + `<div style="display:flex;gap:16px;align-items:center"><span class="beat__match">42</span><span>Match this number on the phone. The phone here is simulated.</span></div>` + acts("Yes, it's me", "No, it's not me");
+  if (S.beatStep === 0) return head("HITL Requests: one awaiting", "Held") + kv([base[0], ["Instruction", "<code>ins_81C4</code>"], ["Open for", "120 seconds"]]) + `<div class="beat__actions"><button type="button" class="primary" data-step>Approve request</button><button type="button" data-n>Reject</button></div>`;
+  return head("PingID confirms the approver", "PingID") + `<p>Approving needs proof it is you. Use the push or a passcode.</p>` + acts("Confirm with PingID", "Refuse");
+}
+function showBeat(on, yes) {
+  if (on) { beat.removeAttribute("data-tone"); beat.innerHTML = beatHTML(); beat.hidden = false; const gate = tab === "gate"; ($(gate ? "#bf-body" : "#beat-home")).appendChild(beat); $("#beatfloat").hidden = !gate; $("#tab-gate").classList.toggle("has-float", gate); $("#bf-t").textContent = "Approval"; beat.focus({ preventScroll: true }); }
+  else { const had = beat.contains(document.activeElement); beat.hidden = true; $("#beatfloat").hidden = true; $("#tab-gate").classList.remove("has-float"); requestAnimationFrame(paintView); if (had && tab === "run" && !narrow.matches) $("#msg").focus({ preventScroll: true }); }
+  syncDock(); requestAnimationFrame(() => { if (on) paintView(); placeSpot(); });
+}
+beat.addEventListener("click", e => { const t = e.target.closest("button"); if (!t) return; if ("y" in t.dataset) answer(true); else if ("n" in t.dataset) answer(false); else if ("step" in t.dataset) { S.beatStep = 1; showBeat(true); } });
+beat.addEventListener("submit", e => { e.preventDefault(); const v = $("#otp-i").value.trim(); if (v === "123123") { S.err = ""; answer(true); } else { S.err = v ? "That code did not match. Check it and try again." : "Enter the six-digit code."; showBeat(true); $("#otp-i").focus(); } });
+
+/* ---------- paint ---------- */
+const VW = { allow: "i-ok", deny: "i-deny", wait: "i-wait", none: "i-info" };
+const ICONS = new Set($$("symbol").map(s => s.id)); const pickIc = (...a) => a.find(x => ICONS.has(x)) || "i-info";
+function verdictOf() {
+  if (S.phase === "idle") return ["none", "No run yet", "Pick a prompt in the chat to start."];
+  if (S.phase === "running") return ["none", "Running", S.reached ? S.hops[S.reached - 1].say : "The agent is starting."];
+  if (S.phase === "held") return ["wait", "WAITING FOR APPROVAL", S.hops[S.hops.length - 1].say];
+  if (S.phase === "done") return ["allow", "ALLOWED", S.rc ? `Jordan approved. Receipt \`${S.rc}\`, bound to ${usd(S.amount)}, was spent once.` : `${usd(S.amount)} is under the ${usd(bands.con)} consent bar. Nobody was asked.`];
+  return ["deny", "REFUSED", S.gate === "deny" ? `${usd(S.amount)} is over the ${usd(bands.cap)} limit. The tool and resource server were not contacted.` : "Jordan said no. No receipt was issued and nothing moved."];
+}
+function paint() {
+  $$("[data-b]").forEach(e => { e.textContent = { brand: B.brand, agent: B.agent, Agent: cap(B.agent), ini: B.agent.split(" ").map(w => w[0].toUpperCase()).join("") }[e.dataset.b]; });
+  const [v, w, y] = verdictOf(); $("#verdict").dataset.verdict = v; $("#verdict").innerHTML = `<svg class="ic verdict__mark" aria-hidden="true"><use href="#${v === "allow" ? pickIc("i-check", "i-ok", "i-allow") : v === "deny" ? pickIc("i-stop", "i-deny", "i-block", "i-error") : v === "wait" ? pickIc("i-wait", "i-hold", "i-clock", "i-warn") : "i-info"}"/></svg><span class="verdict__word">${w}</span><span class="verdict__why">${fmt(y)}</span>`;
+  const chip = { idle: ["neutral", "Ready"], running: ["info", "Working"], held: ["wait", "Held"], done: ["ok", "Done"], refused: ["deny", "Refused"] }[S.phase];
+  $("#agent-chip").dataset.tone = chip[0]; $("#agent-chip").textContent = chip[1];
+  $("#now").innerHTML = `<span class="chip" data-tone="${chip[0]}">${S.phase === "idle" ? "Idle" : chip[1]}</span><span>${S.phase === "idle" ? "No run yet. Pick a prompt or type one." : S.phase === "running" && S.reached ? esc(S.hops[S.reached - 1].short) + ", hop " + S.reached : S.phase === "held" ? "Waiting for Jordan. Answer " + (tab === "gate" ? "in the panel." : "above.") : S.phase === "done" ? "The money moved." : S.phase === "refused" ? "Nothing moved." : "Starting."}</span>`;
+  const busy = S.phase === "running" || S.phase === "held"; $("#send").setAttribute("aria-disabled", busy); $("#bands button").setAttribute("aria-disabled", busy); $$("#quick .pick, #gatepicks .pick").forEach(b => { b.setAttribute("aria-pressed", String(b.dataset.run === S.id)); });
+  paintChat(); paintView(); paintRail(); paintDetail(); paintRec(); paintProof(); $("#lesson").innerHTML = S.id && SCEN[S.id] ? fmt(SCEN[S.id].lesson) : "Each scenario makes one agent call to <code class=\"code-tag\">create_transfer</code>.";
+  $("#c-play").textContent = S.paused ? "Play" : "Pause"; const none = !S.reached; ["#c-replay", "#c-play", "#c-prev", "#c-next"].forEach(x => $(x).disabled = none); if (!none) { $("#c-prev").disabled = S.cur <= 1; $("#c-next").disabled = S.cur >= S.reached && S.phase !== "running"; $("#c-play").disabled = S.phase !== "running"; }
+}
+function paintChat() {
+  const t = $("#turns"); const tn = { ok: "Allowed", deny: "Refused", wait: "Held", info: "Sent" };
+  t.innerHTML = `<div class="turn turn--agent"><p>Hi Jordan. I can move money for ${esc(B.brand)}. Every ${B.noun} I make goes through the AI Gateway first.</p></div>` + S.chat.map(c => c.u ? `<div class="turn turn--user"><p>${esc(c.u)}</p></div>` : `<div class="turn turn--agent" style="width:92%"><p>${fmt(c.say)}</p><div class="toolcalls">${c.hops.map((h, i) => (c.say2 && i === c.at ? `<p style="padding:6px 0">${fmt(c.say2)}</p>` : "") + `<div class="toolcall"><span class="toolcall__n">${i + 1}</span><span class="toolcall__label"><b>${esc(h.short)}</b><span>${esc(NODES[h.from].name())} to ${esc(NODES[h.to].name())}</span></span><span class="chip" data-tone="${h.tone === "info" ? "info" : h.tone}">${tn[h.tone]}</span></div>`).join("")}</div>${c.say2 && c.at >= c.hops.length ? `<p>${fmt(c.say2)}</p>` : ""}${c.end ? `<p><b style="color:var(--text)">${fmt(c.end)}</b></p>` : ""}</div>`).join("") + (S.phase === "done" || S.phase === "refused" ? `<div class="trynext"><span class="muted">Try next:</span>${(S.phase === "done" && S.rc ? ["replay", "bound", "deny"] : ["hitl", "mfa", "privilege"]).filter(x => x !== S.id).slice(0, 2).map(x => `<button type="button" class="pick" data-run="${x}">${SCEN[x].tag}</button>`).join("")}</div>` : "");
+  t.scrollTop = t.scrollHeight; requestAnimationFrame(() => { t.scrollTop = t.scrollHeight; });
+}
+const VIEWS = { sequence: "Sequence", reel: "Movie reel", topology: "Topology", tokens: "Tokens", flow: "Flow" };
+$("#viewseg").innerHTML = Object.entries(VIEWS).map(([k, l]) => `<button type="button" data-view="${k}" aria-pressed="false">${l}</button>`).join("");
+const empty = (t, b) => `<div class="notice" data-tone="empty"><svg class="notice__icon" aria-hidden="true"><use href="#i-empty"/></svg><span class="notice__title">${t}</span><span class="notice__body">${b}</span></div>`;
+function paintView() {
+  $$("#viewseg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === S.view)));
+  const canvas = S.view === "flow" || S.view === "topology", o = $("#v-other"); $("#v-flow").hidden = !canvas; o.hidden = canvas;
+  if (canvas) return paintFlow();
+  if (S.view === "sequence") o.innerHTML = S.reached ? seqSVG() : empty("The sequence draws here", "Pick a prompt. Each hop adds an arrow as it happens.");
+  else if (S.view === "reel") { const h = S.hops[S.cur - 1]; o.innerHTML = h ? `<div class="reel" data-c="${h.tone}"><div class="reel__pair"><div class="reel__box">${esc(NODES[h.from].name())}</div><div class="reel__arrow"><span>${esc(h.short)}</span><i></i><span class="muted">${S.cur} of ${S.reached}</span></div><div class="reel__box">${esc(NODES[h.to].name())}</div></div><p class="reel__say">${fmt(h.say)}</p></div>` : empty("The movie plays here", "Pick a prompt. Each hop becomes one frame."); }
+  else { const rows = []; if (S.reached) rows.push(["Agent access key", cap(B.agent), "Held by the AI Gateway check; the agent shows it on every call", "info", "Presented"]); if (S.id === "replay" || S.id === "bound") rows.push(["Receipt rcpt_3F9A", "Jordan, earlier", S.id === "replay" ? "Already spent" : "Bound to $300", "deny", "Ignored"]); const ap = S.hops.slice(0, S.reached).some(h => h.short === "Approved"), sp = S.hops.slice(0, S.reached).some(h => h.short === "Forward"); if (ap) rows.push(["Receipt " + S.rc, "Jordan Lee", `One use, bound to ${usd(S.amount)}`, sp ? "neutral" : "ok", sp ? "Spent" : "Valid"]); if (S.phase === "held" && S.gate === "ciba") rows.push(["auth_req_id 1c266114", "PingOne", "Polled until the phone answers", "wait", "Pending"]);
+    o.innerHTML = rows.length ? `<div class="card"><div class="tblwrap"><table><thead><tr><th>Credential</th><th>From</th><th>What it can do</th><th>State</th></tr></thead><tbody>${rows.map(r => `<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td><span class="chip" data-tone="${r[3]}">${r[4]}</span></td></tr>`).join("")}</tbody></table></div><p class="field-hint">All simulated. Nothing here is a real credential.</p></div>` : empty("Tokens list here", "Pick a prompt. Each credential appears when the run first uses it."); }
+}
+function seqSVG() {
+  const W = 1000, x = k => 85 + LANES.indexOf(k) * 166, top = 46, rh = 44, H = top + S.reached * rh + 20;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Sequence of ${S.reached} hops">`;
+  LANES.forEach(k => { s += `<line class="lane" x1="${x(k)}" x2="${x(k)}" y1="34" y2="${H}"/><rect class="lanebox" x="${x(k) - 76}" y="2" width="152" height="32" rx="8"/><text class="lanetx" x="${x(k)}" y="22">${esc(NODES[k].name())}</text>`; });
+  S.hops.slice(0, S.reached).forEach((h, i) => { const y = top + i * rh + 30, a = x(h.from), b = x(h.to), d = b > a ? 1 : -1; s += `<g class="hop" data-hop="${i + 1}" data-c="${h.tone}" ${i + 1 === S.cur ? "data-cur" : ""}><rect class="bg" x="0" y="${y - 28}" width="${W}" height="${rh - 2}" rx="6"/><path d="M${a} ${y} H${b - d * 8}"/><path class="hd" d="M${b} ${y} l${-d * 11} -6 v12 z"/><text x="${(a + b) / 2}" y="${y - 8}" text-anchor="middle">${i + 1}. ${esc(h.short)}</text></g>`; });
+  return `<div class="seq">${s}</svg></div>`;
+}
+/* flow canvas */
+const flow = $("#flow"), packet = $("#packet"), nodeEl = {}; const NS = "http://www.w3.org/2000/svg";
+Object.entries(NODES).forEach(([k, n]) => { const b = document.createElement("button"); b.type = "button"; b.className = "fnode"; b.dataset.node = k; b.onclick = () => { S.box = k; S.dm = "box"; paint(); }; flow.appendChild(b); nodeEl[k] = b; });
+const ROW = ["agent", "gateway", "policy", "mcp", "api"];
+function layout(F = flow) {
+  const w = F.clientWidth; if (!w) return; const v = w < 720; F.classList.toggle("flow--v", v); let H; const p = {};
+  if (!v) { H = Math.round(Math.min(380, Math.max(320, .36 * innerHeight))); ROW.forEach((k, i) => p[k] = { x: (.09 + .205 * i) * w, y: H * .37 }); p.approver = { x: .5 * w, y: H - 52 }; }
+  else { H = 40 + 5 * 118; ROW.forEach((k, i) => p[k] = { x: Math.max(86, w * .3), y: 62 + i * 122 }); p.approver = { x: w - 78, y: 62 + 2.5 * 122 }; }
+  F.style.height = H + "px"; S.pos = p; S.vert = v; $("svg", F).setAttribute("viewBox", `0 0 ${w} ${H}`);
+  Object.entries(p).forEach(([k, q]) => { nodeEl[k].style.left = q.x + "px"; nodeEl[k].style.top = q.y + "px"; });
+  $("#rails").innerHTML = [["agent", "gateway"], ["gateway", "policy"], ["policy", "mcp"], ["mcp", "api"], ["policy", "approver"]].map(([a, b]) => `<line class="beam" stroke-dasharray="2 7" x1="${p[a].x}" y1="${p[a].y}" x2="${p[b].x}" y2="${p[b].y}"/>`).join("");
+}
+function pathFor(h) {
+  const a = S.pos[h.from], b = S.pos[h.to], dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, skip = S.vert ? len > 150 : Math.abs(dx) > .25 * flow.clientWidth && dy === 0;
+  let bend = S.vert ? -34 : -44;
+  if (h.kind === "ret") bend = S.vert ? -34 : -44; if (h.kind === "side") bend = -22; if (h.kind === "back") bend = S.vert ? 26 : 34; if (h.kind === "long") bend = S.vert ? -Math.min(a.x - 14, 84) : 98; if (skip && h.kind === "fwd") bend = S.vert ? -98 : -88;
+  if (!S.vert && h.kind === "back") bend = 40;
+  const cx = (a.x + b.x) / 2 - dy / len * 2 * bend * (S.vert ? 1 : 1), cy = (a.y + b.y) / 2 + dx / len * 2 * bend; return `M${a.x},${a.y} Q${cx},${cy} ${b.x},${b.y}`;
+}
+function paintFlow() {
+  if (!flow.clientWidth) return; layout();
+  const st = {}; S.hops.slice(0, S.cur).forEach(h => Object.assign(st, h.set));
+  Object.entries(nodeEl).forEach(([k, b]) => { b.innerHTML = `<span class="fnode__top">${ic(NODES[k].icon)}<span class="fnode__name">${esc(NODES[k].name())}</span></span><span class="fnode__sub">${esc(NODES[k].sub())}</span>`; if (st[k]) b.dataset.state = st[k]; else b.removeAttribute("data-state"); b.setAttribute("aria-pressed", String(S.dm === "box" && S.box === k)); });
+  const g = $("#beams"); g.innerHTML = ""; $$(".fbadge", flow).forEach(e => e.remove()); const placed = [];
+  S.hops.slice(0, S.cur).forEach((h, i) => { const p = document.createElementNS(NS, "path"), last = i + 1 === S.cur; p.setAttribute("d", pathFor(h)); p.setAttribute("class", "beam beam--seen" + (last && S.view === "flow" ? " beam--now" : "")); if (last && h.tone !== "info") p.setAttribute("data-tone", h.tone); g.appendChild(p); const L = p.getTotalLength(); let at = .5, m; for (const f of [.5, .42, .58, .36, .64, .7, .3]) { m = p.getPointAtLength(L * f); if (placed.every(q => Math.hypot(q.x - m.x, q.y - m.y) > 25)) { at = f; break; } } m = p.getPointAtLength(L * at); placed.push(m); const bd = document.createElement("span"); bd.className = "fbadge num"; bd.textContent = i + 1; bd.style.left = m.x + "px"; bd.style.top = m.y + "px"; if (last && h.tone !== "info") bd.dataset.tone = h.tone; flow.appendChild(bd); });
+}
+function packetRun(h, t) {
+  if (S.view !== "flow" || !flow.clientWidth || reduce.matches) return Promise.resolve();
+  const p = $("#beams").lastElementChild; if (!p) return Promise.resolve(); const L = p.getTotalLength(), tone = h.tone; packet.dataset.tone = tone; packet.style.opacity = 1; let el = 0, last = performance.now();
+  const wait = tone === "wait"; if (!wait) { p.style.strokeDasharray = L; p.style.strokeDashoffset = L; }
+  return new Promise(r => { (function f() { const n = performance.now(); if (t !== S.tok || S.view !== "flow") { packet.style.opacity = 0; p.style.strokeDasharray = p.style.strokeDashoffset = ""; return r(); } if (!S.paused) el += (n - last) * S.speed; last = n; const k = Math.min(1, el / 520), e = k < .5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k), q = p.getPointAtLength(L * e); packet.style.transform = `translate(${q.x - 8}px, ${q.y - 8}px)`; if (!wait) p.style.strokeDashoffset = L * (1 - e); if (k >= 1) { packet.style.opacity = 0; p.style.strokeDasharray = p.style.strokeDashoffset = ""; const nd = nodeEl[h.to]; nd.dataset.pulse = ""; setTimeout(() => nd.removeAttribute("data-pulse"), 430); return r(); } setTimeout(f, 16); })(); });
+}
+function paintRail() { $("#railwrap").hidden = !S.reached; $("#rail").innerHTML = S.hops.slice(0, S.reached).map((h, i) => `<button type="button" data-hop="${i + 1}" aria-pressed="${i + 1 === S.cur}">${i + 1}. ${esc(h.short)}</button>`).join(""); const c = $("#rail [aria-pressed=true]"); if (c) { const w = $("#railwrap"); w.scrollLeft = c.offsetLeft - w.clientWidth / 2 + c.clientWidth / 2; } }
+function well(t, m, hl, tone) { const lines = [...m.head, ...JSON.stringify(m.body, null, 2).split("\n")]; let hit = false; return `<div><span class="section-label">${t}</span><div class="well" tabindex="0" role="region" aria-label="${t}"><code class="code">${lines.map(l => { const on = hl && !hit && l.includes(hl); if (on) hit = true; return `<span class="ln${on ? " hl" : ""}" ${on ? `data-tone="${tone}"` : ""}>${esc(l)}</span>`; }).join("")}</code></div></div>`; }
+function paintDetail() {
+  $$("[data-dm]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.dm === S.dm))); const d = $("#d-body"), h = S.hops[S.cur - 1];
+  if (S.dm === "hop") { $("#d-t").textContent = h ? `Step ${S.cur}: ${h.short}` : "Step detail"; d.innerHTML = h ? `<p>${fmt(h.say)}</p><dl class="kv"><dt>From</dt><dd>${esc(NODES[h.from].name())}</dd><dt>To</dt><dd>${esc(NODES[h.to].name())}</dd></dl><div class="wells">${well(["ret", "long", "back"].includes(h.kind) ? "Received" : "Request", h.req, h.hl, h.tone)}${well(["ret", "long", "back"].includes(h.kind) ? "Passed on" : "Response", h.res, JSON.stringify(h.req).includes(h.hl.replaceAll('"', "")) ? null : h.hl, h.tone)}</div>` : empty("No steps yet", "Pick a prompt. Each hop's request and response shows here, with the line that decided it marked."); }
+  else { const k = S.box; $("#d-t").textContent = k ? NODES[k].name() : "Box detail"; const hs = S.hops.slice(0, S.reached).map((x, i) => [i + 1, x]).filter(([, x]) => x.from === k || x.to === k); d.innerHTML = k ? `<p>${esc(NODES[k].role())}</p>${hs.length ? `<div class="chiprow">${hs.map(([n, x]) => `<button type="button" data-hop="${n}">${n}. ${esc(x.short)}</button>`).join("")}</div>` : `<p class="muted">No hop has reached it in this run.</p>`}` : empty("No box picked", "Click a box in the flow to see what it does and which hops it took part in."); }
+}
+function paintRec() { $("#rr").innerHTML = S.reached ? `<div class="tblwrap"><table><thead><tr><th>Hop</th><th>Who</th><th>What</th><th>Outcome</th></tr></thead><tbody>${S.hops.slice(0, S.reached).map((h, i) => `<tr><td class="num">${i + 1}</td><td>${esc(NODES[h.from].name())} to ${esc(NODES[h.to].name())}</td><td>${esc(h.short)}</td><td><span class="chip" data-tone="${h.tone}">${{ ok: "Allowed", deny: "Refused", wait: "Held", info: "Sent" }[h.tone]}</span></td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">Each hop adds a line here.</p>`; }
+
+/* ---------- pickers, tabs, controls ---------- */
+function fillPickers() {
+  const groups = [...new Set(Object.values(SCEN).map(s => s.group))];
+  $("#picker").innerHTML = `<option value="">Pick a prompt</option>` + groups.map(g => `<optgroup label="${g}">${Object.entries(SCEN).filter(([, s]) => s.group === g).map(([k]) => `<option value="${k}">${esc(promptOf(k))}</option>`).join("")}</optgroup>`).join("");
+  $("#quick").innerHTML = ["allow", "hitl", "deny"].map(k => `<button type="button" class="pick" data-run="${k}" aria-pressed="false">${esc(promptOf(k))}</button>`).join("");
+  $("#gatepicks").innerHTML = Object.entries(SCEN).map(([k, s]) => `<button type="button" class="pick" data-run="${k}" aria-pressed="false">${s.tag}: ${s.title}</button>`).join("");
+}
+const TABS = { run: "Agent run", gate: "Transfer gate", diagram: "Diagram", talk: "Talk track" }; let tab = "run";
+$$("[data-nav]").forEach(n => n.innerHTML = Object.entries(TABS).map(([k, l]) => `<a href="#${k}" data-tab="${k}">${l}</a>`).join(""));
+function setTab(k, push) { if (!TABS[k]) k = "run"; tab = k; Object.keys(TABS).forEach(x => $("#tab-" + x).hidden = x !== k); $$("[data-tab]").forEach(a => a.dataset.tab === k ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")); if (k === "run" || k === "gate") $(k === "run" ? "#ev-run" : "#ev-gate").appendChild($("#evcol")); $("#sheet").hidden = true; $("#viewpop").hidden = true; if (push !== false) scrollTo(0, 0); if (S.phase === "held") showBeat(true); syncDock(); paint(); if (k === "diagram") dgPaint(); }
+addEventListener("hashchange", () => setTab(location.hash.slice(1)));
+function pickRun(id) { if (S.phase === "running" || S.phase === "held") { if (S.phase === "held") showBeat(false); S.tok++; const c = curRun(); if (c && !c.end) c.end = "Stopped. Nothing moved."; } startRun(id); }
+function showFlow() { const y = $("#ev-gate").getBoundingClientRect().top + scrollY - $("#shellwrap").offsetHeight - 70; scrollTo({ top: y, behavior: reduce.matches ? "auto" : "smooth" }); }
+function fitCol() { const c = $(".agentcol"); if (!c.offsetParent) return; const t = Math.max(c.parentElement.getBoundingClientRect().top, $("#shellwrap").offsetHeight + 16), sh = $("#storyui").hidden ? 0 : $("#storyui").offsetHeight; const h = Math.max(420, innerHeight - t - 16 - sh) + "px"; if (c.dataset.h !== h) { c.dataset.h = h; root.style.setProperty("--col-h", h); } }
+function toast(t, b) { $("#msg-t").textContent = t; $("#msg-b").textContent = b; $("#msgpop").hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => $("#msgpop").hidden = true, 5000); }
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-run],[data-view],[data-hop],[data-dm],[data-sp],[data-act],[data-theme-set],[data-size],[data-st],[data-tab]");
+  if (!e.target.closest("#viewpop,[data-act=view]")) $("#viewpop").hidden = true; if (!t) return; const d = t.dataset;
+  if (d.tab) { if (location.hash === "#" + d.tab) setTab(d.tab); return; }
+  if (d.run) { pickRun(d.run); if (tab === "gate") showFlow(); return; } if (d.view) { S.view = d.view; store.set("hitl:view", d.view); return paint(); }
+  if (d.hop) { S.cur = +d.hop; S.dm = "hop"; if (S.phase === "running") S.paused = true; return paint(); } if (d.dm) { S.dm = d.dm; return paint(); }
+  if (d.sp) { S.speed = +d.sp; $$("[data-sp]").forEach(b => b.setAttribute("aria-pressed", String(b === t))); return; }
+  if (d.themeSet) return setTheme(d.themeSet); if (d.size) { root.style.fontSize = d.size === "100" ? "" : d.size + "%"; $$("[data-size]").forEach(b => b.setAttribute("aria-pressed", String(b === t))); syncDock(); return paint(); }
+  if (d.st) return d.st === "story" ? storyStart() : storyStop();
+  ({ real() { toast("Real is owner only", "It sends requests to the tenant set in the lab's own .env, so this mock keeps it locked."); }, shelf() { toast("Back to the Demo Shelf", "In the lab this opens the Shelf. The mock stays here."); }, present() { const on = document.body.classList.toggle("present"); $$("[data-act=present]").forEach(b => b.setAttribute("aria-pressed", String(on))); syncDock(); paint(); }, help() { $("#help").hidden = !$("#help").hidden; }, view() { $("#viewpop").hidden = !$("#viewpop").hidden; $("#sheet").hidden = true; }, menu() { $("#sheet").hidden = !$("#sheet").hidden; t.setAttribute("aria-expanded", String(!$("#sheet").hidden)); syncDock(); }, reset() { $("#sheet").hidden = true; modal("reset"); } })[d.act]?.();
+});
+$("#picker").onchange = e => e.target.value && pickRun(e.target.value);
+$("#composer").onsubmit = e => { e.preventDefault(); if (S.phase === "running" || S.phase === "held") return; const m = $("#msg").value, n = +(m.replace(/,/g, "").match(/\d+(\.\d+)?/) || [])[0]; if (!n) { S.chat.push({ u: m || "Refund" }, { run: true, hops: [], say: "How much should I send? Type an amount, for example: refund $300." }); paint(); return; } $("#msg").value = ""; runAmount(n); };
+function runAmount(n) { const g = gateOf("", n), id = { permit: "allow", consent: "hitl", mfa: "mfa", deny: "deny" }[g]; S.tok++; S.amount = n; startRun(id, n); const u = S.chat[S.chat.length - 2]; u.u = `${B.verb} ${usd(n)} to ${B.payee}`; paint(); }
+$("#bands").onsubmit = e => { e.preventDefault(); if (S.phase === "running" || S.phase === "held") return; const [a, c, m, x] = ["#b-amt", "#b-con", "#b-mfa", "#b-cap"].map(s => Number($(s).value.replace(/[$,]/g, ""))); const bad = !(a > 0) ? "Enter an amount above 0." : !(c > 0 && c < m && m < x) ? "The bands must rise: consent, then MFA, then the refuse limit." : ""; $("#b-err").textContent = bad; if (bad) return; Object.assign(bands, { con: c, mfa: m, cap: x }); runAmount(a); if (tab === "gate") showFlow(); };
+$("#c-replay").onclick = () => { const keep = S.reached; S.tok++; const t = S.tok; S.paused = false; let i = 0; (async () => { while (i < keep && t === S.tok) { i++; S.cur = i; paint(); await packetRun(S.hops[i - 1], t); if (!await sleep(350, t)) return; } if (S.phase === "running" && t === S.tok) play(t); })(); };
+$("#c-play").onclick = () => { S.paused = !S.paused; if (!S.paused) S.cur = S.reached; paint(); }; $("#c-prev").onclick = () => { S.paused = S.phase === "running"; S.cur = Math.max(1, S.cur - 1); paint(); }; $("#c-next").onclick = () => { if (S.cur < S.reached) { S.cur++; paint(); } else { S.paused = false; paint(); } };
+function setTheme(t) { if (t === "system") delete root.dataset.theme; else root.dataset.theme = t; $$("[data-theme-set]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.themeSet === t))); }
+$("#biz").onchange = e => { B = BIZ[e.target.value]; fillPickers(); resetRun(); buildTrack(); };
+addEventListener("keydown", e => { if (e.key === "Escape") { $("#help").hidden = $("#viewpop").hidden = $("#sheet").hidden = $("#msgpop").hidden = true; if (!$("#scrim").hidden) closeModal(); } if (e.key.toLowerCase() === "p" && !e.metaKey && !e.ctrlKey && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && $("#scrim").hidden) $("[data-act=present]").click(); if (e.key === "Tab") { const box = !$("#scrim").hidden ? $("#modal") : !$("#slide").hidden ? $("#slide") : null; if (box) { const f = $$("button", box), i = f.indexOf(document.activeElement); e.preventDefault(); f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus(); } } });
+let back = null;
+function modal(kind) { back = document.activeElement; $("#scrim").hidden = false; $("#modal").innerHTML = kind === "mode" ? `<h2 id="m-t">HITL MFA Lab <span class="modechip">MOCK</span></h2><p>Everything here is simulated, including the phone and the money. Nothing leaves this page.</p><p>The Mode switch in the header always shows which mode you are in.</p><div class="modal__foot"><button type="button" data-mx>Got it</button></div>` : `<h2 id="m-t">Reset the lab?</h2><p>This clears the conversation, the run and any pending approval. Your theme and text size stay.</p><div class="modal__foot"><button type="button" data-mx>Cancel</button><button type="button" class="danger" data-mr>Reset</button></div>`; $("[data-mx]").focus(); }
+function closeModal() { $("#scrim").hidden = true; if (back && back.focus) back.focus(); }
+$("#scrim").onclick = e => { if (e.target.closest("[data-mr]")) { closeModal(); storyStop(); Object.assign(bands, { con: 250, mfa: 500, cap: 2000 }); [["#b-amt", 300], ["#b-con", 250], ["#b-mfa", 500], ["#b-cap", 2000]].forEach(([s, v]) => $(s).value = v); $("#b-err").textContent = ""; resetRun(); } else if (e.target.closest("[data-mx]")) closeModal(); };
+function syncDock() { requestAnimationFrame(() => { root.style.setProperty("--head-h", $(".shell").offsetHeight + $("#proof").offsetHeight + "px"); const sh = $("#storyui").hidden ? 0 : $("#storyui").offsetHeight; root.style.setProperty("--story-h", sh + "px"); document.body.style.setProperty("--dock-h", (narrow.matches && tab === "run" ? $("#dock").offsetHeight : 0) + sh + "px"); $("#beatfloat").style.bottom = $("#help").style.bottom = 24 + sh + "px"; fitCol(); }); }
+let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { syncDock(); paint(); if (tab === "diagram") dgPaint(); placeSpot(); }, 80); });
+
+/* ---------- diagram tab ---------- */
+const DG = { agent: ["AI agent", "calls create_transfer", .1, .5], gate: ["AI Gateway", "asks the policy", .34, .5], c: ["HITL consent", "$250 to $499", .6, .12], m: ["PingOne MFA", "$500 to $2,000", .6, .31], ci: ["CIBA", "own phone, any amount", .6, .5], p: ["PingID push", "any amount", .6, .69], pr: ["Privilege policy", "held in HITL Requests", .6, .88], ok: ["Transfer runs", "one receipt, spent once", .88, .5], no: ["Refused", "over $2,000, or a no", .34, .88] };
+const DE = [["agent", "gate"], ["gate", "c"], ["gate", "m"], ["gate", "ci"], ["gate", "p"], ["gate", "pr"], ["c", "ok"], ["m", "ok"], ["ci", "ok"], ["p", "ok"], ["pr", "ok"], ["gate", "no"]];
+const DS = [["The agent asks to move money.", ["agent"], [0]], ["The AI Gateway holds the call and asks the policy.", ["gate"], [0]], ["In the consent band, a person approves.", ["c"], [1]], ["At the MFA bar, they also prove it is them.", ["m"], [2]], ["An agent call can be approved out-of-band on the phone.", ["ci"], [3]], ["Or with a PingID push.", ["p"], [4]], ["Or held by a Privilege policy until an approver releases it.", ["pr"], [5]], ["A yes becomes one receipt, for one call.", ["ok"], [6, 7, 8, 9, 10]], ["Over the limit, nobody can approve it.", ["no"], [11]]];
+let dgs = -1, dgt = 0, dpos = {}; const dg = $("#dg"), dEl = {};
+const dgReset = () => { dpos = Object.fromEntries(Object.entries(DG).map(([k, v]) => [k, [v[2], v[3]]])); };
+Object.entries(DG).forEach(([k, v]) => { const b = document.createElement("button"); b.type = "button"; b.className = "fnode"; b.innerHTML = `<span class="fnode__name">${v[0]}</span><span class="fnode__sub">${v[1]}</span>`; dg.appendChild(b); dEl[k] = b; b.onpointerdown = e => { b.setPointerCapture(e.pointerId); const r = dg.getBoundingClientRect(); b.onpointermove = m => { dpos[k] = [Math.min(.94, Math.max(.06, (m.clientX - r.left) / r.width)), Math.min(.92, Math.max(.08, (m.clientY - r.top) / r.height))]; dgPaint(); }; b.onpointerup = b.onpointercancel = () => b.onpointermove = null; }; b.onkeydown = e => { const d = { ArrowLeft: [-.02, 0], ArrowRight: [.02, 0], ArrowUp: [0, -.03], ArrowDown: [0, .03] }[e.key]; if (d) { e.preventDefault(); dpos[k] = [dpos[k][0] + d[0], dpos[k][1] + d[1]]; dgPaint(); } }; });
+function dgPaint() { const w = dg.clientWidth, h = dg.clientHeight; if (!w) return; $("svg", dg).setAttribute("viewBox", `0 0 ${w} ${h}`); const cur = DS[dgs]; const tone = cur && cur[1][0] === "no" ? "deny" : cur && cur[1][0] === "ok" ? "ok" : null; Object.keys(DG).forEach(k => { dEl[k].style.left = dpos[k][0] * w + "px"; dEl[k].style.top = dpos[k][1] * h + "px"; if (cur && cur[1].includes(k)) dEl[k].dataset.state = tone || "active"; else dEl[k].removeAttribute("data-state"); }); $("#dg-e").innerHTML = DE.map(([a, b], i) => `<line class="beam ${cur && cur[2].includes(i) ? "beam--seen beam--now" : ""}" ${tone ? `data-tone="${tone}"` : ""} x1="${dpos[a][0] * w}" y1="${dpos[a][1] * h}" x2="${dpos[b][0] * w}" y2="${dpos[b][1] * h}"/>`).join(""); $("#dg-now").innerHTML = `<span class="chip" data-tone="${cur ? "info" : "neutral"}">${cur ? `${dgs + 1} of ${DS.length}` : "Idle"}</span><span>${cur ? cur[0] : "Press Simulate to walk the steps."}</span>`; $("#dg-prev").disabled = dgs <= 0; $("#dg-next").disabled = dgs >= DS.length - 1; }
+$("#dg-sim").onclick = async () => { const t = ++dgt; for (let i = 0; i < DS.length && t === dgt; i++) { dgs = i; dgPaint(); await new Promise(r => setTimeout(r, 1300)); } }; $("#dg-prev").onclick = () => { dgt++; dgs--; dgPaint(); }; $("#dg-next").onclick = () => { dgt++; dgs++; dgPaint(); }; $("#dg-reset").onclick = () => { dgt++; dgs = -1; dgReset(); dgPaint(); };
+
+/* ---------- talk track ---------- */
+function buildTrack() {
+  const T = [["Say first", "Everything here is simulated: the policy bands, the MFA challenge and the phone.", null], ["The amount bands", "One policy decides by band: permit, human consent, device MFA, or deny.", "allow"], ["Precedence", "Deny beats step-up, and step-up beats consent. The highest gate wins.", "mfa"], ["CIBA, out-of-band", "The amount is $150 on purpose. The trigger is the agent, not the amount. A rogue agent cannot approve itself.", "ciba"], ["Receipts", "Approvals are receipts: one use, bound to the amount. Approving $300 cannot later authorize $600.", "bound"], ["Privilege hold", "The AI Gateway holds the call. The approver releases it in HITL Requests and PingID confirms them. The agent retries once, inside 90 seconds.", "privilege"], ["Close", "Reset clears your workspace. Nothing was sent anywhere.", null]];
+  $("#track").innerHTML = T.map(([t, s, r], i) => `<li class="card"><div class="card__head"><h2>${i + 1}. ${t}</h2>${r ? `<a class="btn" href="#run" data-go="${r}">Run ${SCEN[r].tag}</a>` : ""}</div><p>${esc(s)}</p></li>`).join("");
+  $("#facts").innerHTML = [["Measured", "ok", "The amount bands decide the gate: permit, consent, step-up or deny."], ["Measured", "ok", "An approval receipt is single-use and bound to its amount."], ["Measured", "ok", "A Privilege request stays open 120 seconds. The agent then has 90 seconds to retry."], ["Unverified", "wait", "The PUSH scenario simulates the push. The phone is a panel on the page."]].map(f => `<li><span><span class="chip" data-tone="${f[1]}">${f[0]}</span></span><span>${f[2]}</span></li>`).join("");
+}
+$("#track").onclick = e => { const a = e.target.closest("[data-go]"); if (a) setTimeout(() => pickRun(a.dataset.go), 60); };
+
+/* ---------- story: spotlight, proof counter, chapter rail ---------- */
+const SCN = ["The agent asks", "A person decides", "Nobody can approve", "A receipt works once"];
+const ST = [
+  { s: 0, t: "#chat-sp", t2: "#starter", h: "An agent wants to move money", b: () => `The ${B.agent} at ${B.brand} works for Jordan. It can't touch the money itself.` },
+  { s: 0, t2: "#flow", run: "allow", h: "A small amount runs", b: () => "$120 is under the consent bar. Follow the dot: gateway, policy, tool, money." },
+  { s: 1, t2: "#verdict", run: "hitl", wait: "held", h: "A larger one stops", b: () => "$300 needs a person. The call is held, and nothing has moved." },
+  { s: 1, t2: "#dock", turn: true, h: "You are Jordan", b: () => "Approve or deny in the highlighted card. The flow picks up from your answer." },
+  { s: 1, t2: "#v-flow", h: "The answer became a receipt", b: () => S.phase === "refused" ? "You said no, so no receipt was issued and nothing moved." : "One use, for this amount. The AI Gateway spent it on this call." },
+  { s: 2, t2: "#verdict", run: "deny", wait: "refused", h: "Some calls nobody can approve", b: () => "$2,500 is over the limit. There is no approval to ask for, and the tool is never contacted." },
+  { s: 3, t2: "#verdict", run: "replay", wait: "held", h: "Try the same receipt again", b: () => "The agent resends the spent receipt. It does not count, so Jordan is asked again." },
+  { s: 3, t2: "#detail", h: "Here is the line that decided", b: () => "The policy's own answer says the receipt is already spent." }];
+let st = -1, stRun = -1;
+function storyStart() { $("#sheet").hidden = true; if (location.hash && location.hash !== "#run") location.hash = "#run"; setTab("run"); resetRun(); S.view = "flow"; $$("[data-st]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.st === "story"))); st = -1; stRun = -1; paint(); slide("Before money moves, a person decides", `The ${B.agent} at ${B.brand} asks to move money four times. Watch who gets to say yes.`, "Start", () => storyGo(0)); }
+function storyStop() { $$("[data-st]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.st === "demo"))); st = -1; $("#slide").hidden = $("#storyui").hidden = $("#spot").hidden = $("#proof").hidden = true; syncDock(); }
+function slide(t, b, go, fn) { $("#sl-t").textContent = t; $("#sl-b").textContent = b; $("#sl-go").textContent = go; $("#sl-go").onclick = () => { $("#slide").hidden = true; fn(); }; $("#slide").hidden = false; $("#storyui").hidden = true; $("#spot").hidden = true; syncDock(); $("#sl-go").focus(); }
+$("#sl-x").onclick = $("#st-exit").onclick = storyStop;
+function storyGo(i) { st = i; const x = ST[i]; $("#storyui").hidden = false; if (x.run && stRun !== i) { if (S.phase === "held") showBeat(false); stRun = i; pickRun(x.run); } else if (x.run === undefined && i > 0 && i < stRun) { /* looking back: keep the run on screen */ } if (x.t2 === "#detail") { S.cur = Math.min(3, S.reached); S.dm = "hop"; paint(); } storyTick(); syncDock(); const tg = $(x.t2); const r = tg.getBoundingClientRect(); if (r.top < 120 || r.bottom > innerHeight - 170) tg.scrollIntoView({ block: "center", behavior: reduce.matches ? "auto" : "smooth" }); placeSpot(); [120, 320, 620, 900].forEach(ms => setTimeout(placeSpot, ms)); }
+function storyTick() { if (st < 0 || !$("#slide").hidden) return; const x = ST[st], ready = x.turn ? S.phase === "done" || S.phase === "refused" : x.run ? S.phase === "done" || S.phase === "refused" || S.phase === "held" : true; $("#st-say").innerHTML = `<b>${esc(x.h)}</b>${esc(x.b())}`; $("#st-turn").hidden = !(x.turn && S.phase === "held"); $("#st-next").setAttribute("aria-disabled", String(!ready)); $("#st-next").textContent = st === ST.length - 1 ? "Finish" : "Next"; $("#st-prev").setAttribute("aria-disabled", String(st === 0)); $("#chapters").innerHTML = SCN.map((n, i) => { const m = ST.map((q, j) => [q, j]).filter(([q]) => q.s === i), done = m.filter(([, j]) => j <= st).length; return `<span ${x.s === i ? 'aria-current="step"' : ""}><em>${i + 1}. ${n}</em><i><u style="width:${Math.round(done / m.length * 100)}%"></u></i></span>`; }).join(""); placeSpot(); }
+$("#st-next").onclick = () => { if ($("#st-next").getAttribute("aria-disabled") === "true") return; if (st === ST.length - 1) { if (S.phase === "held") showBeat(false); slide("What to remember", "The amount picks the gate. A person's yes is one receipt, for one call. Above the limit there is no yes to give.", "Watch again", storyStart); } else storyGo(st + 1); };
+$("#st-prev").onclick = () => { if (st > 0) storyGo(st - 1); };
+function paintProof() { const on = st >= 0 && S.total.run > 0; $("#proof").hidden = !on; if (on) $("#proof").innerHTML = [["run", "hops run"], ["ok", "allowed"], ["no", "refused"], ["notrun", "steps not run"]].map(([k, l]) => `<span><b>${S.total[k]}</b>${l}</span>`).join("") + '<span class="mode-chip" data-mode="mock">Simulated</span>'; syncDock(); if (st >= 0) storyTick(); }
+function placeSpot() { const s = $("#spot"); if (st < 0 || !$("#slide").hidden) { s.hidden = true; return; } const r = $(ST[st].t2).getBoundingClientRect(); s.hidden = !r.width; const top = Math.max(r.top - 6, $("#shellwrap").offsetHeight + 4), bot = Math.min(r.bottom + 6, innerHeight - $("#storyui").offsetHeight - 4); s.style.left = r.left - 6 + "px"; s.style.width = r.width + 12 + "px"; s.style.top = top + "px"; s.style.height = Math.max(0, bot - top) + "px"; }
+addEventListener("scroll", () => { fitCol(); placeSpot(); }, { passive: true });
+
+/* ---------- boot ---------- */
+dgReset(); fillPickers(); buildTrack(); setTab(location.hash.slice(1) || "run", false); syncDock(); modal("mode");
+document.fonts && document.fonts.ready.then(() => { syncDock(); paint(); });
+})();
+</script>
+</body>
+</html>

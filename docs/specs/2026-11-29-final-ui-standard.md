@@ -20,7 +20,7 @@ Written for: implementing agents (builders and reviewers) who have not seen the 
 Every lab tells one run as a story a room can follow: the chat asks, the flow shows each hop arrive and the decision land, and the raw evidence is one click away. Colour gets meaning back: red is the one primary action and deny, nothing else. Every status is a word plus a shape, and contrast is AA in both themes. Shared pieces change once in `shared/` and are re-vendored, never hand-edited in 119 labs.
 
 ### Owner decisions this standard encodes (2026-11-29, binding; do not re-litigate)
-1. **Flow is an opt-in fifth evidence view**: Sequence | Movie reel | Topology | Tokens | **Flow**. Canonical default stays **Sequence**. A lab passes `defaultView="flow"` (or a controlled `view="flow"`) **only with the owner's go for that lab**.
+1. **Flow is an opt-in fifth evidence view**: Sequence | Movie reel | Topology | Tokens | **Flow**. Canonical default stays **Sequence**. A lab passes `defaultView="flow"` (or a controlled `view="flow"`) **only with the owner's go for that lab**. Labs with the go: `hitl-mfa-lab-LAB` (owner 2026-11-30).
 2. **Packet: soft glow in token colours.** A solid dot carries the 3:1 contrast, with a 25% halo in the verdict colour (decoration only).
 3. **Engine: `motion` (Framer Motion) in `shared/`**, version `motion@14.14.0` (MIT), used through `motion/react`. Vetted once here (section 4.6). Labs get it by vendoring, never by choosing their own version.
 4. **Red = primary + deny only.** A selected tab, toggle, mode or chip is a neutral fill, a red underline and bold text. Red never fills a selection.
