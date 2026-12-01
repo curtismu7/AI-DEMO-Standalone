@@ -11,4 +11,4 @@ To clear the notice: empty the file (or delete everything after the marker) and 
 
 <!-- SHELF NOTICE BELOW — text after this marker is shown to users -->
 
-3.23: **coding-agents-LAB** has a Provenance tab (agent pushes carry a trailer), and **privilege-semantic-cache-LAB** states its scope limits. Run update to pick them up.
+3.24: **privilege-semantic-cache-LAB** has a Real mode through your Privilege LLM gateway (needs your own gateway URL and key in its .env). Run update to pick it up.

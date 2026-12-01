@@ -20,6 +20,12 @@ whenever you bump VERSION; never edit an old entry.
 
 <!-- SHELF RELEASES BELOW — newest first, one "## version" heading per release -->
 
+## 3.24 (2026-12-01)
+
+**Improved**
+
+- privilege-semantic-cache-LAB (Demo, port 7847): a **Real mode through your Privilege LLM gateway**. Set `PSC_LLM_GATEWAY_URL` and the write-only `PSC_LLM_VIRTUAL_KEY` in the lab's own `.env`, and the Cache page gets an "Ask through the gateway" panel: it sends two prompts one after the other and shows only what it observed (status, time, trimmed reply, reported usage, cache-related response headers). It never labels a call hit or miss unless a cache header says exactly `hit` or `miss`, which it quotes as received. 10 calls a minute and 100 a day; the key is never shown or logged. With no key, Real stays off and Mock behaves as before. How the gateway reports a cache hit is UNVERIFIED, and the Mock engine's hit and miss stay the lab's own model.
+
 ## 3.23 (2026-12-01)
 
 **Improved**
