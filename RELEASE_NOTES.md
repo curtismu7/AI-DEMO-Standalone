@@ -20,6 +20,12 @@ whenever you bump VERSION; never edit an old entry.
 
 <!-- SHELF RELEASES BELOW — newest first, one "## version" heading per release -->
 
+## 3.26 (2026-12-01)
+
+**Improved**
+
+- coding-agents-LAB (Demo, port 7150): an interactive, lab-drawn **Claude Code terminal**. The default `Scripted · offline` source uses the existing Mock hook evaluation. `Claude API · external` is available only with an owner-configured server-side API key; every send requires fresh consent and allows only `https://api.anthropic.com/v1/messages`. Text-only replies never produce policy decisions or run tools, commands or installed clients, and the server stores no conversation. No real Claude API connectivity was tested.
+
 ## 3.25 (2026-12-01)
 
 **Improved**

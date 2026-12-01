@@ -11,4 +11,4 @@ To clear the notice: empty the file (or delete everything after the marker) and 
 
 <!-- SHELF NOTICE BELOW — text after this marker is shown to users -->
 
-3.25: **privilege-semantic-cache-LAB** has a Real mode through your Privilege LLM gateway (needs your own gateway URL and key in its .env). Run update to pick it up.
+3.26: **coding-agents-LAB** adds an interactive, lab-drawn Claude Code terminal: offline scripted replies by default, or optional owner-configured Claude API replies with fresh consent for every send. Run update to pick it up.
