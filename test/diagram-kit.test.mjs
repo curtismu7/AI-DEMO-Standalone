@@ -23,6 +23,22 @@ test('diagram-kit.sha256 pins exactly the files apps vendor, and they match', ()
   assert.deepEqual(fs.readdirSync(dir).filter((f) => fs.statSync(path.join(dir, f)).isFile()).sort(), [...VENDORED, 'README.md', 'diagram-kit.sha256'].sort(), 'no stray files in the top-level folder');
 });
 
+test('controls.sha256 pins the independent D7 walkthrough package without Motion', () => {
+  const pinned = ['StepperBar.jsx', 'StepperBar.test.jsx', 'stepper.js', 'stepper.test.js', 'useRunStepper.js', 'useRunStepper.test.jsx', 'diagram-controls.css'];
+  const lines = read('controls/controls.sha256').split('\n');
+  assert.match(lines[0], /^# sha256 of the optional diagram controls/);
+  const pins = lines.filter((l) => l && !l.startsWith('#')).map((l) => l.trim().split(/\s+/));
+  assert.deepEqual(pins.map(([, f]) => f).sort(), [...pinned].sort());
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'controls')).filter((f) => f !== 'controls.sha256' && f !== 'README.md').sort(), [...pinned].sort());
+  for (const [hash, f] of pins) assert.equal(createHash('sha256').update(read(`controls/${f}`)).digest('hex'), hash, `${f} changed: re-pin`);
+  for (const file of ['StepperBar.jsx', 'stepper.js', 'useRunStepper.js', 'diagram-controls.css']) {
+    assert.doesNotMatch(read(`controls/${file}`), /from\s+["'](?:motion|@xyflow|framer-motion)|(?:^|[^a-z-])motion\/?["']/, file);
+  }
+  assert.doesNotMatch(read('controls/diagram-controls.css'), /#[0-9a-fA-F]{3,8}\b|\b(?:rgb|rgba|hsl|hsla)\(|font-size:\s*(?:[0-9]+px|0\.(?:[0-6][0-9]*|7[0-9]*)rem)|text-transform:\s*uppercase|border-left-width:\s*(?:[2-9]|[1-9][0-9]+)px/);
+  for (const text of ['Simulate', 'Prev', 'Next', 'Speed', 'Reset', 'Step', 'independent of Motion']) assert.ok(read('controls/README.md').includes(text), text);
+  for (const text of ['D7', 'controls']) assert.ok(read('README.md').includes(text), text);
+});
+
 test('animation.sha256 pins the promoted Motion layer and its vendoring documentation', () => {
   const pinned = ['arrowPlayer.js', 'arrowPlayer.test.js', 'ArrowAnimation.jsx', 'ArrowAnimation.test.js'];
   const lines = fs.readFileSync(path.join(dir, 'animation', 'animation.sha256'), 'utf8').split('\n');

@@ -21,7 +21,7 @@ One copy for every lab's React Flow diagram. Vendored, never imported across rep
    `# vendored byte for byte from curtismu7/AI-DEMO-Standalone shared/diagram-kit at <commit> (main); re-vendor, do not edit.`
    and add a pin test (copy `web/src/diagram-kit.pin.test.js` from the first lab that vendors it, hitl-mfa-lab-LAB). Change the
    files here, re-pin, then re-vendor; never edit a lab's copy.
-   The optional `animation/` subfolder adds the run's moving packet; vendor its README and files too and install `motion` exactly `14.14.0`. The `controls/` subfolder (the diagram's Simulate / Prev / Next / speed / Reset bar) is independent of the animation layer and does not require Motion.
+   The optional `animation/` subfolder adds the run's moving packet; vendor its README and files too and install `motion` exactly `14.14.0`. The `controls/` subfolder (D7's Simulate / Prev / Next / speed / Reset bar) is independent of the animation layer and does not require Motion. Its own `controls/README.md` documents `useRunStepper`, `StepperBar` and Reset cancelling a running draw; `controls.sha256` pins that package.
 2. Needs `@xyflow/react` 12, React 18, the shared `standalone-ui.css` tokens (the older `--th-*` tokens work as fallbacks), and for
    the tests vitest, Testing Library and jsdom (a `ResizeObserver` stub, as React Flow already needs).
 
