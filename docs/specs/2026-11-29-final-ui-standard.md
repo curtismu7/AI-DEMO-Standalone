@@ -1,6 +1,7 @@
 # Final UI standard: spec and implementation guide
 
 **Change log**
+- **2026-12-01:** added §11.10 to §11.17, production-build and browser-evidence lessons from reviewed component branches, plus the first-run Story tools, docked composer/ScrollArea, and Story slideshow geometry checks. These are implementation lessons and review requirements, not claims that those branches or `main` already implement them.
 - **2026-12-01:** added §11, implementation lessons verified by source review of draft component PR #836 at `bd3a98b1`, and the continuing lessons-update protocol (§11.9). Updated the W3 and D7 build status to distinguish a built branch from merged, accepted components. CI reconciliation and finished-pilot visual approval remain open; no acceptance criterion or owner decision changes.
 - **2026-11-30:** added the owner's 2026-11-29/30 rules. §1 criteria 13 to 16 (evidence views, live reveal, honest verdicts and labels, Story wiring) and the Protected rule "Takes keep working". New §3.8 (Story overlay and video), §3.9 (picker group headings), §3.10 (class names) and §9 (Ping product names, with the glossary). §6b (re-vendor passes, which also holds the fleet-hygiene rules) and the rollout status table. §7 gains the video and glossary documents. The numbering of every earlier section is unchanged.
 - 2026-11-29: approved (PR #762).
@@ -802,3 +803,84 @@ A rule's presence does not prove a usable component. Tests also pin paired foreg
 4. **Do not broaden scope for documentation.** Record a shared lesson in this meta repo without editing a component or lab merely to accompany it. Keep app-specific findings in the app's conversion record; promote behaviour that later apps must reuse. Do not commit screenshots, credentials, temporary reports or unrelated cleanup to the repo.
 5. **Make the lesson actionable.** Add or identify its regression test and, for visual behaviour, the browser widths, themes, keyboard or reduced-motion checks that establish it. Record any existing failure baseline and do not weaken a checker or call expected red "fully green".
 6. **Before the report and draft PR:** re-read the changed rule and runbook, resolve local links, run `git diff --check`, and list the lesson, its evidence and what remains open in the PR. If there is no durable lesson, explicitly report that and why (for example, a one-off configuration mistake with no general rule). Documentation needs no browser run; it never substitutes for the implementation's required browser evidence.
+
+### 11.10 Prove the production artifact in a browser, not only the harness
+
+**Large Story or a real Graph must exercise the production build in a browser context that permits downloads.** The unit tests and dev-server proof stay; they do not replace this check. A harness with hand-tuned host overrides can produce correct screenshots while the deployed container renders a different layout.
+
+1. Start the production artifact you would ship (container or production build). Compare the bundle actually served with the build just made; identify it by commit or artifact digest so no stale container or port can be mistaken for your work.
+2. Use a browser context with `acceptDownloads: true`. Download and read one exported story JSON and one imported file, including their names and parsed contents. Claiming export, import or email-file workflow coverage requires those bytes, not a button click or a mocked adapter.
+3. When checks must measure an already-running production browser, attach to it (for example Playwright's `connectOverCDP()` at the browser's configured CDP endpoint) instead of launching a second browser. Test keyboard, reset, import and recovery in that instance. Release debugger and network interception before a final unmodified pass.
+4. The production check covers the full Story, a real Graph where the app has one, download/import, and the control path that builds or opens them. If this cannot be run, write **production artifact NOT VERIFIED** and name what is missing.
+
+Skip production-only export/import steps that the component does not provide, and identify that as N/A rather than silently dropping the check. Harness coverage still runs against the component's public behavior. Where the relevant mock offers route-check controls, they are ordinary clickable controls supported by that mock—not arrows on approval cards. A long title wraps without clipping or covering the next control. In an app, keyboard opening, honest approval outcome and cleanup remain separate behavioural requirements. A URL assertion alone does not prove any of them.
+
+### 11.11 Review the first-run and returning-user states, not a pre-expanded workspace
+
+Collapse advanced story-composition tools by default—compare, import, a standout action such as `Pin your story`, and any mapping workspace—and disclose them progressively. A featured quick start may stay visible next to the intent tools when §3.9 and the normal controls rules hold: heading, explicit primary action, its blank, cancelled, invalid and saved states, and keyboard access. Do not invent a new disruption, secondary alert or bespoke full-width rail to accomplish this. A saved set stays available in `My stories`.
+
+Prove both states in the production browser:
+
+1. **First run, no saved state:** the visitor sees the intent, the current story through readable evidence and its next action; advanced tools stay out of the main workflow.
+2. **Disclosure and persistence:** open, use, cancel, save and reload each advanced feature. The pinned story and pins are reachable without entering Story.
+3. **Unhappy paths:** missing or invalid import data, a failed storage or email/file adapter, and a mapping step that receives no data produce a visible error and recovery; they never present empty output as success.
+4. **Reduced motion:** the default and return visits do not start a decorative story, fly-in, slide-in or protocol animation. `Framer Motion`'s `useReducedMotion()` or its `MotionConfig reducedMotion="user"` disables this kind of presentation sequence; a CSS `prefers-reduced-motion` rule does not by itself stop JavaScript transforms, autoplay, typewriter effects, timers or reveal sequencing. Reduced motion does not disable a needed static diagram, control, live-result update or text.
+
+**Review vocabulary:** "default gathering", "return visit", "quick intent path", "progressive disclosure" and "nothing moves automatically" describe those checks; they are not claims that a component already implements them.
+
+### 11.12 A real case starts beside the chat and reaches its conclusion without scrolling
+
+The baseline desk is two columns from **900px** up: chat **44%**, evidence **56%**, page gutter **24px**, gap **24px**, header **64px**. This implements §4.5's chat/evidence arrangement; it does not introduce a third case, settings drawer, console lane or new workflow tab. Reduce gutters to **16px** from 900px through 1199px and allow the confidence bar to hide below 1280px rather than squeeze the content.
+
+1. At **1440×900**, a real non-empty run shows the chat's latest request, current human question and final decision in that one first viewport. Its chat starts beside the current evidence, the important action stays in the chat, and the response is the only red action while the request is awaiting approval.
+2. At **1280×800** and **1024×768**, preserve the two-column desk and the same reading order. At the phone breakpoint, context precedes the question and transition; primary content is not hidden because two columns cannot fit.
+3. Build the desktop phase lane as a single CSS Grid row with `grid-area: 1 / 1`, each phase inside sharing its area. Do not stack absolute-normal-flow phases with an arbitrary `min-height` equal to the largest approval view. A short yes/no or login view must not leave empty room for the approval view.
+4. Keep the shell header outside the page's stacking contexts. Chat may stack its current beat at the top while its preceding turn recedes beneath it; the beat never covers the page header.
+5. The latest question and controlling action are at the visible bottom of the chat. Long evidence does not push them below the fold. The run's diagram is supporting evidence, not a second workflow or a new third column.
+
+**Production browser test:** complete a real non-empty run at all three widths in both themes, including approval and refusal, with realistic long content. Keep viewport screenshots and `elementFromPoint` proof for the composer, decisive action, active diagram node and page header. "Whole screenshot is blank" is a failure, not something to crop away.
+
+### 11.13 Put the composer in the chat flow and scroll its transcript with ScrollArea
+
+A nested independent transcript in a viewport-height CSS Grid silently loses its scroll area when its only constraint is `min-height: 0`. Make the chat's structural contract explicit:
+
+- `.agent-col`: `display: flex; flex-direction: column`, no arbitrary minimum content height.
+- `.chat-viewport`: `overflow-y: auto; min-height: 0`—or `max-height: 0; flex: 1 1 0; min-height: 0`—so scrolling owns the space the composer does not use.
+- `.composer-dock`: static, in-flow, at the end of the chat; `position: relative; z-index: 1; flex: 0 0 auto`. It is `position: sticky` only on phones. It must never be `position: fixed` inside a sticky or scrollable column: fixed positioning leaves the scroll area and the composer subsequently scrolls outside the viewport.
+- Overlays into the app header must escape the agent column into an owning portal/root or read `data-shell-safe-top` from the owner; an unknown host fix is not to be guessed.
+- On a phone, one outer scroll owns the page rather than nested chat, lab and verification scrollpanes; the evidence/context jump is reachable before the question and transition during approval.
+
+Use **ScrollArea**, not a permanent browser scrollbar or a rounded scrollbar thumb painted as a decorative paper roll. A system-style scrollbar that appears only while scrolling keeps the page visually quiet and avoids large nested dark wells. **Do not replace an established accessible component with this CSS**: keyboard/Home/End and SR-focus scrolling remain native tests, with a visible screen-reader-only help phrase and live announcements when a transition occurs. The help text includes "latest question and controls stay at the bottom".
+
+Required measurements: `scrollHeight`, `clientHeight`, `scrollTop`, and the composer's `getBoundingClientRect()`, before and after sending, during a long run, after keyboard navigation and at **320×568**, **375×812** and **1024×768**. A focused button that is outside the viewport is not a passing native-focus test. Check the unmodified production bundle in Mock; do not ship the harness used to expose intermediate states.
+
+### 11.14 Slideshow layout needs geometry and element-at-point checks in Story
+
+A responsive approval diagram cannot be governed by a cover-the-whole-page class or by a caption-only screenshot. Write a measurable contract: **two-column** at **1440×900**; **one-column** at **768×1024**; **Narration first, diagram second** at **375×812**. Use column sizing such as `grid-template-columns: minmax(0, 40%) minmax(0, 1fr); gap: 24px` so the narration and figure together fit their container. Clamp the text and let the figure use the rest rather than putting it in a column wrapper wider than its container. Use CSS Grid for the slideshow layout.
+
+At the two-column widths, the remaining evidence column is roughly **56–60%** of the area after the gap, with **40–44%** narration column. **No cover layout** with canvas-like dimension trimming, no desktop downscale of the phone layout. The four-column state remains, but it does not choose the scene layout. Long names and content wrap before horizontal scrolling; clipped text is not an acceptable privacy decision.
+
+For a presenter sequence, run at **1440×900**, **1440×1000**, **900×1200**, **768×1024** and **375×812**, including a desktop Property Details handoff before its three relation hops, diagram focus changes, and explicit **Replay**. Preserve the intended forward transition; do not substitute an incidental lateral slide. Read the full-page screenshots, not only crops of the caption. In Story mode also assert with `elementFromPoint` that the target box is the topmost element after a spotlight or resize; short and tall rectangles carry different cover geometry in any merely viewport-normalised box mapping.
+
+**Scope discipline:** where the approved presenter film includes the Property Details handoff, do not clip it out because the story used to fit in fewer slides. Focus may move among fewer foreground boxes, but every meaningful action remains a recorded hop, with continuous relations. The project's **17-hop** presenter contract still requires its full traversal, including a conventionally sized loop presentation; a `--from-hop N` diagnostic does not establish that contract. Record this alongside §3.8, its live effects and §6a as next own-width tier checks: **900–1140** side-by-side where it fits, **600–899** stacked, **320–599** stacked tight, and `max-height: calc(100dvh - 64px)` on the figure stage.
+
+**Evidence boundary:** unit tests, viewport screenshots and `elementFromPoint` prove CSS/JS geometry; they do not prove a real screen reader's reading order or a real user's subjective experience. Say which was measured.
+
+### 11.15 A validation tool measures its domain, not the presenter surface
+
+- **axe** can expose semantic and some contrast findings. It cannot prove Readiness, a safe color plan, matching source references, truthful now-lines, a fully visible active node, or an intact domain workflow. Those need source-aware checks and browser observations.
+- Contrast checks measure the actual **overlay/backdrop pairs**, not merely the page's semantic tokens. Do not exempt "presentation only" dialogs or e2e-only branches with full axe violations and no explanation; describe a false positive precisely, with any applicable limitation. A `scroll-behavior: smooth` override alone is not a violation explaining exemption.
+- Keyboard opening, focus, loading, error display, empowered lab changes and revalidation stay native tests. `axe` says nothing about whether a workflow ran or recovered correctly.
+- If a harness cannot measure Story slides, that is **NOT VERIFIED**, not zero violations.
+
+### 11.16 An unreachable branch is not a passing verification claim
+
+Record route, actual `HTTP status`, host commit/artifact, browser and viewport, how overlays were dismissed, scripts and selectors used, what was clicked and what was blocked. Say whether you inspected content, pixels, DOM geometry or source only. Distinguish "served", "changed control", "final state", "partial stage reached" and "full stage verified".
+
+A route that was an error, about:blank, blank, blocked before the relevant content rendered, or showed only framing keeps coverage **OPEN**; the contrast result is separate. Do not clear the blank viewport, reduce its opacity for privacy, ban its inclusion in the required screenshots, or turn an unrelated empty-state screenshot into confirmation that a real case completed. Inspect the actual picture and report the blocker. Dead links, hidden selectors and stale ports cannot be reported as clicks that arrived.
+
+### 11.17 Make review evidence reproducible and portable
+
+The PR or conversion record carries the exact commands, routes, browser widths/themes, artifact tested, test counts and limitations. Avoid computer-specific control scripts, a specific desktop browser-user-data path, Chrome profile coupling, absolute host paths, hardcoded ports or requiring an interactive browser for a headless CI driver. Use `CI=true npm run build` for reproducibility and keep the production-artifact and download/import tests portable.
+
+An independent reviewer follows those instructions against the source and artifact, rather than accepting screenshots, unreachable-stage assertions or builder claims as proof. Where the requested visual sequence or full workflow cannot be run, the report says what is missing and does not promote the branch to acceptance. Any new durable lesson returns to this standard through §11.9, not only to the component's README.

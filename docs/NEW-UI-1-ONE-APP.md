@@ -77,6 +77,9 @@ Commit and push after each row.
 3. 1600, 1280, 900, 768 and 375px, light and dark. No sideways scroll, nothing hidden under a sticky bar, one red button at a time. **Look at the screenshots.** If you cannot view images, write "visual check NOT DONE".
 4. The feature list from B0, ticked off one by one.
 5. The default page shows the words "AirGuard Airlines" (apps with a business story): read it from the page, not from the code.
+6. Run the production build in a browser with `acceptDownloads: true`; verify the actual import/export bytes and check that exact browser, rather than relying only on the harness (standard §11.10). Check both the no-saved-state and returning-user entrances, progressive disclosure and reduced-motion default (§11.11). A full Story and real Graph remain covered; anything not reached is explicitly **NOT VERIFIED**.
+7. For the docked chat and Story views, follow §11.12 to §11.14: prove the real run's decision and composer fit in the first viewport; probe the composer, current question and active diagram target with geometry and `elementFromPoint`; inspect whole-page screenshots rather than assuming a page-wide class implements a correct slideshow. Keep the transcript genuinely scrollable with ScrollArea and focus-travel controls (§11.13).
+8. Report the verification domain honestly (§11.15 to §11.17). Keep full-route HTTP status, exact artifact and scripts, and distinguish axe/geometry findings from reading-order and workflow outcomes. A missing, blank, about:blank, route-blocked or irrelevant screenshot is not coverage.
 
 **Let the owner see it:** your worktree, Mock, a free loopback port the app accepts, no `.env`, `STANDALONE_ENV=/nonexistent/none`, `HOME` in a temp folder, and `GET /api/info` says mock. Put the command and URL in the PR. Never touch the owner's running container or its port.
 

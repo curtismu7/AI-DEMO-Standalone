@@ -301,9 +301,15 @@ inline styles are judged together. A status is PASS, DRIFT, WARN or INFO; only D
 
 Not checked statically: contrast of colours computed in the browser (only the shared tokens and the focus ring are), horizontal overflow at 375px, keyboard
 behaviour, markup built at run time (`innerHTML`, `createElement`), CSS-in-JS. Keep doing the browser checks
-in light, dark and 375px. A clean run means none of these patterns were found, not that the page is right.
+in light, dark and 375px. Also check the actual production build, no-saved-state and returning-user paths,
+docked-composer geometry and full-page Story slideshow geometry at every relevant width. See
+`docs/specs/2026-11-29-final-ui-standard.md` §11.10 to §11.17. Axe, token checks, route status and static DOM
+assertions do not cover Story reading order or workflow completion; an unvisited route or blank rendering is
+**NOT VERIFIED**, not an axe pass.
+A clean run means none of these patterns were found, not that the page is right.
 An unavoidable exception is written as a comment `ui-pattern: allow <RULE> <reason of 8+ characters>` on the
-finding's line or the line above; every escape is listed in the report.
+finding's line or the line above; every escape is listed in the report. Report a real, specific reason and
+show what the checker cannot measure; never use an exception to bypass a genuine violation without explanation.
 
 ### What P9 and H2 follow (the render forest)
 
