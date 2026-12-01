@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Component, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 
 export const DEFAULT_STEPS = ["Request", "Policy", "Human", "Receipt", "Executed"];
@@ -20,7 +20,23 @@ function clockOf(seconds) {
   return `${Math.floor(Math.max(0, seconds) / 60)}:${String(Math.max(0, seconds) % 60).padStart(2, "0")} remaining`;
 }
 
-export default function Beat({
+// A failed lazy card (or a lab body that throws) must not blank the whole app. Keep the composer and
+// the conversation available, report the onOutcome failure, and offer the same retry as other failed calls.
+export class BeatErrorBoundary extends Component {
+  state = { error: null };
+  static getDerivedStateFromError(error) { return { error }; }
+  componentDidCatch() { this.props.onOutcome?.({ phase: "approval", outcome: "failed", message: "The approval card could not load. Try again." }); }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return <section className="beat beat--approval" data-phase="failed" role="region" aria-label="Approval">
+      <div className="beat__head"><h3>The approval card could not load</h3><span className="chip" data-tone="deny">Failed</span></div>
+      <div className="beat__notice" data-tone="error" role="alert">The approval card could not load. Try again.</div>
+      <button type="button" className="quiet" onClick={this.props.onReset}>Try again</button>
+    </section>;
+  }
+}
+
+export function Beat({
   title = "Approval needed", description, phase: controlledPhase, steps = DEFAULT_STEPS,
   onApprove, onDeny, onExpire, denyLabel = "Deny", showExpire = onExpire !== undefined,
   onOutcome, expiresAt, receiptId, receipt: receiptProp, onReset, runKey, composerRef, children,
@@ -113,9 +129,18 @@ export default function Beat({
         fail("This decision has no server action. Nothing was sent.");
         return;
       }
-      const answer = await callback();
+      const raw = await callback();
       if (call !== generation.current) return;
-      if (!answer || answer.ok === false || answer.outcome === "failed" || answer.error) {
+      // A proxy may return HTML (a login page or a gateway error) with HTTP 200. Read it defensively,
+      // and never take a malformed shape as approval; the caller still owns its HTTP response parsing.
+      const answer = typeof raw === "string" ? (() => {
+        try { return JSON.parse(raw); } catch { return null; }
+      })() : raw;
+      if (!answer || typeof answer !== "object" || Array.isArray(answer)) {
+        fail("The approval service returned an invalid answer. Try again.");
+        return;
+      }
+      if (answer.ok === false || answer.outcome === "failed" || answer.error) {
         fail(answer?.message || answer?.error || `The ${kind} was not accepted. Try again.`);
         return;
       }
@@ -144,6 +169,12 @@ export default function Beat({
       <div className="beat__head"><h3>{expired ? "The approval request lapsed" : phase === "denied" ? "Request denied" : phase === "receipt" ? "Approved. The agent now holds a receipt." : title}</h3><span className="chip" data-tone={phase === "receipt" ? "ok" : phase === "denied" ? "deny" : "wait"}>{status}</span></div>
       {steps.length > 0 && <ol className="beat__steps" aria-label="Approval steps">{steps.map((label, index) => <li key={`${index}-${label}`} aria-current={index === (STEP_INDEX[phase] ?? 0) ? "step" : undefined} data-state={index < (STEP_INDEX[phase] ?? 0) ? "done" : index === (STEP_INDEX[phase] ?? 0) ? "current" : "upcoming"}>{label}</li>)}</ol>}
       {state.error && <div className="beat__notice" data-tone="error" role="alert">{state.error}</div>}
+      {state.error && phase === "approval" && <button type="button" className="quiet" onClick={() => {
+        generation.current += 1;
+        busyRef.current = false;
+        setState((current) => ({ ...current, busy: false, action: null, error: "" }));
+        onReset?.();
+      }}>Try again</button>}
       {description && <p>{description}</p>}
       {children}
       {phase === "approval" && <div className="beat__actions">
@@ -152,16 +183,26 @@ export default function Beat({
         {showExpire && <button type="button" className="quiet" aria-disabled={state.busy || undefined} onClick={() => submit("expire", onExpire)}>{state.action === "expire" ? "Expiring…" : "Let it expire"}</button>}
         {state.action && <span className="sr-only" role="status">Waiting for the server to record this decision.</span>}
       </div>}
-      <AnimatePresence initial={false} mode="wait">
-        {phase === "receipt" && <motion.div key="receipt" className="beat__receipt" role="group" aria-label="Approval receipt" data-motion-phase="receipt" initial={reduceMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={reduceMotion ? { opacity: 1 } : { opacity: 0, y: -8 }} transition={{ duration: reduceMotion ? 0 : 0.12 }}>
+      {phase === "receipt" && (reduceMotion ? (
+        <div className="beat__receipt" role="group" aria-label="Approval receipt" data-motion-phase="receipt" style={{ opacity: 1, transform: "none" }}>
           <p>One approval, one use.</p>
           {activeReceiptId && <p>Receipt <span className="beat__code code-tag">{activeReceiptId}</span></p>}
           {remaining !== null && <p aria-label="Receipt time remaining">{clockOf(remaining)}</p>}
-        </motion.div>}
-      </AnimatePresence>
+        </div>
+      ) : (
+        <AnimatePresence initial={false}>
+          <motion.div key="receipt" className="beat__receipt" role="group" aria-label="Approval receipt" data-motion-phase="receipt" initial={false} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.12 }}>
+            <p>One approval, one use.</p>
+            {activeReceiptId && <p>Receipt <span className="beat__code code-tag">{activeReceiptId}</span></p>}
+            {remaining !== null && <p aria-label="Receipt time remaining">{clockOf(remaining)}</p>}
+          </motion.div>
+        </AnimatePresence>
+      ))}
       {remaining === 0 && <p className="beat__receipt" aria-label="Receipt time remaining">{clockOf(0)}</p>}
-      {state.error === "Invalid receipt expiry. Try again." && <button type="button" className="quiet" onClick={() => onReset?.()}>Try again</button>}
+      {state.error && phase !== "approval" && <button type="button" className="quiet" onClick={() => onReset?.()}>Try again</button>}
       <p className="sr-only" role="status">{announcement}</p>
     </section>
   );
 }
+
+export default Beat;

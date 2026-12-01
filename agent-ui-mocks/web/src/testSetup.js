@@ -22,3 +22,15 @@ if (typeof globalThis.localStorage?.clear !== "function") {
 Element.prototype.scrollTo = Element.prototype.scrollTo || function scrollTo() {};
 Element.prototype.scrollIntoView = Element.prototype.scrollIntoView || function scrollIntoView() {};
 window.scrollTo = () => {};
+
+// motion/react (Beat.jsx) and useRevealedHops read the reduced-motion preference; jsdom has no matchMedia.
+if (typeof window.matchMedia !== "function") {
+  window.matchMedia = (query) => ({
+    matches: false, media: query, onchange: null,
+    addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent() { return false; },
+  });
+}
+// WAAPI: the animation player pulses a box with element.animate(); jsdom has no implementation.
+Element.prototype.animate = Element.prototype.animate || function animate() {
+  return { cancel() {}, finish() {}, pause() {}, play() {}, reverse() {}, addEventListener() {}, removeEventListener() {}, onfinish: null, oncancel: null, playState: "finished", finished: Promise.resolve() };
+};

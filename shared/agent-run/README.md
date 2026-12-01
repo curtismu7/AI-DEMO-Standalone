@@ -13,7 +13,8 @@ Never edit a lab's copy: change it here, re-pin (`agent-run.sha256`, added at ap
 
 | File | What it is |
 |---|---|
-| `AgentColumn.jsx` | header + status, starter or chat turns, "What to type" / use-case chips, composer. `composer.kind` is `"chat"` (prompt + Send) or `"run"` (one Run button). A turn can carry `extra` (an approval card). |
+| `AgentColumn.jsx` | header + status, starter or chat turns, "What to type" / use-case chips, composer. `composer.kind` is `"chat"` (prompt + Send) or `"run"` (one Run button). A turn can carry `extra` (an approval card). The `beat` slot docks the human approval card above the Now line and the composer (see below). |
+| `Beat.jsx` | the shared approval card: Request > Policy > Human > Receipt > Executed stepper, Approve / Deny / "Let it expire", and a receipt countdown that ends in "Lapsed". Plain JSX and sheet tokens (motion@14.14.0 for the receipt's transition only). |
 | `EvidenceColumn.jsx` | verdict banner, the four view chips, the step detail, the one-row reel strip, and `children` (the lab's own panels, which stay mounted). `views` limits the chips; `graph` gives Topology a diagram-studio document (rule 17); `tokenKinds` adds token-issuing hop kinds. |
 | `TopologyView.jsx` | who talks to whom, on the shared `diagram-kit` + React Flow, drawn from the run's hops. |
 | `TokensView.jsx` | the tokens issued in order and what each exchange changed, through the shared `JsonPane` (rule 24). |
@@ -21,6 +22,7 @@ Never edit a lab's copy: change it here, re-pin (`agent-run.sha256`, added at ap
 | `useRevealedHops.js` | `useRevealedHops({ hops, runKey })`: live reveal keyed by the run; pauses on a `held` hop and carries on when it is answered; Play / Pause / Replay and speed; instant in test mode and under reduced motion. |
 | `PingSpinner.jsx`, `ping-spinner.css`, `branding/ping-logo.png` | the dancing Ping mark. Copy the logo to the lab's `web/public/branding/`. |
 | `agent-run.test.jsx` | the component tests; they run in the lab (vitest + Testing Library + jsdom). |
+| `Beat.test.jsx`, `AgentColumnBeat.test.jsx` | the approval card and beat-slot tests (same runner; the mocks harness needs `motion` 14.14.0 and the matchMedia / `Element.prototype.animate` stubs in `testSetup.js`). |
 | `agent-run.css` | tokens only. Includes the quiet look of the evidence column (soft pressed buttons, muted lane colours). |
 
 ## Every agent has these (owner 2026-11-28; all built in, a lab only feeds data; a lab's own `.agentcol` / `.evcol` / `.turn` / `.composer` CSS must be deleted, it overrides this file)
@@ -45,7 +47,7 @@ Going from one agent demo to another, the agent interface is the same: same colu
 ## Added for the lab adoption (owner 2026-11-28; UI-STANDARD amendments 1-3)
 - **Prompt picker** (`AgentColumn picker={{ heading, label, groups:[{ label, items:[{ id, text, title, testId, onPick }] }] }}`): "What to type" as a drop-down with one group per kind ("Runs here" / "Opens its own app"). Choosing sends (calls `onPick`), the select returns to its heading, focus goes to the composer; locked while the agent works; a prompt already used reads "· tried". Use it instead of a chip wall; `chips` (Try next) stays for labs with a short list.
 - **Evidence starter** (`EvidenceColumn starterCast`): before the first run the column shows a starter card (the cast) and one line under each view chip (`evidence-starter`, `<view>-starter`); a `viewContent` view keeps its own content. Never a blank column.
-- **Tall column**: at >=900px `.agentcol` is `height: max(840px, calc(200vh - 392px))`, not sticky; the transcript scrolls inside; the dock (chips or note, picker, composer) is one block pinned to the window's bottom edge. A lab's own `.agentcol` height rules must go. Because the column is taller than the window, a new reply that would sit below the fold or behind the dock also scrolls the PAGE the little that is needed (never so far that the top of the reply leaves the window).
+- **Tall column**: at >=900px `.agentcol` is `height: max(840px, calc(200vh - 392px))`, not sticky; the transcript scrolls inside; the dock (chips or note, picker, composer) is one block pinned to the window's bottom edge. A lab's own `.agentcol` height rules must go. Because the column is taller than the window, a new reply that would sit below the fold or behind the dock also scrolls the PAGE the little that is needed (never so far that the top of the reply leaves the window). **Superseded by owner decision D1 (2026-11-30): the column is now sticky and viewport-capped, the Now line lives in the dock — see "The approval Beat in the chat" below.**
 - **`useRevealedHops({ animate, holds })`**: `animate: false` shows a finished run at once (use it for any run the lab is only re-showing: an old result picked again, a persona or Mock | Real switch; animate only the run just received). `holds: "terminal"` (with `EvidenceColumn holds="terminal"`) is for a simulated hold nobody answers: it is shown, the reveal does not stop, Replay and Save come at the end. Not-run (`skip`) hops are not paced.
 - **Decision banner** (`data-testid="verdict-banner"`; the step detail has its own `decision` id): an outcome other than PERMIT / DENY / HOLD shows its own word on a neutral card (never ALLOWED); pass `decision={null}` when the lab has no verdict to claim (guided, identity-provider-only runs).
 - **Prompt picker keyboard rule (WCAG 3.2.2):** on the closed select, arrow keys only browse (a hint says "Press Enter to run ..."); Enter sends, Escape or leaving cancels; a mouse or touch choice, or Enter in the open list, sends at once. The select is `disabled` while the agent works.
@@ -58,3 +60,56 @@ Going from one agent demo to another, the agent interface is the same: same colu
 - The shared evidence, JsonPane and diagram-kit components are used unmodified; the quiet look is scoped override CSS in `agent-run.css`.
 - A lab's own panels go in `EvidenceColumn` children and show only what really ran (never a skipped hop's data).
 - Mock and Real: the hops come from the engine in either mode; the Mock/Real toggle stays in the header (rules 19, 26).
+
+## The approval Beat in the chat (wave 2 A3; final-ui §4.5, owner decisions D1 and D2)
+Human beats (consent, MFA, push, CIBA, Privilege) dock in the chat instead of opening a modal over the flow:
+
+```jsx
+import Beat from "./agent-run/Beat.jsx";
+<AgentColumn agent={agent} now={nowOf(live)} turns={turns} composer={{ kind: "chat", onSubmit, running }}
+  beat={pending ? <Beat title="Approve moving $300?" description="The policy needs a human for this amount."
+    onApprove={async () => gate.approve(pending)}        // resolves { outcome: "receipt", receipt: "rc-1", expiresAt }
+    onDeny={async () => gate.deny(pending)}              // resolves { outcome: "denied" }; omit when the beat has no server deny (an MFA device challenge)
+    onExpire={async () => gate.expire(pending)}          // optional; only then is "Let it expire" shown
+    onOutcome={(r) => setOutcome(r)} runKey={pending.id} /> : null} />
+```
+
+- **The `beat` slot** renders inside `.agentcol__dock`, above the Now line (now carrying `.now` as well as `.agentcol__now`) and the composer.
+  The column sets `data-beat="open"` while a beat is open. Focus moves into the card when it appears, stays on the same container through
+  every phase (no re-key), and returns to the composer when it closes — AgentColumn forwards the composer input ref to a `<Beat>` itself.
+- **One red button:** while a beat is open Send and Run are greyed (`aria-disabled` plus the reason "An approval is open. Answer it first, then
+  send another message.") and never submit. A running agent keeps its own "The agent is working" reason.
+- **Stepper (D2, shared):** `steps` defaults to Request > Policy > Human > Receipt > Executed; a lab passes its own labels. `aria-current="step"`
+  marks where the card is; the request, receipt and misuse copy stay lab content passed through `children` and the callbacks.
+- **Receipt countdown:** `receiptSeconds(expiresAt, now)` rounds UP to whole seconds, so the card never shows 0 while the receipt is still valid;
+  at expiry the status chip reads **Lapsed** (`chip[data-tone=wait]`), the clock reads `0:00 remaining`, `onOutcome({ outcome: "lapsed" … })`
+  fires once and timers are cancelled on unmount. `expiresAt` takes an ISO string, epoch ms or a Date; the receipt may also be passed as one
+  `receipt={{ id, expiresAt }}` object. An unparseable expiry shows "Invalid receipt expiry. Try again." (with a Try again button wired to
+  `onReset`), never an endless countdown; no `expiresAt` means no clock.
+- **Error containment:** AgentColumn wraps its beat element in `BeatErrorBoundary`. Put `<Suspense>` in the `beat` slot around a lazy card; the boundary then contains a failed lazy import (or any other render failure), the conversation and composer stay rendered, `onOutcome` reports `outcome: "failed"`, and Try again invokes `onReset` (or AgentColumn's `onBeatReset`). Reset must clear the failed beat and retry the load with a new lazy factory / `runKey`. A malformed callback response (an empty object, HTML, an array or another non-decision shape) stays on the prompt with a retryable error, never an indefinitely busy button or a false success.
+- **Honesty:** a failed approve / deny / expire (a rejected promise, `{ ok: false }`, `{ outcome: "failed" }` or `{ error }`) stays on the prompt
+  with the server's reason and reports `outcome: "failed"` — it never looks like a success; an approval answer with no receipt is an error. The
+  buttons lock while a call runs (a double click sends one call), and a stale answer after `runKey` changes is ignored without clearing the newer
+  call's busy flag. State changes land in an always-mounted `role=status` region; the ticking clock is not a live region. Reduced motion renders
+  the receipt at once.
+- **D1 layout (supersedes amendment 3, the tall column):** at 900px and wider `.agentcol` is sticky (`top: var(--s-4)`,
+  `max-height: calc(100dvh - 2 * var(--s-4))`) and only the transcript scrolls; the older height rule stays in the sheet as the column's minimum
+  height so labs pinned to it keep working, capped on every real viewport by the new max-height. Below 900px the evidence column comes first
+  (`order: -1`) and the dock sticks to the bottom of the screen. Starter prompts collapse to one row once the chat is talking. Never put
+  `overflow: hidden` on `.agentcol` (it breaks the sticky dock).
+- **Picker group headings (§3.9):** inside `@supports (appearance: base-select)` the prompt picker and `composer.suggestions` selects use
+  `appearance: base-select`; `optgroup` is `--link` at weight 700 (never `--muted`, which reads as disabled), options are `--text` at 400 and the
+  checked option uses the neutral selection. Other browsers keep the native menu and lose nothing.
+- **Browser harness:** `agent-ui-mocks/web/src/beat.html` (run `npm run dev` in `agent-ui-mocks/web`) drives the card through approve, deny,
+  expire, a failing decision, a short receipt lifetime and an MFA code body, in light and dark (`?theme=dark`).
+
+## Re-pin after any change to a runtime file
+`agent-run.sha256` pins the vendored runtime files (including `Beat.jsx`); the `*.test.jsx` files are lab fixtures, byte-checked by
+`test/agent-ui-mocks-vendored.test.mjs`. Regenerate from the meta repo root:
+
+```
+cd shared/agent-run && shasum -a 256 $(ls | grep -v -E '^(README.md|agent-run.sha256)$' | grep -v '\.test\.jsx$' | grep -v /) branding/ping-logo.png > agent-run.sha256
+```
+
+Keep the first comment line (it carries this command). Meta checks: `node --test test/agent-run-pin.test.mjs test/agent-ui-mocks-vendored.test.mjs`.
+The component suites run in `agent-ui-mocks/web` (`npm test`), not in the meta `node --test` glob.

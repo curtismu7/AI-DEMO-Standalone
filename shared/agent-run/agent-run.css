@@ -171,8 +171,44 @@
 /* Below 900px the page flows (no sticky, no fixed height), but the conversation is still its own scroller, so smart scroll works at every width */
 @media (max-width: 900px) { .agentcol__scroll { max-height: min(60vh, 480px); overflow-y: auto; } }
 
-/* Once the chat has turns the prompts give the conversation room: the chips block scrolls inside itself instead of pushing the reply out of view */
+/* Once the chat has turns the prompts give the conversation room: the chips block is one collapsing row instead of pushing the reply out of view (final-ui §4.5) */
 .agentcol[data-talking] .agentcol__foot { max-height: 108px; overflow-y: auto; }
+.agentcol[data-talking] .agentcol__foot .wtt__list { flex-wrap: nowrap; overflow-x: auto; }
+.agentcol[data-talking] .agentcol__foot .wtt__chip { flex: 0 0 auto; }
+
+/* D1 (owner 2026-11-30, supersedes amendment 3): at 900px and wider the chat column itself is sticky and only the transcript scrolls,
+   so the dock (beat, Now line, composer) is always on screen. The old height rule above stays in the sheet as the column's minimum
+   height (and its pinned test keeps passing); every valid viewport is capped by the max-height here. Never overflow:hidden on the
+   column (that broke the sticky dock in the first mock). Below 900px the evidence column comes first and the dock sticks to the screen bottom. */
+@media (min-width: 900px) {
+  .agentcol { position: sticky; top: var(--s-4); max-height: calc(100dvh - 2 * var(--s-4)); }
+}
+@media (max-width: 899px) {
+  .agentcol, .evcol { flex-basis: 100%; }
+  .evcol { order: -1; }
+  .agentcol__dock { position: sticky; bottom: 0; z-index: 2; border-top: 1px solid var(--border); }
+}
+
+/* The beat slot (inside the dock, above the Now line and the composer) and the Now line in its dock position. */
+.agentcol__beat { padding: 10px 12px 0; }
+.agentcol__beat:empty { display: none; }
+.agentcol__dock > .agentcol__now { border-bottom: 0; border-top: 1px solid var(--border); }
+.beat__actions { display: flex; gap: var(--s-2); flex-wrap: wrap; }
+.beat :focus-visible { outline-offset: 2px; }
+
+/* Blue group headings in the prompt picker (final-ui §3.9): a group heading is --link at weight 700, never --muted, which reads as
+   disabled on a dark control. Only inside @supports: other browsers keep the native menu and nothing breaks. */
+@supports (appearance: base-select) {
+  select.wtt__select, select.wtt__select::picker(select),
+  select.agentcol__suggest, select.agentcol__suggest::picker(select) { appearance: base-select; }
+  select.wtt__select::picker(select), select.agentcol__suggest::picker(select) { background: var(--surface); border: 1px solid var(--border); }
+  select.wtt__select optgroup, select.agentcol__suggest optgroup { color: var(--link); font-weight: 700; font-size: var(--fs-sm); }
+  select.wtt__select optgroup option, select.agentcol__suggest optgroup option { color: var(--text); font-weight: 400; }
+  select.wtt__select option:hover, select.wtt__select option:focus-visible,
+  select.agentcol__suggest option:hover, select.agentcol__suggest option:focus-visible { background: var(--surface-2); }
+  select.wtt__select option:checked, select.agentcol__suggest option:checked { background: var(--surface-2); color: var(--text); font-weight: 700; }
+}
+
 /* Human beats: normative surface from final-ui.css section 13. */
 .beat { border: 1px solid var(--status-warn); background: var(--warn-bg); border-radius: var(--r-md); padding: var(--s-3) var(--s-4); display: grid; gap: var(--s-3); }
 .beat__head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
