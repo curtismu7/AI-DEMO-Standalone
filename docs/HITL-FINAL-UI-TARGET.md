@@ -17,7 +17,7 @@ Not decided by that approval: any question in section 6 of the handoff (includin
 
 **Read, in this order:** this page; the runbook `docs/CONVERT-A-LAB-TO-FINAL-UI.md` (its section 3 rules bind you); `docs/HANDOFF-2026-11-30-final-ui-and-airline.md` sections 1B, 1C, 1D, 1E and 3 (what each shared piece is); the standard `docs/specs/2026-11-29-final-ui-standard.md` sections 1 to 5, 9 and 10.
 
-**You build the missing shared pieces too.** The owner wants one app finished first, to test. So for this pilot "park it as BLOCKED" in section 2 does not apply to tracks B, C and D: build them, in shared, then use them here. Track E (`shared/story`) belongs to another session: build it only if the kickoff says the owner has said go.
+**You build the missing shared pieces too.** The owner wants one app finished first, to test. So for this pilot "park it as BLOCKED" in section 2 does not apply to tracks B, C and D: build them, in shared, then use them here. **`shared/story`: the owner said yes (2026-11-30), on one condition:** the video session's branch `feat/readable-holds` (hold.js, engine.js, the pin) is merged to `main` first. Check: `gh pr list --repo curtismu7/AI-DEMO-Standalone --head feat/readable-holds --state merged` prints a row. If it does not, write `PARKED: waits for feat/readable-holds` for Story and do everything else. When it does, start from that `main`, build track E, and change nothing else in `shared/story`.
 
 **Check before building.** Run `git fetch`, then search `origin/main`, open PRs and remote branches for each piece. If someone has built it, use theirs and say so.
 
@@ -40,7 +40,7 @@ Each in its own worktree. Commit per step, push after each step, explicit stagin
 | 5 | lab | AirGuard Airlines (section 4) | the default page says it |
 | 6 | lab | Agent run, Flow by default, docked beats (rows 4 to 7) | section 6 checks 1 to 4 |
 | 7 | lab | Transfer gate, Diagram, Talk track (rows 8 to 10) | section 3 checklist |
-| 8 | both | Story (row 11), **only with the owner's go for `shared/story`** | section 6 check 6 |
+| 8 | both | Story (row 11), once `feat/readable-holds` is on `main` (section 1a) | section 6 check 6 |
 | 9 | lab | Everything in section 6 | evidence in the PR |
 
 Stop and report after step 3 and after step 7, with both PR links, so the owner can look. If a step cannot be finished, push what is done, write `BLOCKED:` with the question, and continue with the next step that does not depend on it.
@@ -72,7 +72,7 @@ Each row names the shared piece. If it is not on `main`, it comes from your shar
 | 8 | Transfer gate: pick, or set the bands and call; the approval opens in `FloatingDialog` `noBackdrop` beside the flow and the flow narrows so nothing is covered (1100px and wider); below 600px a bottom sheet | track F |
 | 9 | Diagram: control bar, boxes that move and open, Reset positions | D7 (track D) |
 | 10 | Talk track: beats, each with a "Run" link to its scenario | track F; handoff question 7 decides the fleet, not this lab |
-| 11 | Story: dark opening and closing slides; spotlight that leaves the page scrollable; proof counter under the header, hidden until a run has hops; chapter rail under the Story bar; "Your turn" is an amber chip, no blink; Next is not red, so Approve stays the only red | track E (S5), after the owner's go for `shared/story` |
+| 11 | Story: dark opening and closing slides; spotlight that leaves the page scrollable; proof counter under the header, hidden until a run has hops; chapter rail under the Story bar; "Your turn" is an amber chip, no blink; Next is not red, so Approve stays the only red | track E (S5), once `feat/readable-holds` is on `main` |
 
 Below 900px the evidence comes first and the dock is fixed to the bottom, in front of the page.
 
