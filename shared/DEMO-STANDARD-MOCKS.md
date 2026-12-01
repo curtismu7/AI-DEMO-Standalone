@@ -1,5 +1,7 @@
 # Demo-standard mocks — 2026-11-27
 
+> **Superseded by** [`../docs/specs/2026-11-29-final-ui-standard.md`](../docs/specs/2026-11-29-final-ui-standard.md). Interaction reference only: build from `shared/agent-run`.
+
 Three self-contained HTML mocks defining the standard look and interaction for agent-driven
 demos in the -LAB family. Open any of them in a browser — no build step, all data is static
 sample data; the behaviour shown is the standard.

@@ -1,5 +1,7 @@
 # UI check baseline, 2026-11-10
 
+> **Superseded by** [`specs/2026-11-29-final-ui-standard.md`](specs/2026-11-29-final-ui-standard.md). History only: do not build from this.
+
 First full run of the per-page checker (`scripts/check-ui-patterns.mjs`) over every app in the meta-repo. It is the state **before** any conversion work: the reference for choosing the first apps and for measuring progress.
 
 ## How the numbers were produced

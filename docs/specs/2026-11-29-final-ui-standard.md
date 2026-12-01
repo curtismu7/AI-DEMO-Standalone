@@ -3,6 +3,7 @@
 **Change log**
 - **2026-12-01:** §3.8 gains item 6, readable holds (a slide or bubble stays up long enough to read, and no longer), with its checker gate. The numbers come from `shared/story/hold.js` and `docs/specs/2026-11-30-readable-holds.md`.
 - **2026-11-30:** added the owner's 2026-11-29/30 rules. §1 criteria 13 to 16 (evidence views, live reveal, honest verdicts and labels, Story wiring) and the Protected rule "Takes keep working". New §3.8 (Story overlay and video), §3.9 (picker group headings), §3.10 (class names) and §9 (Ping product names, with the glossary). §6b (re-vendor passes, which also holds the fleet-hygiene rules) and the rollout status table. §7 gains the video and glossary documents. The numbering of every earlier section is unchanged.
+- 2026-12-01 (mode honesty): §1 gains criterion 17 (the mode shown is the mode that runs) and criterion 18 (drawn product windows), §5 says what the Mode control may show. From coding-agents-LAB #38 and #42.
 - 2026-11-29: approved (PR #762).
 
 **Status:** agreed. The owner approved the mocks and this guide on 2026-11-29 (PR #762). Each implementation wave still needs the owner's go before it merges.
@@ -81,6 +82,16 @@ Every lab tells one run as a story a room can follow: the chat asks, the flow sh
     - One viewer action announces one run. A setup write (a policy POST before the transfer) is a step, not a run.
     - Every page action the lab's take performs between two bubbles is a prompt step in the Story script ("press Approve"). Otherwise Next and Play for me narrate a result the page does not show.
     - A PR that changes a lab's default tab, or moves an element a Story step targets, updates the Story wiring (`storyWiring.js`, `storyScript.js`), the take and their tests in the same PR.
+
+17. **The mode shown is the mode that runs** (from coding-agents-LAB, 2026-12-01: its header said Real, the badge said live, and the AI Gateway was never called).
+    - Choosing Real sends real. A lab whose own word for Real is `live` or `local` maps it to the path that makes the real call, never to a simulated engine. Check: choose Real in the header, run something, and assert **the request that leaves the page** (or the server path taken) is the real one. The lab's own tests chose Real and asserted that the badge said live, so they pinned the bug.
+    - A mode the header does not offer (a lab's own `live` engine) is never drawn as Real.
+    - A saved mode is a wish, not a fact. A saved Real without its settings, and a saved word whose meaning changed, open Mock with one plain line saying so. Neither ever opens Real silently.
+    - Changing what a mode button does lists first what the page could reach only through the old behaviour, and keeps it.
+    - **A fallback is chosen before the run, from the settings, never from a failure.** Where the owner allows a lab to run Real without its gateway (coding-agents-LAB, 2026-12-01), it is "Real, offline", labelled on the run and in its record. With the settings there and the gateway down, slow or refusing, the run shows the gap. With half the settings there it does not run.
+    - An action that went ahead because nobody answered (fail open) is not ALLOWED by the product. Criterion 15 applies: the word and the tone say it was not checked.
+    - Text beside a run names its own mode: a note that says "Mock" in Real, or "nothing leaves" in Real, is a defect.
+18. **A drawn product window says it is drawn** (coding-agents-LAB, 2026-12-01). A lab may draw a third-party editor or agent window in Mock. A "simulated" chip stays visible inside it, one line says it was drawn by the lab, and there is no product logo or artwork. It shows only outcomes the lab computed, never a block the product did not make, and it never stands in for the real program in Real.
 
 ### Unhappy paths (each needs a test or a recorded browser check)
 - **Zero hops** (before the first run): the Flow view shows its starter line ("The flow draws here, hop by hop, when the agent runs"), with no canvas errors.
@@ -470,7 +481,7 @@ Hold behaviour:
   - brand: logo plus lab name
   - nav: tabs with `aria-current="page"` and the neutral selected style on the dark bar (`--on-box-line` underline)
   - tools on the right:
-    - Mode segmented control: Mock | Real (Real shows a lock and "owner only" when not configured, and keeps the 409 behaviour)
+    - Mode segmented control: Mock | Real (Real shows a lock and "owner only" when not configured, and keeps the 409 behaviour). It shows Real only when the real path runs (§1 criterion 17)
     - **Present**
     - Help
     - **View** menu: theme System/Light/Dark and text size, in one menu (today they are separate controls)
@@ -479,6 +490,7 @@ Hold behaviour:
 - **Height:** at most 64px at both widths. Today it is 101-115px at 1600 and 258-288px at 375.
 - **Gradient rule:** the 3px gradient rule under the bar stays (brand), but **not** under each control.
 - **Owner approval:** the top-menu layout was approved on 2026-11-12. This change is the owner's 2026-11-29 approval of the mock, recorded here.
+- **Open question for the owner (2026-12-01): a Real that is the lab's own engine.** In at least three labs the header's Real runs a local engine and their own pop-up line says it is still a simulation (intent-purpose-behaviour, mcp-surface, secrets-vault). Three more mix a local engine with an optional real call (ai-policies, federated-identity, data-protection). Read from their pop-up lines, not run. Until it is answered a conversion keeps the behaviour and the honest line, and reports the lab.
 - **Mode modal:** unchanged component (`shared/mode-modal`). Restyle only:
   - the word MOCK or REAL in the `.mode-chip` style
   - two short sentences

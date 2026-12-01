@@ -122,6 +122,7 @@ Read the baseline from step 0 only to learn where to look: it reads `origin/main
 ### Step 4. Mode modal
 - The lab shows the shared `ModeModal`, not a simulation banner (rule 2). The MOCK and REAL lines are honest: they say what is simulated and what is not (see `shared/mode-modal/ROLLOUT.md` and the "modal lines overclaim" trap in section 11 of this runbook).
 - **Check:** the modal opens on first load, closes with "Got it" and Escape, and the lab has a test that its Mock lines are true.
+- **Check the mode itself** (standard §1 criterion 17): find where the header's choice is turned into the lab's own word (`git grep -nE "['\"]real['\"] *\? *['\"]"`), and test that choosing Real sends the request down the real path, with a fake gateway on loopback. Do not change what Real does in a conversion: if it is the wrong path, write `BLOCKED: header Real runs <word>`.
 
 ### Step 5. Agent run (when the lab has one, or is meant to)
 - Follow `AGENT-RUN-ADOPTION-GUIDE.md` for the pattern step 1 chose. The shared `EvidenceColumn` is vendored; the lab keeps its own panels in the slots.
