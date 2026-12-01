@@ -1,0 +1,11 @@
+# sha256 of the files apps copy unchanged into web/src/evidence/. Re-pin: shasum -a 256 ActorCard.jsx evidence.css evidence.test.jsx fixtures.js lanes.js MovieReel.jsx safeText.js SequenceView.jsx StepDetailPanel.jsx Tag.jsx > evidence.sha256
+9f710e67a7a14eca20a99b7f31446579550716e9c7539efb028f4dcc4ad50c6a  ActorCard.jsx
+5e12aa1e44300da525cb382eb0aceb7391e4e4eb2b8676adc0ab868759efda64  evidence.css
+adfe51cd5ce02abe746fbabc894d8545bc8113b9523ded7673b3a75550a13e73  evidence.test.jsx
+b87aa5042dd16148f298c4a5ff91a0afea6feb48aed877648bd30f495f08e6f2  fixtures.js
+347ce8ed4d9a502f9b6d07624140976e2919d7f38c5e3e1a51950eb97f94e05a  lanes.js
+4bfb2828931ccca3d08c053a75cd205879f1ee31590d99a8021a63c6aaee9914  MovieReel.jsx
+1a74e312dda16d9c62e58d71a67d82e81e39309e78b56580f51b6194c749b42f  safeText.js
+0c3af1755fe367813ba7e020ef18213682af33a3dc68c4159bf78fbc11603e7a  SequenceView.jsx
+55f2640d5b4b81ef6d1637a65872fbaaf70fcaf0acac7e58d07211dd1635f986  StepDetailPanel.jsx
+177e086cfafa1cb19b018a9917c1643181d53b93868a206b8a4a6c609412f400  Tag.jsx

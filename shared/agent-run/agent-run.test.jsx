@@ -1349,8 +1349,8 @@ describe("amendment 3: the tall column (the CSS is pinned)", () => {
     expect(before).not.toMatch(/height: max\(840px/);
     expect(before).not.toMatch(/position: sticky/);
   });
-  test("small fixes: step detail cap scoped to the evidence column, dark Topology tokens, the pill shadow token", () => {
-    expect(cssText).toMatch(/\.evcol \.sdp \{ max-height: 380px/);
+  test("small fixes: uncapped step detail scoped to the evidence column, dark Topology tokens, the pill shadow token", () => {
+    expect(cssText).toMatch(/\.evcol \.sdp \{ max-height: none; overflow: visible; \}/);
     expect(cssText).not.toMatch(/(^|\n)\.sdp \{/);
     expect(cssText).toMatch(/\.tp-canvas \.react-flow \{[^}]*--xy-background-color-default: var\(--surface\)/);
     expect(cssText).toMatch(/\.agentcol__jump \{[^}]*box-shadow: 0 2px 8px var\(--shadow-ink\)/);
@@ -1466,8 +1466,9 @@ describe("review fixes: the newest reply stays above the dock when the column's 
     expect(dock.contains(screen.getByTestId("jump-announce"))).toBe(true);
     expect(cssText).toMatch(/\.agentcol__jump \{[^}]*bottom: 100%/);
   });
-  test("pressed is a bar as well as a tint (never colour alone); focus is scrolled clear of the pinned dock", () => {
-    expect(cssText).toMatch(/\.evcol button\[aria-pressed="true"\], \.agentcol button\[aria-pressed="true"\] \{ box-shadow: inset 0 -3px 0 var\(--accent\)/);
+  test("pressed is a neutral fill and accent-line bar; focus is scrolled clear of the pinned dock", () => {
+    expect(cssText).toMatch(/\.evcol button\[aria-pressed="true"\], \.evcol button\.primary \{ background: var\(--surface-2\)/);
+    expect(cssText).toMatch(/\.evcol button\[aria-pressed="true"\], \.agentcol button\[aria-pressed="true"\] \{ box-shadow: inset 0 -3px 0 var\(--accent-line\)/);
     expect(cssText).toMatch(/\.agentcol__scroll :is\(button, input, select, a, \[tabindex\]\) \{ scroll-margin-bottom: 240px/);
   });
   test("EvidenceColumn: 'Show all steps' appears while the run is drawn and calls skip; the no-view text can be the lab's own", () => {

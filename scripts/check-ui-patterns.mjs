@@ -42,7 +42,7 @@
  *   A1  buttons, links and form controls have an accessible name
  *   A2  no outline:none without a replacement focus style
  *   A3  every img has alt
- *   J1  JSON is shown through the shared JsonPane, never hand-rolled, and a JSON pane is never capped (no max-height / overflow scroll)
+ *   J1  JSON and evidence panes are never capped: step detail, tool lists, passports and JsonPane (no max-height / overflow scroll)
  *   V1  the page loads a standalone-ui.css identical to shared/standalone-ui.css
  *   M1  Mock / Real toggle on the page, wired to /api/mode
  *   C1  token contrast: primary gradient, chips, muted text, borders, focus ring on content and on the dark shell bar
@@ -105,7 +105,7 @@ export const RULES = {
   A1: 'buttons, links and form controls have an accessible name',
   A2: 'no outline:none without a replacement focus style',
   A3: 'every img has alt (role=img needs a label)',
-  J1: 'JSON is shown through the shared JsonPane (Rule 24): no hand-rolled <pre>{JSON.stringify()}, and no max-height / overflow scroll on a JSON pane (full view)',
+  J1: 'JSON and evidence panes are full view (Rule 24): no hand-rolled JSON and no height / vertical scroll cap on JSON, step detail, tool lists or passports',
   V1: 'the page loads a standalone-ui.css identical to the canonical shared/standalone-ui.css',
   M1: 'a visible Mock / Real toggle on the page, wired to /api/mode',
   C1: 'token contrast of the primary gradient, chips, muted text, borders, and the focus ring on content and on the dark shell bar (4.5:1 text, 3:1 non-text)',
@@ -2586,6 +2586,10 @@ const JSON_PRETTY = /JSON\.stringify\s*\((?:[^()]|\([^()]*\))*,\s*(?:null|undefi
 const REAL_TAG = /^(?:pre|code|samp|div|span|p|td|th|li|dd|dt|output|section|article|figure|details|summary|blockquote|textarea|[A-Z]\w*)$/;
 const JSON_COMPONENT = /^(?:Json|JsonPane|JsonView)$/;
 const NOT_A_CAP = /^(?:none|unset|initial|inherit|revert|visible)\b/i;
+// Rule J1 (final-UI §3.7): raw JSON, step detail, tool lists and box passports
+// grow to their content. Horizontal diagram scrolling is outside this rule,
+// and ?box=URL helper code is not evidence just because it mentions a box.
+const EVIDENCE_PANE = /(?:^|[\s>+~.:(,[](?:\[)?)(?:json(?:box)?|jform|jwire|jdec|sdp(?:__[\w-]+)?|step[-_]?detail(?:[-_]?[\w-]+)?|(?:turn__)?tools?(?:[-_]?list)?|tool[-_]?calls?(?:[-_]?list)?|[-\w]*passport(?:[-_][\w-]+)?)(?:$|[\s>+~.:[\]()-])/i;
 function ownInnerText(e) {
   if (e.raw !== null || e.innerEnd <= e.innerStart) return '';
   let out = '';
@@ -2641,13 +2645,13 @@ function ruleJ1(u) {
   for (const s of ownSheets(u)) {
     for (const r of s.parsed.rules) {
       const parts = selParts(r.selector);
-      const isJson = parts.some((p) => /json/i.test(p));
+      const isJson = parts.some((p) => EVIDENCE_PANE.test(p));
       const isPre = parts.some((p) => /(?:^|[^a-z])pre(?:[^a-z]|$)/i.test(p));
       if (!isJson && !isPre) continue;
       for (const d of r.decls) {
-        const cap = (d.prop === 'max-height' && !NOT_A_CAP.test(d.value.trim())) || (/^overflow(?:-[xy])?$/.test(d.prop) && /\b(?:auto|scroll)\b/i.test(d.value));
+        const cap = (d.prop === 'max-height' && !NOT_A_CAP.test(d.value.trim())) || (['overflow', 'overflow-y'].includes(d.prop) && /\b(?:auto|scroll)\b/i.test(d.value));
         if (!cap) continue;
-        const where = { file: r.file, line: d.line, msg: `${r.selector} { ${d.prop}: ${d.value.trim()} } caps a ${isJson ? 'JSON' : 'pre'} pane (full view: it must grow to its content)` };
+        const where = { file: r.file, line: d.line, msg: `${r.selector} { ${d.prop}: ${d.value.trim()} } caps a ${isJson ? 'JSON / evidence' : 'pre'} pane (full view: it must grow to its content)` };
         (isJson ? bad : warn).push(where);
       }
     }

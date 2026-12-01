@@ -1,4 +1,4 @@
-# sha256 of the optional diagram controls. Re-pin: shasum -a 256 stepper.js stepper.test.js useRunStepper.js useRunStepper.test.jsx StepperBar.jsx StepperBar.test.jsx PlaygroundStepper.jsx PlaygroundStepper.test.jsx diagram-controls.css
+# sha256 of the optional diagram controls. Re-pin: shasum -a 256 stepper.js stepper.test.js useRunStepper.js useRunStepper.test.jsx StepperBar.jsx StepperBar.test.jsx PlaygroundStepper.jsx PlaygroundStepper.test.jsx diagram-controls.css > controls.sha256
 a8a1ed4ff8bdd195b38917e54712d1f103442afe9373ff73b73be6f60f9a80d6  stepper.js
 c7fae650f4150c50486b2abcda021b353f466ac3234a5c29fa3b300f96f698ae  stepper.test.js
 039fe4f58a5933b8130e55ba1d1434ed8c70e7db2bd386af9039ffd3c65f2e7b  useRunStepper.js
