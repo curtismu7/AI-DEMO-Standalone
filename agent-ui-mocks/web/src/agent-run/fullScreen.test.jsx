@@ -126,6 +126,34 @@ describe("agent fold and in-page full screen", () => {
     expect(within(screen.getAllByTestId("turn")[0]).getByTestId("agent-api-call")).not.toHaveTextContent("GET /latest");
   });
 
+  test("a new explicit no-call turn never borrows the previous run; older unassociated rows keep their record", () => {
+    const earlier = { ...hops[0], n: 11, request: { method: "POST", url: "https://id.example/previous" }, response: { status: 200 } };
+    const { rerender } = render(<AgentRunLayout agent={<AgentColumn agent={{ name: "Test agent" }} turns={[{ id: "first", text: "Recorded", call: { hop: earlier, hops: [earlier] } }]} />}
+      evidence={<EvidenceColumn hops={[earlier]} shown={[earlier]} selected={null} started onSelect={() => {}} />} />);
+    expect(screen.getByTestId("agent-api-call")).toHaveTextContent("POST /previous");
+    rerender(<AgentRunLayout agent={<AgentColumn agent={{ name: "Test agent" }} turns={[{ id: "first", text: "Recorded", call: { hop: earlier, hops: [earlier] } }, { id: "unscripted", text: "No scripted answer", call: null }]} />}
+      evidence={<EvidenceColumn hops={[earlier]} shown={[earlier]} selected={null} started onSelect={() => {}} />} />);
+    expect(screen.getAllByTestId("agent-api-call")).toHaveLength(1);
+    expect(within(screen.getAllByTestId("turn")[0]).getByTestId("agent-api-call")).toHaveTextContent("POST /previous");
+  });
+
+  test("three consecutive turns retain only the explicit earlier record, including two narrative replies", () => {
+    const earlier = { ...hops[0], n: 11, request: { method: "POST", url: "https://id.example/previous" }, response: { status: 200 } };
+    const turns = [
+      { id: "first", text: "Recorded", call: { hop: earlier, hops: [earlier] } },
+      { id: "narrative-one", who: "Agent", text: "No scripted answer", call: null },
+      { id: "narrative-two", who: "Agent", text: "No scripted answer again", call: null },
+    ];
+    const { rerender } = render(<AgentRunLayout agent={<AgentColumn agent={{ name: "Test agent" }} turns={turns.slice(0, 1)} />} evidence={<EvidenceColumn hops={[earlier]} shown={[earlier]} selected={null} started onSelect={() => {}} />} />);
+    expect(screen.getByTestId("agent-api-call")).toHaveTextContent("POST /previous");
+    rerender(<AgentRunLayout agent={<AgentColumn agent={{ name: "Test agent" }} turns={turns} />} evidence={<EvidenceColumn hops={[earlier]} shown={[earlier]} selected={null} started onSelect={() => {}} />} />);
+    expect(screen.getAllByTestId("turn")).toHaveLength(3);
+    expect(screen.getAllByTestId("agent-api-call")).toHaveLength(1);
+    expect(within(screen.getAllByTestId("turn")[0]).getByTestId("agent-api-call")).toHaveTextContent("POST /previous");
+    expect(within(screen.getAllByTestId("turn")[1]).queryByTestId("agent-api-call")).toBeNull();
+    expect(within(screen.getAllByTestId("turn")[2]).queryByTestId("agent-api-call")).toBeNull();
+  });
+
   test("a tool row with no recorded request never borrows another route", () => {
     render(<AgentRunLayout agent={<AgentColumn agent={{ initials: "AI", name: "Test agent" }} turns={[{ id: "no-record", text: "Tool checked" }]} />}
       evidence={<EvidenceColumn hops={[{ n: 9, from: "agent", to: "gateway", kind: "tool-dispatched", title: "Tool", fact: "No recorded tool request" }]} shown={[{ n: 9, from: "agent", to: "gateway", kind: "tool-dispatched", title: "Tool", fact: "No recorded tool request" }]} started onSelect={() => {}} />} />);
@@ -248,6 +276,38 @@ describe("agent fold and in-page full screen", () => {
     expect(node()).toBe(original);
     expect(nodeEvents.mock.calls.at(-1)[0].nodes.find((candidate) => candidate.id === "agent")?.position).toBe(observed);
   });
+  test("Topology retains dragged positions through selection and refit, then replaces the layout for a new cast", () => {
+    const observers = [];
+    class Observer {
+      constructor(callback) { this.callback = callback; observers.push(this); }
+      observe(target) { this.target = target; }
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("ResizeObserver", Observer);
+    const onSelect = vi.fn();
+    try {
+      const { rerender } = render(<EvidenceColumn hops={hops.slice(0, 2)} shown={hops.slice(0, 2)} started selected={1} defaultView="topology" runKey="replay" onSelect={onSelect} />);
+      const position = () => screen.getByTestId("tp-node-agent").closest('[class*="react-flow__node"]').style.transform;
+      act(() => flowDrag.current([{ id: "agent", type: "position", dragging: true, position: { x: 321, y: 87 } }]));
+      act(() => flowDrag.current([{ id: "agent", type: "position", dragging: false, position: { x: 321, y: 87 } }]));
+      expect(position()).toContain("translate(321px,87px)");
+      rerender(<EvidenceColumn hops={hops} shown={hops} started selected={2} defaultView="topology" runKey="replay" onSelect={onSelect} />);
+      expect(position()).toContain("translate(321px,87px)");
+      const observer = observers.find((candidate) => candidate.target === screen.getByTestId("topology-canvas"));
+      observer.callback([{ target: observer.target, contentRect: { width: 1200, height: 700 } }]);
+      expect(position()).toContain("translate(321px,87px)");
+      const next = [...hops, { n: 4, from: "gateway", to: "api", title: "A new actor", verdict: "ok" }];
+      rerender(<EvidenceColumn hops={next} shown={next} started selected={4} defaultView="topology" onSelect={onSelect} />);
+      expect(position()).not.toContain("translate(321px,87px)");
+      expect(screen.getByTestId("tp-node-api")).toBeTruthy();
+      act(() => flowDrag.current([{ id: "agent", type: "position", dragging: false, position: { x: 407, y: 101 } }]));
+      rerender(<EvidenceColumn hops={next} shown={next} started selected={4} defaultView="topology" runKey="next-run" onSelect={onSelect} />);
+      expect(position()).not.toContain("translate(407px,101px)");
+      expect(screen.getByTestId("tp-node-api")).toBeTruthy();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   test("no browser Fullscreen API is requested", () => {
     document.documentElement.requestFullscreen = vi.fn(() => Promise.resolve());
     const spy = document.documentElement.requestFullscreen;

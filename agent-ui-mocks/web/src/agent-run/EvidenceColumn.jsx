@@ -36,6 +36,7 @@ import { actorOf, laneVar } from "../evidence/lanes";
 //   noViewText text for the no-view state (default: "No evidence view is embedded. Pick a tab above.")
 //   onCallChange ({ hop: the tool dispatch, hops: the SAME RUN }) tells the layout about the latest inspector record.
 //                This is only the newest-unassociated-turn fallback: a completed AgentColumn turn supplies its own `call`.
+//   runKey identifies a new run: Topology remounts/recomputes layout; a same-cast replay keeps positions.
 //   starterCast  actor ids of the starter card shown before the first run (default browser, idp, agent, gateway, authorize, mcp), or [{ id, label }]
 //   Before the first run the column is never blank (owner amendment 1): a starter card with the cast and, under each view chip, a line saying what
 //   draws there. A view the lab supplies in viewContent keeps its own content; the card goes when the run starts.
@@ -97,7 +98,7 @@ export default function EvidenceColumn({
     if (!hops.length) return <p className="ev-muted ev-starter__line" data-testid={`${v}-starter`}>{STARTER[v]}</p>;
     if (v === "sequence") return <SequenceView hops={shown} castHops={hops} actorStrip={false} selected={selected} onSelect={onSelect} />;
     if (v === "reel") return <div className="reel-main" aria-label="Movie reel"><MovieReel hops={shown} selected={selected} onSelect={onSelect} /></div>;
-    if (v === "topology") return <TopologyView hops={hops} shown={shown} selected={selected} onSelect={onSelect} graph={graph} JsonView={JsonView} />;
+    if (v === "topology") return <TopologyView hops={hops} shown={shown} selected={selected} onSelect={onSelect} graph={graph} JsonView={JsonView} runKey={runKey} />;
     if (v === "flow") return <FlowView hops={hops} shown={shown} selected={selected} onSelect={onSelect} onCloseDetail={onCloseDetail} runKey={runKey} controls={flowControls === false ? null : typeof flowControls === "object" ? flowControls : {}} JsonView={JsonView} active={active} />;
     return <TokensView shown={shown} selected={selected} onSelect={onSelect} tokenKinds={tokenKinds} JsonView={JsonView} />;
   };

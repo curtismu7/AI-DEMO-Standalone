@@ -54,7 +54,7 @@ const OUTCOME = { PERMIT: "ok", DENY: "bad", HOLD: "warn" };
 export const historyOf = (composer, turns) =>
   ((composer && composer.history) || turns.map((t) => t.you ?? t.said)).filter((x) => typeof x === "string" && x.trim()).filter((x, i, a) => x !== a[i - 1]);
 
-function DefaultTurn({ t }) {
+function DefaultTurn({ t, newest = false }) {
   return (
     <li className="turn" data-testid="turn">
       <div className="turn__you">
@@ -72,7 +72,7 @@ function DefaultTurn({ t }) {
                 {t.outcome && <Tag state={OUTCOME[t.outcome] || "info"}>{t.outcome}</Tag>}
                 {t.text && <CopyButton text={t.text} label="Copy reply" />}
               </div>
-              <ToolCallLine call={t.call} />
+              <ToolCallLine call={t.call} newest={newest} />
               {t.governance && <p className="turn__gov" data-testid="turn-governance"><span className="turn__gov-k">Governance</span> {t.governance.text}</p>}
             </div>
           )}
@@ -391,7 +391,7 @@ export default function AgentColumn({ agent, status = "ready", now, beat, starte
             ) : starter
           ) : (
             <ol className="turns" aria-label="Conversation" aria-live="polite" aria-relevant="additions" data-testid="turns">
-              {turns.map((t) => (renderTurn ? renderTurn(t) : <DefaultTurn key={t.id} t={t} />))}
+              {turns.map((t, index) => (renderTurn ? renderTurn(t) : <DefaultTurn key={t.id} t={t} newest={index === turns.length - 1} />))}
             </ol>
           )}
         </div>

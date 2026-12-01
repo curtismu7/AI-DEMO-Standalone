@@ -52,6 +52,18 @@ describe("recorded API call lines", () => {
     expect(recordedDetail('[{"client_secret":"array-json-secret"},{"access_token":"still-visible"}]')).toBe('[{"client_secret":"<hidden>"},{"access_token":"still-visible"}]');
     expect(recordedDetail('{ "client_secret" : "spaced-secret", "code_verifier" : "spaced-verifier", "access_token" : "visible" }')).toBe('{ "client_secret" : "<hidden>", "code_verifier" : "<hidden>", "access_token" : "visible" }');
     expect(recordedDetail('{ "password": unquoted-secret, "client_secret": "quoted-ignored-secret" }')).toBe('{ "password": "<hidden>", "client_secret": "<hidden>" }');
+    const wire = JSON.stringify({ inner: JSON.stringify({ code_verifier: "recursive-verifier-secret", access_token: "visible-inner-access", actor_token: "visible-inner-actor", subject_token: "visible-inner-subject" }), outer: [JSON.stringify({ Authorization: "Bearer recursive-header-secret", client_secret: "recursive-client-secret", access_token: "visible-array-access" })] });
+    const safeWire = recordedDetail(wire);
+    for (const secret of ["recursive-verifier-secret", "recursive-header-secret", "recursive-client-secret"]) expect(safeWire).not.toContain(secret);
+    for (const token of ["visible-inner-access", "visible-inner-actor", "visible-inner-subject", "visible-array-access"]) expect(safeWire).toContain(token);
+    expect(safeWire.match(/<hidden>/g)).toHaveLength(3);
+    let deep = JSON.stringify({ code_verifier: "deep-fixture-verifier", access_token: "deep-visible-access" });
+    for (let depth = 0; depth < 6; depth++) deep = JSON.stringify({ inner: deep, records: [deep] });
+    const safeDeep = recordedDetail(deep);
+    expect(safeDeep).not.toContain("deep-fixture-verifier");
+    expect(safeDeep).toContain("deep-visible-access");
+    expect(safeDeep.match(/<hidden>/g).length).toBeGreaterThan(12);
+    expect(recordedDetail(JSON.stringify({ body: '{\\"Authorization\\":\\"Bearer escaped-header-fixture\\",\\"code_verifier\\":\\"escaped-pkce-fixture\\"}' }))).not.toMatch(/escaped-header-fixture|escaped-pkce-fixture/);
   });
 
   test("textual request and response details and copied JSON carry the same redaction", async () => {
@@ -74,6 +86,11 @@ describe("recorded API call lines", () => {
       expect(text).not.toMatch(/copied-wire-secret|copied-form-secret/);
     }
     expect(await screen.findByText("Copied to the clipboard")).toBeTruthy();
+    const recursive = { ...call, request: JSON.stringify({ inner: JSON.stringify({ code_verifier: "copied-recursive-secret", access_token: "copied-recursive-visible" }) }) };
+    cleanup();
+    render(<StepDetailPanel hops={[recursive]} selected={1} JsonView={CopyableJson} />);
+    expect(copied.request).not.toContain("copied-recursive-secret");
+    expect(copied.request).toContain("copied-recursive-visible");
   });
 
   test("an explicit reverse answer names its call and retains its own 403", () => {
@@ -117,6 +134,9 @@ describe("recorded API call lines", () => {
     expect(callOf(unrelated, [gatewayCall, explicit, unrelated])).toEqual({ kind: "none" });
     expect(callOf(null, [gatewayCall, null])).toEqual({ kind: "none" });
     expect(callOf({ n: 3, answers: 1, to: "agent" }, [gatewayCall, { n: 3, answers: 1, to: "agent" }])).toEqual({ kind: "none" });
+    const reply = { n: 2, from: "gateway", to: "agent", response: { status: 200 } };
+    expect(callOf(reply, [gatewayCall, null, reply]).hop).toBe(gatewayCall);
+    expect(callOf(reply, [null, reply, gatewayCall]).hop).toBe(gatewayCall);
   });
 
   test("only recorded positive integer HTTP statuses render", () => {
@@ -127,6 +147,8 @@ describe("recorded API call lines", () => {
       expect(statusOf({ response: { status } })).toBe(String(status).trim());
     }
     expect(callOf({ request: { method: "GET", url: "https://id.example/status" }, response: { status: null } }).response.status).toBeUndefined();
+    for (const response of ["HTTP/1.1 2000 OK", "HTTP/1.1 200.5 Weird", "HTTP/1.1 200garbage", "HTTP/1.1 600 Nope", "HTTP/1.1 099 Nope"]) expect(callOf({ request: { method: "GET", url: "/status" }, response }).response.status).toBeUndefined();
+    for (const response of ["HTTP/1.1 200", "HTTP/1.1 404 Not Found", "HTTP/2 599 Boundary"]) expect(callOf({ request: { method: "GET", url: "/status" }, response }).response.status).toBe(Number(response.match(/\s(\d{3})/)[1]));
   });
 
   test("compact long method/path content is intact; CSS permits it to wrap in test/evidence.test.mjs", () => {

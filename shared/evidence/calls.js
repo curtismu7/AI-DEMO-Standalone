@@ -4,7 +4,7 @@ const SECRET = /authorization|cookie|set-cookie|api[-_]?key|client[-_]?secret|co
 const SECRET_NAME = /^[A-Za-z][A-Za-z0-9_.-]*$/;
 const sensitive = (key) => SECRET.test(String(key).replace(/[_.-]/g, ""));
 const REQUEST_LINE = /^\s*(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(\S+)(?:\s+HTTP\/\d(?:\.\d)?)?\s*$/i;
-const RESPONSE_STATUS = /^\s*HTTP\/\d(?:\.\d)?\s+(\d{3})(?:\s+([^\r\n]+))?/i;
+const RESPONSE_STATUS = /^\s*HTTP\/\d(?:\.\d)?\s+(\d{3})(?=\r?$|\s)(?:[ \t]+([^\r\n]+))?/i;
 
 export const secretHeader = (name) => SECRET_NAME.test(String(name)) && sensitive(name);
 export const headerText = (headers) => Object.entries(headers || {}).map(([name, value]) => `${visible(name)}: ${secretHeader(name) ? "<hidden>" : visible(Array.isArray(value) ? value.join(", ") : value ?? "")}`).join(" · ");
@@ -32,7 +32,20 @@ function redactJsonKeys(text) {
 }
 
 function redactText(text) {
-  return redactJsonKeys(String(text)).replace(/(^|\r?\n)(\s*[A-Za-z][A-Za-z0-9-]*)(\s*:\s*)([^\r\n]*)/g, (whole, start, name, separator, value) => secretHeader(name) && !/[\r\n]|^\s*"/.test(value) ? `${start}${name}${separator}<hidden>` : whole)
+  const source = String(text);
+  // Keep all outer payload whitespace. Replace only nested JSON string literals: a nested
+  // object/array/string gets this same sanitization, however many JSON encoding layers it has.
+  const nested = source.replace(/"(?:\\.|[^"\\])*"/g, (literal) => {
+    let value;
+    try { value = JSON.parse(literal); } catch { return literal; }
+    if (typeof value !== "string") return literal;
+    // Remove one escaping layer at a time: plain JSON first, then literal escaped JSON. Each
+    // layer is re-encoded with JSON.stringify so only actual redactions change the source text.
+    const candidates = [redactText(value), redactText(value.replace(/\\(?=")/g, ""))];
+    const safe = candidates.find((candidate) => candidate !== value);
+    return safe === undefined ? literal : JSON.stringify(safe);
+  });
+  return redactJsonKeys(nested).replace(/(^|\r?\n)(\s*[A-Za-z][A-Za-z0-9-]*)(\s*:\s*)([^\r\n]*)/g, (whole, start, name, separator, value) => secretHeader(name) && !/[\r\n]|^\s*"/.test(value) ? `${start}${name}${separator}<hidden>` : whole)
     .replace(/(^|[?&\s"'])((?:client[_-]secret|code[_-]verifier|password|api[_-]key|private[_-]key))=([^&\s"']*)/gim, "$1$2=<hidden>");
 }
 
@@ -75,7 +88,7 @@ function responseOf(hop = {}) {
   const response = hop.response;
   if (typeof response === "string") {
     const match = response.match(RESPONSE_STATUS);
-    return { status: match ? Number(match[1]) : undefined, statusText: match?.[2] };
+    return { status: httpStatus(match?.[1]), statusText: match?.[2] };
   }
   if (!response || typeof response !== "object") return {};
   return { status: httpStatus(response.status) };
@@ -95,7 +108,7 @@ export function callOf(hop, hops = []) {
   // Later hops are never answers to earlier ones, and explicitly answered calls are not candidates again.
   const index = hops.indexOf(hop);
   const before = hops.filter((candidate) => candidate && candidate !== hop && candidate.from === hop.to && candidate.to === hop.from && requestOf(candidate) && (Number.isFinite(hop.n) && Number.isFinite(candidate.n) ? candidate.n < hop.n : hops.indexOf(candidate) < index));
-  const answered = new Set(hops.map((candidate) => candidate.answers).filter((n) => n != null));
+  const answered = new Set(hops.map((candidate) => candidate?.answers).filter((n) => n != null));
   const unique = before.filter((candidate) => !answered.has(candidate.n));
   if (unique.length !== 1) return { kind: "none" };
   return { request: requestOf(unique[0]), response: responseOf(hop), originalResponse: responseOf(unique[0]), hop: unique[0], answer: true, inferred: true, kind: "answer" };

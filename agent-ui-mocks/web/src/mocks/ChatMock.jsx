@@ -45,7 +45,7 @@ export default function ChatMock() {
   const submit = (text) => {
     const hit = PHRASES.find((x) => norm(x.text) === norm(text));
     // Words the scripted agent does not know get an honest answer, not another prompt's reply (the answer must come from a run).
-    if (!hit) { if (!busy) { setHistory((h) => [...h, text]); setTurns((t) => [...t, { id: t.length + 1, you: text, who: "Agent", text: "I have no scripted answer for that. Try one of the prompts under What to type, or pick one from the drop-down." }]); } return; }
+    if (!hit) { if (!busy) { setHistory((h) => [...h, text]); setTurns((t) => [...t, { id: t.length + 1, you: text, who: "Agent", text: "I have no scripted answer for that. Try one of the prompts under What to type, or pick one from the drop-down.", call: null }]); } return; }
     setSel(PROMPTS.find((p) => p.run === hit.run && [p.text, ...p.more].includes(hit.text)) || sel); send(text, hit.run, hit.answer); };
   const reply = live.done ? replyOf(live.hops, answer) : null;
   // Associate the actual tool dispatch and its run with this turn, not with a later run selected in the inspector.
