@@ -1,0 +1,27 @@
+# Compact Story evidence captions
+
+**Status:** implementation ready for publication/review; owner visual approval pending. **Owner:** curtismu7. **Tier:** 2.
+
+## Goal
+On a phone, keep a Story's entire caption readable without covering a small evidence element its narration describes, or the Story controls. Small evidence means a non-interactive target at most 120 CSS px tall, measured on each redraw; taller informational panels and native controls are not reclassified as evidence. Reuse the renderer's existing keyboard-scrollable reading-card presentation; do not add a lab-private placement API. This repairs production intersections rejected in HITL's visual review and does not request release authorization.
+
+## Acceptance criteria
+1. A new centered-phone regression with a small evidence target between the proof strip and Story bar fails without the source repair. After repair, measured paragraphs, highlight, and Story bar have zero intersection.
+2. The constrained caption is a focusable named region containing every original title, paragraph, and fact line. End/Home/arrow keyboard reading and focus/scroll-position preservation use the existing mechanism.
+3. Desktop and non-follow/video captions remain unclipped. Ordinary actionable-phone prompts retain their existing press-target geometry. A disconnected target remains absence, never `scrollIntoView` failure.
+4. Complete canonical Story tests pass. HITL re-vendors the exact committed files and has a matching pin. Its production Mock 390×844 walk verifies held request, push, approval receipt, and block reason through normal controls, including both original push/approve caption beats.
+5. Populated observability axe has no prohibited lane labels. No success claim substitutes for a fresh production screenshot/geometry inspection or the owner's visual approval.
+
+## Unhappy paths
+- An evidence element whose card, highlight, and controls cannot coexist must receive a bounded readable card, not have narration removed, controls force-clicked, or layout resized outside the phone branch.
+- If the available card band is under 100 CSS px, retain the existing renderer path and report the limitation rather than invent a generic anchor or conceal the residual.
+- A missing/disconnected evidence target must leave placement unchanged and safe. A viewport resize after Story construction must read live geometry.
+
+## Out of scope
+No Real/tenant run, recording, deployment, Docker publication, submodule pin, fleet re-vendor sweep, privileged policy change, or unrelated canonical work. No merge is authorized. Existing unrelated canonical #865 remains unchanged. Safari, real-device, native-fullscreen, and screen-reader approval require their own evidence.
+
+## Protected / must not break
+Caption wording and beats, ordinary controls and style ownership, A7 `CallLine`/`.ev-call` wrapping, desktop/Real behavior, run/public APIs, exact shared-file pins, and both Story Exit/Escape and Back controls.
+
+## Verification plan
+Failing-first canonical regression and matching complete Story suite; HITL focused wiring/Story/observability tests, production build and pin; isolated local Mock production browser matrix with screenshots, zero measured intersections, expected designed holds and ordinary actions. Independent exact-diff review and GitHub CI precede any owner approval request. Any later merge/release step is a separate owner decision.
