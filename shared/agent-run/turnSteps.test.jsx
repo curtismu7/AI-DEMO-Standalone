@@ -66,4 +66,12 @@ describe("the agent's steps inside its reply", () => {
     expect(screen.getByTestId("turn-step-2")).toHaveTextContent("x-svc to Agent");
     expect(screen.getByTestId("turn-step-2")).toHaveTextContent("weird");
   });
+  test("S9 a request recorded as text shows one line in a step: the method and path, never the headers or body", () => {
+    render(<TurnSteps steps={[
+      { n: 1, from: "agent", to: "authorize", title: "tools/call", request: { text: "POST https://gateway.example/mcp/tool\nAuthorization: <hidden>\ntraceparent: 00-abc\n{\"jsonrpc\":\"2.0\"}" } },
+      { n: 2, from: "authorize", to: "authorize", title: "tools/call", request: { text: "evaluateAmountPolicy(amount: 120,\ndeclaredStepUp: null)" } },
+    ]} />);
+    expect(within(screen.getByTestId("turn-step-1")).getByTestId("turn-step-call").textContent).toBe("POST /mcp/tool");
+    expect(within(screen.getByTestId("turn-step-2")).getByTestId("turn-step-call").textContent).toBe("evaluateAmountPolicy(amount: 120,");
+  });
 });
