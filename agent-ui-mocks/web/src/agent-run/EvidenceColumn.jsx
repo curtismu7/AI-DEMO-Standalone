@@ -74,8 +74,9 @@ export default function EvidenceColumn({
   useEffect(() => { if (!active) setFull(null); }, [active]);
   const toolCall = shownTool(shown);
   const selectedCall = selected == null ? toolCall : shown.find((hop) => hop.n === selected) || toolCall;
-  const reportCall = onCallChange || fold.onCallChange;
-  useEffect(() => { reportCall?.({ hop: toolCall, hops }); }, [reportCall, toolCall, hops]);
+  // Both get it: the lab's own onCallChange and, inside AgentRunLayout, the layout (for the chat's tool row).
+  const layoutCall = fold.onCallChange;
+  useEffect(() => { const call = { hop: toolCall, hops }; onCallChange?.(call); layoutCall?.(call); }, [onCallChange, layoutCall, toolCall, hops]);
   const shownViews = views.filter((v) => AVAILABLE.includes(v) && (v !== "tokens" || JsonView || viewContent.tokens));
   const [own, setOwn] = useState(defaultView);
   const [said, setSaid] = useState("");   // "Replaying the run." for a screen reader: under reduced motion nothing visible changes

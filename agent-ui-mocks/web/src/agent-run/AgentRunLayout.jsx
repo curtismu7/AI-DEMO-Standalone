@@ -7,8 +7,9 @@ export const useRunCall = () => useContext(RunCall);
 
 // The two-column frame owns the fold props and the Answer hand-off. Both slots are rendered as given (never cloned), so a
 // plain element or the lab's own wrapper component works: AgentColumn and EvidenceColumn find the layout through context.
-//   folded / onFold   control the fold (default: AgentColumn keeps it, starting OPEN, remembered per lab)
-//   onAnswer          called when the visitor presses Answer in a full-screen view (after the column opens and the card is focused)
+//   folded / onFold   control the fold (default: AgentColumn keeps it, starting OPEN, remembered per lab); they win over the column's own
+//   onAnswer          called at once when the visitor asks to answer (Answer in a full-screen view, or the folded rail during a hold);
+//                     the column then opens and the card gets focus on the next frame
 export default function AgentRunLayout({ agent, evidence, folded, onFold, onAnswer }) {
   const [answerRequest, setAnswerRequest] = useState(0);
   const [call, setCall] = useState(null);

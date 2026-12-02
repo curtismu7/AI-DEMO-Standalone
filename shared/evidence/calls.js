@@ -1,11 +1,13 @@
 import { visible } from "./safeText";
 
-// A name is secret when it ENDS in one of these (case, "-", "_" and "." ignored): Authorization and Proxy-Authorization,
-// Cookie, client_secret, X-Api-Key, X-Agent-Access-Key, aws_secret_access_key, client_assertion, code_verifier, password.
-// authorization_details, authorization_endpoint, client_assertion_type and recorded tokens stay readable.
-const SECRET_END = /(authorization|cookie|secret|password|passwd|apikey|privatekey|accesskey|codeverifier|clientassertion)$/;
+// A name is secret when it CONTAINS one of these words (case, "-", "_" and "." ignored): Authorization, Cookie, secret, password,
+// api key, private key, access key (X-Agent-Access-Key), client_assertion, code_verifier. A name that ends in a metadata word
+// (authorization_details, authorization_endpoint, client_assertion_type, ..._supported) names no secret value and stays readable,
+// and so do recorded tokens (access_token, subject_token, actor_token).
+const SECRET_WORD = /authorization|cookie|secret|password|passwd|apikey|privatekey|accesskey|codeverifier|clientassertion/;
+const METADATA_END = /(details|endpoint|endpoints|type|types|supported|server|servers|uri|url|method|methods)$/;
 const SECRET_NAME = /^[A-Za-z][A-Za-z0-9_.-]*$/;
-const sensitive = (key) => SECRET_END.test(String(key).toLowerCase().replace(/[^a-z0-9]/g, ""));
+const sensitive = (key) => { const name = String(key).toLowerCase().replace(/[^a-z0-9]/g, ""); return SECRET_WORD.test(name) && !METADATA_END.test(name); };
 const REQUEST_LINE = /^\s*(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(\S+)(?:\s+HTTP\/\d(?:\.\d)?)?\s*$/i;
 const RESPONSE_STATUS = /^\s*HTTP\/\d(?:\.\d)?\s+(\d{3})(?=\r?$|\s)(?:[ \t]+([^\r\n]+))?/i;
 
@@ -18,9 +20,11 @@ export const headerText = (headers) => {
 };
 
 // A Basic credential (base64 of "user:password") is hidden whatever header carries it. "Basic realm=..." and prose such as
-// "Basic authentication" are not credentials: a credential is well-formed base64 (a multiple of 4 characters).
+// "Basic settings" are not credentials: a credential is well-formed base64 (a multiple of 4 characters) that decodes to
+// "user:password" or carries a base64-only character (a digit, "+", "/" or "=").
 const BASIC = /\bBasic\s+(?!realm\b)([A-Za-z0-9+/]{6,}={0,2})(?![A-Za-z0-9+/="])/g;
-const isBasicCredential = (token) => token.length % 4 === 0;
+const decodesToPair = (token) => { try { return typeof atob === "function" && atob(token).includes(":"); } catch { return false; } };
+const isBasicCredential = (token) => token.length % 4 === 0 && (decodesToPair(token) || /[0-9+/=]/.test(token));
 
 function redactObject(value) {
   if (Array.isArray(value)) return value.map(recordedDetail);
@@ -60,7 +64,8 @@ function redactText(text) {
   });
   return redactJsonKeys(nested).replace(/(^|\r?\n)(\s*[A-Za-z][A-Za-z0-9-]*)(\s*:\s*)([^\r\n]*)/g, (whole, start, name, separator, value) => secretHeader(name) && !/[\r\n]/.test(value) ? `${start}${name}${separator}<hidden>` : whole)
     .replace(/(^|[?&\s"'])([A-Za-z][A-Za-z0-9_.-]*)=([^&\s"']*)/gm, (whole, start, name) => (secretHeader(name) ? `${start}${name}=<hidden>` : whole))
-    .replace(/(\b[A-Za-z][A-Za-z0-9+.-]*:\/\/)([^\s/:@"']+):([^\s/@"']+)@/g, "$1$2:<hidden>@")
+    // userinfo: the password runs to the LAST "@" before the host, so a password with a raw "@" is hidden whole
+    .replace(/(\b[A-Za-z][A-Za-z0-9+.-]*:\/\/)([^\s/:@"']+):([^\s/"']*)@(?=[^\s/@"']*(?:[/?#\s"']|$))/g, "$1$2:<hidden>@")
     .replace(BASIC, (whole, token) => (isBasicCredential(token) ? "Basic <hidden>" : whole));
 }
 
@@ -113,10 +118,8 @@ function responseOf(hop = {}) {
 // an adjacent call or an actor's participation never establishes causality. The lab can always supply answers: n.
 // One call has one answer: a call already answered (explicitly, or implicitly by an earlier reverse hop) is not paired again.
 const earlier = (hops, a, b) => (Number.isFinite(a.n) && Number.isFinite(b.n) ? a.n < b.n : hops.indexOf(a) < hops.indexOf(b));
-const pairsCache = new WeakMap();
+// Counted on every call (runs are short): no cache, so a lab that edits its hop array in place is always read as it is now.
 function implicitPairs(hops) {
-  const cached = pairsCache.get(hops); // a lab may push into the same array: the length says when to recount
-  if (cached && cached.length === hops.length) return cached.pairs;
   const list = hops.filter((hop) => hop && typeof hop === "object");
   const explicit = new Set(list.map((hop) => hop.answers).filter((n) => n != null));
   const order = [...list].sort((a, b) => (earlier(hops, a, b) ? -1 : earlier(hops, b, a) ? 1 : 0));
@@ -130,7 +133,6 @@ function implicitPairs(hops) {
     used.add(fits[0]);
     pairs.set(hop, fits[0]);
   }
-  pairsCache.set(hops, { length: hops.length, pairs });
   return pairs;
 }
 

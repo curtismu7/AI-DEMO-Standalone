@@ -21,6 +21,15 @@ describe("one call, one answer", () => {
     expect(callOf(hs[2], hs).kind).toBe("none");
   });
   test("A4 two calls, the first explicitly answered: the other one pairs", () => { const hs = [H(1, { request: req("/a") }), back(2, { answers: 1 }), H(3, { request: req("/b") }), back(4)]; expect(callOf(hs[3], hs).hop?.n).toBe(3); });
+  test("A7 a lab that edits its hop array in place is paired as it is now", () => {
+    const hs = [H(1, { request: req() }), H(2, { from: "gateway", to: "agent" })];
+    expect(callOf(hs[1], hs).kind).toBe("answer");
+    hs[1] = { ...hs[1], response: { status: 200 } };
+    expect(callOf(hs[1], hs).kind).toBe("answer");
+    hs.push(H(3, { from: "gateway", to: "agent" }));
+    hs[1] = { ...hs[1], request: req("/own") };
+    expect(callOf(hs[2], hs).hop?.n).toBe(1);
+  });
   test("A5 a null status is not shown as 0", () => { render(<CallLine hop={H(1, { request: req(), response: { status: null } })} />); expect(screen.getByTestId("api-call").textContent).not.toMatch(/\b0\b/); });
   test("A6 a held call with no status says No answer yet", () => { render(<CallLine hop={H(1, { request: req(), verdict: "held", response: { status: null } })} />); expect(screen.getByTestId("api-call")).toHaveTextContent("No answer yet"); });
 });
@@ -51,6 +60,17 @@ describe("secrets are hidden, evidence stays readable", () => {
   test("B11 client_assertion in a form body and in JSON", () => {
     expect(JSON.stringify(recordedDetail("client_assertion=eyJREAL&x=1"))).not.toContain("eyJREAL");
     expect(recordedDetail({ client_assertion: "eyJREAL" }).client_assertion).toBe("<hidden>");
+  });
+  test("B9b a URL password with a raw @ is hidden whole", () => expect(recordedDetail("https://u:p@ss@x.example/a")).toBe("https://u:<hidden>@x.example/a"));
+  test("B10b prose after Basic stays readable; a user:password credential is hidden", () => {
+    expect(recordedDetail("Basic settings applied")).toBe("Basic settings applied");
+    expect(recordedDetail("X-Upstream: Basic YWxhZGRpbjpvcGVuc2VzYW1l")).not.toContain("YWxhZGRpbjpvcGVuc2VzYW1l");
+  });
+  test("B13 names that contain a secret word stay hidden, as on main; metadata names stay readable", () => {
+    const out = recordedDetail({ secret_key: "S1", secretKey: "S2", private_key_pem: "S3", password_confirmation: "S4", cookies: "S5", api_keys: "S6", client_secret_value: "S7",
+      authorization_details: "R1", authorization_endpoint: "R2", client_assertion_type: "R3", token_endpoint_auth_methods_supported: "R4" });
+    for (const k of ["secret_key", "secretKey", "private_key_pem", "password_confirmation", "cookies", "api_keys", "client_secret_value"]) expect(out[k]).toBe("<hidden>");
+    for (const k of ["authorization_details", "authorization_endpoint", "client_assertion_type", "token_endpoint_auth_methods_supported"]) expect(out[k]).not.toBe("<hidden>");
   });
   test("B12 recorded tokens stay readable", () => {
     const out = recordedDetail({ access_token: "eyJTOKEN", subject_token: "eyJSUBJ", actor_token: "eyJACT", client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer" });

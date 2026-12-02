@@ -126,6 +126,40 @@ describe("fold", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     notApprove();
   });
+  test("D14 a column that remounts after an earlier Answer does not open itself or take focus", async () => {
+    // the remounted column has no hold of its own (a hold would rightly open it): only the stale Answer could
+    const p = (key) => <AgentRunLayout agent={<AgentColumn key={key} agent={agent} status={key === "a" ? "held" : "ready"} beat={key === "a" ? card() : null} />} evidence={ev([H(1, { verdict: "held" })])} />;
+    const { rerender } = render(p("a"));
+    fireEvent.click(screen.getByTestId("evidence-fullscreen"));
+    fireEvent.click(screen.getByText("Answer"));
+    await settle();
+    fireEvent.click(screen.getByLabelText("Fold the agent"));
+    rerender(p("b"));
+    await settle();
+    expect(screen.getByTestId("agent-column")).toHaveAttribute("hidden");
+  });
+  test("D15 Answer focuses the live card, not an older answered one higher up", async () => {
+    const old = <div className="approval" data-testid="old"><button type="button">Approved earlier</button></div>;
+    render(<AgentRunLayout agent={<AgentColumn agent={agent} status="held" turns={[{ id: 1, text: "Earlier", extra: old }, { id: 2, text: "Now" }]} beat={card("live")} />} evidence={ev([H(1, { verdict: "held" })])} />);
+    fireEvent.click(screen.getByTestId("evidence-fullscreen"));
+    fireEvent.click(screen.getByText("Answer"));
+    await settle();
+    expect(document.activeElement).toBe(screen.getByTestId("live"));
+  });
+  test("D16 the layout's folded and onFold win over the column's own", () => {
+    const layoutFold = vi.fn(), columnFold = vi.fn();
+    render(<AgentRunLayout folded={false} onFold={layoutFold} agent={<AgentColumn agent={agent} folded onFold={columnFold} />} evidence={ev([])} />);
+    expect(screen.getByTestId("agent-column")).not.toHaveAttribute("hidden");
+    fireEvent.click(screen.getByLabelText("Fold the agent"));
+    expect(layoutFold).toHaveBeenCalledWith(true);
+    expect(columnFold).not.toHaveBeenCalled();
+  });
+  test("D17 a lab's own onCallChange and the chat's tool row both get the call", () => {
+    const labCall = vi.fn();
+    render(<AgentRunLayout agent={<AgentColumn agent={agent} turns={[{ id: 1, you: "a", text: "t" }]} />} evidence={ev([H(1, { kind: "tool-dispatched", request: req("/tool") })], { onCallChange: labCall })} />);
+    expect(labCall).toHaveBeenCalled();
+    expect(screen.getByTestId("agent-api-call")).toHaveTextContent("/tool");
+  });
   test("D13 an open column focuses the card when a hold arrives", () => {
     const p = (b) => <AgentColumn agent={agent} status={b ? "held" : "running"} beat={b ? card() : null} />;
     const { rerender } = render(p(false));

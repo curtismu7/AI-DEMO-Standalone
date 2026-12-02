@@ -242,7 +242,8 @@ function Chips({ chips, used, busy, focusInput }) {
 export default function AgentColumn({ agent, status = "ready", now, beat, starter, turns = [], renderTurn, scrollKey, chips, picker, foot, composer,
   folded: controlledFold, onFold, onAnswer, answerRequest: answerProp = 0 }) {
   const foldContext = useAgentFold();
-  if (onFold === undefined) onFold = foldContext.onFold;
+  // Inside AgentRunLayout the layout's fold props win over the column's own, as they did when the layout cloned the column.
+  if (foldContext.onFold !== undefined) onFold = foldContext.onFold;
   if (onAnswer === undefined) onAnswer = foldContext.onAnswer;
   // Inside AgentRunLayout the Answer request arrives through context, so a lab's own wrapper around this column still gets it.
   const answerRequest = answerProp || foldContext.answerRequest || 0;
@@ -250,7 +251,7 @@ export default function AgentColumn({ agent, status = "ready", now, beat, starte
   // The column starts OPEN (standard §1 criterion 20 and the approved mock). Only the visitor's own fold or unfold is remembered
   // per lab: a hold, Answer or Story opens the column for now and leaves that choice as it was.
   const [ownFold, setOwnFold] = useState(() => readPref(foldKey, (v) => v === "true" || v === "false", "false") === "true");
-  const folded = controlledFold ?? foldContext.folded ?? ownFold;
+  const folded = foldContext.folded ?? controlledFold ?? ownFold;
   const focusFold = useRef(false);
   const setFolded = (next, remember = true) => {
     const value = typeof next === "function" ? next(folded) : next;
@@ -274,14 +275,21 @@ export default function AgentColumn({ agent, status = "ready", now, beat, starte
   }, [folded, pending]);
   // A person's decision gets focus as a whole CARD, never its Approve button: one Enter must not approve (review of #856).
   // The card is read first; Tab then reaches Approve and Deny.
+  // The live card: the docked Beat first, then an approval in the newest turn, then the last one on the page (never an older,
+  // already answered card higher up the conversation).
   const focusBeat = () => {
-    const target = root.current?.querySelector('.beat:not([hidden]), .approval:not([hidden]), [data-testid="approval"]:not([hidden])');
+    const box = root.current;
+    const cards = box ? [...box.querySelectorAll('.approval:not([hidden]), [data-testid="approval"]:not([hidden])')] : [];
+    const target = box?.querySelector(".agentcol__beat .beat:not([hidden])") || box?.querySelector('.turn:last-child :is(.approval, [data-testid="approval"]):not([hidden])') || cards[cards.length - 1] || box?.querySelector(".beat:not([hidden])");
     if (!target) return;
     if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
     target.focus();
   };
+  // Act on an Answer pressed after this column mounted, never on an earlier one (a remounted column must not grab focus).
+  const answered = useRef(answerRequest);
   useEffect(() => {
-    if (!answerRequest) return;
+    if (!answerRequest || answerRequest === answered.current) return;
+    answered.current = answerRequest;
     setFolded(false, false);
     requestAnimationFrame(focusBeat);
   }, [answerRequest]);
