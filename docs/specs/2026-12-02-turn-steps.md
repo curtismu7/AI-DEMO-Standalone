@@ -11,8 +11,16 @@ Owner, 2026-12-02: "add the step list inside the agent reply". The approved mock
 3. The list shows while the agent is working, so it grows with the reveal, and stays after the answer (S5).
 4. A turn without `steps`, or with an empty array, renders no list: labs that pass nothing look as before (S6).
 5. Secrets in a recorded call stay hidden, as in every call line (S7).
-6. A lab with its own `renderTurn` can import `TurnSteps` and get the same list (S8).
+6. A lab with its own `renderTurn` can import `TurnSteps` and get the same list (S2 to S4 render `TurnSteps` on its own, outside the default turn).
 7. Layout: no cap on the list (rule J1); long titles and paths wrap inside the column; tokens only; text not below 13px.
+
+Added after the independent review of #872 (2026-12-02; each check failed on main first):
+
+8. A step revealed in the working turn scrolls it into view like a reply does (smart scroll's `autoKey` counts the steps; agent-run.test "a new step in the working turn").
+9. Compact is one line in every compact call line: a text request that starts with a request line shows "METHOD path"; any other text shows whole with its whitespace collapsed, cut at 120 characters with "…" (S9, S10). A redacted value in a path reads `<hidden>`, not `%3Chidden%3E` (S13).
+10. An answer hop reads "Answer to step N · status", never as a second call (S11). A step with no verdict yet shows no verdict word (S12). The step list is `aria-live="off"`: the turn list announces the reply, not each step (S14).
+11. A finished turn keeps the hops it ended with; only the working turn takes the live reveal (README and the AgentColumn header comment).
+12. A Basic credential is hidden whatever the case of "Basic", padded or not (callFixes B10c; from the review of hitl-mfa-lab-LAB #99).
 
 ## Unhappy paths
 Hops with no title (the kind is shown), unknown actor ids (shown as given), a hop with no recorded call (no call line), verdicts the table does not know (shown as the raw word), very long paths, many steps.
