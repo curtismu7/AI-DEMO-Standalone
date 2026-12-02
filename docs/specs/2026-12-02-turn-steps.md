@@ -21,6 +21,7 @@ Added after the independent review of #872 (2026-12-02; each check failed on mai
 10. An answer hop reads "Answer to step N · status", never as a second call (S11). A step with no verdict yet shows no verdict word (S12). The step list is `aria-live="off"`: the turn list announces the reply, not each step (S14).
 11. A finished turn keeps the hops it ended with; only the working turn takes the live reveal (README and the AgentColumn header comment).
 12. A Basic credential is hidden whatever the case of "Basic", padded or not (callFixes B10c; from the review of hitl-mfa-lab-LAB #99).
+13. Compact text drops transport headers (`traceparent`, `content-type`...) and reads a request line with a note after it ("POST /consent/respond (mock)") as method and path (S15; seen in hitl-mfa-lab-LAB after #874, where `traceparent` spilled into the step's call line).
 
 ## Unhappy paths
 Hops with no title (the kind is shown), unknown actor ids (shown as given), a hop with no recorded call (no call line), verdicts the table does not know (shown as the raw word), very long paths, many steps.
