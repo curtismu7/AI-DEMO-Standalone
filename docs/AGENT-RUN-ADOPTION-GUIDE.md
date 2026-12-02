@@ -8,7 +8,7 @@
 
 ## 1. The goal in one paragraph
 
-Every agent-based demo has the **same agent interface**. Going from one demo to another, the page looks and behaves the same: an "Agent run" tab that opens first, an agent column on the left (chat or one Run button), an evidence column on the right with four views (Sequence, Movie reel, Topology, Tokens), the live hop-by-hop reveal, the quiet colour look, the same composer. A lab brings **data and its own panels**; it does not restyle or rebuild the page. Nothing a lab does today is removed.
+Every agent-based demo has the **same agent interface**. Going from one demo to another, the page looks and behaves the same: an "Agent run" tab that opens first, an agent column on the left (a chat with the agent; one Run button only for a tester or tool with no agent, standard criterion 21), an evidence column on the right with four views (Sequence, Movie reel, Topology, Tokens), the live hop-by-hop reveal, the quiet colour look, the same composer. A lab brings **data and its own panels**; it does not restyle or rebuild the page. Nothing a lab does today is removed.
 
 Owner rules this guide implements:
 
@@ -33,7 +33,7 @@ Decide with this table before writing code.
 
 Cohort lists and the rollout order are in `docs/ui-audit-2026-11-27/AGENT-TAB-ROLLOUT-PLAN.md`.
 
-Pilots: **customer-agent-LAB** (chat pattern, already has its own columns and views; swap to the shared ones through the slots) and **hitl-mfa-lab** (runner pattern, its human beats stay in their existing components). Look at their PRs for a worked example before starting another lab.
+Pilots: **customer-agent-LAB** (chat pattern, already has its own columns and views; swap to the shared ones through the slots) and **hitl-mfa-lab** (chat with holds since 2026-12-02, hitl-mfa-lab-LAB PR #100; its human beats stay in their existing components). Look at their PRs for a worked example before starting another lab.
 
 ## 3. Prerequisites (in this order)
 
@@ -202,12 +202,22 @@ Things worth knowing:
 - **The seven built-in extras** (feed them, do not rebuild them): `now={nowOf(live)}` (the Now line, from the hops); `turn.governance = governanceOf(hops)` (the governance line; it claims only what the hops show: Mock reads "Simulated check", only real hops say "Ping checked this run", PERMIT needs every check to say ok, an obligation is a HOLD, a check that could not complete is ERROR, anything else claims nothing); `chips.items[].stops` (or `outcome: "DENY" | "HOLD"`) for the "Try a case that stops" group, and `chips.tryNext = false` for runner use cases; `onReplay={live.replay}` and `saveTurns={turns.slice(-1)}` on `EvidenceColumn` for Replay and Save run (JSON) (both stay in the header once a run has started and say "Available when the run is complete." until it is); `scrollKey` on `AgentColumn` (anything that changes when the newest turn changes) for smart scroll; `composer.disabledReason` for a Run button that is off. The copy button and the accessible Send are automatic. A lab with its own `foot` or `renderTurn` can import `CopyButton`, `tryNext` and `governanceOf` and use them itself.
 - `composer.onSubmit(text)` is uncontrolled and clears the box; pass `value` + `onChange` for a controlled one (then `onSubmit()` takes no argument).
 
-## 8. Wire the page: runner lab (the "Run button" pattern, with a hold)
+## 8. Wire the page: a lab whose runs stop for a person (a chat, with a hold)
 
-For labs with no free-text prompt (testers, approval/MFA labs). The left column is a **use-case picker + one Run button**; a hold waits for a person **inside the turn**. This is `agent-ui-mocks/web/src/mocks/TabMock.jsx`.
+Approval, MFA, CIBA and Privilege labs are agent labs, so they are a **chat** (standard criterion 21, owner 2026-12-02: "We seem to have lost the Agent interface, which was the whole idea"). Their use cases become prompts in the agent's words, and a hold waits for a person **inside the chat**. Worked example: hitl-mfa-lab-LAB PR #100 (`web/src/AgentRunTab.jsx`). The one-Run-button page (`composer.kind: "run"`, `agent-ui-mocks/web/src/mocks/TabMock.jsx`) is only for a tester or tool with no agent persona.
 
 ```jsx
 const live = useRevealedHops({ hops: run.hops, runKey: run.key });
+
+// Each use case gets a prompt worded from its own call, so the chips, the list and the tests say the same thing.
+const promptOf = (c) => `Refund ${usd(c.call.amount)}`;            // the lab's own wording, read from the case's data
+// Typed text: a listed prompt runs its case; otherwise read what the engine needs (here an amount) and let the engine decide.
+// Nothing the lab can act on: the agent asks, and nothing is sent.
+const ask = (text) => {
+  const c = cases.find((x) => promptOf(x).toLowerCase() === text.trim().toLowerCase()) || caseFromAmount(text);
+  if (!c) { addAgentTurn(text, "How much should I refund? For example: refund $300."); return; }
+  runCase(c, text);                                                   // the turn shows the visitor's own words
+};
 
 // A hold is a hop with verdict "held". The hook pauses on it (live.held === true) and the status shows "Waiting for approval".
 // When the person answers, give the SAME run (same key) its new hops: the hook carries on from where it stopped.
@@ -217,21 +227,23 @@ const decide = async (approved) => {
 };
 
 const approval = live.held ? (
-  <div className="approval" data-testid="approval">
-    <p><b>Waiting for the account owner.</b> Approve this sensitive read?</p>
+  <Beat title="Your approval is needed" generation={run.key} actions={(
     <div className="approval__actions">
       <button type="button" className="primary" onClick={() => decide(true)}>Approve</button>
       <button type="button" onClick={() => decide(false)}>Decline</button>
-    </div>
-  </div>) : null;
+    </div>)}>
+    <p><b>Waiting for you.</b> Approve this refund?</p>
+  </Beat>) : null;
 
 <AgentColumn
-  agent={{ initials: "AI", name: "Approval agent", actingFor: "the account owner" }}
+  agent={{ initials: "AI", name: "Refunds agent", actingFor: "Jordan Lee" }}
   status={live.playing ? "running" : live.held ? "held" : live.done ? "done" : "ready"}
-  starter={{ title: "Approval agent", blurb: "Pick a use case and press Run." }}
-  turns={turns /* last turn: { you: `Run: ${useCase.text}`, working: live.playing, who, text, outcome, extra: approval } */}
-  chips={{ label: "Use cases", items: cases.map((c) => ({ id: c.id, text: c.text, pressed: c.id === chosen.id, onPick: () => setChosen(c) })) }}
-  composer={{ kind: "run", label: "Run use case", running: live.playing, disabled: live.held, onSubmit: () => run(chosen) }} />
+  starter={{ title: "Ask me to refund a passenger", blurb: "Type it in your own words, or pick a prompt below." }}
+  turns={turns /* { you: <the visitor's words>, working, who, text, outcome, governance } */}
+  beat={approval}                                                     /* docks above the type box; focus goes to the card, never Approve */
+  chips={{ label: "Try one", items: plainCases.map((c) => ({ id: c.id, text: promptOf(c), onPick: () => runCase(c) })) }}
+  picker={{ heading: "All prompts", label: "All prompts", groups: [{ label: "A person decides", items: held.map((c) => ({ id: c.id, text: promptOf(c), onPick: () => runCase(c) })) }] }}
+  composer={{ kind: "chat", placeholder: "Try: refund $300", running: live.playing, onSubmit: ask }} />
 ```
 
 If the lab already has human-beat components (a consent modal, an MFA code box, a CIBA phone panel, a Privilege approval), **reuse them**: mount them where `approval` is, wired to the same handlers. Do not rebuild them; they carry tested decision logic.
@@ -394,7 +406,7 @@ with sync_playwright() as p:
 - **A lab's own copy of the column CSS overrides the shared one.** The lab's `layout.css` / `app.css` usually still carry `.agentcol`, `.evcol`, `.turn`, `.composer`, `.wtt*`, `.avatar*`, `.decision`, `.reel-vertical` rules (copied from appfire), and they load after `agent-run.css`, so they silently win (a sticky composer overlapped the chips; a 520px max-height ignored the fix). **Delete every such rule from the lab's stylesheets when you convert**; the planned check AR1 fails a lab that keeps them.
 - **`running` is not enough to stop a double send.** Two Enter presses in one breath both see `running: false`. The column therefore treats any turn with `working: true` as busy (Send, Run and the chat chips are off); so mark the turn `working` in the same event as the send, as the examples do.
 - **`composer.history` must be cleared on Reset.** "Tried" prompts are derived from it; a lab that keeps it across Reset keeps hiding chips.
-- **Freeze what a run was started from.** A runner lab's use-case chips stay clickable during a run; build the turn text and the saved file from the use case the run STARTED with (a `ran` state set when Run is pressed), not from the currently selected chip.
+- **Freeze what a run was started from.** A tester's use-case chips stay clickable during a run; build the turn text and the saved file from the use case the run STARTED with (a `ran` state set when Run is pressed), not from the currently selected chip.
 - **Unknown typed words get an honest answer**, not another prompt's reply (the reply must come from a run).
 - **`saveTurns` is the turn of the run on screen** (`turns.slice(-1)`), not the whole chat: the file's `hops` are that one run's.
 - **`.sr-only` was not in the shared stylesheet**; it is in `agent-run.css` now.
@@ -410,7 +422,7 @@ with sync_playwright() as p:
 | Components, README, pin, tests | `AI-DEMO-Standalone/shared/agent-run/` |
 | Canonical evidence (with `castHops`, `actorStrip`) | `shared/evidence/` |
 | Hop format, catalog, `enrichHop` / `validateHop` | `shared/hop-detail/` |
-| Runnable reference pages (chat, runner with a hold) | `agent-ui-mocks/web/src/mocks/ChatMock.jsx`, `TabMock.jsx` (`npm run dev`, `/#1`, `/#2`) |
+| Runnable reference pages (chat; runner with a hold, for testers only) | `agent-ui-mocks/web/src/mocks/ChatMock.jsx`, `TabMock.jsx` (`npm run dev`, `/#1`, `/#2`) |
 | The standard and the rollout plan | `docs/ui-audit-2026-11-27/UI-STANDARD.md`, `AGENT-TAB-ROLLOUT-PLAN.md` |
 | Pilot spec (customer-agent, hitl-mfa) | `docs/specs/2026-11-28-agent-run-pilot-customer-agent-hitl-mfa.md` |
 | The PR | `curtismu7/AI-DEMO-Standalone` #724 (stacked on #695) |
