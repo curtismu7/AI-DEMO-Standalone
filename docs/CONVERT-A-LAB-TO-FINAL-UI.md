@@ -94,7 +94,7 @@ Read the baseline from step 0 only to learn where to look: it reads `origin/main
 **2b. Copy.** `cp` each BEHIND file and each MISSING file over from `shared/`, byte for byte.
 - A MISSING file is copied only for a package the lab already vendors (for example `proof.js`, `fill.js`, `checkPin.mjs`, `StoryPanel.jsx` for `story`).
 - Do **not** use `scripts/revendor-all.mjs` to find what is stale: it moves only files changed since its `--since` ref (the default is `origin/main`, so with no `--since` it does nothing), requires your worktree to sit at `<labs root>/<lab>` with a clean tracked tree, and never adds a file the lab lacks. It is fine for a fleet pass; here use the loop above.
-- **DIVERGED.** Before you stop, `git diff --no-index` the lab file against the shared one. A one-line re-export shim (hitl's `web/src/components/Json.jsx` is one) is lab-owned and not a divergence. A real edit to a vendored file is `BLOCKED: DIVERGED <file>`: do not overwrite it. (ai-guard-demo-LAB hand-vendored its stylesheet and is a known case.)
+- **DIVERGED.** Before you stop, `git diff --no-index` the lab file against the shared one. A one-line re-export shim (a2a's `web/src/components/Json.jsx`, on the lab's current `main`) is lab-owned and not a divergence. A real edit to a vendored file is `BLOCKED: DIVERGED <file>`: do not overwrite it. (ai-guard-demo-LAB hand-vendored its stylesheet and is a known case.) Before calling a file DIVERGED, search that copy's blob across all canonical versions with `git log --all --find-object=<blob sha> -- shared/<package>/<file>`; record the matching commit and classify a legitimate older shared version as BEHIND, including a side branch before a squash merge (standard §6b item 2).
 
 **2c. Regenerate the pins.** Each package has its own pin format and command. Use the package's own instructions, never hand-edited hashes, and run the lab's own pin test and paste its pass:
 
@@ -110,6 +110,8 @@ Read the baseline from step 0 only to learn where to look: it reads `origin/main
 **2e. Shared components.** Replace lab CSS that duplicates a shared component (chips, notices, verdict banner, cards, key-value, wells, code, step numbers) with the shared one **once it exists on `main`** (`BUILD-MAP.md`; the W3 component CSS). Until it does, leave the lab's rule in place and record `PARKED: waits for the W3 component CSS`.
 
 **2f. The look rules.** Selection is the neutral pattern. Red fills only the primary button and a deny. No side stripe wider than 1px (S1). Text never below 13px, and rem only in shared components (T5). A toned chip always carries a word (C2). No all-caps or tracked labels.
+
+**2g. Audit the finished page, not just its shared packages.** Inspect computed text/fill pairs on lab-filled diagram boxes in both themes and re-run axe on the entire composed page, including host ARIA roles/landmarks (standard §11.19 and §11.20). Repair lab-owned CSS only; a shared defect gets its own canonical fix. Leave tests requiring the supported semantics and keep the browser/keyboard evidence.
 
 **Check:** the `cmp` loop all equal; the pin tests pass; `check-css.sh`, `check-ui-standard.sh` and the lab's tests pass or are no worse than the baseline; `check-ui-patterns` has no more DRIFT than the baseline. Do not edit `scripts/ui-pattern-converted.txt`; list the pages you believe are ready for it in the PR.
 
@@ -133,6 +135,7 @@ Read the baseline from step 0 only to learn where to look: it reads `origin/main
   - The verdict banner comes from the call's HTTP status and error: a 4xx is never ALLOWED. A run is labelled REAL only when its hops came from a real call.
   - Human beats dock in the chat (the beat slot), never over the flow. The beat slot is a wave 2 component: until it is on `main`, park that item (`PARKED: waits for the beat slot`). Once shared, D1 replaces amendment 3's tall column: at 900px and wider the column is sticky with `max-height: calc(100dvh - 2 * var(--s-4))`; only the transcript scrolls and Beat/Now/composer remain in its dock.
 - Wave 4 diagrams use the shared D7 package in `web/src/diagram-kit/controls/`: `useRunStepper(hops, verdictId, onReset)` plus `StepperBar`. Reset stops the walk, and the single `onReset` callback cancels a running draw and restores the initial box positions. Vendor its stylesheet and regenerate `controls.sha256` using its header. It is independent of Motion, React Flow and the optional animation package.
+- **A lab without animation does not add Motion.** Check actual `motion`, `motion/react` and `framer-motion` imports; TopologyView alone does not imply the optional `diagram-kit/animation/` package. Do not remove a real runtime dependency or add Motion just to satisfy a check. The current error in `check-motion-version.mjs` for a proven non-user is an **OPEN** checker defect: record it with the main baseline, not as full green, and fix the checker separately (standard §4.6 and §11.18).
 - **The Flow view stays off** unless the owner named this lab and said to turn it on (so far: `hitl-mfa-lab-LAB`). The lab keeps Sequence as its default.
 - Lab-specific items in `BUILD-MAP.md` (for example hitl's stranded-receipt server bug) are wave 3 work and need the owner's go. Do not fix them unless you were told to.
 - **Check:** the guide's section 12 browser walk and section 14 definition of done, pasted in the PR, plus a test for each rule in the list above.
@@ -149,6 +152,7 @@ Read the baseline from step 0 only to learn where to look: it reads `origin/main
 - **Labels that come from the vendored `shared/evidence/lanes.js`** ("Mock IdP", "Gateway", "Authorize", "Privilege gateway" and the rest) **wait for the owner's decision on §9.4 question 2** (a per-lab label override is not built). Do not edit the vendored file and do not invent an override. List each as `PARKED: owner decision 9.4-2`.
 - A glossary row marked **owner must confirm** is not applied; list it.
 - **No release label names a feature** (standard §9.5): no "H2 2026" or "release tab" anywhere a visitor can see. Use the real names in its table; a citation keeps its deck, slide and release date. Ids such as `#h2` stay.
+- **Postman and MCP visitors count too.** Rename those visitor-facing names as well as JSX, then regenerate and run the Postman collection check (standard §9.5). For cimd, set the spec's source folder name to `MCP gateway simulation`, keep its `mockOnly: true` (the generator adds the suffix) and use `MCP gateway simulation (MOCK ONLY)` for the companion MCP tool title.
 - **Check:** a test, or a recorded grep over the lab-owned rendered text, that the retired words ("broker", and a lone "Gateway" where the lab shows the AI Gateway) are gone from the default run.
 
 ### Step 8. Airline default (business-story labs only)
