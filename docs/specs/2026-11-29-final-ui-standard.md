@@ -126,7 +126,7 @@ Every lab tells one run as a story a room can follow: the chat asks, the flow sh
 22. **Step titles are plain English** (owner, 2026-12-02).
     - Every step title a viewer reads (the step list in the agent's reply, Sequence, Movie reel, Flow, Topology labels and the step detail) says what happened in a few plain words a non-engineer understands: "Call the refund tool", "Ask the policy", "Wait for your approval", "Retry with the approval receipt".
     - Never a protocol method, a function, a path or an identifier: not `tools/call`, `evaluateAmountPolicy`, `POST /token` or `create_transfer`. That detail stays visible on the call line under the title (criterion 19), so nothing is lost.
-    - The title is the lab's hop data (`hop.title`); the shared components never rewrite it. A hop with no title falls back to its `kind`, which is a slug, so every hop the engine emits has a title, in Mock and in Real.
+    - The title is the lab's hop data (`hop.title`); the shared components never rewrite it. A hop with no title falls back to its `kind`, which is a slug, so every hop the engine emits has a title, in Mock and in Real. Trap: `enrichHop` (shared/hop-detail) sets `title` from the catalog entry, and the catalog titles a `tool-call` as "tools/call", so set the plain title **after** `enrichHop` (hitl-mfa-lab-LAB #101, `server/src/hopsOf.js`).
     - Product names stay as written (§9): "Ask PingOne Authorize", "Send a PingID push".
     - Tests: a lab test that every hop its engine emits, in every use case and mode, has a `title` that is not its `kind` and does not look like code: no leading HTTP method (`/^(GET|POST|PUT|PATCH|DELETE)\b/`), no `word/word` method (`/^[a-z]+\/[a-z]/i`), no call parentheses (`/\w\(/`), no `snake_case` (`/[a-z]_[a-z]/`).
 
