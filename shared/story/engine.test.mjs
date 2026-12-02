@@ -260,6 +260,24 @@ test('Play waits for an async press action before advancing (no covered evidence
   assert.equal(r.story.state().status, 'waiting');
 });
 
+test('Pause, manual input, Next or Back during an awaited Play press never advances afterward', async () => {
+  for (const control of ['pause', 'manualInput', 'next', 'back']) {
+    let release; const pending = new Promise((resolve) => { release = resolve; });
+    const r = rig(); r.host.send = (s) => { r.host.sent.push(s.key); return pending; };
+    await r.story.start(); await go(r.story.next()); r.story.setSpeed('faster');
+    r.story.play(); await r.clk.advance(4500); await tick();
+    r.story[control](); await tick();
+    if (control === 'next') { r.host.finishRun(true); await tick(); }
+    const before = r.story.state();
+    const expected = { pause: 'p_prompt', manualInput: 'p_prompt', next: 'p_handoff', back: 'opening' };
+    assert.equal(before.key, expected[control]);
+    release(); await tick(); await tick();
+    assert.equal(r.story.state().key, before.key, `${control}: the late press completion does not move the viewer off this step`);
+    assert.equal(r.story.state().playing, before.playing);
+    assert.equal(r.story.state().paused, before.paused);
+  }
+});
+
 // ---- regressions found by the independent review (each fails on the code before the fix)
 test('Pause while waiting for a run, then Resume after it finished: the new bubble gets its own hold, and the old prompt is not sent again', async () => {
   const r = rig(); await r.story.start(); r.story.play(); await tick();
