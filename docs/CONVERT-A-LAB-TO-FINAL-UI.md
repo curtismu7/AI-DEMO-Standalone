@@ -79,7 +79,7 @@ Where a command below runs matters. The **meta checkout** is `~/Development/AI-D
 
 ### Step 1. Classify the lab
 Decide from the files, not from the name. Write it down; the rest depends on it.
-- **Agent run:** `web/src/agent-run/EvidenceColumn.jsx` or an `AgentRunTab` means yes. Chat pattern, runner pattern, or none (`AGENT-RUN-ADOPTION-GUIDE.md` section 2). Any lab with an agent is a chat, even if it was built as a runner: the runner pattern is only for a tester or tool with no agent (standard criterion 21, owner 2026-12-02).
+- **Agent run:** `web/src/agent-run/EvidenceColumn.jsx` or an `AgentRunTab` means yes. Whether it gets the tab (`AGENT-RUN-ADOPTION-GUIDE.md` section 2), then chat (sections 7 and 8) or, for a tester or tool with no agent, one Run button. Any lab with an agent is a chat, even if it was built as a runner: the runner pattern is only for a tester or tool with no agent (standard criterion 21, owner 2026-12-02).
 - **Business story:** vertical packs (`cast.js`, `DEFAULT_VERTICAL`) or story text about a business. If yes, step 8 applies. Protocol, token, diagram, tool and launcher labs have none.
 - **Story mode:** `web/src/story/` and `GET /api/story`.
 - **Video recorder:** `video/take.py`.
@@ -133,6 +133,8 @@ Read the baseline from step 0 only to learn where to look: it reads `origin/main
   - Every view draws from the revealed slice, one hop per tick; the header reads "n of N hops" while drawing.
   - A retry after a hold joins the same run (same `runKey`) and never restarts at hop 1; the approve controls appear when the held hop is drawn.
   - The verdict banner comes from the call's HTTP status and error: a 4xx is never ALLOWED. A run is labelled REAL only when its hops came from a real call.
+  - A lab with an agent is a chat (criterion 21): greeting, type box with Send, Try one chips and All prompts that send, the visitor's words as the turn; no Run button. Tests: `AGENT-RUN-ADOPTION-GUIDE.md` section 11.
+  - Every step title is plain English (criterion 22): never `tools/call`, a function name, a path or `snake_case`; the method stays on the call line. Test that every hop the engine emits has such a title.
   - Human beats dock in the chat (the beat slot), never over the flow. The beat slot is a wave 2 component: until it is on `main`, park that item (`PARKED: waits for the beat slot`). Once shared, D1 replaces amendment 3's tall column: at 900px and wider the column is sticky with `max-height: calc(100dvh - 2 * var(--s-4))`; only the transcript scrolls and Beat/Now/composer remain in its dock.
 - Wave 4 diagrams use the shared D7 package in `web/src/diagram-kit/controls/`: `useRunStepper(hops, verdictId, onReset)` plus `StepperBar`. Reset stops the walk, and the single `onReset` callback cancels a running draw and restores the initial box positions. Vendor its stylesheet and regenerate `controls.sha256` using its header. It is independent of Motion, React Flow and the optional animation package.
 - **A lab without animation does not add Motion.** Check actual `motion`, `motion/react` and `framer-motion` imports; TopologyView alone does not imply the optional `diagram-kit/animation/` package. Do not remove a real runtime dependency or add Motion just to satisfy a check. The current error in `check-motion-version.mjs` for a proven non-user is an **OPEN** checker defect: record it with the main baseline, not as full green, and fix the checker separately (standard §4.6 and §11.18).

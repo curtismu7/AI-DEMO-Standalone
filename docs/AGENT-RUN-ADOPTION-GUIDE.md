@@ -33,7 +33,7 @@ Decide with this table before writing code.
 
 Cohort lists and the rollout order are in `docs/ui-audit-2026-11-27/AGENT-TAB-ROLLOUT-PLAN.md`.
 
-Pilots: **customer-agent-LAB** (chat pattern, already has its own columns and views; swap to the shared ones through the slots) and **hitl-mfa-lab** (chat with holds since 2026-12-02, hitl-mfa-lab-LAB PR #100; its human beats stay in their existing components). Look at their PRs for a worked example before starting another lab.
+Pilots: **customer-agent-LAB** (chat pattern, already has its own columns and views; swap to the shared ones through the slots) and **hitl-mfa-lab** (a chat with holds in draft hitl-mfa-lab-LAB PR #100, not on its `main` yet: read the PR; its human beats stay in their existing components). Look at their PRs for a worked example before starting another lab.
 
 ## 3. Prerequisites (in this order)
 
@@ -123,7 +123,7 @@ Engine rules (enforced by `hopDetail.mjs` and its tests):
 
 ## 7. Wire the page: chat lab (the "Chat" pattern)
 
-This is the runnable `agent-ui-mocks/web/src/mocks/ChatMock.jsx`, with the engine call made real. Run the mocks to see it: `cd agent-ui-mocks/web && npm install && npm run dev`, then `/#1` (chat lab) and `/#2` (runner lab).
+This is the runnable `agent-ui-mocks/web/src/mocks/ChatMock.jsx`, with the engine call made real. Run the mocks to see it: `cd agent-ui-mocks/web && npm install && npm run dev`, then `/#1` (chat lab) and `/#2` (a tester page: one Run button, no agent).
 
 ```jsx
 // web/src/AgentRunTab.jsx
@@ -199,51 +199,62 @@ Things worth knowing:
 - `status` accepts `idle | ready | running | waiting | held | handoff | done | refused` (always a word, never colour alone).
 - **History** (Up/Down) is built from `turns` (`you` or `said`). If your lab persists conversations, pass `composer.history` (oldest first) instead.
 - **Suggestions**: `composer.suggestions = { label, items: [{ id, text }] }`, the possible prompts for the use case the visitor just selected. Choosing one fills the box; the visitor edits it and presses Enter. With no alternatives the drop-down is hidden. **Add at least three phrasings per use case to the lab's data**: that is lab content work, not component work.
-- **The seven built-in extras** (feed them, do not rebuild them): `now={nowOf(live)}` (the Now line, from the hops); `turn.governance = governanceOf(hops)` (the governance line; it claims only what the hops show: Mock reads "Simulated check", only real hops say "Ping checked this run", PERMIT needs every check to say ok, an obligation is a HOLD, a check that could not complete is ERROR, anything else claims nothing); `chips.items[].stops` (or `outcome: "DENY" | "HOLD"`) for the "Try a case that stops" group, and `chips.tryNext = false` for runner use cases; `onReplay={live.replay}` and `saveTurns={turns.slice(-1)}` on `EvidenceColumn` for Replay and Save run (JSON) (both stay in the header once a run has started and say "Available when the run is complete." until it is); `scrollKey` on `AgentColumn` (anything that changes when the newest turn changes) for smart scroll; `composer.disabledReason` for a Run button that is off. The copy button and the accessible Send are automatic. A lab with its own `foot` or `renderTurn` can import `CopyButton`, `tryNext` and `governanceOf` and use them itself.
+- **The seven built-in extras** (feed them, do not rebuild them): `now={nowOf(live)}` (the Now line, from the hops); `turn.governance = governanceOf(hops)` (the governance line; it claims only what the hops show: Mock reads "Simulated check", only real hops say "Ping checked this run", PERMIT needs every check to say ok, an obligation is a HOLD, a check that could not complete is ERROR, anything else claims nothing); `chips.items[].stops` (or `outcome: "DENY" | "HOLD"`) for the "Try a case that stops" group, and `chips.tryNext = false` for a tester's use cases; `onReplay={live.replay}` and `saveTurns={turns.slice(-1)}` on `EvidenceColumn` for Replay and Save run (JSON) (both stay in the header once a run has started and say "Available when the run is complete." until it is); `scrollKey` on `AgentColumn` (anything that changes when the newest turn changes) for smart scroll; `composer.disabledReason` for a Run button that is off. The copy button and the accessible Send are automatic. A lab with its own `foot` or `renderTurn` can import `CopyButton`, `tryNext` and `governanceOf` and use them itself.
 - `composer.onSubmit(text)` is uncontrolled and clears the box; pass `value` + `onChange` for a controlled one (then `onSubmit()` takes no argument).
 
 ## 8. Wire the page: a lab whose runs stop for a person (a chat, with a hold)
 
-Approval, MFA, CIBA and Privilege labs are agent labs, so they are a **chat** (standard criterion 21, owner 2026-12-02: "We seem to have lost the Agent interface, which was the whole idea"). Their use cases become prompts in the agent's words, and a hold waits for a person **inside the chat**. Worked example: hitl-mfa-lab-LAB PR #100 (`web/src/AgentRunTab.jsx`). The one-Run-button page (`composer.kind: "run"`, `agent-ui-mocks/web/src/mocks/TabMock.jsx`) is only for a tester or tool with no agent persona.
+Approval, MFA, CIBA and Privilege labs are agent labs, so they are a **chat** (standard criterion 21, owner 2026-12-02: "We seem to have lost the Agent interface, which was the whole idea"). Their use cases become prompts in the agent's words, and a hold waits for a person **inside the chat**. Worked example: hitl-mfa-lab-LAB draft PR #100 (`web/src/AgentRunTab.jsx`: `promptOf`, `caseFor`), not on its `main` yet. The one-Run-button page (`composer.kind: "run"`, `agent-ui-mocks/web/src/mocks/TabMock.jsx`) is only for a tester or tool with no agent persona.
 
 ```jsx
+import AgentColumn from "./agent-run/AgentColumn.jsx";
+import Beat from "./agent-run/Beat.jsx";
+import useRevealedHops from "./agent-run/useRevealedHops.js";
+// The lab's own (as in section 7): cases (its use cases), runCase(case, said) (starts a run, adds the turn with the visitor's words),
+// addAgentTurn(said, text) (a turn that sends nothing), postDecision (its existing endpoint), usd, turns/setRun state.
+
 const live = useRevealedHops({ hops: run.hops, runKey: run.key });
 
 // Each use case gets a prompt worded from its own call, so the chips, the list and the tests say the same thing.
 const promptOf = (c) => `Refund ${usd(c.call.amount)}`;            // the lab's own wording, read from the case's data
 // Typed text: a listed prompt runs its case; otherwise read what the engine needs (here an amount) and let the engine decide.
-// Nothing the lab can act on: the agent asks, and nothing is sent.
+// Nothing the lab can act on, or two readings (two amounts, an amount that is not the case's): the agent asks, and nothing is sent.
 const ask = (text) => {
-  const c = cases.find((x) => promptOf(x).toLowerCase() === text.trim().toLowerCase()) || caseFromAmount(text);
+  const c = caseFor(text, cases);                                     // hitl-mfa-lab-LAB #100 has a worked caseFor
   if (!c) { addAgentTurn(text, "How much should I refund? For example: refund $300."); return; }
   runCase(c, text);                                                   // the turn shows the visitor's own words
 };
 
 // A hold is a hop with verdict "held". The hook pauses on it (live.held === true) and the status shows "Waiting for approval".
 // When the person answers, give the SAME run (same key) its new hops: the hook carries on from where it stopped.
+// Beat locks its buttons while the answer is in flight (no double POST) and, when the promise rejects or resolves false,
+// keeps the card pending with the reason and "Try again" (standard §4.5). So: pass onApprove / onDeny, not your own buttons.
 const decide = async (approved) => {
   const res = await postDecision({ id: run.id, approved });        // the lab's existing endpoint
+  if (!res.ok) throw new Error(res.reason || "The approval could not be sent.");
   setRun((r) => ({ ...r, hops: res.hops }));                       // same key: resumes
 };
 
 const approval = live.held ? (
-  <Beat title="Your approval is needed" generation={run.key} actions={(
-    <div className="approval__actions">
-      <button type="button" className="primary" onClick={() => decide(true)}>Approve</button>
-      <button type="button" onClick={() => decide(false)}>Decline</button>
-    </div>)}>
+  <Beat title="Your approval is needed" generation={run.key} onApprove={() => decide(true)} onDeny={() => decide(false)}>
     <p><b>Waiting for you.</b> Approve this refund?</p>
   </Beat>) : null;
 
+// Group every case for the All prompts list: all of them, not only the held ones.
+const groupOf = (c) => (c.expected === "DENY" ? "Refused" : c.expected === "PERMIT" ? "Runs on its own" : "A person decides");
+const groups = ["Runs on its own", "A person decides", "Refused"].map((label) => ({ label,
+  items: cases.filter((c) => groupOf(c) === label).map((c) => ({ id: c.id, text: promptOf(c), onPick: () => runCase(c) })) }));
+const last = turns[turns.length - 1];
+
 <AgentColumn
   agent={{ initials: "AI", name: "Refunds agent", actingFor: "Jordan Lee" }}
-  status={live.playing ? "running" : live.held ? "held" : live.done ? "done" : "ready"}
+  status={live.playing || last?.working ? "running" : live.held ? "held" : live.done ? "done" : "ready"}
   starter={{ title: "Ask me to refund a passenger", blurb: "Type it in your own words, or pick a prompt below." }}
-  turns={turns /* { you: <the visitor's words>, working, who, text, outcome, governance } */}
+  turns={turns /* { you: <the visitor's words>, working, who, text, outcome, governance, steps } */}
   beat={approval}                                                     /* docks above the type box; focus goes to the card, never Approve */
-  chips={{ label: "Try one", items: plainCases.map((c) => ({ id: c.id, text: promptOf(c), onPick: () => runCase(c) })) }}
-  picker={{ heading: "All prompts", label: "All prompts", groups: [{ label: "A person decides", items: held.map((c) => ({ id: c.id, text: promptOf(c), onPick: () => runCase(c) })) }] }}
-  composer={{ kind: "chat", placeholder: "Try: refund $300", running: live.playing, onSubmit: ask }} />
+  chips={{ label: "Try one", items: cases.filter((c) => groupOf(c) === "Runs on its own").map((c) => ({ id: c.id, text: promptOf(c), onPick: () => runCase(c) })) }}
+  picker={{ heading: "All prompts", label: "All prompts", groups }}
+  composer={{ kind: "chat", placeholder: "Try: refund $300", running: live.playing || Boolean(last?.working), onSubmit: ask }} />
 ```
 
 If the lab already has human-beat components (a consent modal, an MFA code box, a CIBA phone panel, a Privilege approval), **reuse them**: mount them where `approval` is, wired to the same handlers. Do not rebuild them; they carry tested decision logic.
@@ -350,6 +361,11 @@ Also keep: the lab's whole existing suite green; the vendored-pin tests; a golde
 
 `agent-run.test.jsx` (vendored with the folder, 28 tests) covers the components: history, suggestions, spinner, composer rules, slots, four views, the hook's holds and replay. It passes in any lab that has the sibling folders.
 
+### Tests the standard's criteria 21 and 22 add (every agent lab)
+
+- **The agent is a chat (criterion 21):** the greeting (`starter`) and the type box with Send are there and there is no Run button; a typed request and a picked prompt (a chip and an All prompts option) each run, with the visitor's own words as the turn; text the lab cannot act on gets the agent's question and sends nothing; text with two readings (two amounts, a keyword case with a different amount) sends nothing either.
+- **Plain step titles (criterion 22):** every hop the engine emits, in every use case and mode, has a `title` that is not its `kind` and does not look like code (the patterns are in the standard).
+
 ## 12. Verify in a real browser (rule 9: not optional)
 
 Drive the page with Playwright (or the `webapp-testing` skill). Cover, at 1600x950 and 375 wide, light and dark:
@@ -390,6 +406,8 @@ with sync_playwright() as p:
 - [ ] Engine emits valid `demo-hop/1` in both modes; old fields unchanged.
 - [ ] "Agent run" first and default; old tabs and hash links work; tests added and updated.
 - [ ] History, prompt drop-down (3+ phrasings per use case) and the dancing Ping mark verified in a browser.
+- [ ] A lab with an agent is a chat (standard criterion 21): greeting, type box with Send, Try one chips and All prompts that send; no Run button. Tests from section 11.
+- [ ] Every step title is plain English (standard criterion 22), with the section 11 test.
 - [ ] Lab suite + repo checks green on the Air (`air-test`); output pasted in the PR.
 - [ ] Browser checklist (section 12) done; screenshots in the PR.
 - [ ] Mock/Real toggle intact; no secrets; no AI attribution in commits, PR or files; GitHub account `curtismu7`.
