@@ -14,7 +14,7 @@ On a phone, keep a Story's entire caption readable without covering a small evid
 
 ## Unhappy paths
 - An evidence element whose card, highlight, and controls cannot coexist must receive a bounded readable card, not have narration removed, controls force-clicked, or layout resized outside the phone branch.
-- If the available card band is under 100 CSS px, retain the existing renderer path and report the limitation rather than invent a generic anchor or conceal the residual.
+- If the available card band is under 100 CSS px, retain the existing renderer path and report the limitation rather than invent a generic anchor or conceal the residual. At 390×300, a 134px proof strip and 49px Story bar leave only a 117px fact band: an isolated Chromium fixture verifies its 85px fact sits at 150px, while the existing caption has insufficient band and still overlaps that fact. This is an explicit remaining ultra-short-viewport limitation, not a claim of full caption/evidence clearance.
 - A missing/disconnected evidence target must leave placement unchanged and safe. A viewport resize after Story construction must read live geometry.
 
 ## Out of scope
