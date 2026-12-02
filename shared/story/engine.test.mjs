@@ -249,6 +249,17 @@ test('the slide image is passed only when the host supplies one; the repo ships 
   const r2 = rig(); r2.host.assetUrl = (n) => `/assets/${n}`; await go(r2.story.start()); assert.equal(r2.last('slide').image, '/assets/shot.jpg');
 });
 
+test('Play waits for an async press action before advancing (no covered evidence)', async () => {
+  let release; const pending = new Promise((resolve) => { release = resolve; });
+  const r = rig(); r.host.send = (s) => { r.host.sent.push(s.key); return pending; };
+  await r.story.start(); await go(r.story.next()); r.story.setSpeed('faster');
+  r.story.play(); await r.clk.advance(4500); await tick();
+  assert.equal(r.story.state().key, 'p_prompt', 'not the next caption while the press is still settling');
+  release(); await tick(); await tick();
+  assert.equal(r.story.state().key, 'p_handoff', 'the following run step begins only after the press settles');
+  assert.equal(r.story.state().status, 'waiting');
+});
+
 // ---- regressions found by the independent review (each fails on the code before the fix)
 test('Pause while waiting for a run, then Resume after it finished: the new bubble gets its own hold, and the old prompt is not sent again', async () => {
   const r = rig(); await r.story.start(); r.story.play(); await tick();
