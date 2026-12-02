@@ -79,7 +79,7 @@ Where a command below runs matters. The **meta checkout** is `~/Development/AI-D
 
 ### Step 1. Classify the lab
 Decide from the files, not from the name. Write it down; the rest depends on it.
-- **Agent run:** `web/src/agent-run/EvidenceColumn.jsx` or an `AgentRunTab` means yes. Chat pattern, runner pattern, or none (`AGENT-RUN-ADOPTION-GUIDE.md` section 2).
+- **Agent run:** `web/src/agent-run/EvidenceColumn.jsx` or an `AgentRunTab` means yes. Chat pattern, runner pattern, or none (`AGENT-RUN-ADOPTION-GUIDE.md` section 2). Any lab with an agent is a chat, even if it was built as a runner: the runner pattern is only for a tester or tool with no agent (standard criterion 21, owner 2026-12-02).
 - **Business story:** vertical packs (`cast.js`, `DEFAULT_VERTICAL`) or story text about a business. If yes, step 8 applies. Protocol, token, diagram, tool and launcher labs have none.
 - **Story mode:** `web/src/story/` and `GET /api/story`.
 - **Video recorder:** `video/take.py`.
@@ -259,7 +259,7 @@ Copy this into the PR body with evidence beside each line. Also commit it as `do
 ```
 # Final UI conversion: <lab>
 Date: <yyyy-mm-dd>   Standard: docs/specs/2026-11-29-final-ui-standard.md @ <meta commit>   PR: <url>
-Classification: agent run <chat|runner|none> · business story <yes|no> · Story <yes|no> · take <yes|no>
+Classification: agent run <chat|runner (no agent only)|none> · business story <yes|no> · Story <yes|no> · take <yes|no>
 State at the end: <complete | NOT COMPLETE: parked items below>
 
 - [ ] 2 Palette and shared packages: cmp loop all equal, pins regenerated, pin tests pass, no DIVERGED   evidence:
