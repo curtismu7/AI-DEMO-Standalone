@@ -1,6 +1,7 @@
 # Final UI standard: spec and implementation guide
 
 **Change log**
+- **2026-12-03 (locked Real on the dark bar):** §5 gains the unpressed and locked segment colours and the both-themes check; `shared/standalone-ui.css` fixed.
 - **2026-12-02 (the agent is a chat; plain step titles):** §1 gains criterion 21 (the agent is a chat: greeting, type box, prompts that send; one Run button only for a tester or tool with no agent; PR #871) and criterion 22 (step titles are plain English; owner 2026-12-02). The shared step list inside the agent's reply (`TurnSteps`, PR #872) is where viewers read those titles first. A conversion that refreshes an earlier one must check both.
 - **2026-12-01 (cimd conversion lessons):** added §11.18 to §11.21 from cimd-LAB PR #47 (open, builder-reported checks with its six CI jobs passing): scope the Motion dependency to actual animation users and fix the checker as an open separate change; inspect the combined shared/lab CSS cascade on filled diagram boxes and every page for ARIA-role/landmark errors after vendoring; verify historical shared versions before calling DIVERGED a hand-edit. Clarified that §9.5's Postman folder name omits the generated `(MOCK ONLY)` suffix. No cimd lab or shared checker is changed here, and this is not acceptance of PR #47.
 - **2026-12-01 (production-proof lessons):** added §11.10 to §11.17, production-build and browser-evidence lessons from reviewed component branches, plus first-run Story tools, docked-composer scrolling and Story slideshow geometry checks. These are implementation lessons and review requirements, not claims that every app already implements them. Finished-pilot visual approval remains open. App-specific story composition, a different desk ratio or a presenter-film traversal require an explicit owner decision and are **OPEN**, not new fleet-wide approval (§11.9, §11.11, §11.12).
@@ -537,6 +538,7 @@ Hold behaviour:
   - nav: tabs with `aria-current="page"` and the neutral selected style on the dark bar (`--on-box-line` underline)
   - tools on the right:
     - Mode segmented control: Mock | Real (Real shows a lock and "owner only" when not configured, and keeps the 409 behaviour). It shows Real only when the real path runs (§1 criterion 17)
+      - An unpressed segment has no surface of its own on the bar; a locked one also takes `--on-box` (top-menu dims it and draws the lock). Page-coloured button rules (`button[aria-disabled]`, and `.top-menu button` where `top-menu.css` loads after the shared sheet) made "Real" or "Mock" unreadable in the light theme (1.08:1, found 2026-12-03). The View popover and phone sheet keep the page colours. Check **both** segments, locked and unlocked, in both themes on the real header: a walk with Real configured never draws the locked one, and axe skips disabled controls.
     - **Present**
     - Help
     - **View** menu: theme System/Light/Dark and text size, in one menu (today they are separate controls)
