@@ -1628,3 +1628,13 @@ describe("Topology actor names follow the run", () => {
     expect(screen.getByTestId("tp-node-idp").textContent).not.toMatch(/mock/i);
   });
 });
+
+describe("Topology names follow the next run too", () => {
+  const run = (source) => [{ ...UC1_RUN[0], n: 1, from: "agent", to: "idp", title: "Token", source }];
+  test.each([["real", "mock", /Mock IdP/], ["mock", "real", /Identity provider/]])("%s then %s with the same actors", (first, second, after) => {
+    const view = (hops) => <EvidenceColumn hops={hops} shown={hops} view="topology" views={["topology"]} JsonView={JsonView} />;
+    const { rerender } = render(view(run(first)));
+    rerender(view(run(second)));
+    expect(screen.getByTestId("tp-node-idp").textContent).toMatch(after);
+  });
+});

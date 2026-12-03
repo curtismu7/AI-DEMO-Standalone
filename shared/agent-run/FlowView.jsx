@@ -67,10 +67,12 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
   const currentStep = latest ? steps.findIndex((hop) => hop.n === latest.n) : -1;
   const tone = toneOf(latest);
   const positions = useMemo(() => positionsForFlow(cast, narrow), [cast, narrow]);
+  // The names are part of the key: the next run can have the same actors and be Mock where this one was Real, or the other way round.
+  const names = cast.map((id) => actorLabel(id, ranReal(hops, id))).join("\0");
   const initialNodes = useMemo(() => cast.map((id) => ({
     id, type: "flow", position: positions[id], draggable: true,
     data: { id, label: actorLabel(id, ranReal(hops, id)), sub: actorOf(id).initials },
-  })), [cast.join("\0"), positions]);
+  })), [cast.join("\0"), names, positions]);
   const [flowNodes, setFlowNodes, onNodesChange] = useNodesState(initialNodes);
   const resetPositions = useCallback(() => {
     setOpen(null); setSelectedActor(null); setResetKey((value) => value + 1);

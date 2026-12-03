@@ -133,3 +133,14 @@ describe("a real hop never reads as mock in the reply's step list", () => {
     expect(screen.getByTestId("turn-step-1")).toHaveTextContent("BFF to Mock IdP");
   });
 });
+
+describe("a skipped step is named by its run", () => {
+  const run = (source) => [{ n: 1, from: "browser", to: "idp", title: "Sign-in", verdict: "ok", source }, { n: 2, from: "bff", to: "idp", title: "Exchange", verdict: "skip", source: "not-run" }];
+  test("in a real run it does not read as mock; in a mock run it still does", () => {
+    render(<TurnSteps steps={run("real")} />);
+    expect(screen.getByTestId("turn-step-2")).toHaveTextContent("BFF to Identity provider");
+    cleanup();
+    render(<TurnSteps steps={run("mock")} />);
+    expect(screen.getByTestId("turn-step-2")).toHaveTextContent("BFF to Mock IdP");
+  });
+});

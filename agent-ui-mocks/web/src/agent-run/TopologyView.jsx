@@ -92,7 +92,8 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView }) {
 
   const nodes = flowNodes.map((node) => ({
     ...node, zIndex: node.id === open ? 10 : undefined,
-    data: { ...node.data, lane: laneVar(node.id), on: !!sel && (sel.from === node.id || sel.to === node.id), toggle: () => setOpen((o) => (o === node.id ? null : node.id)), passport: node.id === open ? boxPassport(g, node.id) : null, JsonView },
+    // The label is read from the current graph: the node state is kept across runs with the same boxes, and the names can differ.
+    data: { ...node.data, label: g.nodes.find((n) => n.id === node.id)?.label ?? node.data.label, lane: laneVar(node.id), on: !!sel && (sel.from === node.id || sel.to === node.id), toggle: () => setOpen((o) => (o === node.id ? null : node.id)), passport: node.id === open ? boxPassport(g, node.id) : null, JsonView },
   }));
   const edges = steps.map((h, i) => {
     let [a, b] = sides(livePositions[h.from], livePositions[h.to]);

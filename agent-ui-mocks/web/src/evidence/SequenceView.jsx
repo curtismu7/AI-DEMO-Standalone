@@ -3,7 +3,7 @@ import { Tag } from "./Tag";
 import CallLine from "./CallLine";
 import { callOf, callText, statusOf } from "./calls";
 import ActorCard from "./ActorCard";
-import { actorOf, actorsIn, isNote, laneVar, ranReal, readPref, stepKey, touches, txt, verdictWord, withSkipped, writePref } from "./lanes";
+import { actorOf, actorsIn, isNote, laneVar, ranReal, readPref, stepKey, touches, txt, verdictWord, withSkipped, writePref, readsReal } from "./lanes";
 import "./evidence.css";
 
 // Lifeline sequence diagram of one run, ported from AI-DEMO2's SequenceReelDiagram + SequenceActorHeader and driven by
@@ -235,7 +235,7 @@ export default function SequenceView({ hops = [], castHops = null, selected = nu
                 ref: (el) => { rowRefs.current[h.n] = el; },
                 className: "sq-row", "data-on": on ? "true" : undefined, "data-pending": pending ? "true" : undefined, "data-verdict": h.verdict || "ok",
                 role: "button", tabIndex: h.n === tabN ? 0 : -1, "aria-current": on ? "step" : undefined,
-                "aria-label": `Step ${label}, ${actorOf(h.from, h.source === "real").label} to ${actorOf(h.to, h.source === "real").label}${pending ? ", not revealed yet" : ""}`,
+                "aria-label": `Step ${label}, ${actorOf(h.from, readsReal(h, hops)).label} to ${actorOf(h.to, readsReal(h, hops)).label}${pending ? ", not revealed yet" : ""}`,
                 "data-testid": `row-${h.n}`,
                 onClick: () => onSelect?.(h.n), onKeyDown: (e) => onRowKey(e, h.n),
               };
