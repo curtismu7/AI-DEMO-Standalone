@@ -38,6 +38,7 @@ import { actorOf, laneVar } from "../evidence/lanes";
 //                this goes through context; the prop still works). Selecting a step never changes it. It is only the
 //                newest-unassociated-turn fallback: a completed AgentColumn turn supplies its own `call`.
 //   runKey identifies a new run: Topology remounts/recomputes layout; a same-cast replay keeps positions.
+//   real         the next run will be a Real one: the starter card names the real actors (a drawn run is named by its own hops).
 //   starterCast  actor ids of the starter card shown before the first run (default browser, idp, agent, gateway, authorize, mcp), or [{ id, label }]
 //   Before the first run the column is never blank (owner amendment 1): a starter card with the cast and, under each view chip, a line saying what
 //   draws there. A view the lab supplies in viewContent keeps its own content; the card goes when the run starts.
@@ -60,7 +61,7 @@ const STARTER = {
 
 export default function EvidenceColumn({
   hops, shown, selected, onSelect, onCloseDetail, decision, started, views = ALL, graph, tokenKinds, view, onView, defaultView = "sequence",
-  viewContent = {}, JsonView, count, headerExtra, lead, replace, hint, working, onReplay, saveTurns, holds = "pause", starterCast = STARTER_CAST, onSkip, noViewText, children,
+  viewContent = {}, JsonView, count, headerExtra, lead, replace, hint, working, onReplay, saveTurns, holds = "pause", starterCast = STARTER_CAST, onSkip, noViewText, children, real = false,
   runKey = "", flowControls = true, stale = false, active = true, onCallChange,
 }) {
   const root = useRef(null);
@@ -150,7 +151,7 @@ export default function EvidenceColumn({
               <ul className="ev-starter__cast">
                 {starterCast.map((c) => {
                   const id = typeof c === "string" ? c : c.id;
-                  const a = actorOf(id);
+                  const a = actorOf(id, real);
                   return (
                     <li key={id} className="ev-starter__tile" style={{ "--lane": laneVar(id) }} data-testid={`starter-actor-${id}`}>
                       <span className="ev-ini" aria-hidden="true">{a.initials}</span>

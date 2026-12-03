@@ -122,3 +122,14 @@ describe("the agent's steps inside its reply", () => {
     expect(screen.getByTestId("turn-steps")).toHaveAttribute("aria-live", "off");
   });
 });
+
+describe("a real hop never reads as mock in the reply's step list", () => {
+  const idpHop = (source) => [{ n: 1, from: "bff", to: "idp", kind: "token-exchange", title: "Exchange", verdict: "ok", source }];
+  test("real and mock hops are named by their source", () => {
+    render(<TurnSteps steps={idpHop("real")} />);
+    expect(screen.getByTestId("turn-step-1")).toHaveTextContent("BFF to Identity provider");
+    cleanup();
+    render(<TurnSteps steps={idpHop("mock")} />);
+    expect(screen.getByTestId("turn-step-1")).toHaveTextContent("BFF to Mock IdP");
+  });
+});

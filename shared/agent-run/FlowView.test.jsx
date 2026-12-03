@@ -117,3 +117,12 @@ describe("Flow view", () => {
     expect(factorOf(650)).toBe(1);
   });
 });
+
+describe("Flow view actor names follow the run", () => {
+  it("a real run's identity provider node is not called mock", () => {
+    const real = [{ n: 1, from: "agent", to: "idp", verdict: "ok", title: "Token", source: "real" }];
+    render(<FlowView hops={real} shown={real} controls={controls()} />);
+    expect(screen.getByTestId("tp-node-idp").textContent).toMatch(/Identity provider/);
+    expect(screen.getByTestId("tp-node-idp").textContent).not.toMatch(/mock/i);
+  });
+});
