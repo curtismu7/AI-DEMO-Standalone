@@ -31,3 +31,9 @@ test('the phone sheet and the View popover are positioned against the bar, not t
   assert.match(rules('.top-menu .sheet'), /right:\s*0/);
   assert.match(rules('.top-menu .pop'), /right:\s*16px/);
 });
+
+test('the shelf prop asks /api/shelf with the lab headers; without it TopMenu makes no request', () => {
+  assert.match(jsx, /const askShelf = Boolean\(shelf\) && !shelfUrl;/);
+  assert.match(jsx, /if \(!askShelf \|\| typeof fetch !== "function"\) return undefined;/);
+  assert.match(jsx, /fetch\("\/api\/shelf", \{ credentials: opts\.credentials \|\| "omit", headers: \{ Accept: "application\/json", \.\.\.\(extra \|\| \{\}\) \} \}\)/);
+});

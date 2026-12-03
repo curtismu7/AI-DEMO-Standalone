@@ -16,7 +16,11 @@ Row: 1. `mode` — Mock | Real SEGMENTED control (neutral; Real shows a lock and
      3. `present` — Present toggle, one name everywhere, shortcut P (icon + label; label
         visually hidden 600–1199px)
      4. `talkTrack` — talk-track/script toggle
-     5. `shelfUrl` — Shelf link with the external icon (label hidden 600–1199px)
+     5. `shelfUrl` — Shelf link with the external icon (label hidden 600–1199px). A lab without the
+        URL at hand passes `shelf` instead (`true`, or `{ headers, credentials }` when every request
+        must carry the lab's headers): TopMenu asks the lab's `GET /api/shelf` (vendor
+        `shared/shelf-link-server`) once and shows the link when that returns a URL. Use it in place
+        of a `<ShelfLink/>` child, never with one
      6. `help` — the lab's documentation (icon button; a link when `href` is given, otherwise
         a button that calls `onClick`, default: go to `#readme`)
      7. View menu — theme (System/Light/Dark) and text size (S/M/L + A−/A+) in ONE popover;
