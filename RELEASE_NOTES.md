@@ -24,7 +24,7 @@ whenever you bump VERSION; never edit an old entry.
 
 **Improved**
 
-- hitl-mfa-lab-LAB (Demo, port 7680): **the final UI, and the agent is a chat again** (merged PRs #97, #98, #99, #100, #101). The Agent run tab greets you, offers Try one prompts and an All prompts list, and takes a typed request such as "Refund $450"; the amount you type is what the policy decides on. Each reply lists the agent's steps in plain English (for example "Ask the policy", "Wait for your approval"), with the call on one line and secrets hidden. The approval card stays in the chat. Mock only for this release check; Real was not exercised.
+- hitl-mfa-lab-LAB (Demo, port 7680): **the final UI, and the agent is a chat again** (merged PRs #97, #98, #99, #100, #101, #102). The Agent run tab greets you, offers Try one prompts and an All prompts list, and takes a typed request such as "Refund $450"; the amount you type is what the policy decides on. Each reply lists the agent's steps in plain English (for example "Ask the policy", "Wait for your approval"), with the call on one line and secrets hidden. The approval card stays in the chat. The lab name is the page's heading again for screen readers. Mock only for this release check; Real was not exercised.
 
 ## 3.28 (2026-12-02)
 
