@@ -20,6 +20,13 @@ whenever you bump VERSION; never edit an old entry.
 
 <!-- SHELF RELEASES BELOW — newest first, one "## version" heading per release -->
 
+## 3.28 (2026-12-02)
+
+**Improved**
+
+- coding-agents-LAB (Demo, port 7150): **two modes, Mock and Real. "Live" is gone** (merged PR #48). Who answers the hook in Real follows the settings: with both AI Gateway settings, your AI Gateway decides, and a failing gateway is answered by the failure policy, never by the lab's rules; with neither, Real runs offline on the lab's rules and says so beside every run; with only one, Real does not run and names the missing setting. An action you type yourself is now judged in Mock. A saved or configured `live` opens in Mock with a note, and an API call with `mode=live` is refused. A gateway reply that is not a verdict is shown only as its status, media type and size. Settings changes need a restart. No live AI Gateway call was made for this release.
+- coding-agents-LAB: a **Real agent tab** that runs the actual Claude Code program against a scripted local model, so nothing goes to Anthropic (merged PR #41, already pinned, noted here). It works only when the lab is run directly on your machine, not in the shelf's container.
+
 ## 3.27 (2026-12-01)
 
 **Improved**
