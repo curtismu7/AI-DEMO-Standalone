@@ -11,7 +11,8 @@
  *            (comments, tests and the vendored top-menu/ and shelf-link copies do not count)
  *   route    the server answers GET /api/shelf (mountShelfRoute from shared/shelf-link-server, or its own route), found in
  *            the lab's non-web code (server/, src/, ...; not web/, scripts/, video/, docs/ or tests)
- *   compose  a compose file (lab root or deploy/) sets SHELF_URL, because a container cannot read ~/Development/.env
+ *   compose  a compose file (lab root or deploy/) sets SHELF_URL (or SHELF_LINK_URL, where SHELF_URL means something else,
+ *            as in demo-map-LAB), because a container cannot read ~/Development/.env
  * Labs without <TopMenu> are skipped. Exit 1 when a checked lab misses any of the three.
  */
 import fs from "node:fs";
@@ -100,7 +101,7 @@ export function checkLab(labDir) {
   const composeFiles = [labDir, path.join(labDir, "deploy")].flatMap((d) => {
     try { return fs.readdirSync(d).filter((f) => /^(docker-)?compose[\w.-]*\.ya?ml$/.test(f)).map((f) => path.join(d, f)); } catch { return []; }
   });
-  const compose = composeFiles.some((f) => /^\s*-?\s*SHELF_URL\s*[:=]/m.test(fs.readFileSync(f, "utf8")));
+  const compose = composeFiles.some((f) => /^\s*-?\s*SHELF_(LINK_)?URL\s*[:=]/m.test(fs.readFileSync(f, "utf8")));
   return { link, route, compose, ok: link && route && compose };
 }
 

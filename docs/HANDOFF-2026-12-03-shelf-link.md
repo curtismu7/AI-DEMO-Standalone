@@ -59,12 +59,12 @@ Check any lab with `node scripts/check-shelf-link.mjs --root <labs root> --app <
 | wimse-lab-LAB | link, route, compose |
 | workload-cert-lab-LAB | link, route, compose |
 
-**Group C: stop and ask (write BLOCKED, change nothing).**
+**Group C: owner decisions (2026-12-03).** Older TopMenu, so the group B rules apply as well.
 
-| Lab | Question for the owner |
+| Lab | What to do |
 |---|---|
-| pingone-LAB | It already has an in-app nav link named "Shelf" (`web/src/App.jsx`, the lab's own `#/` view). A header Shelf link to the Demo Shelf would be a second "Shelf" going somewhere else. Rename the in-app one, or no header link? |
-| demo-map-LAB | `SHELF_URL` already means the shelf its Real mode reads (`http://127.0.0.1:4400`, server side). Setting it to the browser URL would change Real. Use a second variable for the link, or leave it? |
+| pingone-LAB | Rename the lab's own in-app "Shelf" (its `#/` home view) to **"Catalog"** everywhere a visitor reads it: the nav link in `web/src/App.jsx` and the breadcrumbs in `web/src/views/Playground.jsx` and `web/src/views/RunView.jsx` (grep the lab for other visible "Shelf" text, its tests, e2e and take). Internal ids (`view: 'shelf'`) may stay. Then add the header `<ShelfLink/>` as in group B, passing the lab's `x-lab-workspace` header (its tests require it on every request). |
+| demo-map-LAB | Its `SHELF_URL` is the shelf its Real mode reads (server side, loopback). Leave it alone. The header link gets its own variable **`SHELF_LINK_URL`**: in `server/src/app.js` mount the route with `mountShelfRoute(api, { env: { ...env, SHELF_URL: env.SHELF_LINK_URL }, settingsOpts })` (do not edit the vendored `shelfLink.js`), and add `SHELF_LINK_URL: ${SHELF_LINK_URL:-https://local.ping-devops.com:8443/demo-shelf}` to the compose file. Add a server test that `/api/shelf` returns `SHELF_LINK_URL`, not `SHELF_URL`. |
 
 Re-run the checker before you start: a lab may have changed since this scan.
 
@@ -86,7 +86,7 @@ Re-run the checker before you start: a lab may have changed since this scan.
 ```
 You are fixing the missing Shelf link in the Ping demo labs, one lab at a time.
 Read docs/HANDOFF-2026-12-03-shelf-link.md in curtismu7/AI-DEMO-Standalone first (on main once meta PR #888 merges; until then on branch fix/topmenu-shelf-fallback), then the Shelf item in step 3 of docs/CONVERT-A-LAB-TO-FINAL-UI.md.
-Labs: <one lab | group B | all of groups A and B>. Group A waits until #888 is merged. Group C: write BLOCKED with the question and change nothing.
+Labs: <one lab | groups B and C | all of groups A, B and C>. Group A waits until #888 is merged. Group C follows the owner's decisions in its table.
 Worktrees only, curtismu7 only, no AI attribution, never edit a vendored copy, Mock only, one PR per lab, never merge.
 Report per lab: PR number, the checker line, test counts, what you saw in the browser, every BLOCKED question.
 ```

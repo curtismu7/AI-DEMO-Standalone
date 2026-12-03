@@ -88,3 +88,9 @@ test("the route may live outside server/ and the compose file in deploy/", () =>
   const r = checkLab(lab(root, "d", { app: "<TopMenu shelf />", server: null, compose: null, extra: { "src/shelfLink.js": "router.get('/api/shelf', h);\n", "deploy/docker-compose.yml": COMPOSE } }));
   assert.deepEqual(r, { link: true, route: true, compose: true, ok: true });
 });
+
+test("SHELF_LINK_URL in compose also counts (demo-map-LAB keeps SHELF_URL for its Real shelf)", () => {
+  const root = tmp();
+  const r = checkLab(lab(root, "m", { app: "<TopMenu shelf />", compose: "services:\n  lab:\n    environment:\n      SHELF_LINK_URL: ${SHELF_LINK_URL:-}\n" }));
+  assert.equal(r.compose, true);
+});
