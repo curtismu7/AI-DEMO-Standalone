@@ -118,6 +118,7 @@ Read the baseline from step 0 only to learn where to look: it reads `origin/main
 ### Step 3. Header
 - The shared `top-menu` with the lab's tabs passed as `children` (the nav slot): one row from 900px up, a neutral Mock | Real switch, "Present", one View menu (theme and text size), and a phone menu sheet below 600px (see standard §5 for what the phone bar shows; verify it in the browser and report what you see).
 - Remove any second theme or text-size control in the lab. The header View menu is the only one.
+- **The Shelf link stays** (owner, 2026-12-03; it went missing in privilege-semantic-cache-LAB #13). Keep a lab's existing `<ShelfLink/>` child or `shelfUrl`; otherwise pass `shelf` to TopMenu (`shelf={{ headers: () => ({ ... }) }}` when the lab's tests require its headers on every request), never both. The server must answer `GET /api/shelf`: vendor `shared/shelf-link-server/shelfLink.js` and call `mountShelfRoute(router)` where it is missing, and set `SHELF_URL: ${SHELF_URL:-https://local.ping-devops.com:8443/demo-shelf}` in the compose file (a container cannot read `~/Development/.env`). **Check:** `node scripts/check-shelf-link.mjs --root <labs root> --app <lab>` prints `OK`, and the browser shows Shelf in the bar (an icon from 600 to 1199px, in the phone menu below 600px).
 - **Test ids changed.** The bare `mode-select`, `theme-select`, `font-select` and `font-stepper` are gone. The new ones are `mode-seg`, `mode-mock`, `mode-real`, `view-menu`, `view-pop`, `menu-button`, `menu-sheet`, and, inside the View menu, `<prefix>-theme-<value>`, `<prefix>-font-<size>` and `<prefix>-font-stepper`. Grep the lab's tests, e2e and `video/take.py` for the old bare ids (`git grep -nE 'mode-select|theme-select|font-select|font-stepper'`) and move every hit. A selector that is guarded by `.count()` fails silently, so check by running it, not by reading it. There are no compatibility ids.
 - **Check:** the lab's e2e passes; the browser check in step 11.
 
@@ -173,7 +174,7 @@ Read the baseline from step 0 only to learn where to look: it reads `origin/main
 
 ### Step 11. Verify
 Paste in the PR body:
-1. the lab's tests (command and counts); `check-css.sh`, `check-pins.sh` and `check-ui-patterns` from the meta checkout; `check-ui-standard.sh` with the variable from step 0; the `cmp` loop from step 2 (all equal);
+1. the lab's tests (command and counts); `check-css.sh`, `check-pins.sh`, `check-ui-patterns` and `check-shelf-link.mjs --app <lab>` from the meta checkout; `check-ui-standard.sh` with the variable from step 0; the `cmp` loop from step 2 (all equal);
 2. the browser walk. Run `node scripts/ui-walk.mjs <url> --width 1600x950|375x812 --theme light|dark --json <scratch>/walk.json` from a scratch folder where you ran `npm i playwright axe-core` (never add them to a repo), and the Story walk (`shared/story/tools/walk.py`). Cover light and dark, 1600 and 375, the empty state and a long name. **Read the screenshots yourself.** If you cannot view images, write "visual check NOT DONE" in the PR and the report: the DOM checks do not replace it. Give the owner URLs in the lab-proxy form (`https://local.ping-devops.com:8443/<lab>/`), never `127.0.0.1`;
 3. the rehearsal for a lab with a take (step 9);
 4. the expected red (V1 and similar) next to the lab's `main` baseline, if the lab's CI downloads the canonical sheet.
@@ -265,7 +266,7 @@ Classification: agent run <chat|runner (no agent only)|none> · business story <
 State at the end: <complete | NOT COMPLETE: parked items below>
 
 - [ ] 2 Palette and shared packages: cmp loop all equal, pins regenerated, pin tests pass, no DIVERGED   evidence:
-- [ ] 3 Header: shared top-menu, one View menu, test ids moved                    evidence:
+- [ ] 3 Header: shared top-menu, one View menu, test ids moved, Shelf link (check-shelf-link OK)   evidence:
 - [ ] 4 Mode modal with honest lines                                              evidence:
 - [ ] 5 Agent run per the guide and the standard's rules                          evidence:   (or N/A: reason)
 - [ ] 6 Story: current overlay, wiring, effects                                   evidence:   (or N/A: reason)
@@ -323,6 +324,7 @@ This runbook points at documents instead of copying them, so most changes land i
 - **zsh does not word-split variables,** and `git show "$c:path"` breaks in zsh; write `"${c}:path"` and use arrays. `sed -i` and `\b` differ on macOS; use Python or perl.
 - **Another agent may move `main` or push to your branch.** `git fetch` and re-read the PR head right before every push.
 - **A passing grep is not a passing page.** Read the screenshots.
+- **The Shelf link disappears without a red check** (privilege-semantic-cache-LAB #13, 2026-12-03): TopMenu shows it only when the lab passes `shelf`, `shelfUrl` or a `<ShelfLink/>` child, and nothing failed when it went. A grep for `ShelfLink` matches the vendored TopMenu's own comment, so use `check-shelf-link.mjs`, which skips comments and vendored copies.
 - **From the first conversion (a2a-lab-LAB #41, 2026-11-30):**
   - A lab class named like a shared one is restyled by it: `.seg` used for a row of buttons became a grey box. Rename the lab's class.
   - The lab's `app.css` loads after the shared sheet, so a lab `.shell-nav { display: flex }` beats the shared rule that hides the tabs on a phone. Put the lab's layout under `@container shell`.
