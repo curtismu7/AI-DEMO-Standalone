@@ -20,6 +20,12 @@ whenever you bump VERSION; never edit an old entry.
 
 <!-- SHELF RELEASES BELOW — newest first, one "## version" heading per release -->
 
+## 3.31 (2026-12-03)
+
+**Improved**
+
+- coding-agents-LAB (Demo, port 7150): the Claude sandbox's **default task now finishes inside the page** (merged PR #50). With the old wording Claude asked for approval in words and stopped, and the page has no reply box. The task now tells Claude to propose the change with its write tool, where the approval card is.
+
 ## 3.30 (2026-12-03)
 
 **Improved**
