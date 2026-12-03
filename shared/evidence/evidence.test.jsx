@@ -502,3 +502,16 @@ describe("SequenceView castHops and actorStrip (the agent-run page)", () => {
     expect(document.querySelector(".ev-actorcard-dialog, [data-testid=actor-card]")).not.toBeNull();
   });
 });
+
+describe("actor labels follow the hop's source", () => {
+  const hop = (source) => ({ n: 1, kind: "sign-in", from: "browser", to: "idp", title: "Sign-in", verdict: "ok", source });
+  test("a real hop never reads as mock; a mock hop still does", () => {
+    render(<MovieReel hops={[hop("real")]} />);
+    expect(screen.getByRole("button", { name: /Step 1/ }).textContent).toMatch(/Identity provider/);
+    expect(document.body.textContent).not.toMatch(/mock/i);
+    cleanup();
+    render(<MovieReel hops={[hop("mock")]} />);
+    expect(screen.getByRole("button", { name: /Step 1/ }).textContent).toMatch(/Mock IdP/);
+    for (const id of ["idp", "llm"]) { expect(actorOf(id, true).role).not.toMatch(/mock/i); expect(actorOf(id).role).toMatch(/mock/i); }
+  });
+});
