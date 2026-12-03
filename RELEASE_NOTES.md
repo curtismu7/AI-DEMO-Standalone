@@ -20,6 +20,13 @@ whenever you bump VERSION; never edit an old entry.
 
 <!-- SHELF RELEASES BELOW — newest first, one "## version" heading per release -->
 
+## 3.30 (2026-12-03)
+
+**Improved**
+
+- coding-agents-LAB (Demo, port 7150): **the Claude API sandbox and the "Run with Claude Code" guide** (merged PR #49). In the Claude terminal, `Real Claude · simulated tools` lets a real Claude model read and, with your approval, rewrite small files held only in the browser: no disk, shell or tools of your machine. Every send needs its own consent, a task takes at most three model calls, and a reply can be up to 4096 output tokens. **The key setting changed:** the lab now reads the shared `ANTHROPIC_API_KEY` and no longer reads `CODING_AGENTS_LAB_CLAUDE_API_KEY`. With no key it stays offline. Also fixed: unreadable text boxes in the Claude terminal.
+- demo-shelf-LAB: the Coding Agents LAB card no longer says it opens in Real or names a Live mode (merged PR #125).
+
 ## 3.29 (2026-12-02)
 
 **Improved**
