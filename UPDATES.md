@@ -11,4 +11,4 @@ To clear the notice: empty the file (or delete everything after the marker) and 
 
 <!-- SHELF NOTICE BELOW — text after this marker is shown to users -->
 
-3.30: **coding-agents-LAB** adds a Claude API sandbox with simulated tools, and now reads the shared `ANTHROPIC_API_KEY` (the old `CODING_AGENTS_LAB_CLAUDE_API_KEY` is no longer read). Run update to pick it up.
+3.31: **coding-agents-LAB** — the Claude sandbox's default task now gets as far as the file write and its approval card. Run update to pick it up.
