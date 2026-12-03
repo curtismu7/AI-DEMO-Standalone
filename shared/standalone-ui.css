@@ -714,6 +714,13 @@ button[aria-pressed="true"] {
 .shell-bar .seg button {
   color: color-mix(in srgb, var(--on-box) 80%, transparent);
 }
+/* Locked (Real not configured): the general button[aria-disabled] rule paints a page surface, which on the dark bar
+   hid the word in the light theme. Keep the bar's colours; the lock icon and top-menu's dimming still say it is locked.
+   Header row only: the View popover and phone sheet are page-coloured panels and keep the general rule. */
+.shell-bar .top-menu__row .seg button[aria-disabled="true"]:not([aria-pressed="true"]) {
+  background: transparent;
+  color: var(--on-box);
+}
 .shell-bar .seg button[aria-pressed="true"] {
   background: color-mix(in srgb, var(--on-box) 16%, transparent);
   color: var(--on-box);

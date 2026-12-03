@@ -80,3 +80,13 @@ test('content wraps without overlap between slots or long strings', () => {
   }
   assert.equal(declaration('.beat__head', 'flex-wrap'), 'wrap');
 });
+
+// The general disabled rule paints a page-coloured button; on the dark header that put the bar's near-white text
+// on a light surface in the light theme, and the word "Real" disappeared (1.64:1, privilege-semantic-cache-LAB, 2026-12-03).
+test('a locked segment in the header row keeps the bar colours, without reaching the page-coloured menu panels', () => {
+  const locked = rules.filter((r) => /\.seg button\[aria-disabled="true"\]/.test(r.selector));
+  assert.equal(locked.length, 1, 'one rule');
+  assert.equal(locked[0].selector, '.shell-bar .top-menu__row .seg button[aria-disabled="true"]:not([aria-pressed="true"])');
+  assert.equal(declaration(locked[0].selector, 'background'), 'transparent');
+  assert.equal(declaration(locked[0].selector, 'color'), 'var(--on-box)');
+});
