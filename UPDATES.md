@@ -11,4 +11,4 @@ To clear the notice: empty the file (or delete everything after the marker) and 
 
 <!-- SHELF NOTICE BELOW — text after this marker is shown to users -->
 
-3.28: **coding-agents-LAB** now has two modes, Mock and Real; Live is gone. Real uses your AI Gateway when both its settings are set, and runs offline on the lab's rules when neither is. Run update to pick it up.
+3.29: **hitl-mfa-lab-LAB** has the new UI: the agent is a chat again, and each reply lists its steps in plain English. Run update to pick it up.
