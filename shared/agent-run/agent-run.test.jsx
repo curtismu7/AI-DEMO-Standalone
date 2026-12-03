@@ -1619,3 +1619,22 @@ describe("review fix: a turn with an approval card shows whole when it fits (the
     expect(el.scrollTop).toBe(Math.max(0, 0 + 120 + 8 - 250)); // the card's bottom at the scroller's bottom (the approval element sits at offsetTop 0 in jsdom)
   });
 });
+
+describe("Topology actor names follow the run", () => {
+  test("a real run's identity provider box is not called mock", () => {
+    const real = [{ ...UC1_RUN[0], n: 1, from: "agent", to: "idp", title: "Token", source: "real" }];
+    render(<EvidenceColumn hops={real} shown={real} view="topology" views={["topology"]} JsonView={JsonView} />);
+    expect(screen.getByTestId("tp-node-idp").textContent).toMatch(/Identity provider/);
+    expect(screen.getByTestId("tp-node-idp").textContent).not.toMatch(/mock/i);
+  });
+});
+
+describe("Topology names follow the next run too", () => {
+  const run = (source) => [{ ...UC1_RUN[0], n: 1, from: "agent", to: "idp", title: "Token", source }];
+  test.each([["real", "mock", /Mock IdP/], ["mock", "real", /Identity provider/]])("%s then %s with the same actors", (first, second, after) => {
+    const view = (hops) => <EvidenceColumn hops={hops} shown={hops} view="topology" views={["topology"]} JsonView={JsonView} />;
+    const { rerender } = render(view(run(first)));
+    rerender(view(run(second)));
+    expect(screen.getByTestId("tp-node-idp").textContent).toMatch(after);
+  });
+});

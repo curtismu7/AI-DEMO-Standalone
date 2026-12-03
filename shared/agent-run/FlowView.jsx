@@ -4,7 +4,7 @@ import "@xyflow/react/dist/style.css";
 import { ArrowNoLabel, EdgeLabels, FitOpen, PassportActions } from "../diagram-kit/DiagramKit.jsx";
 import { boxPassport, sidePoint } from "../diagram-kit/diagramKit.js";
 import ArrowAnimation from "../diagram-kit/animation/ArrowAnimation.jsx";
-import { actorOf } from "../evidence/lanes";
+import { actorOf, ranReal } from "../evidence/lanes";
 import MovieReel from "../evidence/MovieReel";
 import StepDetailPanel from "../evidence/StepDetailPanel";
 import FlowControls, { useMediaQuery } from "./FlowControls";
@@ -67,10 +67,12 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
   const currentStep = latest ? steps.findIndex((hop) => hop.n === latest.n) : -1;
   const tone = toneOf(latest);
   const positions = useMemo(() => positionsForFlow(cast, narrow), [cast, narrow]);
+  // The names are part of the key: the next run can have the same actors and be Mock where this one was Real, or the other way round.
+  const names = cast.map((id) => actorLabel(id, ranReal(hops, id))).join("\0");
   const initialNodes = useMemo(() => cast.map((id) => ({
     id, type: "flow", position: positions[id], draggable: true,
-    data: { id, label: actorLabel(id), sub: actorOf(id).initials },
-  })), [cast.join("\0"), positions]);
+    data: { id, label: actorLabel(id, ranReal(hops, id)), sub: actorOf(id).initials },
+  })), [cast.join("\0"), names, positions]);
   const [flowNodes, setFlowNodes, onNodesChange] = useNodesState(initialNodes);
   const resetPositions = useCallback(() => {
     setOpen(null); setSelectedActor(null); setResetKey((value) => value + 1);
@@ -78,7 +80,7 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
   }, [initialNodes, setFlowNodes]);
   useEffect(() => { if (resetKey) requestAnimationFrame(() => fitView(FIT)); }, [resetKey, fitView]);
   const states = useMemo(() => nodeStates(shown, playing, done), [shown, playing, done]);
-  const graph = useMemo(() => ({ nodes: cast.map((id) => ({ id, label: actorLabel(id), group: actorOf(id).lane })), edges: hops.filter((hop) => hop.from !== hop.to && hop.verdict !== "skip").map((hop) => ({ source: hop.from, target: hop.to, label: hop.title, hop })) }), [cast, hops]);
+  const graph = useMemo(() => ({ nodes: cast.map((id) => ({ id, label: actorLabel(id, ranReal(hops, id)), group: actorOf(id).lane })), edges: hops.filter((hop) => hop.from !== hop.to && hop.verdict !== "skip").map((hop) => ({ source: hop.from, target: hop.to, label: hop.title, hop })) }), [cast, hops]);
   // Preserve the actor through a skip/self-hop so the detail does not disappear while its rail frame is selected.
   const selectedHop = shown.find((hop) => hop.n === selected) || shown.findLast?.((hop) => hop.n <= selected) || shown.at(-1);
   const [selectedActor, setSelectedActor] = useState(null);

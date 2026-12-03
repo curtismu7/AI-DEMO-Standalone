@@ -3,7 +3,7 @@ import { Tag } from "./Tag";
 import CallLine from "./CallLine";
 import { callOf, callText, statusOf } from "./calls";
 import ActorCard from "./ActorCard";
-import { actorOf, actorsIn, isNote, laneVar, readPref, stepKey, touches, txt, verdictWord, withSkipped, writePref } from "./lanes";
+import { actorOf, actorsIn, isNote, laneVar, ranReal, readPref, stepKey, touches, txt, verdictWord, withSkipped, writePref, readsReal } from "./lanes";
 import "./evidence.css";
 
 // Lifeline sequence diagram of one run, ported from AI-DEMO2's SequenceReelDiagram + SequenceActorHeader and driven by
@@ -184,7 +184,7 @@ export default function SequenceView({ hops = [], castHops = null, selected = nu
         {actorStrip && (
           <div className="sq-actors" role="group" aria-label="Actors, click one for its details">
             {cast.map((id) => {
-              const a = actorOf(id);
+              const a = actorOf(id, ranReal(castHops || shown, id));
               const st = actorState(id);
               return (
                 <button type="button" key={id} className="sq-actor" data-state={st} style={{ "--lane": laneVar(id) }} aria-pressed={actor === id}
@@ -211,7 +211,7 @@ export default function SequenceView({ hops = [], castHops = null, selected = nu
             </defs>
             {cast.map((id) => {
               const x = colX(id);
-              const a = actorOf(id);
+              const a = actorOf(id, ranReal(castHops || shown, id));
               const box = (y, h, ty, small, where) => (
                 <g role="button" tabIndex={-1} className="sq-lbtn" aria-label={`${a.label} actor details (${where})`} onClick={() => openActor(id)} onKeyDown={(e) => actorKey(e, id)}>
                   <rect className="sq-lbox" x={x - laneBox / 2} y={y} width={laneBox} height={h} rx="7" />
@@ -235,7 +235,7 @@ export default function SequenceView({ hops = [], castHops = null, selected = nu
                 ref: (el) => { rowRefs.current[h.n] = el; },
                 className: "sq-row", "data-on": on ? "true" : undefined, "data-pending": pending ? "true" : undefined, "data-verdict": h.verdict || "ok",
                 role: "button", tabIndex: h.n === tabN ? 0 : -1, "aria-current": on ? "step" : undefined,
-                "aria-label": `Step ${label}, ${actorOf(h.from).label} to ${actorOf(h.to).label}${pending ? ", not revealed yet" : ""}`,
+                "aria-label": `Step ${label}, ${actorOf(h.from, readsReal(h, hops)).label} to ${actorOf(h.to, readsReal(h, hops)).label}${pending ? ", not revealed yet" : ""}`,
                 "data-testid": `row-${h.n}`,
                 onClick: () => onSelect?.(h.n), onKeyDown: (e) => onRowKey(e, h.n),
               };

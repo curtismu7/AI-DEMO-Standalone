@@ -4,7 +4,7 @@ import "@xyflow/react/dist/style.css";
 import { ArrowNoLabel, EdgeLabels, FitOpen, Passport, PassportActions } from "../diagram-kit/DiagramKit.jsx";
 import { boxPassport, sidePoint } from "../diagram-kit/diagramKit.js";
 import "../diagram-kit/diagram-kit.css";
-import { actorOf, actorsIn, laneVar } from "../evidence/lanes";
+import { actorOf, actorsIn, laneVar, ranReal } from "../evidence/lanes";
 import { useContainerFit } from "./FlowView";
 
 // The Topology view of the evidence column: who talks to whom, drawn with the shared diagram-kit (arrow labels that never overlap,
@@ -69,7 +69,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView }) {
   const canvas = useContainerFit(useReactFlow().fitView);
   const cast = useMemo(() => actorsIn(hops), [hops]);
   const g = useMemo(() => graphWithRunHops(graph, hops) || {
-    nodes: cast.map((id) => ({ id, label: actorOf(id).label, group: actorOf(id).lane })),
+    nodes: cast.map((id) => ({ id, label: actorOf(id, ranReal(hops, id)).label, group: actorOf(id).lane })),
     edges: hops.filter((h) => h.from !== h.to && h.verdict !== "skip").map((h) => ({ source: h.from, target: h.to, label: `${h.n}. ${h.title}`, hop: h })),
   }, [graph, cast, hops]);
   const steps = useMemo(() => hops.filter((h) => h.from !== h.to && h.verdict !== "skip"), [hops]);
@@ -92,7 +92,8 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView }) {
 
   const nodes = flowNodes.map((node) => ({
     ...node, zIndex: node.id === open ? 10 : undefined,
-    data: { ...node.data, lane: laneVar(node.id), on: !!sel && (sel.from === node.id || sel.to === node.id), toggle: () => setOpen((o) => (o === node.id ? null : node.id)), passport: node.id === open ? boxPassport(g, node.id) : null, JsonView },
+    // The label is read from the current graph: the node state is kept across runs with the same boxes, and the names can differ.
+    data: { ...node.data, label: g.nodes.find((n) => n.id === node.id)?.label ?? node.data.label, lane: laneVar(node.id), on: !!sel && (sel.from === node.id || sel.to === node.id), toggle: () => setOpen((o) => (o === node.id ? null : node.id)), passport: node.id === open ? boxPassport(g, node.id) : null, JsonView },
   }));
   const edges = steps.map((h, i) => {
     let [a, b] = sides(livePositions[h.from], livePositions[h.to]);
