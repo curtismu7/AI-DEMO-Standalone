@@ -184,7 +184,7 @@ export default function SequenceView({ hops = [], castHops = null, selected = nu
         {actorStrip && (
           <div className="sq-actors" role="group" aria-label="Actors, click one for its details">
             {cast.map((id) => {
-              const a = actorOf(id, ranReal(shown, id));
+              const a = actorOf(id, ranReal(castHops || shown, id));
               const st = actorState(id);
               return (
                 <button type="button" key={id} className="sq-actor" data-state={st} style={{ "--lane": laneVar(id) }} aria-pressed={actor === id}
@@ -211,7 +211,7 @@ export default function SequenceView({ hops = [], castHops = null, selected = nu
             </defs>
             {cast.map((id) => {
               const x = colX(id);
-              const a = actorOf(id, ranReal(shown, id));
+              const a = actorOf(id, ranReal(castHops || shown, id));
               const box = (y, h, ty, small, where) => (
                 <g role="button" tabIndex={-1} className="sq-lbtn" aria-label={`${a.label} actor details (${where})`} onClick={() => openActor(id)} onKeyDown={(e) => actorKey(e, id)}>
                   <rect className="sq-lbox" x={x - laneBox / 2} y={y} width={laneBox} height={h} rx="7" />
