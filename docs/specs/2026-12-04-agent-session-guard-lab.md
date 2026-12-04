@@ -1,7 +1,7 @@
 # agent-session-guard-LAB spec
 
 **Status:** draft   **Owner:** Curtis (decides)   **Tier:** Demo (rulebook); process tier 2 (SEs show it to customers)
-**Repo (to create, owner approval):** `curtismu7/agent-session-guard-LAB`   **Port:** 7845 (lowest free on 2026-12-04, see "Port" below)   **Catalog id:** none yet (owner assigns)
+**Repo (to create, owner approval):** `curtismu7/agent-session-guard-LAB`   **Port:** 7845 (lowest free on 2026-12-04, see "Port" below)   **Catalog id:** D154 (assigned 2026-12-04; row in demo-shelf-LAB `data/catalog.json`)
 
 ## Goal
 Answer the comparison with AWS Greenlight. Greenlight's two claims are: (1) deterministic rules outside the agent that use what happened **earlier in the session**, and (2) a check of the **whole policy set** for conflicts and gaps. Ping's position today is per-call authorization, least privilege and human approval. The lab shows, in one agent chat, the same calls decided **per call** and **with session context**, and a policy-set check with counterexamples. It is honest about which half Privilege does today.
@@ -93,8 +93,9 @@ The shelf's `npm run ports -- --next` said 7839, but the five `ap-*` labs publis
 - **The page names AWS Greenlight.** It is a "Compared with AWS Greenlight" note on the page (a Help or Guide section, not the header). It gives Greenlight's two claims as the source states them, labelled "AWS announcement (early availability), not measured here", and what this lab shows against each. Product names follow standard §9. No AWS logo or artwork.
 - **The building agent builds it** from `docs/HANDOFF-2026-12-04-agent-session-guard-lab.md`. This session wrote the spec and the handoff.
 
-## Still open
-- Catalog id (the owner assigns; until then `catalogId` is absent and the README says "none yet").
+## Catalog id and port
+- **D154**, assigned 2026-12-04 at the owner's request. It is a row in demo-shelf-LAB `data/catalog.json` (group D).
+- Port 7845 is held in the shelf's `RESERVED_PORTS` until the lab's registry entry lands; then that entry is removed (demo-shelf-LAB #126).
 
 ## Verification plan
 Build in three reviewed steps (core engine and check; web; integration and Real), as the rulebook requires. After each step, an independent reviewer gets the diff and this file, reruns from a clean clone on Node 26 (on the Air via `air-test`), mutates the engine and the check, and drives the browser. Repo creation, the shelf and meta-repo PRs, the release and any local redeploy happen only after the owner's go in the conversation.
