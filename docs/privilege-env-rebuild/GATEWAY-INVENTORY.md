@@ -33,7 +33,9 @@ Rolled one node at a time with the recipe below, passing only the changed values
 | `mcpgw-ct-new1` | Door checks from inside its pod (full door 18 tools, limited door 7, blocked door 403, bad key 401) |
 | `mcpgw-cm-spare1`, `mcpgw-cm-nyl` | Up, and refuse a missing or bad key; no door checks |
 
-**Not tested on this build:** approving a held call, and a console or SAML sign-in through a gateway. The gateway logs `Unsopported reference kind: ControllerService` at start-up for the tenant's own console and SAML apps (first noticed on this build).
+**Approve path (2026-12-04), through the shared host:** held 403 `pending_approval` (`ins_3801139f…`), approved by an approver in the console, retry with the approval id 200, second call without it 403. An earlier hold left unanswered expired after 5 minutes and its id was refused. The test script crashed polling the local console (TLS handshake timeout), so the retry and second call were sent by hand with the same call body.
+
+**Not tested on this build:** a console or SAML sign-in through a gateway. The gateway logs `Unsopported reference kind: ControllerService` at start-up for the tenant's own console and SAML apps (first noticed on this build).
 
 **Settings added the same day** (AI-DEMO2 #3732 for the chart option and the two overlays):
 
