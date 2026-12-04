@@ -8,6 +8,7 @@ Written for: the building agent (Kimi Pro, GLM or any other). You work alone and
 ```
 Build the new lab agent-session-guard-LAB. In curtismu7/AI-DEMO-Standalone, on main, read docs/HANDOFF-2026-12-04-agent-session-guard-lab.md and follow it, then the spec it names.
 Build in /Users/cmuir/Development/agent-session-guard-LAB (a new local git repo, branch main, no remote). Do NOT create a GitHub repo: stop at step 7 and report.
+The MacBook Air is not available: do not use air-test. Run npm ci, tests and builds locally, one heavy command at a time, and say in the report that they ran locally.
 Report: what works, the test counts, what is parked, BLOCKED questions, and the command and URL to see it.
 You cannot ask questions: write BLOCKED with the question and continue with the next step that does not depend on it.
 GitHub account curtismu7 only, no AI attribution, explicit staging, never force-push, never edit a vendored copy, Mock only (no live credentials), never merge. Tests first.
@@ -18,7 +19,7 @@ GitHub account curtismu7 only, no AI attribution, explicit staging, never force-
 - Read `/Users/cmuir/Development/STANDALONE-RULES.md` first. Then read the final UI standard `docs/specs/2026-11-29-final-ui-standard.md`, sections 1 to 5, 9 and 10.
 - **Where you work.** The lab is its own new git repo at `/Users/cmuir/Development/agent-session-guard-LAB` (outside AI-DEMO-Standalone, so nothing lands in the shared checkout). Any change to another repo (diagram-studio, AI-DEMO-Standalone) is made in a worktree of that repo on its own branch, as a draft PR. Never in its main checkout.
 - **No AI attribution** in any commit, PR, comment or file. **GitHub account `curtismu7`**: check with `gh auth status | grep Active` before any GitHub step.
-- **Heavy work goes to the MacBook Air:** `air-test /Users/cmuir/Development/agent-session-guard-LAB -- npm test` (and `npm ci`, `npm run build`). `air-test` syncs git-tracked files only, so `git add` new files first. Fall back to local only when `air-test` exits 3, and say so.
+- **No Air (owner, 2026-12-04): the MacBook Air is not available.** Do not use `air-test`. Run `npm ci`, tests and builds locally, one heavy command at a time (this Mac is short of memory; check `uptime` first and wait if the load is above 60). Say in the report that they ran locally. This lab has no CI until its repo exists, so the local run is the only test evidence: paste the real counts.
 - **Mock only.** You never use live credentials. Real mode is built and tested against a stub door in the tests. The owner runs Real.
 - **Privilege names (rule 28):** this lab creates no Privilege object. It only reads a door URL from `.env`. Do not invent door, key or policy names.
 - **UI status file:** when the lab first runs in a browser, add a row for it to `~/Development/UI-STANDARD-STATUS.md` (a loose file: edit it directly, never delete another row).
@@ -57,7 +58,7 @@ The README says: "Structure copied from cedar-in-privilege-LAB and hitl-mfa-lab-
 ## 5. Checks before you say done (paste the output)
 
 ```
-air-test /Users/cmuir/Development/agent-session-guard-LAB -- npm test
+cd /Users/cmuir/Development/agent-session-guard-LAB && npm test
 node ~/Development/demo-kit-base/scripts/conformance.mjs /Users/cmuir/Development/agent-session-guard-LAB --new --tier=Demo
 cd /Users/cmuir/Development/agent-session-guard-LAB && git log -p --all | grep -cF -f ~/.config/demo-kit/forbidden-strings.txt   # must print 0; never print the list
 gitleaks detect --source /Users/cmuir/Development/agent-session-guard-LAB

@@ -10,6 +10,7 @@ Part of the 2026-12-04 AWS comparison. This item answers **AWS Continuum for age
 ```
 Add the Kubernetes sensor panel to agent-governance-LAB. In curtismu7/AI-DEMO-Standalone, on main, read docs/HANDOFF-2026-12-04-governance-k8s-sensor-panel.md and follow it. Only this lab.
 Work in a worktree of curtismu7/agent-governance-LAB on branch feat/k8s-sensor-panel. Open a draft PR and report: PR link, test counts, what works, BLOCKED questions, and the command and URL to see it.
+The MacBook Air is not available: do not use air-test. Run npm ci, tests and builds locally, one heavy command at a time, and say in the report that they ran locally.
 You cannot ask questions: write BLOCKED with the question and continue with the next step that does not depend on it.
 GitHub account curtismu7 only, no AI attribution, explicit staging, never force-push, never edit a vendored copy, Mock only (no live credentials), never merge. Tests first.
 ```
@@ -57,7 +58,7 @@ GitHub account curtismu7 only, no AI attribution, explicit staging, never force-
    - Palette tokens only, no new runtime package, no edits to vendored files (`scripts/check-ui-standard.sh` passes).
    - A selection is a neutral fill plus a red underline; status is a word plus a shape; wide evidence scrolls in its own region; text is inert.
    - Run the conversion's verification for the **Inventory tab** (1600/1280/900/768/375 × light/dark, axe, no overflow) and paste the result. Run `check-ui-patterns`.
-10. Run `air-test <worktree> -- npm test` and paste the counts. Run `npm run doctor`. Take browser screenshots of the panel, a claim end to end in Live (simulated), and Mock read-only (in `$TMPDIR`, never the repo).
+10. Run `npm test` in the worktree (locally, no Air) and paste the counts; the PR's CI is the full proof. Run `npm run doctor`. Take browser screenshots of the panel, a claim end to end in Live (simulated), and Mock read-only (in `$TMPDIR`, never the repo).
 
 ## 2. Unhappy paths (each a test)
 - Claim on an unknown finding id: 404 JSON. A claim body over the size cap, or with control or bidi characters: refused and rendered inert.
@@ -69,7 +70,8 @@ GitHub account curtismu7 only, no AI attribution, explicit staging, never force-
 - Rulebook first: `/Users/cmuir/Development/STANDALONE-RULES.md`. The lab's `CLAUDE.md` and `docs/FINAL-UI-CONVERSION.md`.
 - Never edit vendored files (TopMenu, ModeModal, diagram-kit, FloatingDialog, JsonPane, standalone-ui.css, th-bridge.css, ShelfLink and anything with a `.sha256` pin).
 - Never read or copy values from `.env` or from the AI-DEMO2 sensor docs' environment file (audiences, ids). Read the guide for behaviour only.
-- Heavy work on the Air (`air-test`; `git add` new files first). Worktrees only, explicit staging, no AI attribution, GitHub account `curtismu7`.
+- **No Air (owner, 2026-12-04): the MacBook Air is not available.** Do not use `air-test`. Run `npm ci`, tests and builds locally, one heavy command at a time (this Mac is short of memory; check `uptime` first and wait if the load is above 60). Say in the report that they ran locally.
+- Worktrees only, explicit staging, no AI attribution, GitHub account `curtismu7`.
 - Add a dated note with the PR link to the lab's row in `~/Development/UI-STANDARD-STATUS.md`. It stays converted.
 - No Privilege object is created or renamed.
 

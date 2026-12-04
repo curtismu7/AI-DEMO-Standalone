@@ -8,6 +8,7 @@ Part of the 2026-12-04 AWS comparison. This item answers **AWS IAM Credential Br
 ```
 Add AWS-issued workload tokens to trusted-issuers-LAB and workload-identity-LAB. In curtismu7/AI-DEMO-Standalone, on main, read docs/HANDOFF-2026-12-04-aws-workload-issuers.md and follow it.
 Part A first (trusted-issuers-LAB, branch feat/aws-sts-issuer), then part B (workload-identity-LAB, branch feat/aws-issuers), each in its own worktree and its own draft PR.
+The MacBook Air is not available: do not use air-test. Run npm ci, tests and builds locally, one heavy command at a time, and say in the report that they ran locally.
 Report per PR: link, test counts, what works, BLOCKED questions, and the command and URL to see it.
 You cannot ask questions: write BLOCKED with the question and continue with the next step that does not depend on it.
 GitHub account curtismu7 only, no AI attribution, explicit staging, never force-push, never edit a vendored copy, Mock only, never merge. Tests first.
@@ -61,7 +62,7 @@ It already has `eks` (measured on Privilege Federated Identity) and `spiffe`. Ad
    - Text: README.md:3 and :18 (list and "60 pairings"), docs/talk-track.md:5, package.json:6, CLAUDE.md:3, content-pack.json:111 (`4 surfaces × 15 issuers`), docs/shelf-entry.json:6.
    - Leave the historical `docs/specs/2026-11-27-step2-web-page.md` alone.
 6. `engine.test.js:23-36` "every issuer, every surface, every break-it" must pass for `aws-sts` with no special case. If a break-it's expected outcome differs, write BLOCKED with the case; do not special-case it.
-7. `npm run doctor` and `/api/health` stay green (`validateData` runs there). Run `air-test <worktree> -- npm test` and paste the counts. Browser check: the new row in the matrix and its four cells at 1600px and 375px, light and dark.
+7. `npm run doctor` and `/api/health` stay green (`validateData` runs there). Run `npm test` in the worktree (locally, no Air) and paste the counts; the PR's CI is the full proof. Browser check: the new row in the matrix and its four cells at 1600px and 375px, light and dark.
 
 ## Part B: workload-identity-LAB (`curtismu7/workload-identity-LAB`; start from `origin/main`)
 
@@ -94,7 +95,7 @@ Today it has **one** hard-coded mock issuer (`server/src/keys.js:7-10`) and one 
    - Each AWS token is refused at `issuer` on the Ping identity.
    - The JWT-SVID shape is out of scope here; trusted-issuers covers the claim list.
    - Netguard stays at zero outbound calls in Mock (the existing test).
-10. Run `air-test <worktree> -- npm test` and paste the counts. Browser check: each issuer's run and the "from another issuer" refusal, at 1600px and 375px, light and dark.
+10. Run `npm test` in the worktree (locally, no Air) and paste the counts; the PR's CI is the full proof. Browser check: each issuer's run and the "from another issuer" refusal, at 1600px and 375px, light and dark.
 
 **After B merges (park it if it has not):** in trusted-issuers-LAB `data/seen-in.json:187-198`, add `eks` and `aws-sts` to the `workload-identity-lab` entry's `issuers`, with B's merged 7-character commit as `checkedAtCommit`. Shrink `gap-unshown-issuers` and update `data.test.js:30` to match. That is a third small PR on its own branch, `chore/seen-in-workload-identity`.
 
@@ -102,7 +103,8 @@ Today it has **one** hard-coded mock issuer (`server/src/keys.js:7-10`) and one 
 - Rulebook first: `/Users/cmuir/Development/STANDALONE-RULES.md`.
 - Never edit vendored files (`standalone-ui.css`, `mode-modal/`, `top-menu/`, `diagram-kit/`, `floating-dialog/`, `run-observability/`, `talk-track/` and anything with a `.sha256` pin).
 - Mock only; no live credentials.
-- Heavy work on the Air (`air-test`; `git add` new files first). Worktrees only, explicit staging, no AI attribution, GitHub account `curtismu7`.
+- **No Air (owner, 2026-12-04): the MacBook Air is not available.** Do not use `air-test`. Run `npm ci`, tests and builds locally, one heavy command at a time (this Mac is short of memory; check `uptime` first and wait if the load is above 60). Say in the report that they ran locally.
+- Worktrees only, explicit staging, no AI attribution, GitHub account `curtismu7`.
 - workload-identity-LAB is marked converted in `~/Development/UI-STANDARD-STATUS.md`. Keep it so, and add a dated note to its row with the PR link. Do the same for trusted-issuers-LAB.
 - No Privilege object is created or renamed (rule 28 does not change anything here).
 
