@@ -51,7 +51,7 @@ A visible switch above the chat, **Per call | With session context**, picks the 
 4. Policy check: on **Draft**, the check reports exactly one conflict, one shadowed, one unreachable, one gap and a counterexample for P1. On **Fixed** it reports zero of each and "all properties hold". The request count equals the product of the model's dimensions (test).
 5. Mutation check: deleting the P1 rule from Fixed makes the check report P1 violated with a counterexample, and replaying it in Mock ends in an allowed external `send_email` (test).
 6. Real: with `.env` absent, Real is disabled with a how-to tooltip, `POST /api/mode {source:"real"}` gives 409, and `GET /api/info` reports `realAvailable:false` with the missing key. With a stubbed door (test double, no network), a Real run records the four calls and the Measured card shows both statuses. The client secret appears in no response, log or trace (test greps for it).
-7. Honesty text: the session-aware evaluator's replies, the Policy check result and the mode modal line each carry their label: "lab-illustrated, UNVERIFIED for Privilege", the "this lab's model" line and "per-call measured" respectively (test on the strings).
+7. Honesty text: the session-aware evaluator's replies, the Policy check result and the mode modal line each carry their label: "lab-illustrated, UNVERIFIED for Privilege", the "this lab's model" line and "per-call measured" respectively (test on the strings). The Greenlight note names its source and says "not measured here" (test on the string).
 8. Final UI standard (`docs/specs/2026-11-29-final-ui-standard.md`), criteria 1–22. The agent is a chat (21): greeting, Try one chips, an All prompts list and typed text mapped to a case; text it cannot act on gets a question and sends nothing. Step titles are plain English (22). Every step shows its API call (19). The mode shown is the mode that runs (17). A hold docks as a beat card with a working Approve path (8, 15).
 9. Shared pieces vendored and pinned from the first commit: `mode-modal`, `top-menu` (whole directory), `standalone-ui.css`, `json` (JsonPane), `gateway-trace`, `run-observability`, `agent-run`, `evidence`, `story`, `help-dialog`, `talk-track`. Pin tests pass. `node scripts/check-ui-patterns.mjs` reports no new finding for the lab.
 10. Diagram (rule 17): a new flow `agent-session-guard-flow` registered in diagram-studio (its own PR), vendored by name with a sha256 pin.
@@ -84,10 +84,12 @@ A visible switch above the chat, **Per call | With session context**, picks the 
 ## Port
 The shelf's `npm run ports -- --next` said 7839, but the five `ap-*` labs publish 7839–7843 in their compose files and are missing from `data/demos.json`, so the shelf would hand out a port in use. 7845 is the lowest port free in every compose file, in the registry and among the listeners (7844 is taken). The registry gap is a separate fix.
 
-## Open questions for the owner
-1. Should the page name AWS Greenlight? Default in this spec: no. The UI says "session-aware policy", and only the README's "Why this lab" and the talk track name Greenlight, with the source.
-2. Catalog id.
-3. Who builds: this session, or the building agent from a handoff doc.
+## Answered by the owner (2026-12-04)
+- **The page names AWS Greenlight.** It is a "Compared with AWS Greenlight" note on the page (a Help or Guide section, not the header). It gives Greenlight's two claims as the source states them, labelled "AWS announcement (early availability), not measured here", and what this lab shows against each. Product names follow standard §9. No AWS logo or artwork.
+- **The building agent builds it** from `docs/HANDOFF-2026-12-04-agent-session-guard-lab.md`. This session wrote the spec and the handoff.
+
+## Still open
+- Catalog id (the owner assigns; until then `catalogId` is absent and the README says "none yet").
 
 ## Verification plan
 Build in three reviewed steps (core engine and check; web; integration and Real), as the rulebook requires. After each step, an independent reviewer gets the diff and this file, reruns from a clean clone on Node 26 (on the Air via `air-test`), mutates the engine and the check, and drives the browser. Repo creation, the shelf and meta-repo PRs, the release and any local redeploy happen only after the owner's go in the conversation.
