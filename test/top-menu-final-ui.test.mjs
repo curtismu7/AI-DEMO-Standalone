@@ -37,3 +37,16 @@ test('the shelf prop asks /api/shelf with the lab headers; without it TopMenu ma
   assert.match(jsx, /if \(!askShelf \|\| typeof fetch !== "function"\) return undefined;/);
   assert.match(jsx, /fetch\("\/api\/shelf", \{ credentials: opts\.credentials \|\| "same-origin", headers: \{ Accept: "application\/json", \.\.\.\(extra \|\| \{\}\) \} \}\)/);
 });
+
+test('the phone sheet gives its Shelf and Help links the same box as its buttons, and only in the sheet', () => {
+  const r = rules('.top-menu .sheet a.tbtn');
+  for (const decl of [/padding:\s*0 0\.7rem/, /border-radius:\s*8px/, /font-size:\s*0\.8125rem/]) assert.match(r, decl);
+  assert.doesNotMatch(rules('.top-menu .sheet a.tbtn'), /(^|;)\s*height:/, 'no fixed height: a link stretches to its row like the buttons (44px on a phone)');
+  assert.equal(rules('.top-menu a.tbtn'), '', 'a bar-row link keeps the shared .shell-bar .tbtn look');
+});
+
+test('ShelfLink sends cookies, so behind the lab-proxy the lab itself answers /api/shelf', () => {
+  const link = read('shared/shelf-link/ShelfLink.jsx');
+  assert.match(link, /const init = \{ credentials: "same-origin",/);
+  assert.doesNotMatch(link, /credentials: "omit"/);
+});
