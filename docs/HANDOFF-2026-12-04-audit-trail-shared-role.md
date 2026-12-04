@@ -8,6 +8,7 @@ Part of the 2026-12-04 AWS comparison (see `docs/specs/2026-12-04-agent-session-
 ```
 Add the "one shared role" before/after to agent-audit-trail-LAB. In curtismu7/AI-DEMO-Standalone, on main, read docs/HANDOFF-2026-12-04-audit-trail-shared-role.md and follow it. Only this lab.
 Work in a worktree of curtismu7/agent-audit-trail-LAB on branch feat/shared-role-before-after. Open a draft PR and report: PR link, test counts, what works, BLOCKED questions, and the command and URL to see it.
+The MacBook Air is not available: do not use air-test. Run npm ci, tests and builds locally, one heavy command at a time, and say in the report that they ran locally.
 You cannot ask questions: write BLOCKED with the question and continue with the next step that does not depend on it.
 GitHub account curtismu7 only, no AI attribution, explicit staging, never force-push, never edit a vendored copy, Mock only, never merge. Tests first.
 ```
@@ -37,7 +38,7 @@ GitHub account curtismu7 only, no AI attribution, explicit staging, never force-
 6. **Honesty.** The control's help text says: "Before/after illustration. AWS describes this as the problem its IAM agent and workload identity (preview, 2026-12) solves; Ping gives each agent its own identity (Agent Registry keys, Federated Identity). Events are synthetic." The help names its source: AWS What's New, 2026-12, "AWS IAM announces support for agent and workload identity (preview)". Test on the string.
 7. **UI.** The control is a two-option segmented control (`aria-pressed`, a neutral fill for the selection, never red) in the scenario picker card, beside **Cast**. Exactly one primary button per view still holds (`web/src/test/app.test.jsx:130-139`). Changing the control re-seeds and reruns the current scenario, as Cast does. It works at 375px and in dark mode.
 8. **Docs and generated files.** README "What is simulated" gets one paragraph. `docs/architecture.md` gets a line on `sharedRole.js`. The talk track gets one step: change the talk-track source `content/talk-track.json`, then run `npm run talk-track`; `scripts/talk-track.test.mjs` pins `steps.length === 10`, so update that pin to 11 in the same commit and say so in the PR. Then `npm run content-pack`. Fix the stale "Mock | Live toggle" line in `CLAUDE.md:3` to "Mock | Real" (it stays at 60 lines or fewer).
-9. Run `air-test <worktree> -- npm test`: green, with the counts pasted. `scripts/e2e.mjs` passes. A browser check at 1600px and 375px, light and dark: run `two-hop-delegation` under both settings and take screenshots (in `$TMPDIR`, never the repo).
+9. Run `npm test` in the worktree (locally, no Air): green, with the counts pasted; the PR's CI is the full proof. `scripts/e2e.mjs` passes. A browser check at 1600px and 375px, light and dark: run `two-hop-delegation` under both settings and take screenshots (in `$TMPDIR`, never the repo).
 
 ## 2. Unhappy paths (each a test)
 - `identity` missing: treated as `"own"`. Unknown value, `null` or a 10 KB string: 400 JSON, and the store is unchanged.
@@ -49,7 +50,8 @@ GitHub account curtismu7 only, no AI attribution, explicit staging, never force-
 - Rulebook first: `/Users/cmuir/Development/STANDALONE-RULES.md`. The lab's own `CLAUDE.md`: never add a write tool, and the demo controls (run, reset, tamper) are not tools.
 - **Do not edit vendored files:** `standalone-ui.css`, `mode-modal/`, `top-menu/`, `return-link/`, `floating-dialog/`, `help-dialog/`, `JsonPane`, `VerifyMark`, `privilege-check.css`, and the unpinned shared headers (`TalkTrackDialog.jsx`, `PrivilegeCheck.jsx`, `health.js`, `gatewayReal.js`, `shelfLink.js`).
 - This lab is **not** converted to the final UI standard. Do not convert it here; follow its current patterns. Do not change its row in `~/Development/UI-STANDARD-STATUS.md` unless a status changes.
-- Heavy work on the Air (`air-test`; `git add` new files first). Worktree only, explicit staging, no AI attribution, GitHub account `curtismu7`.
+- **No Air (owner, 2026-12-04): the MacBook Air is not available.** Do not use `air-test`. Run `npm ci`, tests and builds locally, one heavy command at a time (this Mac is short of memory; check `uptime` first and wait if the load is above 60). Say in the report that they ran locally.
+- Worktree only, explicit staging, no AI attribution, GitHub account `curtismu7`.
 
 ## 4. Out of scope
 Real mode (the served app is Mock only and stays so), any new scenario or tab, any AWS call, and naming a real AWS account or role ARN.
