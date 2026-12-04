@@ -77,7 +77,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -157,7 +156,7 @@ const isPastSheet = (raw) => {
     }
     sheetVersions = new Set(text.split('\n').map((l) => l.split(/\s+/)[0]).filter((h) => /^[0-9a-f]{64}$/.test(h)));
   }
-  return sheetVersions.has(createHash('sha256').update(raw).digest('hex'));
+  return sheetVersions.has(crypto.createHash('sha256').update(raw).digest('hex'));
 };
 const waitsForConversion = (r) => r.status === 'DRIFT' && r.locs.length > 0 && (
   (r.rule === 'V1' && r.locs.every((l) => l.msg === OLD_SHEET))

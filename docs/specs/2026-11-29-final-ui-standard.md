@@ -562,7 +562,7 @@ Hold behaviour:
 
 **Enforcement follows conversion (owner, 2026-12-03).** On a page in `scripts/ui-pattern-converted.txt`, two findings of this standard fail CI only once the lab carries `docs/FINAL-UI-CONVERSION.md`; until then they are reported as "advisory until converted":
 
-- `V1`, only when every differing `standalone-ui.css` in the lab is byte-identical to a past shared version (`scripts/ui-sheet-versions.txt`). A hand-edited copy, or a page that loads none, always fails.
+- `V1`, only when every differing `standalone-ui.css` a page loads is byte-identical to a past shared version (`scripts/ui-sheet-versions.txt`). A hand-edited copy, or a page that loads none, fails (the checker's documented `ui-pattern: allow` escape still applies, as for every rule).
 - `P10`, only when every finding is a selected control filled with the accent family. Any other button-colour finding always fails.
 
 Every other enforced rule applies to every listed page as before. A change to the shared sheet appends its hash to the list in the same PR. **End condition:** when every listed lab has its record, delete this exception and the list.
