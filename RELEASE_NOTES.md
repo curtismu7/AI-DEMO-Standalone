@@ -20,6 +20,15 @@ whenever you bump VERSION; never edit an old entry.
 
 <!-- SHELF RELEASES BELOW — newest first, one "## version" heading per release -->
 
+## 3.32 (2026-12-03)
+
+**Improved**
+
+- privilege-semantic-cache-LAB (Demo, port 7847): **converted to the new UI, and Real now shows the semantic cache working.** "The same question, reworded" gives a miss, then a hit. Real needs your own gateway key with the cache switched on **and an encoder behind it**; ours is a stand-in of our own, not Ping's. The same cache can give a request the answer to its opposite (moving money one way, then the other), so use it for questions, not actions. The diagram says AI Gateway.
+- Mock | Real switch: in the light theme the unselected or locked half could be **unreadable**. Fixed in the shared header and in 26 labs (coding-agents-LAB gets it with its next update).
+- agent-governance-LAB, agent-preferences-lab, agent-registry-demo-LAB and ciba-approval-sequence-LAB now ship their **new UI**.
+- airguard-LAB: the Real claims say only what the live run showed, and a step that really ran is no longer labelled "Mock IdP". `https://local.ping-devops.com:8443/meridian-air/` answers again.
+
 ## 3.31 (2026-12-03)
 
 **Improved**
