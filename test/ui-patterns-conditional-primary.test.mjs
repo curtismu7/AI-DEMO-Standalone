@@ -79,3 +79,34 @@ test('mutation: dropping the conditional (card primary on every tab) drifts on i
   }
   assert.equal(r.issuers.p9.status, 'PASS', r.issuers.p9.detail);
 });
+
+// View detection: `X === 'lit' && <C/>` is a switch between pages only when X is view state (tab, page, route, ...). An app whose only
+// "views" come from conditions on anything else is one page, "index" (muse-LAB after #60: `entry.outcome === 'held' && <ApproveButtons/>`
+// turned its allowlisted index page into a page named "held"). An app with a real switch keeps every view it had (owner, 2026-12-04).
+// One page whose only component use is behind a condition (components/ is not a view directory, as muse-LAB's FaceCheck.jsx is not).
+const ONE_PAGE = (cond) => () => `import Card from "./components/Card";
+
+export default function App({ entry, info, tab, route }) {
+  return (
+    <div className="app">
+      <header className="shell-bar"><span className="shell-bar__title">One page</span></header>
+      <main className="page">
+        <h1>One page</h1>
+        {${cond} && <Card />}
+      </main>
+    </div>
+  );
+}
+`;
+
+test('a lone condition on non-view state is not a page switch: the app stays one page, index', () => {
+  for (const cond of ['entry.outcome === "held"', '"held" === entry.outcome', 'info?.source === "mock"']) {
+    assert.deepEqual(Object.keys(judge({ 'App.jsx': ONE_PAGE(cond) })), ['index'], cond);
+  }
+});
+
+test('a lone condition on view state is still a page', () => {
+  for (const cond of ['tab === "issuers"', 'route.id === "issuers"']) {
+    assert.deepEqual(Object.keys(judge({ 'App.jsx': ONE_PAGE(cond) })), ['issuers'], cond);
+  }
+});

@@ -1099,6 +1099,20 @@ function importMap(src, fileDir, htmlRoot) {
   return map;
 }
 
+// The state a view switch compares: `tab === 'x'`, `page`, `route.id`, `nav.tab`, `location.pathname`, `section !== 'x'`, `current`.
+const VIEW_STATE = /tab|view|page|route|path|hash|section|screen|current|step|panel|nav|location/i;
+/** For an `X === 'lit'` / `'lit' === X` match in `window`: does X look like view state? A comparison on anything else (`entry.outcome === 'held'`,
+ *  `mode === 'live'`, `info?.source === 'mock'`) is more likely a condition inside a page than a switch between pages: such a view is "weak".
+ *  `case`, `.startsWith(` and `.includes(` matches are not judged here. Only an app whose views are ALL weak is affected (detectViews): those
+ *  labs keep their misread live/mock views for now, because dropping them everywhere changes 13 labs' pages (owner, 2026-12-04). */
+function comparesViewState(window, m) {
+  if (m[2] === undefined && m[4] === undefined) return true;
+  const operand = m[2] !== undefined
+    ? /([A-Za-z_$][\w$]*(?:\s*\??\.\s*[A-Za-z_$][\w$]*)*)\s*$/.exec(window.slice(0, m.index))
+    : /^\s*([A-Za-z_$][\w$]*(?:\s*\??\.\s*[A-Za-z_$][\w$]*)*)/.exec(window.slice(m.index + m[0].length));
+  return Boolean(operand && VIEW_STATE.test(operand[1]));
+}
+
 /** Evidence that component `name` is switched between as a page in the router source; returns { id, how } or null. */
 function viewEvidence(S, name) {
   const esc = name.replace(/\$/g, '\\$');
@@ -1109,7 +1123,7 @@ function viewEvidence(S, name) {
     const window = before.slice(cut + 1);
     let last = null;
     for (const c of window.matchAll(CMP)) last = c;
-    if (last) return { id: last[2] || last[4] || last[6] || last[8] || last[10], how: 'conditional' };
+    if (last) return { id: last[2] || last[4] || last[6] || last[8] || last[10], how: 'conditional', weak: !comparesViewState(window, last) };
   }
   for (const m of S.matchAll(new RegExp(`(?<![\\w$.<])${esc}(?![\\w$])`, 'g'))) {
     const line = S.slice(S.lastIndexOf('\n', m.index) + 1, m.index);
@@ -1152,7 +1166,7 @@ function detectViews(cache, rootDirs, entry, htmlRoot, relOf) {
       if (!sub.els.length) continue;
       const ev = viewEvidence(doc.src, name);
       const inViewDir = VIEW_DIR.test(file) && new RegExp(`(?<![\\w$])${name.replace(/\$/g, '\\$')}(?![\\w$])`).test(doc.src.replace(/^.*\bimport\b.*$/gm, ''));
-      if (ev || inViewDir) found.push({ file, name, id: ev && ev.id ? normId(ev.id) : null, how: ev ? ev.how : 'directory' });
+      if (ev || inViewDir) found.push({ file, name, id: ev && ev.id ? normId(ev.id) : null, how: ev ? ev.how : 'directory', weak: Boolean(ev?.weak) && !inViewDir });
     }
     return found;
   };
@@ -1167,6 +1181,9 @@ function detectViews(cache, rootDirs, entry, htmlRoot, relOf) {
       if (more.length >= 2 || !found.length) found = [...found, ...more];
     }
   }
+  // No switch between pages was found, only conditions inside one (`entry.outcome === 'held' && <ApproveButtons/>`): the app is one page,
+  // "index", not a page named after the condition (muse-LAB after #60 lost its allowlisted index page that way).
+  if (found.length && found.every((v) => v.weak)) found = [];
   const ids = new Set();
   for (const v of found) {
     let id = v.id || kebab(v.name.replace(/(Page|View|Tab|Panel|Screen)$/, '')) || kebab(v.name);
