@@ -127,6 +127,15 @@ const ADVISORY_RULES = new Set([
   ...(['S1', 'T5', 'C2'].filter((r) => !process.env[`${r}_ENFORCE`] || process.env[`${r}_ENFORCE`] !== '1')),
 ]);
 
+// The final UI standard reaches the family lab by lab (owner, 2026-12-03). Two of its rules need the lab's conversion (a new shared
+// header and stylesheet), so they block an enforced page only once the lab carries its conversion record; until then they are reported
+// as "advisory until converted". Narrow on purpose: V1 only for an OLD copy of the shared sheet (a page that loads none still fails),
+// P10 only when every finding is a red selected control (any other button-colour finding still fails). FINAL_ENFORCE=1 enforces all.
+export const CONVERSION_RECORD = path.join('docs', 'FINAL-UI-CONVERSION.md');
+const waitsForConversion = (r) => r.status === 'DRIFT' && r.locs.length > 0 && (
+  (r.rule === 'V1' && r.locs.every((l) => l.msg === 'differs from canonical'))
+  || (r.rule === 'P10' && r.locs.every((l) => l.msg.startsWith('selected control fills with the accent family'))));
+
 // ============================== text helpers ==============================
 
 const blankKeepNl = (m) => m.replace(/[^\n]/g, ' ');
@@ -3059,6 +3068,7 @@ export function runCheck({ root = DEFAULT_ROOT, appDirs = [], only = [], allowli
       rec.note = found.note || 'no UI pages';
       continue;
     }
+    const converted = process.env.FINAL_ENFORCE === '1' || fs.existsSync(path.join(app.dir, CONVERSION_RECORD));
     app.viewNames = new Set();
     for (const p of found.pages) {
       if (p.kind === 'view') {
@@ -3069,10 +3079,10 @@ export function runCheck({ root = DEFAULT_ROOT, appDirs = [], only = [], allowli
     for (const p of found.pages) {
       const key = `${app.name}/${p.id}`;
       const unit = buildUnit(app, { ...p, viewName: null }, cache);
-      const results = checkPageUnit(unit, { tier: rec.tier, canonicalCss });
+      const results = checkPageUnit(unit, { tier: rec.tier, canonicalCss }).map((r) => (!converted && waitsForConversion(r) ? { ...r, waits: true } : r));
       const drift = results.filter((r) => r.status === 'DRIFT');
       const enforced = strict || allowlist.includes(key);
-      const page = { key, app: app.name, id: p.id, kind: p.kind, how: p.how || null, file: p.file, enforced, results, drift: drift.map((r) => r.rule), clean: drift.every((r) => ADVISORY_RULES.has(r.rule)) };
+      const page = { key, app: app.name, id: p.id, kind: p.kind, how: p.how || null, file: p.file, enforced, results, drift: drift.map((r) => r.rule), clean: drift.every((r) => ADVISORY_RULES.has(r.rule) || r.waits) };
       rec.pages.push(page);
       out.pages.push(page);
     }
@@ -3107,7 +3117,8 @@ export function runCheck({ root = DEFAULT_ROOT, appDirs = [], only = [], allowli
 const pad = (s, n) => String(s).padEnd(n);
 // `enforced` is true for an ENFORCED page: there an advisory rule's DRIFT is labelled, because it does not block (non-enforced pages are all advisory).
 function printRow(r, enforced = false) {
-  const rule = enforced && r.status === 'DRIFT' && ADVISORY_RULES.has(r.rule) ? `${r.rule} (advisory)` : r.rule;
+  let rule = r.rule;
+  if (enforced && r.status === 'DRIFT') rule = r.waits ? `${r.rule} (advisory until converted)` : ADVISORY_RULES.has(r.rule) ? `${r.rule} (advisory)` : r.rule;
   console.log(`    ${pad(r.status, 5)} ${rule} ${RULES[r.rule] ? `${RULES[r.rule].split(':')[0].split(',')[0].slice(0, 44)} - ` : ''}${r.detail}`.trimEnd());
 }
 

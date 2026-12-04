@@ -194,3 +194,51 @@ test('every rule id has a description and is documented in shared/STANDALONE-UI-
     assert.match(doc, new RegExp(`\\b${id}\\b`), `${id} is not documented`);
   }
 });
+
+// The final-UI rules arrive lab by lab (owner, 2026-12-03): an old copy of the shared sheet (V1) and a red selected
+// control (P10) block an enforced page only once the lab carries its conversion record, docs/FINAL-UI-CONVERSION.md.
+function finalUiWorld({ converted = false, css = '\n.tabs button[aria-pressed="true"] { background: var(--accent); }\n', staleSheet = true } = {}) {
+  const w = world(['good-LAB/index']);
+  const lab = path.join(w.root, 'good-LAB');
+  if (staleSheet) fs.appendFileSync(path.join(lab, 'public', 'standalone-ui.css'), '\n/* an older copy */\n');
+  fs.appendFileSync(path.join(lab, 'public', 'app.css'), css);
+  if (converted) { fs.mkdirSync(path.join(lab, 'docs'), { recursive: true }); fs.writeFileSync(path.join(lab, 'docs', 'FINAL-UI-CONVERSION.md'), '# Final UI conversion\n'); }
+  const go = (env = {}) => spawnSync('node', [CHECK, '--root', w.root, '--allowlist', w.list, '--verbose'], { encoding: 'utf8', env: { ...process.env, ...env } });
+  return { w, lab, go };
+}
+
+test('an unconverted lab: an old shared sheet and a red selected control are reported but do not fail', () => {
+  const r = finalUiWorld().go();
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /ENFORCED PASS good-LAB\/index/);
+  assert.match(r.stdout, /DRIFT V1 \(advisory until converted\)/);
+  assert.match(r.stdout, /DRIFT P10 \(advisory until converted\)/);
+});
+
+test('a converted lab: the same two findings fail', () => {
+  const r = finalUiWorld({ converted: true }).go();
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /ENFORCED FAIL good-LAB\/index.*V1/);
+  assert.match(r.stdout, /ENFORCED FAIL good-LAB\/index.*P10/);
+  assert.doesNotMatch(r.stdout, /advisory until converted/);
+});
+
+test('FINAL_ENFORCE=1 fails an unconverted lab too', () => {
+  const r = finalUiWorld().go({ FINAL_ENFORCE: '1' });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+});
+
+test('an unconverted lab still fails on any other button-colour finding, even beside a red selected control', () => {
+  const r = finalUiWorld({ staleSheet: false, css: '\n.tabs button[aria-pressed="true"] { background: var(--accent); }\n.go button { color: #123456; }\n' }).go();
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /ENFORCED FAIL good-LAB\/index.*P10/);
+});
+
+test('an unconverted lab still fails when a page loads no shared stylesheet at all', () => {
+  const x = finalUiWorld({ staleSheet: false, css: '' });
+  const html = path.join(x.lab, 'public', 'index.html');
+  fs.writeFileSync(html, fs.readFileSync(html, 'utf8').replace(/<link[^>]*standalone-ui\.css[^>]*>/, ''));
+  const r = x.go();
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /ENFORCED FAIL good-LAB\/index.*V1/);
+});
