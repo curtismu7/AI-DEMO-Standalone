@@ -42,7 +42,8 @@ import ReleaseNotes from "./ReleaseNotes.jsx";
  *   shelf           optional; true or { headers?, credentials? }: when shelfUrl is not given, TopMenu asks the lab's
  *                    GET /api/shelf (shared/shelf-link-server) once and renders the Shelf link when it returns
  *                    { shelfUrl }; no answer, no link. headers is an object or a function returning one (a lab that
- *                    sends X-Workspace-Id or traceparent on every request passes it here); credentials defaults to "omit".
+ *                    sends X-Workspace-Id or traceparent on every request passes it here); credentials defaults to "same-origin"
+ *                    (the lab-proxy routes /api by the lab cookie, so the lab itself answers).
  *                    Use it instead of a <ShelfLink/> child, never with one
  *   help            { href?, onClick?, label?, title? } — the lab's documentation; omit when there are no docs.
  *                    With href: a link that opens in a new tab. Without href: a button that calls onClick
@@ -123,7 +124,7 @@ export default function TopMenu({
     let alive = true;
     const opts = typeof shelf === "object" ? shelf : {};
     const extra = typeof opts.headers === "function" ? opts.headers() : opts.headers;
-    fetch("/api/shelf", { credentials: opts.credentials || "omit", headers: { Accept: "application/json", ...(extra || {}) } })
+    fetch("/api/shelf", { credentials: opts.credentials || "same-origin", headers: { Accept: "application/json", ...(extra || {}) } })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => { if (alive && typeof d?.shelfUrl === "string" && d.shelfUrl) setFetchedShelf(d.shelfUrl); })
       .catch(() => { /* no shelf, no link */ });

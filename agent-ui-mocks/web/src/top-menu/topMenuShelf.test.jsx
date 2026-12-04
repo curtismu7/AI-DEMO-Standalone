@@ -18,16 +18,16 @@ describe("TopMenu Shelf link", () => {
     expect(await screen.findByTestId("shelf-link")).toHaveAttribute("href", "https://shelf.example/demo-shelf");
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch.mock.calls[0][0]).toBe("/api/shelf");
-    expect(fetch.mock.calls[0][1].credentials).toBe("omit");
+    expect(fetch.mock.calls[0][1].credentials).toBe("same-origin");
   });
 
   it("sends the lab's headers and credentials mode", async () => {
     const fetch = answer({ shelfUrl: "https://shelf.example/demo-shelf" });
     vi.stubGlobal("fetch", fetch);
-    render(<TopMenu shelf={{ headers: () => ({ "X-Workspace-Id": "ws-1" }), credentials: "same-origin" }} />);
+    render(<TopMenu shelf={{ headers: () => ({ "X-Workspace-Id": "ws-1" }), credentials: "omit" }} />);
     await screen.findByTestId("shelf-link");
     expect(fetch.mock.calls[0][1].headers["X-Workspace-Id"]).toBe("ws-1");
-    expect(fetch.mock.calls[0][1].credentials).toBe("same-origin");
+    expect(fetch.mock.calls[0][1].credentials).toBe("omit");
   });
 
   it("shows no link when /api/shelf has no URL or fails", async () => {
