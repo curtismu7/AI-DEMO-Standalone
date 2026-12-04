@@ -78,7 +78,7 @@ Re-run the checker before you start: a lab may have changed since this scan.
 
 - **A grep for `ShelfLink` lies.** Every vendored TopMenu mentions `<ShelfLink/>` in a comment. Use the checker, which skips comments, tests and vendored copies.
 - **An automatic request was tried and dropped** (review of #888): labs assert their headers on every request (pingfederate, ai-guard-demo, saas-access, idjag-runner, agent-audit-trail) and exactly one Shelf link (p1az-inspector, the `verify-mark-header` tests). That is why `shelf` is opt-in and takes `headers`.
-- **`/api/shelf` and the lab cookie.** Behind the lab-proxy a relative `/api/shelf` reaches the lab through the `lab` cookie; open the lab's own URL first in a fresh browser context, or the request goes to the last lab you opened.
+- **`/api/shelf` and the lab cookie.** Behind the lab-proxy a relative `/api/shelf` reaches the lab through the `lab` cookie; open the lab's own URL first in a fresh browser context, or the request goes to the last lab you opened. `shelf` sends cookies by default (`credentials: "same-origin"`, changed after #888 shipped with `"omit"`); a `<ShelfLink/>` child still omits them, so pass `shelf` in final-UI labs.
 - **The phone-menu Shelf button is square** while its neighbours are rounded. That is the shared TopMenu (pre-existing); do not restyle it in a lab.
 
 ## 5. Kickoff prompt (the owner pastes one)
