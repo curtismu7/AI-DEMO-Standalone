@@ -2,6 +2,7 @@
 // Per-rule proofs are in ui-patterns-mutation.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -195,15 +196,22 @@ test('every rule id has a description and is documented in shared/STANDALONE-UI-
   }
 });
 
-// The final-UI rules arrive lab by lab (owner, 2026-12-03): an old copy of the shared sheet (V1) and a red selected
+// The final-UI rules arrive lab by lab (owner, 2026-12-03): an OLD copy of the shared sheet (V1) and a red selected
 // control (P10) block an enforced page only once the lab carries its conversion record, docs/FINAL-UI-CONVERSION.md.
-function finalUiWorld({ converted = false, css = '\n.tabs button[aria-pressed="true"] { background: var(--accent); }\n', staleSheet = true } = {}) {
+// "Old" means byte-identical to a version the shared sheet really had (scripts/ui-sheet-versions.txt), never a hand edit.
+const SHEET_VERSIONS = path.join(REPO, 'scripts', 'ui-sheet-versions.txt');
+const sha256 = (text) => crypto.createHash('sha256').update(text).digest('hex');
+const PAST = `${fs.readFileSync(CANON, 'utf8')}\n/* an older version */\n`;
+
+function finalUiWorld({ converted = false, css = '\n.tabs button[aria-pressed="true"] { background: var(--accent); }\n', sheet = PAST, record = 'docs/FINAL-UI-CONVERSION.md' } = {}) {
   const w = world(['good-LAB/index']);
   const lab = path.join(w.root, 'good-LAB');
-  if (staleSheet) fs.appendFileSync(path.join(lab, 'public', 'standalone-ui.css'), '\n/* an older copy */\n');
+  if (sheet !== null) fs.writeFileSync(path.join(lab, 'public', 'standalone-ui.css'), sheet);
   fs.appendFileSync(path.join(lab, 'public', 'app.css'), css);
-  if (converted) { fs.mkdirSync(path.join(lab, 'docs'), { recursive: true }); fs.writeFileSync(path.join(lab, 'docs', 'FINAL-UI-CONVERSION.md'), '# Final UI conversion\n'); }
-  const go = (env = {}) => spawnSync('node', [CHECK, '--root', w.root, '--allowlist', w.list, '--verbose'], { encoding: 'utf8', env: { ...process.env, ...env } });
+  if (converted) { fs.mkdirSync(path.join(lab, path.dirname(record)), { recursive: true }); fs.writeFileSync(path.join(lab, record), '# Final UI conversion\n'); }
+  const versions = path.join(w.root, 'versions.txt');
+  fs.writeFileSync(versions, `# test list\n${sha256(PAST)}\n`);
+  const go = (env = {}) => spawnSync('node', [CHECK, '--root', w.root, '--allowlist', w.list, '--verbose'], { encoding: 'utf8', env: { ...process.env, UI_SHEET_VERSIONS: versions, ...env } });
   return { w, lab, go };
 }
 
@@ -228,17 +236,48 @@ test('FINAL_ENFORCE=1 fails an unconverted lab too', () => {
   assert.equal(r.status, 1, r.stdout + r.stderr);
 });
 
+test('a hand-edited shared sheet fails an unconverted lab', () => {
+  const r = finalUiWorld({ css: '', sheet: `${fs.readFileSync(CANON, 'utf8')}\nbutton { background: #7b2ff7; }\n` }).go();
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /ENFORCED FAIL good-LAB\/index.*V1/);
+  assert.doesNotMatch(r.stdout, /V1 \(advisory until converted\)/);
+});
+
+test('a second, hand-written standalone-ui.css beside an old one fails', () => {
+  const x = finalUiWorld({ css: '' });
+  fs.mkdirSync(path.join(x.lab, 'public', 'x'), { recursive: true });
+  fs.writeFileSync(path.join(x.lab, 'public', 'x', 'standalone-ui.css'), 'button { background: #7b2ff7; }\n');
+  const html = path.join(x.lab, 'public', 'index.html');
+  fs.writeFileSync(html, fs.readFileSync(html, 'utf8').replace(/(<link[^>]*standalone-ui\.css[^>]*>)/, '$1<link rel="stylesheet" href="x/standalone-ui.css">'));
+  const r = x.go();
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout, /V1 \(advisory until converted\)/);
+});
+
 test('an unconverted lab still fails on any other button-colour finding, even beside a red selected control', () => {
-  const r = finalUiWorld({ staleSheet: false, css: '\n.tabs button[aria-pressed="true"] { background: var(--accent); }\n.go button { color: #123456; }\n' }).go();
+  const r = finalUiWorld({ sheet: null, css: '\n.tabs button[aria-pressed="true"] { background: var(--accent); }\n.go button { color: #123456; }\n' }).go();
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /ENFORCED FAIL good-LAB\/index.*P10/);
+  assert.doesNotMatch(r.stdout, /P10 \(advisory until converted\)/);
 });
 
 test('an unconverted lab still fails when a page loads no shared stylesheet at all', () => {
-  const x = finalUiWorld({ staleSheet: false, css: '' });
+  const x = finalUiWorld({ sheet: null, css: '' });
   const html = path.join(x.lab, 'public', 'index.html');
   fs.writeFileSync(html, fs.readFileSync(html, 'utf8').replace(/<link[^>]*standalone-ui\.css[^>]*>/, ''));
   const r = x.go();
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /ENFORCED FAIL good-LAB\/index.*V1/);
+  assert.doesNotMatch(r.stdout, /V1 \(advisory until converted\)/);
+});
+
+test('the conversion record counts only at its exact path', () => {
+  const r = finalUiWorld({ converted: true, record: 'docs/final-ui-conversion.md' }).go();
+  assert.match(r.stdout, /ENFORCED PASS good-LAB\/index/, 'a differently cased name is not the record, on any file system');
+});
+
+test('the list of shared sheet versions includes the current one: add its hash when the sheet changes', () => {
+  const listed = fs.readFileSync(SHEET_VERSIONS, 'utf8').split('\n').map((l) => l.split(/\s+/)[0]).filter((l) => /^[0-9a-f]{64}$/.test(l));
+  assert.ok(listed.includes(sha256(fs.readFileSync(CANON, 'utf8'))), `append ${sha256(fs.readFileSync(CANON, 'utf8'))} to scripts/ui-sheet-versions.txt`);
+  assert.ok(listed.length > 5);
 });

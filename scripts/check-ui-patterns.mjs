@@ -66,6 +66,7 @@
  *     --app <name>        only this app (repeatable)
  *     --allowlist <file>  allowlist file (default: scripts/ui-pattern-converted.txt)
  *     --canonical <file>  canonical standalone-ui.css (default: shared/standalone-ui.css)
+ *     (env) FINAL_ENFORCE=1  also fail unconverted labs on an old shared sheet (V1) and a red selected control (P10)
  *     --strict            enforce every page
  *     --json              machine-readable report on stdout
  *     --list-advisory     advisory pages sorted by fewest DRIFT rules (the next ones to convert)
@@ -76,6 +77,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -129,11 +131,36 @@ const ADVISORY_RULES = new Set([
 
 // The final UI standard reaches the family lab by lab (owner, 2026-12-03). Two of its rules need the lab's conversion (a new shared
 // header and stylesheet), so they block an enforced page only once the lab carries its conversion record; until then they are reported
-// as "advisory until converted". Narrow on purpose: V1 only for an OLD copy of the shared sheet (a page that loads none still fails),
+// as "advisory until converted". Narrow on purpose: V1 only when every differing copy is byte-identical to a PAST shared version (a
+// hand edit, or a page that loads no sheet, still fails),
 // P10 only when every finding is a red selected control (any other button-colour finding still fails). FINAL_ENFORCE=1 enforces all.
 export const CONVERSION_RECORD = path.join('docs', 'FINAL-UI-CONVERSION.md');
+const OLD_SHEET = 'is an older shared version';
+// The record counts only at its exact name: existsSync would accept another case on macOS and not on Linux CI.
+const hasConversionRecord = (dir) => {
+  try {
+    return fs.readdirSync(dir).includes('docs') && fs.readdirSync(path.join(dir, 'docs')).includes('FINAL-UI-CONVERSION.md');
+  } catch {
+    return false;
+  }
+};
+// Hashes of every version the shared sheet has had (scripts/ui-sheet-versions.txt; UI_SHEET_VERSIONS points tests elsewhere).
+// An unreadable list excuses nothing.
+let sheetVersions = null;
+const isPastSheet = (raw) => {
+  if (!sheetVersions) {
+    let text = '';
+    try {
+      text = fs.readFileSync(process.env.UI_SHEET_VERSIONS || path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui-sheet-versions.txt'), 'utf8');
+    } catch {
+      /* excuses nothing */
+    }
+    sheetVersions = new Set(text.split('\n').map((l) => l.split(/\s+/)[0]).filter((h) => /^[0-9a-f]{64}$/.test(h)));
+  }
+  return sheetVersions.has(createHash('sha256').update(raw).digest('hex'));
+};
 const waitsForConversion = (r) => r.status === 'DRIFT' && r.locs.length > 0 && (
-  (r.rule === 'V1' && r.locs.every((l) => l.msg === 'differs from canonical'))
+  (r.rule === 'V1' && r.locs.every((l) => l.msg === OLD_SHEET))
   || (r.rule === 'P10' && r.locs.every((l) => l.msg.startsWith('selected control fills with the accent family'))));
 
 // ============================== text helpers ==============================
@@ -2686,7 +2713,8 @@ function ruleV1(u, canonicalCss) {
     return mk(R, 'INFO', `canonical stylesheet not readable at ${canonicalCss}`);
   }
   const diff = vend.filter((s) => s.parsed.raw !== canon);
-  return diff.length ? mk(R, 'DRIFT', `${diff[0].file} differs from shared/standalone-ui.css (run scripts/check-drift.sh)`, [{ file: diff[0].file, line: 1, msg: 'differs from canonical' }]) : PASS(R);
+  // One finding per differing copy, saying which kind: an old shared version can wait for conversion, a hand edit cannot.
+  return diff.length ? mk(R, 'DRIFT', `${diff[0].file} differs from shared/standalone-ui.css (run scripts/check-drift.sh)`, diff.map((s) => ({ file: s.file, line: 1, msg: isPastSheet(s.parsed.raw) ? OLD_SHEET : 'differs from canonical' }))) : PASS(R);
 }
 
 // ---- C1
@@ -3068,7 +3096,7 @@ export function runCheck({ root = DEFAULT_ROOT, appDirs = [], only = [], allowli
       rec.note = found.note || 'no UI pages';
       continue;
     }
-    const converted = process.env.FINAL_ENFORCE === '1' || fs.existsSync(path.join(app.dir, CONVERSION_RECORD));
+    const converted = process.env.FINAL_ENFORCE === '1' || hasConversionRecord(app.dir);
     app.viewNames = new Set();
     for (const p of found.pages) {
       if (p.kind === 'view') {
