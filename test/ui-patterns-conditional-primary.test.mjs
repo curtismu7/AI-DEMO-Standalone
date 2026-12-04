@@ -23,7 +23,7 @@ function build(edits = {}) {
   fs.copyFileSync(CANON, path.join(app, 'web', 'src', 'standalone-ui.css'));
   for (const [file, fn] of Object.entries(edits)) {
     const p = path.join(app, 'web', 'src', file);
-    const before = fs.readFileSync(p, 'utf8');
+    const before = fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '';
     const after = fn(before);
     assert.notEqual(after, before, `mutation of ${file} changed nothing`);
     fs.writeFileSync(p, after);
@@ -80,33 +80,56 @@ test('mutation: dropping the conditional (card primary on every tab) drifts on i
   assert.equal(r.issuers.p9.status, 'PASS', r.issuers.p9.detail);
 });
 
-// View detection: `X === 'lit' && <C/>` is a switch between pages only when X is view state (tab, page, route, ...). An app whose only
-// "views" come from conditions on anything else is one page, "index" (muse-LAB after #60: `entry.outcome === 'held' && <ApproveButtons/>`
-// turned its allowlisted index page into a page named "held"). An app with a real switch keeps every view it had (owner, 2026-12-04).
-// One page whose only component use is behind a condition (components/ is not a view directory, as muse-LAB's FaceCheck.jsx is not).
-const ONE_PAGE = (cond) => () => `import Card from "./components/Card";
+// View detection: `X === 'lit' && <C/>` is a switch between pages unless every comparison gating <C/> is on a non-view operand (outcome,
+// status, source, mode, result, decision, verdict). An app whose only "views" are such conditions is one page, "index" (muse-LAB after #60:
+// `entry.outcome === 'held' && <ApproveButtons/>` turned its allowlisted index page into a page named "held"). An app with a real switch keeps
+// every view it had, the weak ones included (owner, 2026-12-04).
+const COMPONENT = (name) => () => `export default function ${name}() {\n  return <section className="card"><p>${name}</p></section>;\n}\n`;
+const APP = (body) => () => `import Card from "./components/Card";
+import Extra from "./components/Extra";
 
-export default function App({ entry, info, tab, route }) {
+export default function App({ entry, info, tab, route, selected, state, stepUp, bookingStatus }) {
   return (
     <div className="app">
       <header className="shell-bar"><span className="shell-bar__title">One page</span></header>
       <main className="page">
         <h1>One page</h1>
-        {${cond} && <Card />}
+        ${body}
       </main>
     </div>
   );
 }
 `;
+const pages = (body, extra = {}) => Object.keys(judge({ 'components/Extra.jsx': COMPONENT('Extra'), 'App.jsx': APP(body), ...extra }));
 
-test('a lone condition on non-view state is not a page switch: the app stays one page, index', () => {
-  for (const cond of ['entry.outcome === "held"', '"held" === entry.outcome', 'info?.source === "mock"']) {
-    assert.deepEqual(Object.keys(judge({ 'App.jsx': ONE_PAGE(cond) })), ['index'], cond);
+test('a lone condition on a non-view operand is not a page switch: the app stays one page, index', () => {
+  for (const cond of ['entry.outcome === "held"', '"held" === entry.outcome', 'info?.source === "mock"', 'stepUp.status === "pending"', 'bookingStatus === "held"']) {
+    assert.deepEqual(pages(`{${cond} && <Card />}`), ['index'], cond);
   }
 });
 
-test('a lone condition on view state is still a page', () => {
-  for (const cond of ['tab === "issuers"', 'route.id === "issuers"']) {
-    assert.deepEqual(Object.keys(judge({ 'App.jsx': ONE_PAGE(cond) })), ['issuers'], cond);
+test('a lone condition on anything else is still a page: view state, other names, operands that cannot be read', () => {
+  for (const [cond, id] of [['tab === "issuers"', 'issuers'], ['route.id === "issuers"', 'issuers'], ['selected === "issuers"', 'issuers'],
+    ['location.hash.slice(1) === "issuers"', 'issuers'], ["state['tab'] === \"issuers\"", 'issuers'], ['tab === "issuers" && entry.outcome === "held"', 'held']]) {
+    assert.deepEqual(pages(`{${cond} && <Card />}`), [id], cond);
   }
+});
+
+test('an app with a real switch keeps every view, the weak ones included', () => {
+  assert.deepEqual(pages('{tab === "issuers" && <Card />}\n        {entry.outcome === "held" && <Extra />}').sort(), ['held', 'issuers']);
+});
+
+test('weak views in the entry do not stop the search for the real switch in App', () => {
+  const main = () => `import { createRoot } from "react-dom/client";
+import App from "./App";
+import MockBanner from "./components/MockBanner";
+import RealBanner from "./components/RealBanner";
+import "./standalone-ui.css";
+
+createRoot(document.getElementById("root")).render(<>{info?.source === "mock" && <MockBanner />}{info?.source === "real" && <RealBanner />}<App /></>);
+`;
+  const got = pages('{tab === "issuers" && <Card />}\n        {tab === "verify" && <Extra />}', {
+    'main.jsx': main, 'components/MockBanner.jsx': COMPONENT('MockBanner'), 'components/RealBanner.jsx': COMPONENT('RealBanner'),
+  });
+  assert.ok(got.includes('issuers') && got.includes('verify'), got.join(', '));
 });

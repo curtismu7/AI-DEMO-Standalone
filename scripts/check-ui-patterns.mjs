@@ -1099,18 +1099,28 @@ function importMap(src, fileDir, htmlRoot) {
   return map;
 }
 
-// The state a view switch compares: `tab === 'x'`, `page`, `route.id`, `nav.tab`, `location.pathname`, `section !== 'x'`, `current`.
-const VIEW_STATE = /tab|view|page|route|path|hash|section|screen|current|step|panel|nav|location/i;
-/** For an `X === 'lit'` / `'lit' === X` match in `window`: does X look like view state? A comparison on anything else (`entry.outcome === 'held'`,
- *  `mode === 'live'`, `info?.source === 'mock'`) is more likely a condition inside a page than a switch between pages: such a view is "weak".
- *  `case`, `.startsWith(` and `.includes(` matches are not judged here. Only an app whose views are ALL weak is affected (detectViews): those
- *  labs keep their misread live/mock views for now, because dropping them everywhere changes 13 labs' pages (owner, 2026-12-04). */
-function comparesViewState(window, m) {
-  if (m[2] === undefined && m[4] === undefined) return true;
-  const operand = m[2] !== undefined
-    ? /([A-Za-z_$][\w$]*(?:\s*\??\.\s*[A-Za-z_$][\w$]*)*)\s*$/.exec(window.slice(0, m.index))
-    : /^\s*([A-Za-z_$][\w$]*(?:\s*\??\.\s*[A-Za-z_$][\w$]*)*)/.exec(window.slice(m.index + m[0].length));
-  return Boolean(operand && VIEW_STATE.test(operand[1]));
+// What a condition inside a page compares, not a switch between pages: the last name segment, or its camelCase tail (`entry.outcome`,
+// `info?.source`, `session.mode`, `bookingStatus`, `stepUp.status`). Anything else, or an operand that cannot be read, may be view state.
+const OPERAND_BEFORE = /([A-Za-z_$][\w$]*(?:\s*\??\.\s*[A-Za-z_$][\w$]*)*)\s*$/;
+const OPERAND_AFTER = /^\s*([A-Za-z_$][\w$]*(?:\s*\??\.\s*[A-Za-z_$][\w$]*)*)(?!\s*[\w$.([])/;
+const isNonView = (operand) => {
+  const last = operand.split(/\s*\??\.\s*/).pop();
+  return /^(?:outcome|status|source|mode|result|decision|verdict)$/i.test(last) || /[a-z\d](?:Outcome|Status|Source|Mode|Result|Decision|Verdict)$/.test(last);
+};
+/** Is every comparison in `window` (the text gating a component) on a non-view operand? Then the component is a "weak" view: more likely a
+ *  condition inside a page than a page (`entry.outcome === 'held' && <ApproveButtons/>`, `mode === 'live' && <LastAction/>`). A `case`,
+ *  `.startsWith(` or `.includes(` match, or an operand that cannot be read (`location.hash.slice(1) === 'x'`), is never weak. Only an app
+ *  whose views are ALL weak is affected (detectViews): apps with a real switch keep their misread live/mock views for now, because
+ *  dropping them everywhere changes 13 labs' pages (owner, 2026-12-04). */
+function weakCondition(window, matches) {
+  if (!matches.length) return false;
+  for (const m of matches) {
+    if (m[2] === undefined && m[4] === undefined) return false;
+    const operand = m[2] !== undefined ? OPERAND_BEFORE.exec(window.slice(0, m.index)) : OPERAND_AFTER.exec(window.slice(m.index + m[0].length));
+    if (!operand) return false;
+    if (!isNonView(operand[1])) return false;
+  }
+  return true;
 }
 
 /** Evidence that component `name` is switched between as a page in the router source; returns { id, how } or null. */
@@ -1121,9 +1131,9 @@ function viewEvidence(S, name) {
     const before = S.slice(Math.max(0, m.index - 280), m.index);
     const cut = Math.max(before.lastIndexOf(';'), before.lastIndexOf('</'), before.lastIndexOf('/>'));
     const window = before.slice(cut + 1);
-    let last = null;
-    for (const c of window.matchAll(CMP)) last = c;
-    if (last) return { id: last[2] || last[4] || last[6] || last[8] || last[10], how: 'conditional', weak: !comparesViewState(window, last) };
+    const all = [...window.matchAll(CMP)];
+    const last = all.at(-1);
+    if (last) return { id: last[2] || last[4] || last[6] || last[8] || last[10], how: 'conditional', weak: weakCondition(window, all) };
   }
   for (const m of S.matchAll(new RegExp(`(?<![\\w$.<])${esc}(?![\\w$])`, 'g'))) {
     const line = S.slice(S.lastIndexOf('\n', m.index) + 1, m.index);
@@ -1170,15 +1180,18 @@ function detectViews(cache, rootDirs, entry, htmlRoot, relOf) {
     }
     return found;
   };
+  // Weak views (conditions inside a page) never stand in for a switch: they neither stop the search in the files the entry imports nor
+  // keep a single real view found there out.
+  const strong = (list) => list.filter((v) => !v.weak).length;
   let found = scan(entry);
-  if (found.length < 2) {
+  if (strong(found) < 2) {
     // the entry only mounts an App/AppShell: look in the files it imports
     const direct = [...importMap(entrySrc, path.dirname(entry), htmlRoot).values()];
     for (const f of direct) {
       if (found.some((x) => x.file === f)) continue;
       routers.push(f);
       const more = scan(f).filter((x) => !found.some((y) => y.file === x.file));
-      if (more.length >= 2 || !found.length) found = [...found, ...more];
+      if (more.length >= 2 || !strong(found)) found = [...found, ...more];
     }
   }
   // No switch between pages was found, only conditions inside one (`entry.outcome === 'held' && <ApproveButtons/>`): the app is one page,
