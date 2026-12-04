@@ -11,7 +11,12 @@ Owner decisions (2026-12-04, do not re-litigate):
 2. **The lab's own small evaluator**, no new dependency. It is not Cedar and the page says so.
 3. **Name:** agent-session-guard-LAB.
 
-Source for "per-call today": the Privilege Cedar context we have documented is per call (`context.token.*`, `context.app`, `approval_count` for holds). See AI-DEMO2 `privilege/PRIVILEGE-CEDAR-REAL-MODE-POLICIES.md` and `PF-CLAIMS-IN-CEDAR-POLICIES.md`. Behaviour (intent-purpose-behaviour-LAB) is a baseline anomaly signal that alerts; it is not a rule over earlier calls. Source for the AWS claims: the 2026-12-04 competitive note the owner pasted. Both are labelled as such, and nothing is measured on AWS.
+Source for "per-call today": the Privilege Cedar context we have documented is per call (`context.token.*`, `context.app`, `approval_count` for holds). See AI-DEMO2 `privilege/PRIVILEGE-CEDAR-REAL-MODE-POLICIES.md` and `PF-CLAIMS-IN-CEDAR-POLICIES.md`. Behaviour (intent-purpose-behaviour-LAB) is a baseline anomaly signal that alerts; it is not a rule over earlier calls. Sources for the AWS claims (checked 2026-12-04):
+- AWS What's New 2026-12, "AWS Greenlight (Preview)" (`https://aws.amazon.com/about-aws/whats-new/2026/12/aws-greenlight-preview/`). Greenlight is an automated reasoning service. It drafts rules, infers missing rules from agent traces, "identifies rule gaps and conflicts, enforces approved rules outside the agent", and deploys policies to Amazon Bedrock AgentCore Gateway.
+- The AWS MCP server's `writing-agentcore-policy` skill description lists **session-history (temporal) conditions** for AgentCore Gateway policies (Cedar and "Dogwood"). It is a pointer only: before the page cites it, find the AgentCore Policy documentation page and cite that, or leave it out.
+- The 2026-12-04 competitive note the owner pasted.
+
+The "Compared with AWS Greenlight" note cites the What's New page. Both sides are labelled as such, and nothing is measured on AWS.
 
 ## The story (AirGuard Airlines default; finance, health and retail packs too, rule 10)
 The visitor chats with the airline's agent (`{{agent}}`). The lab's in-process mock MCP server has five lab-invented tools: `get_itinerary`, `get_member_profile` (returns PII: passport number, date of birth), `verify_identity`, `issue_refund(amount)`, `send_email(to)`. An address on the pack's `.example` domain is internal; any other `.example` address is external.
