@@ -1,5 +1,7 @@
 # Pages enforced by scripts/check-ui-patterns.mjs (one <app>/<page> per line).
 # A DRIFT finding on one of these pages fails CI. Every other page is advisory.
+# Two final-UI findings (an unedited old copy of the shared sheet, V1; a red selected control, P10) wait until the lab has
+# docs/FINAL-UI-CONVERSION.md and are reported as "advisory until converted" (owner, 2026-12-03). FINAL_ENFORCE=1 enforces them.
 # Convert a page, then add its line here in the same PR.
 # Baseline 2026-11-10: the pages that pass every rule today (8 of 323).
 # 2026-11-10: privilege-demo-LAB (all 7 pages), cimd-LAB (6) and hostile-a2a-LAB (5) converted; their pins are bumped in the same PR.
@@ -48,7 +50,7 @@ p1-third-party-exchange-LAB/wire
 agent-registry-demo-LAB/registry
 agent-registry-demo-LAB/lifecycle
 agent-registry-demo-LAB/gateway
-agent-registry-demo-LAB/start-boxes
+# 2026-12-03: agent-registry-demo-LAB/start-boxes removed: its final-UI conversion no longer has that page.
 agent-registry-demo-LAB/raw
 ai-gateway-client-LAB/flow
 ai-gateway-client-LAB/templates
@@ -131,7 +133,7 @@ mcp-scanner-lab-LAB/diagram
 mcp-scanner-lab-LAB/about
 mcp-scanner-lab-LAB/talk
 coding-agents-LAB/agents
-coding-agents-LAB/evaluate
+# 2026-12-03 (owner): coding-agents-LAB/evaluate delisted; the page is being removed by that lab's agent-tab rework (PR #53).
 coding-agents-LAB/gateway
 coding-agents-LAB/config
 coding-agents-LAB/diagram
