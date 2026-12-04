@@ -16,8 +16,9 @@ A change to `shared/standalone-ui.css` no longer turns CI red in labs that are n
 8. `--pin` still refuses a copy that differs from the shared sheet.
 
 ## Unhappy paths
-- Version list cannot be read (outage): say so and check the pinned hash only, as today when the sheet cannot be downloaded.
+- Version list cannot be downloaded (outage): say so and check the pinned hash only, as today when the sheet cannot be downloaded.
 - Downloaded list is not a list (error page): treated as unreadable.
+- Local sheet with no readable list beside it (not an outage): a copy that differs fails.
 - No copy, or no pin file: fails, as today.
 
 ## Out of scope

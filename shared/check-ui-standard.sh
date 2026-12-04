@@ -10,7 +10,7 @@
 # An older copy (canonical moved on) follows conversion (final UI standard section 6): a converted app
 # (docs/FINAL-UI-CONVERSION.md) FAILS; any other app passes if its copy is one of the shared sheet's past versions
 # (scripts/ui-sheet-versions.txt beside the canonical copy, or downloaded; STANDALONE_UI_VERSIONS / _VERSIONS_URL override).
-# A copy that matches no version was edited by hand and always FAILS.
+# A copy that matches no version was edited by hand and FAILS; only a failed download of the list skips that check.
 # scripts/standalone-ui.sha256 is the hash of the copy as vendored: it catches a hand-edited copy.
 #
 # Fix a DRIFT: copy the canonical file over the vendored one (never edit the vendored copy), then run with --pin.
@@ -78,7 +78,9 @@ if [ -f "$canonical" ]; then
     case $? in
       0) echo "OK      $copy_rel is an older shared version; allowed until this app converts (docs/FINAL-UI-CONVERSION.md)" ;;
       1) drift "matches no version the shared sheet has had (edited by hand?)" ;;
-      *) echo "skip    could not read the list of past versions; checking the pinned hash only" ;;
+      *) # an outage never turns CI red; a local checkout with no list is not an outage and excuses nothing
+         if [ "$downloaded" = "1" ]; then echo "skip    could not read the list of past versions; checking the pinned hash only"
+         else drift "differs from the canonical copy, and the list of past versions cannot be read"; fi ;;
     esac
   fi
 else

@@ -76,8 +76,12 @@ test('a hand-edited copy fails even when re-pinned, converted or not', () => {
 });
 
 test('an older copy that does not match the pin fails; a missing pin fails', () => {
-  assert.equal(run(lab({ copy: OLD, pin: sha(NEW) })).code, 1);
-  assert.equal(run(lab({ copy: OLD, pin: null })).code, 1);
+  const mismatch = run(lab({ copy: OLD, pin: sha(NEW) }));
+  assert.equal(mismatch.code, 1, mismatch.out);
+  assert.match(mismatch.out, /differs from scripts\/standalone-ui\.sha256/);
+  const unpinned = run(lab({ copy: OLD, pin: null }));
+  assert.equal(unpinned.code, 1, unpinned.out);
+  assert.match(unpinned.out, /MISSING scripts\/standalone-ui\.sha256/);
 });
 
 test('a pin written as "<hash>  <path>" is accepted', () => {
@@ -94,13 +98,40 @@ test('CI path: the sheet and the version list are downloaded', () => {
   assert.equal(run(edited, downloading(edited)).code, 1);
 });
 
-test('an unreadable version list falls back to the pinned hash and says so', () => {
+test('a downloaded list that is not a list falls back to the pinned hash and says so', () => {
   const w = lab({ copy: OLD });
   const page = path.join(w.dir, 'error.html');
   fs.writeFileSync(page, '<html>rate limited</html>\n');
   const r = run(w, downloading(w, page));
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /could not read the list of past versions/);
+});
+
+test('a local sheet with a missing or unreadable list excuses nothing', () => {
+  for (const content of [null, '<html>not a list</html>\n']) {
+    const w = lab({ copy: EDITED });
+    const list = path.join(w.meta, 'scripts', 'ui-sheet-versions.txt');
+    if (content === null) fs.rmSync(list);
+    else fs.writeFileSync(list, content);
+    const r = run(w);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /list of past versions cannot be read/);
+  }
+});
+
+test('when the sheet cannot be downloaded, only the pinned hash is checked', () => {
+  const w = lab({ copy: OLD });
+  const env = { ...downloading(w), STANDALONE_UI_CANONICAL_URL: pathToFileURL(path.join(w.dir, 'gone.css')).href };
+  const r = run(w, env);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /could not download the canonical stylesheet/);
+});
+
+test('the list the script downloads exists in this repo, in the form the script reads', () => {
+  const url = fs.readFileSync(SCRIPT, 'utf8').match(/STANDALONE_UI_VERSIONS_URL:-https:\/\/[^}]*\/main\/([^}"]+)\}/);
+  assert.ok(url, 'default list URL not found in the script');
+  const list = fs.readFileSync(path.join(REPO, url[1]), 'utf8');
+  assert.match(list, new RegExp(`^${sha(fs.readFileSync(path.join(REPO, 'shared', 'standalone-ui.css')))} `, 'm'));
 });
 
 test('--pin still refuses a copy that differs from the shared sheet', () => {
