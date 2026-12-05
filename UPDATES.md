@@ -11,4 +11,4 @@ To clear the notice: empty the file (or delete everything after the marker) and 
 
 <!-- SHELF NOTICE BELOW — text after this marker is shown to users -->
 
-3.33: **coding-agents-LAB** is one Agent tab with the evidence beside the agent, and Claude Code is drawn as a desktop window you can reply to. Run update to pick it up.
+3.34: **coding-agents-LAB** shows Claude's replies with their formatting (bold, lists, code) instead of raw asterisks. Run update to pick it up.
