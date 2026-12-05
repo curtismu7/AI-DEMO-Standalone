@@ -344,3 +344,14 @@ ciba-approval-sequence-LAB/talk
 # 2026-11-22: privilege-gateway-client-LAB: the lab's two checked pages are the Ready screen and the panel dock (2026-11-23: the evidence tab row replaced the dock; 2026-11-29: the Agent run tab became the default tab and the row is drawn only on the other tabs, so the checker names that page agent-evidence-tabs). Standard shell,
 # vendored JsonPane/TopMenu/FloatingDialog; the P9 primary-button escapes are the lab's documented `ui-pattern: allow P9` comments.
 privilege-gateway-client-LAB/agent-evidence-tabs
+
+# 2026-12-05: privilege-model-armor-LAB (#15, 1d1e902) and privilege-model-fallback-LAB (#14 + #15 escape removed, 3fd72a0) converted to the final UI.
+# Read-only Stories/Limits pass with no escape since #948 (a notice's own button is not a page action). The Mock-run pages
+# (armor inspector/gemini/vertex, fallback fallback) stay advisory: T5/S1 come from the shared run-observability.css (parked).
+privilege-model-armor-LAB/agent
+privilege-model-armor-LAB/diagram
+privilege-model-armor-LAB/stories
+privilege-model-armor-LAB/limits
+privilege-model-fallback-LAB/diagram
+privilege-model-fallback-LAB/stories
+privilege-model-fallback-LAB/limits
