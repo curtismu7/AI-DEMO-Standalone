@@ -363,3 +363,6 @@
 [submodule "standalone/agent-session-guard-LAB"]
 	path = standalone/agent-session-guard-LAB
 	url = https://github.com/curtismu7/agent-session-guard-LAB.git
+[submodule "standalone/verify-transactions-LAB"]
+	path = standalone/verify-transactions-LAB
+	url = https://github.com/curtismu7/verify-transactions-LAB.git
