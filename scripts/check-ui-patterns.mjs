@@ -1101,22 +1101,21 @@ function importMap(src, fileDir, htmlRoot) {
 
 // What a condition inside a page compares, not a switch between pages: the last name segment is outcome, status, source, result,
 // decision or verdict (`entry.outcome`, `info?.source`, `stepUp.status`), or ends in one as its last camelCase/snake_case word
-// (`bookingStatus`, `reviewStatus`, `approval_status`) while none of its other words is a view word (`viewStatus`, `page_result` stay views).
+// (`bookingStatus`, `reviewStatus`, `approval_status`) while no word of the whole name is a view word (`viewStatus`, `view.status` stay views).
 // `mode` is not on the list: `mode === 'story'` can switch pages (Demo|Story). An operand that is a call or index result
 // (`getEntry(id).status`, `stepUp?.status?.()`, `items[0].outcome`) cannot be read, on either side, and is never weak.
-const OPERAND_BEFORE = /(?<![\w$)\].]\s*)([A-Za-z_$][\w$]*(?:\s*\??\.\s*[A-Za-z_$][\w$]*)*)\s*$/;
+const OPERAND_BEFORE = /(?<![\w$])(?<![)\].]\s*)([A-Za-z_$][\w$]*(?:\s*\??\.\s*[A-Za-z_$][\w$]*)*)\s*$/;
 const OPERAND_AFTER = /^\s*(?=([A-Za-z_$][\w$]*(?:\s*\??\.\s*[A-Za-z_$][\w$]*)*))\1(?!\s*(?:[\w$.([]|\?\.))/;
 const NON_VIEW_WORDS = new Set(['outcome', 'status', 'source', 'result', 'decision', 'verdict']);
 const VIEW_WORDS = new Set(['tab', 'tabs', 'view', 'views', 'page', 'pages', 'route', 'routes', 'screen', 'panel', 'nav', 'section', 'path', 'hash']);
 const isNonView = (operand) => {
-  const last = operand.split(/\s*\??\.\s*/).pop();
-  const words = last.replace(/([a-z\d])([A-Z])/g, '$1 $2').split(/[\s_$]+/).filter(Boolean).map((w) => w.toLowerCase());
+  const words = operand.split(/\s*\??\.\s*/).flatMap((seg) => seg.replace(/([a-z\d])([A-Z])/g, '$1 $2').split(/[\s_$]+/)).filter(Boolean).map((w) => w.toLowerCase());
   return words.length > 0 && NON_VIEW_WORDS.has(words.at(-1)) && !words.some((w) => VIEW_WORDS.has(w));
 };
 /** Is every comparison in `window` (the text gating a component) on a non-view operand? Then the component is a "weak" view: more likely a
- *  condition inside a page than a page (`entry.outcome === 'held' && <ApproveButtons/>`, `mode === 'live' && <LastAction/>`). A `case`,
+ *  condition inside a page than a page (`entry.outcome === 'held' && <ApproveButtons/>`, `info?.source === 'mock' && <MockBanner/>`). A `case`,
  *  `.startsWith(` or `.includes(` match, or an operand that cannot be read (`location.hash.slice(1) === 'x'`), is never weak. Only an app
- *  whose views are ALL weak is affected (discoverPages): apps with a real switch keep their misread live/mock views for now, because
+ *  whose views are ALL weak is affected (detectViews per router, discoverPages): apps with a real switch keep their misread live/mock views, because
  *  dropping them everywhere changes 13 labs' pages (owner, 2026-12-04). */
 function weakCondition(window, matches) {
   if (!matches.length) return false;
@@ -1163,7 +1162,7 @@ function viewEvidence(S, name) {
       return { id: idm ? idm[2] : null, how: 'table' };
     }
     t = /(?:\|\||\?\?|:)\s*$/.exec(around);
-    if (t && /startsWith\(|ROUTES\b|PAGES\b|\bpath\b|\bhash\b/.test(S)) return { id: null, how: 'default' };
+    if (t && /startsWith\(|ROUTES\b|PAGES\b|\bpath\b|\bhash\b/.test(S)) return weakEv ?? { id: null, how: 'default' };
   }
   return weakEv;
 }
@@ -1189,25 +1188,21 @@ function detectViews(cache, rootDirs, entry, htmlRoot, relOf) {
       const inViewDir = VIEW_DIR.test(file) && new RegExp(`(?<![\\w$])${name.replace(/\$/g, '\\$')}(?![\\w$])`).test(doc.src.replace(/^.*\bimport\b.*$/gm, ''));
       if (ev || inViewDir) found.push({ file, name, id: ev && ev.id ? normId(ev.id) : null, how: ev ? ev.how : 'directory', weak: Boolean(ev?.weak) && !inViewDir });
     }
-    return found;
+    // A router whose views are all weak switches nothing: they are conditions inside its page, and it adds no views (whatever the order
+    // of the routers). A router with a real switch keeps its weak views too, as before (owner, 2026-12-04).
+    return found.every((v) => v.weak) ? [] : found;
   };
-  // Weak views (conditions inside a page) never stand in for a switch: they neither stop the search in the files the entry imports nor
-  // keep a single real view found there out.
-  const strong = (list) => list.filter((v) => !v.weak).length;
   let found = scan(entry);
-  const fromEntry = found;
-  if (found.length < 2 || !strong(found)) {
+  if (found.length < 2) {
     // the entry only mounts an App/AppShell: look in the files it imports
     const direct = [...importMap(entrySrc, path.dirname(entry), htmlRoot).values()];
     for (const f of direct) {
       if (found.some((x) => x.file === f)) continue;
       routers.push(f);
       const more = scan(f).filter((x) => !found.some((y) => y.file === x.file));
-      if (more.length >= 2 || !strong(found)) found = [...found, ...more];
+      if (more.length >= 2 || !found.length) found = [...found, ...more];
     }
   }
-  // The switch came from a router the entry imports: the entry's weak views are conditions in the chrome around it, not pages.
-  if (strong(found) > strong(fromEntry)) found = found.filter((v) => !(v.weak && fromEntry.includes(v)));
   const ids = new Set();
   for (const v of found) {
     let id = v.id || kebab(v.name.replace(/(Page|View|Tab|Panel|Screen)$/, '')) || kebab(v.name);

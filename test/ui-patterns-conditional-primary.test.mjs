@@ -96,7 +96,7 @@ const APP = (body) => () => `import Card from "./components/Card";
 import Extra from "./components/Extra";
 import GatewayTrace from "./gateway-trace/GatewayTrace";
 
-export default function App({ viewStatus, entry, info, tab, route, selected, state, stepUp, bookingStatus, viewMode, mode, reviewStatus, stepUpStatus, log, items, getEntry, id }) {
+export default function App({ viewStatus, view, entry, info, tab, route, selected, state, stepUp, bookingStatus, viewMode, mode, reviewStatus, stepUpStatus, log, items, getEntry, id }) {
   return (
     <div className="app">
       <header className="shell-bar"><span className="shell-bar__title">One page</span></header>
@@ -121,7 +121,7 @@ test('a lone condition on a non-view operand is not a page switch: the app stays
 test('a lone condition on anything else is still a page: view state, other names, operands that cannot be read', () => {
   for (const [cond, id] of [['tab === "issuers"', 'issuers'], ['route.id === "issuers"', 'issuers'], ['selected === "issuers"', 'issuers'],
     ['location.hash.slice(1) === "issuers"', 'issuers'], ["state['tab'] === \"issuers\"", 'issuers'], ['"held" === stepUp?.status?.()', 'held'],
-    ['getEntry(id).status === "held"', 'held'], ['"held" === getEntry(id).status', 'held'], ['items[0].outcome === "held"', 'held'], ['viewStatus === "list"', 'list'],
+    ['getEntry(id).status === "held"', 'held'], ['view.status === "list"', 'list'], ['"held" === getEntry(id).status', 'held'], ['items[0].outcome === "held"', 'held'], ['viewStatus === "list"', 'list'],
     ['tab === "issuers" && entry.outcome === "held"', 'held']]) {
     assert.deepEqual(pages(`{${cond} && <Card />}`), [id], cond);
   }
@@ -162,6 +162,8 @@ test('a component in a route table stays a page even when it is also used behind
     { 'App.jsx': (t) => APP('{entry.status === "held" && <Card />}{log.status === "ok" && <Extra />}')(t).replace('export default function', 'const PAGES = { "inbox": Card, "history": Extra };\n\nexport default function') }), ['history', 'inbox']);
 });
 
+// Pins today's page list for compatibility, known-wrong part included: the weak MockBanner is a page because the entry also has a real
+// view (apps with a real switch keep their weak views until the full fix, owner 2026-12-04). What matters here: the search stops at the entry.
 test('an entry with a real view and a weak one does not search further (page list as before)', () => {
   const main = () => `import { createRoot } from "react-dom/client";
 import App from "./App";
@@ -173,4 +175,29 @@ createRoot(document.getElementById("root")).render(<>{tab === "x" && <XPage />}{
 `;
   assert.deepEqual(pages('{tab === "issuers" && <Card />}\n        {tab === "verify" && <Extra />}', { 'main.jsx': main },
     { 'components/XPage.jsx': COMPONENT('XPage'), 'components/MockBanner.jsx': COMPONENT('MockBanner') }), ['mock', 'x']);
+});
+
+test('a status check after return is read too', () => {
+  const app = () => `import Card from "./components/Card";
+
+export default function App({ entry }) {
+  if (!entry) return <main className="page"><h1>One page</h1></main>;
+  return entry.outcome === "held" ? <Card /> : <main className="page"><h1>One page</h1></main>;
+}
+`;
+  assert.deepEqual(Object.keys(judge({ 'App.jsx': app })), ['index']);
+});
+
+test('routers with only weak views add none, in either import order', () => {
+  const weakApp = () => `import Extra from "./components/Extra";\n\nexport default function App({ entry }) {\n  return <main className="page"><h1>One</h1>{entry.outcome === "held" && <Extra />}</main>;\n}\n`;
+  const story = `import Card from "./components/Card";\n\nexport default function Story({ tab }) {\n  return <section>{tab === "x" && <Card />}</section>;\n}\n`;
+  const main = (order) => () => `import { createRoot } from "react-dom/client";
+${order.map((n) => `import ${n} from "./${n}";`).join('\n')}
+import "./standalone-ui.css";
+
+createRoot(document.getElementById("root")).render(<>${order.map((n) => `<${n} />`).join('')}</>);
+`;
+  for (const order of [['App', 'Story'], ['Story', 'App']]) {
+    assert.deepEqual(Object.keys(judge({ 'App.jsx': weakApp, 'main.jsx': main(order) }, { 'components/Extra.jsx': COMPONENT('Extra'), 'Story.jsx': story })), ['x'], order.join(','));
+  }
 });
