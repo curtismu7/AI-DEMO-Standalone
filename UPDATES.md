@@ -11,4 +11,4 @@ To clear the notice: empty the file (or delete everything after the marker) and 
 
 <!-- SHELF NOTICE BELOW — text after this marker is shown to users -->
 
-3.32: **privilege-semantic-cache-LAB** has the new UI and a working Real cache, four more labs ship the new UI, and the Mock | Real switch is readable in the light theme. Run update to pick them up.
+3.33: **coding-agents-LAB** is one Agent tab with the evidence beside the agent, and Claude Code is drawn as a desktop window you can reply to. Run update to pick it up.
