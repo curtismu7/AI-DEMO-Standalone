@@ -360,3 +360,6 @@
 [submodule "standalone/ping-provisioning-mcp-LAB"]
 	path = standalone/ping-provisioning-mcp-LAB
 	url = https://github.com/curtismu7/ping-provisioning-mcp-LAB.git
+[submodule "standalone/agent-session-guard-LAB"]
+	path = standalone/agent-session-guard-LAB
+	url = https://github.com/curtismu7/agent-session-guard-LAB.git

@@ -20,6 +20,12 @@ whenever you bump VERSION; never edit an old entry.
 
 <!-- SHELF RELEASES BELOW — newest first, one "## version" heading per release -->
 
+## 3.35 (2026-12-05)
+
+**New labs**
+
+- agent-session-guard-LAB (Demo, D154, port 7845): a scripted AirGuard agent compares per-call authorization with a lab-illustrated, UNVERIFIED session-aware evaluator across four story packs (airlines default), then exhaustively checks the declared finite request model (2,592 feasible requests of the 6,480-tuple model). A held refund resumes with its original run identity, calls, facts and policy snapshot. Evidence: Sequence, Movie reel, Topology, step detail and run observability with honest logged / simulated / not-logged lanes. Mock is the offline default; Real is measure-only against an existing door and creates no Privilege objects. `https://local.ping-devops.com:8443/agent-session-guard/`.
+
 ## 3.34 (2026-12-05)
 
 **Fixed**
