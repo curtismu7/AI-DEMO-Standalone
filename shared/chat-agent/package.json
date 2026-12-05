@@ -1,0 +1,12 @@
+{
+  "name": "shared-chat-agent",
+  "private": true,
+  "type": "module",
+  "description": "The family's chat agent component (rule 31). Tests run here: node --test *.test.mjs; the JSX tests run in a lab.",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0"
+  },
+  "scripts": {
+    "test": "node --test *.test.mjs"
+  }
+}
