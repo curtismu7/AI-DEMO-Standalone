@@ -35,7 +35,7 @@ Rolled one node at a time with the recipe below, passing only the changed values
 
 **Approve path (2026-12-04), through the shared host:** held 403 `pending_approval` (`ins_3801139f…`), approved by an approver in the console, retry with the approval id 200, second call without it 403. An earlier hold left unanswered expired after 5 minutes and its id was refused. The test script crashed polling the local console (TLS handshake timeout), so the retry and second call were sent by hand with the same call body.
 
-**Not tested on this build:** a console or SAML sign-in through a gateway. The gateway logs `Unsopported reference kind: ControllerService` at start-up for the tenant's own console and SAML apps (first noticed on this build).
+**Console sign-in (2026-12-05):** the owner signed in to the console as `demouser` and it worked. This did not exercise a gateway: `<tenant>.privilege.pingone.com` and `<tenant>.saml.privilege.pingone.com` resolve to Ping's hosted service (`privilege.idaas.pingone.com`), and the logs of pool1, pool2 and new1 show no request for either host since 2026-12-04 20:00 UTC. The gateway still logs `Unsopported reference kind: ControllerService` at start-up for those two apps (first noticed on this build); we have seen no effect, and a SAML sign-in was not tested on its own.
 
 **Settings added the same day** (AI-DEMO2 #3732 for the chart option and the two overlays):
 
