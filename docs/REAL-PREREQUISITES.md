@@ -49,7 +49,6 @@ simulation with zero outbound calls (README "Mock and live modes" or "Mock and R
 - Mock only, Real not built (the toggle is disabled with the reason): `privilege-semantic-cache-LAB` (the embedding score against the strictness decides hit or miss; a hit is answered from the cache and never reaches the model; the Similarity card shows the score that decided). Simulated and UNVERIFIED beyond the 2026-11-21 release notes.
 - Mock only, Real locked (the toggle is disabled with the reason): `personal-agents-LAB` (a real run needs the owner's Endpoint Controller, which this repo does not have; the server answers 409) and `q4-targets-LAB` (no product exists to call: seven Q4 2026 targets previewed, "Target, not shipped").
 - Real asks an existing Privilege door the owner runs, and stays measure-only (two read-only tool calls, fresh-token sequences; no Privilege objects are created): `agent-session-guard-LAB` (`PF_ISSUER`, `PF_CLIENT_ID`, `PF_CLIENT_SECRET`, `PF_SCOPE`, `DOOR_URL`; unset keeps Real disabled with the missing names listed). Mock otherwise.
-- Mock only, Real not built: `verify-transactions-LAB` (the PingOne Verify Transactions API pattern — two API calls, poll vs completion-callback, silent expiry — as a chat-first demo; Mock is zero-outbound by design, Real is owner-run).
 - Live is a local simulation, no credential: `agent-governance-LAB`, `ai-policies-LAB`,
   `data-protection-LAB`, `federated-identity-LAB`, `intent-purpose-behaviour-LAB`, `mcp-surface-LAB`,
   `saas-access-LAB`, `secrets-vault-LAB`.
@@ -90,6 +89,10 @@ Each lab below lists the extra names it wants.
 - `mcp-resource-server-LAB`: `PINGONE_ENVIRONMENT_ID` and `PINGONE_REGION` (or `PINGONE_ISSUER`) so it verifies
   real PingOne tokens; Mock-style use needs none. It is also the MCP server behind the gateway in section D.
 - `jit-lab-LAB`: your PingOne environment and worker, or the PingFederate path (marked in section C).
+- `verify-transactions-LAB`: owner-run Real against an environment with PingOne Verify: `VTL_REAL_REGION`,
+  `VTL_REAL_ENV_ID`, `VTL_REAL_WORKER_CLIENT_ID`, `VTL_REAL_WORKER_CLIENT_SECRET` (write-only), `VTL_REAL_USER_ID`,
+  `VTL_REAL_POLICY_ID` in the lab's own `.env`; the person completes Web Verify in their own browser. Unset keeps
+  Real refused (409). UNVERIFIED until that run. README "Mock and Real", `.env.example`.
 - **NOT YET STANDALONE: owner-run Real.** `pingcli-LAB`, `pingone-events-LAB` read `PINGONE_CLIENT_ID` and
   `PINGONE_CLIENT_SECRET`, but `scripts/pingone-setup.sh` writes `PINGONE_WORKER_CLIENT_ID` and
   `PINGONE_WORKER_CLIENT_SECRET`, so a colleague's setup does not fill them. Fill the lab's `.env` by hand from the
