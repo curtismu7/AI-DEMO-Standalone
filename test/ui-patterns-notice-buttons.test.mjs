@@ -1,7 +1,7 @@
 // P9 on a page with no primary action: a notice's own recovery button (Dismiss, Try again) is not a page action.
 // The app shell renders the notices on every page, so counting their buttons made each read-only page drift with
 // "button(s) but none is the primary action" (privilege-model-armor-LAB Agent/Stories/Limits, 2026-12-05).
-// A notice is an element with class "notice" or role alert/status (the shared .notice markup and the older live regions).
+// A notice is a non-landmark element with class "notice" or role alert/status that holds exactly one button.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -119,12 +119,30 @@ test('a read-only page is not drifted by the notices\' own buttons (role=status 
   const r = judge();
   assert.deepEqual(Object.keys(r).sort(), ['read', 'run']);
   assert.equal(r.run.status, 'PASS', r.run.detail);
-  assert.notEqual(r.read.status, 'DRIFT', r.read.detail);
+  assert.equal(r.read.status, 'INFO', r.read.detail);
 });
 
 test('a role=alert live region\'s button is a notice button too', () => {
   const r = judge({ 'src/App.jsx': replaceOnce('<div className="reset-note" role="status">', '<div className="field-error" role="alert">') });
-  assert.notEqual(r.read.status, 'DRIFT', r.read.detail);
+  assert.equal(r.read.status, 'INFO', r.read.detail);
+});
+
+test('a role written as an expression is read (no notice class)', () => {
+  const r = judge({ 'src/Notice.jsx': replaceOnce('<div className="notice" data-tone={tone}', '<div className="box" data-tone={tone}') });
+  assert.equal(r.read.status, 'INFO', r.read.detail);
+});
+
+test('a region with two buttons is page content, not a notice (Approve / Deny)', () => {
+  const r = judge({ 'src/App.jsx': replaceOnce('<button type="button" onClick={() => setForgotten(false)}>Dismiss</button>', '<button type="button">Approve</button>\n            <button type="button">Deny</button>') });
+  assert.equal(r.read.status, 'DRIFT', r.read.detail);
+  assert.match(r.read.detail, /^2 button/);
+});
+
+test('a form or section with a status role is page content', () => {
+  for (const tag of ['form', 'section']) {
+    const r = judge({ 'src/pages/Read.jsx': replaceOnce('<p>Read-only', `<${tag} role="status"><button type="submit">Save</button></${tag}>\n      <p>Read-only`) });
+    assert.equal(r.read.status, 'DRIFT', `${tag}: ${r.read.detail}`);
+  }
 });
 
 test('a real page button with no primary still drifts', () => {
