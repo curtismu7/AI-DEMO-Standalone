@@ -1,3 +1,3 @@
 # sha256 of the files labs copy unchanged into server/src/brand/ (and web/src/brand/). Re-pin: shasum -a 256 airlineBrand.js airlineBrand.test.mjs
-1804b33e6b67ce9ad25c67f6781067ade9802eab42b40a349b832c5ce145fa9b  airlineBrand.js
-5e1a600b74a5603f6383f991dace8f53019c9540ea64d2dac5705659ace4f8e7  airlineBrand.test.mjs
+cbfcffa23f7ab5553758ec5693bdbdb708b5df192a9dddf3255b053c81c4abfb  airlineBrand.js
+e7a6f4dabe2fc4a5360480f20ee508537a6a571022cb5c301f9862f61648383e  airlineBrand.test.mjs

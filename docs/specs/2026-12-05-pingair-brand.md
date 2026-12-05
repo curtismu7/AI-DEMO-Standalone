@@ -11,13 +11,13 @@ The family's fictional airline becomes **PingAir Airlines** (short name **PingAi
 3. This supersedes the brand name in `docs/specs/2026-11-28-airline-default-fleet.md`. Everything else there still holds: vertical id `airlines`, the canonical cast (emma.hartley, passenger-chat-agent, get_itinerary, issue_refund ...), its out-of-scope list and its 2026-11-30 decisions (groups A to D, Mock cast only for video-pinned labs, AI-DEMO2 keeps Super Banking).
 
 ## The brand file (built in this PR)
-`AIRLINE = { vertical: 'airlines', name: 'PingAir Airlines', shortName: 'PingAir', host: 'pingair', emailDomain: 'pingair.example', flightPrefix: 'PGA', loyaltyProgram: 'PingAir Miles' }`, frozen; helpers `airlineEmail(local)` and `flightNumber(n)`; `RETIRED_AIRLINE_NAMES` (AirGuard Airlines, AirGuard, AeroGuard Air, Larkspur Air, Meridian Air, Skyline Air, Northwind Air, Contoso Air, Aurelia Airways, Mock Air, Meridian Journeys, SkyMiles and the old hosts). `scripts/fleet-drift.mjs` reports the package (`--package brand` is not needed; it is a default package).
+`AIRLINE = { vertical: 'airlines', name: 'PingAir Airlines', shortName: 'PingAir', host: 'pingair', emailDomain: 'pingair.example', flightPrefix: 'PGA', loyaltyProgram: 'PingAir Miles' }`, frozen; helpers `airlineEmail(local)`, `flightNumber(n)` and `findRetiredNames(text)` (case-sensitive whole words over `RETIRED_AIRLINE_NAMES`: AirGuard Airlines, AirGuard, AeroGuard Air, AeroGuard, Larkspur Air, Meridian Air, Skyline Air, Northwind Air, Contoso Air, Aurelia Airways, Mock Air, Meridian Journeys, SkyMiles and the old hosts found by the sweep). The copied test runs under node --test and Vitest and fails if any of the three copied files was edited. `scripts/fleet-drift.mjs` reports the package (`--package brand` is not needed; it is a default package).
 
 ## Acceptance criteria (per lab; each a check)
-1. The lab carries `server/src/brand/` (and `web/src/brand/` if its web code needs the name) with the three files byte-identical to `shared/brand/` on the pinned commit; `node scripts/fleet-drift.mjs --lab <lab> --json` shows `brand` CURRENT.
+1. The lab carries `server/src/brand/` (and `web/src/brand/` if its web code needs the name) with the three files byte-identical to `shared/brand/` on `main`; `node scripts/fleet-drift.mjs --lab <lab> --json` shows `brand` CURRENT; the lab's test output shows `airlineBrand.test.mjs` ran and passed.
 2. No literal airline name in lab code: `git grep -n -I -E "PingAir|AirGuard|AeroGuard|Larkspur" -- server/src web/src ':!**/brand/**'` prints nothing (tests may name the brand only through `AIRLINE`).
 3. A fresh Mock run with no config shows **PingAir Airlines** on the default page: a test that reads the rendered page, plus a browser screenshot through `https://local.ping-devops.com:8443/<lab>/`.
-4. The lab's retired-names test, fed `RETIRED_AIRLINE_NAMES`, finds none in the rendered airline run (catalog, answers, traces, story text, generated files).
+4. The lab's retired-names test runs `findRetiredNames()` over the rendered airline run (catalog, answers, traces, story text, generated files) and gets `[]`. Display titles that carry an old brand change with it ("AeroGuard Agent Governance" -> "PingAir Agent Governance"); ids, repo and path names do not.
 5. Generated files (`content-pack.json`, `mockTable.json`, talk track) are regenerated, not hand-edited; the lab's drift tests pass.
 6. Hosts and emails are `pingair` / `@pingair.example`; flight ids use `flightNumber()`; the miles account reads `${AIRLINE.loyaltyProgram} account` (was "SkyMiles account").
 7. The other packs (finance, health, retail) still render their own brand; the lab's own tests pass; Real mode is untouched.
@@ -26,7 +26,7 @@ The family's fictional airline becomes **PingAir Airlines** (short name **PingAi
 ## Unhappy paths (each needs a check)
 - A colleague's own `customer.config.json` that sets `cast.brand` to "AirGuard Airlines" keeps winning (it is their override); the README says how to drop it. Test: a config override still renders.
 - An unknown vertical id falls back to `airlines` and shows PingAir Airlines, no crash.
-- A lab copy edited by hand: fleet-drift reports `DIVERGED`, and the pin test fails in the lab.
+- A lab copy edited by hand: the copied test's pin check fails in the lab, and fleet-drift reports `airlineBrand.js` `DIVERGED`.
 - A lab left on an older copy after a later rename: fleet-drift reports `BEHIND`.
 - A long name: the header and cards wrap, not clip, with the full name at 375px (browser check).
 - A story names a tool the pack does not define: the lab's undefined-token test fails.
@@ -55,12 +55,12 @@ Sweep (which labs say what, on each lab's `origin/main`): `git -C standalone/<la
 
 ## Per-lab recipe (for the building agent)
 1. Read this spec and the 2026-11-28 spec's recipe notes. Branch from the lab's current `origin/main` in its own worktree.
-2. Copy `shared/brand/` into `server/src/brand/` (and `web/src/brand/`), first line of `brand.sha256` = the parent commit.
+2. Copy the three files of `shared/brand/` unchanged into `server/src/brand/` (and `web/src/brand/`); name the shared commit in the PR. Make the lab's test command collect `airlineBrand.test.mjs`.
 3. Replace every literal brand, host, email domain and flight prefix in `server/src` and `web/src` with the `AIRLINE` values (script with an explicit name map; Python or perl, not `sed -i`).
-4. Point the retired-names test at `RETIRED_AIRLINE_NAMES`; add one if the lab has none.
+4. Point the retired-names test at `findRetiredNames()`; add one if the lab has none.
 5. Regenerate the generated files; update README, CLAUDE.md, `customer.config.example.json`.
 6. Run the lab's tests (on the Air with `air-test`, else locally, and say which), open the default page through the lab proxy, read the screenshot, paste criteria 1 to 8 with evidence in the PR.
 7. Update the lab's row in `~/Development/UI-STANDARD-STATUS.md`.
 
 ## Verification plan
-This PR: `node --test test/brand.test.mjs scripts/fleet-drift.test.mjs` and the repo's CI. Per lab: criteria 1 to 8 with output pasted in the PR, plus the browser check. Fleet: `node scripts/fleet-drift.mjs --json --package brand` lists every story lab CURRENT, and the sweep finds no AirGuard brand text. Nothing is deployed, rebuilt or re-recorded without the owner's go.
+This PR: `node --test shared/brand/airlineBrand.test.mjs scripts/fleet-drift.test.mjs` and the repo's CI. Per lab: criteria 1 to 8 with output pasted in the PR, plus the browser check. Fleet: `node scripts/fleet-drift.mjs --json --package brand` lists every story lab CURRENT, and the sweep finds no AirGuard brand text. Nothing is deployed, rebuilt or re-recorded without the owner's go.

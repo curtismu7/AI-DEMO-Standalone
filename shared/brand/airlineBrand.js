@@ -15,9 +15,11 @@ export const AIRLINE = Object.freeze({
   loyaltyProgram: 'PingAir Miles',
 });
 
+const LOCAL_PART = /^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/i;
+
 /** A fictional email address at the airline: airlineEmail('emma.hartley') -> 'emma.hartley@pingair.example'. */
 export function airlineEmail(localPart) {
-  if (typeof localPart !== 'string' || !/^[a-z0-9._-]{1,64}$/i.test(localPart)) {
+  if (typeof localPart !== 'string' || localPart.length > 64 || !LOCAL_PART.test(localPart)) {
     throw new TypeError(`airlineEmail: bad local part ${JSON.stringify(localPart)}`);
   }
   return `${localPart}@${AIRLINE.emailDomain}`;
@@ -30,12 +32,22 @@ export function flightNumber(n) {
 }
 
 /**
- * Earlier airline names. A lab's retired-names test checks that none appears in its rendered airline run.
- * Repo, folder, container and proxy-path names (airguard-LAB, /airguard/, aeroguard-agent-governance) are not brand
- * text and stay out of that test's scope.
+ * Earlier airline names, loyalty programme and hosts. Matched case-sensitively as whole words by findRetiredNames,
+ * so lowercase repo, folder, container and proxy-path names (airguard-LAB, /airguard/, aeroguard-agent-governance),
+ * which are not brand text, do not count.
  */
 export const RETIRED_AIRLINE_NAMES = Object.freeze([
-  'AirGuard Airlines', 'AirGuard', 'airguard.example', 'AeroGuard Air', 'Larkspur Air', 'larkspur-air',
-  'Meridian Air', 'Meridian Journeys', 'Skyline Air', 'Northwind Air', 'Contoso Air', 'Aurelia Airways', 'Mock Air',
-  'SkyMiles',
+  'AirGuard Airlines', 'AirGuard', 'AeroGuard Air', 'AeroGuard', 'Larkspur Air', 'Meridian Air', 'Meridian Journeys',
+  'Skyline Air', 'Northwind Air', 'Contoso Air', 'Aurelia Airways', 'Mock Air', 'SkyMiles',
+  'airguard.example', 'airguard-gateway.example', 'airguard-demo.invalid', 'airguard-dev-ed.example',
+  'airguardairline.example', 'larkspur-air.example', 'larkspur-air', 'meridian-journeys.example',
 ]);
+
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const RETIRED_RE = new RegExp(`(?<![A-Za-z0-9])(${RETIRED_AIRLINE_NAMES.map(escape).join('|')})(?![A-Za-z0-9])`, 'g');
+
+/** The retired names found in a text (rendered page, story, generated file), each once, in order of first match. */
+export function findRetiredNames(text) {
+  if (typeof text !== 'string') throw new TypeError('findRetiredNames: text must be a string');
+  return [...new Set([...text.matchAll(RETIRED_RE)].map((m) => m[1]))];
+}
