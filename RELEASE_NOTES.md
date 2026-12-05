@@ -20,6 +20,14 @@ whenever you bump VERSION; never edit an old entry.
 
 <!-- SHELF RELEASES BELOW — newest first, one "## version" heading per release -->
 
+## 3.33 (2026-12-05)
+
+**Improved**
+
+- coding-agents-LAB (Demo, port 7150): **a simpler page, four tabs: Agent, How it works, Setup, Talk track** (merged PR #53). On the Agent tab you talk to the agent in its own window and the evidence of each decision (steps, hook request, decision, native answer, logs) fills in beside it; fold it away with "Hide the evidence". Nothing runs until you pick or type something. The old tabs are sections of the new ones, and old links still open the right place.
+- coding-agents-LAB: **the Claude terminal is now a drawn Claude desktop window** (merged PR #51): chat in the middle, tool and approval cards in it, the browser-held files beside it. You can reply to Claude, up to 8 paid sends per task, each with its own consent. The server signs each reply and checks the whole conversation, so a task cannot be stretched or replayed, and caps paid sends per hour at 24 per workspace (40 for the text chat) and 60 for the whole lab. Not yet run against the real Claude API for this release.
+- coding-agents-LAB: the Mock | Real switch is readable in the light theme (the 3.32 shared fix).
+
 ## 3.32 (2026-12-03)
 
 **Improved**
