@@ -1,6 +1,7 @@
 # Final UI standard: spec and implementation guide
 
 **Change log**
+- **2026-12-05 (tool calls pass through the gateway):** §1 gains criterion 23 (a tool call is never one agent-to-tool arrow; the header counts hops). Found in agent-session-guard-LAB (fixed in its PR #1); the fleet check the same day found no other lab breaking it.
 - **2026-12-04 (lab check follows conversion):** the check each lab vendors (`shared/check-ui-standard.sh`) now applies the 2026-12-03 `V1` rule in the lab's own CI: until a lab has `docs/FINAL-UI-CONVERSION.md`, an older shared sheet passes and a hand-edited one still fails. Spec: `docs/specs/2026-12-04-sheet-check-by-conversion.md`. §6b item 4 updated; a lab gets this only once its script is re-copied.
 - **2026-12-03 (ui-patterns gate by conversion):** on an enforced page, `V1` (an old copy of the shared sheet) and `P10` (a red selected control) fail only once the lab has `docs/FINAL-UI-CONVERSION.md`; until then they are reported as advisory; a hand-edited sheet still fails. The rule is in §6.
 - **2026-12-03 (locked Real on the dark bar):** §5 gains the unpressed and locked segment colours and the both-themes check; `shared/standalone-ui.css` fixed.
@@ -134,6 +135,13 @@ Every lab tells one run as a story a room can follow: the chat asks, the flow sh
     - The title is the lab's hop data (`hop.title`); the shared components never rewrite it. A hop with no title falls back to its `kind`, which is a slug, so every hop the engine emits has a title, in Mock and in Real. Trap: `enrichHop` (shared/hop-detail) sets `title` from the catalog entry, and the catalog titles a `tool-call` as "tools/call", so set the plain title **after** `enrichHop` (hitl-mfa-lab-LAB #101, `server/src/hopsOf.js`).
     - Product names stay as written (§9): "Ask PingOne Authorize", "Send a PingID push".
     - Tests: a lab test that every hop its engine emits, in every use case and mode, has a `title` that is not its `kind` and does not look like code: no leading HTTP method (`/^(GET|POST|PUT|PATCH|DELETE)\b/`), no `word/word` method (`/^[a-z]+\/[a-z]/i`), no call parentheses (`/\w\(/`), no `snake_case` (`/[a-z]_[a-z]/`).
+
+23. **Every tool call passes through the gateway lane** (owner, 2026-12-05).
+    - In a lab whose agent calls tools through a gateway (Privilege, an AI Gateway, the lab's mock door), the Sequence draws each call as agent → gateway, then the gateway's answer: gateway → the tool's lane (MCP tool, resource server) when allowed, gateway → agent when refused; a held call stops at the gateway's decision until it is approved. Never one agent → tool arrow: the gateway is what the lab teaches, and an arrow that skips it hides it.
+    - If the server records one row per call, map the rows to hops in the lab (`server/src/hopsOf.js`, or a web-side mapper like agent-session-guard-LAB `web/src/evidenceHops.js`) and keep the old field for the lab's other readers (`AGENT-RUN-ADOPTION-GUIDE.md` section 6).
+    - How the policy decision is drawn is the lab's choice: its own Authorize lane (cedar-in-privilege-LAB, agent-session-guard-LAB) or a note on the gateway lane (observability-run-LAB, privilege-gateway-client-LAB), since Privilege evaluates policy inside the gateway.
+    - The evidence header counts hops: keep `EvidenceColumn`'s default "n of N hops" and never pass a `count` that counts calls. One call is several hops, so a call count disagrees with the step numbers.
+    - Tests: a lab test that runs the engine for an allowed and a refused use case (and a held one, if the lab has holds) and asserts that no hop goes from the agent lane straight to a tool lane, and that every tool hop follows an agent → gateway hop.
 
 ### Unhappy paths (each needs a test or a recorded browser check)
 - **Zero hops** (before the first run): the Flow view shows its starter line ("The flow draws here, hop by hop, when the agent runs"), with no canvas errors.

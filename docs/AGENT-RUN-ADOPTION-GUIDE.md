@@ -361,10 +361,11 @@ Also keep: the lab's whole existing suite green; the vendored-pin tests; a golde
 
 `agent-run.test.jsx` (vendored with the folder, 28 tests) covers the components: history, suggestions, spinner, composer rules, slots, four views, the hook's holds and replay. It passes in any lab that has the sibling folders.
 
-### Tests the standard's criteria 21 and 22 add (every agent lab)
+### Tests the standard's criteria 21 to 23 add (every agent lab)
 
 - **The agent is a chat (criterion 21):** the greeting (`starter`) and the type box with Send are there and there is no Run button; a typed request and a picked prompt (a chip and an All prompts option) each run, with the visitor's own words as the turn; text the lab cannot act on gets the agent's question and sends nothing; text with two readings (two amounts, a keyword case with a different amount) sends nothing either.
 - **Plain step titles (criterion 22):** every hop the engine emits, in every use case and mode, has a `title` that is not its `kind` and does not look like code (the patterns are in the standard).
+- **Tool calls pass through the gateway (criterion 23):** for an allowed and a refused use case (and a held one, if the lab has holds), no hop goes from the agent lane straight to a tool lane, and every tool hop follows an agent → gateway hop. Worked example: agent-session-guard-LAB `web/src/evidenceHops.test.js`.
 
 ## 12. Verify in a real browser (rule 9: not optional)
 
@@ -408,6 +409,7 @@ with sync_playwright() as p:
 - [ ] History, prompt drop-down (3+ phrasings per use case) and the dancing Ping mark verified in a browser.
 - [ ] A lab with an agent is a chat (standard criterion 21): greeting, type box with Send, Try one chips and All prompts that send; no Run button. Tests from section 11.
 - [ ] Every step title is plain English (standard criterion 22), with the section 11 test.
+- [ ] Every tool call passes through the gateway lane and the header counts hops (standard criterion 23), with the section 11 test.
 - [ ] Lab suite + repo checks green on the Air (`air-test`); output pasted in the PR.
 - [ ] Browser checklist (section 12) done; screenshots in the PR.
 - [ ] Mock/Real toggle intact; no secrets; no AI attribution in commits, PR or files; GitHub account `curtismu7`.
