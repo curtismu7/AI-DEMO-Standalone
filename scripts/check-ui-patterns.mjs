@@ -1099,17 +1099,51 @@ function importMap(src, fileDir, htmlRoot) {
   return map;
 }
 
-/** Evidence that component `name` is switched between as a page in the router source; returns { id, how } or null. */
+// What a condition inside a page compares, not a switch between pages: the last name segment is outcome, status, source, result,
+// decision or verdict (`entry.outcome`, `info?.source`, `stepUp.status`), or ends in one as its last camelCase/snake_case word
+// (`bookingStatus`, `reviewStatus`, `approval_status`) while no word of the whole name is a view word (`viewStatus`, `view.status` stay views).
+// `mode` is not on the list: `mode === 'story'` can switch pages (Demo|Story). An operand that is a call or index result
+// (`getEntry(id).status`, `stepUp?.status?.()`, `items[0].outcome`) cannot be read, on either side, and is never weak.
+const OPERAND_BEFORE = /(?<![\w$])(?<![)\].]\s*)([A-Za-z_$][\w$]*(?:\s*\??\.\s*[A-Za-z_$][\w$]*)*)\s*$/;
+const OPERAND_AFTER = /^\s*(?=([A-Za-z_$][\w$]*(?:\s*\??\.\s*[A-Za-z_$][\w$]*)*))\1(?!\s*(?:[\w$.([]|\?\.))/;
+const NON_VIEW_WORDS = new Set(['outcome', 'status', 'source', 'result', 'decision', 'verdict']);
+const VIEW_WORDS = new Set(['tab', 'tabs', 'view', 'views', 'page', 'pages', 'route', 'routes', 'screen', 'panel', 'nav', 'section', 'path', 'hash']);
+const isNonView = (operand) => {
+  const words = operand.split(/\s*\??\.\s*/).flatMap((seg) => seg.replace(/([a-z\d])([A-Z])/g, '$1 $2').split(/[\s_$]+/)).filter(Boolean).map((w) => w.toLowerCase());
+  return words.length > 0 && NON_VIEW_WORDS.has(words.at(-1)) && !words.some((w) => VIEW_WORDS.has(w));
+};
+/** Is every comparison in `window` (the text gating a component) on a non-view operand? Then the component is a "weak" view: more likely a
+ *  condition inside a page than a page (`entry.outcome === 'held' && <ApproveButtons/>`, `info?.source === 'mock' && <MockBanner/>`). A `case`,
+ *  `.startsWith(` or `.includes(` match, or an operand that cannot be read (`location.hash.slice(1) === 'x'`), is never weak. Only an app
+ *  whose views are ALL weak is affected (detectViews per router, discoverPages): apps with a real switch keep their misread live/mock views, because
+ *  dropping them everywhere changes 13 labs' pages (owner, 2026-12-04). */
+function weakCondition(window, matches) {
+  if (!matches.length) return false;
+  for (const m of matches) {
+    if (m[2] === undefined && m[4] === undefined) return false;
+    const operand = m[2] !== undefined ? OPERAND_BEFORE.exec(window.slice(0, m.index)) : OPERAND_AFTER.exec(window.slice(m.index + m[0].length));
+    if (!operand) return false;
+    if (!isNonView(operand[1])) return false;
+  }
+  return true;
+}
+
+/** Evidence that component `name` is switched between as a page in the router source; returns { id, how, weak? } or null (weak: only
+ *  conditions inside a page gate it, see weakCondition). */
 function viewEvidence(S, name) {
   const esc = name.replace(/\$/g, '\\$');
+  let weakEv = null;
   const CMP = /(?:===?|!==?)\s*(["'])([^"']+)\1|(["'])([^"']+)\3\s*(?:===?|!==?)|\.startsWith\(\s*(["'])([^"']+)\5|case\s+(["'])([^"']+)\7\s*:|\.includes\(\s*(["'])([^"']+)\9\s*\)/g;
   for (const m of S.matchAll(new RegExp(`<${esc}(?=[\\s/>])`, 'g'))) {
     const before = S.slice(Math.max(0, m.index - 280), m.index);
     const cut = Math.max(before.lastIndexOf(';'), before.lastIndexOf('</'), before.lastIndexOf('/>'));
     const window = before.slice(cut + 1);
-    let last = null;
-    for (const c of window.matchAll(CMP)) last = c;
-    if (last) return { id: last[2] || last[4] || last[6] || last[8] || last[10], how: 'conditional' };
+    const all = [...window.matchAll(CMP)];
+    const last = all.at(-1);
+    if (!last) continue;
+    const ev = { id: last[2] || last[4] || last[6] || last[8] || last[10], how: 'conditional', weak: weakCondition(window, all) };
+    if (!ev.weak) return ev;
+    weakEv ??= ev; // a weak use site counts only if no use site is a real switch and no route table lists the component
   }
   for (const m of S.matchAll(new RegExp(`(?<![\\w$.<])${esc}(?![\\w$])`, 'g'))) {
     const line = S.slice(S.lastIndexOf('\n', m.index) + 1, m.index);
@@ -1128,9 +1162,9 @@ function viewEvidence(S, name) {
       return { id: idm ? idm[2] : null, how: 'table' };
     }
     t = /(?:\|\||\?\?|:)\s*$/.exec(around);
-    if (t && /startsWith\(|ROUTES\b|PAGES\b|\bpath\b|\bhash\b/.test(S)) return { id: null, how: 'default' };
+    if (t && /startsWith\(|ROUTES\b|PAGES\b|\bpath\b|\bhash\b/.test(S)) return weakEv ?? { id: null, how: 'default' };
   }
-  return null;
+  return weakEv;
 }
 
 const normId = (s) => {
@@ -1152,9 +1186,11 @@ function detectViews(cache, rootDirs, entry, htmlRoot, relOf) {
       if (!sub.els.length) continue;
       const ev = viewEvidence(doc.src, name);
       const inViewDir = VIEW_DIR.test(file) && new RegExp(`(?<![\\w$])${name.replace(/\$/g, '\\$')}(?![\\w$])`).test(doc.src.replace(/^.*\bimport\b.*$/gm, ''));
-      if (ev || inViewDir) found.push({ file, name, id: ev && ev.id ? normId(ev.id) : null, how: ev ? ev.how : 'directory' });
+      if (ev || inViewDir) found.push({ file, name, id: ev && ev.id ? normId(ev.id) : null, how: ev ? ev.how : 'directory', weak: Boolean(ev?.weak) && !inViewDir });
     }
-    return found;
+    // A router whose views are all weak switches nothing: they are conditions inside its page, and it adds no views (whatever the order
+    // of the routers). A router with a real switch keeps its weak views too, as before (owner, 2026-12-04).
+    return found.every((v) => v.weak) ? [] : found;
   };
   let found = scan(entry);
   if (found.length < 2) {
@@ -1174,7 +1210,7 @@ function detectViews(cache, rootDirs, entry, htmlRoot, relOf) {
     let n = 2;
     while (ids.has(id)) id = `${id.replace(/-\d+$/, '')}-${n++}`;
     ids.add(id);
-    views.set(v.file, { id, how: v.how, name: v.name });
+    views.set(v.file, { id, how: v.how, name: v.name, weak: v.weak });
   }
   return { views, routers };
 }
@@ -1232,6 +1268,9 @@ export function discoverPages(appDir, cache = new FileCache()) {
       // A vendored component (shared/gateway-trace, ...) that a page renders behind a mode check looks like a routed view to viewEvidence():
       // it is pinned byte for byte, so it is never a page of its own.
       for (const vf of [...views.keys()]) if (isVendoredPath(appDir, vf)) views.delete(vf);
+      // No switch between pages is left, only conditions inside one (`entry.outcome === 'held' && <ApproveButtons/>`): the app is one page,
+      // "index", not a page named after the condition (muse-LAB after #60 lost its allowlisted index page that way).
+      if (views.size && [...views.values()].every((v) => v.weak)) views.clear();
       const stop = new Set(views.keys());
       const chrome = closure(cache, entry, stop, htmlRoot, rel);
       const cssLinks = doc.els.filter((e) => e.name === 'link' && /stylesheet/i.test(attrText(e, 'rel') || '')).map((e) => resolveLocal(html, attrText(e, 'href'), htmlRoot)).filter(Boolean);
