@@ -12,15 +12,27 @@ Kubernetes labels `ping.demo/gateway`, `ping.demo/where`, `ping.demo/role` and a
 | Name | Where | Role | What it does | Helm release / deployment | Public host | HAProxy backend today | Image |
 |---|---|---|---|---|---|---|---|
 | `mcpgw-lb` | ct | lb | HAProxy front door for `mcpgw.ai-demo…`; used by AI-DEMO2 and the labs on that host | `mcpgw-lb` (part of release `agentless-mcpgw`) | `mcpgw.ai-demo.ping-devops.com` | n/a | haproxy 3.2 |
-| `mcpgw-cm-pool1` | cm | pool | Takes traffic; primary for AI-DEMO2 and `privilege-gateway-client-LAB` | `agentless-mcpgw-pingid` | `mcpgw-pingid.ai-demo…` | `mcpgw-cm-pool1` | v1.261203 (Helm rev 17) |
-| `mcpgw-ct-pool2` | ct | pool | Takes traffic; used by `spiffe-issuer-LAB` | `agentless-mcpgw-pingid` | `mcpgw-pingid3.ai-demo…` | `mcpgw-ct-pool2` | v1.261203 (Helm rev 9) |
-| `mcpgw-ct-new1` | ct | pool | Takes traffic; the node behind `mcpgw.ai-demo…` directly. Its Deployment still carries the old label `mcpgw-ct-retired1` / role `retired` (label drift, harmless; fix with the next chart change) | `agentless-mcpgw` / deploy `agentless-mcpgw` (1 replica; the same release also owns `mcpgw-lb` and its ConfigMap) | `mcpgw.ai-demo…` | `mcpgw-ct-new1` | v1.261203 (Helm rev 114) |
-| `mcpgw-cm-spare1` | cm | spare | Parked out of the pool, kept for migration; no lab uses its host. Still on the old tenant `4cb38c18` | `agentless-mcpgw-pingid2` | `mcpgw-pingid2.ai-demo…` | `mcpgw-cm-spare1` (disabled) | v1.261203 (Helm rev 7) |
-| `mcpgw-cm-nyl` | cm | dev | NYL demo build, outside the pool | `agentless-mcpgw2` / deploy `agentless-mcpgw` | `mcpgw2.ai-demo…` | none | v1.261203 (Helm rev 44) |
-| `mcpgw-local-dev` | local | dev | **Dropped 2026-11-23.** Local Docker gateway; the hosted shared gateways are used instead. Its node was removed (volumes and backups kept) | compose in `~/Development/pingid-gateway` (stack stopped) | `pingid-gw.local.ping-devops.com:8723` (redirect removed from the shared OIDC app) | none | digest of v1.261120 when stopped |
+| `mcpgw-cm-pool1` | cm | pool | Takes traffic; primary for AI-DEMO2 and `privilege-gateway-client-LAB` | `agentless-mcpgw-pingid` | `mcpgw-pingid.ai-demo…` | `mcpgw-cm-pool1` | v1.261204 (Helm rev 18) |
+| `mcpgw-ct-pool2` | ct | pool | Takes traffic; used by `spiffe-issuer-LAB` | `agentless-mcpgw-pingid` | `mcpgw-pingid3.ai-demo…` | `mcpgw-ct-pool2` | v1.261204 (Helm rev 10) |
+| `mcpgw-ct-new1` | ct | pool | Takes traffic; the node behind `mcpgw.ai-demo…` directly. Its Deployment still carries the old label `mcpgw-ct-retired1` / role `retired` (label drift, harmless; fix with the next chart change) | `agentless-mcpgw` / deploy `agentless-mcpgw` (1 replica; the same release also owns `mcpgw-lb` and its ConfigMap) | `mcpgw.ai-demo…` | `mcpgw-ct-new1` | v1.261204 (Helm rev 115) |
+| `mcpgw-cm-spare1` | cm | spare | Parked out of the pool, kept for migration; no lab uses its host. Still on the old tenant `4cb38c18` | `agentless-mcpgw-pingid2` | `mcpgw-pingid2.ai-demo…` | `mcpgw-cm-spare1` (disabled) | v1.261204 (Helm rev 8) |
+| `mcpgw-cm-nyl` | cm | dev | NYL demo build, outside the pool | `agentless-mcpgw2` / deploy `agentless-mcpgw` | `mcpgw2.ai-demo…` | none | v1.261204 (Helm rev 45) |
+| `mcpgw-local-dev` | local | dev | **Dropped 2026-11-23.** Local Docker gateway; the hosted shared gateways are used instead. Its node was removed (volumes and backups kept) | compose in `~/Development/pingid-gateway` (found running 2026-12-05, still enrolled to the deleted `ea040334` and logging mesh-controller errors; serves nothing) | `pingid-gw.local.ping-devops.com:8723` (redirect removed from the shared OIDC app) | none | digest of v1.261204 (2026-12-05) |
 | `mcpgw-ct-retired2` | ct | retired | Old-tenant gateway 3, scaled to 0, enrolment kept | `agentless-mcpgw3` | none | none | v1.261120 |
 
-**New-tenant nodes (`5bfb4e12`): three, `mcpgw-cm-pool1`, `mcpgw-ct-pool2` and `mcpgw-ct-new1`** (all in the HAProxy pool, all v1.261203). `mcpgw-cm-spare1`, `mcpgw-cm-nyl` and `mcpgw-local-dev` are not moved to the new tenant. The retired `mcpgw-ct-retired1` of the first version of this table is the same Deployment that now runs as `mcpgw-ct-new1`.
+**New-tenant nodes (`5bfb4e12`): three, `mcpgw-cm-pool1`, `mcpgw-ct-pool2` and `mcpgw-ct-new1`** (all in the HAProxy pool, all v1.261204). `mcpgw-cm-spare1`, `mcpgw-cm-nyl` and `mcpgw-local-dev` are not moved to the new tenant. The retired `mcpgw-ct-retired1` of the first version of this table is the same Deployment that now runs as `mcpgw-ct-new1`.
+
+## v1.261204 roll (2026-12-05): all five running gateways
+
+Same recipe, image tag only (`helm upgrade --reuse-values --set image.tag=v1.261204`), in the order spare1, nyl, pool2, pool1, new1. Before each apply: server dry-run, rendered diff against the live manifest exactly one image line, server-side dry run as field manager `helm` with no conflict, and every ghcr sidecar readable (200) with the pod's own pull secret. Each node then promoted in both `mcpgw-lb` pods. Backups: `~/.config/demo-kit/backups/gw-mcpgw-<node>-upgrade-20261205-07*`. AI-DEMO2 #3739 raises the two overlay pins and the stopped `ai-demo-ping-mcpgw` compose digest.
+
+| Node | Checked after the upgrade (`scripts/step14_verify.py --host <node host>`) |
+|---|---|
+| `mcpgw-ct-pool2`, `mcpgw-cm-pool1` | All pass: full door 18 tools, limited door 7, blocked door 403, bad key 401 |
+| `mcpgw-ct-new1` | All pass, through a port-forward to its own Service (Host and SNI kept as `mcpgw.ai-demo…`), then again through the shared host |
+| `mcpgw-cm-spare1`, `mcpgw-cm-nyl` | Same as the baseline taken just before: keys of `5bfb4e12` refused with 401 (neither node is on that tenant), bad key 401 |
+
+New in this build: about five `Error finding next node {RefKind:BackendCluster|ControllerService …}` lines in the first second after start-up, then none; seen on every node, no effect on the checks. The held (human-in-the-loop) call was not re-tested on this build.
 
 ## v1.261203 roll (2026-12-03): all five running gateways
 
