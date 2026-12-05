@@ -47,7 +47,7 @@ The family's fictional airline becomes **PingAir Airlines** (short name **PingAi
 |---|---|
 | 0 | This PR: the shared package, its tests, the drift entry, this spec. |
 | 1 pilot | aeroguard-agent-governance (own carrier, group D), privilege-rate-limit (cast.js pack), gateway-suite (story-heavy). Settles the recipe. |
-| 2 swap | The other labs that say AirGuard Airlines today: 57 on the 2026-12-05 sweep, in four batches, built by the building agent from [HANDOFF-2026-12-05-pingair-swap.md](../HANDOFF-2026-12-05-pingair-swap.md) (owner 2026-12-05; airguard-LAB, muse-LAB and privilege-a2a-anthropic-demo-LAB last, lab text only). |
+| 2 swap | The other labs that say AirGuard Airlines today: 58 on the 2026-12-05 sweep, in four batches, built by the building agent from [HANDOFF-2026-12-05-pingair-swap.md](../HANDOFF-2026-12-05-pingair-swap.md) (owner 2026-12-05; airguard-LAB, muse-LAB and privilege-a2a-anthropic-demo-LAB last, lab text only). |
 | 3 leftovers | The rows still open in the 2026-11-28 spec's "Remaining work" table, with its group rules (C: Mock cast only; D: lab-owned text only; H: after its blocking PR). |
 | 4 outside the labs | Demo Shelf tile names, `~/Development/STANDALONE-RULES.md` rule 10, the UI-STANDARD-STATUS rows, the Learning Hub packs. Then the submodule pin bump PR. |
 
