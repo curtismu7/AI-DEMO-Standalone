@@ -28,6 +28,7 @@
  *   P6  inspector layout (Tester tier): three parts when used
  *   P7  chips: text + a semantic tone from tokens, never colour alone
  *   P9  exactly ONE primary button per view state, judged where components are used (a dialog is its own state)
+ *       (a page with no primary passes when its only buttons are a notice's own one recovery button)
  *   P10 button colours read only the shared tokens and resolve to the fixed Ping Red gradient
  *   P11 every modal is a FloatingDialog (advisory)
  *   H1  exactly one h1 and one main landmark
@@ -1817,6 +1818,20 @@ const inChrome = (el) => ancestors(el).some((a) => /^(?:header|nav)$/i.test(a.na
 const isDialogEl = (el) => attrText(el, 'role') === 'dialog' || attrOf(el, 'aria-modal') || /^(?:dialog|FloatingDialog|Modal|Dialog|Drawer)$/.test(el.name);
 const inDialog = (el) => [el, ...ancestors(el)].some(isDialogEl);
 const dialogRoot = (el) => [el, ...ancestors(el)].find(isDialogEl) || null;
+// A notice and its own recovery button (Dismiss, Try again): the shell renders notices on every page, so P9's
+// "buttons but no primary" count leaves that one button out (2026-12-05). A notice is a non-landmark element with
+// class "notice" or role alert/status (also `role={c ? "alert" : "status"}`) that holds exactly ONE button: a
+// form, section or decision region with several buttons (Approve / Deny) is page content and still counts.
+const NOTICE_NOT = /^(?:form|section|article|main|aside|fieldset)$/;
+const noticeRole = (a) => {
+  const t = attrText(a, 'role');
+  if (!t) return false;
+  const arms = attrOf(a, 'role').type === 'expr' && t.includes('?') ? t.slice(t.indexOf('?') + 1) : t; // `c ? "alert" : "status"`: the arms, not the test
+  const lits = [...arms.matchAll(/(["'])((?:(?!\1).)*)\1/g)].map((m) => m[2]);
+  return (lits.length ? lits : [t]).every((v) => /^(?:alert|status)$/.test(v));
+};
+const isNoticeEl = (a) => !NOTICE_NOT.test(a.name) && (hasClass(a, /^notice$/) || noticeRole(a)) && descendantsOf(a).filter(isButtonEl).length === 1;
+const inNotice = (el) => ancestors(el).some(isNoticeEl);
 
 function isButtonEl(el) {
   const n = el.name;
@@ -2147,7 +2162,7 @@ function ruleP9(u) {
     }
   }
   if (!(groups.get(null) || { list: [] }).list.length) {
-    const content = own.filter((e) => isButtonEl(e) && !isTabLike(e) && !inShellChrome(e) && !inDialog(e));
+    const content = own.filter((e) => isButtonEl(e) && !isTabLike(e) && !inShellChrome(e) && !inDialog(e) && !inNotice(e));
     if (content.length) return mk(R, 'DRIFT', `${uniqLocs(content.map((e) => loc(e))).length} button(s) (first at ${fmt(loc(content[0]))}) but none is the primary action`, [loc(content[0], 'no primary')]);
     return mk(R, 'INFO', 'no action buttons on this page');
   }
