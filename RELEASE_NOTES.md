@@ -20,6 +20,12 @@ whenever you bump VERSION; never edit an old entry.
 
 <!-- SHELF RELEASES BELOW — newest first, one "## version" heading per release -->
 
+## 3.36 (2026-12-05)
+
+**New labs**
+
+- verify-transactions-LAB (Demo, port 7849): a chat-first verification agent walks the PingOne Verify Transactions API pattern. A workflow adds identity verification with two operations (create the transaction, then retrieve it), poll and completion callback side by side; the callback is a knock on the door, not the result, and an expired transaction fires nothing. Every hop shows its raw call. Mock is the offline default with zero outbound calls; Real is owner-run against your own PingOne environment and UNVERIFIED until that run. `https://local.ping-devops.com:8443/verify-transactions/`.
+
 ## 3.35 (2026-12-05)
 
 **New labs**
