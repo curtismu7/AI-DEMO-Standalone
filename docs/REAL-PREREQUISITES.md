@@ -49,6 +49,7 @@ simulation with zero outbound calls (README "Mock and live modes" or "Mock and R
 - Mock only, Real not built (the toggle is disabled with the reason): `privilege-semantic-cache-LAB` (the embedding score against the strictness decides hit or miss; a hit is answered from the cache and never reaches the model; the Similarity card shows the score that decided). Simulated and UNVERIFIED beyond the 2026-11-21 release notes.
 - Mock only, Real locked (the toggle is disabled with the reason): `personal-agents-LAB` (a real run needs the owner's Endpoint Controller, which this repo does not have; the server answers 409) and `q4-targets-LAB` (no product exists to call: seven Q4 2026 targets previewed, "Target, not shipped").
 - Real asks an existing Privilege door the owner runs, and stays measure-only (two read-only tool calls, fresh-token sequences; no Privilege objects are created): `agent-session-guard-LAB` (`PF_ISSUER`, `PF_CLIENT_ID`, `PF_CLIENT_SECRET`, `PF_SCOPE`, `DOOR_URL`; unset keeps Real disabled with the missing names listed). Mock otherwise.
+- Mock only, Real not built: `verify-transactions-LAB` (the PingOne Verify Transactions API pattern — two API calls, poll vs completion-callback, silent expiry — as a chat-first demo; Mock is zero-outbound by design, Real is owner-run).
 - Live is a local simulation, no credential: `agent-governance-LAB`, `ai-policies-LAB`,
   `data-protection-LAB`, `federated-identity-LAB`, `intent-purpose-behaviour-LAB`, `mcp-surface-LAB`,
   `saas-access-LAB`, `secrets-vault-LAB`.
