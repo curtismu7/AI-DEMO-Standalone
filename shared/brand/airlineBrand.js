@@ -3,7 +3,8 @@
 // A rename is an edit here, a re-pin and a re-copy; never a text edit in a lab.
 // Spec: docs/specs/2026-12-05-pingair-brand.md. No dependencies; ES module for Node and Vite alike.
 
-/** The airline. `name` is the full name (titles, first mention); `shortName` is for everyday use. */
+/** The airline. `name` is the full name (titles, first mention); `shortName` is for everyday use;
+ *  `loyaltyProgram` names the miles account ("PingAir Miles account"). */
 export const AIRLINE = Object.freeze({
   vertical: 'airlines',
   name: 'PingAir Airlines',
@@ -11,6 +12,7 @@ export const AIRLINE = Object.freeze({
   host: 'pingair',
   emailDomain: 'pingair.example',
   flightPrefix: 'PGA',
+  loyaltyProgram: 'PingAir Miles',
 });
 
 /** A fictional email address at the airline: airlineEmail('emma.hartley') -> 'emma.hartley@pingair.example'. */
@@ -35,4 +37,5 @@ export function flightNumber(n) {
 export const RETIRED_AIRLINE_NAMES = Object.freeze([
   'AirGuard Airlines', 'AirGuard', 'airguard.example', 'AeroGuard Air', 'Larkspur Air', 'larkspur-air',
   'Meridian Air', 'Meridian Journeys', 'Skyline Air', 'Northwind Air', 'Contoso Air', 'Aurelia Airways', 'Mock Air',
+  'SkyMiles',
 ]);

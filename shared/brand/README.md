@@ -2,7 +2,7 @@
 
 `airlineBrand.js` holds the airline's name and the values built from it: **PingAir Airlines** (full name, for titles and the
 first mention on a page), **PingAir** (short name, everywhere else), host `pingair`, emails `@pingair.example`, flight
-numbers `PGA101`. Vertical id `airlines`. Spec: [docs/specs/2026-12-05-pingair-brand.md](../../docs/specs/2026-12-05-pingair-brand.md).
+numbers `PGA101`, loyalty programme **PingAir Miles**. Vertical id `airlines`. Spec: [docs/specs/2026-12-05-pingair-brand.md](../../docs/specs/2026-12-05-pingair-brand.md).
 
 ## Rules
 

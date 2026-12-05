@@ -7,7 +7,7 @@ import { AIRLINE, airlineEmail, flightNumber, RETIRED_AIRLINE_NAMES } from './ai
 test('the airline is PingAir Airlines, short name PingAir, vertical airlines', () => {
   assert.deepEqual({ ...AIRLINE }, {
     vertical: 'airlines', name: 'PingAir Airlines', shortName: 'PingAir', host: 'pingair',
-    emailDomain: 'pingair.example', flightPrefix: 'PGA',
+    emailDomain: 'pingair.example', flightPrefix: 'PGA', loyaltyProgram: 'PingAir Miles',
   });
 });
 
@@ -29,5 +29,5 @@ test('flight numbers carry the prefix and refuse out-of-range numbers', () => {
 test('no retired name is part of the current brand', () => {
   const current = Object.values(AIRLINE).join(' ').toLowerCase();
   for (const old of RETIRED_AIRLINE_NAMES) assert.ok(!current.includes(old.toLowerCase()), old);
-  assert.ok(RETIRED_AIRLINE_NAMES.includes('AirGuard Airlines'));
+  assert.ok(RETIRED_AIRLINE_NAMES.includes('AirGuard Airlines') && RETIRED_AIRLINE_NAMES.includes('SkyMiles'));
 });

@@ -1,6 +1,6 @@
 # PingAir Airlines brand, from one shared file: spec
 
-**Status:** draft (decisions agreed in chat 2026-12-05; open questions below)   **Owner:** curtismu7
+**Status:** agreed (owner, 2026-12-05, in chat)   **Owner:** curtismu7
 
 ## Goal
 The family's fictional airline becomes **PingAir Airlines** (short name **PingAir**) in every lab with a business story, replacing AirGuard Airlines (59 labs) and the older names still in ~20 labs. The name lives in one shared file, `shared/brand/airlineBrand.js`, so the next rename is a shared edit plus a re-copy, not a text edit in 80 labs.
@@ -11,7 +11,7 @@ The family's fictional airline becomes **PingAir Airlines** (short name **PingAi
 3. This supersedes the brand name in `docs/specs/2026-11-28-airline-default-fleet.md`. Everything else there still holds: vertical id `airlines`, the canonical cast (emma.hartley, passenger-chat-agent, get_itinerary, issue_refund ...), its out-of-scope list and its 2026-11-30 decisions (groups A to D, Mock cast only for video-pinned labs, AI-DEMO2 keeps Super Banking).
 
 ## The brand file (built in this PR)
-`AIRLINE = { vertical: 'airlines', name: 'PingAir Airlines', shortName: 'PingAir', host: 'pingair', emailDomain: 'pingair.example', flightPrefix: 'PGA' }`, frozen; helpers `airlineEmail(local)` and `flightNumber(n)`; `RETIRED_AIRLINE_NAMES` (AirGuard Airlines, AirGuard, AeroGuard Air, Larkspur Air, Meridian Air, Skyline Air, Northwind Air, Contoso Air, Aurelia Airways, Mock Air, Meridian Journeys and the old hosts). `scripts/fleet-drift.mjs` reports the package (`--package brand` is not needed; it is a default package).
+`AIRLINE = { vertical: 'airlines', name: 'PingAir Airlines', shortName: 'PingAir', host: 'pingair', emailDomain: 'pingair.example', flightPrefix: 'PGA', loyaltyProgram: 'PingAir Miles' }`, frozen; helpers `airlineEmail(local)` and `flightNumber(n)`; `RETIRED_AIRLINE_NAMES` (AirGuard Airlines, AirGuard, AeroGuard Air, Larkspur Air, Meridian Air, Skyline Air, Northwind Air, Contoso Air, Aurelia Airways, Mock Air, Meridian Journeys, SkyMiles and the old hosts). `scripts/fleet-drift.mjs` reports the package (`--package brand` is not needed; it is a default package).
 
 ## Acceptance criteria (per lab; each a check)
 1. The lab carries `server/src/brand/` (and `web/src/brand/` if its web code needs the name) with the three files byte-identical to `shared/brand/` on the pinned commit; `node scripts/fleet-drift.mjs --lab <lab> --json` shows `brand` CURRENT.
@@ -19,7 +19,7 @@ The family's fictional airline becomes **PingAir Airlines** (short name **PingAi
 3. A fresh Mock run with no config shows **PingAir Airlines** on the default page: a test that reads the rendered page, plus a browser screenshot through `https://local.ping-devops.com:8443/<lab>/`.
 4. The lab's retired-names test, fed `RETIRED_AIRLINE_NAMES`, finds none in the rendered airline run (catalog, answers, traces, story text, generated files).
 5. Generated files (`content-pack.json`, `mockTable.json`, talk track) are regenerated, not hand-edited; the lab's drift tests pass.
-6. Hosts and emails are `pingair` / `@pingair.example`; flight ids use `flightNumber()`.
+6. Hosts and emails are `pingair` / `@pingair.example`; flight ids use `flightNumber()`; the miles account reads `${AIRLINE.loyaltyProgram} account` (was "SkyMiles account").
 7. The other packs (finance, health, retail) still render their own brand; the lab's own tests pass; Real mode is untouched.
 8. README, CLAUDE.md and `customer.config.example.json` name PingAir Airlines.
 
@@ -37,10 +37,10 @@ The family's fictional airline becomes **PingAir Airlines** (short name **PingAi
 - Released videos (no re-recording), SE cluster images, the muse hosted Secret `MUSE_CONNECTOR_AIRLINE`, Learning Hub packs (rebuilt after the labs merge), AI-DEMO2.
 - muse flight ids `SH101..` stay (AI-DEMO2 gateway data is keyed by them).
 
-## Open questions (owner)
-1. **Flight prefix `PGA`?** It mirrors the old `AGA`. Most three-letter codes are someone's real ICAO code; say if you want a different one.
-2. **"SkyMiles account"** (the canonical `castMoney`) is a real airline's loyalty programme. Switch to "PingAir Miles account" in the same change?
-3. **Lab and repo names** `airguard-LAB` and `aeroguard-agent-governance-LAB`: keep for now (default) or rename later as a gated step?
+## Answered (owner, 2026-12-05)
+1. Flight prefix **`PGA`**.
+2. The canonical `castMoney` becomes **"PingAir Miles account"** (`AIRLINE.loyaltyProgram`); "SkyMiles" is a real airline's programme and is now a retired name.
+3. Lab and repo names (`airguard-LAB`, `aeroguard-agent-governance-LAB`) stay; renaming them is a separate owner decision, not part of this change.
 
 ## Rollout (Tier 2: one PR per lab, own worktree, `curtismu7`, no AI attribution, independent review, merge on the owner's "merge N")
 | Step | Labs |
