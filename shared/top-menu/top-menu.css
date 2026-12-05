@@ -100,6 +100,23 @@
   min-width: 5.5rem;
 }
 
+/* The Vertical picker lines up with the bar's buttons (2026-12-05). The page's form rules reached
+   into the bar: `label { margin-top: 8px }`, `label > select { margin-top: 4px }` and the page's
+   select size (40px in some labs, 32px in others) inside a 32px label, so the picker sat 2-8px lower
+   than the 36px .tbtn buttons beside it. The label fits its contents, with no margins, and the select
+   is a .tbtn's height. Three classes so it outranks a lab's `label:not(.inline):not(.check) > select`. */
+.top-menu .top-menu__row .top-menu__ctl {
+  height: auto;
+  margin: 0;
+}
+.top-menu .top-menu__row .top-menu__ctl > select {
+  width: auto;
+  height: 36px;
+  min-height: 36px;
+  margin: 0;
+  padding-block: 0;
+}
+
 /* The one primary in the bar: Sign in. */
 .top-menu button.top-menu__signin {
   background: var(--accent-gradient);
