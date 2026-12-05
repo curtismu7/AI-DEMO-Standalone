@@ -1100,16 +1100,18 @@ function importMap(src, fileDir, htmlRoot) {
 }
 
 // What a condition inside a page compares, not a switch between pages: the last name segment is outcome, status, source, result,
-// decision or verdict (`entry.outcome`, `info?.source`, `stepUp.status`), or a camelCase name ending in one (`bookingStatus`) unless the
-// name also says view, page, tab, ... (`viewStatus`). `mode` is not on the list: `mode === 'story'` can switch pages (Demo|Story).
-// The operand is read atomically (lookahead + backreference) so a call result (`stepUp?.status?.()`) is unreadable, never a shorter name.
-const OPERAND_BEFORE = /([A-Za-z_$][\w$]*(?:\s*\??\.\s*[A-Za-z_$][\w$]*)*)\s*$/;
+// decision or verdict (`entry.outcome`, `info?.source`, `stepUp.status`), or ends in one as its last camelCase/snake_case word
+// (`bookingStatus`, `reviewStatus`, `approval_status`) while none of its other words is a view word (`viewStatus`, `page_result` stay views).
+// `mode` is not on the list: `mode === 'story'` can switch pages (Demo|Story). An operand that is a call or index result
+// (`getEntry(id).status`, `stepUp?.status?.()`, `items[0].outcome`) cannot be read, on either side, and is never weak.
+const OPERAND_BEFORE = /(?<![\w$)\].]\s*)([A-Za-z_$][\w$]*(?:\s*\??\.\s*[A-Za-z_$][\w$]*)*)\s*$/;
 const OPERAND_AFTER = /^\s*(?=([A-Za-z_$][\w$]*(?:\s*\??\.\s*[A-Za-z_$][\w$]*)*))\1(?!\s*(?:[\w$.([]|\?\.))/;
-const VIEWISH_NAME = /tab|view|page|route|screen|panel|step|nav|section|path|hash/i;
+const NON_VIEW_WORDS = new Set(['outcome', 'status', 'source', 'result', 'decision', 'verdict']);
+const VIEW_WORDS = new Set(['tab', 'tabs', 'view', 'views', 'page', 'pages', 'route', 'routes', 'screen', 'panel', 'nav', 'section', 'path', 'hash']);
 const isNonView = (operand) => {
   const last = operand.split(/\s*\??\.\s*/).pop();
-  if (/^(?:outcome|status|source|result|decision|verdict)$/i.test(last)) return true;
-  return /[a-z\d](?:Outcome|Status|Source|Result|Decision|Verdict)$/.test(last) && !VIEWISH_NAME.test(last);
+  const words = last.replace(/([a-z\d])([A-Z])/g, '$1 $2').split(/[\s_$]+/).filter(Boolean).map((w) => w.toLowerCase());
+  return words.length > 0 && NON_VIEW_WORDS.has(words.at(-1)) && !words.some((w) => VIEW_WORDS.has(w));
 };
 /** Is every comparison in `window` (the text gating a component) on a non-view operand? Then the component is a "weak" view: more likely a
  *  condition inside a page than a page (`entry.outcome === 'held' && <ApproveButtons/>`, `mode === 'live' && <LastAction/>`). A `case`,
@@ -1127,7 +1129,8 @@ function weakCondition(window, matches) {
   return true;
 }
 
-/** Evidence that component `name` is switched between as a page in the router source; returns { id, how } or null. */
+/** Evidence that component `name` is switched between as a page in the router source; returns { id, how, weak? } or null (weak: only
+ *  conditions inside a page gate it, see weakCondition). */
 function viewEvidence(S, name) {
   const esc = name.replace(/\$/g, '\\$');
   let weakEv = null;
@@ -1141,9 +1144,8 @@ function viewEvidence(S, name) {
     if (!last) continue;
     const ev = { id: last[2] || last[4] || last[6] || last[8] || last[10], how: 'conditional', weak: weakCondition(window, all) };
     if (!ev.weak) return ev;
-    weakEv ??= ev; // a weak use site counts only if no use site is a real switch
+    weakEv ??= ev; // a weak use site counts only if no use site is a real switch and no route table lists the component
   }
-  if (weakEv) return weakEv;
   for (const m of S.matchAll(new RegExp(`(?<![\\w$.<])${esc}(?![\\w$])`, 'g'))) {
     const line = S.slice(S.lastIndexOf('\n', m.index) + 1, m.index);
     if (/\bimport\b|\bexport\b|\bfrom\b/.test(line)) continue;
@@ -1163,7 +1165,7 @@ function viewEvidence(S, name) {
     t = /(?:\|\||\?\?|:)\s*$/.exec(around);
     if (t && /startsWith\(|ROUTES\b|PAGES\b|\bpath\b|\bhash\b/.test(S)) return { id: null, how: 'default' };
   }
-  return null;
+  return weakEv;
 }
 
 const normId = (s) => {
@@ -1194,7 +1196,7 @@ function detectViews(cache, rootDirs, entry, htmlRoot, relOf) {
   const strong = (list) => list.filter((v) => !v.weak).length;
   let found = scan(entry);
   const fromEntry = found;
-  if (strong(found) < 2) {
+  if (found.length < 2 || !strong(found)) {
     // the entry only mounts an App/AppShell: look in the files it imports
     const direct = [...importMap(entrySrc, path.dirname(entry), htmlRoot).values()];
     for (const f of direct) {
