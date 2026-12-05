@@ -20,6 +20,12 @@ whenever you bump VERSION; never edit an old entry.
 
 <!-- SHELF RELEASES BELOW — newest first, one "## version" heading per release -->
 
+## 3.34 (2026-12-05)
+
+**Fixed**
+
+- coding-agents-LAB (Demo, port 7150): **Claude's replies in the desktop window now show their formatting** (merged PR #56): bold, lists, headings and code instead of raw asterisks. HTML, links and images in a reply stay plain text. The 3.33 window was then run against the real Claude API (read, approved write, reply, one follow-up: 4 of 8 paid sends) and worked.
+
 ## 3.33 (2026-12-05)
 
 **Improved**
