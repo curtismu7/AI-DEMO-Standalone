@@ -1099,18 +1099,22 @@ function importMap(src, fileDir, htmlRoot) {
   return map;
 }
 
-// What a condition inside a page compares, not a switch between pages: the last name segment, or its camelCase tail (`entry.outcome`,
-// `info?.source`, `session.mode`, `bookingStatus`, `stepUp.status`). Anything else, or an operand that cannot be read, may be view state.
+// What a condition inside a page compares, not a switch between pages: the last name segment is outcome, status, source, result,
+// decision or verdict (`entry.outcome`, `info?.source`, `stepUp.status`), or a camelCase name ending in one (`bookingStatus`) unless the
+// name also says view, page, tab, ... (`viewStatus`). `mode` is not on the list: `mode === 'story'` can switch pages (Demo|Story).
+// The operand is read atomically (lookahead + backreference) so a call result (`stepUp?.status?.()`) is unreadable, never a shorter name.
 const OPERAND_BEFORE = /([A-Za-z_$][\w$]*(?:\s*\??\.\s*[A-Za-z_$][\w$]*)*)\s*$/;
-const OPERAND_AFTER = /^\s*([A-Za-z_$][\w$]*(?:\s*\??\.\s*[A-Za-z_$][\w$]*)*)(?!\s*[\w$.([])/;
+const OPERAND_AFTER = /^\s*(?=([A-Za-z_$][\w$]*(?:\s*\??\.\s*[A-Za-z_$][\w$]*)*))\1(?!\s*(?:[\w$.([]|\?\.))/;
+const VIEWISH_NAME = /tab|view|page|route|screen|panel|step|nav|section|path|hash/i;
 const isNonView = (operand) => {
   const last = operand.split(/\s*\??\.\s*/).pop();
-  return /^(?:outcome|status|source|mode|result|decision|verdict)$/i.test(last) || /[a-z\d](?:Outcome|Status|Source|Mode|Result|Decision|Verdict)$/.test(last);
+  if (/^(?:outcome|status|source|result|decision|verdict)$/i.test(last)) return true;
+  return /[a-z\d](?:Outcome|Status|Source|Result|Decision|Verdict)$/.test(last) && !VIEWISH_NAME.test(last);
 };
 /** Is every comparison in `window` (the text gating a component) on a non-view operand? Then the component is a "weak" view: more likely a
  *  condition inside a page than a page (`entry.outcome === 'held' && <ApproveButtons/>`, `mode === 'live' && <LastAction/>`). A `case`,
  *  `.startsWith(` or `.includes(` match, or an operand that cannot be read (`location.hash.slice(1) === 'x'`), is never weak. Only an app
- *  whose views are ALL weak is affected (detectViews): apps with a real switch keep their misread live/mock views for now, because
+ *  whose views are ALL weak is affected (discoverPages): apps with a real switch keep their misread live/mock views for now, because
  *  dropping them everywhere changes 13 labs' pages (owner, 2026-12-04). */
 function weakCondition(window, matches) {
   if (!matches.length) return false;
@@ -1126,6 +1130,7 @@ function weakCondition(window, matches) {
 /** Evidence that component `name` is switched between as a page in the router source; returns { id, how } or null. */
 function viewEvidence(S, name) {
   const esc = name.replace(/\$/g, '\\$');
+  let weakEv = null;
   const CMP = /(?:===?|!==?)\s*(["'])([^"']+)\1|(["'])([^"']+)\3\s*(?:===?|!==?)|\.startsWith\(\s*(["'])([^"']+)\5|case\s+(["'])([^"']+)\7\s*:|\.includes\(\s*(["'])([^"']+)\9\s*\)/g;
   for (const m of S.matchAll(new RegExp(`<${esc}(?=[\\s/>])`, 'g'))) {
     const before = S.slice(Math.max(0, m.index - 280), m.index);
@@ -1133,8 +1138,12 @@ function viewEvidence(S, name) {
     const window = before.slice(cut + 1);
     const all = [...window.matchAll(CMP)];
     const last = all.at(-1);
-    if (last) return { id: last[2] || last[4] || last[6] || last[8] || last[10], how: 'conditional', weak: weakCondition(window, all) };
+    if (!last) continue;
+    const ev = { id: last[2] || last[4] || last[6] || last[8] || last[10], how: 'conditional', weak: weakCondition(window, all) };
+    if (!ev.weak) return ev;
+    weakEv ??= ev; // a weak use site counts only if no use site is a real switch
   }
+  if (weakEv) return weakEv;
   for (const m of S.matchAll(new RegExp(`(?<![\\w$.<])${esc}(?![\\w$])`, 'g'))) {
     const line = S.slice(S.lastIndexOf('\n', m.index) + 1, m.index);
     if (/\bimport\b|\bexport\b|\bfrom\b/.test(line)) continue;
@@ -1184,6 +1193,7 @@ function detectViews(cache, rootDirs, entry, htmlRoot, relOf) {
   // keep a single real view found there out.
   const strong = (list) => list.filter((v) => !v.weak).length;
   let found = scan(entry);
+  const fromEntry = found;
   if (strong(found) < 2) {
     // the entry only mounts an App/AppShell: look in the files it imports
     const direct = [...importMap(entrySrc, path.dirname(entry), htmlRoot).values()];
@@ -1194,9 +1204,8 @@ function detectViews(cache, rootDirs, entry, htmlRoot, relOf) {
       if (more.length >= 2 || !strong(found)) found = [...found, ...more];
     }
   }
-  // No switch between pages was found, only conditions inside one (`entry.outcome === 'held' && <ApproveButtons/>`): the app is one page,
-  // "index", not a page named after the condition (muse-LAB after #60 lost its allowlisted index page that way).
-  if (found.length && found.every((v) => v.weak)) found = [];
+  // The switch came from a router the entry imports: the entry's weak views are conditions in the chrome around it, not pages.
+  if (strong(found) > strong(fromEntry)) found = found.filter((v) => !(v.weak && fromEntry.includes(v)));
   const ids = new Set();
   for (const v of found) {
     let id = v.id || kebab(v.name.replace(/(Page|View|Tab|Panel|Screen)$/, '')) || kebab(v.name);
@@ -1204,7 +1213,7 @@ function detectViews(cache, rootDirs, entry, htmlRoot, relOf) {
     let n = 2;
     while (ids.has(id)) id = `${id.replace(/-\d+$/, '')}-${n++}`;
     ids.add(id);
-    views.set(v.file, { id, how: v.how, name: v.name });
+    views.set(v.file, { id, how: v.how, name: v.name, weak: v.weak });
   }
   return { views, routers };
 }
@@ -1262,6 +1271,9 @@ export function discoverPages(appDir, cache = new FileCache()) {
       // A vendored component (shared/gateway-trace, ...) that a page renders behind a mode check looks like a routed view to viewEvidence():
       // it is pinned byte for byte, so it is never a page of its own.
       for (const vf of [...views.keys()]) if (isVendoredPath(appDir, vf)) views.delete(vf);
+      // No switch between pages is left, only conditions inside one (`entry.outcome === 'held' && <ApproveButtons/>`): the app is one page,
+      // "index", not a page named after the condition (muse-LAB after #60 lost its allowlisted index page that way).
+      if (views.size && [...views.values()].every((v) => v.weak)) views.clear();
       const stop = new Set(views.keys());
       const chrome = closure(cache, entry, stop, htmlRoot, rel);
       const cssLinks = doc.els.filter((e) => e.name === 'link' && /stylesheet/i.test(attrText(e, 'rel') || '')).map((e) => resolveLocal(html, attrText(e, 'href'), htmlRoot)).filter(Boolean);
