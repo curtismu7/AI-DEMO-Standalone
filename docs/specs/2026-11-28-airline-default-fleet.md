@@ -2,6 +2,8 @@
 
 **Status:** agreed (owner, 2026-11-28, in chat); scope widened 2026-11-30 (section "Decisions (owner, 2026-11-30)")   **Owner:** curtismu7
 
+> **Brand superseded 2026-12-05:** the airline is now **PingAir Airlines** (short: PingAir), read from `shared/brand/airlineBrand.js`. See [2026-12-05-pingair-brand.md](2026-12-05-pingair-brand.md). Everything else in this spec still holds.
+
 ## Goal
 Make "AirGuard Airlines", a fictional airline, the default business story in every lab that has one, so the family tells one consistent story (the A2A lab did this in PR #81). Protocol, token, diagram, tool and launcher labs have no business story and are left alone.
 
