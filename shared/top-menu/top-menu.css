@@ -106,7 +106,8 @@
    than the 36px .tbtn buttons beside it.
    Margins: three classes, so the reset outranks a lab's `label:not(.inline):not(.check) > select`.
    Size: two classes only, so the page's `select { min-height: 40px }` loses but a lab's own
-   `.shell-bar .top-menu__ctl select { min-height: ... }` (loaded later) still sets its picker's size. */
+   `.shell-bar .top-menu__ctl select { min-height: ... }` (loaded later) still sets its picker's size.
+   The heights follow the bar's buttons: 32px, and 36px from a 600px bar up (as .shell-bar .tbtn). */
 .top-menu .top-menu__row .top-menu__ctl {
   height: auto;
   margin: 0;
@@ -115,8 +116,13 @@
   margin: 0;
 }
 .top-menu .top-menu__ctl > select {
-  min-height: 36px;
+  min-height: 32px;
   padding-block: 0;
+}
+@container shell (min-width: 600px) {
+  .top-menu .top-menu__ctl > select {
+    min-height: 36px;
+  }
 }
 
 /* The one primary in the bar: Sign in. */
