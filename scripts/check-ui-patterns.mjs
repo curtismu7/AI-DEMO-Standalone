@@ -1817,6 +1817,10 @@ const inChrome = (el) => ancestors(el).some((a) => /^(?:header|nav)$/i.test(a.na
 const isDialogEl = (el) => attrText(el, 'role') === 'dialog' || attrOf(el, 'aria-modal') || /^(?:dialog|FloatingDialog|Modal|Dialog|Drawer)$/.test(el.name);
 const inDialog = (el) => [el, ...ancestors(el)].some(isDialogEl);
 const dialogRoot = (el) => [el, ...ancestors(el)].find(isDialogEl) || null;
+// A notice (the shared .notice, or a role=alert/status live region) and its own recovery button (Dismiss, Try again).
+// The shell renders notices on every page, so P9 does not count their buttons as page actions (2026-12-05).
+const isNoticeEl = (a) => hasClass(a, /^notice$/) || /^(?:alert|status)$/.test(attrText(a, 'role') || '');
+const inNotice = (el) => ancestors(el).some(isNoticeEl);
 
 function isButtonEl(el) {
   const n = el.name;
@@ -2147,7 +2151,7 @@ function ruleP9(u) {
     }
   }
   if (!(groups.get(null) || { list: [] }).list.length) {
-    const content = own.filter((e) => isButtonEl(e) && !isTabLike(e) && !inShellChrome(e) && !inDialog(e));
+    const content = own.filter((e) => isButtonEl(e) && !isTabLike(e) && !inShellChrome(e) && !inDialog(e) && !inNotice(e));
     if (content.length) return mk(R, 'DRIFT', `${uniqLocs(content.map((e) => loc(e))).length} button(s) (first at ${fmt(loc(content[0]))}) but none is the primary action`, [loc(content[0], 'no primary')]);
     return mk(R, 'INFO', 'no action buttons on this page');
   }
