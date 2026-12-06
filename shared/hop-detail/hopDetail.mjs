@@ -96,9 +96,23 @@ export function factFor(hop, entry) {
   return entry?.fact ?? 'done';
 }
 
+// Catalog text names the hop's own sender and receiver (owner, 2026-12-06): {from} and {to} become "the <name>", {From} and {To} the
+// same at the start of a sentence. names maps an actor id to the name a viewer sees on its lane; the default is the id with - and _
+// as spaces. Fills mandate, why and failure; returns a new spec and never mutates the catalog's.
+const SPEC_TEXT = ['mandate', 'why', 'failure'];
+export function fillSpec(spec, hop, names = {}) {
+  const name = (id) => `the ${own(names, id) ? names[id] : String(id ?? '').replace(/[-_]/g, ' ')}`;
+  const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  const fill = (t) => t.replace(/\{(from|to|From|To)\}/g, (_, k) => { const v = name(k.toLowerCase() === 'from' ? hop?.from : hop?.to); return k[0] === 'F' || k[0] === 'T' ? cap(v) : v; });
+  const out = { ...spec };
+  for (const f of SPEC_TEXT) if (typeof out[f] === 'string') out[f] = fill(out[f]);
+  return out;
+}
+
 /**
  * Enrich a raw engine hop. `extra` may carry { before, after } claim sets, stages, decision, kv.
  * opts.tokens: 'redact' (default) or 'raw' (Mock mode only). Unknown kinds get no spec; validateHop reports them.
+ * opts.names: actor id -> the name its lane shows, for the catalog's {from}/{to} text (fillSpec).
  */
 export function enrichHop(hop, catalog, extra = {}, opts = {}) {
   const tokens = opts.tokens === 'raw' ? 'raw' : 'redact';
@@ -110,7 +124,7 @@ export function enrichHop(hop, catalog, extra = {}, opts = {}) {
     title: entry?.title ?? hop.kind,
     narrative: hop.label ?? entry?.title ?? hop.kind,
   };
-  if (entry?.spec) out.spec = entry.spec;
+  if (entry?.spec) out.spec = fillSpec(entry.spec, hop, opts.names);
   if (extra.before || extra.after) out.claimDiff = claimDiff(extra.before, extra.after);
   if (extra.stages) out.stages = extra.stages;
   if (extra.decision) out.decision = extra.decision;

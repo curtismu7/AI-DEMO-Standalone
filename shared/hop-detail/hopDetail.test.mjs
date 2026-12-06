@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { redact, claimDiff, enrichHop, validateHop, factFor } from './hopDetail.mjs';
+import { redact, claimDiff, enrichHop, validateHop, factFor, fillSpec } from './hopDetail.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const catalog = JSON.parse(fs.readFileSync(path.join(here, 'hop-catalog.json'), 'utf8'));
@@ -164,4 +164,50 @@ test('error verdict: a hop that could not complete is valid, says "failed" and n
   assert.match(lanes, /VERDICT_WORD = \{[^}]*\bdeny: "denied"/, 'deny keeps its own word');
   const readme = fs.readFileSync(path.join(here, 'README.md'), 'utf8');
   assert.match(readme, /ok \| deny \| held \| obligation \| skip \| error/, 'README lists the error verdict');
+});
+
+// Catalog text names the hop's own sender and receiver (owner, 2026-12-06): {from}/{to} filled from opts.names.
+test('fillSpec fills {from} and {to} with "the <name>" from names', () => {
+  const s = fillSpec({ mandate: 'From {from}.', why: 'Sent to {to}.', failure: '{from} then {to}.' }, { from: 'bff', to: 'agent' }, { bff: 'BFF', agent: 'agent' });
+  assert.deepEqual(s, { mandate: 'From the BFF.', why: 'Sent to the agent.', failure: 'the BFF then the agent.' });
+});
+
+test('fillSpec capitalises {From} and {To} for the start of a sentence', () => {
+  const s = fillSpec({ why: '{From} hands it to {to}. {To} answers.' }, { from: 'bff', to: 'idp' }, { bff: 'BFF', idp: 'Mock IdP' });
+  assert.equal(s.why, 'The BFF hands it to the Mock IdP. The Mock IdP answers.');
+});
+
+test('fillSpec defaults a name to the actor id with - and _ as spaces', () => {
+  const s = fillSpec({ why: '{From} asks {to}.' }, { from: 'mcp-as', to: 'resource_server' });
+  assert.equal(s.why, 'The mcp as asks the resource server.');
+  assert.equal(fillSpec({ why: 'to {to}' }, { from: 'a', to: 'constructor' }, {}).why, 'to the constructor', 'an inherited key is not a name');
+});
+
+test('fillSpec and enrichHop never mutate the catalog; other fields pass through', () => {
+  const before = JSON.stringify(catalog);
+  const h = enrichHop({ n: 1, kind: 'prompt', from: 'browser', to: 'agent' }, catalog, {}, { names: { agent: 'Poppy agent' } });
+  assert.equal(h.spec.why.includes("words to the Poppy agent."), true);
+  assert.equal(h.spec.none, true);
+  const r = enrichHop({ n: 2, kind: 'agent-receive', from: 'bff', to: 'agent' }, catalog);
+  assert.match(r.spec.why, /^The bff hands the request to the agent, which/);
+  assert.equal(JSON.stringify(catalog), before);
+  const spec = { why: '{to}', refs: [{ label: 'x', url: 'https://example.invalid/' }] };
+  const out = fillSpec(spec, { to: 'api' });
+  assert.equal(spec.why, '{to}');
+  assert.equal(out.refs, spec.refs);
+});
+
+test('catalog spec text uses placeholders, not a fixed actor, for the hop\'s sender and receiver', () => {
+  for (const [k, e] of Object.entries(catalog.kinds)) {
+    for (const f of ['mandate', 'why', 'failure']) {
+      const t = e.spec?.[f];
+      if (typeof t !== 'string') continue;
+      assert.doesNotMatch(t, /\bBFF\b/, `${k}.spec.${f} names the BFF: use {from}/{to}`);
+      for (const m of t.match(/\{[^}]*\}/g) ?? []) assert.ok(['{from}', '{to}', '{From}', '{To}'].includes(m), `${k}.spec.${f}: unknown placeholder ${m}`);
+    }
+  }
+  for (const k of ['website', 'prompt', 'agent-receive']) {
+    const h = enrichHop({ n: 1, kind: k, from: 'browser', to: 'agent' }, catalog, {}, { names: { browser: 'browser', agent: 'agent' } });
+    for (const f of ['mandate', 'why', 'failure']) assert.doesNotMatch(h.spec[f] ?? '', /[{}]/, `${k}.spec.${f} leaves no placeholder after filling`);
+  }
 });
