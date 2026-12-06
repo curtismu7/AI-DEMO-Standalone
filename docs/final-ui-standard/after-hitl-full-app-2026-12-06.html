@@ -10,7 +10,8 @@
 <link rel="stylesheet" href="assets/final-ui.css">
 <style>
 /* UPDATED 2026-12-06 from after-hitl-full-app.html (approved by the owner 2026-11-30, kept unchanged): it adds criteria 21 to 27 of
-   docs/specs/2026-11-29-final-ui-standard.md and a What's new layer that marks each change. Newer items are marked; the original is kept.
+   docs/specs/2026-11-29-final-ui-standard.md and a What's new layer that marks each change. Later on 2026-12-06: criterion 28, the one top
+   menu (docs/specs/2026-12-06-top-menu-standard.md, bar copied from after-top-menu-2026-12-06.html), and criterion 25's server-side Start over. Newer items are marked; the original is kept.
    Approved by the owner 2026-11-30 as the HITL target. A working mock: never vendor this page or its script. What is normative and what is
    mock-only is in docs/HITL-FINAL-UI-TARGET.md. Tokens and components come from assets/final-ui.css; these are the page-local rules. */
 /* ===== page-local rules: tokens only ===== */
@@ -89,11 +90,8 @@ body.present .hide-present { display: none; } body.present { font-size: 1.125rem
 .chapters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 0 max(16px, env(safe-area-inset-left, 0px)) 8px; font-size: var(--fs-xs); } .chapters span { display: grid; gap: 4px; color: color-mix(in srgb, var(--on-box) 70%, transparent); overflow: hidden; } .chapters em { font-style: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .chapters i { height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--on-box) 24%, transparent); overflow: hidden; } .chapters u { display: block; height: 100%; background: var(--on-box-line); transition: width 260ms var(--ease-out); } .chapters [aria-current] { color: var(--on-box); font-weight: 700; }
 @media (max-width: 599px) { .storybar { grid-template-columns: minmax(0, 1fr); } .chapters em { display: none; } .storybar p { font-size: var(--fs-sm); } .storybar p b { font-size: var(--fs-md); } }
 .slide { position: fixed; inset: 0; z-index: 430; display: grid; place-items: center; padding: 16px; background: color-mix(in srgb, var(--box-dark) 70%, transparent); } .slide__card { width: min(46rem, 100%); background: var(--box-dark); color: var(--on-box); border-radius: var(--r-lg); padding: clamp(24px, 5vw, 56px); display: grid; gap: var(--s-4); box-shadow: 0 0 0 1px color-mix(in srgb, var(--on-box) 24%, transparent); max-height: 92dvh; overflow: auto; } .slide h2 { color: var(--on-box); font-size: var(--fs-2xl); } .slide p { font-size: var(--fs-lg); line-height: 1.45; } .slide__row { display: flex; gap: var(--s-2); flex-wrap: wrap; } .slide button { background: transparent; color: var(--on-box); border-color: color-mix(in srgb, var(--on-box) 40%, transparent); } .slide button.primary { background: var(--accent-gradient); border-color: var(--primary-edge); }
-@container shell (min-width: 600px) and (max-width: 1299px) { .tbtn__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .shell .tbtn--squeeze { padding-inline: 9px; } .shell__in { gap: var(--s-2); } .shell__tools { gap: 4px; } .shell__nav a { padding-inline: 8px; } }
-@container shell (min-width: 600px) and (max-width: 1099px) { [data-st="demo"] { display: none; } .shell__nav a, .shell .seg button { padding-inline: 7px; font-size: var(--fs-xs); } .shell .tbtn--icon, .shell .tbtn--squeeze { padding-inline: 6px; } .shell__brand { font-size: var(--fs-sm); } .shell__in { flex-wrap: nowrap; } .shell__nav, .shell__tools { flex-wrap: nowrap; } .shell__nav a { white-space: nowrap; } }
 .modechip { font: var(--w-bold) var(--fs-xs)/1 var(--font-primary); padding: 5px 9px; border-radius: 99px; border: 1px solid var(--status-warn); color: var(--status-warn); }
 .modal h2 { display: flex; gap: var(--s-3); align-items: center; flex-wrap: wrap; }
-@container shell (max-width: 879px) { .shell__in { gap: 6px; flex-wrap: nowrap; } .shell__nav, .shell__tools .hide-sm { display: none; } .shell .tbtn.shell__menu { display: inline-flex; } .shell__tools { gap: 6px; flex-wrap: nowrap; } .shell .seg { flex-wrap: nowrap; } }
 @media (max-width: 899px) { #ev-run { order: -1 !important; flex-basis: 100% !important; } }
 @media (min-width: 900px) { .agentcol { height: var(--col-h, 70dvh); min-height: 420px; } }
 @media (min-width: 1100px) { .has-float #ev-gate { margin-right: 27.5rem; } }
@@ -338,6 +336,74 @@ body.ac-window .ac-tools [data-ac="float"], body.ac-window .ac-tools [data-ac="p
 
 
 </style>
+<style id="top-menu-28">
+/* ---- criterion 28, one top menu (owner 2026-12-06): the bar from after-top-menu-2026-12-06.html (spec docs/specs/2026-12-06-top-menu-standard.md),
+   rules copied from that mock. Brand and tabs left, tools right in the catalogue order, one row of 56px, nothing red but the logo mark and the rule. ---- */
+.shell__in { flex-wrap: nowrap; min-width: 0; }
+.shell__brand { min-width: calc(28px + 9ch); flex: 0 1 auto; }
+.shell__brand .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 34ch; }
+.shell__logo { width: auto; min-width: 28px; padding-inline: 4px; flex: none; }
+.shell__nav { flex-wrap: nowrap; flex: none; } .shell__nav a { white-space: nowrap; }
+.shell__tools { flex-wrap: nowrap; flex: none; }
+.shell .tbtn { white-space: nowrap; } .shell .tbtn--squeeze .tbtn__label { white-space: nowrap; }
+.shell .tbtn.shell__menu { display: none; }
+.shell .seg { flex-wrap: nowrap; }
+.shell .st-one { display: none; }
+/* the What's new toggle is the mock's review aid, not a control of the standard bar: dashed, and set apart from Mode */
+.shell .wn-toggle { border-style: dashed; margin-right: var(--s-2); }
+/* step 2: squeeze labels hidden below 1300 */
+@container shell (min-width: 600px) and (max-width: 1299px) {
+  .tbtn__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .shell .tbtn--squeeze { padding-inline: 9px; }
+  .shell__in { gap: var(--s-3); } .shell__tools { gap: var(--s-1); }
+}
+/* step 3: below 1100 nav tightens; Demo | Story becomes the one Story toggle */
+@container shell (max-width: 1099px) {
+  .shell__nav a { padding-inline: 8px; }
+  .shell .st-seg { display: none; } .shell .st-one { display: inline-flex; }
+  .shell .shell__brand .name { max-width: 22ch; }
+}
+/* step 4: below 900 nav moves into the sheet */
+@container shell (max-width: 899px) {
+  .shell__nav { display: none; } .shell .tbtn.shell__menu { display: inline-flex; }
+  .shell .shell__brand .name { max-width: 18ch; }
+}
+/* step 5: below 600 every tool but Mode goes to the sheet */
+@container shell (max-width: 599px) {
+  .shell__in { gap: 6px; padding-block: 4px; }
+  .shell__tools .hide-sm, .shell .st-one { display: none; }
+  .shell .seg button { padding-inline: 8px; }
+  .shell .shell__brand .name { max-width: 16ch; }
+  .shell .wn-toggle { display: none; } /* the review aid sits in the sheet on a phone, so the phone bar is exactly the standard's */
+}
+/* the overflow guard applies the next step early while the row still overflows (spec §4) */
+.shell[data-fit="1"] .tbtn--lp .tbtn__label, .shell[data-fit="2"] .tbtn__label, .shell[data-fit="3"] .tbtn__label, .shell[data-fit="4"] .tbtn__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.shell[data-fit="1"] .tbtn--lp, .shell[data-fit="2"] .tbtn--squeeze, .shell[data-fit="3"] .tbtn--squeeze, .shell[data-fit="4"] .tbtn--squeeze { padding-inline: 9px; }
+.shell[data-fit="3"] .st-seg, .shell[data-fit="4"] .st-seg { display: none; }
+.shell[data-fit="3"] .st-one, .shell[data-fit="4"] .st-one { display: inline-flex; }
+.shell[data-fit="4"] .shell__nav { display: none; }
+.shell[data-fit="4"] .tbtn.shell__menu { display: inline-flex; }
+.shell[data-fit="5"] .shell__nav, .shell[data-fit="5"] .shell__tools .hide-sm, .shell[data-fit="5"] .st-one { display: none; }
+.shell[data-fit="5"] .tbtn.shell__menu { display: inline-flex; } .shell[data-fit="5"] .wn-toggle { display: none; }
+@container shell (max-width: 599px) { .shell[data-fit] .st-one { display: none; } }
+/* a link in the bar gets the buttons' type and box */
+.shell a.tbtn { font: var(--w-semi) var(--fs-sm)/1.2 var(--font-primary); border-radius: var(--r-sm); padding: 9px 14px; min-height: 38px; box-sizing: border-box; }
+.shell a.tbtn.tbtn--icon { padding-inline: 9px; }
+/* panels under the bar: the View popover, the Help menu, the sheet */
+.menu { position: absolute; z-index: var(--z-dock); min-width: 15rem; background: var(--surface); color: var(--text-body); border: 1px solid var(--hairline); border-radius: var(--r-md); box-shadow: var(--shadow-1); padding: var(--s-1); display: grid; gap: 2px; }
+.menu[hidden] { display: none; }
+.menu [role="menuitem"] { display: flex; align-items: center; gap: var(--s-2); text-align: left; justify-content: flex-start; background: transparent; border: 0; color: var(--text); min-height: 40px; padding: 8px 12px; border-radius: var(--r-sm); font-weight: var(--w-semi); text-decoration: none; }
+.menu [role="menuitem"]:hover, .menu [role="menuitem"]:focus-visible { background: var(--surface-2); }
+.menu [role="menuitem"] small { color: var(--muted); font-weight: var(--w-regular); margin-left: auto; padding-left: var(--s-3); }
+#sheet { max-height: calc(100dvh - var(--head-h, 60px) - var(--dock-h, 0px)); overflow-y: auto; overscroll-behavior: contain; }
+.sheet .sheet__group { display: grid; gap: 6px; }
+.sheet .sheet__tools .btn, .sheet .sheet__tools button { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; }
+.pop .seg, .sheet .seg { flex-wrap: wrap; }
+/* the Talk track toggle opens the floating script (no Talk track tab, owner answer Q4) */
+#talk { width: min(30rem, calc(100vw - 32px)); }
+#talk .float__body { max-height: min(62dvh, 640px); overflow-y: auto; }
+#talk .track .card h2 { font-size: var(--fs-md); } #talk h3 { font-size: var(--fs-md); }
+</style>
 </head>
 <body>
 <svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden" xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -373,36 +439,62 @@ body.ac-window .ac-tools [data-ac="float"], body.ac-window .ac-tools [data-ac="p
   <symbol id="i-dock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M9 4v16"/><path d="M17 12h-5"/><path d="M14 9l-3 3 3 3"/></symbol>
   <symbol id="i-newchat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12.5a7.5 7.5 0 0 1-11 6.6L4 20.5l1.4-4.6A7.5 7.5 0 1 1 20 12.5z"/><path d="M12.5 9.5v6M9.5 12.5h6"/></symbol>
   <symbol id="i-new" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 16v4M16.5 18h4"/></symbol>
-  <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2"/></symbol>
+  <symbol id="i-talk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-7l-4 4v-4H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/></symbol>
+  <symbol id="i-lock"viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2"/></symbol>
 </svg>
 <div class="shellwrap" id="shellwrap">
-<header class="shell"><div class="shell__in">
-  <a class="shell__brand" href="#run"><span class="shell__logo" aria-hidden="true">P</span>HITL MFA Lab</a>
-  <nav class="shell__nav" aria-label="Lab" data-nav></nav>
-  <div class="shell__tools">
-    <button type="button" class="tbtn tbtn--squeeze wn-toggle" data-act="wn" aria-pressed="true" aria-label="What's new" title="What's new since the 11-30 approval (review layer)"><svg class="ic" aria-hidden="true"><use href="#i-new"/></svg><span class="tbtn__label">What's new</span></button>
-    <div class="seg" role="group" aria-label="Mode"><button type="button" aria-pressed="true">Mock</button><button type="button" aria-pressed="false" aria-disabled="true" data-act="real">Real<svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg></button></div>
-    <div class="seg hide-sm" role="group" aria-label="Demo or Story"><button type="button" data-st="demo" aria-pressed="true">Demo</button><button type="button" data-st="story" aria-pressed="false">Story</button></div>
-    <button type="button" class="tbtn tbtn--squeeze hide-sm" data-act="present" aria-pressed="false" title="Present (P)"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span class="tbtn__label">Present</span></button>
-    <button type="button" class="tbtn tbtn--icon hide-sm" data-act="reset" aria-label="Reset the lab" title="Reset the lab"><svg class="ic" aria-hidden="true"><use href="#i-replay"/></svg></button>
-    <button type="button" class="tbtn tbtn--icon hide-sm" data-act="help" aria-label="Help" title="Help"><svg class="ic" aria-hidden="true"><use href="#i-help"/></svg></button>
-    <button type="button" class="tbtn tbtn--icon hide-sm" data-act="view" aria-expanded="false" aria-label="View: theme, text size and business" title="View"><svg class="ic" aria-hidden="true"><use href="#i-view"/></svg></button>
-    <button type="button" class="tbtn tbtn--squeeze hide-sm" data-act="shelf" title="Back to the Demo Shelf"><svg class="ic" aria-hidden="true"><use href="#i-out"/></svg><span class="tbtn__label">Shelf</span></button>
-    <button type="button" class="tbtn tbtn--icon shell__menu" data-act="menu" aria-expanded="false" aria-label="Menu"><svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg></button>
+<!-- Criterion 28 (owner 2026-12-06): the standard bar, as drawn in after-top-menu-2026-12-06.html. Tools in the catalogue order:
+     Mode, Demo | Story, Present, Talk track, Reset, [one extra], Help, View, [Sign in], [Back to], Shelf. This lab has no allowlisted extra,
+     no Sign in (Real is locked) and no Back to (not opened from another app), so those three are absent and the rest keep their places.
+     The dashed What's new toggle is this mock's review aid, not part of the standard bar. -->
+<header class="shell" id="shell" data-fit="0"><div class="shell__in">
+  <a class="shell__brand" href="#run" data-testid="shell-brand" title="HITL MFA Lab" data-wn="28r"><span class="shell__logo" aria-hidden="true">HITL</span><span class="name">HITL MFA Lab</span></a>
+  <nav class="shell__nav" aria-label="Lab sections" data-nav data-wn="28g"></nav>
+  <div class="shell__tools" data-wn="28o">
+    <button type="button" class="tbtn tbtn--squeeze wn-toggle" data-act="wn" aria-pressed="true" aria-label="What's new (review aid)" title="What's new since the 11-30 approval: a review aid for this mock, not part of the standard bar"><svg class="ic" aria-hidden="true"><use href="#i-new"/></svg><span class="tbtn__label">What's new</span></button>
+    <div class="seg" role="group" aria-label="Mode" data-testid="mode-seg"><button type="button" data-testid="mode-mock" aria-pressed="true">Mock</button><button type="button" data-testid="mode-real" aria-pressed="false" aria-disabled="true" data-act="real" title="Real is not configured. Mock keeps working.">Real<svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg></button></div>
+    <div class="seg st-seg hide-sm" role="group" aria-label="Demo or Story" data-testid="story-toggle"><button type="button" data-st="demo" data-testid="story-toggle-demo" aria-pressed="true">Demo</button><button type="button" data-st="story" data-testid="story-toggle-story" aria-pressed="false">Story</button></div>
+    <button type="button" class="tbtn st-one" data-st="toggle" aria-pressed="false" title="Story (Demo when off)">Story</button>
+    <button type="button" class="tbtn tbtn--squeeze hide-sm" data-act="present" data-testid="presenter" aria-pressed="false" aria-keyshortcuts="P" title="Present (P)"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span class="tbtn__label">Present</span></button>
+    <button type="button" class="tbtn tbtn--squeeze hide-sm" data-act="talk" data-testid="talk-track-toggle" aria-pressed="false" aria-controls="talk" title="Talk track: the presenter script" data-wn="28t"><svg class="ic" aria-hidden="true"><use href="#i-talk"/></svg><span class="tbtn__label">Talk track</span></button>
+    <button type="button" class="tbtn tbtn--squeeze hide-sm" data-act="reset" data-testid="reset" aria-label="Reset the lab" title="Reset the lab"><svg class="ic" aria-hidden="true"><use href="#i-replay"/></svg><span class="tbtn__label">Reset</span></button>
+    <button type="button" class="tbtn tbtn--icon hide-sm" data-act="helpmenu" data-testid="help-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="helpmenu" aria-label="Help" title="Help" data-wn="28h"><svg class="ic" aria-hidden="true"><use href="#i-help"/></svg></button>
+    <button type="button" class="tbtn tbtn--icon hide-sm" data-act="view" data-testid="view-menu" aria-haspopup="true" aria-expanded="false" aria-controls="viewpop" aria-label="View: theme and text size" title="View: theme and text size" data-wn="28v"><svg class="ic" aria-hidden="true"><use href="#i-view"/></svg></button>
+    <a class="tbtn tbtn--squeeze hide-sm" href="#shelf" target="_blank" rel="noreferrer" data-act="shelf" data-testid="shelf-link" title="Open the Demo Shelf"><svg class="ic" aria-hidden="true"><use href="#i-out"/></svg><span class="tbtn__label">Shelf</span></a>
+    <button type="button" class="tbtn tbtn--icon shell__menu" data-act="menu" data-testid="menu-button" aria-haspopup="true" aria-expanded="false" aria-controls="sheet" aria-label="Menu" data-wn="28g 28p"><svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg></button>
   </div>
 </div></header>
 <div class="proof" id="proof" hidden></div>
-<div class="sheet" id="sheet" hidden><nav class="sheet__nav" aria-label="Lab" data-nav></nav><div class="sheet__tools"><button type="button" data-act="wn" class="toggle" aria-pressed="true">What's new</button><button type="button" data-st="story" class="toggle">Story</button><button type="button" data-act="present" class="toggle" aria-pressed="false">Present</button><button type="button" data-act="view">View</button><button type="button" data-act="help">Help</button><button type="button" data-act="reset">Reset</button><button type="button" data-act="shelf">Shelf</button></div></div>
-<div class="pop" id="viewpop" hidden style="right:16px">
-  <div class="pop__row"><span class="section-label">Theme</span><div class="seg" role="group" aria-label="Theme"><button type="button" data-theme-set="system" aria-pressed="true">System</button><button type="button" data-theme-set="light" aria-pressed="false">Light</button><button type="button" data-theme-set="dark" aria-pressed="false">Dark</button></div></div>
-  <div class="pop__row"><span class="section-label">Text size</span><div class="seg" role="group" aria-label="Text size"><button type="button" data-size="100" aria-pressed="true">100%</button><button type="button" data-size="112.5" aria-pressed="false">112%</button><button type="button" data-size="125" aria-pressed="false">125%</button></div></div>
-  <div class="pop__row"><label class="section-label" for="biz">Business</label><select id="biz" class="picker"><optgroup label="Default"><option value="airlines">AirGuard Airlines</option></optgroup><optgroup label="Other businesses"><option value="retail">Northwind Retail</option><option value="health">Contoso Health</option><option value="finance">Fabrikam Bank</option></optgroup></select></div>
+<nav class="sheet" id="sheet" aria-label="Menu" data-testid="menu-sheet" hidden data-wn="28p">
+  <div class="sheet__nav" data-nav></div>
+  <div class="sheet__group"><span class="section-label" id="sh-st">Demo or Story</span><div class="seg" role="group" aria-labelledby="sh-st"><button type="button" data-st="demo" aria-pressed="true">Demo</button><button type="button" data-st="story" aria-pressed="false">Story</button></div></div>
+  <div class="sheet__tools">
+    <button type="button" class="btn toggle" data-act="present" aria-pressed="false">Present</button>
+    <button type="button" class="btn toggle" data-act="talk" aria-pressed="false" data-wn="28t">Talk track</button>
+    <button type="button" class="btn" data-act="reset">Reset</button>
+    <button type="button" class="btn" data-act="help" data-testid="sheet-help-link" data-wn="28h">Help for this lab</button>
+    <button type="button" class="btn" data-act="relnotes" data-testid="sheet-version">What's new in v0.1.0</button>
+    <button type="button" class="btn" data-act="postman" data-testid="sheet-postman-download">Download Postman collection</button>
+    <a class="btn" href="#shelf" target="_blank" rel="noreferrer" data-act="shelf">Shelf</a>
+  </div>
+  <div class="sheet__group" data-wn="28v">
+    <div class="pop__row"><span class="section-label" id="sh-theme">Theme</span><div class="seg" role="group" aria-labelledby="sh-theme"><button type="button" data-theme-set="system" aria-pressed="true">System</button><button type="button" data-theme-set="light" aria-pressed="false">Light</button><button type="button" data-theme-set="dark" aria-pressed="false">Dark</button></div></div>
+    <div class="pop__row"><span class="section-label" id="sh-size">Text size</span><div class="seg" role="group" aria-labelledby="sh-size"><button type="button" data-size="100" aria-pressed="true">Small</button><button type="button" data-size="112.5" aria-pressed="false">Medium</button><button type="button" data-size="125" aria-pressed="false">Large</button></div></div>
+    <div class="pop__row"><span class="section-label" id="sh-biz">Business</span><div class="seg" role="group" aria-labelledby="sh-biz" data-testid="sheet-vertical-select"><button type="button" data-biz="airlines" aria-pressed="true">Airline</button><button type="button" data-biz="retail" aria-pressed="false">Retail</button><button type="button" data-biz="health" aria-pressed="false">Health</button><button type="button" data-biz="finance" aria-pressed="false">Bank</button></div></div>
+  </div>
+  <div class="sheet__group"><span class="section-label">Review aid for this mock (not part of the standard)</span><div><button type="button" class="btn toggle" data-act="wn" aria-pressed="true">What's new</button></div></div>
+</nav>
+<div class="pop" id="viewpop" role="group" aria-label="View: theme and text size" data-testid="view-pop" hidden>
+  <div class="pop__row"><span class="section-label" id="vp-theme">Theme</span><div class="seg" role="group" aria-labelledby="vp-theme"><button type="button" data-theme-set="system" aria-pressed="true">System</button><button type="button" data-theme-set="light" aria-pressed="false">Light</button><button type="button" data-theme-set="dark" aria-pressed="false">Dark</button></div></div>
+  <div class="pop__row"><span class="section-label" id="vp-size">Text size</span><div class="seg" role="group" aria-labelledby="vp-size"><button type="button" data-size="100" aria-pressed="true">Small</button><button type="button" data-size="112.5" aria-pressed="false">Medium</button><button type="button" data-size="125" aria-pressed="false">Large</button></div></div>
+  <div class="pop__row"><span class="section-label" id="vp-biz">Business</span><div class="seg" role="group" aria-labelledby="vp-biz" data-testid="vertical-select"><button type="button" data-biz="airlines" aria-pressed="true">Airline</button><button type="button" data-biz="retail" aria-pressed="false">Retail</button><button type="button" data-biz="health" aria-pressed="false">Health</button><button type="button" data-biz="finance" aria-pressed="false">Bank</button></div></div>
 </div>
+<div class="menu" id="helpmenu" role="menu" aria-label="Help" hidden><button type="button" role="menuitem" tabindex="-1" data-act="help" data-testid="help-link">Help for this lab</button><button type="button" role="menuitem" tabindex="-1" data-act="relnotes" data-testid="version">What's new in v0.1.0<small>Release notes</small></button><button type="button" role="menuitem" tabindex="-1" data-act="postman" data-testid="postman-download">Download Postman collection</button></div>
 <div class="pop" id="msgpop" hidden style="right:16px"><div class="notice" data-tone="info"><svg class="notice__icon" aria-hidden="true"><use href="#i-lock"/></svg><div class="notice__title" id="msg-t"></div><p class="notice__body" id="msg-b"></p></div></div>
 </div>
 
 <main>
-<div class="wn-wrap" id="wn-wrap"><details class="wn" id="wn" open><summary><h2>What's new since the 11-30 approval</h2><span class="wn__sub">Each change since the owner approved this mock is outlined and numbered by its criterion. <span id="wn-count"></span>. Click one to go to it.</span><button type="button" class="quiet wn-hide" data-act="wn" aria-pressed="true">Hide highlights</button></summary>
+<div class="wn-wrap" id="wn-wrap"><details class="wn" id="wn" open><summary><h2>What's new since the 11-30 approval</h2><span class="wn__sub">Each change since the owner approved this mock is outlined and numbered by its criterion (21 to 28; 28, the top menu, and Start over's server-side reset approved 2026-12-06). <span id="wn-count"></span>. Click one to go to it.</span><button type="button" class="quiet wn-hide" data-act="wn" aria-pressed="true">Hide highlights</button></summary>
   <div class="wn__body"><div class="wn__keys"><span><span class="wn-badge" data-kind="new">26</span>New since 11-30</span><span><span class="wn-badge" data-kind="had">21</span>In the 11-30 mock, now a written criterion</span></div><ol class="wn__list" id="wn-list"></ol></div></details></div>
 <section class="page" id="tab-run">
   <div class="page-head"><h1>Agent run</h1><p class="hide-present">Ask the <span data-b="agent"></span> at <span data-b="brand"></span> to move money. Watch each hop, and see where a person has to say yes.</p></div>
@@ -412,7 +504,7 @@ body.ac-window .ac-tools [data-ac="float"], body.ac-window .ac-tools [data-ac="p
     <section class="agentcol" id="agentcol" aria-labelledby="chat-t">
       <div class="agentcol__head"><span class="avatar" aria-hidden="true" data-b="ini"></span><div class="agentcol__who"><h2 id="chat-t" data-b="Agent"></h2><span>acting for Jordan Lee at <span data-b="brand"></span></span></div><span class="chip" data-tone="neutral" id="agent-chip">Ready</span><span class="ac-tools" role="group" aria-label="Where the agent sits" data-wn="24"><button type="button" class="quiet ac-btn" data-ac="float" aria-label="Float the agent over the page" title="Float over the page"><svg class="ic" aria-hidden="true"><use href="#i-float"/></svg></button><button type="button" class="quiet ac-btn" data-ac="pop" aria-label="Open the agent in its own window" title="Open in its own window (move it to another monitor)"><svg class="ic" aria-hidden="true"><use href="#i-popout"/></svg></button><button type="button" class="ac-putback" data-ac="dock" aria-label="Put the agent back in the page" title="Put the agent back in the page" hidden><svg class="ic" aria-hidden="true"><use href="#i-dock"/></svg><span>Put back</span></button></span><button type="button" class="quiet agentcol__hide" data-act="fold" aria-expanded="true" aria-controls="agentcol" aria-label="Hide the agent" title="Hide the agent"><svg class="ic" aria-hidden="true"><use href="#i-prev"/></svg></button></div>
       <span class="sr-only" role="status" id="ac-move-say"></span>
-      <div class="ac-viewbar" data-wn="25"><button type="button" class="quiet ac-reset" data-ac="reset" aria-label="Start over: clear the conversation and the run" title="Start over (keeps your settings)"><svg class="ic" aria-hidden="true"><use href="#i-newchat"/></svg><span>Start over</span></button><span class="sr-only" role="status" id="ac-reset-say"></span><label class="ac-switch"><input type="checkbox" role="switch" id="ac-steps"><span class="ac-switch__track" aria-hidden="true"></span><span>Show each step</span></label></div>
+      <div class="ac-viewbar" data-wn="25"><button type="button" class="quiet ac-reset" data-ac="reset" aria-label="Start over: clear the conversation, the run and the agent's server-side history" title="Start over: clears the chat, the run and the agent's server-side history, so the next message starts a fresh conversation (keeps your settings)" data-wn="25s"><svg class="ic" aria-hidden="true"><use href="#i-newchat"/></svg><span>Start over</span></button><span class="sr-only" role="status" id="ac-reset-say"></span><label class="ac-switch"><input type="checkbox" role="switch" id="ac-steps"><span class="ac-switch__track" aria-hidden="true"></span><span>Show each step</span></label></div>
       <div class="starter" id="starter" data-wn="21">
         <p>Under $250 runs. From $250 a person consents. From $500 they also prove it is them. Over $2,000 is refused.</p>
         <span class="section-label" id="try-l">Try one</span><div class="chiprow" id="quick" role="group" aria-labelledby="try-l"></div>
@@ -458,14 +550,11 @@ body.ac-window .ac-tools [data-ac="float"], body.ac-window .ac-tools [data-ac="p
   <div class="dgwrap" data-wn="27"><div class="flow dg" id="dg"><svg aria-hidden="true"><g id="dg-e"></g></svg></div></div>
 </section>
 
-<section class="page" id="tab-talk" hidden>
-  <div class="page-head"><h1>Talk track</h1><p class="hide-present">What to say, and where to click while you say it.</p></div>
-  <div class="two"><ol class="track" id="track"></ol><section class="card"><div class="card__head"><h2>What we measured</h2></div><ul class="track" id="facts" style="list-style:none;margin:0;padding:0"></ul></section></div>
-</section>
 </main>
 
 <div class="float" id="beatfloat" role="dialog" aria-labelledby="bf-t" hidden><div class="float__head"><h2 id="bf-t">Approval</h2></div><div class="float__body" id="bf-body"></div></div>
 <div class="float" id="help" role="dialog" aria-labelledby="h-t" hidden><div class="float__head"><h2 id="h-t">How to read this page</h2><button type="button" class="quiet" data-act="help" aria-label="Close help"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button></div><div class="float__body"><p>Pick a prompt. The chat lists each tool call as it happens, and the evidence lights the same hop.</p><p>One evidence view shows at a time. Pause, Prev and Next walk a room through it.</p><p>Every step shows the API call it made, or the call it answers. Click a step for the whole request and response.</p><p>Hide the agent, or press Full screen, to give a view or the details the whole page. Float the agent, or open it in its own window, from its header.</p><p>To scroll the page from anywhere, even over a diagram: hold the left button, then press the right, and drag or turn the wheel.</p><p class="field-hint">P presents. Escape closes panels.</p></div></div>
+<div class="float" id="talk" role="dialog" aria-labelledby="tt-t" hidden><div class="float__head"><h2 id="tt-t">Talk track</h2><button type="button" class="quiet" data-act="talk" aria-label="Close the talk track"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button></div><div class="float__body"><p class="hide-present">What to say, and where to click while you say it. It floats over every page while you present.</p><ol class="track" id="track"></ol><section><h3>What we measured</h3><ul class="track" id="facts" style="list-style:none;margin:0;padding:0"></ul></section></div></div>
 <div class="spot" id="spot" hidden></div>
 <div class="storyui" id="storyui" hidden><div class="storybar"><p id="st-say"></p><div class="storybar__btns"><span class="turnchip" id="st-turn" hidden>Your turn</span><button type="button" id="st-prev">Back</button><button type="button" class="primary" id="st-next">Next</button><button type="button" id="st-exit">Exit</button></div></div><div class="chapters" id="chapters" aria-hidden="true"></div></div>
 <div class="slide" id="slide" role="dialog" aria-modal="true" aria-labelledby="sl-t" hidden><div class="slide__card"><h2 id="sl-t"></h2><p id="sl-b"></p><div class="slide__row"><button type="button" class="primary" id="sl-go"></button><button type="button" id="sl-x">Exit Story</button></div></div></div>
@@ -696,24 +785,27 @@ function fillPickers() {
   $("#quick").innerHTML = ["allow", "hitl", "deny"].map(k => `<button type="button" class="pick" data-run="${k}" aria-pressed="false">${esc(promptOf(k))}</button>`).join("");
   $("#gatepicks").innerHTML = Object.entries(SCEN).map(([k, s]) => `<button type="button" class="pick" data-run="${k}" aria-pressed="false">${s.tag}: ${s.title}</button>`).join("");
 }
-const TABS = { run: "Agent run", gate: "Transfer gate", diagram: "Diagram", talk: "Talk track" }; let tab = "run";
+const TABS = { run: "Agent run", gate: "Transfer gate", diagram: "Diagram" }; /* Talk track is the bar toggle now, never a tab (criterion 28, Q4) */ let tab = "run";
 $$("[data-nav]").forEach(n => n.innerHTML = Object.entries(TABS).map(([k, l]) => `<a href="#${k}" data-tab="${k}">${l}</a>`).join(""));
-function setTab(k, push) { if (!TABS[k]) k = "run"; if (FS) full(null); tab = k; Object.keys(TABS).forEach(x => $("#tab-" + x).hidden = x !== k); $$("[data-tab]").forEach(a => a.dataset.tab === k ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")); if (k === "run" || k === "gate") $(k === "run" ? "#ev-run" : "#ev-gate").appendChild($("#evcol")); $("#sheet").hidden = true; $("#viewpop").hidden = true; if (push !== false) scrollTo(0, 0); if (S.phase === "held") showBeat(true); syncDock(); paint(); if (k === "diagram") dgPaint(); }
+function setTab(k, push) { if (!TABS[k]) k = "run"; if (FS) full(null); tab = k; Object.keys(TABS).forEach(x => $("#tab-" + x).hidden = x !== k); $$("[data-tab]").forEach(a => a.dataset.tab === k ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")); if (k === "run" || k === "gate") $(k === "run" ? "#ev-run" : "#ev-gate").appendChild($("#evcol")); setMenu(null); if (push !== false) scrollTo(0, 0); if (S.phase === "held") showBeat(true); syncDock(); paint(); if (k === "diagram") dgPaint(); }
 addEventListener("hashchange", () => setTab(location.hash.slice(1)));
 function pickRun(id) { if (S.phase === "running" || S.phase === "held") { if (S.phase === "held") showBeat(false); S.tok++; const c = curRun(); if (c && !c.end) c.end = "Stopped. Nothing moved."; } startRun(id); }
 function showFlow() { const y = $("#ev-gate").getBoundingClientRect().top + scrollY - $("#shellwrap").offsetHeight - 70; scrollTo({ top: y, behavior: reduce.matches ? "auto" : "smooth" }); }
 function fitCol() { const c = $(".agentcol"); if (!c.offsetParent) return; const t = Math.max(c.parentElement.getBoundingClientRect().top, $("#shellwrap").offsetHeight + 16), sh = $("#storyui").hidden ? 0 : $("#storyui").offsetHeight; const h = Math.max(420, innerHeight - t - 16 - sh) + "px"; if (c.dataset.h !== h) { c.dataset.h = h; root.style.setProperty("--col-h", h); } }
 function toast(t, b) { $("#msg-t").textContent = t; $("#msg-b").textContent = b; $("#msgpop").hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => $("#msgpop").hidden = true, 5000); }
 const __docClick = e => {
-  const t = e.target.closest("[data-run],[data-view],[data-hop],[data-dm],[data-sp],[data-act],[data-theme-set],[data-size],[data-st],[data-tab]");
-  if (!e.target.closest("#viewpop,[data-act=view]")) $("#viewpop").hidden = true; if (!t) return; const d = t.dataset;
+  const t = e.target.closest("[data-run],[data-view],[data-hop],[data-dm],[data-sp],[data-act],[data-theme-set],[data-size],[data-biz],[data-st],[data-tab]");
+  if (openM && openM !== "sheet" && !e.target.closest(MENUS[openM][0] + "," + MENUS[openM][1])) setMenu(null); if (!t) return; const d = t.dataset;
+  if (openM === "sheet" && t.closest("#sheet") && (d.tab || d.st || d.act)) setMenu(null); /* choosing a tab or a tool closes the sheet; the View settings in it do not */
+  if (openM === "helpmenu" && t.closest("#helpmenu")) setMenu(null, true);
   if (d.tab) { if (location.hash === "#" + d.tab) setTab(d.tab); return; }
   if (d.run) { pickRun(d.run); if (tab === "gate") showFlow(); return; } if (d.view) { S.view = d.view; store.set("hitl:view", d.view); return paint(); }
   if (d.hop) { S.cur = +d.hop; S.dm = "hop"; if (S.phase === "running") S.paused = true; return paint(); } if (d.dm) { S.dm = d.dm; return paint(); }
   if (d.sp) { S.speed = +d.sp; $$("[data-sp]").forEach(b => b.setAttribute("aria-pressed", String(b === t))); return; }
-  if (d.themeSet) return setTheme(d.themeSet); if (d.size) { root.style.fontSize = d.size === "100" ? "" : d.size + "%"; $$("[data-size]").forEach(b => b.setAttribute("aria-pressed", String(b === t))); syncDock(); return paint(); }
-  if (d.st) return d.st === "story" ? storyStart() : storyStop();
-  ({ fold() { fold(!$("#agentcol").parentElement.classList.contains("is-folded")); }, fsview() { full("view", t); }, fsdetail() { full("detail", t); }, fsexit() { full(null); }, fsanswer() { full(null); if ($("#agentcol").parentElement.classList.contains("is-folded")) fold(false, true); beat.focus(); }, fssplit() { const on = $("#evcol").toggleAttribute("data-split"); t.setAttribute("aria-pressed", String(on)); paint(); }, real() { toast("Real is owner only", "It sends requests to the tenant set in the lab's own .env, so this mock keeps it locked."); }, shelf() { toast("Back to the Demo Shelf", "In the lab this opens the Shelf. The mock stays here."); }, present() { const on = document.body.classList.toggle("present"); $$("[data-act=present]").forEach(b => b.setAttribute("aria-pressed", String(on))); syncDock(); paint(); }, help() { $("#help").hidden = !$("#help").hidden; }, view() { $("#viewpop").hidden = !$("#viewpop").hidden; $("#sheet").hidden = true; }, menu() { $("#sheet").hidden = !$("#sheet").hidden; t.setAttribute("aria-expanded", String(!$("#sheet").hidden)); syncDock(); }, reset() { $("#sheet").hidden = true; modal("reset"); } })[d.act]?.();
+  if (d.themeSet) return setTheme(d.themeSet); if (d.size) { root.style.fontSize = d.size === "100" ? "" : d.size + "%"; $$("[data-size]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.size === d.size))); syncDock(); fitBar(); return paint(); }
+  if (d.biz) { B = BIZ[d.biz]; $$("[data-biz]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.biz === d.biz))); fillPickers(); resetRun(); buildTrack(); return; }
+  if (d.st) return (d.st === "toggle" ? !(st >= 0 || !$("#slide").hidden) : d.st === "story") ? storyStart() : storyStop();
+  ({ fold() { fold(!$("#agentcol").parentElement.classList.contains("is-folded")); }, fsview() { full("view", t); }, fsdetail() { full("detail", t); }, fsexit() { full(null); }, fsanswer() { full(null); if ($("#agentcol").parentElement.classList.contains("is-folded")) fold(false, true); beat.focus(); }, fssplit() { const on = $("#evcol").toggleAttribute("data-split"); t.setAttribute("aria-pressed", String(on)); paint(); }, real() { toast("Real is owner only", "It sends requests to the tenant set in the lab's own .env, so this mock keeps it locked."); }, shelf() { e.preventDefault(); toast("The Demo Shelf", "In the lab this opens the Shelf in a new tab. The mock stays here."); }, present() { const on = document.body.classList.toggle("present"); $$("[data-act=present]").forEach(b => b.setAttribute("aria-pressed", String(on))); $$(".shell [data-act=present] .tbtn__label").forEach(l => l.textContent = on ? "Exit present" : "Present"); syncDock(); fitBar(); paint(); }, talk() { const on = $("#talk").hidden; $("#talk").hidden = !on; $$("[data-act=talk][aria-pressed]").forEach(b => b.setAttribute("aria-pressed", String(on))); }, help() { $("#help").hidden = !$("#help").hidden; }, relnotes() { toast("What's new in v0.1.0", "In the lab this opens the shared release notes for the version in its VERSION file."); }, postman() { toast("Download Postman collection", "In the lab this downloads the lab's Postman collection. The mock stays here."); }, helpmenu() { setMenu(openM === "helpmenu" ? null : "helpmenu"); }, view() { setMenu(openM === "view" ? null : "view"); }, menu() { setMenu(openM === "sheet" ? null : "sheet"); }, reset() { modal("reset"); } })[d.act]?.();
 };
 document.addEventListener("click", __docClick); window.__docClick = __docClick;
 /* Fold the agent to the side. A person's decision always opens it again, so an approval is never hidden. */
@@ -732,13 +824,13 @@ $("#bands").onsubmit = e => { e.preventDefault(); if (S.phase === "running" || S
 $("#c-replay").onclick = () => { const keep = S.reached; S.tok++; const t = S.tok; S.paused = false; let i = 0; (async () => { while (i < keep && t === S.tok) { i++; S.cur = i; paint(); await packetRun(S.hops[i - 1], t); if (!await sleep(350, t)) return; } if (S.phase === "running" && t === S.tok) play(t); })(); };
 $("#c-play").onclick = () => { S.paused = !S.paused; if (!S.paused) S.cur = S.reached; paint(); }; $("#c-prev").onclick = () => { S.paused = S.phase === "running"; S.cur = Math.max(1, S.cur - 1); paint(); }; $("#c-next").onclick = () => { if (S.cur < S.reached) { S.cur++; paint(); } else { S.paused = false; paint(); } };
 function setTheme(t) { if (t === "system") delete root.dataset.theme; else root.dataset.theme = t; $$("[data-theme-set]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.themeSet === t))); }
-$("#biz").onchange = e => { B = BIZ[e.target.value]; fillPickers(); resetRun(); buildTrack(); };
-addEventListener("keydown", e => { if (e.key === "Escape" && FS && $("#scrim").hidden) { full(null); return; } if (e.key === "Escape") { $("#help").hidden = $("#viewpop").hidden = $("#sheet").hidden = $("#msgpop").hidden = true; if (!$("#scrim").hidden) closeModal(); } if (e.key.toLowerCase() === "p" && !e.metaKey && !e.ctrlKey && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && $("#scrim").hidden) $("[data-act=present]").click(); if (e.key === "Tab") { const box = !$("#scrim").hidden ? $("#modal") : !$("#slide").hidden ? $("#slide") : null; if (box) { const f = $$("button", box), i = f.indexOf(document.activeElement); e.preventDefault(); f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus(); } } });
+addEventListener("keydown", e => { if (e.key === "Escape" && FS && $("#scrim").hidden) { full(null); return; } if (e.key === "Escape") { if (openM) { setMenu(null, true); return; } $("#help").hidden = $("#msgpop").hidden = true; if (!$("#talk").hidden) { $("#talk").hidden = true; $$("[data-act=talk][aria-pressed]").forEach(b => b.setAttribute("aria-pressed", "false")); } if (!$("#scrim").hidden) closeModal(); }
+  if (openM === "helpmenu") { const items = $$("#helpmenu [role=menuitem]"), i = items.indexOf(document.activeElement); if (e.key === "Tab") setMenu(null); else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) { e.preventDefault(); const n = items.length; items[e.key === "Home" ? 0 : e.key === "End" ? n - 1 : i < 0 ? (e.key === "ArrowDown" ? 0 : n - 1) : (i + (e.key === "ArrowDown" ? 1 : n - 1)) % n].focus(); } } if (e.key.toLowerCase() === "p" && !e.metaKey && !e.ctrlKey && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && $("#scrim").hidden) $("[data-act=present]").click(); if (e.key === "Tab") { const box = !$("#scrim").hidden ? $("#modal") : !$("#slide").hidden ? $("#slide") : null; if (box) { const f = $$("button", box), i = f.indexOf(document.activeElement); e.preventDefault(); f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus(); } } });
 let back = null;
-function modal(kind) { back = document.activeElement; $("#scrim").hidden = false; $("#modal").innerHTML = kind === "mode" ? `<h2 id="m-t">HITL MFA Lab <span class="modechip">MOCK</span></h2><p>Everything here is simulated, including the phone and the money. Nothing leaves this page.</p><p>The Mode switch in the header always shows which mode you are in.</p><div class="modal__foot"><button type="button" data-mx>Got it</button></div>` : `<h2 id="m-t">Reset the lab?</h2><p>This clears the conversation, the run and any pending approval. Your theme and text size stay.</p><div class="modal__foot"><button type="button" data-mx>Cancel</button><button type="button" class="danger" data-mr>Reset</button></div>`; $("[data-mx]").focus(); }
+function modal(kind) { back = document.activeElement; $("#scrim").hidden = false; $("#modal").innerHTML = kind === "mode" ? `<h2 id="m-t">HITL MFA Lab <span class="modechip">MOCK</span></h2><p>Everything here is simulated, including the phone and the money. Nothing leaves this page.</p><p>The Mode switch in the header always shows which mode you are in.</p><div class="modal__foot"><button type="button" data-mx>Got it</button></div>` : `<h2 id="m-t">Reset the lab?</h2><p>This clears the conversation, the run and any pending approval, and the agent\'s server-side history too, so the next message starts a fresh conversation. Your theme and text size stay.</p><div class="modal__foot"><button type="button" data-mx>Cancel</button><button type="button" class="danger" data-mr>Reset</button></div>`; $("[data-mx]").focus(); }
 function closeModal() { $("#scrim").hidden = true; if (back && back.focus) back.focus(); }
 $("#scrim").onclick = e => { if (e.target.closest("[data-mr]")) { closeModal(); storyStop(); Object.assign(bands, { con: 250, mfa: 500, cap: 2000 }); [["#b-amt", 300], ["#b-con", 250], ["#b-mfa", 500], ["#b-cap", 2000]].forEach(([s, v]) => $(s).value = v); $("#b-err").textContent = ""; resetRun(); } else if (e.target.closest("[data-mx]")) closeModal(); };
-function syncDock() { requestAnimationFrame(() => { root.style.setProperty("--head-h", $(".shell").offsetHeight + $("#proof").offsetHeight + "px"); const sh = $("#storyui").hidden ? 0 : $("#storyui").offsetHeight; root.style.setProperty("--story-h", sh + "px"); document.body.style.setProperty("--dock-h", (narrow.matches && tab === "run" ? $("#dock").offsetHeight : 0) + sh + "px"); $("#beatfloat").style.bottom = $("#help").style.bottom = 24 + sh + "px"; fitCol(); }); }
+function syncDock() { requestAnimationFrame(() => { root.style.setProperty("--head-h", $(".shell").offsetHeight + $("#proof").offsetHeight + "px"); const sh = $("#storyui").hidden ? 0 : $("#storyui").offsetHeight; root.style.setProperty("--story-h", sh + "px"); document.body.style.setProperty("--dock-h", (narrow.matches && tab === "run" ? $("#dock").offsetHeight : 0) + sh + "px"); $("#beatfloat").style.bottom = $("#help").style.bottom = $("#talk").style.bottom = 24 + sh + "px"; fitCol(); }); }
 let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { syncDock(); paint(); if (tab === "diagram") dgPaint(); placeSpot(); }, 80); });
 
 /* ---------- diagram tab ---------- */
@@ -771,7 +863,7 @@ const ST = [
   { s: 3, t2: "#verdict", run: "replay", wait: "held", h: "Try the same receipt again", b: () => "The agent resends the spent receipt. It does not count, so Jordan is asked again." },
   { s: 3, t2: "#detail", h: "Here is the line that decided", b: () => "The policy's own answer says the receipt is already spent." }];
 let st = -1, stRun = -1;
-function storyStart() { dispatchEvent(new Event("mock:story-start")); if (FS) full(null); if ($("#agentcol").parentElement.classList.contains("is-folded")) fold(false, true); $("#sheet").hidden = true; if (location.hash && location.hash !== "#run") location.hash = "#run"; setTab("run"); resetRun(); S.view = "flow"; $$("[data-st]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.st === "story"))); st = -1; stRun = -1; paint(); slide("Before money moves, a person decides", `The ${B.agent} at ${B.brand} asks to move money four times. Watch who gets to say yes.`, "Start", () => storyGo(0)); }
+function storyStart() { dispatchEvent(new Event("mock:story-start")); if (FS) full(null); if ($("#agentcol").parentElement.classList.contains("is-folded")) fold(false, true); setMenu(null); if (location.hash && location.hash !== "#run") location.hash = "#run"; setTab("run"); resetRun(); S.view = "flow"; $$("[data-st]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.st === "story" || b.dataset.st === "toggle"))); st = -1; stRun = -1; paint(); slide("Before money moves, a person decides", `The ${B.agent} at ${B.brand} asks to move money four times. Watch who gets to say yes.`, "Start", () => storyGo(0)); }
 function storyStop() { dispatchEvent(new Event("mock:story-stop")); $$("[data-st]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.st === "demo"))); st = -1; $("#slide").hidden = $("#storyui").hidden = $("#spot").hidden = $("#proof").hidden = true; syncDock(); }
 function slide(t, b, go, fn) { $("#sl-t").textContent = t; $("#sl-b").textContent = b; $("#sl-go").textContent = go; $("#sl-go").onclick = () => { $("#slide").hidden = true; fn(); }; $("#slide").hidden = false; $("#storyui").hidden = true; $("#spot").hidden = true; syncDock(); $("#sl-go").focus(); }
 $("#sl-x").onclick = $("#st-exit").onclick = storyStop;
@@ -961,9 +1053,34 @@ window.__heldDeny = () => { if (S.phase !== "held") return false; S.tok++; S.ans
 window.__storyStop = () => { if (st >= 0 || !$("#slide").hidden) storyStop(); };
 
 
+/* ---------- criterion 28: the bar's menus and its overflow guard (from after-top-menu-2026-12-06.html) ---------- */
+/* One panel at a time: the View popover, the Help menu or the sheet. Escape or an outside click closes it and focus goes back to its button. */
+const MENUS = { view: ["#viewpop", ".shell [data-act=view]"], helpmenu: ["#helpmenu", ".shell [data-act=helpmenu]"], sheet: ["#sheet", ".shell [data-act=menu]"] };
+let openM = null;
+function setMenu(k, focusBack) {
+  const was = openM; openM = k || null;
+  Object.entries(MENUS).forEach(([n, [p, b]]) => { document.querySelector(p).hidden = n !== openM; const btn = document.querySelector(b); if (btn) btn.setAttribute("aria-expanded", String(n === openM)); });
+  const mb = document.querySelector(".shell [data-act=menu] use"); if (mb) mb.setAttribute("href", openM === "sheet" ? "#i-close" : "#i-menu");
+  if (openM && openM !== "sheet") { const btn = document.querySelector(MENUS[openM][1]), pn = document.querySelector(MENUS[openM][0]), w = $("#shellwrap").getBoundingClientRect(), r = btn.getBoundingClientRect(); pn.style.top = ($(".shell").getBoundingClientRect().bottom - w.top + 6) + "px"; pn.style.right = Math.max(8, w.right - r.right) + "px"; }
+  if (openM === "helpmenu") $("#helpmenu [role=menuitem]").focus();
+  if (!openM && was && focusBack) { const btn = document.querySelector(MENUS[was][1]); if (btn && btn.offsetParent) btn.focus(); }
+  syncDock();
+}
+window.__setMenu = setMenu;
+/* The overflow guard: apply the next collapse step early while the row still overflows (spec §4). scrollWidth misses a flex row's end
+   padding, so the last visible control is measured against the padded edge; a brand name cut below ~14 characters counts as overflow. */
+function fitBar() {
+  const sh = $(".shell"), row = $(".shell__in", sh), name = $(".shell__brand .name", sh);
+  const ok = () => { const r = row.getBoundingClientRect(), pr = parseFloat(getComputedStyle(row).paddingRight) || 0, last = [...sh.querySelectorAll(".shell__tools > *")].filter(x => x.offsetParent).pop();
+    return row.scrollWidth <= row.clientWidth + 1 && (!last || last.getBoundingClientRect().right <= r.right - pr + 1) && (!name || name.scrollWidth <= name.clientWidth + 1 || name.clientWidth >= 120); };
+  for (let f = 0; f <= 5; f++) { sh.dataset.fit = String(f); if (ok()) return f; }
+  return 5;
+}
+new ResizeObserver(() => fitBar()).observe($(".shell"));
+
 /* ---------- boot ---------- */
 dgReset(); fillPickers(); buildTrack(); setTab(location.hash.slice(1) || "run", false); syncDock(); modal("mode");
-document.fonts && document.fonts.ready.then(() => { syncDock(); paint(); });
+document.fonts && document.fonts.ready.then(() => { fitBar(); syncDock(); paint(); });
 })();
 </script>
 <script>
@@ -1109,14 +1226,15 @@ const showSteps = on => { stepsSw.checked = on; col.classList.toggle("ac-result-
 const setSteps = on => { showSteps(on); LS.set("steps", on); };
 stepsSw.addEventListener("change", () => { if (story) return showSteps(stepsSw.checked); setSteps(stepsSw.checked); }); showSteps(LS.get("steps") === true); /* off by default: the evidence beside the chat shows each step */
 
-/* start over: clears the conversation and the run (stops one in progress); keeps mode, theme, place, width and the steps choice */
+/* start over: clears the conversation and the run (stops one in progress) and the agent's server-side history (criterion 25, owner 2026-12-06:
+   in the lab the kit calls the server so the next message starts a fresh conversation); keeps mode, theme, place, width and the steps choice */
 const resetBtn = col.querySelector('[data-ac="reset"]'), turns = D.getElementById("turns");
 const resetState = () => resetBtn.setAttribute("aria-disabled", String(!turns.querySelector(".turn--user")));
 new MutationObserver(resetState).observe(turns, { childList: true }); resetState();
 function startOver() {
   if (resetBtn.getAttribute("aria-disabled") === "true" || !window.__resetRun) return;
   const denied = window.__heldDeny && window.__heldDeny(); if (window.__storyStop) window.__storyStop();
-  window.__resetRun(); const s = col.querySelector("#ac-reset-say"); s.textContent = ""; setTimeout(() => { s.textContent = denied ? "Started over. The held call was denied first." : "Started over"; }, 50);
+  window.__resetRun(); const s = col.querySelector("#ac-reset-say"); s.textContent = ""; setTimeout(() => { s.textContent = (denied ? "Started over. The held call was denied first." : "Started over.") + " The next message starts a fresh conversation."; }, 50);
   col.querySelector("#msg").focus({ preventScroll: true });
 }
 
@@ -1220,7 +1338,15 @@ const WN = [
   { id: "26r", n: "26", kind: "new", date: "2026-12-06", text: "Run record is a toggle in the evidence header, off by default." },
   { id: "26h", n: "26", kind: "new", date: "2026-12-06", text: "The page holds still during a run; the chat scrolls inside its column." },
   { id: "27", n: "27", kind: "new", date: "2026-12-06", text: "Hold left, then right: drag or wheel scrolls the page, even over a diagram. A right click alone keeps the menu.", view: "topology", run: true },
-  { id: "p993", n: "26", kind: "new", date: "2026-12-06", text: "Agent lane is a yellower orange, away from red (approved, PR #993). In light mode the agent's outline is darker and thicker.", swatch: true, view: "sequence", run: true }];
+  { id: "p993", n: "26", kind: "new", date: "2026-12-06", text: "Agent lane is a yellower orange, away from red (approved, PR #993). In light mode the agent's outline is darker and thicker.", swatch: true, view: "sequence", run: true },
+  { id: "25s", n: "25", kind: "new", date: "2026-12-06", text: "Start over also clears the agent's server-side history, so the next message starts a fresh conversation (its tooltip and the Reset confirm say so)." },
+  { id: "28o", n: "28", kind: "new", date: "2026-12-06", text: "One top menu: brand and tabs on the left; tools on the right in one order: Mode, Demo | Story, Present, Talk track, Reset, Help, View, Shelf. A lab's one extra, Sign in and Back to slot in only when it has them (this lab has none)." },
+  { id: "28t", n: "28", kind: "new", date: "2026-12-06", text: "Talk track is a toggle in the bar that opens the floating script; the Talk track tab is gone." },
+  { id: "28h", n: "28", kind: "new", date: "2026-12-06", text: "Help is a menu: Help for this lab, What's new in v0.1.0 (release notes), Download Postman collection. Escape closes it and returns focus." },
+  { id: "28v", n: "28", kind: "new", date: "2026-12-06", text: "View is the one theme control: Theme System | Light | Dark, Text size Small | Medium | Large, and Business (the vertical) as words." },
+  { id: "28r", n: "28", kind: "new", date: "2026-12-06", text: "One row, 56px, never wraps. No control in the bar is red: the logo mark and the rule under the bar are the only red. No MOCK/REAL chip at the brand, no Verified badge in the bar." },
+  { id: "28g", n: "28", kind: "new", date: "2026-12-06", text: "When the bar narrows it collapses in fixed steps, earlier if it still overflows: labels go below 1300, Demo | Story becomes one Story toggle below 1100, the tabs move into the Menu sheet below 900." },
+  { id: "28p", n: "28", kind: "new", date: "2026-12-06", text: "Phone (below 600): only Mode and Menu stay in the bar; the sheet holds everything else in the bar's order, ending with Theme, Text size and Business." }];
 const byId = Object.fromEntries(WN.map(w => [w.id, w]));
 const list = D.getElementById("wn-list");
 list.innerHTML = WN.map(w => { const inner = `<span class="wn-badge" data-kind="${w.kind}">${w.n}</span><span>${w.text} <span class="wn-item__m"><span class="wn-tag">${TAG[w.kind]}</span> · ${w.date.slice(5)}</span></span><span class="wn-item__m">${w.swatch ? `<span class="wn-sw"><i style="background:#eb6834"></i>was</span><span class="wn-sw"><i style="background:#d97a00"></i>now #d97a00</span><span class="wn-sw"><i style="background:#a35800"></i>light outline #a35800</span>` : ""}</span>`; return `<li>${w.kind === "pending" ? `<div class="wn-item">${inner}</div>` : `<button type="button" class="wn-item" data-wn-go="${w.id}">${inner}</button>`}</li>`; }).join("");
@@ -1234,8 +1360,10 @@ function place() {
   const top = D.getElementById("shellwrap").getBoundingClientRect().bottom, dk = D.getElementById("dock"), su = D.getElementById("storyui"), taken = [], out = [];
   let bot = innerHeight; if (dk && getComputedStyle(dk).position === "fixed") bot = Math.min(bot, dk.getBoundingClientRect().top); if (su && !su.hidden) bot = Math.min(bot, su.getBoundingClientRect().top);
   D.querySelectorAll("[data-wn]").forEach(el => {
-    if (el.closest("[hidden],[inert]")) return; const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2 || r.bottom < top + 6 || r.top > bot - 24) return;
-    el.dataset.wn.split(" ").forEach(id => { const w = byId[id]; if (!w) return; let x = Math.min(r.right - 10, innerWidth - 8), y = Math.max(r.top - 11, top + 3); while (taken.some(t => Math.abs(t[0] - x) < 34 && Math.abs(t[1] - y) < 24)) x -= 36; taken.push([x, y]); out.push(`<span class="wn-badge wn-pin${pulse === id ? " is-pulse" : ""}" data-kind="${w.kind}" data-id="${id}" style="left:${Math.max(4, x - 30)}px;top:${y}px">${w.n}</span>`); });
+    if (el.closest("[hidden],[inert]")) return; const r = el.getBoundingClientRect(), inBar = el.closest(".shell"), inSheet = !inBar && el.closest("#shellwrap"); if (r.width < 2 || r.height < 2) return; if (!inBar && !inSheet && (r.bottom < top + 6 || r.top > bot - 24)) return;
+    /* in the bar a badge hangs from the bar's bottom edge under its control; on the sheet itself it sits inside its top corner; on an item in the sheet, on the item's top edge */
+    const barB = inBar ? inBar.getBoundingClientRect().bottom : 0;
+    el.dataset.wn.split(" ").forEach(id => { const w = byId[id]; if (!w) return; let x = Math.min(r.right - 10, innerWidth - 8), y = inBar ? barB - 9 : inSheet ? (el.id === "sheet" ? r.top + 4 : r.top - 11) : Math.max(r.top - 11, top + 3); while (taken.some(t => Math.abs(t[0] - x) < 34 && Math.abs(t[1] - y) < 24)) x -= 36; taken.push([x, y]); out.push(`<span class="wn-badge wn-pin${pulse === id ? " is-pulse" : ""}" data-kind="${w.kind}" data-id="${id}" style="left:${Math.max(4, x - 30)}px;top:${y}px">${w.n}</span>`); });
   });
   const html = out.join(""); if (layer.innerHTML !== html) layer.innerHTML = html;
 }
@@ -1249,7 +1377,10 @@ async function go(id) {
   if (location.hash && location.hash !== "#run") { location.hash = "#run"; await wait(150); }
   if (w.view) { const b = D.querySelector(`#viewseg [data-view="${w.view}"]`); if (b && b.getAttribute("aria-pressed") !== "true") b.click(); await wait(80); }
   if (w.run && M && !M.reached()) { M.run("allow"); await wait(900); }
-  const el = [...D.querySelectorAll("[data-wn]")].find(e => e.dataset.wn.split(" ").includes(id) && !e.closest("[hidden],[inert]") && e.getBoundingClientRect().width > 1);
+  const find = () => [...D.querySelectorAll("[data-wn]")].find(e => e.dataset.wn.split(" ").includes(id) && !e.closest("[hidden],[inert]") && e.getBoundingClientRect().width > 1);
+  /* a bar control the narrow bar has moved into the sheet (and the sheet itself): open the sheet and go to its copy */
+  let el = id === "28p" ? null : find();
+  if (!el && D.querySelector(`#sheet [data-wn~="${id}"], #sheet[data-wn~="${id}"]`) && window.__setMenu) { window.__setMenu("sheet"); await wait(60); el = find(); }
   if (!el) return; (el.closest("svg") ? el.closest(".seq") || el : el).scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   const tgt = el.closest("#v-other, #v-topo") || el; /* a view re-renders while a run draws: pulse its stable frame */ tgt.classList.remove("wn-pulse"); void tgt.offsetWidth; tgt.classList.add("wn-pulse"); pulse = id; sched();
   setTimeout(() => { tgt.classList.remove("wn-pulse"); if (pulse === id) { pulse = null; sched(); } }, 2900);

@@ -250,8 +250,8 @@ function strokeDecls(source) {
   const flat = source.replace(/\/\*[\s\S]*?\*\//g, '');
   // The same mixes apply to the Movie reel (.rl2) and its one-row strip (.rl2-strip): the current filmstrip card is outlined in its lane
   // stroke (reel decision 1), so the pale lanes stay visible on white; and to Topology's canvas (.tp-canvas), whose lit arrow is its sender's
-  // lane stroke (mock v2 acceptance, 2026-12-06).
-  const LIST = String.raw`\.sq,\s*\.rl2,\s*\.rl2-strip(?:,\s*\.tp-canvas)?`;
+  // lane stroke (mock v2 acceptance, 2026-12-06); and to Flow's canvas (.flow), whose arrows and box outlines are lane strokes too (kit round 3).
+  const LIST = String.raw`\.sq,\s*\.rl2,\s*\.rl2-strip(?:,\s*\.tp-canvas)?(?:,\s*\.flow)?`;
   const SEL = String.raw`(?:\.sq|${LIST}|:is\(${LIST}\))`;
   const light = [...flat.matchAll(new RegExp(String.raw`(?:^|\})\s*(${SEL})\s*\{([^}]*)\}`, 'g'))].find((m) => m[2].includes('--sq-stroke-'));
   assert.ok(light, 'evidence.css: no .sq block with the light-theme --sq-stroke-* mixes');
@@ -298,4 +298,37 @@ test('the Movie reel current card uses the same 3:1 lane strokes (reel decision 
 test("Topology's lit arrow uses the same 3:1 lane strokes (sender lane, mock v2 acceptance 2026-12-06)", () => {
   const { selector } = strokeDecls(fs.readFileSync(EVIDENCE, 'utf8'));
   assert.match(selector, /\.tp-canvas\b/, 'the light-theme stroke mixes must apply under .tp-canvas (Topology)');
+});
+
+// Kit round 3 (owner, 2026-12-06, "Fix both now"): Topology and Flow draw every arrow and every box outline in a lane stroke. Topology's canvas
+// is --surface (the Sequence pairs above); Flow's is --flow-canvas (--surface-2 in light, a darker navy in dark), so its pairs are checked too.
+test('Topology and Flow lane strokes hold 3:1 on their canvases in both themes (kit round 3)', () => {
+  const { light, darks } = blockMap(fs.readFileSync(SHEET, 'utf8'));
+  const { decls, selector } = strokeDecls(fs.readFileSync(EVIDENCE, 'utf8'));
+  assert.match(selector, /\.flow\b/, 'the light-theme stroke mixes must apply under .flow (Flow)');
+  const lanes = [...light.keys()].filter((k) => k.startsWith('--lane-') && !['--lane-lab', '--lane-neutral'].includes(k));
+  const themes = [['light', light, true], ['media-dark', new Map([...light, ...darks[0]]), false], ['data-theme-dark', new Map([...light, ...darks[1]]), false]];
+  for (const [label, tokens, mixed] of themes) {
+    for (const canvas of ['--surface', '--flow-canvas']) {
+      const bg = rgbOf(tokens.get(canvas), tokens);
+      assert.ok(bg, `${label}: cannot resolve ${canvas}`);
+      for (const lane of lanes) {
+        const stroke = `--sq-stroke-${lane.slice('--lane-'.length)}`;
+        const value = mixed && decls.has(stroke) ? decls.get(stroke) : `var(${lane})`;
+        const rgb = laneColour(value, tokens);
+        assert.ok(rgb, `${label}: cannot resolve the stroke for ${lane} (${value})`);
+        const c = contrast(rgb, bg);
+        assert.ok(c >= 3, `${label}: the stroke for ${lane} is ${c.toFixed(2)}:1 on ${canvas}, needs 3:1 (mix it toward --text in evidence.css)`);
+      }
+    }
+  }
+});
+
+test('light theme: the agent outline is the darker --lane-agent-line (#a35800 fallback), at least 5:1 on white (owner, 2026-12-06)', () => {
+  const { light } = blockMap(fs.readFileSync(SHEET, 'utf8'));
+  const { decls } = strokeDecls(fs.readFileSync(EVIDENCE, 'utf8'));
+  assert.match(decls.get('--sq-stroke-agent') || '', /^var\(--lane-agent-line,\s*#a35800\)$/);
+  const rgb = laneColour(decls.get('--sq-stroke-agent'), light);
+  assert.ok(rgb, 'cannot resolve --sq-stroke-agent');
+  assert.ok(contrast(rgb, [255, 255, 255]) >= 5, 'the light agent outline must be at least 5:1 on white');
 });

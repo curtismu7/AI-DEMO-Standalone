@@ -110,3 +110,19 @@ test('the page-scroll gesture has one standard cursor: page-scroll-cursor.svg, u
   for (const file of ['shared/top-menu/top-menu.css', 'shared/agent-run/agent-run.css', 'agent-ui-mocks/web/src/top-menu/top-menu.css', 'agent-ui-mocks/web/src/agent-run/agent-run.css']) assert.equal(cursorOf(file), svg, `${file}: re-encode page-scroll-cursor.svg; never draw a second cursor`);
   assert.match(read('shared/top-menu/TopMenu.jsx'), /useEffect\(\(\) => installPageScroll\(\), \[\]\)/);
 });
+
+// 2026-12-06: a TopMenu.jsx change (a7d10b7a) landed without re-pinning, and the mocks copy was left behind; labs that re-vendored copied a
+// pin that did not match the file. Every line of both top-menu pins must match its file, and the mocks' TopMenu.jsx and pageScroll.js equal shared.
+test('top-menu pins match their files, and the mocks copy of TopMenu.jsx and pageScroll.js equals shared', async () => {
+  const { createHash } = await import('node:crypto');
+  for (const dir of ['shared/top-menu/', 'agent-ui-mocks/web/src/top-menu/']) {
+    const lines = read(dir + 'top-menu.sha256').split('\n').filter((l) => /^[0-9a-f]{64}\s/.test(l));
+    assert.ok(lines.length >= 3, `${dir}top-menu.sha256 lists its files`);
+    for (const l of lines) {
+      const [hash, file] = l.split(/\s+/);
+      const actual = createHash('sha256').update(fs.readFileSync(new URL(dir + file, root))).digest('hex');
+      assert.equal(actual, hash, `${dir}${file} does not match its pin: re-pin with shasum -a 256`);
+    }
+  }
+  for (const f of ['TopMenu.jsx', 'pageScroll.js']) assert.equal(read('agent-ui-mocks/web/src/top-menu/' + f), read('shared/top-menu/' + f), `mocks ${f} differs from shared`);
+});

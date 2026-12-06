@@ -151,3 +151,26 @@ jobs:
         run: node --test test/chat-agents.test.mjs
       - name: Every chat is the family chat
         run: node scripts/check-chat-agents.mjs --require-checkout
+
+  agent-standard:
+    # Final UI standard criteria 24-27 (scripts/check-agent-standard.mjs; spec
+    # docs/specs/2026-12-06-standards-checks-24-27.md). Fails only when a lab on
+    # scripts/agent-standard-enforced.txt misses one; every other lab is advisory.
+    # Full history: a lab's kit copy is judged against every shared pin version since the criterion landed.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+      - name: Check out the enforced labs
+        run: |
+          for app in $(sed 's/#.*//' scripts/agent-standard-enforced.txt); do
+            git submodule update --init --depth 1 "standalone/$app"
+          done
+      - name: Checker tests (a passing and a failing lab per check)
+        run: node --test test/agent-standard.test.mjs
+      - name: Enforced labs meet criteria 24-27
+        run: node scripts/check-agent-standard.mjs --require-checkout

@@ -190,6 +190,16 @@ Worked example: poppy-demo-LAB branch `mock/evidence-agent-v2` at the commit tra
    - `video/take.py` sends `agent-run:take` after each page load: `page.evaluate("on => window.dispatchEvent(new CustomEvent('agent-run:take', { detail: { on } }))", True)`, and `False` in its `finally` (poppy `video/take.py`).
    - Keep the ids takes drive: `aside.reel-vertical`, `evtab-*`, `frame-<n>`, `movie-reel`, `row-<n>`, `topology-canvas`; or update every take and e2e that uses a changed one in this PR (criterion 26, Protected "Takes keep working").
 8. **Delete lab CSS that restyles the kit:** any `.agentcol`, `.evcol`, `.turn`, `.composer` rules of the lab's own (agent-run README), and any rule on the removed reel markup (section 5.6).
+9. **Add the standards job to the lab's CI** (owner, 2026-12-06: nobody pushes, opens a PR or merges a lab that misses the standard). In the lab's `.github/workflows/ci.yml` (the workflow that runs on `pull_request`), add this job under `jobs:`, in its own commit:
+
+   ```yaml
+     standards:
+       uses: curtismu7/AI-DEMO-Standalone/.github/workflows/lab-standards.yml@main
+       permissions:
+         contents: read
+   ```
+
+   Add `with: { lab: <folder> }` when the lab's folder in `standalone/` differs from its repo name, or the UI-pattern check reads the wrong name and finds none of the lab's pages. On 2026-12-06 those were (folder, then repo): `aeroguard-agent-governance-LAB` (`aeroguard-agent-governance-lab`), `cimd-LAB` (`cimd-lab`), `mcp-scanner-lab-LAB` (`mcp-scanner-lab-lab`), `intent-console-lab-LAB` (`intent-console-LAB`), `agent-privilege-guide-lab-LAB` (`agent-privilege-guide-lab`), `ciba-hitl-lab` (`ciba-hitl-lab-LAB`), `agent-preferences-lab` (`agent-preferences-lab-LAB`), `diagram-prove-lab` (`diagram-prove-lab-LAB`), `pf-agent-client-sync-lab` (`pf-agent-client-sync-LAB`). The job runs `scripts/check-agent-standard.mjs --enforce` (criteria 24 to 27, kit pins included), `check-ui-patterns.mjs` for the lab's pages and `check-chat-agents.mjs`, all from meta `main` (spec `docs/specs/2026-12-06-standards-checks-24-27.md`). Run it before you push, from `$MW`: `node scripts/check-agent-standard.mjs --enforce --root ~/Development/agent-evidence-wt --lab <lab>`; it must print `24 PASS  25 PASS  26 PASS  27 PASS` (or N/A where the lab has no agent). A FAIL names the file and line: fix the lab, never the checker. A check you believe is wrong for this lab is `BLOCKED: owner — check-agent-standard <check id>`, not a skip.
 
 ### c. Teaching leaves the demo view
 
@@ -232,6 +242,7 @@ Write each new lab test first and see it fail, then make it pass. Paste the fail
 - **Lab tests to add or change:** five views by default; Run record off by default; Start over clears; every hop names its own sender and receiver (no `{from}`/`{to}` left in `fact` or `spec`). Poppy `424046a` shows these four (`web/src/AgentRunTab.test.jsx`, `server/test/hops.test.js`). Also: plain step titles (the criterion 22 test lines in the standard; hitl-mfa-lab-LAB #101); gateway lane (the criterion 23 test lines in the standard); where the lab has holds, Start over denies a held call first (pattern: shared `agent-run/chatControls.test.jsx`; Poppy has no hold). A lab test that reads step titles in the chat must turn Show each step on first, or read them from the evidence (agent-run README, re-vendor notes).
 - **Run, on the Air** (rule 8): the lab's full test command, for example `air-test ~/Development/agent-evidence-wt/<lab> -- npm test`. The output must show the vendored kit tests running in the lab (`agentColumnMoves.test.jsx`, `chatControls.test.jsx`, `evidenceFive.test.jsx`, `diagramsFive.test.jsx`, `tokenChain.test.js` among them) and, when step d applied, `airlineBrand.test.mjs` passing. Then `npm run build`.
 - **Checks**, from the meta worktree `$MW` (section 3, "Meta checkout") unless said:
+  - `node scripts/check-agent-standard.mjs --enforce --root ~/Development/agent-evidence-wt --lab <lab>`: every criterion PASS or N/A (step b9).
   - `node scripts/check-ui-patterns.mjs --root ~/Development/agent-evidence-wt --app <lab>`: no more DRIFT than the baseline.
   - in the worktree: `git -C ~/Development/AI-DEMO-Standalone show "${M}:shared/standalone-ui.css" > "$TMPDIR/canon.css"; STANDALONE_UI_CANONICAL="$TMPDIR/canon.css" bash scripts/check-ui-standard.sh`.
   - `bash scripts/check-css.sh <worktree>`, `bash scripts/check-pins.sh <worktree>`, `node scripts/check-shelf-link.mjs --root ~/Development/agent-evidence-wt --app <lab>`.
@@ -259,6 +270,7 @@ Checklist (each a line in the PR, PASS or FAIL with what you saw):
 - [ ] Lands on the agent chat: greeting, type box, Send, Try one chips, All prompts. No Run button. No teaching text in the agent column or above the evidence.
 - [ ] **24:** opens docked; resize bar drags and moves with arrow keys; Float lifts it over the page; pop-out opens it in its own window; **Put back** returns it (button, side tab, closing the window). Under 900px: no float, pop-out or resize bar.
 - [ ] **25:** Show each step is off beside the evidence and the reply says "n steps hidden"; on lists the steps. Start over is `aria-disabled` before a run, then clears and puts the cursor in the type box.
+- [ ] **25, Start over resets the server** (owner 2026-12-06): after Start over, the next message starts a fresh conversation on the server (no earlier turns sent or remembered), in Mock and in Real; the lab's `onStartOver` handler resets the server-side history.
 - [ ] **27:** hold left, then right: dragging and turning the wheel both move the page (over a diagram too: it neither zooms nor pans while held), the page-scroll cursor (`shared/top-menu/page-scroll-cursor.svg`) shows, release gives the wheel back, and a right click alone still opens the menu. The lab has no gesture or cursor of its own for it (diagram-studio-LAB: remove `useTwoButtonScroll` and `canvas--grabbing`).
 - [ ] **26:** five view chips in order (Sequence, Movie reel, Topology, Tokens, Flow); Sequence opens first (hitl-mfa-lab-LAB: Flow opens first, step b3); Run record toggle off by default.
 - [ ] **Sequence standard** (`~/Development/HANDOFF-2026-12-06-sequence-standard-approved.md`): every label inside its box at 1600 and 1100; lane colour on arrows and box outlines only, no fill changes; request line shows the path with the query as `?…`, one line under the arrow.
@@ -274,6 +286,7 @@ Checklist (each a line in the PR, PASS or FAIL with what you saw):
 - [ ] PingAir Airlines on the default page, wrapping (not clipped) at 375, where step d applied.
 - [ ] No console errors from the lab. (DiagramKit `ArrowNoLabel` React prop warnings are a known shared-kit defect: list them, do not fix them in the lab.)
 - [ ] No sideways scroll at 1600, 1280, 900, 768 and 375, light and dark (criteria 20 and 24); 1100 is for the Sequence label check.
+- [ ] **Standards job green:** the PR's `standards` check (step b9, `lab-standards.yml`) is green on the last push. Paste its run link. Never mark the PR ready while it is red or missing.
 
 ### h. Independent review
 
