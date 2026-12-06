@@ -247,7 +247,9 @@ export default function TokensView({ shown, selected, onSelect, JsonView, expect
             );
             const life = lifetime(t.payload), secs = lifetimeSeconds(t.payload);
             const actState = actCheck(t, expectAct);
-            const chain = actState === "missing" ? null : actChain(t.payload); // a nameless act is "No act claim", not a chain ending in "?"
+            const fullChain = actChain(t.payload);
+            // Beside "No act claim" a chain where no actor is named is hidden (not a chain ending in "?"); nested actors that are named stay.
+            const chain = actState === "missing" && fullChain && fullChain.slice(1).every((x) => x === "?") ? null : fullChain;
             return (
               <li key={t.id}>
                 <button type="button" className="tkc-card" aria-pressed={cur?.id === t.id ? "true" : "false"} onClick={() => setPick(t.id)} data-testid={`token-card-${t.idx}`}>

@@ -105,3 +105,23 @@ describe("Tokens view", () => {
     expect(screen.getByTestId("token-act-1")).toHaveAttribute("data-state", "missing");
   });
 });
+
+// Review follow-up to #1019: one rule for "names an actor" in actCheck and actChain, and real delegation data never disappears.
+describe("act names an actor: one rule for the check and the chain", () => {
+  it("is present when act names its actor with a number (a numeric client_id)", () => {
+    expect(actCheck(one(tok({ jti: "n1", act: { client_id: 12345 } })), always)).toBe("present");
+    expect(actCheck(one(tok({ jti: "n2", act: { sub: Number.NaN } })), always)).toBe("missing");
+  });
+
+  it("shows the numeric actor in the acting chain, with no No act claim warning", () => {
+    render(<TokensView shown={[tok({ jti: "n3", act: { client_id: 12345 } })]} selected={null} onSelect={() => {}} expectAct={always} />);
+    expect(screen.queryByTestId("token-act-1")).toBeNull(); // present: nothing new on the card (spec)
+    expect(screen.getByTestId("token-card-1").textContent).toMatch(/acting chain: alice → 12345/);
+  });
+
+  it("keeps nested actors on the card beside No act claim", () => {
+    render(<TokensView shown={[tok({ jti: "n4", act: { act: { sub: "agent-1" } } })]} selected={null} onSelect={() => {}} expectAct={always} />);
+    expect(screen.getByTestId("token-act-1")).toHaveAttribute("data-state", "missing");
+    expect(screen.getByTestId("token-card-1").textContent).toMatch(/acting chain: .*agent-1/);
+  });
+});
