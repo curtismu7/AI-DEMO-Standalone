@@ -1,5 +1,7 @@
 # Todo for Kimi: the agent chat drives the demo (2026-12-05)
 
+> **Superseded 2026-12-06 by the Agent + Evidence standard (criteria 20-26).** Do not start a chat-only `chat/agent-driver` PR from this page. Every lab not yet done goes through the Agent + Evidence sweep: one PR per app, branch `feat/agent-evidence`, with the chat, the shared Evidence column and the PingAir brand together. The order, claims and gates are in `~/Development/AGENT-UI-SWEEP-TRACKER.md` (section 2 rows 4b, 6 and 7 must be open before any fleet lab starts); the recipe is `docs/HANDOFF-2026-12-06-agent-evidence-sweep.md` (PR #1006). This page stays as the record of the chat batches already merged and of the owner's decisions 1-7, which that sweep still uses.
+
 Written for: Kimi Pro (the building agent), working alone, one lab at a time, without asking the author questions. **Owner:** curtismu7. The coordinating session wrote this page and builds none of it.
 
 **What the owner asked (2026-12-05):** the agent chat drives the demo and is the page the lab opens on, wherever that makes sense. "Makes sense" means: the lab's story is an AI agent acting for a person. Testers, inspectors, workbenches, admin tools, hubs and docs keep their own UI (group E in `docs/CHAT-DRIVER-SWEEP.md` §8). Do not add a chat to them.
