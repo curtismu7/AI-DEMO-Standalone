@@ -2,9 +2,9 @@
 
 **Status:** agreed. The owner approved this standard on 2026-12-06 ("Top Menu standard looks great add it"), with all eight
 recommendations in §6. It is criterion 28 of the final UI standard.
-**Owner:** the owner decides; the owner questions are in §6.
-**Extends:** `docs/specs/2026-11-29-final-ui-standard.md` §5 ("Header and mode"). Where this file and §5 differ, §6
-lists the difference as a question; nothing in §5 is overridden silently.
+**Owner:** approved 2026-12-06; the answers are in §6.
+**Extends:** `docs/specs/2026-11-29-final-ui-standard.md` §5 ("Header and mode"). Where they differ, this catalogue
+wins (standard §5).
 **Audit:** `docs/specs/2026-12-06-top-menu-audit.md` (127 labs, per-lab table, variant counts, real screenshots).
 **Mock:** `docs/final-ui-standard/after-top-menu-2026-12-06.html`.
 
@@ -17,7 +17,7 @@ and checked in the sweep.
 Today, of the 112 labs that render the shared `TopMenu`, 76 still run a pre-final copy (Mode as a red `<select>`, a
 second row with Theme and Text size selects), 34 run the final one, and 2 run edited copies. Even the 34 differ:
 nav on the left or on the right, nav tabs plain, outlined or red-filled, the Shelf red or neutral, Demo | Story in
-`extra` or in `children`, lab-made Vertical and Mode copies in the sheet, and 1 to 62 lab CSS rules on the bar.
+`extra` or in `children`, lab-made Vertical and Mode copies in the sheet, and 1 to 58 lab CSS rules on the bar.
 The cause is not only drift: TopMenu itself lacks props for Demo | Story, the nav, Return, and a sheet that carries
 every control, so labs fill the gaps by hand.
 
@@ -162,7 +162,7 @@ Breakpoints are the **bar's** width (container query `shell` on `.shell-bar`), n
 | When | Only for a control on the allowlist below. |
 | Type | `.tbtn` (button or link) or a labelled `.seg`; never a native `<select>` in the bar, never red, never an icon-only control without a label in the sheet. |
 | Position | T6, between Reset and Help. |
-| 1600 / 1100 / 900 / 600 / 375 | Label / squeeze / icon / icon / sheet (TopMenu repeats it in the sheet from `extraSheet`). |
+| 1600 / 1100 / 900 / 600 / 375 | Label / squeeze / icon / icon / sheet (TopMenu repeats it in the sheet from `extra.sheet`). |
 | Test id | the lab's own, prefixed `extra-`. |
 | Prop | `extra={{ node, sheet }}` (shape change: today `extra` is any node and is missing from the sheet). |
 | Allowlist | **Workspace switch** (pingone-LAB, pingfederate-LAB, aeroguard): it changes what the whole lab talks to. Nothing else today. |
@@ -189,14 +189,14 @@ Breakpoints are the **bar's** width (container query `shell` on `.shell-bar`), n
 |---|---|
 | When | Every lab. **The one theme control.** |
 | Type | **Menu button** (icon) that opens a popover (`role="group"`, a non-modal panel; it holds segmented controls, not menu items). |
-| Contents | Theme: segmented **System | Light | Dark**. Text size: segmented **Small | Medium | Large** (Q8: no A−/A+ stepper, no percentages). Business (the vertical): Q2. |
+| Contents | Theme: segmented **System | Light | Dark**. Text size: segmented **Small | Medium | Large** (Q8: no A−/A+ stepper, no percentages). Business (the vertical; Q2, decided). |
 | Icon | `i-view` (the half-filled circle). No sun, moon or other theme icon anywhere in a lab. |
 | Position | T8. |
 | Keyboard/ARIA | `aria-haspopup="true"` (as today), `aria-expanded`, accessible name "View: theme and text size"; Esc and an outside click close it and return focus. |
 | Look | The popover is page-coloured: `--surface`, `--text-body`, `--hairline`, `--shadow-1`; pressed segment `--surface-2` + `--accent-line` underline. |
 | 1600 / 1100 / 900 / 600 / 375 | Icon / icon / icon / icon / its body repeated at the end of the sheet. |
 | Test id | `view-menu`, `view-pop`, `view-theme-<auto|light|dark>`, `view-font-<S|M|L>`, `view-vertical` (sheet: `sheet-…`). |
-| Prop | `theme`, `fontSize` (unchanged), `vertical` moves here if Q2 is yes. |
+| Prop | `theme`, `fontSize` (unchanged), `vertical` lives here. |
 | Retires | The Theme select, the Text size select and stepper of pre-final copies; lab `ThemeToggle`s (pingcli, privilege-owasp-lab, muse, ai-gateway-client, observability-run). |
 
 ### T9. Vertical (Business)
@@ -204,7 +204,7 @@ Breakpoints are the **bar's** width (container query `shell` on `.shell-bar`), n
 | | |
 |---|---|
 | When | Labs with verticals (42 today). |
-| Type | Q2. Recommended: a **segmented control inside the View menu** labelled "Business", options as words ("Airline", "Bank", "Health"), wrapping to two lines in the popover if needed. Alternative: a labelled select in the bar at T2.5. |
+| Type | A **segmented control inside the View menu** labelled "Business" (Q2, decided), options as words ("Airline", "Bank", "Health"), wrapping to two lines in the popover if needed. |
 | Test id | `vertical-select` is kept on the control whichever place wins (tests use it). |
 | 1600 … 375 | In the View popover at every width, and in the sheet's View block. |
 | Prop | `vertical={{ value, onChange, options: [{ id, label }] }}` (options gain labels; ids stay). |
@@ -252,7 +252,7 @@ Breakpoints are the **bar's** width (container query `shell` on `.shell-bar`), n
 
 | | |
 |---|---|
-| When | Shown when anything has moved into the sheet: when the nav has (§4 step 4), and below 600px always. |
+| When | Shown when anything has moved into the sheet: when the nav has (§4 step 4; never in a lab with no nav), and below 600px always. |
 | Type | **Menu button** (icon) that opens the sheet (a `nav` landmark under the bar, full width of the bar). |
 | Sheet order | Nav (N1) · Demo / Story (T2) · Present, Talk track, Reset · the extra (T6) · Help items (T7) · Sign in (T10) · Back to (T11) · Shelf (T12) · the View body (T8, with Business). Mode stays in the bar. |
 | Icon | `i-menu`; `i-close` while open. |
@@ -261,12 +261,13 @@ Breakpoints are the **bar's** width (container query `shell` on `.shell-bar`), n
 
 ## 4. Layout, height and wrapping
 
-- **Height:** 56px from a 600px bar up, at most 64px at 375 (§5). The bar never grows a second row. The 3px gradient
+- **Height:** a 56px row plus the 3px rule (a 59px bar) from 600px up, at most 64px at 375 including the rule (§5). The bar never grows a second row. The 3px gradient
   rule stays under the bar, never under a control.
 - **No wrapping.** `flex-wrap: nowrap` on brand, nav and tools. When the bar is too narrow, these steps apply in order.
-  Each has a default container breakpoint, and TopMenu's **overflow guard** applies it early when the row still
-  overflows or the brand name would be cut below ~14 characters (the last visible control's right edge against the row's padded edge, since `scrollWidth`
-  misses a flex row's end padding; measured with a ResizeObserver and again after web fonts load), so a long lab name or seven tabs never wrap:
+  Each has a default container breakpoint. TopMenu's **overflow guard** applies a step early when the row still
+  overflows. It measures the last visible control against the row's padded edge (`scrollWidth` misses a flex row's
+  end padding). It re-measures with a ResizeObserver and after web fonts load. It also steps early when the brand name
+  would show fewer than ~14 characters. So a long lab name or seven tabs never wrap:
   1. the long labels go first: the extra, Sign in and Back to become icons (guard only);
   2. below 1300px: every squeeze label is visually hidden (Present, Talk track, Reset, Shelf too);
   3. below 1100px: Demo | Story becomes the one Story toggle; nav padding 8px;
@@ -289,7 +290,7 @@ mark and name.
 - put any control in the bar other than through the props above (no `children` in the tool row, no `ShelfLink`,
   `StoryToggle`, `VerifyMark`, `ModeToggle`, `ThemeToggle`, theme icons, speed or scenario selects);
 - restyle the bar: no lab CSS rule whose selector reaches `.shell-bar`, `.shell-brand`, `.shell-bar__nav`,
-  `.top-menu`, `.tbtn`, `.seg` inside the bar, `.pop`, `.sheet` or `.tbtn__label` (111 of the 112 labs that render TopMenu have at least one today);
+  `.top-menu`, `.tbtn`, `.seg` inside the bar, `.pop`, `.sheet` or `.tbtn__label`. Today 111 of the 112 labs that render TopMenu have at least one;
 - draw red on a control in the bar (no red nav pill, red Shelf, red Mode, red Sign in); the logo mark and the gradient
   rule are the only red;
 - rename a control or change its type ("Presenter (P)", a Theme select, a Mode select);
@@ -307,7 +308,7 @@ The owner accepted every recommendation below on 2026-12-06. The overflow guard 
    [extra], Help, View, [Sign in], [Back to], Shelf: what runs and how it is told first, presenting actions next,
    utilities, then the two ways out at the far right.
 2. **Q2 Vertical (Business).** In the bar as a labelled select (42 labs) or inside the View menu as "Business" (the
-   full-app mock, PR #1033). **Recommend:** the View menu. AirGuard is the default business (owner 2026-11-30), so it is
+   full-app mock, PR #1033). **Recommend:** the View menu. The airline (PingAir Airlines) is the default business (owner 2026-11-30), so it is
    rarely switched mid-demo, and it frees ~150px at 1100.
 3. **Q3 Help becomes a menu** holding Help, "What's new in vX.Y.Z" (release notes) and Postman. Today the version is a
    text button in 91 labs and Postman a button in 19. **Recommend:** yes; the bar loses two controls and "What's new"
@@ -347,11 +348,11 @@ tool row, so the 13 labs that pass their nav there, q4-targets and mock v2 show 
 - **`top-menu.css`:** drop the red `a.shelf-link` rules and `.top-menu__signin-slot`; stop the last control being cut
   at the bar's right edge (the guard measures the last control against the padded edge, not `scrollWidth`); give a link in the bar (`a.tbtn`: Shelf, Back to) the
   buttons' font and box, since it draws larger, lighter text than its neighbours today; `StoryToggle`'s group label becomes "Demo or Story".
-- **Keep:** `pageScroll` install (criterion 27, `feat/page-scroll-one-gesture`), the `/api/shelf` fetch, every
+- **Keep:** `pageScroll` install (criterion 27, #1025), the `/api/shelf` fetch, every
   existing test id.
-- **Tests:** `TopMenu.test.jsx` gains: order of the tools for the full set and for the minimum set; each control's
+- **Tests:** `agent-ui-mocks/web/src/top-menu/topMenuStandard.test.jsx` and `test/top-menu-final-ui.test.mjs` assert: order of the tools for the full set and for the minimum set; each control's
   type (role, `aria-pressed`, `aria-haspopup`); the sheet holds every control the bar hides at 375; one View menu;
-  no red in the bar (computed style against `--accent`); 56px at 1600/1100/900/600 and ≤64px at 375 with a 60-character
+  no red in the bar (computed style against `--accent`); a 59px bar (56px row plus the rule) at 1600/1100/900/600 and ≤64px at 375 with a 60-character
   name and seven tabs; Escape and outside click for the View and Help menus.
 
 ## 8. Criterion 28 (added to the standard on 2026-12-06; the standard's wording is the one that counts)
@@ -361,8 +362,8 @@ tool row, so the 13 labs that pass their nav there, q4-targets and mock v2 show 
 > after the version that adds `ShellBar.jsx`, and passes its controls only through the catalogue's props. Brand and nav
 > on the left; tools on the right in the catalogue order (Mode, Demo | Story, Present, Talk track, Reset, one allowlisted
 > extra, Help, View, Sign in, Back to, Shelf); each control the catalogue's type; one theme control (the View menu); no
-> red in the bar; no lab CSS on the bar; 56px from 600px up and at most 64px at 375, one row, never wrapping. Tests:
-> the TopMenu tests in §7; in the browser, the walk in §10 at 1600, 1100, 900, 600 and 375 in both themes.
+> red in the bar; no lab CSS on the bar; a 56px row plus the 3px rule (a 59px bar) from 600px up, at most 64px at 375 including the rule, one row, never wrapping. Tests:
+> the tests in §7; in the browser, the walk in §10 at 1600, 1100, 900, 600 and 375 in both themes.
 
 ## 9. Machine check (criterion 28 in `scripts/check-agent-standard.mjs`; built after PR #1030 merges)
 
@@ -383,10 +384,10 @@ Static, per lab, PASS / FAIL / N/A with file:line, held labs only (same `--enfor
 - **Browser-only (listed, not checked here):** order and types as rendered, heights, no wrap, colours; they run in
   `scripts/ui-walk.mjs` (§10).
 
-## 10. Sweep handoff step (added to `docs/HANDOFF-2026-12-06-agent-evidence-sweep.md` step b9 and the step g checklist)
+## 10. Sweep handoff step (added to `docs/HANDOFF-2026-12-06-agent-evidence-sweep.md` step b10 and the step g checklist)
 
-Add to the agent-UI sweep handoff (tracker `~/Development/AGENT-UI-SWEEP-TRACKER.md`) and to
-`docs/CONVERT-A-LAB-TO-FINAL-UI.md`, as one step after the kit re-vendor:
+Add to the agent-UI sweep handoff (tracker `~/Development/AGENT-UI-SWEEP-TRACKER.md`), as one step after the kit
+re-vendor. `docs/CONVERT-A-LAB-TO-FINAL-UI.md` Step 3 points at it:
 
 > **Header (criterion 28).** Re-vendor `shared/top-menu` (TopMenu.jsx, ShellBar.jsx, pageScroll.js, top-menu.css and
 > the pin). Replace the lab's `<header className="shell-bar">…</header>` with `<ShellBar brand nav … />`; move nav from
@@ -396,7 +397,7 @@ Add to the agent-UI sweep handoff (tracker `~/Development/AGENT-UI-SWEEP-TRACKER
 > `node scripts/check-agent-standard.mjs --lab <lab>` (28 PASS) and the browser walk at 1600, 1100, 900, 600 and 375
 > in light and dark, with the View menu and the sheet open; paste the heights and the screenshots in the PR.
 
-## Acceptance criteria for this draft (steps 1 to 3)
+## Acceptance criteria for the spec and mock
 
 1. The audit file lists every checked-out lab with each control's type, and variant counts per control. Evidence:
    `docs/specs/2026-12-06-top-menu-audit.md`.

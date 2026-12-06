@@ -190,13 +190,23 @@ Worked example: poppy-demo-LAB branch `mock/evidence-agent-v2` at the commit tra
    - `video/take.py` sends `agent-run:take` after each page load: `page.evaluate("on => window.dispatchEvent(new CustomEvent('agent-run:take', { detail: { on } }))", True)`, and `False` in its `finally` (poppy `video/take.py`).
    - Keep the ids takes drive: `aside.reel-vertical`, `evtab-*`, `frame-<n>`, `movie-reel`, `row-<n>`, `topology-canvas`; or update every take and e2e that uses a changed one in this PR (criterion 26, Protected "Takes keep working").
 8. **Delete lab CSS that restyles the kit:** any `.agentcol`, `.evcol`, `.turn`, `.composer` rules of the lab's own (agent-run README), and any rule on the removed reel markup (section 5.6).
-9. **One top menu (criterion 28; spec `docs/specs/2026-12-06-top-menu-standard.md`).** Do this once `shared/top-menu` on main has `ShellBar.jsx`. Until then, write `PARKED: ShellBar not merged` for this item.
+9. **Add the standards job to the lab's CI** (owner, 2026-12-06: nobody pushes, opens a PR or merges a lab that misses the standard). In the lab's `.github/workflows/ci.yml` (the workflow that runs on `pull_request`), add this job under `jobs:`, in its own commit:
+
+   ```yaml
+     standards:
+       uses: curtismu7/AI-DEMO-Standalone/.github/workflows/lab-standards.yml@main
+       permissions:
+         contents: read
+   ```
+
+   Add `with: { lab: <folder> }` when the lab's folder in `standalone/` differs from its repo name, or the UI-pattern check reads the wrong name and finds none of the lab's pages. On 2026-12-06 those were (folder, then repo): `aeroguard-agent-governance-LAB` (`aeroguard-agent-governance-lab`), `cimd-LAB` (`cimd-lab`), `mcp-scanner-lab-LAB` (`mcp-scanner-lab-lab`), `intent-console-lab-LAB` (`intent-console-LAB`), `agent-privilege-guide-lab-LAB` (`agent-privilege-guide-lab`), `ciba-hitl-lab` (`ciba-hitl-lab-LAB`), `agent-preferences-lab` (`agent-preferences-lab-LAB`), `diagram-prove-lab` (`diagram-prove-lab-LAB`), `pf-agent-client-sync-lab` (`pf-agent-client-sync-LAB`). The job runs `scripts/check-agent-standard.mjs --enforce` (criteria 24 to 27, kit pins included), `check-ui-patterns.mjs` for the lab's pages and `check-chat-agents.mjs`, all from meta `main` (spec `docs/specs/2026-12-06-standards-checks-24-27.md`). Run it before you push, from `$MW`: `node scripts/check-agent-standard.mjs --enforce --root ~/Development/agent-evidence-wt --lab <lab>`; it must print `24 PASS  25 PASS  26 PASS  27 PASS` (or N/A where the lab has no agent). A FAIL names the file and line: fix the lab, never the checker. A check you believe is wrong for this lab is `BLOCKED: owner — check-agent-standard <check id>`, not a skip.
+10. **One top menu (criterion 28; spec `docs/specs/2026-12-06-top-menu-standard.md`).** Do this once `shared/top-menu` on main has `ShellBar.jsx`. Until then, write `PARKED: ShellBar not merged` for this item.
    - Re-vendor `shared/top-menu` (every file in its pin) and re-pin.
    - Replace the lab's `<header className="shell-bar">…</header>` with `<ShellBar … />`. Pass the nav as `nav`, not as `children`.
    - Pass controls only through the catalogue's props: `demoStory` instead of a `StoryToggle`, `returnTo` instead of a `ReturnLink`, `vertical` (it shows in the View menu as Business).
    - Delete from the bar: `ShelfLink`, `VerifyMark`, `ModeToggle`, any theme toggle, the MOCK/REAL chip by the brand, and a Talk track tab when the lab has the Talk track toggle.
    - Move a Speed picker, Quick checks or a view switch out of the bar, into the page.
-   - Delete every lab CSS rule on the bar (`.shell-bar`, `.shell-brand`, `.top-menu`, `.tbtn`, `.pop`, `.sheet`, the bar's `.seg`).
+   - Delete every lab CSS rule the check's `CSS_28` matches (spec §9): `.shell-bar`, `.shell-brand`, `.shell-bar__nav`, `.top-menu`, `.tbtn`, `.tbtn__label`, `.shell__menu`, `.pop`, `.sheet`, and the bar's `.seg`.
    - Run `node scripts/check-agent-standard.mjs --lab <lab>` from the meta checkout. Criterion 28 must say PASS (or N/A until the check is merged; say so).
 
 ### c. Teaching leaves the demo view
@@ -240,6 +250,7 @@ Write each new lab test first and see it fail, then make it pass. Paste the fail
 - **Lab tests to add or change:** five views by default; Run record off by default; Start over clears; every hop names its own sender and receiver (no `{from}`/`{to}` left in `fact` or `spec`). Poppy `424046a` shows these four (`web/src/AgentRunTab.test.jsx`, `server/test/hops.test.js`). Also: plain step titles (the criterion 22 test lines in the standard; hitl-mfa-lab-LAB #101); gateway lane (the criterion 23 test lines in the standard); where the lab has holds, Start over denies a held call first (pattern: shared `agent-run/chatControls.test.jsx`; Poppy has no hold). A lab test that reads step titles in the chat must turn Show each step on first, or read them from the evidence (agent-run README, re-vendor notes).
 - **Run, on the Air** (rule 8): the lab's full test command, for example `air-test ~/Development/agent-evidence-wt/<lab> -- npm test`. The output must show the vendored kit tests running in the lab (`agentColumnMoves.test.jsx`, `chatControls.test.jsx`, `evidenceFive.test.jsx`, `diagramsFive.test.jsx`, `tokenChain.test.js` among them) and, when step d applied, `airlineBrand.test.mjs` passing. Then `npm run build`.
 - **Checks**, from the meta worktree `$MW` (section 3, "Meta checkout") unless said:
+  - `node scripts/check-agent-standard.mjs --enforce --root ~/Development/agent-evidence-wt --lab <lab>`: every criterion PASS or N/A (step b9).
   - `node scripts/check-ui-patterns.mjs --root ~/Development/agent-evidence-wt --app <lab>`: no more DRIFT than the baseline.
   - in the worktree: `git -C ~/Development/AI-DEMO-Standalone show "${M}:shared/standalone-ui.css" > "$TMPDIR/canon.css"; STANDALONE_UI_CANONICAL="$TMPDIR/canon.css" bash scripts/check-ui-standard.sh`.
   - `bash scripts/check-css.sh <worktree>`, `bash scripts/check-pins.sh <worktree>`, `node scripts/check-shelf-link.mjs --root ~/Development/agent-evidence-wt --app <lab>`.
@@ -267,6 +278,7 @@ Checklist (each a line in the PR, PASS or FAIL with what you saw):
 - [ ] Lands on the agent chat: greeting, type box, Send, Try one chips, All prompts. No Run button. No teaching text in the agent column or above the evidence.
 - [ ] **24:** opens docked; resize bar drags and moves with arrow keys; Float lifts it over the page; pop-out opens it in its own window; **Put back** returns it (button, side tab, closing the window). Under 900px: no float, pop-out or resize bar.
 - [ ] **25:** Show each step is off beside the evidence and the reply says "n steps hidden"; on lists the steps. Start over is `aria-disabled` before a run, then clears and puts the cursor in the type box.
+- [ ] **25, Start over resets the server** (owner 2026-12-06): after Start over, the next message starts a fresh conversation on the server (no earlier turns sent or remembered), in Mock and in Real; the lab's `onStartOver` handler resets the server-side history.
 - [ ] **27:** hold left, then right: dragging and turning the wheel both move the page (over a diagram too: it neither zooms nor pans while held), the page-scroll cursor (`shared/top-menu/page-scroll-cursor.svg`) shows, release gives the wheel back, and a right click alone still opens the menu. The lab has no gesture or cursor of its own for it (diagram-studio-LAB: remove `useTwoButtonScroll` and `canvas--grabbing`).
 - [ ] **26:** five view chips in order (Sequence, Movie reel, Topology, Tokens, Flow); Sequence opens first (hitl-mfa-lab-LAB: Flow opens first, step b3); Run record toggle off by default.
 - [ ] **Sequence standard** (`~/Development/HANDOFF-2026-12-06-sequence-standard-approved.md`): every label inside its box at 1600 and 1100; lane colour on arrows and box outlines only, no fill changes; request line shows the path with the query as `?…`, one line under the arrow.
@@ -281,8 +293,9 @@ Checklist (each a line in the PR, PASS or FAIL with what you saw):
 - [ ] Story with Play for me from the default tab reaches every bubble (`shared/story/tools/walk.py`, `play.py`), where the lab has Story.
 - [ ] PingAir Airlines on the default page, wrapping (not clipped) at 375, where step d applied.
 - [ ] No console errors from the lab. (DiagramKit `ArrowNoLabel` React prop warnings are a known shared-kit defect: list them, do not fix them in the lab.)
-- [ ] **28:** one header row at 1600, 1100, 900, 600 and 375, light and dark: brand and tabs left; tools in the catalogue order; the View menu is the only theme control; no red control in the bar; 56px from 600 up, at most 64px at 375; below 600 the Menu sheet holds every tool but Mode. (`PARKED` with item b9.)
+- [ ] **28:** one header row at 1600, 1100, 900, 600 and 375, light and dark: brand and tabs left; tools in the catalogue order; the View menu is the only theme control; no red control in the bar; a 59px bar (56px row plus the rule) from 600 up, at most 64px at 375; below 600 the Menu sheet holds every tool but Mode. (`PARKED` with item b10.)
 - [ ] No sideways scroll at 1600, 1280, 900, 768 and 375, light and dark (criteria 20 and 24); 1100 is for the Sequence label check.
+- [ ] **Standards job green:** the PR's `standards` check (step b9, `lab-standards.yml`) is green on the last push. Paste its run link. Never mark the PR ready while it is red or missing.
 
 ### h. Independent review
 
@@ -297,7 +310,7 @@ A different reviewer reads the diff, not your summary. Save it: `git -C ~/Develo
   2. "Tier 2." The meta commit `M` the kit came from; `1f764b44` when the brand applied.
   3. One line per criterion 20, 21, 22, 23, 24, 25, 26 and the Sequence and reel standards, each with its evidence (test name and result, or browser observation).
   4. Brand criteria 1 to 8 of `docs/specs/2026-12-05-pingair-brand.md` with evidence; JSON exceptions; kept ids and strings with reasons.
-  5. Where the tests ran (Air or local, and why) and the counts; the `cmp` loop; the check outputs; the expected red (section 5.1) next to the lab's `main` baseline.
+  5. Where the tests ran (Air or local, and why) and the counts; the `cmp` loop; the check outputs; any V1 red (section 5.1, only if the sheet changed again) next to the lab's `main` baseline.
   6. What moved off the demo view, and to where.
   7. The browser checklist; screenshot paths in `$TMPDIR` (never committed).
   8. Independent review result or PENDING.
@@ -315,7 +328,7 @@ Do these only when the owner asks for them. Rebuilding the lab's container is th
 
 ## 5. Traps (each one happened or is written in a source)
 
-1. **Copy the shared sheet from main, byte for byte (V1).** The agent lane colour PR #993 merged on 2026-12-06 as `caf5debb`. All 12 converted labs have re-copied the sheet (meta pin PR #1040). A lab copies `shared/standalone-ui.css` from meta `main`, byte for byte, and adds nothing else for it. If the sheet changes again mid-sweep, a lab with `docs/FINAL-UI-CONVERSION.md` turns red on V1 (its own CI and meta `ui-patterns`) until it re-copies. Never ask to merge a converted lab's PR that carries a stale sheet; re-copy it first (standard §6b item 4).
+1. **Copy the shared sheet from main, byte for byte (V1).** The agent lane colour PR #993 merged on 2026-12-06 as `caf5debb`. All 12 converted labs re-copied the sheet; meta PR #1040 pins 11, and poppy-demo-LAB (its #85) is pinned with its pilot PR. A lab copies `shared/standalone-ui.css` from meta `main`, byte for byte, and adds nothing else for it. If the sheet changes again mid-sweep, a lab with `docs/FINAL-UI-CONVERSION.md` turns red on V1 (its own CI and meta `ui-patterns`) until it re-copies. Never ask to merge a converted lab's PR that carries a stale sheet; re-copy it first (standard §6b item 4).
 2. **A lab-owned EvidenceColumn, evidence wrapper, reel, diagram-as-Topology or token panel** (aeroguard, airguard, customer-agent, gateway-suite, privilege-gateway-client, and hitl-mfa-lab-LAB's `web/src/RunEvidence.jsx`, which adds a "Raw event" view, imported run files, a run download and the "Timeline" label even though its tracker row says `go`; section 2.1). Criterion 26 and tracker rule 7: it moves to the shared `EvidenceColumn`; lab-only content goes on other tabs or through `viewContent` and the `lead` slot. A function the shared view cannot do is a gap for the owner: write it in the record and report-first. Never keep a second copy.
 3. **A lab with its own chat** (muse-LAB, gateway-suite-LAB, airguard-LAB). Criteria 21 and 24: a lab with its own chat meets the criteria in its own UI. Moving it to the shared kit is report-first. **airguard-LAB** has the owner's answer (full move to the shared kit) but its row is `BLOCKED`: it opens only when all four conditions in `~/Development/AGENT-UI-SWEEP-airguard-conflicts-2026-12-06.md` §6 "Before the conversion starts" are met (MA6 and MA7 Real takes recorded, the pilots seen by the owner, the shared act-claim warning merged, the CIBA case in the standard) and the owner has changed its Status. Its brand-only work is swap batch 4 (step d), not this page. A non-React lab (mcp-demo-client-privilege-LAB, vanilla JS; privilege-a2a-anthropic-demo-LAB, TypeScript) is never ported to React in this sweep (`docs/CHAT-DRIVER-SWEEP.md` §4 step 9).
 4. **A lab without an agent** (group D: agent-mcp-door-demo, ciba-approval-sequence, data-protection, jev-lab, and others; not mcp-gateway-lab-LAB, whose shared chat merged as #39 on 2026-12-06, so tracker section 5's "There is no agent today" for it is out of date; personal-agent-demo-LAB's chat is in flight in draft #39, so the clash check skips it). Adding a persona is the chat-driver recipe (`docs/CHAT-DRIVER-SWEEP.md` §4, persona tables in §6). These are report-first: wait for the owner's answer in tracker section 5.

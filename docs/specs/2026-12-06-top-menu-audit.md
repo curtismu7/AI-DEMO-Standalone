@@ -42,7 +42,7 @@ Measured header height (the bar's box):
 | privilege-rate-limit-LAB | pre-final (11-24) | 155 (3 rows) | 431 |
 | mock v2 (`:5461`) | mock | 109 (tools on a 2nd row) | 211 |
 
-§5 allows 56px at 1600 and at most 64px at 375 (the box includes the 3px rule). Seven of ten are over 64px at 1600 and six of ten at 375.
+The standard allows a 59px box from 600 up (a 56px row plus the 3px rule) and at most 64px at 375. Both include the rule. Seven of ten are over 64px at 1600 and six of ten at 375.
 
 What the screenshots show that the counts do not:
 
