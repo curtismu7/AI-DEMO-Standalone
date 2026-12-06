@@ -22,4 +22,13 @@ if [ -n "$LONG" ]; then
   echo "$LONG" >&2
   exit 1
 fi
-echo "ok: every proxy_pass resolves at request time"
+# X-Forwarded-Proto must be the browser's scheme ($scheme or https), never a variable naming the upstream's scheme: labs trust the
+# X-Forwarded-Host/Proto pair for Mock sign-in only when it matches SHELF_URL (https). Sending the upstream's "http" (2026-12-06,
+# $final_scheme on the /api fallback) refused every Mock run behind the proxy with "Mock sign-in: refused behind a proxy" (403).
+PROTO=$(grep -nE 'X-Forwarded-Proto' "$CONF" | grep -vE 'X-Forwarded-Proto[[:space:]]+(\$scheme|https);' || true)
+if [ -n "$PROTO" ]; then
+  echo "FAIL: X-Forwarded-Proto must be \$scheme or https (the browser's scheme), not the upstream's:" >&2
+  echo "$PROTO" >&2
+  exit 1
+fi
+echo "ok: every proxy_pass resolves at request time; X-Forwarded-Proto is the browser's scheme"
