@@ -52,6 +52,63 @@ test('ShelfLink sends cookies, so behind the lab-proxy the lab itself answers /a
   assert.doesNotMatch(link, /credentials: "omit"/);
 });
 
+// Criterion 28 (one top menu): the layout rules live in top-menu.css, scoped to ShellBar's .shell-bar--std, so a lab that has
+// not moved to ShellBar keeps its old bar's layout after a re-vendor. Its controls still change (Help and View menus, S/M/L, no
+// centred Sign in): re-vendor TopMenu only in the sweep PR that moves the lab to ShellBar. The shared sheet is not changed (a change would turn every
+// converted lab red on V1 until it re-copies).
+test('criterion 28: the collapse steps are scoped to .shell-bar--std and keyed on the container and on data-fit', () => {
+  const raw = read('shared/top-menu/top-menu.css');
+  assert.match(raw, /@container shell \(min-width: 1200px\) and \(max-width: 1299px\)\s*\{[^}]*\.shell-bar--std \.tbtn__label/);
+  assert.match(raw, /@container shell \(max-width: 1099px\)[\s\S]*?\.shell-bar--std \.top-menu__story-one \{ display: inline-flex/);
+  assert.match(raw, /@container shell \(max-width: 899px\)[\s\S]*?\.shell-bar--std \.shell-bar__nav \{ display: none/);
+  for (const f of ['1', '2', '3', '4', '5']) assert.match(raw, new RegExp(`\\.shell-bar--std\\[data-fit="${f}"\\]`), `data-fit ${f}`);
+  assert.match(raw, /\.shell-bar--std\[data-fit="5"\] \.top-menu__row \.hide-sm/);
+});
+
+test('criterion 28: ShellBar draws its own box, so a lab needs no CSS on the bar', () => {
+  const raw = read('shared/top-menu/top-menu.css');
+  const m = raw.match(/\.shell-bar\.shell-bar--std \{([^}]*)\}/);
+  assert.ok(m, 'a .shell-bar.shell-bar--std block');
+  assert.match(m[1], /background: var\(--box-dark\)/);
+  assert.match(m[1], /color: var\(--on-box\)/);
+  assert.match(m[1], /border-image: var\(--accent-gradient\) 1/);
+  // The shared sheet pads body by max(16px, safe area); the bar cancels it to run edge to edge.
+  assert.match(m[1], /margin-inline: calc\(-1 \* max\(16px, env\(safe-area-inset-left, 0px\)\)\) calc\(-1 \* max\(16px, env\(safe-area-inset-right, 0px\)\)\)/);
+});
+
+test('criterion 28: the Menu button shows from 600 up only when the bar has a nav, and the row pads by each side\'s safe area', () => {
+  const raw = read('shared/top-menu/top-menu.css');
+  assert.match(raw, /@container shell \(max-width: 899px\)[\s\S]*?\.shell-bar--std\.shell-bar--nav \.tbtn\.shell__menu \{ display: inline-flex/);
+  assert.match(raw, /\.shell-bar--std\.shell-bar--nav\[data-fit="4"\] \.tbtn\.shell__menu/);
+  assert.doesNotMatch(raw, /\.shell-bar--std\[data-fit="4"\] \.tbtn\.shell__menu/);
+  assert.match(raw, /padding-inline: max\(16px, env\(safe-area-inset-left, 0px\)\) max\(16px, env\(safe-area-inset-right, 0px\)\)/);
+});
+
+test('criterion 28: a link in the bar takes the buttons\' type and box, at low specificity', () => {
+  assert.match(css, /:where\(\.shell-bar--std \.top-menu__row\) a\.tbtn \{[^}]*font: inherit[^}]*font-size: 0\.8125rem/);
+  // In the phone sheet a link is as tall as the sheet's buttons (44px touch target below a 600px bar). Only in ShellBar's bar.
+  assert.match(css, /@container shell \(max-width: 599px\) \{\s*\.shell-bar--std \.top-menu \.sheet a\.tbtn \{ min-height: 44px; \}/);
+});
+
+test('criterion 28: no centred sign-in slot and no red sign-in button remain', () => {
+  assert.doesNotMatch(css, /\.top-menu__signin/);
+  assert.doesNotMatch(jsx, /top-menu__signin/);
+});
+
+test('criterion 28: the pin covers every file TopMenu needs, and matches', async () => {
+  const crypto = await import('node:crypto');
+  const pin = read('shared/top-menu/top-menu.sha256').trim().split('\n').filter((l) => !l.startsWith('#')).map((l) => l.trim().split(/\s+/));
+  const names = pin.map(([, n]) => n);
+  for (const f of ['TopMenu.jsx', 'ShellBar.jsx', 'top-menu.css', 'ReleaseNotes.jsx']) assert.ok(names.includes(f), `${f} pinned`);
+  for (const [h, n] of pin) assert.equal(crypto.createHash('sha256').update(fs.readFileSync(new URL(`shared/top-menu/${n}`, root))).digest('hex'), h, `${n} pin`);
+});
+
+test('criterion 28: the mocks harness carries a byte-equal copy of shared/top-menu', () => {
+  for (const f of ['TopMenu.jsx', 'ShellBar.jsx', 'top-menu.css', 'ReleaseNotes.jsx', 'top-menu.sha256']) {
+    assert.deepEqual(fs.readFileSync(new URL(`agent-ui-mocks/web/src/top-menu/${f}`, root)), fs.readFileSync(new URL(`shared/top-menu/${f}`, root)), f);
+  }
+});
+
 test('the page-scroll gesture has one standard cursor: page-scroll-cursor.svg, used byte for byte wherever the chord is styled (criterion 27)', () => {
   const svg = read('shared/top-menu/page-scroll-cursor.svg').trim();
   const cursorOf = (file) => {

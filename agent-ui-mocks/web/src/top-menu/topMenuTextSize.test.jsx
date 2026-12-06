@@ -1,6 +1,5 @@
-// The visible symbol must be part of the accessible name (WCAG 2.5.3 / Axe
-// label-content-name-mismatch); the description follows it so speech input can
-// still select the control by its visible text.
+// Text size is Small | Medium | Large only (criterion 28, owner 2026-12-06, Q8): no A− / A+ stepper.
+// The same segmented control sits in the View popover and in the phone sheet.
 import React from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -10,20 +9,17 @@ for (const [surface, open, idPrefix] of [
   ["View popover", () => fireEvent.click(screen.getByTestId("view-menu")), "view"],
   ["phone sheet", () => fireEvent.click(screen.getByTestId("menu-button")), "sheet"],
 ]) {
-  describe(`${surface} text-size stepper`, () => {
-    it("keeps A− and A+ in their accessible names and changes the controlled size", () => {
+  describe(`${surface} text size`, () => {
+    it("offers Small, Medium and Large, no stepper, and changes the controlled size", () => {
       const onChange = vi.fn();
       render(<TopMenu fontSize={{ value: "M", onChange }} />);
       open();
-      const { getByRole } = within(screen.getByTestId(`${idPrefix}-font-stepper`));
-      const smaller = getByRole("button", { name: "A−, smaller text" });
-      const larger = getByRole("button", { name: "A+, larger text" });
-      expect(smaller).toHaveTextContent("A−");
-      expect(larger).toHaveTextContent("A+");
-      fireEvent.click(larger);
+      expect(screen.queryByTestId(`${idPrefix}-font-stepper`)).toBeNull();
+      fireEvent.click(screen.getByTestId(`${idPrefix}-font-L`));
       expect(onChange).toHaveBeenCalledWith("L");
-      fireEvent.click(smaller);
-      expect(onChange).toHaveBeenCalledWith("S");
+      expect(screen.getByTestId(`${idPrefix}-font-M`)).toHaveAttribute("aria-pressed", "true");
+      const group = screen.getByTestId(`${idPrefix}-font-S`).closest('[role="group"]');
+      expect(within(group).getAllByRole("button").map((b) => b.textContent)).toEqual(["Small", "Medium", "Large"]);
     });
   });
 }
