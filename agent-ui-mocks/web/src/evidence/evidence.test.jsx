@@ -174,7 +174,9 @@ describe("movie reel", () => {
 
   test("a frame's request line sits under its card, not beside it (beside, it squeezed the card)", () => {
     // Read from disk: vitest turns CSS imports into empty strings. Every lab vendors this folder at web/src/evidence/ and runs tests from web/.
-    const css = fs.readFileSync(path.join(process.cwd(), "src", "evidence", "evidence.css"), "utf8");
+    // vitest runs from web/ in most labs and from the repo root in others (agent-session-guard): try both.
+    const cssPath = [path.join(process.cwd(), "src", "evidence", "evidence.css"), path.join(process.cwd(), "web", "src", "evidence", "evidence.css")].find((p) => fs.existsSync(p));
+    const css = fs.readFileSync(cssPath, "utf8");
     const item = css.match(/\.rl li\s*\{([^}]*)\}/)?.[1] ?? "";
     expect(item).toMatch(/display:\s*grid/);
     expect(item).toMatch(/grid-template-rows:\s*subgrid/); // cards in one row share a height
@@ -583,6 +585,9 @@ describe("sequence request line: path only", () => {
   });
 });
 
+// vitest runs from web/ in most labs and from the repo root in others (agent-session-guard): try both.
+const readEvidenceCss = () => fs.readFileSync([path.join(process.cwd(), "src", "evidence", "evidence.css"), path.join(process.cwd(), "web", "src", "evidence", "evidence.css")].find((p) => fs.existsSync(p)), "utf8");
+
 // Criterion 19 on the reel stage: the query is left out (no "?…"), the path is never cut with an ellipsis, a request recorded as text
 // loses its query too; the full line stays in the title.
 describe("reel request chip: path only, never cut", () => {
@@ -601,13 +606,13 @@ describe("reel request chip: path only, never cut", () => {
     expect(screen.getByTestId("reel-call-2").querySelector(".rl2-req__p").textContent).toBe("GET /accounts");
   });
   test("the path wraps: no ellipsis, no nowrap", () => {
-    const css = fs.readFileSync(path.join(process.cwd(), "src", "evidence", "evidence.css"), "utf8");
+    const css = readEvidenceCss();
     const rule = css.match(/\.rl2-req__p\s*\{([^}]*)\}/)?.[1] ?? "";
     expect(rule).not.toMatch(/ellipsis|nowrap/);
     expect(rule).toMatch(/overflow-wrap:\s*anywhere/);
   });
   test("the current filmstrip card is outlined in its lane stroke (3:1 in the light theme), not the raw lane colour", () => {
-    const css = fs.readFileSync(path.join(process.cwd(), "src", "evidence", "evidence.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const css = readEvidenceCss().replace(/\/\*[\s\S]*?\*\//g, "");
     const cur = [...css.matchAll(/\.rl2-thumb\[aria-current="step"\]\s*\{([^}]*)\}/g)].map((m) => m[1]).join(";");
     expect(cur).toMatch(/var\(--lane-stroke/);
     render(<MovieReel hops={[Q]} selected={1} onSelect={() => {}} />);

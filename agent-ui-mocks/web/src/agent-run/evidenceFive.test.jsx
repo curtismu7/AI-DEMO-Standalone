@@ -300,7 +300,7 @@ describe("during a run the page holds still", () => {
 // underline, a section's left border). No raw hex outside the token palette.
 describe("Tokens encoded and decoded text is readable", () => {
   it("no tkc-raw or tkc-dec rule sets its text colour from a lane, and none carries a hex fallback", () => {
-    const css = fs.readFileSync(path.join(process.cwd(), "src", "agent-run", "agent-run.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const css = fs.readFileSync([path.join(process.cwd(), "src", "agent-run", "agent-run.css"), path.join(process.cwd(), "web", "src", "agent-run", "agent-run.css")].find((p) => fs.existsSync(p)), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     const rules = [...css.matchAll(/([^{}]*\.tkc-(?:raw|dec)[^{}]*)\{([^}]*)\}/g)];
     expect(rules.length).toBeGreaterThan(3);
     for (const [, sel, body] of rules) {
