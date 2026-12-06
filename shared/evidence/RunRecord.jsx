@@ -1,4 +1,4 @@
-import { callOf, callText, statusOf } from "./calls";
+import { NO_CALL, answeredRef, callOf, callText, statusOf } from "./calls";
 import { actorOf, readsReal, txt } from "./lanes";
 
 // The run record (criterion 26, owner 2026-12-06): the whole run as one table, one row per hop: who to whom, what, the API call it made
@@ -25,13 +25,13 @@ export default function RunRecord({ hops = [], selected = null, onSelect }) {
   const badge = real === "true" ? "Real" : real === "mixed" ? `Mixed: ${realCount} of ${ran.length} steps real` : "Simulated";
   const callCell = (h) => {
     const call = callOf(h, hops);
-    if (call.kind === "answer") return `${statusOf(call) || "reply"} to call ${call.hop?.n ?? "?"}`;
+    if (call.kind === "answer") return `${statusOf(call) || "reply"} to ${answeredRef(call)}`;
     if (call.kind === "recorded" && (call.request?.method || call.request?.url)) {
       // the path only: a query string (step 4's sign-in address) would take the width; the full address is in the step detail
       const line = callText(call, { compact: true }).replace(/\?\S*/, "?…");
       return `${line}${statusOf(call) ? ` → ${statusOf(call)}` : ""}`;
     }
-    return "no API call";
+    return NO_CALL;
   };
   return (
     <section className="rr card" aria-label="Run record" data-testid="run-record">

@@ -75,6 +75,17 @@ export const STAGE_STATE = { pass: "ok", fail: "bad", skip: "info" };
 // teaching (rule 4), Real redacts, secrets are always write-only. Control characters become visible escapes (safeText).
 export const txt = (v) => visible(v == null ? "" : typeof v === "string" ? v : JSON.stringify(v));
 
+// "Remembered per lab" (criterion 26): every lab behind the lab-proxy shares one origin, so a preference's key carries the lab's id: the labId
+// the lab passes (AgentRunLayout's), else the first segment of the page path, else "root" for a lab served at "/".
+// The same id form as agent-run's labIdOf ("/poppy-demo/"), so a lab gets one key whether or not it passes its labId.
+export const labIdFor = (labId) => {
+  if (labId) return labId;
+  if (typeof window === "undefined") return "page";
+  const first = window.location.pathname.split("/").filter(Boolean)[0];
+  return first ? `/${first}/` : "/";
+};
+export const labPrefKey = (name, labId) => `${name}:${labIdFor(labId)}`;
+
 // Preferences outlive a reload; storage can be missing or throw (private mode), so every access is guarded.
 export function readPref(key, ok, fallback) {
   try {
