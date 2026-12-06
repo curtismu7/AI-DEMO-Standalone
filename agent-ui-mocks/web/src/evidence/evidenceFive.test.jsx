@@ -267,6 +267,17 @@ describe("round 2 (mock v2 acceptance)", () => {
   const run = [H(1, { from: "browser", to: "agent" }), H(2, { from: "agent", to: "api" }), H(3, { from: "api", to: "agent" })];
   const flat = () => css().replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
 
+  test("actor boxes (top and bottom) have a 3 px outline in their lane stroke and no fill tint (owner, 2026-12-06)", () => {
+    const rules = [...flat().matchAll(/\.sq-lbox \{([^}]*)\}/g)].map((m) => m[1]).join(";");
+    expect(rules).toMatch(/stroke-width: 3;/);
+    expect(rules).not.toMatch(/stroke-width: 2;/);
+    expect(rules).toMatch(/stroke: var\(--lane-stroke, var\(--lane\)\)/);
+    expect(rules).toMatch(/fill: var\(--surface\)/);
+    expect(rules).not.toMatch(/fill: [^;]*--lane/);
+    const { container } = render(<SequenceView hops={run} selected={null} onSelect={() => {}} />);
+    expect(container.querySelectorAll(".sq-lane .sq-lbox").length).toBe(6); // three actors, top and bottom
+  });
+
   test("5: on first open (nothing selected) the card shown on the stage is the current one", () => {
     render(<MovieReel hops={run} selected={null} onSelect={() => {}} />);
     expect(stageN()).toBe(1);

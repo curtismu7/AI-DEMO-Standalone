@@ -336,6 +336,11 @@ describe("round 2 (mock v2 acceptance)", () => {
     expect(css()).toMatch(/\.evcol \.tkc-card\[aria-pressed="true"\][^{]*\{[^}]*box-shadow: 0 0 0 1px var\(--text\)/);
   });
 
+  it("Sequence's actor boxes keep their 3 px lane outline inside the evidence column (owner, 2026-12-06): never thinned there", () => {
+    expect(rules("\\.evcol \\.sq-lbox")).toMatch(/stroke-width: 3/);
+    expect(rules("\\.evcol \\.sq-lbox")).not.toMatch(/stroke-width: 1\.5/);
+  });
+
   it("Full screen never sits on a row of its own: before a run it stays at the end of the view-tab row, which never wraps it away", () => {
     render(<EvidenceColumn hops={[]} shown={[]} started={false} selected={null} onSelect={() => {}} />);
     const fs1 = screen.getByTestId("evidence-fullscreen");

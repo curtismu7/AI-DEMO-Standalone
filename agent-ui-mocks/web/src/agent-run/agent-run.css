@@ -116,7 +116,7 @@
    unmodified. Lane colours keep their hue (actors stay tellable apart, and each is named in words) but lose most saturation;
    lifelines recede; the progress bar and the selected-row band use the neutral border and accent tints, not full green / red. */
 .evcol .sq-actor, .evcol .sq-lbox, .evcol .sq-life, .evcol .sq-note { filter: saturate(0.3); }
-.evcol .sq-lbox { stroke-width: 1.5; }
+.evcol .sq-lbox { stroke-width: 3; } /* actor boxes: 3 px so the lane colour reads (owner, 2026-12-06; evidence.css) */
 .evcol .sq-life { opacity: 0.4; }
 .evcol .sq-prog span[data-state="done"] { background: color-mix(in oklab, var(--status-ok) 40%, var(--surface-2)); border-color: transparent; }
 .evcol .sq-prog span[data-state="on"] { background: color-mix(in oklab, var(--accent) 55%, var(--surface-2)); border-color: transparent; }

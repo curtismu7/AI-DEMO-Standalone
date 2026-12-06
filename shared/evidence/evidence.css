@@ -57,7 +57,8 @@
 .sq-scroll { overflow-x: auto; overflow-y: visible; max-height: none; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
 .sq-svg { display: block; height: auto; max-width: none; }
 .sq-lbtn { cursor: pointer; }
-.sq-lbox { fill: var(--surface); stroke: var(--lane); stroke-width: 2; }
+/* actor boxes, top and bottom: a 3 px outline so the lane colour reads (owner, 2026-12-06: at 2 px mauve and amber read as grey); no fill tint */
+.sq-lbox { fill: var(--surface); stroke: var(--lane); stroke-width: 3; }
 .sq-lbtn:hover .sq-lbox { fill: var(--surface-2); }
 .sq-lbtn:focus-visible { outline: 3px solid var(--focus); }
 .sq-lt { fill: var(--text); font: 700 max(var(--fs-sm), calc(1rem * var(--ev-font))) var(--font-primary); }
