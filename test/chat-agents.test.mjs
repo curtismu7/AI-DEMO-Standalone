@@ -90,7 +90,7 @@ test('scanFleet: a hand-rolled chat fails unless allowlisted, and the reason is 
   assert.equal(r.summary.stale, 0);
 });
 
-test('scanFleet: a stale allowlist entry (lab converted or chatless) fails the run', () => {
+test('scanFleet: a stale allowlist entry (lab on disk, converted or chatless) fails the run; an absent one is absent, not stale', () => {
   const root = mk({
     'converted-lab-LAB/web/src/agent-run/AgentColumn.jsx': 'export default () => null;',
     'converted-lab-LAB/web/src/Tab.jsx': `import AgentColumn from './agent-run/AgentColumn.jsx'; export default () => <AgentColumn/>;`,
@@ -99,8 +99,9 @@ test('scanFleet: a stale allowlist entry (lab converted or chatless) fails the r
   const allow = path.join(root, 'allow.txt');
   fs.writeFileSync(allow, 'converted-lab-LAB old reason\ngone-lab-LAB old reason\nstill-here-LAB old reason\n');
   const r = scanFleet({ root, allowlistFile: allow });
-  assert.deepEqual(r.staleAllowlist.sort(), ['converted-lab-LAB', 'gone-lab-LAB', 'still-here-LAB']);
-  assert.equal(r.summary.stale, 3);
+  assert.deepEqual(r.staleAllowlist.sort(), ['converted-lab-LAB', 'gone-lab-LAB']);
+  assert.deepEqual(r.absentAllowlist, ['still-here-LAB']);
+  assert.equal(r.summary.stale, 2);
   assert.equal(r.summary.findings, 0);
 });
 
@@ -123,4 +124,67 @@ test('main: --json machine output parses and exit codes carry the verdict', () =
   console.log = orig;
   assert.equal(code2, 0);
   assert.equal(JSON.parse(out2.join('')).summary.findings, 0);
+});
+
+test('main: --lab selects exactly the named labs in any argv position', () => {
+  const root = mk({
+    'a-lab-LAB/web/src/Chat.jsx': `export default () => <textarea onChange={() => fetch("/api/chat", {method:"POST"})}/>;`,
+    'b-lab-LAB/web/src/Chat.jsx': `export default () => <textarea onChange={() => fetch("/api/chat", {method:"POST"})}/>;`,
+    'c-lab-LAB/web/src/App.jsx': 'export default () => null;',
+  });
+  const argv = ['--json', '--root', root, '--allowlist', path.join(root, 'none.txt'), '--lab', 'a-lab-LAB', '--lab', 'b-lab-LAB', '--lab', 'c-lab-LAB'];
+  const out = []; const orig = console.log; console.log = (l) => out.push(l);
+  main(argv); console.log = orig;
+  const parsed = JSON.parse(out.join(''));
+  assert.deepEqual(parsed.records.map((r) => r.lab).sort(), ['a-lab-LAB', 'b-lab-LAB', 'c-lab-LAB']);
+  // one lab: only that one
+  const out1 = []; console.log = (l) => out1.push(l);
+  main(['--json', '--lab', 'b-lab-LAB', '--root', root, '--allowlist', path.join(root, 'none.txt')]);
+  console.log = orig;
+  const r1 = JSON.parse(out1.join(''));
+  assert.deepEqual(r1.records.map((r) => r.lab), ['b-lab-LAB']);
+});
+
+test('scanFleet: absence is not staleness — a not-checked-out allowlisted lab warns, never says remove', () => {
+  const root = mk({
+    // the allowlisted lab exists but is NOT on disk; another lab is
+    'other-lab-LAB/web/src/App.jsx': 'export default () => null;',
+  });
+  const allow = path.join(root, 'allow.txt');
+  fs.writeFileSync(allow, 'ghost-lab-LAB some waiver\n');
+  const r = scanFleet({ root, allowlistFile: allow });
+  assert.deepEqual(r.staleAllowlist, []);
+  assert.deepEqual(r.absentAllowlist, ['ghost-lab-LAB']);
+  assert.equal(r.summary.stale, 0);
+  // a LOCAL run (no --require-checkout) over a partial checkout exits 0
+  const orig = console.log; console.log = () => {};
+  const code = main(['--root', root, '--allowlist', allow]);
+  console.log = orig;
+  assert.equal(code, 0);
+  // under --require-checkout (CI) absence is a hard failure
+  const enforced = path.join(root, 'enforced.txt');
+  fs.writeFileSync(enforced, '');
+  const code2 = main(['--root', root, '--allowlist', allow, '--require-checkout']);
+  assert.equal(code2, 1);
+});
+
+test('scanFleet: staleness is proven only on disk — converted lab fails, absent lab warns', () => {
+  const root = mk({
+    'converted-lab-LAB/web/src/agent-run/AgentColumn.jsx': 'export default () => null;',
+    'converted-lab-LAB/web/src/Tab.jsx': `import AgentColumn from './agent-run/AgentColumn.jsx'; export default () => <form><textarea onSubmit={() => post("/api/agent")}/></form>;`,
+  });
+  const allow = path.join(root, 'allow.txt');
+  fs.writeFileSync(allow, 'converted-lab-LAB old waiver\n');
+  const r = scanFleet({ root, allowlistFile: allow });
+  assert.deepEqual(r.staleAllowlist, ['converted-lab-LAB']);
+  assert.deepEqual(r.absentAllowlist, []);
+});
+
+test('classifyFile: the kit imported as plain .js still counts as the sanctioned chat', () => {
+  const f = classifyFile('Tab.jsx', `import AgentColumn from './agent-run/AgentColumn.js';
+export default () => <form><textarea onSubmit={() => post("/api/agent")}/></form>;`);
+  assert.equal(f.handRolled, false);
+  const g = classifyFile('Tab.jsx', `import { ChatPanel } from '../chat-agent/ChatPanel.js';
+export default () => <form><textarea onSubmit={() => post("/api/chat")}/></form>;`);
+  assert.equal(g.handRolled, false);
 });

@@ -25,7 +25,10 @@
  *
  *   --require-checkout  fail when a lab named in scripts/chat-agent-enforced.txt is not on
  *                       disk (CI inits exactly those submodules; a missing enforced lab
- *                       must not pass silently). Local runs default to warn.
+ *                       must not pass silently). Local runs default to warn; locally an
+ *                       allowlisted lab that is merely absent is a warning too (absence
+ *                       proves nothing), while a lab ON DISK that no longer matches its
+ *                       entry is a hard stale failure in every mode.
  *   --json              machine output: { root, summary, records }.
  *
  * It never writes to a lab. Cost: one directory walk per lab.
@@ -43,10 +46,14 @@ const SKIP = /(^|\/)(node_modules|dist|build|coverage|\.git)(\/|$)/;
 const SCAN_EXT = new Set(['.jsx', '.js']);
 // One chat-caller regex, segment-anchored: /api/agent and /api/chat, optionally with a
 // continuation (/api/chat/meta), a query, or a quote/end — never /api/agent-graph.
+// Known blind spot (accepted, documented): a path built by template interpolation
+// (`${base}/api/chat`) or an absolute URL does not match; no current lab builds calls
+// that way, and the sweep's own-endpoint rows cover labs whose paths differ.
 const CHAT_CALL = /["'`]\/api\/(?:agent|chat)(?:[/?#"'`]|$)/;
 const TEXTAREA = /<textarea[\s/>]/i;
-// The two sanctioned imports (path suffix match so `../agent-run/AgentColumn.jsx` counts).
-const KIT_IMPORT = /from\s+["'][^"']*(?:agent-run\/AgentColumn(?:\.jsxx?)?|chat-agent\/ChatPanel(?:\.jsxx?)?)["']/;
+// The two sanctioned imports (path suffix match so `../agent-run/AgentColumn.jsx` counts;
+// `.js` and `.jsx` both accepted — a lab may vendor the kit as either).
+const KIT_IMPORT = /from\s+["'][^"']*(?:agent-run\/AgentColumn(?:\.jsx?)?|chat-agent\/ChatPanel(?:\.jsx?)?)["']/;
 
 const parseListFile = (file) => (fs.existsSync(file)
   ? fs.readFileSync(file, 'utf8').split('\n')
@@ -120,20 +127,30 @@ export function scanFleet({ root = ROOT_DEFAULT, allowlistFile = ALLOWLIST_DEFAU
         : null;
     records.push({ lab: name, status: c.status, allowlisted, finding, ...c });
   }
-  // A stale allowlist entry is itself a failure: the list only shrinks. An entry is stale
-  // when its lab is gone, or when it no longer carries a hand-rolled chat surface. Labs
-  // with their own chat endpoint (never /api/agent|/api/chat) stay allowlisted by design:
+  // A stale allowlist entry is itself a failure: the list only shrinks. "Stale" means the
+  // lab is ON DISK and no longer carries a hand-rolled chat surface (adopted the kit, or
+  // lost its chat). A lab that is merely ABSENT (not checked out / empty gitlink) is a
+  // different state: it cannot prove staleness, so it is reported as `absentAllowlist`
+  // (part of the exit code only under --require-checkout, where CI guarantees the checkout;
+  // locally it is a warning, so a partial checkout still yields a usable targeted run).
+  // Labs with their own chat endpoint (never /api/agent|/api/chat) are exempt by design:
   // the guard's signal is the family chat contract, and their sweep rows govern them.
-  const liveLabs = new Set(records.map((r) => r.lab));
   const stale = [...allow.entries()]
     .filter(([l, a]) => {
-      if (a.ownEndpoint) return false; // governed by its sweep row, not by this regex
+      if (a.ownEndpoint) return false;
       const rec = records.find((r) => r.lab === l);
-      return !rec || rec.status === 'no-chat' || rec.status === 'missing' || rec.status === 'kit';
+      return rec && rec.status !== 'missing' && (rec.status === 'no-chat' || rec.status === 'kit');
+    })
+    .map(([l]) => l);
+  const absentAllowlist = [...allow.entries()]
+    .filter(([l, a]) => {
+      if (a.ownEndpoint) return false;
+      const rec = records.find((r) => r.lab === l);
+      return !rec || rec.status === 'missing';
     })
     .map(([l]) => l);
   const findings = records.filter((r) => r.finding);
-  return { root, summary: { labs: records.length, findings: findings.length, stale: stale.length }, records, staleAllowlist: stale };
+  return { root, summary: { labs: records.length, findings: findings.length, stale: stale.length, absent: absentAllowlist.length }, records, staleAllowlist: stale, absentAllowlist };
 }
 
 export function main(argv = process.argv.slice(2)) {
@@ -142,19 +159,23 @@ export function main(argv = process.argv.slice(2)) {
   const result = scanFleet({
     root: val('--root', ROOT_DEFAULT),
     allowlistFile: val('--allowlist', ALLOWLIST_DEFAULT),
-    labs: argv.filter((a, i) => a === '--lab' && argv[i + 1]).flatMap((_, i) => (argv[i] === '--lab' ? [argv[i + 1]] : [])),
+    labs: argv.flatMap((a, i) => (a === '--lab' && argv[i + 1] ? [argv[i + 1]] : [])),
   });
   if (has('--json')) { console.log(JSON.stringify(result, null, 1)); }
   else {
     for (const r of result.records) {
       if (r.status === 'missing') console.log(`skip (missing): ${r.lab}`);
-      else console.log(`${r.finding ? 'FAIL' : r.status === 'own-ui' ? 'ok ' : 'ok '} ${r.lab}  ${r.status}${r.finding ? ` — ${r.finding}` : ''}${r.allowlisted ? '  [allowlisted]' : ''}`);
+      else console.log(`${r.finding ? 'FAIL' : 'ok '} ${r.lab}  ${r.status}${r.finding ? ` — ${r.finding}` : ''}${r.allowlisted ? '  [allowlisted]' : ''}`);
     }
-    for (const s of result.staleAllowlist) console.log(`FAIL stale allowlist entry: ${s} (the lab now uses the shared chat or has none — remove the line)`);
-    console.log(`chat-agent guard: ${result.summary.labs} labs, ${result.summary.findings} finding(s), ${result.summary.stale} stale allowlist entr(ies)`);
+    for (const s of result.staleAllowlist) console.log(`FAIL stale allowlist entry: ${s} (the lab is on disk and no longer carries a hand-rolled chat — remove the line)`);
+    for (const a of result.absentAllowlist) console.log(`warn allowlist lab not on disk: ${a} (absence proves nothing; run with the lab checked out to test staleness)`);
+    console.log(`chat-agent guard: ${result.summary.labs} labs, ${result.summary.findings} finding(s), ${result.summary.stale} stale, ${result.summary.absent} absent allowlist entr(ies)`);
   }
+  // Exit 1 on a finding, on a PROVEN stale entry, or — under --require-checkout (CI) — on
+  // an absent allowlist/enforced lab, where the checkout is guaranteed and absence is real.
   let code = result.summary.findings || result.summary.stale ? 1 : 0;
   if (has('--require-checkout')) {
+    for (const a of result.absentAllowlist) { console.log(`FAIL allowlist lab not checked out: ${a} (git submodule update --init standalone/${a})`); code = 1; }
     const enforced = parseListFile(ENFORCED_DEFAULT).map((l) => l.split(/\s+/)[0]).filter(Boolean);
     const missing = enforced.filter((l) => !fs.existsSync(path.join(val('--root', ROOT_DEFAULT), l, 'web', 'src')));
     for (const m of missing) { console.log(`FAIL enforced lab not checked out: ${m} (git submodule update --init standalone/${m})`); code = 1; }
