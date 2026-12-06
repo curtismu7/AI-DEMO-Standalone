@@ -15,14 +15,14 @@
 
 **"Done" for one app** means all of this is true:
 1. One PR in the lab's repo, from branch `feat/agent-evidence`, with every item of section 3 done or written as `N/A: <reason>` or `PARKED: <what it waits for>`.
-2. The lab's full tests pass (shared kit tests included, and `airlineBrand.test.mjs` when the brand applies), with command and counts in the PR.
+2. The lab's full tests pass (shared kit tests included, and `airlineBrand.test.mjs` when the brand applies), with command and counts in the PR. A failure already red in the baseline (section 3, "Before step a") does not block "done": list it in the PR beside the baseline run.
 3. The browser checklist (step 3g) is done in Mock, and you read the screenshots yourself.
 4. An independent review has read the diff, and its findings are fixed or answered.
 5. The tracker row and the status file row say `PR open` (section 1, rule 12).
 6. You have **not** merged. The owner merges.
 
 **The gates. No app starts until all three are open:**
-1. The owner has approved **mock v2**: https://local.ping-devops.com:5461/#chat (poppy-demo-LAB branch `mock/evidence-agent-v2`). It is the reference for every lab once approved (standard criterion 26, status line).
+1. The owner has approved **mock v2**: https://local.ping-devops.com:5461/#chat (poppy-demo-LAB branch `mock/evidence-agent-v2`). It is the reference for every lab once approved (standard criterion 26, status line). Once approved, it supersedes the older Evidence mock (poppy-demo-LAB#81, :5460) named in tracker rule 7. The reference is the commit tracker row 4b names as approved, not a later one.
 2. The owner has approved both **pilots**: `poppy-demo-LAB` and `aeroguard-agent-governance-LAB`. Those two belong to the "Claude (Evidence)" session. Never claim them.
 3. **How you know:** open `~/Development/AGENT-UI-SWEEP-TRACKER.md`, section 2 "Order of work". Row **4b**'s Status must say the owner approved mock v2. Row **6** ("Owner review of both pilots") must say the owner approved both. Row **7** ("Fleet") must no longer say `after 6`. If any of the three is not so, stop: write `BLOCKED: gate closed (tracker section 2 rows 4b/6/7)` in your report and change nothing.
 
@@ -37,7 +37,7 @@ Repeat these to any subagent you start.
 5. **Never** force-push, `git stash`, `pkill -f`, or kill a process by port. Stop only a process you started, by the PID you wrote down. Catch up by merging `origin/main` into your branch. `git fetch` and re-read the PR head right before every push.
 6. **No AI attribution anywhere:** no `Co-Authored-By` trailer, no "Generated with ..." line, in commits, PR bodies, comments or files. Run the lab's `scripts/check-no-ai-attribution.sh` (where it has one) before you push.
 7. **Mock only, isolated.** Every test run, server and browser run: `T=$(mktemp -d); HOME=$T STANDALONE_ENV=$T/none.env <command>`. The first thing you read from a server you started is `GET /api/info`; it must say `source: mock`. Never switch a lab to Real. Never call a tenant. Never run a take, rehearsal or e2e against a server you did not start (the owner's running labs and the lab-proxy are theirs).
-8. **Heavy work goes to the MacBook Air:** `air-test <worktree> -- <command>` (tests, builds, `npm ci`). It syncs only tracked files, so `git add` new files first. On exit 3 (Air unreachable or busy) run locally, one test file at a time with `--testTimeout=60000` for vitest, and write "tests ran locally: Air unreachable" in the PR.
+8. **Heavy work goes to the MacBook Air:** `air-test <worktree> -- <command>` (tests, builds, `npm ci`). It syncs only tracked files, so `git add` new files first. On exit 3 (Air unreachable or busy) run locally, one test file at a time with `--testTimeout=60000` for vitest, and write "tests ran locally: Air unreachable" in the PR. The Air has no `.env` and no tenant credentials, so rule 7's `HOME` override applies to local runs and servers only; do not wrap `air-test` in it. Exception to rules 7 and 8: the package install of step a runs locally without the `HOME` override (it needs your npm cache and must write the lockfile back).
 9. **Never rebuild, restart or stop a container.** Docker is OrbStack only. Rebuilding a lab after merge is the owner's step, through the Demo Shelf.
 10. **Never merge.** Never mark another agent's PR. Never touch a worktree, branch or uncommitted file you did not create.
 11. **Screenshots, logs, diffs and drafts go in `$TMPDIR`** (or your session scratch folder), never in the repo.
@@ -58,9 +58,14 @@ The list is the tracker's section 4 table. Its **Status** column decides:
 | Status | Meaning | You do |
 |---|---|---|
 | `go` (Status `todo`, Survey says `go`) | Already near the agent interface; no function is lost | Build it (section 3). |
-| `report-first` | Moving to Agent + Evidence would lose a function. The conflict is written in tracker section 5 | Read the lab's paragraph in section 5. Build only if the owner's answer is written there (or in the row's Notes) and it says how to keep each function. No answer: skip, report it. |
+| `report-first` | Moving to Agent + Evidence would lose a function. The conflict is written in tracker section 5 | Read the lab's paragraph in section 5. Build only if the owner's answer is written there, in the row's `Open PRs / in flight` cell, or in a file either of them links (airguard-LAB's answers are in `~/Development/AGENT-UI-SWEEP-airguard-conflicts-2026-12-06.md` §6), and it says how to keep each function. No answer: skip, report it. |
+| `BLOCKED: …` | The row names what it waits for | Do not touch. Report it. Start only when every condition the row (or the file it links) names is met and the owner has changed the Status. |
 | `skip` | In flight elsewhere (an open PR or another agent's uncommitted work) | Do not touch. Report it. |
-| `claimed` by someone else | Another agent owns it | Do not touch, ever. A claim with no update for 24 hours: write `STALE?` in Notes; still do not take it. |
+| `claimed` by someone else | Another agent owns it | Do not touch, ever. A claim with no update for 24 hours: write `STALE?` in the row's `Open PRs / in flight` cell; still do not take it. |
+
+The tracker section 4 table has no Notes column. Wherever this page or the tracker's rules say "Notes", write in the `Open PRs / in flight` cell.
+
+**A `go` row is report-first anyway** when its survey object's `conflictNotes` or `evidenceColumn` names a lab-owned evidence wrapper (its own file that renders the views instead of the shared `EvidenceColumn`) or a view the shared column lacks. Write the conflict in tracker section 5, set the row `report-first`, change nothing in the lab, and go to the next one. Known: **hitl-mfa-lab-LAB** (its own `web/src/RunEvidence.jsx` with a sixth "Raw event" view, imported read-only run files, a run download, and "Timeline" as the Sequence label; section 5 trap 2).
 
 Order: `go` rows top to bottom, then `report-first` rows that have the owner's answer.
 
@@ -84,7 +89,7 @@ git -C <lab checkout> worktree list; git -C <lab checkout> branch -a
 - An open lab PR that changes the shell, the chat (`chat/agent-driver`), the agent or evidence files, the vendored kits, `cast.js`/story data, README or talk track: **skip the lab**, write `BLOCKED: in flight, PR #<n>`, and release your claim. Never push to that PR's branch.
 - A `palette-rollout-*` or `palette-pins-*` branch: same.
 - An open **meta** PR that changes `shared/agent-run`, `shared/evidence`, `shared/diagram-kit`, `shared/hop-detail` or `shared/chat-agent`: wait for it (standard §6b item 1), write `BLOCKED: waits for meta PR #<n>`. Exception: `shared/standalone-ui.css` PR #993 (section 5.1).
-- Someone's uncommitted work in a worktree of this lab: skip it; it is theirs.
+- Someone's uncommitted work in a worktree of this lab: leave that worktree alone (it is theirs). **Skip the lab** (`skip`, with the worktree path) only if its dirty or unmerged files overlap the files you will change, or it was touched in the last 48 hours (`git -C <worktree> status --short`, file times). Otherwise build, and list the worktree in the PR body.
 
 ### 2.4 When you would ask the owner
 
@@ -94,60 +99,78 @@ You cannot ask. Make no change in that lab for that reason. Write `BLOCKED: <rea
 
 One worktree, one branch `feat/agent-evidence`, one PR. Do the steps in this order. Commit per step. Set the tracker row to `building` when you start step a.
 
+**Meta checkout for scripts and copies.** The shared checkout's working tree is dirty and can lag `origin/main`. So pick the meta commit `M` once and make a read-only meta worktree at it; run every meta script in this page from there (shown as `$MW`):
+
+```bash
+git -C ~/Development/AI-DEMO-Standalone fetch origin
+M=$(git -C ~/Development/AI-DEMO-Standalone rev-parse origin/main)   # name it in the PR
+MW=$TMPDIR/meta-$M; git -C ~/Development/AI-DEMO-Standalone worktree add --detach "$MW" "$M"
+```
+
+Remove it when the PR is pushed (`git -C ~/Development/AI-DEMO-Standalone worktree remove "$MW"`). Use **bash** for every command block in this page: in zsh, `$M:shared/...` is read as a history modifier and fails with "bad substitution". Write `${M}:shared/...` anyway.
+
 **Before step a, take a baseline** (save the outputs in `$TMPDIR`; anything already red is reported, not fixed here):
-- `node scripts/fleet-drift.mjs --lab <lab> --root ~/Development/AI-DEMO-Standalone/standalone --json` from `~/Development/AI-DEMO-Standalone` (it reads the lab's `origin/main`, not your branch).
-- `node scripts/check-ui-patterns.mjs --root ~/Development/agent-evidence-wt --app <lab>` from `~/Development/AI-DEMO-Standalone`.
+- `node scripts/fleet-drift.mjs --lab <lab> --root ~/Development/AI-DEMO-Standalone/standalone --json` from `$MW` (it reads the lab's `origin/main`, not your branch).
+- `node scripts/check-ui-patterns.mjs --root ~/Development/agent-evidence-wt --app <lab>` from `$MW`.
 - The lab's own tests (rule 8). Note the counts.
 - Classify the lab (`docs/CONVERT-A-LAB-TO-FINAL-UI.md` step 1): does it have `docs/FINAL-UI-CONVERSION.md`? A shared or own `EvidenceColumn`? Story mode (`web/src/story/`)? A take (`video/take.py`)? A business story (`cast.js`, vertical packs)? A chat of its own?
 
 ### a. Re-vendor the merged shared kit, byte for byte
 
-Pick the meta commit once and use it for every package. Name it in the PR.
-
-```bash
-git -C ~/Development/AI-DEMO-Standalone fetch origin
-git -C ~/Development/AI-DEMO-Standalone rev-parse origin/main     # this is M
-```
-
-Copy with a bash script (zsh does not split variables). The file list of each package is on the first line of its pin file (`# ... Re-pin: shasum -a 256 <files>`); copy those files and the pin file itself:
+Use the meta commit `M` from "Meta checkout" above for every package, and name it in the PR. Do every copy below in **one bash script** (never zsh; section 5 trap 18), with `META`, `M` and `W` set at its top:
 
 ```bash
 #!/bin/bash
 set -euo pipefail
 META=~/Development/AI-DEMO-Standalone; M=<full sha>; W=~/Development/agent-evidence-wt/<lab>
-vend() { # <package> <the lab's folder for it> <pin file>
-  local files; files=$(git -C "$META" show "$M:shared/$1/$3" | head -1 | sed 's/.*shasum -a 256 //')
-  for f in $files "$3"; do mkdir -p "$(dirname "$W/$2/$f")"; git -C "$META" show "$M:shared/$1/$f" > "$W/$2/$f"; done
-  for f in $files "$3"; do git -C "$META" show "$M:shared/$1/$f" | cmp - "$W/$2/$f" && echo "equal $2/$f"; done
+show() { git -C "$META" show "${M}:shared/$1"; }
+# vend <package> <the lab's folder for it> <pin file>: the pin's first line must carry "Re-pin: shasum -a 256 <files>".
+vend() {
+  local head files; head=$(show "$1/$3" | sed -n 1p)
+  case "$head" in *"e-pin: shasum -a 256 "*) ;; *) echo "STOP: $1/$3 has no Re-pin line; use copy_list" >&2; exit 1;; esac
+  files=$(printf '%s\n' "$head" | sed 's/.*shasum -a 256 //')
+  copy_list "$1" "$2" $files "$3"
 }
-vend agent-run   web/src/agent-run   agent-run.sha256
-vend evidence    web/src/evidence    evidence.sha256
-vend diagram-kit web/src/diagram-kit diagram-kit.sha256   # only if the lab already vendors diagram-kit
+# copy_list <package> <the lab's folder> <file>...: copy, then prove with cmp.
+copy_list() {
+  local pkg=$1 dir=$2; shift 2
+  for f in "$@"; do mkdir -p "$(dirname "$W/$dir/$f")"; show "$pkg/$f" > "$W/$dir/$f"; done
+  for f in "$@"; do show "$pkg/$f" | cmp - "$W/$dir/$f" && echo "equal $dir/$f"; done
+}
+vend agent-run             web/src/agent-run             agent-run.sha256
+vend evidence              web/src/evidence              evidence.sha256
+vend diagram-kit           web/src/diagram-kit           diagram-kit.sha256
+vend diagram-kit/animation web/src/diagram-kit/animation animation.sha256
+vend diagram-kit/controls  web/src/diagram-kit/controls  controls.sha256   # only if the lab already has controls/
+vend floating-dialog       web/src/floating-dialog       floating-dialog.sha256
+copy_list json           web/src/components JsonPane.jsx JsonPane.css JsonPane.sha256 JsonPane.css.sha256   # add Json.jsx if the lab has it
+copy_list error-boundary web/src/error-boundary ErrorBoundary.jsx
 ```
 
-Use the folder the lab already has for each package (some labs keep agent-run files in `web/src/components`: `scripts/fleet-drift.mjs` lists anchors). The `cmp` loop is your proof: paste it in the PR, all equal.
-
-Also, from the same `M`:
-- **hop-detail** (server side): `hopDetail.mjs` and `hop-catalog.json` into `server/src/vendor/`, byte for byte (`git -C "$META" show "$M:shared/hop-detail/<f>" > server/src/vendor/<f>`). If the lab already carries `hopDetail.test.mjs`, re-copy it where it is. Do not add it otherwise (mock v2 did not; see Open questions).
-- **standalone-ui.css:** `git -C "$META" show "$M:shared/standalone-ui.css" > <the lab's vendored sheet path>`, then in the worktree `bash scripts/check-ui-standard.sh --pin`. If the lab's `scripts/check-ui-standard.sh` differs from `shared/check-ui-standard.sh`, re-copy it too (standard change log 2026-12-04). Copy the sheet **as it is on meta main when you start** (section 5.1).
-- **chat-agent**, only if the lab uses `ChatPanel`: `ChatPanel.jsx`, `chat-agent.css`, `chat-agent.test.jsx` into `web/src/chat-agent/`, `chatAgent.js` into `server/src/`, `chat-agent.sha256` beside them (`shared/chat-agent/README.md`). Always from `git show "$M:..."`: the shared working tree has carried uncommitted ChatPanel edits (`docs/HANDOFF-2026-12-06-chat-driver-batch2.md` §3).
-- **Dependencies of the kit:** `Beat.jsx` needs `shared/error-boundary/ErrorBoundary.jsx` at `../error-boundary/ErrorBoundary`; the evidence step detail needs the vendored `json` (JsonPane) and `floating-dialog`. Compare those with the same `cmp` loop and copy any that differ (standard §4.1: "a re-vendor includes all dependencies"). Copy `branding/ping-logo.png` to `web/public/branding/` too (agent-run README).
-- **Packages:** `web/package.json` needs `"elkjs": "0.12.2"` (exact), `"motion": "14.14.0"` (exact) and `@xyflow/react` `^12.12`, with the lockfile in the same commit (agent-run README). Run the install locally, because `air-test` does not bring a changed lockfile back: `npm install --save-exact elkjs@0.12.2 -w web` from the root when the lab uses npm workspaces, else `npm install --save-exact elkjs@0.12.2` in `web/`. Licence: used unmodified under EPL-2.0 (standard §4.7); no other new dependency is allowed without the owner.
+- **Required packages:** `agent-run`, `evidence`, `diagram-kit` with `diagram-kit/animation`, `floating-dialog`, `json`, `error-boundary`. They import each other by sibling path: `TopologyView.jsx` and `FlowView.jsx` import `../diagram-kit/` (FlowView also `../diagram-kit/animation/ArrowAnimation.jsx`), `ActorCard.jsx` imports `../floating-dialog/`, `StepDetailPanel.jsx` imports `../components/JsonPane.jsx`, `Beat.jsx` imports `../error-boundary/ErrorBoundary`. `diagram-kit/controls` only where the lab already vendors it. The diagram-kit pin covers only its five top-level files, so `animation/` and `controls/` need their own `vend` lines.
+- **Folders:** use the folder the lab already has for each package (some labs keep agent-run files in `web/src/components`; `scripts/fleet-drift.mjs` lists the anchors). `json` goes where the kit imports it, `web/src/components/` (not `web/src/json/`, whatever the agent-run README says). The json pin files have no `Re-pin` line (`JsonPane.sha256` reads `<sha>  shared/json/JsonPane.jsx`), so they use `copy_list`; if the lab also keeps copies of those pins in `scripts/`, copy them there too and list them in the PR.
+- **Proof:** paste the script's `equal ...` lines in the PR, every listed file, `animation/` included.
+- **Packages:** `web/package.json` needs `"elkjs": "0.12.2"` (exact), `"motion": "14.14.0"` (exact) and `@xyflow/react` `^12.12`, with the lockfile in the same commit (agent-run README). Install only what is missing, locally, without the `HOME` override (the one exception to rules 7 and 8: `air-test` does not bring a changed lockfile back). With npm workspaces, from the lab's root: `npm install --save-exact elkjs@0.12.2 motion@14.14.0 -w web && npm install @xyflow/react@^12.12 -w web`; without workspaces, the same two commands without `-w web`, in `web/`. Licence: elkjs is used unmodified under EPL-2.0 (standard §4.7); no other new dependency is allowed without the owner.
 - **EPL notice:** add to the README (or a third-party notices file): "This lab includes elkjs 0.12.2 (Eclipse Layout Kernel, https://github.com/kieler/elkjs/tree/0.12.2), used unmodified under the Eclipse Public License 2.0 (https://www.eclipse.org/legal/epl-2.0/)." Example: poppy-demo-LAB `mock/evidence-agent-v2`, README "Third-party notices".
-- **DIVERGED:** if a lab copy you are about to overwrite equals no shared version (`git -C "$META" log --all --find-object=<blob sha> -- shared/<package>/<file>` finds nothing), it is a hand-edit. Do not overwrite it: `BLOCKED: DIVERGED <file>` (standard §6b item 3). Known: observability-run-LAB's `agent-run` copies; ai-guard-demo-LAB's stylesheet.
+- **Branding:** copy `branding/ping-logo.png` (from the agent-run package) to `web/public/branding/` too (agent-run README).
+- **hop-detail** (server side), **only if the lab already vendors it** (`server/src/vendor/hopDetail.mjs`): in the same script, `copy_list hop-detail server/src/vendor hopDetail.mjs hop-catalog.json`. If the lab already carries `hopDetail.test.mjs`, re-copy it where it is; do not add it otherwise (mock v2 did not; Open question 2). A lab with no hop-detail: steps b4 and b5 are `N/A: no hop-detail`, unless its hops show catalog text, in which case `BLOCKED: owner — add hop-detail to <lab>?`. A lab copy that differs from a shared version **only** by an added first line `// Vendored from AI-DEMO-Standalone shared/hop-detail/hopDetail.mjs @ <sha>` (the header `shared/hop-detail/README.md` asks for) is not DIVERGED: overwrite it byte for byte and say so in the PR (Open question 2).
+- **chat-agent**, only if the lab uses `ChatPanel` (`shared/chat-agent/README.md`): `copy_list chat-agent web/src/chat-agent ChatPanel.jsx chat-agent.css chat-agent.test.jsx chat-agent.sha256` and `copy_list chat-agent server/src chatAgent.js`, or the folders the lab already uses (fleet-drift anchors). Its pin has no `Re-pin` line, so never `vend` it. Always from `git show`, never the shared working tree: it has carried uncommitted ChatPanel edits (`docs/HANDOFF-2026-12-06-chat-driver-batch2.md` §3).
+- **standalone-ui.css:** in the same script, `show standalone-ui.css > "$W/<the lab's vendored sheet path>"` and `show standalone-ui.css > "$TMPDIR/canon.css"`. Then, in the worktree, `STANDALONE_UI_CANONICAL=$TMPDIR/canon.css bash scripts/check-ui-standard.sh --pin` (without the variable it compares against the shared working tree, or under rule 7's `HOME` it downloads GitHub `main` instead of `M`). Copy the sheet **as it is at `M`** (section 5.1).
+- **check-ui-standard.sh:** if the lab's `scripts/check-ui-standard.sh` differs from `shared/check-ui-standard.sh` in more than its `copy_rel=` line, re-copy the shared one and then **put the lab's own `copy_rel=` line back** (line 19; it names where the lab keeps its sheet, for example `web/src/styles/standalone-ui.css` or `web/standalone-ui.css`). A byte-for-byte copy points the check at `web/src/standalone-ui.css`, prints MISSING and turns the lab's CI red. Then run the `--pin` command above to prove it finds the sheet.
+- **DIVERGED:** if a lab copy you are about to overwrite equals no shared version (`git -C "$META" log --all --find-object=<blob sha> -- shared/<package>/<file>` finds nothing), it is a hand-edit. Do not overwrite it: `BLOCKED: DIVERGED <file>` (standard §6b item 3). Known: observability-run-LAB's `agent-run` copies; ai-guard-demo-LAB's stylesheet. Exception: the hop-detail header line above.
 
 **Check:** the lab's pin tests pass (`agent-run.pin.test`, `web/src/diagram-kit.pin.test.js` and the like), and `npm run build` puts elkjs in its own chunk (a lazy import in `TopologyView.jsx`).
 
 ### b. Wire the lab side
 
-Worked example: poppy-demo-LAB commit `424046a` on `mock/evidence-agent-v2` (`git -C <poppy checkout> fetch origin mock/evidence-agent-v2 && git -C <poppy checkout> show 424046a`). Never copy its `web/vite.mock.config.js`: it is a mock aid and never merges.
+Worked example: poppy-demo-LAB branch `mock/evidence-agent-v2` at the commit tracker row 4b names as owner-approved (`git -C <poppy checkout> fetch origin mock/evidence-agent-v2 && git -C <poppy checkout> log --oneline origin/main..FETCH_HEAD`). On 2026-12-06 that was `ce9f499` (re-vendor from `47603d48`), `424046a` (lab wiring) and `3c6ff7c` (`labId`); later commits may follow round-2 shared-kit fixes. Never copy its `web/vite.mock.config.js`: it is a mock aid and never merges.
 
 1. **Agent column is the landing view.** The agent tab is the first and default tab (criterion 21; `docs/CHAT-DRIVER-SWEEP.md` §4 step 7). It is a chat: greeting (`starter`), type box with Send (`composer.kind: "chat"`), Try one `chips` and the All prompts `picker`, both sending at once, one `ask(text)` handler with `caseFor` (criterion 21; `docs/AGENT-RUN-ADOPTION-GUIDE.md` §7 and §8). No Run button unless the lab is a tester with no agent persona. Never add a "More prompts" chip.
 2. **Criteria 24 and 25 come from the kit.** Re-vendoring gives dock, resize, float, own window and Put back (24) and the Show each step switch and Start over (25). The lab adds:
    - `onStartOver` on `AgentRunLayout`: stop the run, clear the conversation, the evidence and `composer.history`, pass `generation` to every `Beat`, and end Story when `story` is true. Without it the button stays `aria-disabled`.
    - A lab with holds gives its `Beat` an `onDeny` (or the layout a `denyHeld()`): Start over denies a held call first, never approves (criterion 25).
-   - A `labId` only if the lab serves at the origin root with routes (agent-run README, Storage).
-3. **Evidence column:** use the shared `EvidenceColumn` with its default `views` (all five, Sequence first). Remove a lab's `views={[...]}` that drops views. Never pass `defaultView="flow"` (only hitl-mfa-lab-LAB has that go). The Run record toggle is in the header, off by default: the lab does nothing. Keep the default "n of N hops" count (criterion 23).
+   - `labId`: pass the lab's lab-proxy prefix (for example `labId="/poppy-demo/"`), as poppy `3c6ff7c` does. The kit's default is the path's first segment, which is the prefix behind the lab-proxy but empty in the origin-root dev check, so passing it keeps remembered width and steps choices under one key in both (agent-run README, Storage).
+3. **Evidence column:** use the shared `EvidenceColumn` with its default `views` (all five, Sequence first). Remove a lab's `views={[...]}` that drops views. Never pass `defaultView="flow"`, except hitl-mfa-lab-LAB, which keeps `defaultView="flow"` (standard, "Owner decisions this standard encodes", item 1 "Flow is the fifth evidence view": owner go 2026-11-30); its checklist line in step g reads "Flow opens first". Whether its "Timeline" label becomes "Sequence" is part of its report-first question (section 2.1), not a builder's choice. The Run record toggle is in the header, off by default: the lab does nothing. Keep the default "n of N hops" count (criterion 23).
 4. **Names in step text:** pass `names` to `enrichHop` for each lane, so the catalog's `{from}`/`{to}` text names the lab's own actors (`shared/hop-detail/README.md`, Rules). Pattern from poppy `server/src/hopsOf.js`: `NAMES = { mock: {...}, real: {...} }` and `enrichHop(raw, CATALOG, {}, { tokens, names })`. A product name uses `{ label: 'PingOne Authorize', article: '' }`. A lane id the lab does not name reads as its `lanes.js` label: `bff` reads "the BFF", so a lab whose `bff` lane is not a BFF must name it.
 5. **Plain titles after `enrichHop`** (criterion 22): set `title` after the call, because the catalog titles a tool call "tools/call".
 6. **Gateway lane** (criterion 23): every tool call is agent → gateway, then gateway → tool or gateway → agent. Never one agent → tool arrow.
@@ -163,11 +186,15 @@ Owner rule (criterion 26, "Teaching stays out of the demo's way"; tracker header
 
 ### d. PingAir brand, in the same PR, when the lab still shows an older airline name
 
-**Which labs:** every lab in the tables of `docs/HANDOFF-2026-12-05-pingair-swap.md` §3 **except batch 1's 15 done labs** (agent-identity-academy, ciba-approval-sequence, coding-agents, data-protection, federated-identity, intent-purpose-behaviour, mcp-surface, observability, p1-third-party-exchange, pingcli, pingone-events, privilege-owasp-lab, saas-access, salesforce-privilege, secrets-vault: merged 2026-12-06, meta pin PR #1002). That leaves:
+**Which labs:** every lab in the tables of `docs/HANDOFF-2026-12-05-pingair-swap.md` §3 **except batch 1's 15 done labs** (agent-identity-academy, ciba-approval-sequence, coding-agents, data-protection, federated-identity, intent-purpose-behaviour, mcp-surface, observability, p1-third-party-exchange, pingcli, pingone-events, privilege-owasp-lab, saas-access, salesforce-privilege, secrets-vault: 15 lab PRs merged 2026-12-06; meta pin PR #1002 open). That leaves:
 - batch 1's five skipped labs: a2a-lab-LAB, agent-preferences-lab, mcp-gateway-lab-LAB, privilege-google-secrets-LAB, ai-policies-LAB;
 - all of batch 2 (JSON vertical or story data), batch 3 (brand in story or flow code) and batch 4 (airguard-LAB, muse-LAB, privilege-a2a-anthropic-demo-LAB: lab text only, with that table's "Leave alone" lists).
 
 The grep (below) decides, not the table. A lab whose grep is already clean skips this step (`N/A: brand already PingAir`).
+
+Labs that swap handoff §4 leaves to the later "step 3" handoff (diagram-studio, intent-par-inspector, observability-run, p1az-inspector, pingone-signin, poppy-demo, poppy-verification, and the other open rows it names) do **not** run this step: write `N/A: brand left to the step-3 handoff (pingair swap §4)`.
+
+**Read your lab's row first.** Find it in `docs/HANDOFF-2026-12-05-pingair-swap.md` §3. Its Notes and owner decisions are binding. Example: hitl-mfa-lab-LAB's row says its `retail`, `health` and `finance` packs go back to their own non-airline brands (Northwind Retail, Contoso Health, Fabrikam Bank) with their own agents and hosts, so a blanket "every AirGuard becomes `AIRLINE`" swap is wrong there. A **Wait** note: check the named PR (`gh pr view <n> -R curtismu7/<repo>`); if it is still open, skip this step and write `PARKED: brand waits for #<n>`. (jit-lab-LAB's "Wait: #36" is cleared: #36 merged.)
 
 **Recipe:** follow `docs/HANDOFF-2026-12-05-pingair-swap.md` §1 steps 2 to 8 and §2 Protected, against the spec `docs/specs/2026-12-05-pingair-brand.md` (criteria 1 to 8). In short:
 1. Copy the three files from **`1f764b44`**, byte for byte: `for f in airlineBrand.js airlineBrand.test.mjs brand.sha256; do git -C ~/Development/AI-DEMO-Standalone show 1f764b44:shared/brand/$f > server/src/brand/$f; done` (and `web/src/brand/` only if web code cannot import the server copy). Make the lab's test command collect `airlineBrand.test.mjs`; update any test that pins the test script.
@@ -184,33 +211,44 @@ The grep (below) decides, not the table. A lab whose grep is already clean skips
 ### e. Docs and the conversion record
 
 - **A lab with `docs/FINAL-UI-CONVERSION.md`** (tracker "Final UI" = yes): add a dated entry for this update to the record (state `refresh`, `docs/CONVERT-A-LAB-TO-FINAL-UI.md` §6): the meta commit `M`, criteria 24 to 26 met with evidence, what moved off the demo view, the brand, anything parked.
-- **A lab without one:** `docs/CHAT-DRIVER-SWEEP.md` decision 3's default is that such a lab gets the shared `agent-run` inside its final-UI conversion, never as a stand-alone vendoring. So this PR is also its conversion: follow `docs/CONVERT-A-LAB-TO-FINAL-UI.md` §4 steps 0 to 12 and write the record from its §8 template. If that is too big for one PR, stop at `BLOCKED: owner — convert first, or Agent + Evidence first?` (this is an open question; see the end).
+- **A lab without one:** `docs/CHAT-DRIVER-SWEEP.md` decision 3's default is that such a lab gets the shared `agent-run` inside its final-UI conversion, never as a stand-alone vendoring. Until the owner answers Open question 1 in tracker section 5, such a lab is **not built**: set its row `BLOCKED: owner — convert first, or Agent + Evidence first? (Open question 1)` and go to the next lab. This covers jit-lab-LAB, mcp-elicitation-LAB and verify-transactions-LAB (all `go`, Final UI = no). Once answered, follow the answer: either this PR is also its conversion (`docs/CONVERT-A-LAB-TO-FINAL-UI.md` §4 steps 0 to 12, record from its §8 template), or it takes the kit without converting.
 - README, CLAUDE.md, the talk track and `docs/shelf-entry.json` say what the page now does (agent landing view, five views, where the teaching went, PingAir). Regenerate `content-pack.json`; never hand-edit it. Add the elkjs notice (step a).
 
 ### f. Tests (tests first)
 
 Write each new lab test first and see it fail, then make it pass. Paste the failing run, or commit the test first.
 
-- **Lab tests to add or change** (poppy `424046a` has each one): five views by default; Run record off by default; Start over clears (and denies a held call first where the lab has holds); every hop names its own sender and receiver (no `{from}`/`{to}` left in `fact` or `spec`); plain step titles (criterion 22 test in the standard); gateway lane (criterion 23 test). A lab test that reads step titles in the chat must turn Show each step on first, or read them from the evidence (agent-run README, re-vendor notes).
+- **Lab tests to add or change:** five views by default; Run record off by default; Start over clears; every hop names its own sender and receiver (no `{from}`/`{to}` left in `fact` or `spec`). Poppy `424046a` shows these four (`web/src/AgentRunTab.test.jsx`, `server/test/hops.test.js`). Also: plain step titles (the criterion 22 test lines in the standard; hitl-mfa-lab-LAB #101); gateway lane (the criterion 23 test lines in the standard); where the lab has holds, Start over denies a held call first (pattern: shared `agent-run/chatControls.test.jsx`; Poppy has no hold). A lab test that reads step titles in the chat must turn Show each step on first, or read them from the evidence (agent-run README, re-vendor notes).
 - **Run, on the Air** (rule 8): the lab's full test command, for example `air-test ~/Development/agent-evidence-wt/<lab> -- npm test`. The output must show the vendored kit tests running in the lab (`agentColumnMoves.test.jsx`, `chatControls.test.jsx`, `evidenceFive.test.jsx`, `diagramsFive.test.jsx`, `tokenChain.test.js` among them) and, when step d applied, `airlineBrand.test.mjs` passing. Then `npm run build`.
-- **Checks**, from `~/Development/AI-DEMO-Standalone` unless said:
+- **Checks**, from the meta worktree `$MW` (section 3, "Meta checkout") unless said:
   - `node scripts/check-ui-patterns.mjs --root ~/Development/agent-evidence-wt --app <lab>`: no more DRIFT than the baseline.
-  - in the worktree: `STANDALONE_UI_CANONICAL=<file holding "git -C ~/Development/AI-DEMO-Standalone show origin/main:shared/standalone-ui.css"> bash scripts/check-ui-standard.sh`.
+  - in the worktree: `git -C ~/Development/AI-DEMO-Standalone show "${M}:shared/standalone-ui.css" > "$TMPDIR/canon.css"; STANDALONE_UI_CANONICAL="$TMPDIR/canon.css" bash scripts/check-ui-standard.sh`.
   - `bash scripts/check-css.sh <worktree>`, `bash scripts/check-pins.sh <worktree>`, `node scripts/check-shelf-link.mjs --root ~/Development/agent-evidence-wt --app <lab>`.
   - the PingAir grep from step d, and `diff` of your three brand copies against `git show 1f764b44:shared/brand/<f>` (prints nothing).
   - the `cmp` loop from step a (all equal).
+  - **Take rehearsal**, where the lab has `video/take.py` (`docs/CONVERT-A-LAB-TO-FINAL-UI.md` step 9): point the take's base-URL variable (hitl: `APP_URL`) at the isolated Mock server you started for step g, confirm its `/api/info` says `source: mock`, run `REHEARSE=1 SAMPLE=1 REHEARSE_SHOTS=$TMPDIR/<lab>-rehearse <the lab's take command>`, paste the result line (`ok: true`, `mask_leaks: 0`; if there is no `mask_leaks` field, say so) and read the stills. If it cannot run in Mock, say why in the PR.
 
 ### g. Browser check, in Mock
 
-Start the lab's server from your worktree, isolated (rule 7), on a port you checked is free, and its web dev server pointed at it. Confirm `GET /api/info` says `source: mock`. Open it with Playwright (`webapp-testing` skill) at `http://local.ping-devops.com:<port>/` (the name resolves to this Mac). The lab-proxy URL `https://local.ping-devops.com:8443/<lab>/` still serves the old container until the owner rebuilds after merge: say so in the PR (`docs/HANDOFF-2026-12-05-pingair-swap.md` §1 step 8).
+Start the lab's server from your worktree, isolated (rule 7), on a port you checked is free (`lsof -nP -iTCP:<p> -sTCP:LISTEN` prints nothing), and its web dev server pointed at it. Read the lab's `web/vite.config.js` and `package.json` for the variable names; most labs follow poppy's pattern (`PORT` for the API, `VITE_PORT` for Vite, `/api` proxied to `PORT`). In bash:
 
-Widths 1600, 1100 and 375; dark and light. Read every screenshot yourself. If you cannot view images, write "visual check NOT DONE" in the PR. Compare with mock v2 (https://local.ping-devops.com:5461/#chat).
+```bash
+T=$(mktemp -d); cd ~/Development/agent-evidence-wt/<lab>
+HOME=$T STANDALONE_ENV=$T/none.env PORT=<p> npm run start -w server > $TMPDIR/<lab>-server.log 2>&1 & echo $! >> $TMPDIR/<lab>-pids
+curl -s http://127.0.0.1:<p>/api/info        # must say source: mock
+HOME=$T STANDALONE_ENV=$T/none.env PORT=<p> VITE_PORT=<q> __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=local.ping-devops.com \
+  npm run dev -w web > $TMPDIR/<lab>-web.log 2>&1 & echo $! >> $TMPDIR/<lab>-pids
+```
+
+Without workspaces, run each command in `server/` and `web/` without `-w`. Vite 6 and later refuse any host name not in `server.allowedHosts` ("Blocked request. This host is not allowed"); no lab sets it, so pass it with the environment variable above and never edit `vite.config.js`. Open it with Playwright (`webapp-testing` skill) at `http://local.ping-devops.com:<q>/` (the name resolves to this Mac). If the page is still blocked (an older Vite, or the lab's own server checks the Host header), use `http://127.0.0.1:<q>/` and say so in the PR: this is your own uncommitted worktree, which the lab-proxy cannot serve. Stop both processes by the PIDs in `$TMPDIR/<lab>-pids` when done. The lab-proxy URL `https://local.ping-devops.com:8443/<lab>/` still serves the old container until the owner rebuilds after merge: say so in the PR (`docs/HANDOFF-2026-12-05-pingair-swap.md` §1 step 8).
+
+Widths 1600, 1280, 1100, 900, 768 and 375; dark and light (criteria 20 and 24). Read every screenshot yourself. If you cannot view images, write "visual check NOT DONE" in the PR. Compare with mock v2 (https://local.ping-devops.com:5461/#chat). It runs from a session scratch folder and may be down: then run the approved commit of `mock/evidence-agent-v2` yourself in a poppy worktree, isolated (rule 7), with the same start pattern, and say so in the PR.
 
 Checklist (each a line in the PR, PASS or FAIL with what you saw):
 - [ ] Lands on the agent chat: greeting, type box, Send, Try one chips, All prompts. No Run button. No teaching text in the agent column or above the evidence.
 - [ ] **24:** opens docked; resize bar drags and moves with arrow keys; Float lifts it over the page; pop-out opens it in its own window; **Put back** returns it (button, side tab, closing the window). Under 900px: no float, pop-out or resize bar.
 - [ ] **25:** Show each step is off beside the evidence and the reply says "n steps hidden"; on lists the steps. Start over is `aria-disabled` before a run, then clears and puts the cursor in the type box.
-- [ ] **26:** five view chips in order (Sequence, Movie reel, Topology, Tokens, Flow); Sequence opens first; Run record toggle off by default.
+- [ ] **26:** five view chips in order (Sequence, Movie reel, Topology, Tokens, Flow); Sequence opens first (hitl-mfa-lab-LAB: Flow opens first, step b3); Run record toggle off by default.
 - [ ] **Sequence standard** (`~/Development/HANDOFF-2026-12-06-sequence-standard-approved.md`): every label inside its box at 1600 and 1100; lane colour on arrows and box outlines only, no fill changes; request line shows the path with the query as `?…`, one line under the arrow.
 - [ ] **Movie reel** (`~/Development/HANDOFF-2026-12-06-movie-reel-decisions.md`): the filmstrip wraps (every card visible, no sideways scroll); the method chip is plain text; "If you skip it" is amber; the current card is outlined in its lane colour; on a phone the route stacks with a down arrow; Full screen sits at the right end of the Prev / Play / Next / Speed bar.
 - [ ] **Full screen** sits in Sequence's toolbar and the reel's bar, or at the end of the view-tab row for the other views: never on a row of its own (criterion 20).
@@ -222,7 +260,7 @@ Checklist (each a line in the PR, PASS or FAIL with what you saw):
 - [ ] Story with Play for me from the default tab reaches every bubble (`shared/story/tools/walk.py`, `play.py`), where the lab has Story.
 - [ ] PingAir Airlines on the default page, wrapping (not clipped) at 375, where step d applied.
 - [ ] No console errors from the lab. (DiagramKit `ArrowNoLabel` React prop warnings are a known shared-kit defect: list them, do not fix them in the lab.)
-- [ ] No sideways scroll at 375.
+- [ ] No sideways scroll at 1600, 1280, 900, 768 and 375, light and dark (criteria 20 and 24); 1100 is for the Sequence label check.
 
 ### h. Independent review
 
@@ -230,7 +268,7 @@ A different reviewer reads the diff, not your summary. Save it: `git -C ~/Develo
 
 ### i. The PR, then stop
 
-- One PR per app, in the lab's repo, from `feat/agent-evidence`. Open it as a draft (tracker rule 9). When the review fixes are in and the body is complete, `gh pr ready <n>`, then stop.
+- One PR per app, in the lab's repo, from `feat/agent-evidence`. Open it as a draft (tracker rule 9) and **leave it a draft** when the review fixes are in and the body is complete, then stop. Run `gh pr ready <n>` only if the owner's written answer to Open question 4 (tracker section 5) says ready.
 - **Title:** `Agent + Evidence standard (criteria 24-26): <lab>`; add ` + PingAir brand` when step d applied.
 - **Body, in this order:**
   1. First line `NOT COMPLETE: parked items below` if anything is parked.
@@ -256,9 +294,9 @@ Do these only when the owner asks for them. Rebuilding the lab's container is th
 ## 5. Traps (each one happened or is written in a source)
 
 1. **The shared sheet may change mid-sweep.** The agent lane colour PR #993 (`shared/standalone-ui.css`, yellow-orange) is **not merged**. Until it merges, copy `standalone-ui.css` from meta `main` as it is. If #993 merges during the sweep, the next app copies the new sheet and adds nothing else for it. A lab with `docs/FINAL-UI-CONVERSION.md` turns red on V1 (its own CI and meta `ui-patterns`) as soon as the shared sheet changes, until it re-vendors: so never ask to merge a converted lab's PR that carries a stale sheet; re-copy it first (standard §6b item 4). Record the expected red beside the lab's `main` baseline in the PR.
-2. **A lab-owned EvidenceColumn, reel, diagram-as-Topology or token panel** (aeroguard, airguard, customer-agent, gateway-suite, privilege-gateway-client). Criterion 26 and tracker rule 7: it moves to the shared `EvidenceColumn`; lab-only content goes on other tabs or through `viewContent` and the `lead` slot. A function the shared view cannot do is a gap for the owner: write it in the record and report-first. Never keep a second copy.
-3. **A lab with its own chat** (muse-LAB, gateway-suite-LAB, airguard-LAB). Criteria 21 and 24: a lab with its own chat meets the criteria in its own UI. Moving it to the shared kit is report-first. A non-React lab (mcp-demo-client-privilege-LAB, vanilla JS; privilege-a2a-anthropic-demo-LAB, TypeScript) is never ported to React in this sweep (`docs/CHAT-DRIVER-SWEEP.md` §4 step 9).
-4. **A lab without an agent** (group D: agent-mcp-door-demo, ciba-approval-sequence, data-protection, jev-lab, personal-agent-demo, mcp-gateway-lab, and others). Adding a persona is the chat-driver recipe (`docs/CHAT-DRIVER-SWEEP.md` §4, persona tables in §6). These are report-first: wait for the owner's answer in tracker section 5.
+2. **A lab-owned EvidenceColumn, evidence wrapper, reel, diagram-as-Topology or token panel** (aeroguard, airguard, customer-agent, gateway-suite, privilege-gateway-client, and hitl-mfa-lab-LAB's `web/src/RunEvidence.jsx`, which adds a "Raw event" view, imported run files, a run download and the "Timeline" label even though its tracker row says `go`; section 2.1). Criterion 26 and tracker rule 7: it moves to the shared `EvidenceColumn`; lab-only content goes on other tabs or through `viewContent` and the `lead` slot. A function the shared view cannot do is a gap for the owner: write it in the record and report-first. Never keep a second copy.
+3. **A lab with its own chat** (muse-LAB, gateway-suite-LAB, airguard-LAB). Criteria 21 and 24: a lab with its own chat meets the criteria in its own UI. Moving it to the shared kit is report-first. **airguard-LAB** has the owner's answer (full move to the shared kit) but its row is `BLOCKED`: it opens only when all four conditions in `~/Development/AGENT-UI-SWEEP-airguard-conflicts-2026-12-06.md` §6 "Before the conversion starts" are met (MA6 and MA7 Real takes recorded, the pilots seen by the owner, the shared act-claim warning merged, the CIBA case in the standard) and the owner has changed its Status. Its brand-only work is swap batch 4 (step d), not this page. A non-React lab (mcp-demo-client-privilege-LAB, vanilla JS; privilege-a2a-anthropic-demo-LAB, TypeScript) is never ported to React in this sweep (`docs/CHAT-DRIVER-SWEEP.md` §4 step 9).
+4. **A lab without an agent** (group D: agent-mcp-door-demo, ciba-approval-sequence, data-protection, jev-lab, and others; not mcp-gateway-lab-LAB, whose shared chat merged as #39 on 2026-12-06, so tracker section 5's "There is no agent today" for it is out of date; personal-agent-demo-LAB's chat is in flight in draft #39, so the clash check skips it). Adding a persona is the chat-driver recipe (`docs/CHAT-DRIVER-SWEEP.md` §4, persona tables in §6). These are report-first: wait for the owner's answer in tracker section 5.
 5. **Video-pinned labs** (poppy-demo-LAB, pf-privilege-obo-LAB): Mock only; never re-record. Update `take.py` only, and keep the ids takes drive (step b7). Released videos are out of scope (standard, Out of scope).
 6. **The reel's removed markup** (evidence README, breaking for a re-vendor): `.rl-f`, `.rl-f__st`, `.rl-f__call` are gone; `reel-call-<n>` exists only for the step on the stage; the Run button and the Detailed / Compact buttons are gone. A lab rule on them goes; style `.rl2-thumb[data-verdict]` or `.rl2-verdict[data-state]` instead. A test or take that clicks them changes in the same PR.
 7. **Tests that read step titles in the chat** fail after the re-vendor, because Show each step is off beside the evidence. Turn the switch on in the test, or read the titles from the evidence (poppy `AgentRunTab.test.jsx`, "one chip plays the example run").
@@ -276,7 +314,7 @@ Do these only when the owner asks for them. Rebuilding the lab's container is th
 
 ## 6. Report, per app
 
-Post one row per app in your report to the owner, and the same facts in the tracker row (Status, PR link, Notes) plus one Progress log line (newest at the top):
+Post one row per app in your report to the owner, and the same facts in the tracker row (Status, and the PR link and notes in `Open PRs / in flight`) plus one Progress log line (newest at the top):
 
 | Lab | PR | Tests (where, counts) | Browser check | Brand exceptions | Kept ids | Conflicts / blocked |
 |---|---|---|---|---|---|---|
@@ -296,11 +334,11 @@ Never claim an app done without its test output and its browser check.
 - Sweep: `~/Development/AGENT-UI-SWEEP-TRACKER.md`, `~/Development/AGENT-UI-SWEEP-SURVEY-2026-12-06.json`, `~/Development/HANDOFF-2026-12-06-sequence-standard-approved.md`, `~/Development/HANDOFF-2026-12-06-movie-reel-decisions.md`.
 - Rules: `~/Development/STANDALONE-RULES.md`, `~/Development/UI-STANDARD-STATUS.md`.
 - Checks: `scripts/fleet-drift.mjs`, `scripts/check-ui-patterns.mjs` (V1 and P10 enforced once a lab has its record), `scripts/ui-sheet-versions.txt`, PR #964 (`scripts/chat-agent-enforced.txt`, `scripts/chat-agent-allowlist.txt`).
-- Worked example: poppy-demo-LAB `mock/evidence-agent-v2` (`ce9f499` re-vendor from `47603d48`, `424046a` lab wiring).
+- Worked example: poppy-demo-LAB `mock/evidence-agent-v2` at the owner-approved commit (tracker row 4b); on 2026-12-06: `ce9f499` re-vendor from `47603d48`, `424046a` lab wiring, `3c6ff7c` `labId`.
 
 ## Open questions (the sources do not settle these; the owner decides)
 
-1. A lab with no `docs/FINAL-UI-CONVERSION.md`: is its Agent + Evidence PR also its full final-UI conversion (the `CHAT-DRIVER-SWEEP.md` decision 3 default, not marked answered), or may it take the kit without converting?
-2. `shared/hop-detail/README.md` says the test goes to `server/test/hopDetail.test.mjs`, but the test imports `./hopDetail.mjs` as a sibling, and mock v2 vendored no test. Where should a lab keep it?
+1. A lab with no `docs/FINAL-UI-CONVERSION.md`: is its Agent + Evidence PR also its full final-UI conversion (the `CHAT-DRIVER-SWEEP.md` decision 3 default, not marked answered), or may it take the kit without converting? Two cases, answer each: (a) labs that **already vendor** agent-run and only re-vendor it (jit-lab, mcp-elicitation, verify-transactions, observability-run), which decision 3 (about a lab that first "needs the shared agent-run") may not cover; (b) labs adopting agent-run **for the first time**. Until answered, both are `BLOCKED` (step e).
+2. `shared/hop-detail/README.md` says the test goes to `server/test/hopDetail.test.mjs`, but the test imports `./hopDetail.mjs` as a sibling, and mock v2 vendored no test. Where should a lab keep it? The same README says each copy starts with a header line naming the folder and commit, but the shared file has none, so a byte-for-byte copy drops it (five labs carry it: ai-demo-standalone, airguard, customer-agent, pingcli, privilege-owasp-lab). Until answered, step a overwrites byte for byte and does not count that header as DIVERGED.
 3. Labs not in tracker section 4 that still show an older airline name: brand-only PR (as this page says), or wait for their own Agent + Evidence pass?
-4. Draft or ready: tracker rule 9 says draft per lab; this page has the builder mark it ready after review. The owner may prefer drafts until they look.
+4. Draft or ready: tracker rule 9 says draft per lab. Until the owner answers, PRs stay drafts (step i); should the builder mark a PR ready once the review fixes are in?
