@@ -173,7 +173,7 @@ function Composer({ composer, turns, inputRef, beatOpen = false, blockedReason =
           // Keep the action focusable so its reason can be read; block the callback, including keyboard-generated clicks, while the composer works.
           disabled: composer.actions.props.disabled,
           "aria-disabled": busy || composer.actions.props.disabled ? "true" : composer.actions.props["aria-disabled"],
-          "aria-describedby": busy ? hintId : composer.actions.props["aria-describedby"],
+          "aria-describedby": busy ? [composer.actions.props["aria-describedby"], hintId].filter(Boolean).join(" ") : composer.actions.props["aria-describedby"],
           onClick: (event) => { if (busy) { event.preventDefault(); return; } composer.actions.props.onClick?.(event); },
         })}
         <span id={hintId} className="sr-only">{blocked ? why : ""}</span>

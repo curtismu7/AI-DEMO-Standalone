@@ -129,6 +129,7 @@ describe("AgentColumn", () => {
       const form = screen.getByTestId("composer-send").closest("form");
       expect(button.closest("form")).toBe(form);
       expect(Array.from(form.querySelectorAll("button")).at(-1)).toBe(button);
+      expect(cssText).toMatch(/\.composer\s*\{[^}]*flex-wrap:\s*wrap/s); // a narrow column needs another row, not a clipped action
       expect(button).not.toHaveAttribute("aria-disabled", "true");
       button.focus();
       fireEvent.submit(button);
@@ -141,7 +142,18 @@ describe("AgentColumn", () => {
       working.focus(); fireEvent.click(working);
       expect(clear).toHaveBeenCalledTimes(1);
       expect(working).toHaveAttribute("aria-describedby");
-      expect(document.getElementById(working.getAttribute("aria-describedby"))).toHaveTextContent("The agent is working. Wait for its answer.");
+      const busyIds = working.getAttribute("aria-describedby");
+      expect(document.getElementById(busyIds)).toHaveTextContent("The agent is working. Wait for its answer.");
+      rerender(<AgentColumn agent={agent} composer={{ kind: "chat", onSubmit() {}, actions: <button type="button" aria-describedby="why-clear" onClick={clear}>Clear demo</button> }} />);
+      expect(screen.getByRole("button", { name: "Clear demo" })).toHaveAttribute("aria-describedby", "why-clear");
+      rerender(<AgentColumn agent={agent} composer={{ kind: "chat", onSubmit() {}, running: true, actions: <button type="button" aria-describedby="why-clear" onClick={clear}>Clear demo</button> }} />);
+      const described = screen.getByRole("button", { name: "Clear demo" });
+      const describedIds = described.getAttribute("aria-describedby").split(" ");
+      expect(describedIds[0]).toBe("why-clear");
+      expect(describedIds).toHaveLength(2);
+      expect(document.getElementById(describedIds[1])).toHaveTextContent("The agent is working. Wait for its answer.");
+      rerender(<AgentColumn agent={agent} composer={{ kind: "chat", onSubmit() {}, actions: <button type="button" aria-describedby="why-clear" onClick={clear}>Clear demo</button> }} />);
+      expect(screen.getByRole("button", { name: "Clear demo" })).toHaveAttribute("aria-describedby", "why-clear");
       rerender(<AgentColumn agent={agent} composer={{ kind: "chat", onSubmit() {}, actions }} turns={[{ id: 1, you: "holding", working: true }]} />);
       fireEvent.click(screen.getByRole("button", { name: "Clear demo" }));
       expect(clear).toHaveBeenCalledTimes(1);
