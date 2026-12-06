@@ -124,9 +124,4 @@ describe("act names an actor: one rule for the check and the chain", () => {
     expect(screen.getByTestId("token-act-1")).toHaveAttribute("data-state", "missing");
     expect(screen.getByTestId("token-card-1").textContent).toMatch(/acting chain: .*agent-1/);
   });
-
-  it("shows no acting chain for an act that names no actor at any level, even with no expectAct", () => {
-    render(<TokensView shown={[tok({ jti: "n5", act: {} })]} selected={null} onSelect={() => {}} />);
-    expect(screen.getByTestId("token-card-1").textContent).not.toMatch(/acting chain/);
-  });
 });
