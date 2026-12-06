@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import EvidenceColumn from "./EvidenceColumn";
 import TokensView from "./TokensView";
+import MovieReel from "../evidence/MovieReel";
+import SequenceView from "../evidence/SequenceView";
 import AgentColumn from "./AgentColumn";
 import AgentRunLayout from "./AgentRunLayout";
 import { installRightDragScroll } from "./rightDragScroll";
@@ -390,5 +392,62 @@ describe("round 2 (mock v2 acceptance)", () => {
     render(<EvidenceColumn {...base} />);
     fireEvent.click(screen.getByRole("button", { name: "small text" }));
     expect(localStorage.getItem("cal.ev.seq.font:/lab-z/")).toBe("small");
+  });
+});
+
+// Kit round 3 (owner, 2026-12-06): no red outside primary actions and refusals, the Tokens switch names, the reel's sender lane, and in the
+// light theme the agent's outlines darker and thicker.
+describe("kit round 3", () => {
+  const read = (dir, f) => fs.readFileSync(path.join(process.cwd(), "src", dir, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
+  const ev = () => read("evidence", "evidence.css");
+  const ar = () => read("agent-run", "agent-run.css");
+  const bodies = (src, sel) => [...src.matchAll(new RegExp(`(?:^|\\})\\s*([^{}]*${sel}[^{}]*)\\{([^}]*)\\}`, "g"))];
+
+  it("Sequence: the selected row keeps its lane colour with a heavier line, never --accent", () => {
+    for (const src of [ev(), ar()]) {
+      for (const [, sel, body] of bodies(src, '\\.sq-row\\[data-on="true"\\]')) expect(body, sel).not.toMatch(/accent/);
+      for (const [, sel, body] of bodies(src, "\\.sq-head--on")) expect(body, sel).not.toMatch(/accent/);
+    }
+    const msg = (src) => bodies(src, '\\.sq-row\\[data-on="true"\\] \\.sq-msg').map((m) => m[2]).join(";");
+    expect(msg(ev())).toMatch(/stroke-width: 4/);
+    expect(msg(ar())).toMatch(/stroke-width: 4/);
+    expect(msg(ev())).not.toMatch(/(?:^|;)\s*stroke:/);
+  });
+
+  it("Tokens: the tool switch reads Run's tokens | Try a change (test ids kept)", () => {
+    render(<TokensView shown={hops} selected={null} onSelect={() => {}} />);
+    expect(screen.getByTestId("tokens-mode-decode")).toHaveTextContent(/^Run's tokens$/);
+    expect(screen.getByTestId("tokens-mode-encode")).toHaveTextContent(/^Try a change$/);
+    expect(screen.queryByRole("button", { name: /Encoder|Decoder/ })).toBeNull();
+  });
+
+  it("Movie reel: each filmstrip card takes its sender's lane, never the receiver's", () => {
+    render(<MovieReel hops={hops} selected={null} onSelect={() => {}} strip />);
+    expect(screen.getByTestId("frame-1").style.getPropertyValue("--lane")).toBe("var(--lane-agent)");
+    expect(screen.getByTestId("frame-2").style.getPropertyValue("--lane")).toBe("var(--lane-gateway)");
+    expect(screen.getByTestId("frame-1").dataset.lane).toBe("agent");
+  });
+
+  it("light theme: the agent's outlines are darker (--lane-agent-line) and at least 2.5 px; dark resets them", () => {
+    render(<SequenceView hops={hops} shown={hops} selected={null} onSelect={() => {}} />);
+    expect(screen.getByTestId("actor-agent").dataset.lane).toBe("agent");
+    expect(document.querySelector('.sq-lane[data-actor="agent"]').dataset.lane).toBe("agent");
+    const src = ev();
+    // the light block (shared by Sequence, the reel, Topology and Flow) darkens the agent's stroke
+    const light = bodies(src, "\\.sq, \\.rl2, \\.rl2-strip, \\.tp-canvas, \\.flow ").map((m) => m[2]).join(";");
+    expect(light).toMatch(/--sq-stroke-agent: var\(--lane-agent-line, #a35800\);/);
+    // thicker where the outline was thinner than 2.5 px: the actor chip and the filmstrip card's lane edge
+    const chip = bodies(src, '\\.sq-actor\\[data-lane="agent"\\]').filter((m) => !/dark|data-theme/.test(m[1]));
+    expect(chip.map((m) => m[2]).join(";")).toMatch(/border-width: 2\.5px/);
+    const card = bodies(src, '\\.rl2-thumb\\[data-lane="agent"\\]').filter((m) => !/dark|data-theme/.test(m[1]));
+    expect(card.map((m) => m[2]).join(";")).toMatch(/border-top: 2\.5px solid var\(--lane-stroke/);
+    // the boxes and lifeline boxes stay at 3 px (already thicker than 2.5), in their lane stroke
+    expect(src).toMatch(/\.sq-lbox \{ stroke: var\(--lane-stroke, var\(--lane\)\); \}/);
+    // dark: both dark blocks put the chip and the card back and reset the stroke to the lane colour
+    expect(src).toMatch(/:root\[data-theme="dark"\] \.sq-actor\[data-lane="agent"\] \{ border-width: 1px; \}/);
+    expect(src).toMatch(/:root:not\(\[data-theme="light"\]\) \.sq-actor\[data-lane="agent"\] \{ border-width: 1px; \}/);
+    expect(src).toMatch(/:root\[data-theme="dark"\] \.rl2-thumb\[data-lane="agent"\] \{ border-top: 2px solid var\(--lane\); \}/);
+    expect(src).toMatch(/:root:not\(\[data-theme="light"\]\) \.rl2-thumb\[data-lane="agent"\] \{ border-top: 2px solid var\(--lane\); \}/);
+    expect(src).toMatch(/:root\[data-theme="dark"\] :is\([^)]*\) \{[^}]*--sq-stroke-agent: initial;/);
   });
 });
