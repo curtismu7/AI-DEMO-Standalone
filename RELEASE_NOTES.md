@@ -20,6 +20,12 @@ whenever you bump VERSION; never edit an old entry.
 
 <!-- SHELF RELEASES BELOW — newest first, one "## version" heading per release -->
 
+## 3.37 (2026-12-06)
+
+**New labs**
+
+- recognize-LAB (D156, Demo, port 7852): face approval for agent actions with PingOne Recognize. A scripted PingAir agent holds a refund over $200, a miles transfer or an email change until the signed-in person approves it with a face check. The lab's server checks the signed result (signature, person, the transaction issued for that one hold, its nonce, the call details and freshness) before the call runs once; Mock misuse buttons show each refusal. Finance, health and retail packs too. Mock is the offline default; Real (PingOne pi.flow sign-in and a live Recognize face check) is owner-run and UNVERIFIED until that run; the agent, rules and tools stay simulated. `https://local.ping-devops.com:8443/recognize/`.
+
 ## 3.36 (2026-12-05)
 
 **New labs**
