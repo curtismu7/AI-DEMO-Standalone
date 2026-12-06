@@ -2,17 +2,17 @@
 
 Written for: the owner (merge decisions) and the next agent picking up the chat sweep. Previous batch: 2026-12-05 (poppy + wave-3 labs; that batch's poppy/wave-3 ticks are included in this branch's doc updates because they had only lived in a stale working copy). Rules: `~/Development/STANDALONE-RULES.md` (rule 31 is the shared-chat mandate), per-lab steps in `docs/CHAT-DRIVER-SWEEP.md` §4–§6, order/state in `docs/HANDOFF-2026-12-05-chat-driver-todo-for-kimi.md`.
 
-**Owner:** curtismu7. **Nothing is merged** — five draft PRs await the owner's go. The building agent (Polaris, this session) built one lab at a time with failing tests first, the shared chat-agent kit vendored byte-for-byte, an independent reviewer subagent on every diff, and the lab-proxy/browser checks.
+**Owner:** curtismu7. **All six PRs merged 2026-12-06 on the owner's go** (five labs + poppy's tests-PR from batch 1). The building agent (Polaris, this session) built one lab at a time with failing tests first, the shared chat-agent kit vendored byte-for-byte, an independent reviewer subagent on every diff, and the lab-proxy/browser checks.
 
 ## 0. State of the world after this batch
 
 | Lab | PR (draft) | Branch tip | Review verdict | CI |
 |---|---|---|---|---|
-| jit-lab-LAB | none needed | main `723ac55` (#36 merged 12-05) | verified, §5 checks pass | green |
-| privilege-google-secrets-LAB | [#16](https://github.com/curtismu7/privilege-google-secrets-LAB/pull/16) | `83219c7` on `chat/agent-driver` | PASS (after 1 P1 fix) | green |
-| progressive-trust-ladder-LAB | [#31](https://github.com/curtismu7/progressive-trust-ladder-LAB/pull/31) | `71c40c7` on `chat/agent-driver` | PASS-with-nits (nits fixed) | only the pre-existing SHELF_URL failure |
-| privilege-demo-LAB | [#51](https://github.com/curtismu7/privilege-demo-LAB/pull/51) | `7e965dc` on `chat/agent-driver` | PASS (after 2 P1 fixes) | only the two pre-existing main failures |
-| mcp-gateway-lab-LAB | [#39](https://github.com/curtismu7/mcp-gateway-lab-LAB/pull/39) | `45f8584` on `chat/agent-driver` | PASS-with-nits (nits addressed/accepted) | green |
+| jit-lab-LAB | none needed | main `723ac55` (#36 merged 12-05) | verified, §5 checks pass | green | (nothing to merge) |
+| privilege-google-secrets-LAB | [#16](https://github.com/curtismu7/privilege-google-secrets-LAB/pull/16) | `83219c7` on `chat/agent-driver` | PASS (after 1 P1 fix) | green | **MERGED** |
+| progressive-trust-ladder-LAB | [#31](https://github.com/curtismu7/progressive-trust-ladder-LAB/pull/31) | `71c40c7` on `chat/agent-driver` | PASS-with-nits (nits fixed) | merged; only the pre-existing SHELF_URL main failure | **MERGED** |
+| privilege-demo-LAB | [#51](https://github.com/curtismu7/privilege-demo-LAB/pull/51) | `7e965dc` on `chat/agent-driver` | PASS (after 2 P1 fixes) | merged; the two pre-existing main failures remain on main | **MERGED** |
+| mcp-gateway-lab-LAB | [#39](https://github.com/curtismu7/mcp-gateway-lab-LAB/pull/39) | `45f8584` on `chat/agent-driver` | PASS-with-nits (nits addressed/accepted) | green | **MERGED** |
 
 Worktrees still on disk (safe to remove after merge): `/private/var/folders/mr/z8wwjmr13c30csw2p9btb1q00000gp/T/pgs-chat-wt/`, `…/ptl-chat-wt/`, `…/pdemo-chat-wt/`, `…/mgl-chat-wt/` (and the older `apref-chat-wt/`, `a2a-chat-wt/` from the last batch). All branches are pushed; nothing unpushed.
 
@@ -49,6 +49,6 @@ Remaining in §1 of the todo (none started, none blocked): obo-lab-LAB and chatg
 
 Same recipe every time: own worktree off the lab's `origin/main`, failing tests first, vendor the kit from committed AI-DEMO-Standalone main (never the shared working tree), interpreter over the lab's OWN engine functions (never a reimplementation), chat never decides what a person or an engine must decide, browser check through `https://local.ping-devops.com:8443/<lab>/`, independent reviewer on the diff, draft PR, update the two docs rows. Air was unreachable this whole run (`air-test` exit 3) — try it first, fall back to local and say so.
 
-## 5. Merge order suggestion
+## 5. Merge order (executed 2026-12-06)
 
 Smallest risk first: mcp-gateway-lab #39 and privilege-google-secrets #16 (mock-only, additive) → progressive-trust-ladder #31 (also fixes nothing pre-existing, but lands the e2e scoping) → privilege-demo #51 (largest; carries the runToolCall refactor, so worth a close look at the /api/tools/call contract diff before merging). jit-lab needs nothing. After merging any of these, re-pin the lab submodule in AI-DEMO-Standalone per the family convention.
