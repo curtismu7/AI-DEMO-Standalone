@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { cloneElement, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ToolCallLine from "./ToolCallLine";
 import TurnSteps from "./TurnSteps";
@@ -32,6 +32,7 @@ import { readJSON, stepsKey, writeJSON } from "./agentPlacement";
 //              puts the select back on its heading and hands focus to the composer. Locked while the agent works. A prompt already used reads "· tried".
 //   foot       node                                  the lab's own footer (replaces chips), e.g. a "no demo pack yet" note
 //   composer   { kind: "chat", onSubmit(text), running, maxLength, placeholder }          free text + Send (uncontrolled; Enter or Send)
+//   composer.actions  a native button rendered beside Send; the kit disables it while the composer is busy or held
 //              { kind: "chat", value, onChange, onSubmit(), running, placeholder }       controlled
 //              { kind: "run", onSubmit(), running, disabled, disabledReason, label }      one Run button (testers and tools with no agent); say WHY it is off in disabledReason
 //   composer.inputId  the input's id (default "composer-input"); give each column its own when a page has two
@@ -168,6 +169,7 @@ function Composer({ composer, turns, inputRef, beatOpen = false, blockedReason =
         <button type="submit" className="primary" aria-disabled={blocked ? "true" : undefined} aria-describedby={blocked ? hintId : undefined} data-testid="composer-send">
           {busyOf(composer, turns) ? "Running…" : beatOpen ? "Approval required" : "Send"}
         </button>
+        {composer.actions && cloneElement(composer.actions, { disabled: busy || composer.actions.props.disabled })}
         <span id={hintId} className="sr-only">{blocked ? why : ""}</span>
       </form>
     </>
