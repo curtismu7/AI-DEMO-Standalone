@@ -170,6 +170,20 @@ export const host = (v) => { const s = Array.isArray(v) ? v[0] : v; if (typeof s
 // The act chain of a token-exchange result: subject first, then each actor, outermost act is the current actor.
 export const actChain = (p) => { const chain = []; let a = p.act; while (a && typeof a === "object" && chain.length < 10) { chain.push(a.sub || a.client_id || "?"); a = a.act; } return chain.length ? [p.sub || "?", ...chain.reverse()] : null; };
 
+// Does a token the lab expects to name its actor (RFC 8693 act) do so (owner 2026-12-06, airguard Q6)? The lab decides which tokens need act
+// through `expectAct(token)`; the kit never guesses. null: no expectation (no function, a falsy answer, or it threw). "present": act names an
+// actor by sub or client_id. "missing": the token is decoded and act is absent or names no actor. "unchecked": masked or unreadable, so the
+// page cannot read its claims, and it is never called missing.
+const namesActor = (a) => a !== null && typeof a === "object" && !Array.isArray(a) && [a.sub, a.client_id].some((v) => typeof v === "string" && v.trim() !== "");
+export function actCheck(token, expectAct) {
+  if (!token || typeof expectAct !== "function") return null;
+  let wanted;
+  try { wanted = expectAct(token); } catch { return null; }
+  if (!wanted) return null;
+  if (!token.payload) return "unchecked";
+  return namesActor(token.payload.act) ? "present" : "missing";
+}
+
 const b64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const sha256 = async (text) => b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
 const THUMB = { EC: ["crv", "kty", "x", "y"], RSA: ["e", "kty", "n"], OKP: ["crv", "kty", "x"] };

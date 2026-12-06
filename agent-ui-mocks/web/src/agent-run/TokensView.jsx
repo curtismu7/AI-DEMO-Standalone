@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CLAIM_WORDS, actChain, bindingsOf, decodeJwt, host, lifetime, lifetimeSeconds, tokensOf } from "./tokenChain";
+import { CLAIM_WORDS, actCheck, actChain, bindingsOf, decodeJwt, host, lifetime, lifetimeSeconds, tokensOf } from "./tokenChain";
 
 // exp as a UTC time, or null when it is not a time a Date can hold.
 const expiresAt = (exp) => { const d = new Date(typeof exp === "number" ? exp * 1000 : NaN); return Number.isNaN(d.getTime()) ? null : `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`; };
@@ -188,7 +188,14 @@ function Pasted({ JsonView }) {
   );
 }
 
-export default function TokensView({ shown, selected, onSelect, JsonView }) {
+// The act line (actCheck): words first, so the state never rests on colour.
+const ACT_WORD = {
+  missing: "No act claim: this token should name the agent acting for the user, and it does not.",
+  unchecked: "Should carry an act claim; this page cannot read the token, so it is not checked.",
+};
+const ActLine = ({ state, testId, className }) => (ACT_WORD[state] ? <span className={className} data-state={state} data-testid={testId}>{ACT_WORD[state]}</span> : null);
+
+export default function TokensView({ shown, selected, onSelect, JsonView, expectAct }) {
   const all = useMemo(() => tokensOf(shown), [shown]);
   const tokens = all; // every card, masked and unreadable included
   const readable = useMemo(() => all.filter((t) => t.payload), [all]);
@@ -233,12 +240,14 @@ export default function TokensView({ shown, selected, onSelect, JsonView }) {
                   <span className="tkc-card__top"><span className="step-num" aria-hidden="true">{t.idx}</span><b>{t.role}</b></span>
                   <span className="tkc-card__state">{t.masked ? "Masked by the lab: not decoded on this page" : "Could not be read"}</span>
                   {t.unreadable && <code className="tkc-card__raw">{t.raw}</code>}
+                  <ActLine state={actCheck(t, expectAct)} testId={`token-act-${t.idx}`} className="tkc-card__noact" />
                   <span className="tkc-card__seen ev-muted">{t.seen.map((s) => `step ${s.n} ${s.text}`).join(" · ")}</span>
                 </button>
               </li>
             );
             const life = lifetime(t.payload), secs = lifetimeSeconds(t.payload);
-            const chain = actChain(t.payload);
+            const actState = actCheck(t, expectAct);
+            const chain = actState === "missing" ? null : actChain(t.payload); // a nameless act is "No act claim", not a chain ending in "?"
             return (
               <li key={t.id}>
                 <button type="button" className="tkc-card" aria-pressed={cur?.id === t.id ? "true" : "false"} onClick={() => setPick(t.id)} data-testid={`token-card-${t.idx}`}>
@@ -249,6 +258,7 @@ export default function TokensView({ shown, selected, onSelect, JsonView }) {
                     <span className="tkc-life__t">{life ? `lives ${life}` : expiresAt(t.payload.exp) ? `expires ${expiresAt(t.payload.exp)}` : t.payload.jti ? "no expiry: one use (jti)" : "no expiry claim"}</span>
                   </span>
                   {chain && <span className="tkc-card__act">acting chain: {chain.map(host).join(" → ")}</span>}
+                  <ActLine state={actState} testId={`token-act-${t.idx}`} className="tkc-card__noact" />
                   <span className="tkc-card__seen ev-muted">{t.seen.map((s) => `step ${s.n} ${s.text}`).join(" · ")}</span>
                 </button>
               </li>
@@ -274,6 +284,7 @@ export default function TokensView({ shown, selected, onSelect, JsonView }) {
           <section className="tkc-detail" aria-label={`Token ${cur.idx}: ${cur.role}`} data-testid="tokens-detail">
             <h3 className="tkc-h"><span className="step-num" aria-hidden="true">{cur.idx}</span>{cur.role}</h3>
             <p className="tkc-what">{cur.what}</p>
+            <ActLine state={actCheck(cur, expectAct)} testId="tokens-detail-act" className="tkc-noact" />
             <p className="tkc-steps">
               {cur.seen.map((s) => <button key={`${s.n}${s.text}`} type="button" className="tkc-step" aria-pressed={selected === s.n ? "true" : "false"} onClick={() => onSelect(s.n)}>Step {s.n}: {s.text}</button>)}
             </p>
@@ -286,6 +297,7 @@ export default function TokensView({ shown, selected, onSelect, JsonView }) {
               <button type="button" className="tkc-step tkc-h__act" onClick={() => { setMode("encode"); window.requestAnimationFrame(() => document.querySelector('[data-testid="tokens-view"]')?.scrollIntoView({ block: "start", behavior: "smooth" })); }} data-testid="tokens-edit">Edit in Encoder</button>
             </h3>
             <p className="tkc-what">{cur.what}</p>
+            <ActLine state={actCheck(cur, expectAct)} testId="tokens-detail-act" className="tkc-noact" />
             <p className="tkc-steps">
               {cur.seen.map((s) => <button key={`${s.n}${s.text}`} type="button" className="tkc-step" aria-pressed={selected === s.n ? "true" : "false"} onClick={() => onSelect(s.n)}>Step {s.n}: {s.text}</button>)}
             </p>
