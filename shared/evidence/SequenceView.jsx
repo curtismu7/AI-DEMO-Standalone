@@ -32,6 +32,20 @@ const rowLabel = (h) => `${h.n} · ${txt(h.title)}${h.verdict && h.verdict !== "
 const textW = (s, font, measured) => measured[`${font}|${s}`] ?? s.length * CHAR_W * (FONT_SCALE[font] || 1);
 const labelW = (s, font, measured) => textW(s, font, measured) + 20;
 const noteW = (s, font, measured) => Math.max(150, textW(s, font, measured) + 32);
+// An actor's name in its lane box: one line when it fits, else two lines split at the space that keeps the longer line shortest (never
+// clipped: the box grows to the longest word and the lanes spread, the chart scrolling sideways; mock v2 acceptance, 2026-12-06).
+const nameW = (s) => s.length * CHAR_W;
+export function nameLines(label, room) {
+  const words = String(label).split(/\s+/).filter(Boolean);
+  if (words.length < 2 || nameW(label) <= room) return [String(label)];
+  let best = null;
+  for (let i = 1; i < words.length; i += 1) {
+    const lines = [words.slice(0, i).join(" "), words.slice(i).join(" ")];
+    const w = Math.max(...lines.map(nameW));
+    if (!best || w < best.w) best = { lines, w };
+  }
+  return best.lines;
+}
 
 // castHops: the whole run, so the actor lanes are drawn before the first hop lands and never move (default: the lanes of `hops`).
 // actorStrip: false drops the row of actor chips above the diagram, so the diagram's own lanes are the only actor display (default true).
@@ -159,16 +173,22 @@ export default function SequenceView({ hops = [], castHops = null, selected = nu
   // Fit: lay the lanes out across the scroller's width (text stays full size); scale down only if even MIN_COL lanes do not fit.
   const gaps = Math.max(cast.length - 1, 0);
   const fitCol = zoom === "fit" && boxW > 0 && gaps > 0 ? Math.max(MIN_COL, Math.min(COL, Math.floor((boxW - 2 * Math.max(BOX_W / 2 + 8, 80)) / gaps))) : COL;
-  const col = fitCol;
-  const laneBox = Math.min(BOX_W, col - 12);
+  // a lane box is never narrower than its actor's name on at most two lines (+ 16 px padding); lanes spread so boxes keep a 12 px gap
+  const nameRoom = cast.reduce((m, id) => Math.max(m, ...nameLines(actorOf(id, ranReal(castHops || shown, id)).label, 0).map(nameW)), 0) + 16;
+  const laneBox = Math.max(Math.min(BOX_W, fitCol - 12), nameRoom);
+  const col = Math.max(fitCol, laneBox + 12);
+  const wraps = cast.some((id) => nameLines(actorOf(id, ranReal(castHops || shown, id)).label, laneBox - 16).length > 1);
+  const topH = wraps ? 46 : 34, footH = wraps ? 40 : 28;
   const pad = zoom === "fit" && col < COL ? Math.max(laneBox / 2 + 8, 80) : Math.max(COL / 2, BOX_W / 2 + 8, half + 8);
   const colX = (id) => pad + cast.indexOf(id) * col;
   const width = pad * 2 + gaps * col;
-  const fitPct = boxW > 0 ? Math.max(ZOOM_MIN, Math.min(100, Math.floor((boxW / width) * 100))) : 100;
+  // Fit spreads the lanes across the width down to a readable column and never shrinks the drawing below its natural size: a run too wide
+  // for the box scrolls sideways (mock v2 acceptance, 2026-12-06: at 375 it was scaled until "Resource server" was clipped).
+  const fitPct = 100;
   const pct = zoom === "fit" ? fitPct : zoom;
   const zoomBy = (d) => setZoom((z) => Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, (z === "fit" ? fitPct : z) + d)));
   const footY = TOP + total * ROW - 22;
-  const height = footY + 34;
+  const height = footY + footH + 6;
   const mock = hops.some((h) => h.mock);
   const sel = focusHop ? `, step ${focusHop.n} selected` : "";
   const openActor = (id) => setActor((cur) => (cur === id ? null : id));
@@ -233,7 +253,7 @@ export default function SequenceView({ hops = [], castHops = null, selected = nu
 
         <div className="sq-scroll" ref={scrollRef}>
           <svg ref={svgRef} className="sq-svg" viewBox={`0 0 ${width} ${height}`} width={zoom === "fit" ? undefined : (width * zoom) / 100}
-            style={zoom === "fit" ? { width: "100%", maxWidth: `${width}px` } : undefined} data-zoom={zoom === "fit" ? "fit" : String(zoom)} role="group"
+            style={zoom === "fit" ? { width: "100%", maxWidth: `${width}px`, minWidth: `${width}px` } : undefined} data-zoom={zoom === "fit" ? "fit" : String(zoom)} role="group"
             aria-label={`Sequence diagram, ${total} steps${sel}`} data-testid="sequence-svg">
             <defs>
               <marker id={`${uid}a`} markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" className="sq-head" /></marker>
@@ -242,17 +262,24 @@ export default function SequenceView({ hops = [], castHops = null, selected = nu
             {cast.map((id) => {
               const x = colX(id);
               const a = actorOf(id, ranReal(castHops || shown, id));
-              const box = (y, h, ty, small, where) => (
-                <g role="button" tabIndex={-1} className="sq-lbtn" aria-label={`${a.label} actor details (${where})`} onClick={() => openActor(id)} onKeyDown={(e) => actorKey(e, id)}>
-                  <rect className="sq-lbox" x={x - laneBox / 2} y={y} width={laneBox} height={h} rx="7" />
-                  <text className={`sq-lt${small ? " sq-lt--sm" : ""}`} x={x} y={ty} textAnchor="middle">{a.label}</text>
-                </g>
-              );
+              const lines = nameLines(a.label, laneBox - 16);
+              const box = (y, h, small, where) => {
+                const step = small ? 15 : 17;
+                const ty = y + h / 2 + (small ? 4 : 5) - ((lines.length - 1) * step) / 2;
+                return (
+                  <g role="button" tabIndex={-1} className="sq-lbtn" aria-label={`${a.label} actor details (${where})`} onClick={() => openActor(id)} onKeyDown={(e) => actorKey(e, id)}>
+                    <rect className="sq-lbox" x={x - laneBox / 2} y={y} width={laneBox} height={h} rx="7" />
+                    <text className={`sq-lt${small ? " sq-lt--sm" : ""}`} x={x} y={ty} textAnchor="middle">
+                      {lines.length > 1 ? lines.map((l, k) => <tspan key={l} x={x} dy={k ? step : 0}>{l}</tspan>) : a.label}
+                    </text>
+                  </g>
+                );
+              };
               return (
                 <g key={id} className="sq-lane" style={{ "--lane": laneVar(id), "--lane-stroke": laneStroke(id) }} data-actor={id}>
-                  {box(4, 34, 26, false, "top")}
-                  <line className="sq-life" x1={x} y1="38" x2={x} y2={footY} />
-                  {box(footY, 28, footY + 19, true, "bottom")}
+                  {box(4, topH, false, "top")}
+                  <line className="sq-life" x1={x} y1={4 + topH} x2={x} y2={footY} />
+                  {box(footY, footH, true, "bottom")}
                 </g>
               );
             })}
@@ -292,10 +319,19 @@ export default function SequenceView({ hops = [], castHops = null, selected = nu
                   <line className="sq-msg" x1={x1} y1={y} x2={end} y2={y} markerEnd={`url(#${uid}${on ? "b" : "a"})`} />
                   <rect className="sq-albox" x={mid - w / 2} y={y - 25} width={w} height="20" rx="5" />
                   <text className="sq-al" x={mid} y={y - 11} textAnchor="middle">{label}</text>
-                  {/* the call line spans the arrow (at least the label), one line: method, path (a query as ?…) and status; the whole call is in its title */}
-                  <foreignObject x={Math.max(8, Math.min(mid - Math.max(w, Math.abs(x2 - x1) - 12) / 2, width - 8 - Math.max(w, Math.abs(x2 - x1) - 12)))} y={y + 4} width={Math.max(w, Math.abs(x2 - x1) - 12)} height="22">
-                    <div xmlns="http://www.w3.org/1999/xhtml" className="sq-call" style={{ fontSize: "var(--fs-sm)" }}><CallLine hop={h} hops={hops} compact shortQuery testId={`sequence-call-${h.n}`} /></div>
-                  </foreignObject>
+                  {/* the call line, one line: method, path (a query as ?…) and status; the whole call is in its title. It starts at the sender,
+                      below the arrowhead, on its own background, so it never sits on an arrowhead or under a lifeline (mock v2 acceptance, 2026-12-06) */}
+                  {(() => {
+                    const right = x2 >= x1;
+                    const want = Math.max(w, Math.abs(x2 - x1) - 12);
+                    const cw = Math.max(40, right ? Math.min(want, width - 8 - (x1 + 6)) : Math.min(want, x1 - 6 - 8));
+                    const cx = right ? x1 + 6 : x1 - 6 - cw;
+                    return (
+                      <foreignObject x={cx} y={y + 6} width={cw} height="22">
+                        <div xmlns="http://www.w3.org/1999/xhtml" className="sq-call" data-dir={right ? "right" : "left"} style={{ fontSize: "var(--fs-sm)" }}><CallLine hop={h} hops={hops} compact shortQuery testId={`sequence-call-${h.n}`} /></div>
+                      </foreignObject>
+                    );
+                  })()}
                 </g>
               );
             })}

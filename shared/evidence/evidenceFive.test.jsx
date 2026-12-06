@@ -345,7 +345,7 @@ describe("round 2 (mock v2 acceptance)", () => {
     ];
     render(<RunRecord hops={chat} />);
     expect(screen.getByTestId("rr-row-1")).toHaveTextContent("No API call");
-    expect(screen.getByTestId("rr-row-2")).toHaveTextContent("Reply to step 1");
+    expect(screen.getByTestId("rr-row-2")).toHaveTextContent("reply to step 1");
     expect(screen.getByTestId("rr-row-2")).not.toHaveTextContent("call 1");
     cleanup();
     render(<SequenceView hops={chat} selected={null} onSelect={() => {}} />);

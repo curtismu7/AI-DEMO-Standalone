@@ -101,6 +101,11 @@ foreignObject .ev-call { pointer-events: none; color: var(--text); font-family: 
 .sq-call .ev-call--compact { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sq-call .ev-call--compact :is(.ev-call__request, .ev-call__tool) { display: inline; white-space: nowrap; }
 .sq-call .ev-call--compact .ev-call__tool { margin-left: 6px; }
+/* The line starts at the sender (right of its lifeline for a call to the right, left of it for one to the left) on the page's own background,
+   so a lifeline or arrowhead never shows through the text (mock v2 acceptance, 2026-12-06). */
+.sq-call { display: flex; justify-content: flex-start; }
+.sq-call[data-dir="left"] { justify-content: flex-end; }
+.sq-call .ev-call--compact { max-width: 100%; padding: 0 4px; border-radius: 4px; background: var(--surface); text-align: start; }
 
 /* actor card: a FloatingDialog (shared/floating-dialog); the lane colour marks its top edge */
 .ev-actorcard-dialog.fd-panel { border-top-color: var(--lane); }
@@ -155,9 +160,11 @@ foreignObject .ev-call { pointer-events: none; color: var(--text); font-family: 
 .sdp__chg { color: var(--status-ok); font-family: var(--font-primary); font-size: var(--fs-sm); font-weight: 700; }
 .flow-detail { container: flow-detail / inline-size; }
 @media (min-width: 900px) {
-  .sdp__cols[data-rfc="on"] { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 0.9fr); }
-  .sdp__cols[data-rfc="off"] { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
-  .sdp__rfc { padding-left: 16px; border-left: 1px solid var(--border); }
+  /* The Request column gets the room (mock v2 acceptance, 2026-12-06: beside RFC info it was ~180 px at 1600 and URLs wrapped every 18
+     characters): two columns, What happened and Request, with RFC info under both. */
+  .sdp__cols[data-rfc="on"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }
+  .sdp__cols[data-rfc="off"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }
+  .sdp__rfc { grid-column: 1 / -1; padding-top: 12px; border-top: 1px solid var(--border); }
 }
 @container flow-detail (max-width: 699px) {
   .sdp__cols[data-rfc] { grid-template-columns: minmax(0, 1fr); }
@@ -219,6 +226,7 @@ foreignObject .ev-call { pointer-events: none; color: var(--text); font-family: 
 .rl2-ref:hover, .rl2-ref:focus-visible { border-color: var(--accent); color: var(--text); }
 
 /* Player */
+.ev-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .rl2-stage { display: grid; gap: 12px; padding: 18px 20px; border: 1px solid var(--border); border-top: 3px solid var(--lane, var(--accent)); border-radius: 14px; background: var(--surface); }
 .rl2-stage__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .rl2-stage__count { display: inline-flex; align-items: center; gap: 8px; }
