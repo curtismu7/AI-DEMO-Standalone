@@ -196,6 +196,7 @@ describe("RunObservability", () => {
     window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
     try {
       render(<RunObservability record={realRecord} source="real" />);
+      expect(screen.getByTestId("run-observability")).toHaveAttribute("data-narrow", "true");
       const table = screen.getByTestId("ro-table");
       expect(table).toHaveAttribute("role", "table");
       expect(table.querySelectorAll('[role="rowgroup"]')).toHaveLength(2);
@@ -203,6 +204,28 @@ describe("RunObservability", () => {
       expect(table.querySelectorAll('tr:not([role="row"])')).toHaveLength(0);
       expect(table.querySelectorAll('td:not([role="cell"])')).toHaveLength(0);
     } finally { window.matchMedia = original; }
+  });
+
+  test("a narrow panel on a wide screen stacks and gets table roles: narrow follows the panel's own width (at most 900px), not only the screen", () => {
+    const original = globalThis.ResizeObserver;
+    let width = 538;
+    globalThis.ResizeObserver = class { constructor(cb) { this.cb = cb; } observe(el) { this.cb([{ target: el, contentRect: { width } }]); } disconnect() {} };
+    try {
+      for (const [w, narrow] of [[538, true], [794, true], [900, true], [901, false], [1200, false]]) {
+        width = w;
+        const { unmount } = render(<RunObservability record={realRecord} source="real" />);
+        expect(screen.getByTestId("run-observability")).toHaveAttribute("data-narrow", String(narrow));
+        const table = screen.getByTestId("ro-table");
+        if (narrow) {
+          expect(table).toHaveAttribute("role", "table");
+          expect(table.querySelectorAll('td:not([role="cell"])')).toHaveLength(0);
+        } else {
+          expect(table).not.toHaveAttribute("role");
+          expect(table.querySelectorAll("[role]")).toHaveLength(0);
+        }
+        unmount();
+      }
+    } finally { globalThis.ResizeObserver = original; }
   });
 
   test("the panel is keyed by the run id: a new run resets, the same run keeps its open rows; a repeated row id cannot collide", () => {
