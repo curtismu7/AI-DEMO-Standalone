@@ -1,30 +1,44 @@
 # top-menu
 
 The standardized right side of the shell bar for every -LAB app, owner-approved
-2026-11-11 (mock: `shared/top-menu-mock.html`).
+2026-11-11; final-UI header layout approved 2026-11-29 (spec:
+`docs/specs/2026-11-29-final-ui-standard.md` §5, mock: `docs/final-ui-standard/after-shell.html`).
 
-Layout: three right-aligned control rows (brand + nav stay on the top line at the
-left). **Sign in stands alone** — absolutely centered on the top line; the app's
-`shell-bar` must set `position: relative` for the slot to position against it.
+Layout: ONE right-aligned row from 900px up (brand + nav stay on the top line at the
+left); below 600px the bar shows brand + Mode + a Menu button that opens a sheet with
+the nav (children) and the tools. **Sign in stands alone** — absolutely centered on the
+top line; the app's `shell-bar` must set `position: relative` for the slot and the
+View popover/sheet to position against it.
 
-Row 1: 1. `mode` — Mock/Real dropdown, accent-filled so it stands out, wired to `/api/mode`
-        2. `vertical` — industry selector, where the lab has verticals
-        3. `present` — presenter toggle, where the lab has one
-Row 2: 4. `talkTrack` — talk-track/script toggle (kept separate from Present; render
-            only where a script exists)
-        5. `shelfUrl` — Shelf link back to the launcher (or pass an existing `<ShelfLink/>` as `children`)
-        6. `help` — the lab's documentation: a link (new tab) when `href` is given, otherwise a
-            button that calls `onClick` (default: go to `#readme`); optional `label` (default
-            "Help") and `title`
-        7. `version` — About/version button (from the lab's VERSION file)
-        8. `onReset` — Reset button
-Row 3: 9. `theme` — Light / Dark / Auto dropdown
-       10. `fontSize` — S / M / L dropdown + A−/A+ steppers (root font via `--fs`)
-Plus:  `showSignIn` + `signedIn` — Sign in (the bar's one primary), shown only when Real
-            mode is active and the lab needs auth; shows "Signed in as …" + Sign out when in
-       `extra` / `children` — lab-specific controls, same chrome
+Row: 1. `mode` — Mock | Real SEGMENTED control (neutral; Real shows a lock and
+        "owner only" tooltip when not configured, wired to /api/mode)
+     2. `vertical` — industry selector, where the lab has verticals (hidden below 600px)
+     3. `present` — Present toggle, one name everywhere, shortcut P (icon + label; label
+        visually hidden 600–1199px)
+     4. `talkTrack` — talk-track/script toggle
+     5. `shelfUrl` — Shelf link with the external icon (label hidden 600–1199px). A lab without the
+        URL at hand passes `shelf` instead (`true`, or `{ apiUrl, headers, credentials }` for an opt-in
+        explicit path or when every request must carry the lab's headers). Without `shelf.apiUrl` TopMenu asks the lab's native `GET /api/shelf` (vendor
+        `shared/shelf-link-server`) once and shows the link when that returns a URL. With `shelf.apiUrl` that explicit URL is used instead. The request sends cookies (`credentials`
+        defaults to `"same-origin"`); without an explicit URL, the lab-proxy's `lab` cookie routes it to the lab
+        itself. Use it in place
+        of a `<ShelfLink/>` child, never with one
+     6. `help` — the lab's documentation (icon button; a link when `href` is given, otherwise
+        a button that calls `onClick`, default: go to `#readme`)
+     7. View menu — theme (System/Light/Dark) and text size (S/M/L + A−/A+) in ONE popover;
+        the same body is repeated in the phone sheet
+     8. `version` — About/version button (from the lab's VERSION file)
+     9. `onReset` — Reset button
+     `showSignIn` + `signedIn` — Sign in (the bar's one primary), shown only when Real
+        mode is active and the lab needs auth; shows "Signed in as …" + Sign out when in
+     `extra` / `children` — lab-specific controls / the bar's nav (repeated in the sheet)
 
-`mode.realHint` is the Real option's tooltip while Real is unavailable; pass
+The bar's visual block (container query `shell`, `.seg`, `.tbtn`, `.pop`, `.sheet`,
+`.mode-chip`, the 600/1199 container steps) lives in the SHARED `standalone-ui.css`
+so every lab and the mock agree; this component only owns its rows, the sign-in slot
+and the label chrome. Sizing: 56px one row from 900px up; at most 64px at 375px.
+
+`mode.realHint` is the Real side's tooltip while Real is unavailable; pass
 `mode.realHintAlways: true` to show it while Real is available too (off by default, so a
 lab's existing option titles do not change).
 
