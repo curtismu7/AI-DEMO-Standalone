@@ -264,15 +264,17 @@ export default function TopMenu({
     const bar = rootRef.current?.closest(".shell-bar--std");
     if (!bar) return undefined;
     let ro;
+    let raf = 0;
     if (typeof ResizeObserver === "function") {
-      ro = new ResizeObserver(() => fit());
+      // Refit on the next frame: a refit resizes .top-menu, which this observer also watches ("ResizeObserver loop" otherwise).
+      ro = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fit); });
       ro.observe(bar);
       ro.observe(rootRef.current);
       const navEl = bar.querySelector(".shell-bar__nav");
       if (navEl) ro.observe(navEl);
     }
     document.fonts?.ready?.then(() => fit());
-    return () => ro?.disconnect();
+    return () => { ro?.disconnect(); cancelAnimationFrame(raf); };
   }, [fit]);
 
   const closeSheet = (fn) => () => { setSheetOpen(false); fn?.(); };
