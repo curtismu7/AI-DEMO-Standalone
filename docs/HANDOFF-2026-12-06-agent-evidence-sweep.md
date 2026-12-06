@@ -207,7 +207,7 @@ Worked example: poppy-demo-LAB branch `mock/evidence-agent-v2` at the commit tra
    - Delete from the bar: `ShelfLink`, `VerifyMark`, `ModeToggle`, any theme toggle, the MOCK/REAL chip by the brand, and a Talk track tab when the lab has the Talk track toggle.
    - Move a Speed picker, Quick checks or a view switch out of the bar, into the page.
    - Delete every lab CSS rule the check's `CSS_28` matches (spec §9): `.shell-bar`, `.shell-brand`, `.shell-bar__nav`, `.top-menu`, `.tbtn`, `.tbtn__label`, `.shell__menu`, `.pop`, `.sheet`, and the bar's `.seg`.
-   - Run `node scripts/check-agent-standard.mjs --lab <lab>` from the meta checkout. Criterion 28 must say PASS (or N/A until the check is merged; say so).
+   - Run `node scripts/check-agent-standard.mjs --lab <lab>` from the meta checkout. Criterion 28 must say PASS. It is N/A until the lab vendors `ShellBar.jsx`, and before criterion 28 is in the check (PR after #1030); say which.
 
 ### c. Teaching leaves the demo view
 

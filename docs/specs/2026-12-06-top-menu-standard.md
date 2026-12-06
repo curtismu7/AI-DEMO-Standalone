@@ -351,7 +351,7 @@ tool row, so the 13 labs that pass their nav there, q4-targets and mock v2 show 
   buttons' font and box, since it draws larger, lighter text than its neighbours today; `StoryToggle`'s group label becomes "Demo or Story".
 - **Keep:** `pageScroll` install (criterion 27, #1025), the `/api/shelf` fetch, every
   existing test id.
-- **Tests:** `agent-ui-mocks/web/src/top-menu/topMenuStandard.test.jsx` and `test/top-menu-final-ui.test.mjs` assert: order of the tools for the full set and for the minimum set; each control's
+- **Tests** (added with the ShellBar PR #1043): `agent-ui-mocks/web/src/top-menu/topMenuStandard.test.jsx` and `test/top-menu-final-ui.test.mjs` assert: order of the tools for the full set and for the minimum set; each control's
   type (role, `aria-pressed`, `aria-haspopup`); the sheet holds every control the bar hides at 375; one View menu;
   no red in the bar (computed style against `--accent`); a 59px bar (56px row plus the rule) at 1600/1100/900/600 and ≤64px at 375 with a 60-character
   name and seven tabs; Escape and outside click for the View and Help menus.
@@ -366,7 +366,7 @@ tool row, so the 13 labs that pass their nav there, q4-targets and mock v2 show 
 > red in the bar; no lab CSS on the bar; a 56px row plus the 3px rule (a 59px bar) from 600px up, at most 64px at 375 including the rule, one row, never wrapping. Tests:
 > the tests in §7; in the browser, the walk in §10 at 1600, 1100, 900, 600 and 375 in both themes.
 
-## 9. Machine check (criterion 28 in `scripts/check-agent-standard.mjs`; built after PR #1030 merges)
+## 9. Machine check (criterion 28 in `scripts/check-agent-standard.mjs`, the checker #1030 added)
 
 Static, per lab, PASS / FAIL / N/A with file:line, held labs only (same `--enforce` / enforced-list rules as 24 to 27):
 - **N/A** when the lab has no `web/src` UI (status pages on the waiver list).
@@ -380,7 +380,9 @@ Static, per lab, PASS / FAIL / N/A with file:line, held labs only (same `--enfor
 - **One allowlisted extra:** `extra` names one element whose component is on `TOPMENU_EXTRA_ALLOW` (`WorkspaceSwitch`,
   `WorkspaceField`).
 - **No bar CSS:** lab CSS (not the vendored sheets) has no selector matching
-  `/\.(shell-bar|shell-brand|shell-bar__nav|top-menu|tbtn|tbtn__label|shell__menu|pop|sheet)\b/` (pattern `CSS_28`).
+  `.shell-bar`, `.shell-brand`, `.top-menu`, `.tbtn` or `.shell__menu` with any BEM suffix (`.shell-bar__nav`, `.tbtn__label`,
+  `.tbtn--icon`), or exactly `.pop` or `.sheet` (pattern `CSS_28`; `.popover-card` and `.sheet-music` do not match). A
+  byte-equal copy of the shared sheet is not lab CSS.
 - **No second theme control:** no `ThemeToggle`, `data-testid="theme-toggle"` or `toggleTheme` in `web/src`.
 - **Browser-only (listed, not checked here):** order and types as rendered, heights, no wrap, colours; they run in
   `scripts/ui-walk.mjs` (§10).
@@ -406,7 +408,7 @@ re-vendor. `docs/CONVERT-A-LAB-TO-FINAL-UI.md` Step 3 points at it:
 3. One catalogue entry per control with type, label, icon, position, states, ARIA, look, widths, test id and prop (§3).
 4. The mock shows the bar at 1600, 1100, 900, 600 and 375 in both themes, every control's states, the View menu open,
    the sheet open, and the maximum and minimum sets; Playwright run: no console errors, no sideways scroll at 375,
-   heights 56 / ≤64.
+   a 59px bar (56px row plus the rule) / ≤64.
 5. Owner questions are listed with a recommendation each (§6); nothing in `shared/` or a lab changed.
 
 ## Unhappy paths the standard covers
