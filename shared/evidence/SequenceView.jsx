@@ -3,7 +3,7 @@ import { Tag } from "./Tag";
 import CallLine from "./CallLine";
 import { callOf, callText, statusOf } from "./calls";
 import ActorCard from "./ActorCard";
-import { actorOf, actorsIn, isNote, laneStroke, laneVar, ranReal, readPref, stepKey, touches, txt, verdictWord, withSkipped, writePref, readsReal } from "./lanes";
+import { actorOf, actorsIn, isNote, labPrefKey, laneStroke, laneVar, ranReal, readPref, stepKey, touches, txt, verdictWord, withSkipped, writePref, readsReal } from "./lanes";
 import "./evidence.css";
 
 // Lifeline sequence diagram of one run, ported from AI-DEMO2's SequenceReelDiagram + SequenceActorHeader and driven by
@@ -24,7 +24,8 @@ const ZOOM_MIN = 20, ZOOM_MAX = 200, ZOOM_STEP = 10, ZOOM_DEFAULT = "fit";
 const FONTS = ["small", "medium", "large"];
 const SPEEDS = [{ ms: 1000, label: "1s" }, { ms: 1500, label: "1.5s" }, { ms: 2600, label: "2.6s" }, { ms: 4000, label: "4s" }, { ms: 6000, label: "6s" }];
 const SPEED_DEFAULT = 2600;
-const K = { zoom: "cal.ev.seq.zoom2", font: "cal.ev.seq.font", speed: "cal.ev.seq.speed" };
+// remembered per lab (criterion 26): each key carries the lab's id (lanes.js labPrefKey)
+const keysFor = (labId) => ({ zoom: labPrefKey("cal.ev.seq.zoom2", labId), font: labPrefKey("cal.ev.seq.font", labId), speed: labPrefKey("cal.ev.seq.speed", labId) });
 const STATE_WORD = { idle: "idle", done: "done", active: "working" };
 
 const rowLabel = (h) => `${h.n} · ${txt(h.title)}${h.verdict && h.verdict !== "ok" ? ` · ${verdictWord(h.verdict)}` : ""}`;
@@ -35,7 +36,9 @@ const noteW = (s, font, measured) => Math.max(150, textW(s, font, measured) + 32
 // castHops: the whole run, so the actor lanes are drawn before the first hop lands and never move (default: the lanes of `hops`).
 // actorStrip: false drops the row of actor chips above the diagram, so the diagram's own lanes are the only actor display (default true).
 // tools: buttons the evidence column puts at the right end of the controls bar (Details, Full screen), so they need no row of their own.
-export default function SequenceView({ hops = [], castHops = null, selected = null, onSelect, actorStrip = true, tools = null }) {
+// labId: the lab's id for the remembered zoom, text size and speed (EvidenceColumn passes it); default: the page path's first segment.
+export default function SequenceView({ hops = [], castHops = null, selected = null, onSelect, actorStrip = true, tools = null, labId }) {
+  const K = useMemo(() => keysFor(labId), [labId]);
   const uid = useId().replace(/[^A-Za-z0-9]/g, "");
   const [zoom, setZoom] = useState(() => { const v = readPref(K.zoom, (x) => x === "fit" || (Number(x) >= ZOOM_MIN && Number(x) <= ZOOM_MAX), ZOOM_DEFAULT); return v === "fit" ? v : Number(v); });
   const [boxW, setBoxW] = useState(0);
@@ -64,9 +67,9 @@ export default function SequenceView({ hops = [], castHops = null, selected = nu
     }
     if (Object.keys(next).length) setMeasured((m) => ({ ...m, ...next }));
   });
-  useEffect(() => writePref(K.zoom, zoom), [zoom]);
-  useEffect(() => writePref(K.font, font), [font]);
-  useEffect(() => writePref(K.speed, speed), [speed]);
+  useEffect(() => writePref(K.zoom, zoom), [K, zoom]);
+  useEffect(() => writePref(K.font, font), [K, font]);
+  useEffect(() => writePref(K.speed, speed), [K, speed]);
 
   // Hops that did not run (verdict skip) sit behind a chip, the way AI-DEMO2 collapses "hops not in this run"; expanded,
   // they are drawn faint AFTER every hop that ran. Hidden ones are out of the rows, the arrow keys and slow mode.
@@ -173,7 +176,9 @@ export default function SequenceView({ hops = [], castHops = null, selected = nu
 
   return (
     <section className="ev-root sq" data-font={font} aria-label="Sequence view" data-testid="sequence-view">
+      {/* Full screen never sits on a row of its own (criterion 20): the controls wrap inside .sq-bar__main, the end group stays on the first line */}
       <div className="sq-bar" role="toolbar" aria-label="Sequence controls">
+        <span className="sq-bar__main">
         {mock && <Tag state="info" title="Every hop here was produced by the lab's mock engine">MOCK engine</Tag>}
         <span className="sq-grp" role="group" aria-label="Zoom">
           <button type="button" aria-label="Zoom out" disabled={pct <= ZOOM_MIN} onClick={() => zoomBy(-ZOOM_STEP)}>−</button>
@@ -201,7 +206,8 @@ export default function SequenceView({ hops = [], castHops = null, selected = nu
           <Tag state="info" testId="slow-badge">Slow mode — {Math.min(revealed, total)}/{total}</Tag>
         </>)}
         <button type="button" aria-pressed={follow} onClick={() => setFollow((f) => !f)} title="Keep the current step in view">Follow flow</button>
-        {tools && <><span className="ev-spacer" />{tools}</>}
+        </span>
+        {tools && <span className="sq-bar__end">{tools}</span>}
       </div>
 
       <div className="sq-stage">

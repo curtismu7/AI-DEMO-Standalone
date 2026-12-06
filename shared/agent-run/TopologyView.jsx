@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Background, BackgroundVariant, Controls, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow, useUpdateNodeInternals } from "@xyflow/react";
+import { Background, BackgroundVariant, Controls, Handle, MarkerType, Panel, Position, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow, useUpdateNodeInternals } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { ArrowNoLabel, EdgeLabels, FitOpen, Passport, PassportActions } from "../diagram-kit/DiagramKit.jsx";
-import { boxPassport, sidePoint } from "../diagram-kit/diagramKit.js";
+import { DETOUR_SAG, boxPassport, sidePoint } from "../diagram-kit/diagramKit.js";
 import "../diagram-kit/diagram-kit.css";
-import { actorOf, actorsIn, laneVar, ranReal } from "../evidence/lanes";
+import { actorOf, actorsIn, laneStroke, laneVar, ranReal } from "../evidence/lanes";
 import { useContainerFit } from "./FlowView";
 import { useMediaQuery } from "./FlowControls";
 
@@ -43,6 +43,43 @@ export const sides = (a, b) => {
 // A reply along the same pair of boxes in the opposite direction leaves from the other side of the box and its label is nudged the other way.
 const isReply = (steps, i) => steps.slice(0, i).some((o) => o.from === steps[i].to && o.to === steps[i].from);
 const hasReply = (steps, i) => steps.slice(i + 1).some((o) => o.from === steps[i].to && o.to === steps[i].from);
+
+// Every arrow visible and distinct (mock v2 acceptance, 2026-12-06: ELK put four boxes in one row, so an arrow between non-neighbours ran
+// straight behind the middle box and on top of its neighbours' arrows). A straight arrow is kept only when the line between the two boxes
+// crosses no other box and no arrow already went that way; otherwise it detours: over the row (top to top) for a call, under it (bottom to
+// bottom) for a reply, or beside a column (right, or left for a reply). Each detour over the same pair of boxes on the same side goes
+// further out than the last, and a longer one further than a shorter one, so no two lie on top of each other. Routes are read from the
+// boxes' live positions, so they follow a drag, the ELK layout and Reset positions.
+const crosses = (a, b, c, size) => {
+  const [ax, ay, bx, by] = [a.x + size.width / 2, a.y + size.height / 2, b.x + size.width / 2, b.y + size.height / 2];
+  for (let k = 1; k < 24; k += 1) {
+    const x = ax + ((bx - ax) * k) / 24, y = ay + ((by - ay) * k) / 24;
+    if (x > c.x + 4 && x < c.x + size.width - 4 && y > c.y + 4 && y < c.y + size.height - 4) return true;
+  }
+  return false;
+};
+export function routeArrows(steps, pos, size = { width: 190, height: 56 }) {
+  const straight = new Set();
+  const detours = new Map();
+  return steps.map((h, i) => {
+    const a = pos[h.from], b = pos[h.to];
+    if (!a || !b) return { s: "r", t: "l" };
+    const [s, t] = sides(a, b);
+    const across = s === "l" || s === "r";
+    // a reply answers an earlier call between the same boxes; a step that repeats an earlier call in the same direction is a call again
+    const reply = isReply(steps, i) && !steps.slice(0, i).some((o) => o.from === h.from && o.to === h.to);
+    const blocked = Object.entries(pos).some(([id, c]) => id !== h.from && id !== h.to && c && crosses(a, b, c, size));
+    const key = `${h.from}>${h.to}`;
+    if (!reply && !blocked && !straight.has(key)) { straight.add(key); return { s, t }; }
+    const side = across ? (reply ? "b" : "t") : (reply ? "l" : "r");
+    const pair = `${[h.from, h.to].sort().join("|")}|${side}`;
+    const k = detours.get(pair) || 0;
+    detours.set(pair, k + 1);
+    const span = Math.hypot(b.x - a.x, b.y - a.y);
+    // a neighbour's reply keeps the 44 px dip; every box skipped and every earlier detour on that side takes it further out
+    return { s: side, t: side, sag: Math.round(DETOUR_SAG + Math.max(0, span - 400) * 0.2 + k * 30) };
+  });
+}
 
 // ELK layered auto-layout (criterion 26): boxes placed left to right in the order the run reaches them, arrows routed to cross as little as
 // possible. The snake below is the first paint (and the fallback if ELK fails or is slow); a supplied graph's own x/y always win.
@@ -175,18 +212,21 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView }) {
     const t = requestAnimationFrame(() => remeasure(nodeIds.split("\0")));
     return () => cancelAnimationFrame(t);
   }, [drawn.length, nodeIds, placed, remeasure]);
-  const edges = drawn.map(({ h, i }) => {
-    let [a, b] = sides(livePositions[h.from], livePositions[h.to]);
-    if (isReply(steps, i)) [a, b] = a === "l" || a === "r" ? ["b", "b"] : ["r", "r"];
+  // Routes are worked out over every step drawn so far, in run order, so an arrow never changes its route when a later one appears.
+  const routes = routeArrows(drawn.map(({ h }) => h), livePositions);
+  const edges = drawn.map(({ h }, k) => {
+    const { s: a, t: b, sag } = routes[k];
     const now = nowN === h.n;
     return {
-      // the newest (or selected) arrow is lit; it moves only when motion is allowed (reduced motion: lit, not animated)
+      // the newest (or selected) arrow is lit in its SENDER's lane colour (owner: red only for primary actions and refusals); it moves
+      // only when motion is allowed (reduced motion: lit, not animated). A refused or held hop keeps its status colour (the stylesheet).
       id: `h${h.n}`, source: h.from, target: h.to, sourceHandle: `s-${a}`, targetHandle: `t-${b}`, type: "arrow", animated: now && !reduced,
       className: `tp-edge${now ? " tp-edge--now" : ""}${h.verdict === "deny" ? " tp-edge--deny" : ""}${h.verdict === "held" || h.verdict === "obligation" ? " tp-edge--warn" : ""}`,
+      style: { "--lane": laneStroke(h.from) }, data: sag ? { sag } : undefined,
       markerEnd: { type: MarkerType.ArrowClosed },
     };
   });
-  const labels = drawn.map(({ h, i }, k) => ({ id: `h${h.n}`, text: `${h.n}. ${h.title}`, source: h.from, target: h.to, sourceHandle: edges[k].sourceHandle, targetHandle: edges[k].targetHandle, active: nowN === h.n, dim: false, prefer: isReply(steps, i) ? 16 : hasReply(steps, i) ? -16 : 0 }));
+  const labels = drawn.map(({ h, i }, k) => ({ id: `h${h.n}`, text: `${h.n}. ${h.title}`, source: h.from, target: h.to, sourceHandle: edges[k].sourceHandle, targetHandle: edges[k].targetHandle, sag: routes[k].sag, active: nowN === h.n, dim: false, prefer: routes[k].sag ? 0 : isReply(steps, i) ? 16 : hasReply(steps, i) ? -16 : 0 }));
   const actions = useMemo(() => ({
     open: (id) => setOpen(id), close: () => setOpen(null),
     link: (id) => { const u = new URL(window.location.href); u.searchParams.set("box", id); return u.toString(); },
@@ -195,13 +235,14 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView }) {
 
   return (
     <>
-    <div className="tp-tools"><button type="button" className="tp-reset" onClick={resetPositions}>Reset positions</button></div>
     <div ref={canvas} className="tp-canvas" data-testid="topology-canvas">
       <PassportActions.Provider value={actions}>
         <ReactFlow zoomOnScroll={false} preventScrolling={false} nodes={nodes} edges={edges} onNodesChange={onNodesChange} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView fitViewOptions={FIT} nodesConnectable={false} nodesFocusable={false} minZoom={0.3}
           onNodeClick={(_, n) => setOpen((o) => (o === n.id ? null : n.id))} onPaneClick={() => setOpen(null)} proOptions={{ hideAttribution: true }}>
           <Background variant={BackgroundVariant.Dots} gap={18} />
           <Controls showInteractive={false} fitViewOptions={FIT} />
+          {/* with the canvas's own controls, never a row of its own (mock v2 acceptance, 2026-12-06) */}
+          <Panel position="top-right" className="tp-reset-panel"><button type="button" className="tp-reset" onClick={resetPositions}>Reset positions</button></Panel>
           <EdgeLabels items={labels} pointFor={(box, handle) => sidePoint(box, String(handle).split("-")[1])} fallback={{ w: 150, h: 56 }} onSelect={pick} />
           <FitOpen open={open} closePadding={FIT.padding} />
         </ReactFlow>

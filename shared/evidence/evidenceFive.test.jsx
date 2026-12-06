@@ -8,6 +8,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import MovieReel, { SPEEDS } from "./MovieReel";
 import RunRecord, { outcomeOf } from "./RunRecord";
 import SequenceView from "./SequenceView";
+import CallLine from "./CallLine";
 
 const css = () => fs.readFileSync(path.join(process.cwd(), "src", "evidence", "evidence.css"), "utf8");
 const motion = (reduce) => vi.stubGlobal("matchMedia", (q) => ({ matches: reduce && /reduce/.test(q), media: q, addEventListener() {}, removeEventListener() {} }));
@@ -213,7 +214,7 @@ describe("Run record", () => {
     expect(screen.getByTestId("rr-row-1")).not.toHaveTextContent("client_id=a");
     expect(screen.getByTestId("rr-row-2")).toHaveTextContent("200 to call 1");
     expect(screen.getByTestId("rr-row-4")).toHaveTextContent("reply to call 3");
-    expect(screen.getByTestId("rr-row-5")).toHaveTextContent("no API call");
+    expect(screen.getByTestId("rr-row-5")).toHaveTextContent("No API call");
     fireEvent.click(screen.getByTestId("rr-row-3"));
     expect(onSelect).toHaveBeenCalledWith(3);
   });
@@ -258,5 +259,109 @@ describe("Sequence lane colour (arrows and box outlines only)", () => {
     // lane strokes read the contrast-kept stroke, and no fill takes the lane
     expect(sheet).toMatch(/\.sq-msg \{ stroke: var\(--lane-stroke, var\(--lane, var\(--muted\)\)\); stroke-width: 2\.5; \}/);
     expect(sheet).not.toMatch(/\.sq-(msg|albox|lbox|actor)[^{]*\{[^}]*(fill|background): var\(--lane/);
+  });
+});
+
+// Mock v2 acceptance (2026-12-06): findings 5, 6, 8 and 11 (the nits).
+describe("round 2 (mock v2 acceptance)", () => {
+  const run = [H(1, { from: "browser", to: "agent" }), H(2, { from: "agent", to: "api" }), H(3, { from: "api", to: "agent" })];
+  const flat = () => css().replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
+
+  test("5: on first open (nothing selected) the card shown on the stage is the current one", () => {
+    render(<MovieReel hops={run} selected={null} onSelect={() => {}} />);
+    expect(stageN()).toBe(1);
+    expect(screen.getByTestId("frame-1")).toHaveAttribute("aria-current", "step");
+    expect(screen.getByTestId("frame-2")).not.toHaveAttribute("aria-current");
+  });
+
+  test("6: a step is coloured by its SENDER's lane: filmstrip cards, the stage outline and the strip; the route keeps one colour per box", () => {
+    render(<MovieReel hops={run} selected={2} onSelect={() => {}} />);
+    const card = screen.getByTestId("frame-2");
+    expect(card.style.getPropertyValue("--lane")).toBe("var(--lane-agent)");
+    expect(card.style.getPropertyValue("--lane-stroke")).toContain("--sq-stroke-agent");
+    expect(screen.getByTestId("reel-stage").style.getPropertyValue("--lane")).toBe("var(--lane-agent)");
+    const route = screen.getByTestId("reel-stage").querySelectorAll(".rl2-actor");
+    expect([...route].map((r) => r.style.getPropertyValue("--lane"))).toEqual(["var(--lane-agent)", "var(--lane-api)"]);
+    cleanup();
+    render(<MovieReel hops={run} selected={3} onSelect={() => {}} strip />);
+    expect(screen.getByTestId("frame-3").style.getPropertyValue("--lane")).toBe("var(--lane-api)");
+  });
+
+  test("11: the stage's live region announces only the step number and title, not the whole stage", () => {
+    render(<MovieReel hops={[{ ...run[0], spec: { mandate: "Must sign", why: "Because", failure: "Breaks" } }]} selected={1} onSelect={() => {}} />);
+    expect(screen.getByTestId("reel-stage")).not.toHaveAttribute("aria-live");
+    const said = screen.getByTestId("reel-announce");
+    expect(said).toHaveAttribute("aria-live", "polite");
+    expect(said.textContent).toBe("Step 1 of 1: Step 1");
+  });
+
+  test("8: at 375 wide Fit never shrinks the lanes below a readable column: long names wrap and the chart scrolls sideways", () => {
+    const desc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get() { return this.classList?.contains("sq-scroll") ? 343 : 0; } });
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    try {
+      const cast = [H(1, { from: "browser", to: "agent" }), H(2, { from: "agent", to: "gateway" }), H(3, { from: "gateway", to: "api" }), H(4, { from: "api", to: "idp" })];
+      render(<SequenceView hops={cast} selected={null} onSelect={() => {}} />);
+      const svg = screen.getByTestId("sequence-svg");
+      const w = Number(svg.getAttribute("viewBox").split(" ")[2]);
+      expect(w).toBeGreaterThan(343);
+      expect(svg.style.minWidth).toBe(`${w}px`); // drawn at full size: the scroller scrolls sideways, nothing shrinks
+      // "Resource server" is wider than its lane box on one line: it wraps onto two, inside the box
+      const lane = svg.querySelector('[data-actor="api"]');
+      const box = lane.querySelector(".sq-lbox");
+      const lines = [...lane.querySelectorAll(".sq-lt")[0].querySelectorAll("tspan")].map((t) => t.textContent);
+      expect(lines).toEqual(["Resource", "server"]);
+      expect(Number(box.getAttribute("width"))).toBeGreaterThanOrEqual("Resource".length * 9 + 8);
+      // boxes never touch: a gap between neighbouring lane boxes
+      const boxes = [...svg.querySelectorAll('.sq-lane > g:first-child .sq-lbox')].map((b) => [Number(b.getAttribute("x")), Number(b.getAttribute("width"))]);
+      for (let i = 1; i < boxes.length; i += 1) expect(boxes[i][0] - (boxes[i - 1][0] + boxes[i - 1][1])).toBeGreaterThanOrEqual(8);
+    } finally {
+      if (desc) Object.defineProperty(HTMLElement.prototype, "clientWidth", desc);
+    }
+  });
+
+  test("11: the request line starts at the sender, below the arrowhead, on its own background (it never sits on an arrowhead or a lifeline)", () => {
+    const hops = [H(1, { from: "agent", to: "gateway", request: { method: "POST", url: "https://gw.example/a/very/long/path/that/is/wider/than/the/arrow" } }), H(2, { from: "gateway", to: "agent", answers: 1, response: { status: 200 } })];
+    const { container } = render(<SequenceView hops={hops} selected={null} onSelect={() => {}} />);
+    const fo = [...container.querySelectorAll("foreignObject")];
+    const xOf = (id) => Number(container.querySelector(`[data-actor="${id}"] .sq-life`).getAttribute("x1"));
+    const [ag, gw] = [xOf("agent"), xOf("gateway")];
+    // rightward: starts just right of the sender's lifeline
+    expect(Number(fo[0].getAttribute("x"))).toBeGreaterThan(ag);
+    expect(fo[0].querySelector(".sq-call").dataset.dir).toBe("right");
+    // leftward: ends just left of the sender's lifeline, text aligned to it
+    expect(Number(fo[1].getAttribute("x")) + Number(fo[1].getAttribute("width"))).toBeLessThan(gw);
+    expect(fo[1].querySelector(".sq-call").dataset.dir).toBe("left");
+    // below the arrowhead (9 px tall, centred on the arrow)
+    const arrowY = Number(container.querySelector('[data-testid="row-1"] .sq-msg').getAttribute("y1"));
+    expect(Number(fo[0].getAttribute("y"))).toBeGreaterThanOrEqual(arrowY + 5);
+    expect(flat()).toMatch(/\.sq-call \.ev-call--compact \{[^}]*background: var\(--surface\)/);
+  });
+
+  test("11: one wording everywhere for a step that is no API call (a chat message), and its answer is a reply to that step", () => {
+    const chat = [
+      { n: 1, kind: "prompt", from: "browser", to: "agent", title: "Ask", verdict: "ok", request: { body: { message: "hi" } } },
+      { n: 2, kind: "reply", from: "agent", to: "browser", title: "Answer", verdict: "ok", response: { body: { text: "ok" } } },
+    ];
+    render(<RunRecord hops={chat} />);
+    expect(screen.getByTestId("rr-row-1")).toHaveTextContent("No API call");
+    expect(screen.getByTestId("rr-row-2")).toHaveTextContent("Reply to step 1");
+    expect(screen.getByTestId("rr-row-2")).not.toHaveTextContent("call 1");
+    cleanup();
+    render(<SequenceView hops={chat} selected={null} onSelect={() => {}} />);
+    expect(screen.getByTestId("sequence-call-1")).toHaveTextContent("No API call");
+    cleanup();
+    render(<MovieReel hops={chat} selected={1} onSelect={() => {}} />);
+    expect(screen.getByTestId("reel-call-1")).toHaveTextContent("No API call");
+    cleanup();
+    render(<CallLine hop={chat[1]} hops={chat} />);
+    expect(screen.getByTestId("api-call")).toHaveTextContent("Answer to step 1");
+    expect(document.body.textContent).not.toMatch(/No recorded request line/);
+  });
+
+  test("11: the step detail gives the Request column room (RFC info sits under both columns)", () => {
+    const rules = flat();
+    expect(rules).toMatch(/\.sdp__cols\[data-rfc="on"\] \{ grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1\.5fr\); \}/);
+    expect(rules).toMatch(/\.sdp__rfc \{[^}]*grid-column: 1 \/ -1/);
   });
 });

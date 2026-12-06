@@ -97,6 +97,8 @@ export default function StepDetailPanel({ hops = [], selected = null, onSelect, 
       onKeyDown={(e) => { if (e.key === "Escape") onClose?.(); }}>
       <div className="sdp__head">
         <span className="sdp__num" aria-hidden="true">{h.n}</span>
+        {/* Full screen and close stay on the title's line (criterion 20): the other controls wrap inside .sdp__headmain */}
+        <div className="sdp__headmain">
         <div className="sdp__title">
           <h3>{txt(h.title)}</h3>
           <span className="ev-muted">{from.label} → {to.label}</span>{" "}
@@ -112,8 +114,13 @@ export default function StepDetailPanel({ hops = [], selected = null, onSelect, 
         <button type="button" aria-pressed={rfc} onClick={toggleRfc} data-testid="rfc-toggle">RFC info</button>
         <button type="button" aria-label="Previous step" disabled={!prev} onClick={() => prev && onSelect?.(prev.n)}>‹ Prev</button>
         <button type="button" aria-label="Next step" disabled={!next} onClick={() => next && onSelect?.(next.n)}>Next ›</button>
-        {onFullScreen && <button ref={fullScreenRef} type="button" data-testid="detail-fullscreen" aria-label={fullScreen ? "Exit full screen details" : "Full screen details"} onClick={onFullScreen}>{fullScreen ? "Exit full screen" : "Full screen"}</button>}
-        {onClose && <button type="button" aria-label="Close step detail" onClick={onClose}>×</button>}
+        </div>
+        {(onFullScreen || onClose) && (
+          <span className="sdp__end">
+            {onFullScreen && <button ref={fullScreenRef} type="button" data-testid="detail-fullscreen" aria-label={fullScreen ? "Exit full screen details" : "Full screen details"} onClick={onFullScreen}>{fullScreen ? "Exit full screen" : "Full screen"}</button>}
+            {onClose && <button type="button" aria-label="Close step detail" onClick={onClose}>×</button>}
+          </span>
+        )}
       </div>
 
       <CallLine hop={h} hops={hops} testId="step-call" />

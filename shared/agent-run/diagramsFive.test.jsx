@@ -226,3 +226,65 @@ describe("refits", () => {
     expect(rf.fit.length).toBeGreaterThan(0);
   });
 });
+
+// Mock v2 acceptance (2026-12-06), findings 1, 2 and 11: the lit arrow is its sender's lane colour (red only for primary actions and
+// refusals); an arrow never hides behind a box or on top of another arrow; Reset positions sits with the canvas's own controls.
+describe("Topology round 2 (mock v2 acceptance)", () => {
+  const row = [H(1, "agent", "gateway"), H(2, "gateway", "authorize"), H(3, "gateway", "mcp"), H(4, "gateway", "agent"), H(5, "agent", "gateway")];
+  const css = () => fs.readFileSync(path.join(process.cwd(), "src", "agent-run", "agent-run.css"), "utf8").replace(/\s+/g, " ");
+
+  it("the lit arrow carries its sender's lane colour and the stylesheet never strokes it with the accent", async () => {
+    render(<TopologyView hops={run} shown={run.slice(0, 1)} selected={null} onSelect={() => {}} runKey="lane" />);
+    await flush();
+    const now = rf.last.edges.find((e) => /tp-edge--now/.test(e.className));
+    expect(now.style["--lane"]).toBe("var(--sq-stroke-agent, var(--lane-agent))");
+    const nowRules = [...css().matchAll(/\.tp-edge--now[^{]*\{([^}]*)\}/g)].map((m) => m[1]).join(";");
+    expect(nowRules).toMatch(/stroke: var\(--lane/);
+    expect(nowRules).not.toMatch(/--accent/);
+    // the active label is drawn in text colour on Topology, never the accent
+    expect(css()).toMatch(/\.tp-canvas \{[^}]*--dk-active: var\(--text\)/);
+    // a refusal and a hold still win over the lane colour
+    expect(css()).toMatch(/\.tp-edge\.tp-edge--deny \.react-flow__edge-path \{[^}]*stroke: var\(--status-deny\)/);
+  });
+
+  it("the light-theme lane strokes apply under the Topology canvas too (3:1 on white)", () => {
+    const ev = fs.readFileSync(path.join(process.cwd(), "src", "evidence", "evidence.css"), "utf8").replace(/\s+/g, " ");
+    expect(ev).toMatch(/\.sq, \.rl2, \.rl2-strip, \.tp-canvas \{ --sq-stroke-page/);
+  });
+
+  it("an arrow that would pass behind a box arcs over the row; a reply arcs under; a repeated arrow takes its own arc", async () => {
+    render(<TopologyView hops={row} shown={row} selected={null} onSelect={() => {}} runKey="arc" />);
+    await flush();
+    const e = Object.fromEntries(rf.last.edges.map((x) => [x.id, x]));
+    // agent, gateway, authorize, mcp in one row: 1 and 2 are neighbours, drawn straight
+    expect([e.h1.sourceHandle, e.h1.targetHandle]).toEqual(["s-r", "t-l"]);
+    expect([e.h2.sourceHandle, e.h2.targetHandle]).toEqual(["s-r", "t-l"]);
+    // 3 skips authorize: over the top, deeper than the default detour
+    expect([e.h3.sourceHandle, e.h3.targetHandle]).toEqual(["s-t", "t-t"]);
+    expect(e.h3.data.sag).toBeGreaterThan(44);
+    // 4 answers 1: under the row
+    expect([e.h4.sourceHandle, e.h4.targetHandle]).toEqual(["s-b", "t-b"]);
+    // 5 repeats 1 in the same direction: it must not lie on top of it
+    expect([e.h5.sourceHandle, e.h5.targetHandle]).toEqual(["s-t", "t-t"]);
+    // no two arrows share the same handles AND the same depth
+    const keys = rf.last.edges.map((x) => `${x.source}${x.sourceHandle}>${x.target}${x.targetHandle}@${x.data?.sag ?? 0}`);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("the arcs follow the boxes: after ELK lands and on a drag the routes are recomputed from the live positions", async () => {
+    render(<TopologyView hops={row} shown={row.slice(0, 3)} selected={null} onSelect={() => {}} runKey="arc2" />);
+    await flush();
+    expect(rf.last.edges.find((x) => x.id === "h3").sourceHandle).toBe("s-t");
+    // the visitor drags authorize well below the row: nothing stands between gateway and mcp any more, so hop 3 is drawn straight
+    act(() => { rf.last.onNodesChange([{ type: "position", id: "authorize", dragging: true, position: { x: 480, y: 600 } }]); });
+    expect([rf.last.edges.find((x) => x.id === "h3").sourceHandle, rf.last.edges.find((x) => x.id === "h3").targetHandle]).toEqual(["s-r", "t-l"]);
+  });
+
+  it("Reset positions sits inside the canvas with its controls, not on a row of its own", async () => {
+    render(<TopologyView hops={run} shown={run} selected={null} onSelect={() => {}} runKey="rst" />);
+    await flush();
+    const btn = screen.getByRole("button", { name: "Reset positions" });
+    expect(screen.getByTestId("topology-canvas").contains(btn)).toBe(true);
+    expect(document.querySelector(".tp-tools")).toBeNull();
+  });
+});

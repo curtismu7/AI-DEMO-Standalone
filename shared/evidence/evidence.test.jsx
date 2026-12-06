@@ -616,7 +616,7 @@ describe("reel request chip: path only, never cut", () => {
     const cur = [...css.matchAll(/\.rl2-thumb\[aria-current="step"\]\s*\{([^}]*)\}/g)].map((m) => m[1]).join(";");
     expect(cur).toMatch(/var\(--lane-stroke/);
     render(<MovieReel hops={[Q]} selected={1} onSelect={() => {}} />);
-    expect(screen.getByTestId("frame-1").style.getPropertyValue("--lane-stroke")).toContain("--sq-stroke-idp");
+    expect(screen.getByTestId("frame-1").style.getPropertyValue("--lane-stroke")).toContain("--sq-stroke-browser"); // the sender's lane (owner, 2026-12-06)
   });
 });
 

@@ -28,6 +28,10 @@
 /* ===== toolbar (sequence and reel) ===== */
 .sq-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
 .sq-bar button, .sq-bar select { min-height: 32px; padding: 0 10px; font-size: var(--fs-xs); }
+/* Full screen never sits on a row of its own (criterion 20; mock v2 acceptance, 2026-12-06): the bar's controls wrap inside .sq-bar__main,
+   and the end group (Details, Full screen) keeps the first line's right end. The step detail's header does the same. */
+.sq-bar__main { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1 1 0; min-width: 0; }
+.sq-bar__end { display: flex; align-items: center; gap: 6px; flex: none; margin-left: auto; align-self: flex-start; }
 .sq-grp { display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-xs); }
 .sq-grp button { min-height: 30px; padding: 0 8px; }
 .sq-sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 3px; }
@@ -128,7 +132,9 @@ foreignObject .ev-call { pointer-events: none; color: var(--text); font-family: 
 
 /* ===== step detail ===== */
 .sdp { gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-top-color: var(--accent); border-radius: 10px; background: var(--bg-lab); font-size: max(var(--fs-sm), calc(1rem * var(--ev-scale))); }
-.sdp__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sdp__head { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 8px; }
+.sdp__headmain { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1 1 0; min-width: 0; }
+.sdp__end { display: flex; align-items: center; gap: 8px; flex: none; }
 .sdp__head button { min-height: 32px; padding: 0 10px; font-size: var(--fs-xs); }
 .sdp__num { display: inline-flex; align-items: center; justify-content: center; width: 1.9rem; height: 1.9rem; border-radius: 50%; background: var(--surface-2); color: var(--text); font-weight: 800; box-shadow: inset 0 -3px 0 var(--accent-line); }
 .sdp__title { min-width: 0; }
@@ -278,7 +284,7 @@ foreignObject .ev-call { pointer-events: none; color: var(--text); font-family: 
 /* A lane stroke keeps 3:1 on the Sequence background (--surface) in both themes. In the light theme these lanes miss it (1.3 to 3.0:1 on white),
    so their stroke is mixed toward --text until it passes; every other lane, and every lane in the dark theme, is the lane colour itself.
    The pairs are asserted by test/palette-contrast.test.mjs in the meta repo. */
-.sq, .rl2, .rl2-strip {
+.sq, .rl2, .rl2-strip, .tp-canvas {
   --sq-stroke-page: color-mix(in srgb, var(--lane-page) 90%, var(--text));
   --sq-stroke-hitl: color-mix(in srgb, var(--lane-hitl) 90%, var(--text));
   --sq-stroke-a2a: color-mix(in srgb, var(--lane-a2a) 80%, var(--text));
@@ -295,13 +301,13 @@ foreignObject .ev-call { pointer-events: none; color: var(--text); font-family: 
   --sq-stroke-database: color-mix(in srgb, var(--lane-database) 55%, var(--text));
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) :is(.sq, .rl2, .rl2-strip) {
+  :root:not([data-theme="light"]) :is(.sq, .rl2, .rl2-strip, .tp-canvas) {
     --sq-stroke-page: initial; --sq-stroke-hitl: initial; --sq-stroke-a2a: initial; --sq-stroke-mcp: initial; --sq-stroke-gateway: initial;
     --sq-stroke-credentials: initial; --sq-stroke-idp: initial; --sq-stroke-mcp-as: initial; --sq-stroke-authorize: initial; --sq-stroke-bff: initial;
     --sq-stroke-registry: initial; --sq-stroke-llm: initial; --sq-stroke-api: initial; --sq-stroke-database: initial;
   }
 }
-:root[data-theme="dark"] :is(.sq, .rl2, .rl2-strip) {
+:root[data-theme="dark"] :is(.sq, .rl2, .rl2-strip, .tp-canvas) {
   --sq-stroke-page: initial; --sq-stroke-hitl: initial; --sq-stroke-a2a: initial; --sq-stroke-mcp: initial; --sq-stroke-gateway: initial;
   --sq-stroke-credentials: initial; --sq-stroke-idp: initial; --sq-stroke-mcp-as: initial; --sq-stroke-authorize: initial; --sq-stroke-bff: initial;
   --sq-stroke-registry: initial; --sq-stroke-llm: initial; --sq-stroke-api: initial; --sq-stroke-database: initial;

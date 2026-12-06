@@ -8,6 +8,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import EvidenceColumn from "./EvidenceColumn";
 import TokensView from "./TokensView";
 import AgentColumn from "./AgentColumn";
+import AgentRunLayout from "./AgentRunLayout";
 import { installRightDragScroll } from "./rightDragScroll";
 
 const b64u = (v) => btoa(JSON.stringify(v)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -314,5 +315,68 @@ describe("Tokens encoded and decoded text is readable", () => {
     const card = screen.getByTestId("token-card-1");
     expect(card.textContent).not.toMatch(/lives 0 s|no expiry/);
     expect(card.textContent).toMatch(/expires 2033-05-18 03:33 UTC/);
+  });
+});
+
+// Mock v2 acceptance (2026-12-06), findings 3, 7 and 10.
+describe("round 2 (mock v2 acceptance)", () => {
+  const css = () => fs.readFileSync(path.join(process.cwd(), "src", "agent-run", "agent-run.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
+  const rules = (sel) => [...css().matchAll(new RegExp(`${sel}[^{,]*\\{([^}]*)\\}`, "g"))].map((m) => m[1]).join(";");
+
+  it("Tokens: the lifetime bar, the chain numbers and the chosen card are never the accent red (no token here failed a check)", () => {
+    render(<TokensView shown={hops} selected={null} onSelect={() => {}} />);
+    const card = screen.getByTestId("token-card-1");
+    const badge = card.querySelector(".tkc-card__top > span");
+    expect(badge.className).toBe("tkc-num"); // not the lab's .step-num, which a lab may paint in its accent
+    expect(rules("\\.tkc-num")).not.toMatch(/accent/);
+    expect(rules("\\.tkc-life__bar")).not.toMatch(/accent/);
+    expect(rules('\\.tkc-card\\[aria-pressed="true"\\]')).not.toMatch(/accent/);
+  });
+
+  it("Full screen never sits on a row of its own: before a run it stays at the end of the view-tab row, which never wraps it away", () => {
+    render(<EvidenceColumn hops={[]} shown={[]} started={false} selected={null} onSelect={() => {}} />);
+    const fs1 = screen.getByTestId("evidence-fullscreen");
+    expect(fs1.parentElement.className).toBe("evcol__tabend");
+    expect(rules("\\.evcol__tabrow")).toMatch(/flex-wrap: nowrap/);
+    expect(rules("\\.evcol__tabrow > \\.evtabs")).toMatch(/flex: 1 1 0/);
+    expect(rules("\\.evcol__tabend")).toMatch(/flex: none/);
+  });
+
+  it("Full screen in Sequence's toolbar and the step detail stays on the first line: its own end group, beside a wrapping group", () => {
+    render(<EvidenceColumn {...base} selected={1} />);
+    const bar = screen.getByRole("toolbar", { name: "Sequence controls" });
+    const fsBtn = within(bar).getByTestId("evidence-fullscreen");
+    expect(fsBtn.parentElement.className).toBe("sq-bar__end");
+    expect(bar.querySelector(":scope > .sq-bar__main")).not.toBeNull();
+    const detailFs = screen.getByTestId("detail-fullscreen");
+    expect(detailFs.parentElement.className).toBe("sdp__end");
+    const ev = fs.readFileSync(path.join(process.cwd(), "src", "evidence", "evidence.css"), "utf8").replace(/\s+/g, " ");
+    expect(ev).toMatch(/\.sq-bar__main \{[^}]*flex: 1 1 0/);
+    expect(ev).toMatch(/\.sq-bar__end \{[^}]*flex: none/);
+    expect(ev).toMatch(/\.sdp__headmain \{[^}]*flex: 1 1 0/);
+    expect(ev).toMatch(/\.sdp__end \{[^}]*flex: none/);
+  });
+
+  it("storage per lab: the labId the lab gives AgentRunLayout keys the Run record, Sequence's zoom, text size and speed, and the fold", () => {
+    window.history.replaceState({}, "", "/"); // a lab at the origin root that passes its own id
+    render(<AgentRunLayout labId="/poppy-demo/" agent={<AgentColumn agent={{ initials: "A", name: "Agent" }} turns={[]} starter={{ title: "Hi", blurb: "x" }} composer={{ kind: "chat", onSubmit: () => {} }} />}
+      evidence={<EvidenceColumn {...base} />} />);
+    fireEvent.click(screen.getByTestId("toggle-run-record"));
+    expect(localStorage.getItem("cal.ev.record:/poppy-demo/")).toBe("on");
+    expect(localStorage.getItem("cal.ev.record:root")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "large text" }));
+    expect(localStorage.getItem("cal.ev.seq.font:/poppy-demo/")).toBe("large");
+    expect(localStorage.getItem("cal.ev.seq.zoom2:/poppy-demo/")).toBe("fit");
+    expect(localStorage.getItem("cal.ev.seq.font")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Fold the agent"));
+    expect(localStorage.getItem("agent-run.folded:/poppy-demo/")).toBe("true");
+    expect(localStorage.getItem("agent-run.folded:/")).toBeNull();
+  });
+
+  it("storage per lab without a labId: the page path's first segment, as before", () => {
+    window.history.replaceState({}, "", "/lab-z/");
+    render(<EvidenceColumn {...base} />);
+    fireEvent.click(screen.getByRole("button", { name: "small text" }));
+    expect(localStorage.getItem("cal.ev.seq.font:lab-z")).toBe("small");
   });
 });
