@@ -1,5 +1,5 @@
 # sha256 of the files apps copy unchanged into web/src/agent-run/. Re-pin: shasum -a 256 AgentColumn.jsx AgentRunLayout.jsx Beat.jsx CopyButton.jsx EvidenceColumn.jsx FlowControls.jsx FlowView.jsx FlowView.test.jsx FullScreen.jsx PingSpinner.jsx TokensView.jsx ToolCallLine.jsx TopologyView.jsx TurnSteps.jsx agent-run.css agent-run.test.jsx agentColumnMoves.test.jsx agentPlacement.js agentPlacement.test.jsx beat.test.jsx beatHost.js branding/ping-logo.png chatControls.test.jsx evidenceColumn.test.jsx flowSteps.js flowSteps.test.jsx foldFixes.test.jsx fullScreen.test.jsx governance.js governance.test.jsx nowLine.js ping-spinner.css runFile.js smartScroll.js tryNext.js turnSteps.test.jsx useAgentPlacement.js useRevealedHops.js useRevealedHops.test.jsx
-9f0ce5fb97824237d0924a0e13312e1f36cf6a3fd01cd3cc833787415d55b721  AgentColumn.jsx
+44f8b46426b4d9f5844ae7d5e45ceb0a218389279421ce9e62d64080adbe7fb3  AgentColumn.jsx
 9ee2deba117408af73777244922f778934c92cb3e535e57ba937907ff45a7889  AgentRunLayout.jsx
 4d8a442c056d5c59b1afb84fd456623116fd080648769a00d01b8ee437923b01  Beat.jsx
 e7945827eefb8d5f6a962c59b8aac51722d85a01757ba0ee4eb9374e3019b5c4  CopyButton.jsx
@@ -13,8 +13,8 @@ ac801b29ee0371b1b22168f341c7938b154728121b3bf26511fbd2c5cffa47f1  TokensView.jsx
 132b1db5434b00e685f6be88d362254663666310255bc1b708261738d2ac8c21  ToolCallLine.jsx
 b9bc844a3d1f74cd5b918da1c5cecc2934507f114df5c32ca342043a64857a4a  TopologyView.jsx
 5938ab6dece264b597b9cdea8277c53cc29940e43144aec632eaf378512d6162  TurnSteps.jsx
-1b8ab31bec297025ad96520752c2361396fbdd9576623cbdef0853aca40170fe  agent-run.css
-970e5287dbcb97e7e43607c6d3949314f1cf4111d32e03c178e844a3eb520726  agent-run.test.jsx
+21833c8905ff029e47d3af68af7fffb6601251b001d48810dfad689f723f1cbe  agent-run.css
+a32ec53812093de756c8e09334a440ec2d0bcf62eaab20788923c912c992c1f2  agent-run.test.jsx
 d96ac5fc657fe68a88dd89eaddedef13784060c3e132a63baba289939ccbd10b  agentColumnMoves.test.jsx
 abeb3d3ff9f225becd125903fc91ee76ec5fd3c75470ecf57b29333a1b617227  agentPlacement.js
 69f3ea781e224979a27e9397c82b76ff1687af094b6c052ef9b95f2c999de92e  agentPlacement.test.jsx
