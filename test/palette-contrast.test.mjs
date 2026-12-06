@@ -100,6 +100,8 @@ const PAIRS = [
   ['--danger-text', '--accent-soft', 'text'],
   // the shell bar's focus ring is --on-box there (§2.4: --focus is 2.3:1 on navy, kept via .shell-bar :focus-visible)
   ['--on-box', '--box-dark', 'ui'],
+  // the agent's outline (owner 2026-12-06): --lane-agent-line marks the agent in light mode, so unlike the other lanes it must hold 3:1
+  ['--lane-agent-line', '--bg', 'ui'], ['--lane-agent-line', '--surface', 'ui'],
 ];
 const MIN = { text: 4.5, ui: 3.0 };
 const KNOWN_EXEMPT = new Set([
