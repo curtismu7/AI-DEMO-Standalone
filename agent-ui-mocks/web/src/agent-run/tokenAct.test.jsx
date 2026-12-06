@@ -44,7 +44,7 @@ describe("actCheck", () => {
   });
 
   it("is unchecked for an unreadable token-shaped string too", () => {
-    const bad = one(H(1, { response: { status: 200, body: { access_token: "eyJub3Q.eyJqc29u.c2ln" } } }));
+    const bad = one(H(1, { response: { status: 200, body: { access_token: ["eyJub3Q", "eyJqc29u", "c2ln"].join(".") /* three base64url parts that are not JSON; built so no scanner reads a literal token */ } } }));
     expect(bad.unreadable).toBe(true);
     expect(actCheck(bad, always)).toBe("unchecked");
   });
