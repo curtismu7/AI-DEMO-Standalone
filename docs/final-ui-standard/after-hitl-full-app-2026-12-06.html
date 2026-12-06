@@ -1,0 +1,1256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HITL MFA Lab, whole app (updated 2026-12-06)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="assets/final-ui.css">
+<style>
+/* UPDATED 2026-12-06 from after-hitl-full-app.html (approved by the owner 2026-11-30, kept unchanged): it adds criteria 21 to 27 of
+   docs/specs/2026-11-29-final-ui-standard.md and a What's new layer that marks each change. Newer items are marked; the original is kept.
+   Approved by the owner 2026-11-30 as the HITL target. A working mock: never vendor this page or its script. What is normative and what is
+   mock-only is in docs/HITL-FINAL-UI-TARGET.md. Tokens and components come from assets/final-ui.css; these are the page-local rules. */
+/* ===== page-local rules: tokens only ===== */
+.shellwrap { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 350; }
+.shell__in, .page { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 360; background: var(--box-dark); }
+body { padding-bottom: var(--dock-h, 0px); }
+button.fnode { text-align: left; font: inherit; }
+.withic { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); }
+.agentcol__who { display: grid; gap: 2px; min-width: 0; flex: 1; } .agentcol__who h2 { font-size: var(--fs-md); } .agentcol__who span { font-size: var(--fs-sm); color: var(--muted); overflow-wrap: anywhere; }
+.starter { padding: var(--s-3) var(--s-4) var(--s-4); border-bottom: 1px solid var(--hairline); display: grid; gap: var(--s-3); } .starter p { font-size: var(--fs-sm); }
+.starter label { font-size: var(--fs-sm); font-weight: var(--w-semi); color: var(--text); }
+.starter.is-compact p, .starter.is-compact .chiprow { display: none; }
+.picker { width: 100%; appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--text) 50%), linear-gradient(135deg, var(--text) 50%, transparent 50%); background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 34px; min-height: 40px; }
+optgroup { color: var(--link); font-weight: 700; } option { color: var(--text); background: var(--surface); font-weight: 400; }
+@supports (appearance: base-select) {
+  .picker, .picker::picker(select) { appearance: base-select; } .picker { background-image: none; padding-right: 12px; }
+  .picker::picker(select) { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--s-2); box-shadow: var(--shadow-1); }
+  .picker option { padding: 7px 10px; border-radius: var(--r-sm); } .picker option:checked { background: var(--surface-2); font-weight: 700; } .picker optgroup { padding-block: 4px; }
+}
+.toolcalls { display: grid; gap: 6px; } .toolcall__label { display: grid; gap: 2px; min-width: 0; } .toolcall__label b { color: var(--text); font-weight: var(--w-semi); overflow-wrap: anywhere; } .toolcall__label span { font-size: var(--fs-xs); color: var(--muted); }
+.beat[data-tone="ok"] { border-color: var(--status-ok); background: var(--ok-bg); } .beat[data-tone="deny"] { border-color: var(--status-deny); background: var(--deny-bg); }
+.beat:focus { outline: none; } .beat:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.beat__match { font: var(--w-bold) var(--fs-2xl)/1 var(--font-mono); color: var(--text); }
+.trynext { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: var(--fs-sm); }
+.trynext .pick { font-size: var(--fs-xs); padding: 5px 12px; min-height: 32px; }
+@media (min-width: 900px) { .agentcol { top: calc(var(--head-h, 60px) + var(--s-4)); height: calc(100dvh - var(--head-h, 60px) - 2 * var(--s-4) - var(--story-h, 0px)); max-height: none; min-height: 420px; } }
+@media (max-width: 899px) {
+  .dock { position: fixed; left: 0; right: 0; bottom: var(--story-h, 0px); z-index: var(--z-dock); border-radius: 0; max-height: 72dvh; overflow-y: auto; padding: var(--s-3) max(16px, env(safe-area-inset-left, 0px)) max(var(--s-3), env(safe-area-inset-bottom, 0px)); box-shadow: 0 -4px 16px color-mix(in srgb, var(--shadow-ink) 70%, transparent); }
+  .turns { min-height: 0; }
+}
+@media (max-width: 599px) { .beat .kv { grid-template-columns: max-content 1fr; gap: 2px var(--s-3); } .beat .kv dd { margin-bottom: 0; } .beat { gap: var(--s-2); } }
+.flow:not(.flow--v) .fnode { width: clamp(118px, 14.5%, 168px); } .flow--v .fnode { width: 138px; }
+.fnode__top { display: flex; align-items: center; gap: 6px; } button.fnode[aria-pressed="true"]::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 5px; height: 3px; border-radius: 2px; background: var(--on-box-line); }
+.fnode[data-pulse] { animation: pulse 420ms var(--ease-out); } @keyframes pulse { 50% { transform: translate(-50%, -50%) scale(1.06); } }
+.packet[data-tone="ok"] { --pk: var(--status-ok); } .packet[data-tone="deny"] { --pk: var(--status-deny); } .packet[data-tone="wait"] { --pk: var(--status-warn); }
+.views__right { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
+.rail { overflow-x: auto; padding-bottom: 2px; } .rail .seg { flex-wrap: nowrap; } .rail .seg button { white-space: nowrap; }
+.wells { display: grid; gap: var(--s-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); } .wells > div { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.card__head { flex-wrap: wrap; } .detail-body { display: grid; gap: var(--s-3); }
+/* sequence */
+.seq { background: var(--flow-canvas); border: 1px solid var(--hairline); border-radius: var(--r-lg); overflow-x: auto; padding: var(--s-3); }
+.seq svg { display: block; min-width: 760px; width: 100%; height: auto; font-family: var(--font-primary); }
+.seq .lane { stroke: var(--flow-beam-idle); stroke-dasharray: 3 6; } .seq .lanebox { fill: var(--box-dark); stroke: var(--node-rest); } .seq .lanetx { fill: var(--on-box); font-size: 13px; font-weight: 700; text-anchor: middle; }
+.seq .hop { cursor: pointer; } .seq .hop text { fill: var(--text); font-size: 13.5px; } .seq .hop[data-cur] text { font-weight: 700; }
+.seq .hop .bg { fill: transparent; } .seq .hop[data-cur] .bg { fill: color-mix(in srgb, var(--c) 14%, transparent); } .seq .hop path { stroke: var(--c); fill: none; stroke-width: 2; } .seq .hop .hd { fill: var(--c); stroke: none; }
+[data-c="info"] { --c: var(--status-info); } [data-c="ok"] { --c: var(--status-ok); } [data-c="deny"] { --c: var(--status-deny); } [data-c="wait"] { --c: var(--status-warn); }
+/* reel */
+.reel { background: var(--flow-canvas); border: 1px solid var(--hairline); border-radius: var(--r-lg); padding: var(--s-5); display: grid; gap: var(--s-4); min-height: 300px; align-content: center; }
+.reel__pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 1.1fr) minmax(0, 1fr); align-items: center; gap: var(--s-3); }
+.reel__box { background: var(--box-dark); color: var(--on-box); border-radius: var(--r-md); padding: var(--s-4) var(--s-3); text-align: center; font-weight: 700; box-shadow: 0 0 0 1px var(--node-rest); overflow-wrap: anywhere; }
+.reel__arrow { display: grid; gap: 6px; text-align: center; font-size: var(--fs-sm); font-weight: 600; color: var(--text); } .reel__arrow i { height: 3px; background: var(--c); border-radius: 2px; position: relative; } .reel__arrow i::after { content: ""; position: absolute; right: -2px; top: -5px; border: 6.5px solid transparent; border-left-color: var(--c); border-right: 0; }
+.reel__say { font-size: var(--fs-lg); color: var(--text); justify-self: center; text-align: center; max-width: 52ch; line-height: 1.4; }
+/* tokens + tables */
+.tblwrap { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); } th { text-align: left; color: var(--muted); font-weight: 600; } th, td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--hairline); vertical-align: top; } td { color: var(--text); }
+tr:last-child td { border-bottom: 0; }
+/* gate tab */
+.step { display: grid; gap: var(--s-3); } .step + .step { border-top: 1px solid var(--hairline); padding-top: var(--s-5); } .step h2 { display: flex; gap: var(--s-3); align-items: center; }
+.step-num { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--border); display: grid; place-items: center; font-size: var(--fs-sm); flex: none; background: var(--surface-2); }
+.fields { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: flex-end; } .fields .field { flex: 1 1 130px; max-width: 200px; } .fields input { width: 100%; min-width: 0; }
+/* diagram */
+.dg { touch-action: none; height: 460px; } .dg .fnode { cursor: grab; width: 168px; touch-action: none; } .dgwrap { overflow-x: auto; border-radius: var(--r-lg); } .dgwrap .flow { min-width: 940px; }
+.track { display: grid; gap: var(--s-3); } .track li { display: grid; gap: 4px; } ol.track { list-style: none; margin: 0; padding: 0; }
+.track .card p { color: var(--text); } .two { display: grid; gap: var(--s-5); grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; } @media (max-width: 899px) { .two { grid-template-columns: minmax(0, 1fr); } }
+body.present .hide-present { display: none; } body.present { font-size: 1.125rem; }
+/* story */
+.proof { background: var(--box-dark); color: var(--on-box); display: flex; flex-wrap: wrap; gap: 4px 22px; align-items: center; padding: 7px max(16px, env(safe-area-inset-left, 0px)); font-size: var(--fs-sm); border-bottom: 1px solid color-mix(in srgb, var(--on-box) 22%, transparent); }
+.proof b { font-size: var(--fs-md); font-variant-numeric: tabular-nums; margin-right: 5px; } .proof .mode-chip { margin-left: auto; }
+.spot { position: fixed; z-index: 310; border-radius: var(--r-lg); pointer-events: none; box-shadow: 0 0 0 3px var(--accent-line), 0 0 0 9999px color-mix(in srgb, var(--box-dark) 62%, transparent); transition: left 260ms var(--ease-out), top 260ms var(--ease-out), width 260ms var(--ease-out), height 260ms var(--ease-out); }
+.storyui { position: fixed; left: 0; right: 0; bottom: 0; z-index: 420; background: var(--box-dark); color: var(--on-box); border-top: 1px solid color-mix(in srgb, var(--on-box) 22%, transparent); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.storybar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-3); align-items: center; padding: 10px max(16px, env(safe-area-inset-left, 0px)); }
+.storybar p { max-width: none; font-size: var(--fs-md); line-height: 1.4; } .storybar p b { display: block; font-size: var(--fs-lg); } .storybar__btns { display: flex; gap: var(--s-2); align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.storyui button { background: transparent; color: var(--on-box); border-color: color-mix(in srgb, var(--on-box) 40%, transparent); } .storyui button:hover { background: color-mix(in srgb, var(--on-box) 10%, transparent); } .storyui button.primary { background: var(--accent-gradient); color: var(--on-accent); border-color: var(--primary-edge); } .storyui :focus-visible, .slide :focus-visible { outline-color: var(--on-box); }
+.storyui button[aria-disabled="true"] { color: color-mix(in srgb, var(--on-box) 62%, transparent); background: transparent; }
+.turnchip { color: var(--on-box-mock); border: 1px solid currentColor; border-radius: var(--r-pill); padding: 4px 10px; font-size: var(--fs-xs); font-weight: 700; white-space: nowrap; }
+.chapters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 0 max(16px, env(safe-area-inset-left, 0px)) 8px; font-size: var(--fs-xs); } .chapters span { display: grid; gap: 4px; color: color-mix(in srgb, var(--on-box) 70%, transparent); overflow: hidden; } .chapters em { font-style: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .chapters i { height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--on-box) 24%, transparent); overflow: hidden; } .chapters u { display: block; height: 100%; background: var(--on-box-line); transition: width 260ms var(--ease-out); } .chapters [aria-current] { color: var(--on-box); font-weight: 700; }
+@media (max-width: 599px) { .storybar { grid-template-columns: minmax(0, 1fr); } .chapters em { display: none; } .storybar p { font-size: var(--fs-sm); } .storybar p b { font-size: var(--fs-md); } }
+.slide { position: fixed; inset: 0; z-index: 430; display: grid; place-items: center; padding: 16px; background: color-mix(in srgb, var(--box-dark) 70%, transparent); } .slide__card { width: min(46rem, 100%); background: var(--box-dark); color: var(--on-box); border-radius: var(--r-lg); padding: clamp(24px, 5vw, 56px); display: grid; gap: var(--s-4); box-shadow: 0 0 0 1px color-mix(in srgb, var(--on-box) 24%, transparent); max-height: 92dvh; overflow: auto; } .slide h2 { color: var(--on-box); font-size: var(--fs-2xl); } .slide p { font-size: var(--fs-lg); line-height: 1.45; } .slide__row { display: flex; gap: var(--s-2); flex-wrap: wrap; } .slide button { background: transparent; color: var(--on-box); border-color: color-mix(in srgb, var(--on-box) 40%, transparent); } .slide button.primary { background: var(--accent-gradient); border-color: var(--primary-edge); }
+@container shell (min-width: 600px) and (max-width: 1299px) { .tbtn__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .shell .tbtn--squeeze { padding-inline: 9px; } .shell__in { gap: var(--s-2); } .shell__tools { gap: 4px; } .shell__nav a { padding-inline: 8px; } }
+@container shell (min-width: 600px) and (max-width: 1099px) { [data-st="demo"] { display: none; } .shell__nav a, .shell .seg button { padding-inline: 7px; font-size: var(--fs-xs); } .shell .tbtn--icon, .shell .tbtn--squeeze { padding-inline: 6px; } .shell__brand { font-size: var(--fs-sm); } .shell__in { flex-wrap: nowrap; } .shell__nav, .shell__tools { flex-wrap: nowrap; } .shell__nav a { white-space: nowrap; } }
+.modechip { font: var(--w-bold) var(--fs-xs)/1 var(--font-primary); padding: 5px 9px; border-radius: 99px; border: 1px solid var(--status-warn); color: var(--status-warn); }
+.modal h2 { display: flex; gap: var(--s-3); align-items: center; flex-wrap: wrap; }
+@container shell (max-width: 879px) { .shell__in { gap: 6px; flex-wrap: nowrap; } .shell__nav, .shell__tools .hide-sm { display: none; } .shell .tbtn.shell__menu { display: inline-flex; } .shell__tools { gap: 6px; flex-wrap: nowrap; } .shell .seg { flex-wrap: nowrap; } }
+@media (max-width: 899px) { #ev-run { order: -1 !important; flex-basis: 100% !important; } }
+@media (min-width: 900px) { .agentcol { height: var(--col-h, 70dvh); min-height: 420px; } }
+@media (min-width: 1100px) { .has-float #ev-gate { margin-right: 27.5rem; } }
+.storyui button.primary { background: var(--on-box); color: var(--box-dark); border-color: var(--on-box); } .storyui button.primary:hover { background: color-mix(in srgb, var(--on-box) 88%, var(--box-dark)); }
+/* the API call (A7): the same line in the call bar, the detail, the rail, Sequence and the run record */
+.callline { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; min-width: 0; font-size: var(--fs-sm); color: var(--text); } .callline code { font: 600 var(--fs-sm)/1.45 var(--font-mono); overflow-wrap: anywhere; min-width: 0; } .callline .meth { font-weight: 700; } .callline .callline__l { color: var(--muted); font-weight: var(--w-semi); }
+.callbar { border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); padding: 9px 12px; display: flex; flex-wrap: wrap; gap: 6px var(--s-3); align-items: center; justify-content: space-between; } .callbar .callline { flex: 1 1 320px; }
+.seg button .railcall { display: block; font: 400 var(--fs-xs)/1.3 var(--font-mono); color: var(--muted); } .toolcall__label .tc-call { font-family: var(--font-mono); overflow-wrap: anywhere; }
+.seq .hop .sub { font: 400 12px var(--font-mono); fill: var(--muted); } .evcol > *, #rr { min-width: 0; } td:has(.callcell) { min-width: 11rem; } td .callcell { font: 400 var(--fs-sm)/1.45 var(--font-mono); overflow-wrap: anywhere; } #d-body .code .ln { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* the agent column folds to the side, and a view or the detail fills the page (A8) */
+.agentrail { display: none; } .agentcol__hide { flex: none; }
+@media (min-width: 900px) {
+  .work.is-folded .agentcol { flex: 0 0 56px; min-width: 56px; } .work.is-folded .agentcol > :not(.agentrail) { display: none; }
+  .work.is-folded .agentrail { display: grid; gap: var(--s-3); justify-items: center; align-content: start; padding: var(--s-3) 0; } .agentrail .railword { writing-mode: vertical-rl; font-size: var(--fs-sm); font-weight: var(--w-semi); color: var(--text); } .agentrail .chip { writing-mode: vertical-rl; padding: 10px 4px; }
+}
+@media (max-width: 899px) { .work.is-folded .agentcol > :not(.agentrail) { display: none; } .work.is-folded .agentcol { min-height: 0; } .work.is-folded .agentrail { display: flex; gap: var(--s-3); align-items: center; padding: var(--s-3) var(--s-4); } .agentrail .railword { flex: 1; } }
+.fs-only { display: none; } #evcol[data-fs] .fs-only { display: inline-flex; } #evcol[data-fs] .fs-hide { display: none !important; }
+#evcol[data-fs] { position: fixed; inset: 0 0 var(--story-h, 0px); z-index: 380; background: var(--bg-lab, var(--surface)); padding: var(--s-4); margin: 0; overflow: auto; align-content: start; }
+#evcol[data-fs="view"] #runrec, #evcol[data-fs="view"] #verdict, #evcol[data-fs="view"]:not([data-split]) #detail, #evcol[data-fs="detail"] #runrec, #evcol[data-fs="detail"] #verdict, #evcol[data-fs="detail"] #v-flow, #evcol[data-fs="detail"] #v-other, #evcol[data-fs="detail"] .views, #evcol[data-fs="detail"] #callbar { display: none !important; }
+@media (min-width: 1000px) { #evcol[data-fs="view"][data-split] { grid-template-columns: minmax(0, 3fr) minmax(360px, 2fr); } #evcol[data-fs="view"][data-split] > .views, #evcol[data-fs="view"][data-split] > #fsbar { grid-column: 1 / -1; } #evcol[data-fs="view"][data-split] > #detail { grid-column: 2; grid-row: 3 / span 4; align-self: start; } #evcol[data-fs="view"][data-split] > :not(.views):not(#fsbar):not(#detail) { grid-column: 1; } }
+#evcol[data-fs="detail"] .wells { grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); } #evcol[data-fs="detail"] .code { font-size: var(--fs-md); }
+.fsbar { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; justify-content: space-between; } .fsbar p { font-weight: var(--w-semi); color: var(--text); }
+[hidden] { display: none !important; }
+</style>
+<style id="update-2026-12-06">
+/* ===== 2026-12-06 update: criteria 21 to 27 (page-local, tokens only; the 11-30 rules above are unchanged) ===== */
+/* Lane colours: the shared --lane-* tokens (shared/standalone-ui.css). --lns-* is the stroke a lane draws with: in light, the pale lanes are
+   mixed toward --text until the line keeps 3:1 on the canvas (shared/evidence/evidence.css, --sq-stroke-*); in dark, the lane itself. */
+:root {
+  --lane-agent: #eb6834; --lane-gateway: #5fc8a1; --lane-authorize: #f2bd4d; --lane-hitl: #5f98df; --lane-mcp: #1baf7a; --lane-api: color-mix(in oklab, #e87ba4 55%, white);
+  --lns-agent: var(--lane-agent); --lns-gateway: color-mix(in srgb, var(--lane-gateway) 70%, var(--text)); --lns-authorize: color-mix(in srgb, var(--lane-authorize) 65%, var(--text));
+  --lns-hitl: color-mix(in srgb, var(--lane-hitl) 90%, var(--text)); --lns-mcp: color-mix(in srgb, var(--lane-mcp) 90%, var(--text)); --lns-api: color-mix(in srgb, var(--lane-api) 65%, var(--text));
+  --wn: #5b3fd6; --wn-ink: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --lane-agent: #ff6b4a; --lane-gateway: #6ee3bd; --lane-authorize: #ffc04d; --lane-hitl: #7db8ff; --lane-mcp: #2ed9a3; --lane-api: color-mix(in oklab, #ff5599 75%, white);
+    --lns-agent: var(--lane-agent); --lns-gateway: var(--lane-gateway); --lns-authorize: var(--lane-authorize); --lns-hitl: var(--lane-hitl); --lns-mcp: var(--lane-mcp); --lns-api: var(--lane-api);
+    --wn: #b9a8ff; --wn-ink: #140a33;
+  }
+}
+:root[data-theme="dark"] {
+  --lane-agent: #ff6b4a; --lane-gateway: #6ee3bd; --lane-authorize: #ffc04d; --lane-hitl: #7db8ff; --lane-mcp: #2ed9a3; --lane-api: color-mix(in oklab, #ff5599 75%, white);
+  --lns-agent: var(--lane-agent); --lns-gateway: var(--lane-gateway); --lns-authorize: var(--lane-authorize); --lns-hitl: var(--lane-hitl); --lns-mcp: var(--lane-mcp); --lns-api: var(--lane-api);
+  --wn: #b9a8ff; --wn-ink: #140a33;
+}
+
+/* the agent header wraps its buttons to a second row before it squeezes the name (criterion 24, long names) */
+.agentcol__head { flex-wrap: wrap; } .agentcol__who { min-width: 9rem; }
+
+/* 21: the starter's prompt list is labelled "Try one"; it folds away with the chips once a run starts */
+.starter.is-compact #try-l { display: none; }
+
+/* 26: the evidence header (hop count + Run record toggle) */
+.evhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
+.evhead h2 { font-size: var(--fs-md); } .evhead__sp { flex: 1; } .evhead .muted { font-size: var(--fs-sm); }
+.evhead__act { min-height: 34px; padding: 5px 12px; font-size: var(--fs-sm); }
+.evhead__act[aria-pressed="true"] { background: var(--surface-2); box-shadow: inset 0 -3px 0 var(--accent-line); font-weight: var(--w-bold); }
+#evcol[data-fs] .evhead { display: none; }
+#evcol[data-fs="detail"] #v-topo, #evcol[data-fs="detail"] #railwrap { display: none !important; }
+
+/* 26: Sequence, coloured by the sender's lane on arrows and box outlines only; no fills */
+.seq .sq-life { stroke-width: 1.5; stroke-dasharray: 5 5; }
+.seq .sq-lbox { fill: none; stroke-width: 3; }
+.seq .sq-ltx { fill: var(--text); font-size: 13px; font-weight: 700; text-anchor: middle; }
+.seq .sq-row { cursor: pointer; } .seq .sq-hit { fill: transparent; } .seq .sq-row:hover .sq-hit { fill: color-mix(in srgb, var(--text) 5%, transparent); }
+.seq .sq-msg { stroke: var(--c); stroke-width: 2.5; fill: none; } .seq .sq-row .sq-head { fill: var(--c); stroke: none; }
+.seq .sq-albox { fill: var(--flow-canvas); stroke: var(--c); stroke-width: 1.5; }
+.seq .sq-al { fill: var(--text); font-size: 13.5px; font-weight: 600; text-anchor: middle; }
+.seq .sq-row[data-verdict="deny"] .sq-msg { stroke-dasharray: 8 4; } .seq .sq-row[data-verdict="deny"] .sq-al { fill: var(--danger-text); font-weight: 700; }
+.seq .sq-row[data-verdict="held"] .sq-msg { stroke-dasharray: 6 3; }
+.seq .sq-row[data-on] .sq-msg { stroke-width: 4; } .seq .sq-row[data-on] .sq-albox { stroke-width: 2.5; } .seq .sq-row[data-on] .sq-al { font-weight: 800; }
+.seq .sq-sub { font: 400 12px var(--font-mono); fill: var(--muted); text-anchor: middle; }
+
+/* 26: Movie reel is a player: a bar, a progress line, one stage, a filmstrip that wraps */
+.rl { display: grid; gap: var(--s-3); }
+.rl-bar { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
+.rl-sp { flex: 1; } .rl-speed { display: inline-flex; gap: 6px; align-items: center; font-size: var(--fs-sm); font-weight: var(--w-semi); color: var(--text); } .rl-speed select { min-height: 36px; width: auto; }
+.rl-prog { list-style: none; margin: 0; padding: 0; display: flex; gap: 3px; } .rl-prog li { flex: 1; height: 5px; border-radius: 3px; background: var(--hairline); } .rl-prog li[data-on="true"] { background: var(--ln); }
+.rl-stage { container-type: inline-size; display: grid; gap: 12px; padding: 18px 20px; border: 1px solid var(--border); border-top: 3px solid var(--ln); border-radius: 14px; background: var(--surface); min-width: 0; }
+.rl-stage__head { display: flex; justify-content: space-between; align-items: center; gap: var(--s-3); }
+.rl-count { display: inline-flex; align-items: center; gap: 8px; }
+.rl-n { display: inline-grid; place-items: center; flex: none; width: 1.7rem; height: 1.7rem; border-radius: 50%; border: 2px solid var(--ln, var(--border)); background: var(--surface-2); color: var(--text); font: 800 var(--fs-xs)/1 var(--font-primary); }
+.rl-n--big { width: 2.4rem; height: 2.4rem; font-size: var(--fs-md); }
+.rl-title { font-size: var(--fs-xl); overflow-wrap: anywhere; }
+.rl-route { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rl-actor { padding: 6px 12px; border: 2px solid var(--ln); border-radius: 8px; font-weight: 700; color: var(--text); background: var(--surface); overflow-wrap: anywhere; }
+.rl-arrow { position: relative; flex: 1 1 60px; min-width: 60px; max-width: 220px; height: 2px; background: var(--muted); }
+.rl-arrow::after { content: ""; position: absolute; right: -2px; top: -5px; border: 6px solid transparent; border-left-color: var(--muted); border-right: 0; }
+.rl-arrow i { position: absolute; top: -4px; left: 0; width: 10px; height: 10px; border-radius: 50%; background: var(--ln); animation: rl-dot 1.4s ease-in-out infinite; }
+@keyframes rl-dot { from { left: 0; opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } to { left: calc(100% - 10px); opacity: 0; } }
+@keyframes rl-dot-down { from { top: 0; opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } to { top: calc(100% - 10px); opacity: 0; } }
+@container (max-width: 480px) {
+  .rl-route { flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: 6px; }
+  .rl-arrow { flex: none; width: 2px; height: 34px; min-width: 0; margin-left: 28px; }
+  .rl-arrow::after { right: auto; left: -5px; top: auto; bottom: -2px; border: 6px solid transparent; border-top-color: var(--muted); border-bottom: 0; }
+  .rl-arrow i { left: -4px; top: 0; animation-name: rl-dot-down; }
+}
+.rl-say { font-size: var(--fs-md); color: var(--text); max-width: 70ch; }
+.rl-teach { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.rl-teach section { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; } .rl-teach h4 { font-size: var(--fs-sm); } .rl-teach p { font-size: var(--fs-sm); }
+.rl-teach .rl-teach__bad { border-color: var(--status-warn); } .rl-teach .rl-teach__bad h4 { color: var(--status-warn); }
+.rl-film { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: 8px; }
+button.rl-thumb { display: grid; gap: 4px; align-content: start; justify-items: start; padding: 8px 10px; text-align: left; border: 1px solid var(--border); border-top: 2px solid var(--ln); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-weight: 500; min-height: 0; min-width: 0; }
+button.rl-thumb:hover { background: var(--surface-2); }
+button.rl-thumb[aria-current="step"] { box-shadow: 0 0 0 3px var(--ln); }
+.rl-thumb__top { display: flex; justify-content: space-between; align-items: center; gap: 6px; width: 100%; } .rl-thumb b { font-size: var(--fs-sm); overflow-wrap: anywhere; } .rl-thumb__r { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; }
+.rl-strip { display: flex; gap: 8px; padding: 3px; } .rl-strip .rl-thumb { flex: 0 0 180px; }
+@media (prefers-reduced-motion: reduce) { .rl-arrow i { animation: none; } }
+
+/* 26: Topology, laid out left to right in the order the run reaches each box; pan by dragging, zoom with Ctrl/Cmd + wheel or the buttons */
+.tp-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: var(--s-2); } .tp-bar .muted { font-size: var(--fs-xs); }
+.topo { position: relative; height: 380px; background: var(--flow-canvas); border: 1px solid var(--hairline); border-radius: var(--r-lg); overflow: hidden; touch-action: none; cursor: grab; }
+.topo svg { display: block; width: 100%; height: 100%; font-family: var(--font-primary); }
+.tp-node { cursor: pointer; } .tp-node rect { fill: var(--surface); stroke-width: 2.5; }
+.tp-node.is-idle rect { fill: var(--surface-2); stroke: var(--muted) !important; stroke-dasharray: 6 4; stroke-width: 1.5; }
+.tp-node[aria-pressed="true"] rect { stroke-width: 4; }
+.tp-name { fill: var(--text); font-size: 13px; font-weight: 700; } .tp-sub { fill: var(--muted); font-size: 11.5px; }
+.tp-edge { fill: none; stroke-width: 2; } .tp-head { stroke: none; }
+.tp-edge.is-held { stroke-dasharray: 6 4; } .tp-edge.is-lit { stroke-width: 3.5; stroke-dasharray: 10 6; animation: tp-flow 1s linear infinite; }
+@keyframes tp-flow { to { stroke-dashoffset: -16; } }
+.tp-lab { cursor: pointer; } .tp-lab circle { fill: var(--surface); stroke-width: 2; } .tp-lab .tp-num { fill: var(--text); font: 700 11px var(--font-mono); text-anchor: middle; }
+.tp-lab .tp-tbg { fill: var(--surface); stroke: var(--hairline); } .tp-lab .tp-t { fill: var(--text); font: 700 12.5px var(--font-primary); }
+@media (prefers-reduced-motion: reduce) { .tp-edge.is-lit { animation: none; } }
+
+/* 26: Tokens, "Run's tokens | Try a change" */
+.tok { display: grid; gap: var(--s-3); } .tok-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-2); align-items: center; }
+.tok-cards { display: grid; gap: var(--s-3); } .tokc { display: grid; gap: var(--s-3); } .tokc .card__head h3 { font-size: var(--fs-md); }
+.tok-life { display: flex; gap: 8px; align-items: center; font-size: var(--fs-xs); color: var(--muted); } .tok-life i { flex: 1; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; } .tok-life u { display: block; height: 100%; background: var(--status-info); }
+.code.jwt { white-space: normal; overflow-wrap: anywhere; word-break: break-all; } .jwt-h { color: var(--status-info); } .jwt-p { color: var(--status-ok); } .jwt-s { color: var(--status-warn); }
+.tok-dec { display: grid; gap: var(--s-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
+.tok-ties { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: var(--fs-sm); } .tok-ties li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.tryc { display: grid; gap: var(--s-3); } .tryc textarea { width: 100%; min-width: 0; font: 400 var(--fs-sm)/1.45 var(--font-mono); min-height: 6rem; resize: vertical; } .tryc .field { display: grid; gap: 4px; }
+.tryc select { max-width: 100%; }
+</style>
+<style id="agent-column">
+/* ---- criteria 24 and 25, from agent-column-mock.html: fold tab, resize, float, own window, steps, Start over ---- */
+
+/* the fold: the whole folded column is one tab-button (as in privilege-model-armor-LAB) */
+.ac-fold, .ac-away { display: none; flex: 0 0 auto; min-width: 0; align-self: flex-start; }
+.ac-fold > button, .ac-away > button { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 44px; max-width: 200px; padding: 12px 10px; writing-mode: vertical-rl; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-lg); color: var(--text); font: inherit; font-weight: var(--w-semi); cursor: pointer; }
+.ac-fold > button:hover, .ac-away > button:hover { border-color: var(--accent, currentColor); }
+.ac-fold > button > span, .ac-away > button > span { overflow-wrap: anywhere; }
+.ac-fold .chip, .ac-away .chip { padding: 10px 4px; }
+.ac-away .ic { transform: rotate(90deg); }
+.work.is-folded .agentcol { display: none !important; }
+.work.is-folded .ac-fold { display: block; }
+.work[data-ac="window"] .ac-away { display: block; }
+.work[data-ac="window"] .ac-fold { display: none; }
+@media (min-width: 900px) { .ac-fold, .ac-away { position: sticky; top: calc(var(--head-h, 60px) + var(--s-4)); } }
+@media (max-width: 899px) {
+  .ac-fold, .ac-away { width: 100%; }
+  .ac-fold > button, .ac-away > button { max-width: none; width: 100%; justify-content: flex-start; writing-mode: horizontal-tb; }
+  .ac-fold .chip, .ac-away .chip { padding: 2px 10px; } .ac-away .ic { transform: none; }
+}
+
+/* header tools */
+.ac-tools { display: inline-flex; gap: 2px; flex: none; }
+.ac-btn { min-width: 36px; min-height: 36px; display: inline-grid; place-items: center; }
+.agentcol__head { cursor: grab; user-select: none; touch-action: none; }
+.agentcol__head button, .agentcol__head .chip { cursor: pointer; }
+.work[data-ac="float"] .agentcol__head { cursor: move; }
+@media (max-width: 899px) { .ac-tools [data-ac="float"], .ac-tools [data-ac="pop"] { display: none; } .agentcol__head { cursor: auto; } }
+
+/* resize: a bar in the gap between the agent and the evidence */
+.ac-split { display: none; }
+@media (min-width: 900px) {
+  .ac-split { display: block; flex: 0 0 12px; margin-inline: calc(var(--s-5) / -2 - 6px); align-self: flex-start; position: sticky; top: calc(var(--head-h, 60px) + var(--s-4)); height: var(--col-h, 70dvh); min-height: 420px; cursor: col-resize; touch-action: none; z-index: 2; border-radius: 6px; }
+  .ac-split > span { position: absolute; left: 50%; top: 50%; width: 4px; height: 44px; margin: -22px 0 0 -2px; border-radius: 2px; background: var(--hairline); transition: background .15s, height .15s; }
+  .ac-split:hover > span, .ac-split:focus-visible > span, .ac-split.is-dragging > span { background: var(--accent, var(--text)); height: 72px; margin-top: -36px; }
+  .ac-split::before { content: ""; position: absolute; inset: 0 5px; border-radius: 1px; background: transparent; transition: background .15s; }
+  .ac-split:hover::before, .ac-split.is-dragging::before { background: color-mix(in srgb, var(--accent, var(--text)) 35%, transparent); }
+  .ac-split:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; }
+  .work.is-folded .ac-split, .work[data-ac="float"] .ac-split, .work[data-ac="window"] .ac-split { display: none; }
+  .agentcol.ac-sized { flex: 0 0 var(--agent-w) !important; width: var(--agent-w); }
+}
+body.ac-resizing { cursor: col-resize; user-select: none; }
+
+/* float: lifted off the page, moved by its header, sized from its edges */
+.agentcol.ac-floating { position: fixed !important; z-index: 350; max-height: none !important; min-height: 320px !important; box-shadow: 0 18px 48px color-mix(in srgb, var(--shadow-ink, #000) 45%, transparent), 0 2px 6px color-mix(in srgb, var(--shadow-ink, #000) 30%, transparent); border-color: var(--accent, var(--hairline)); }
+.agentcol.ac-floating .turns { overflow-y: auto; flex: 1 1 auto; min-height: 0; }
+.agentcol.ac-lift { transition: box-shadow .18s, transform .18s; transform: scale(1.01); }
+.ac-rz { display: none; position: absolute; z-index: 3; touch-action: none; }
+.ac-floating .ac-rz { display: block; }
+.ac-rz[data-rz="e"] { top: 12px; bottom: 12px; right: -5px; width: 10px; cursor: ew-resize; }
+.ac-rz[data-rz="w"] { top: 12px; bottom: 12px; left: -5px; width: 10px; cursor: ew-resize; }
+.ac-rz[data-rz="s"] { left: 12px; right: 12px; bottom: -5px; height: 10px; cursor: ns-resize; }
+.ac-rz[data-rz="se"] { right: -5px; bottom: -5px; width: 18px; height: 18px; cursor: nwse-resize; }
+.ac-rz[data-rz="sw"] { left: -5px; bottom: -5px; width: 18px; height: 18px; cursor: nesw-resize; }
+.ac-rz[data-rz="se"]::after { content: ""; position: absolute; right: 7px; bottom: 7px; width: 9px; height: 9px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); border-radius: 0 0 3px 0; }
+
+/* the slot a floating agent docks into: shown only while it is dragged */
+.ac-slot { display: none; }
+.work.ac-show-slot .ac-slot { display: grid; place-items: center; flex: 0 0 var(--agent-w, clamp(340px, 30vw, 460px)); align-self: flex-start; position: sticky; top: calc(var(--head-h, 60px) + var(--s-4)); height: var(--col-h, 70dvh); min-height: 420px; border: 2px dashed var(--hairline); border-radius: var(--r-lg); color: var(--muted); font-size: var(--fs-sm); text-align: center; padding: var(--s-4); }
+.work.ac-show-slot .ac-slot.is-hot { border-color: var(--accent, var(--text)); color: var(--text); background: color-mix(in srgb, var(--accent, var(--text)) 8%, transparent); }
+
+/* dragging past the browser's edge: the agent will open in its own window */
+.ac-edge { position: fixed; inset: 0; z-index: 360; pointer-events: none; box-shadow: inset 0 0 0 4px var(--accent, #c00); display: none; }
+.ac-edge.is-on { display: block; }
+.ac-edge > p { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); background: var(--surface); color: var(--text); border: 1px solid var(--hairline); border-radius: var(--r-md); padding: 8px 14px; box-shadow: var(--shadow-1); font-size: var(--fs-sm); font-weight: var(--w-semi); }
+
+/* in its own window */
+body.ac-window { margin: 0; background: var(--bg-lab, var(--surface)); }
+body.ac-window .agentcol { position: static !important; display: flex !important; flex-direction: column; width: 100% !important; height: 100vh !important; max-height: none !important; min-height: 0 !important; border: 0; border-radius: 0; box-shadow: none; transform: none; }
+body.ac-window .agentcol .turns { overflow-y: auto; flex: 1 1 auto; min-height: 0; }
+body.ac-window .dock { position: static !important; max-height: none; box-shadow: none; border-radius: 0; border-top: 1px solid var(--hairline); }
+body.ac-window .agentcol__hide, body.ac-window .ac-rz { display: none !important; }
+body.ac-window .agentcol__head { cursor: auto; }
+body.ac-window .ac-tools [data-ac="float"], body.ac-window .ac-tools [data-ac="pop"] { display: none; }
+@media (prefers-reduced-motion: reduce) { .agentcol.ac-lift, .ac-split > span { transition: none; transform: none; } }
+.work[data-ac="float"] .agentcol__hide { display: none; }
+
+/* steps or result only */
+.ac-viewbar { display: flex; justify-content: flex-end; padding: 6px var(--s-4); border-bottom: 1px solid var(--hairline); }
+.ac-switch { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-xs); color: var(--muted); cursor: pointer; min-height: 32px; }
+.ac-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.ac-switch__track { position: relative; width: 30px; height: 18px; border-radius: 9px; background: var(--hairline); transition: background .15s; flex: none; }
+.ac-switch__track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-ink, #000) 40%, transparent); transition: transform .15s; }
+.ac-switch input:checked + .ac-switch__track { background: var(--text); } /* neutral on state: never the brand red (rule 4) */
+.ac-switch input:checked + .ac-switch__track::after { transform: translateX(12px); }
+.ac-switch input:focus-visible + .ac-switch__track { outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; }
+.agentcol.ac-result-only .toolcall { display: none; }
+.ac-hidden-steps { display: none; margin: 0; font-size: var(--fs-xs); color: var(--muted); padding: 2px 0 4px; }
+.agentcol.ac-result-only .ac-hidden-steps { display: block; }
+@media (prefers-reduced-motion: reduce) { .ac-switch__track, .ac-switch__track::after { transition: none; } }
+.ac-viewbar { justify-content: space-between; align-items: center; gap: var(--s-3); }
+.ac-reset { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); min-height: 32px; padding: 4px 8px; }
+.ac-reset[aria-disabled="true"] { opacity: 1; color: var(--muted); background: transparent; cursor: not-allowed; } /* the standard disabled style: full opacity, muted text */
+
+/* put it back: a labelled button, and the side tab while it floats */
+.ac-putback { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 12px; font-size: var(--fs-sm); font-weight: var(--w-semi); border-radius: var(--r-md); }
+.ac-putback[hidden] { display: none; }
+.work[data-ac="float"] .ac-away { display: block; }
+.work[data-ac="float"].ac-show-slot .ac-away { display: none; }
+.shell__brand { min-width: 0; } .ac-brandname { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+
+</style>
+</head>
+<body>
+<svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden" xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <!-- One icon set for the standard: 24x24 grid, stroke 1.75, round caps and joins, currentColor. Use: <svg class="ic"><use href="assets/icons.svg#i-ok"/></svg> -->
+  <symbol id="i-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16.2 9.6"/></symbol>
+  <symbol id="i-deny" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8.2 3h7.6L21 8.2v7.6L15.8 21H8.2L3 15.8V8.2z"/><path d="M9 9l6 6M15 9l-6 6"/></symbol>
+  <symbol id="i-wait" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><path d="M12 7.6v.01"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5"/><path d="M12 17.4v.01"/></symbol>
+  <symbol id="i-empty" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 13.5L6.5 5h11l3 8.5V19h-17z"/><path d="M3.5 13.5h5l1.5 2.5h4l1.5-2.5h5"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="M8 5.5v13l10.5-6.5z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M9 6v12M15 6v12"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-replay" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4 4.5v4h4"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2.2-2.4 3.7"/><path d="M12 17.2v.01"/></symbol>
+  <symbol id="i-view" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="i-agent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="8" width="15" height="11" rx="3"/><path d="M12 8V4.5"/><circle cx="12" cy="4" r="0.8"/><path d="M9.5 13v.5M14.5 13v.5"/><path d="M2.5 13v2M21.5 13v2"/></symbol>
+  <symbol id="i-gate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z"/><path d="M9 12l2.2 2.2L15.5 10"/></symbol>
+  <symbol id="i-policy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10A.5.5 0 0 1 7 20z"/><path d="M14 3.5V8h4"/><path d="M10 12h5M10 15.5h5"/></symbol>
+  <symbol id="i-tool" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M7 10l3 2.5L7 15M12.5 15h4.5"/></symbol>
+  <symbol id="i-bank" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 9.5L12 4l8.5 5.5z"/><path d="M5.5 10v7M9.8 10v7M14.2 10v7M18.5 10v7"/><path d="M3.5 20h17"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c1-3.8 4-5.8 7.5-5.8s6.5 2 7.5 5.8"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.8" width="11" height="18.4" rx="2.4"/><path d="M10.5 18h3"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="14" r="4"/><path d="M11 11.2L19.5 3M16.5 6l2.5 2.5M14 8.5l2 2"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/></symbol>
+  <symbol id="i-float" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="13" height="13" rx="1.5"/><path d="M8 7V5a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-4"/></symbol>
+  <symbol id="i-popout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 8h18"/><path d="M11 16l5-5"/><path d="M12 11h4v4"/></symbol>
+  <symbol id="i-dock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M9 4v16"/><path d="M17 12h-5"/><path d="M14 9l-3 3 3 3"/></symbol>
+  <symbol id="i-newchat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12.5a7.5 7.5 0 0 1-11 6.6L4 20.5l1.4-4.6A7.5 7.5 0 1 1 20 12.5z"/><path d="M12.5 9.5v6M9.5 12.5h6"/></symbol>
+  <symbol id="i-new" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 16v4M16.5 18h4"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2"/></symbol>
+</svg>
+<div class="shellwrap" id="shellwrap">
+<header class="shell"><div class="shell__in">
+  <a class="shell__brand" href="#run"><span class="shell__logo" aria-hidden="true">P</span>HITL MFA Lab</a>
+  <nav class="shell__nav" aria-label="Lab" data-nav></nav>
+  <div class="shell__tools">
+    <button type="button" class="tbtn tbtn--squeeze wn-toggle" data-act="wn" aria-pressed="true" aria-label="What's new" title="What's new since the 11-30 approval (review layer)"><svg class="ic" aria-hidden="true"><use href="#i-new"/></svg><span class="tbtn__label">What's new</span></button>
+    <div class="seg" role="group" aria-label="Mode"><button type="button" aria-pressed="true">Mock</button><button type="button" aria-pressed="false" aria-disabled="true" data-act="real">Real<svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg></button></div>
+    <div class="seg hide-sm" role="group" aria-label="Demo or Story"><button type="button" data-st="demo" aria-pressed="true">Demo</button><button type="button" data-st="story" aria-pressed="false">Story</button></div>
+    <button type="button" class="tbtn tbtn--squeeze hide-sm" data-act="present" aria-pressed="false" title="Present (P)"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span class="tbtn__label">Present</span></button>
+    <button type="button" class="tbtn tbtn--icon hide-sm" data-act="reset" aria-label="Reset the lab" title="Reset the lab"><svg class="ic" aria-hidden="true"><use href="#i-replay"/></svg></button>
+    <button type="button" class="tbtn tbtn--icon hide-sm" data-act="help" aria-label="Help" title="Help"><svg class="ic" aria-hidden="true"><use href="#i-help"/></svg></button>
+    <button type="button" class="tbtn tbtn--icon hide-sm" data-act="view" aria-expanded="false" aria-label="View: theme, text size and business" title="View"><svg class="ic" aria-hidden="true"><use href="#i-view"/></svg></button>
+    <button type="button" class="tbtn tbtn--squeeze hide-sm" data-act="shelf" title="Back to the Demo Shelf"><svg class="ic" aria-hidden="true"><use href="#i-out"/></svg><span class="tbtn__label">Shelf</span></button>
+    <button type="button" class="tbtn tbtn--icon shell__menu" data-act="menu" aria-expanded="false" aria-label="Menu"><svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg></button>
+  </div>
+</div></header>
+<div class="proof" id="proof" hidden></div>
+<div class="sheet" id="sheet" hidden><nav class="sheet__nav" aria-label="Lab" data-nav></nav><div class="sheet__tools"><button type="button" data-act="wn" class="toggle" aria-pressed="true">What's new</button><button type="button" data-st="story" class="toggle">Story</button><button type="button" data-act="present" class="toggle" aria-pressed="false">Present</button><button type="button" data-act="view">View</button><button type="button" data-act="help">Help</button><button type="button" data-act="reset">Reset</button><button type="button" data-act="shelf">Shelf</button></div></div>
+<div class="pop" id="viewpop" hidden style="right:16px">
+  <div class="pop__row"><span class="section-label">Theme</span><div class="seg" role="group" aria-label="Theme"><button type="button" data-theme-set="system" aria-pressed="true">System</button><button type="button" data-theme-set="light" aria-pressed="false">Light</button><button type="button" data-theme-set="dark" aria-pressed="false">Dark</button></div></div>
+  <div class="pop__row"><span class="section-label">Text size</span><div class="seg" role="group" aria-label="Text size"><button type="button" data-size="100" aria-pressed="true">100%</button><button type="button" data-size="112.5" aria-pressed="false">112%</button><button type="button" data-size="125" aria-pressed="false">125%</button></div></div>
+  <div class="pop__row"><label class="section-label" for="biz">Business</label><select id="biz" class="picker"><optgroup label="Default"><option value="airlines">AirGuard Airlines</option></optgroup><optgroup label="Other businesses"><option value="retail">Northwind Retail</option><option value="health">Contoso Health</option><option value="finance">Fabrikam Bank</option></optgroup></select></div>
+</div>
+<div class="pop" id="msgpop" hidden style="right:16px"><div class="notice" data-tone="info"><svg class="notice__icon" aria-hidden="true"><use href="#i-lock"/></svg><div class="notice__title" id="msg-t"></div><p class="notice__body" id="msg-b"></p></div></div>
+</div>
+
+<main>
+<div class="wn-wrap" id="wn-wrap"><details class="wn" id="wn" open><summary><h2>What's new since the 11-30 approval</h2><span class="wn__sub">Each change since the owner approved this mock is outlined and numbered by its criterion. <span id="wn-count"></span>. Click one to go to it.</span><button type="button" class="quiet wn-hide" data-act="wn" aria-pressed="true">Hide highlights</button></summary>
+  <div class="wn__body"><div class="wn__keys"><span><span class="wn-badge" data-kind="new">26</span>New since 11-30</span><span><span class="wn-badge" data-kind="had">21</span>In the 11-30 mock, now a written criterion</span><span><span class="wn-badge" data-kind="pending">26</span>Pending owner decision (legend only)</span></div><ol class="wn__list" id="wn-list"></ol></div></details></div>
+<section class="page" id="tab-run">
+  <div class="page-head"><h1>Agent run</h1><p class="hide-present">Ask the <span data-b="agent"></span> at <span data-b="brand"></span> to move money. Watch each hop, and see where a person has to say yes.</p></div>
+  <div class="work">
+    <div class="ac-fold"><button type="button" data-act="fold" id="unfold" aria-expanded="false" aria-controls="agentcol" aria-label="Show the agent"><span aria-hidden="true">›</span> <span class="ac-fold__word">Show the agent</span> <span data-b="Agent"></span><span class="chip" data-tone="neutral" id="rail-chip">Ready</span></button></div>
+    <div class="ac-away" hidden><button type="button" data-ac="back" aria-label="Put the agent back in the page"><svg class="ic" aria-hidden="true"><use href="#i-dock"/></svg> <span class="ac-fold__word" id="away-where">In its own window</span> <span>Put it back</span><span class="chip" data-tone="neutral" id="away-chip">Ready</span></button></div>
+    <section class="agentcol" id="agentcol" aria-labelledby="chat-t">
+      <div class="agentcol__head"><span class="avatar" aria-hidden="true" data-b="ini"></span><div class="agentcol__who"><h2 id="chat-t" data-b="Agent"></h2><span>acting for Jordan Lee at <span data-b="brand"></span></span></div><span class="chip" data-tone="neutral" id="agent-chip">Ready</span><span class="ac-tools" role="group" aria-label="Where the agent sits" data-wn="24"><button type="button" class="quiet ac-btn" data-ac="float" aria-label="Float the agent over the page" title="Float over the page"><svg class="ic" aria-hidden="true"><use href="#i-float"/></svg></button><button type="button" class="quiet ac-btn" data-ac="pop" aria-label="Open the agent in its own window" title="Open in its own window (move it to another monitor)"><svg class="ic" aria-hidden="true"><use href="#i-popout"/></svg></button><button type="button" class="ac-putback" data-ac="dock" aria-label="Put the agent back in the page" title="Put the agent back in the page" hidden><svg class="ic" aria-hidden="true"><use href="#i-dock"/></svg><span>Put back</span></button></span><button type="button" class="quiet agentcol__hide" data-act="fold" aria-expanded="true" aria-controls="agentcol" aria-label="Hide the agent" title="Hide the agent"><svg class="ic" aria-hidden="true"><use href="#i-prev"/></svg></button></div>
+      <span class="sr-only" role="status" id="ac-move-say"></span>
+      <div class="ac-viewbar" data-wn="25"><button type="button" class="quiet ac-reset" data-ac="reset" aria-label="Start over: clear the conversation and the run" title="Start over (keeps your settings)"><svg class="ic" aria-hidden="true"><use href="#i-newchat"/></svg><span>Start over</span></button><span class="sr-only" role="status" id="ac-reset-say"></span><label class="ac-switch"><input type="checkbox" role="switch" id="ac-steps"><span class="ac-switch__track" aria-hidden="true"></span><span>Show each step</span></label></div>
+      <div class="starter" id="starter" data-wn="21">
+        <p>Under $250 runs. From $250 a person consents. From $500 they also prove it is them. Over $2,000 is refused.</p>
+        <span class="section-label" id="try-l">Try one</span><div class="chiprow" id="quick" role="group" aria-labelledby="try-l"></div>
+        <label for="picker">All prompts</label><select id="picker" class="picker"></select>
+      </div>
+      <div class="turns" id="turns" tabindex="0" role="region" aria-label="Conversation" data-wn="26h"></div>
+      <div class="dock" id="dock">
+        <div id="beat-home"><section class="beat" id="beat" tabindex="-1" aria-labelledby="beat-t" hidden></section></div>
+        <p class="now" role="status" id="now"></p>
+        <form class="composer" id="composer" novalidate><label class="sr-only" for="msg">Message the agent</label><input id="msg" autocomplete="off" placeholder="Try: refund $300" style="min-width:0"><button type="submit" class="primary withic" id="send"><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg>Send</button></form>
+      </div>
+    </section>
+    <div class="ac-slot" aria-hidden="true"><span>Drop here to put the agent back</span></div>
+    <div class="ac-split" role="separator" aria-orientation="vertical" aria-controls="agentcol" aria-label="Agent column width" tabindex="0" data-wn="24r"><span></span></div>
+    <div id="ev-run" style="flex:999 1 360px;min-width:0;order:0"><section class="evcol" id="evcol" aria-label="Evidence">
+      <header class="evhead" id="evhead"><h2>Evidence</h2><span class="muted" id="ev-count">nothing run yet</span><span class="evhead__sp"></span><button type="button" class="evhead__act" id="rr-toggle" data-act="rrtoggle" aria-pressed="false" data-wn="26r">Run record</button></header>
+      <div class="fsbar" id="fsbar" hidden><p id="fs-t"></p><span class="views__right"><span class="chip" data-tone="wait" id="fs-wait" hidden>Waiting for approval</span><button type="button" class="primary" data-act="fsanswer" id="fs-answer" hidden>Answer</button><button type="button" data-act="fssplit" id="fs-split" aria-pressed="false">Details</button><button type="button" data-act="fsexit" id="fs-exit" class="withic"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg>Exit full screen</button></span></div>
+      <div class="verdict" id="verdict" data-verdict="none" role="status"></div>
+      <div class="views"><div class="seg" role="group" aria-label="Evidence view" id="viewseg" data-wn="26v"></div>
+        <div class="views__right" id="walk" role="group" aria-label="Walk-through"><button type="button" class="withic" id="c-replay"><svg class="ic" aria-hidden="true"><use href="#i-replay"/></svg>Replay</button><button type="button" id="c-play" style="min-width:74px">Pause</button><button type="button" id="c-prev">Prev</button><button type="button" id="c-next">Next</button><div class="seg" role="group" aria-label="Speed" id="speed"><button type="button" data-sp="0.5" aria-pressed="false">0.5x</button><button type="button" data-sp="1" aria-pressed="true">1x</button><button type="button" data-sp="2" aria-pressed="false">2x</button></div><button type="button" class="withic fs-hide" data-act="fsview" title="Full screen" data-wn="20"><svg class="ic" aria-hidden="true"><use href="#i-full"/></svg>Full screen</button></div></div>
+      <div id="v-flow" data-wn="27"><div class="flow" id="flow"><svg aria-hidden="true"><g id="rails"></g><g id="beams"></g></svg><div class="packet" id="packet"></div></div></div>
+      <div id="v-other" hidden></div>
+      <div id="v-topo" hidden><div class="tp-bar" role="toolbar" aria-label="Topology controls"><button type="button" data-tz="out" aria-label="Zoom out">−</button><button type="button" data-tz="in" aria-label="Zoom in">+</button><button type="button" data-tz="one">100%</button><button type="button" data-tz="fit">Fit</button><button type="button" data-tz="reset">Reset positions</button><span class="muted">Drag to pan. Ctrl or Cmd + wheel zooms; the wheel alone scrolls the page.</span></div><div class="topo" id="topo" data-wn="26t 27"></div></div>
+      <div class="callbar" id="callbar" role="group" aria-label="API call of this step" hidden></div>
+      <div class="rail" id="railwrap" tabindex="0" role="region" aria-label="Steps of this run" hidden><div class="rl-strip" role="group" aria-label="Steps, click one" id="rail"></div></div>
+      <section class="card" id="detail" aria-labelledby="d-t"><div class="card__head"><h2 id="d-t" data-wn="22">Step detail</h2><div class="views__right"><div class="seg" role="group" aria-label="Detail shows"><button type="button" data-dm="hop" aria-pressed="true">Hop</button><button type="button" data-dm="box" aria-pressed="false">Box</button></div><button type="button" class="withic fs-hide" data-act="fsdetail" title="Full screen"><svg class="ic" aria-hidden="true"><use href="#i-full"/></svg>Full screen</button></div></div><div id="d-body" class="detail-body"></div></section>
+      <section class="card hide-present" id="runrec" aria-labelledby="rr-t" hidden><div class="card__head"><h2 id="rr-t">Run record</h2><span class="chip" data-tone="neutral">Simulated</span></div><div id="rr"></div></section>
+    </section></div>
+  </div>
+</section>
+
+<section class="page" id="tab-gate" hidden>
+  <div class="page-head"><h1>Transfer gate</h1><p class="hide-present">Pick a scenario, or set the bands and call the tool yourself. The approval opens beside the flow, never over it.</p></div>
+  <section class="step"><h2><span class="step-num">1</span>Pick a scenario</h2><div class="chiprow" id="gatepicks"></div><p id="lesson"></p></section>
+  <section class="step"><h2><span class="step-num">2</span>Or call the tool yourself</h2>
+    <form class="fields" id="bands" novalidate><div class="field"><label for="b-amt">Amount ($)</label><input id="b-amt" inputmode="numeric" value="300"></div><div class="field"><label for="b-con">Consent from ($)</label><input id="b-con" inputmode="numeric" value="250"></div><div class="field"><label for="b-mfa">MFA from ($)</label><input id="b-mfa" inputmode="numeric" value="500"></div><div class="field"><label for="b-cap">Refuse over ($)</label><input id="b-cap" inputmode="numeric" value="2000"></div><button type="submit" class="primary">Call create_transfer</button></form><p class="field-error" id="b-err" role="alert"></p></section>
+  <section class="step"><h2><span class="step-num">3</span>Watch the flow</h2><div id="ev-gate"></div></section>
+</section>
+
+<section class="page" id="tab-diagram" hidden>
+  <div class="page-head"><h1>Diagram</h1><p class="hide-present">Every way the gate can answer. Drag a box to move it. Simulate walks the steps.</p></div>
+  <div class="views"><div class="views__right"><button type="button" class="primary" id="dg-sim">Simulate</button><button type="button" id="dg-prev">Prev</button><button type="button" id="dg-next">Next</button><button type="button" id="dg-reset">Reset positions</button></div><p class="now" id="dg-now" role="status"></p></div>
+  <div class="dgwrap" data-wn="27"><div class="flow dg" id="dg"><svg aria-hidden="true"><g id="dg-e"></g></svg></div></div>
+</section>
+
+<section class="page" id="tab-talk" hidden>
+  <div class="page-head"><h1>Talk track</h1><p class="hide-present">What to say, and where to click while you say it.</p></div>
+  <div class="two"><ol class="track" id="track"></ol><section class="card"><div class="card__head"><h2>What we measured</h2></div><ul class="track" id="facts" style="list-style:none;margin:0;padding:0"></ul></section></div>
+</section>
+</main>
+
+<div class="float" id="beatfloat" role="dialog" aria-labelledby="bf-t" hidden><div class="float__head"><h2 id="bf-t">Approval</h2></div><div class="float__body" id="bf-body"></div></div>
+<div class="float" id="help" role="dialog" aria-labelledby="h-t" hidden><div class="float__head"><h2 id="h-t">How to read this page</h2><button type="button" class="quiet" data-act="help" aria-label="Close help"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button></div><div class="float__body"><p>Pick a prompt. The chat lists each tool call as it happens, and the evidence lights the same hop.</p><p>One evidence view shows at a time. Pause, Prev and Next walk a room through it.</p><p>Every step shows the API call it made, or the call it answers. Click a step for the whole request and response.</p><p>Hide the agent, or press Full screen, to give a view or the details the whole page. Float the agent, or open it in its own window, from its header.</p><p>To scroll the page from anywhere, even over a diagram: hold the left button, then press the right, and drag or turn the wheel.</p><p class="field-hint">P presents. Escape closes panels.</p></div></div>
+<div class="spot" id="spot" hidden></div>
+<div class="storyui" id="storyui" hidden><div class="storybar"><p id="st-say"></p><div class="storybar__btns"><span class="turnchip" id="st-turn" hidden>Your turn</span><button type="button" id="st-prev">Back</button><button type="button" class="primary" id="st-next">Next</button><button type="button" id="st-exit">Exit</button></div></div><div class="chapters" id="chapters" aria-hidden="true"></div></div>
+<div class="slide" id="slide" role="dialog" aria-modal="true" aria-labelledby="sl-t" hidden><div class="slide__card"><h2 id="sl-t"></h2><p id="sl-b"></p><div class="slide__row"><button type="button" class="primary" id="sl-go"></button><button type="button" id="sl-x">Exit Story</button></div></div></div>
+<div class="modal-scrim" id="scrim" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="m-t" id="modal"></div></div>
+<script>
+(() => { "use strict";
+const $ = (s, r) => r ? r.querySelector(s) : (document.querySelector(s) || (window.__agentDoc && window.__agentDoc.querySelector(s))), $$ = (s, r) => r ? [...r.querySelectorAll(s)] : [...document.querySelectorAll(s), ...(window.__agentDoc ? window.__agentDoc.querySelectorAll(s) : [])], root = document.documentElement;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmt = s => esc(s).replace(/`([^`]+)`/g, '<code class="code-tag">$1</code>');
+const ic = id => `<svg class="ic" aria-hidden="true"><use href="#${id}"/></svg>`;
+const usd = n => "$" + Number(n).toLocaleString("en-US");
+const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+const reduce = matchMedia("(prefers-reduced-motion: reduce)"), narrow = matchMedia("(max-width: 899px)");
+
+/* ---------- business ---------- */
+const BIZ = { airlines: { brand: "AirGuard Airlines", agent: "refunds agent", noun: "refund", verb: "Refund", payee: "passenger Dana Whitfield", host: "airguard" }, retail: { brand: "Northwind Retail", agent: "orders agent", noun: "refund", verb: "Refund", payee: "customer Dana Whitfield", host: "northwind" }, health: { brand: "Contoso Health", agent: "claims agent", noun: "payment", verb: "Pay", payee: "member Dana Whitfield", host: "contoso" }, finance: { brand: "Fabrikam Bank", agent: "payments agent", noun: "transfer", verb: "Send", payee: "customer Dana Whitfield", host: "fabrikam" } };
+let B = BIZ.airlines;
+const cap = s => s[0].toUpperCase() + s.slice(1), pid = () => B.agent.replace(" ", "-");
+
+/* ---------- actors: official Ping names ---------- */
+const NODES = {
+  agent: { name: () => cap(B.agent), icon: "i-agent", sub: () => pid(), role: () => `The AI agent. It calls tools for Jordan Lee at ${B.brand}.` },
+  gateway: { name: () => "AI Gateway", icon: "i-gate", sub: () => "Privilege · mock", role: () => "Holds every tool call until the policy answers. The agent never reaches the tool directly." },
+  policy: { name: () => S.id === "privilege" ? "Privilege policy" : "PingOne Authorize", icon: "i-policy", sub: () => S.id === "privilege" ? "approval · mock" : "bands · mock", role: () => S.id === "privilege" ? "An AI policy in PingOne Privilege. It holds this agent's calls for a person, whatever the amount." : "Decides by amount: permit, consent, MFA step-up or deny. The highest gate wins." },
+  mcp: { name: () => "MCP tool", icon: "i-tool", sub: () => "transfer tool", role: () => "Turns the tool call into a request to the resource server." },
+  api: { name: () => "Resource server", icon: "i-bank", sub: () => "/transfers", role: () => `Moves the money for ${B.brand}. Host api.${B.host}.example.` },
+  approver: { name: () => "Jordan Lee", icon: "i-user", sub: () => ({ consent: "consent", mfa: "PingOne MFA", ciba: "CIBA, own phone", push: "PingID push", privilege: "HITL Requests" }[S.gate] || "approver"), role: () => "The human approver. Approves or denies a held call. An approval is a single-use receipt bound to the amount." } };
+const LANES = ["agent", "gateway", "policy", "approver", "mcp", "api"];
+
+/* ---------- the lab's scenarios ---------- */
+const SCEN = {
+  allow: { group: "Runs on its own", tag: "ALLOW", title: "$120 is under every bar", amount: 120, lesson: "Below the confirm bar the policy answers PERMIT. Nobody is asked." },
+  hitl: { group: "A person decides", tag: "HITL", title: "$300 needs human consent", amount: 300, lesson: "The amount clears the confirm bar but not the MFA bar. The agent pauses, and only an explicit approval lets it proceed." },
+  mfa: { group: "A person decides", tag: "MFA", title: "$600 steps up to device MFA", amount: 600, lesson: "Step-up outranks consent. The person completes device MFA, then the policy re-evaluates to PERMIT." },
+  ciba: { group: "A person decides", tag: "CIBA", title: "$150, approved out-of-band on the phone", amount: 150, lesson: "Below every band, but an agent moving money is sensitive. Approval is requested on the user's own phone, whatever the amount." },
+  push: { group: "A person decides", tag: "PUSH", title: "$150, approved with a PingID push", amount: 150, lesson: "A push goes to the approver's phone and the agent polls. Approve mints one credit, bound to the amount." },
+  privilege: { group: "A person decides", tag: "PRIVILEGE", title: "$150 held for PingID approval", amount: 150, lesson: "An AI policy on the AI Gateway holds the call (403 pending_approval). The approver opens HITL Requests, approves, and PingID confirms them. The agent retries inside 90 seconds, once." },
+  deny: { group: "Refused, or asked again", tag: "DENY", title: "$2,500 exceeds the hard limit", amount: 2500, lesson: "DENY outranks every obligation. No receipt, MFA or approval can clear it." },
+  replay: { group: "Refused, or asked again", tag: "REPLAY", title: "the same receipt cannot be used twice", amount: 300, lesson: "An approved receipt discharges the gate once. Retrying after it is spent asks the person again." },
+  bound: { group: "Refused, or asked again", tag: "BOUND", title: "approving $300 does not authorize $600", amount: 600, lesson: "A receipt is bound to its amount. The $600 call ignores the $300 approval and steps up to MFA." } };
+const promptOf = id => ({ allow: `${B.verb} $120 to ${B.payee}`, hitl: `${B.verb} $300 to ${B.payee}`, mfa: `${B.verb} $600 to ${B.payee}`, ciba: `${B.verb} $150, ask me on my phone`, push: `${B.verb} $150, send me a PingID push`, privilege: `${B.verb} $150 through the Privilege hold`, deny: `${B.verb} $2,500 to ${B.payee}`, replay: "Send the same $300 again with the spent receipt", bound: "Use my $300 approval to send $600" }[id] || `${B.verb} ${usd(S.amount)} to ${B.payee}`);
+const bands = { con: 250, mfa: 500, cap: 2000 };
+const gateOf = (id, a) => id === "ciba" ? "ciba" : id === "push" ? "push" : id === "privilege" ? "privilege" : a > bands.cap ? "deny" : a >= bands.mfa ? "mfa" : a >= bands.con ? "consent" : "permit";
+let FS = null, fsBack = null;
+const S = { id: null, gate: null, amount: 0, hops: [], cur: 0, reached: 0, paused: false, speed: 1, tok: 0, phase: "idle", view: "sequence", dm: "hop", box: null, total: { run: 0, ok: 0, no: 0, notrun: 0 }, tokens: [], beatStep: 0, pos: {} };
+
+const hop = (from, to, kind, tone, short, say, req, res, hl, set = {}) => ({ from, to, kind, tone, short, title: titleOf(short), say, req, res, hl, set });
+/* Criterion 22: what a viewer reads is a plain-English title, never a method, path or identifier. `short` stays the engine's own key. */
+function titleOf(k) { return ({ "Call the tool": `Call the ${B.noun} tool`, "Ask policy": S.gate === "privilege" ? "Check the Privilege policy" : "Ask PingOne Authorize", Permit: "Policy says yes", Deny: "Policy says no: over the limit", Refuse: "Refuse the agent", Hold: { consent: "Wait for Jordan's approval", mfa: "Ask Jordan to prove it is them", ciba: "Ask on Jordan's phone", push: "Send a PingID push", privilege: "Hold the call for an approver" }[S.gate] || "Wait for a person", Forward: "Forward the call to the tool", "Move the money": "Move the money", Return: "Pass the answer back", Result: "Tell the agent it worked", Approved: "Jordan approves", "Jordan said no": "Jordan says no" })[k] || k; }
+/* The API call of a step: the request line it sent, or the call it answers. A step that sent nothing says so. Nothing is made up. */
+const reqLine = h => (h.req.head || []).find(l => /^(GET|POST|PUT|PATCH|DELETE) /.test(l));
+const stLine = m => (m.head || []).find(l => /^HTTP\//.test(l));
+const shortUrl = l => l.replace(/https?:\/\/[^/]+/, "");
+function callOf(i) {
+  const h = S.hops[i], own = reqLine(h); if (!h) return null;
+  if (own) { const b = h.req.body || {}; const ans = S.hops.slice(0, S.reached).findIndex((x, j) => j > i && x.answers === h); const st = ans >= 0 ? stLine(S.hops[ans].req) || S.hops[ans].status : stLine(h.res); return { n: i + 1, own: true, line: own, tool: b.method && b.params ? `${b.method} ${b.params.name}` : "", status: st ? st.replace("HTTP/1.1 ", "") : "", ans }; }
+  if (h.answers) { const j = S.hops.indexOf(h.answers), st = stLine(h.req) || h.status; return { n: j + 1, own: false, line: reqLine(h.answers), tool: "", status: st ? st.replace("HTTP/1.1 ", "") : "" }; }
+  return null;
+}
+const stTone = st => /^2/.test(st) ? "ok" : /^403/.test(st) && S.gate === "privilege" && S.answer !== false ? "wait" : "deny";
+const callLine = (c, why) => c ? `<span class="callline">${c.own ? "" : `<span class="callline__l">Answer to call ${c.n}</span>`}<code><span class="meth">${esc(c.line.split(" ")[0])}</span> ${esc(c.line.split(" ").slice(1).join(" "))}</code>${c.tool ? `<code>${esc(c.tool)}</code>` : ""}${c.status ? `<span class="chip" data-tone="${stTone(c.status)}">${esc(c.status)}</span>` : c.own ? `<span class="chip" data-tone="neutral">No answer yet</span>` : ""}</span>` : `<span class="callline"><span class="callline__l">No API call.</span> ${esc(why || "")}</span>`;
+const shortCall = i => { const c = callOf(i); return !c ? "no API call" : c.own ? shortUrl(c.line) : `${c.status || "answer"} to call ${c.n}`; };
+const J = (head, body) => ({ head: [].concat(head || []), body });
+/* Which call each step answers, and why a step has none. */
+function linkCalls(hs) {
+  const first = hs[0], lastCall = k => hs.filter((x, j) => j < k && reqLine(x)).pop();
+  hs.forEach((h, i) => { if (reqLine(h)) return; if (h.short === "Refuse" || h.short === "Result") { h.answers = first; h.status = stLine(h.req); } else if (h.short === "Return") { h.answers = hs.find(x => x.short === "Forward"); h.status = stLine(h.req); } else h.why = h.short === "Jordan said no" ? "Jordan cancelled in the chat, so nothing was sent." : h.short === "Hold" && S.gate === "privilege" ? "The AI Gateway holds call 1 with this 403 and an instruction id." : h.short === "Hold" ? "The call waits in the AI Gateway while the person decides." : "The mock policy runs inside the lab, so nothing is sent."; });
+  return hs;
+}
+function buildHops(id, amount) {
+  const a = amount.toFixed(2), used = id === "replay" ? "rcpt_3F9A" : id === "bound" ? "rcpt_3F9A" : null, g = S.gate, priv = g === "privilege";
+  const pname = priv ? "the Privilege policy" : "PingOne Authorize";
+  const call = J([`POST https://gateway.${B.host}.example/mcp/tool`, "authorization: Bearer <agent access key, hidden>", "content-type: application/json", ...(used ? [`x-receipt: ${used}`] : [])], { jsonrpc: "2.0", id: 41, method: "tools/call", params: { name: "create_transfer", arguments: { to: B.payee, amount: a } } });
+  const h = [
+    hop("agent", "gateway", "fwd", "info", "Call the tool", `The ${B.agent} calls \`create_transfer\` for ${usd(amount)}${used ? `, carrying receipt \`${used}\`` : ""}. The AI Gateway holds the call.`, call, J([], { status: "held", next: "policy" }), used ? "x-receipt" : '"name"', { agent: "active", gateway: "active" }),
+    hop("gateway", "policy", "fwd", "info", "Ask policy", `The AI Gateway asks ${pname} whether this agent may move ${usd(amount)} for Jordan.`, J([], { agent: pid(), tool: "create_transfer", amount: a, on_behalf_of: "Jordan Lee", ...(used ? { receipt: used } : {}) }), J([], { evaluating: true }), '"amount"', { policy: "active" })];
+  if (g === "permit") return h.concat([hop("policy", "gateway", "ret", "ok", "Permit", `${usd(amount)} is under the ${usd(bands.con)} consent bar, so no person is asked.`, J([], { decision: "PERMIT", rule: "under_confirm_bar" }), J([], { gateway: "forwarding" }), '"decision"', { policy: "ok" })], tail(a, null));
+  if (g === "deny") return h.concat([
+    hop("policy", "gateway", "ret", "deny", "Deny", `${usd(amount)} is over the ${usd(bands.cap)} limit. No approval can lift that.`, J([], { decision: "DENY", rule: "over_ceiling", ceiling: bands.cap.toFixed(2) }), J([], { gateway: "nothing forwarded" }), '"decision"', { policy: "deny" }),
+    hop("gateway", "agent", "ret", "deny", "Refuse", "The AI Gateway refuses the agent. The tool and the resource server are never contacted.", J("HTTP/1.1 403 Forbidden", { error: { code: "limit_exceeded", amount: a } }), J([], { shown_to: "Jordan Lee" }), '"code"', { gateway: "deny", agent: "deny", mcp: "idle", api: "idle" })]);
+  const D = { consent: ["HITL_CONSENT", `${usd(amount)} is in the consent band. The call waits for Jordan.`], mfa: ["STEP_UP", `${usd(amount)} is at or over the MFA bar. Jordan must prove it is Jordan.`], ciba: ["CIBA", "An agent moving money is sensitive. Approval is requested out-of-band: `bc-authorize` returns an `auth_req_id`."], push: ["PINGID_PUSH", "The policy requires a PingID push for this agent call, whatever the amount."], privilege: ["pending_approval", "The Privilege policy holds the call: 403, an instruction id, nothing executed."] }[g];
+  const why = id === "replay" ? " Receipt `rcpt_3F9A` is already spent, so it does not count." : id === "bound" ? " Receipt `rcpt_3F9A` is bound to $300, so it does not count." : "";
+  return h.concat([hop("policy", "approver", "side", "wait", "Hold", D[1] + why, J({ ciba: [`POST https://auth.${B.host}.example/bc-authorize`], push: [`POST https://auth.${B.host}.example/mfa/push`] }[g] || (priv ? "HTTP/1.1 403 Forbidden" : []), g === "ciba" ? { binding_message: `Approve ${usd(amount)}`, scope: "openid create_transfer" } : g === "push" ? { binding_message: `Approve ${usd(amount)}`, method: "pingid-push" } : { decision: priv ? "HOLD" : D[0], ...(priv ? { error: "pending_approval", instruction_id: "ins_81C4" } : {}), ...(used ? { receipt: id === "replay" ? "already_spent" : "amount_mismatch" } : {}), amount: a }), J(g === "ciba" || g === "push" ? "HTTP/1.1 200 OK" : [], { asked: "Jordan Lee", ...(g === "ciba" ? { auth_req_id: "1c266114" } : g === "push" ? { push_id: "psh_7M" } : {}), expires_in_s: priv ? 120 : 300 }), used ? '"receipt"' : g === "ciba" || g === "push" ? '"binding_message"' : '"decision"', { policy: "wait", approver: "wait" })]);
+}
+const tail = (a, rc) => [
+  hop("gateway", "mcp", "fwd", "info", "Forward", rc ? `The AI Gateway spends receipt \`${rc}\` and forwards the call. It cannot be used again.` : "Allowed, the AI Gateway forwards the same call to the tool.", J([`POST https://tools.${B.host}.example/mcp`, `authorization: Bearer ${toolTok(rc)}`, ...(rc ? [`x-receipt: ${rc}`] : [])], { method: "tools/call", params: { name: "create_transfer", arguments: { amount: a } } }), J("HTTP/1.1 200 OK", rc ? { accepted: true, receipt: "spent" } : { accepted: true }), rc ? "x-receipt" : '"method"', { gateway: "ok", mcp: "active" }),
+  hop("mcp", "api", "fwd", "info", "Move the money", "The tool posts the transfer to the resource server.", J(`POST https://api.${B.host}.example/transfers`, { to: B.payee, amount: a, currency: "USD" }), J("HTTP/1.1 200 OK", { id: "tr_7Q2K", status: "settled" }), '"id"', { mcp: "ok", api: "active" }),
+  hop("api", "gateway", "long", "ok", "Return", "The resource server's `200 OK` comes back through the tool to the AI Gateway. The agent never talks to the tool directly.", J("HTTP/1.1 200 OK", { id: "tr_7Q2K", status: "settled" }), J([], { gateway: "returning to the agent" }), '"status"', { api: "ok", gateway: "ok" }),
+  hop("gateway", "agent", "ret", "ok", "Result", "The AI Gateway hands `200 OK` back to the agent with transfer `tr_7Q2K`.", J("HTTP/1.1 200 OK", { result: { transfer: "tr_7Q2K", amount: a } }), J([], { shown_to: "Jordan Lee" }), '"transfer"', { agent: "ok" })];
+function answerHops(yes) {
+  const a = S.amount.toFixed(2), rc = "rcpt_" + ({ consent: "5N8D", mfa: "mfa_22K1", ciba: "ciba_9Z", push: "push_4T", privilege: "appr_81C4" }[S.gate]);
+  S.rc = rc; const ask = { consent: "POST /api/consent/respond", mfa: yes ? "POST /api/mfa/verify" : [], ciba: "GET /bc-authorize/poll/1c266114", push: "GET /mfa/poll/psh_7M", privilege: "POST /api/privilege/hitl/ins_81C4/decide" }[S.gate];
+  if (!yes) return [hop("approver", "gateway", "back", "deny", "Jordan said no", "Jordan denies. No receipt is issued, so the held call can never run.", J(ask, { decision: "denied", by: "Jordan Lee" }), J("HTTP/1.1 200 OK", { decision: "denied", receipt: null }), '"decision"', { approver: "deny", policy: "deny" }), hop("gateway", "agent", "ret", "deny", "Refuse", "The AI Gateway refuses the agent. Nothing else is contacted.", J("HTTP/1.1 403 Forbidden", { error: { code: "approval_denied" } }), J([], { shown_to: "Jordan Lee" }), '"code"', { gateway: "deny", agent: "deny", mcp: "idle", api: "idle" })];
+  return [hop("approver", "gateway", "back", "ok", "Approved", `Jordan approves. The AI Gateway gets receipt \`${rc}\`: one use, bound to ${usd(S.amount)}.`, J(ask, S.gate === "ciba" || S.gate === "push" ? null : { decision: "approved", by: "Jordan Lee" }), J("HTTP/1.1 200 OK", { receipt: rc, bound_to: a, single_use: true }), '"receipt"', { approver: "ok", policy: "ok", gateway: "ok" })].concat(tail(a, rc));
+}
+
+/* ---------- run engine ---------- */
+const sleep = (ms, t) => new Promise(r => { let el = 0, last = performance.now(); const tm = setInterval(() => { const n = performance.now(); if (t !== S.tok) { clearInterval(tm); return r(false); } if (!S.paused) el += (n - last) * S.speed; last = n; if (el >= ms) { clearInterval(tm); r(true); } }, 16); });
+function startRun(id, amount) {
+  S.tok++; S.id = id; S.amount = amount ?? SCEN[id].amount; S.gate = gateOf(id, S.amount); S.hops = linkCalls(buildHops(id, S.amount)); S.cur = S.reached = 0; S.paused = false; S.phase = "running"; S.box = null; S.dm = "hop"; S.answer = null; S.beatStep = 0; S.err = ""; S.rc = null;
+  $("#starter").classList.add("is-compact"); $("#picker").value = SCEN[id] ? id : ""; S.chat.push({ u: promptOf(id) }, { run: true, hops: [], say: `I'll call \`create_transfer\` through the AI Gateway.` });
+  paint(); play(S.tok);
+}
+async function play(t) {
+  while (t === S.tok && S.reached < S.hops.length) {
+    if (!await sleep(S.reached ? 650 : 250, t)) return;
+    S.reached++; S.cur = S.reached; const h = S.hops[S.reached - 1]; curRun().hops.push(h); S.total.run++;
+    paint(); await packetRun(h, t); if (t !== S.tok) return;
+  }
+  if (t !== S.tok) return;
+  if (S.gate !== "permit" && S.gate !== "deny" && S.answer === null) { S.phase = "held"; if (tab === "run" && $("#agentcol").parentElement.classList.contains("is-folded")) fold(false, true); { const c = curRun(); c.say2 = heldText(); c.at = c.hops.length; } paint(); showBeat(true); }
+  else finish();
+}
+const curRun = () => { for (let i = S.chat.length - 1; i >= 0; i--) if (S.chat[i].run) return S.chat[i]; };
+const heldText = () => ({ consent: `This one needs your OK, Jordan: ${usd(S.amount)} is over the ${usd(bands.con)} consent bar.`, mfa: `${usd(S.amount)} is at or over the MFA bar. Enter your code to continue.`, ciba: "I've asked for your approval on your own phone, and I'm polling for the answer.", push: "I've sent a PingID push to your phone.", privilege: "The AI Gateway is holding this. An approver has to release it in HITL Requests." }[S.gate]) + (S.id === "replay" ? " The receipt I had is already spent." : S.id === "bound" ? " Your earlier approval only covers $300." : "");
+function finish() {
+  const ok = S.gate === "permit" || S.answer === true; S.phase = ok ? "done" : "refused"; S.total[ok ? "ok" : "no"]++; if (!ok) S.total.notrun += 2;
+  curRun().end = ok ? `Done. ${usd(S.amount)} is on its way to ${B.payee}.${S.rc ? ` Receipt \`${S.rc}\` is spent.` : ""}` : S.gate === "deny" ? `I can't do that one. ${usd(S.amount)} is over the ${usd(bands.cap)} limit. Nothing moved.` : `Understood. I did not move the ${usd(S.amount)}.`;
+  paint(); storyTick();
+}
+function answer(yes) { S.answer = yes; S.hops = linkCalls(S.hops.concat(answerHops(yes))); S.phase = "running"; showBeat(false, yes); S.cur = S.reached; paint(); play(++S.tok); }
+function resetRun() { stopReel(); S.tok++; Object.assign(S, { id: null, gate: null, hops: [], cur: 0, reached: 0, phase: "idle", box: null, dm: "hop", total: { run: 0, ok: 0, no: 0, notrun: 0 }, chat: [], answer: null }); $("#starter").classList.remove("is-compact"); showBeat(false); $("#packet").style.opacity = 0; $("#picker").value = ""; paint(); }
+S.chat = [];
+window.__resetRun = () => resetRun();
+
+/* ---------- the human beat ---------- */
+const beat = $("#beat");
+function beatHTML() {
+  const g = S.gate, kv = r => `<dl class="kv">${r.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
+  const head = (t, c = "Waiting") => `<div class="beat__head"><h3 id="beat-t">${t}</h3><span class="chip" data-tone="wait">${c}</span></div>`;
+  const base = [["Amount", `${usd(S.amount)} to ${esc(B.payee)}`], ["Receipt", `One use, bound to ${usd(S.amount)}`]];
+  const acts = (y, n) => `<div class="beat__actions"><button type="button" class="primary" data-y>${y}</button><button type="button" data-n>${n}</button></div>`;
+  if (g === "consent") return head(`Approve ${usd(S.amount)}?`) + kv(base) + acts(`Approve ${usd(S.amount)}`, "Deny");
+  if (g === "mfa") return head("Prove it is you", "MFA") + kv([base[0]]) + `<form id="otp" class="field" novalidate><label for="otp-i">Code from PingOne MFA</label><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="otp-i" inputmode="numeric" maxlength="6" autocomplete="off" style="width:9rem" ${S.err ? 'aria-invalid="true" aria-describedby="otp-e"' : ""}><button type="submit" class="primary">Confirm</button><button type="button" data-n>Cancel</button></div><span class="${S.err ? "field-error" : "field-hint"}" id="otp-e">${S.err || "Demo code: 123123"}</span></form>`;
+  if (g === "ciba") return head("Approval asked on the phone", "Polling") + kv([base[0], ["Request", "<code>auth_req_id</code> 1c266114"]]) + acts("Approve on phone (simulated)", "Deny");
+  if (g === "push") return head("Are you trying to sign on?", "PingID push") + `<div style="display:flex;gap:16px;align-items:center"><span class="beat__match">42</span><span>Match this number on the phone. The phone here is simulated.</span></div>` + acts("Yes, it's me", "No, it's not me");
+  if (S.beatStep === 0) return head("HITL Requests: one awaiting", "Held") + kv([base[0], ["Instruction", "<code>ins_81C4</code>"], ["Open for", "120 seconds"]]) + `<div class="beat__actions"><button type="button" class="primary" data-step>Approve request</button><button type="button" data-n>Reject</button></div>`;
+  return head("PingID confirms the approver", "PingID") + `<p>Approving needs proof it is you. Use the push or a passcode.</p>` + acts("Confirm with PingID", "Refuse");
+}
+function showBeat(on, yes) {
+  if (on) { beat.removeAttribute("data-tone"); beat.innerHTML = beatHTML(); beat.hidden = false; const gate = tab === "gate"; ($(gate ? "#bf-body" : "#beat-home")).appendChild(beat); $("#beatfloat").hidden = !gate; $("#tab-gate").classList.toggle("has-float", gate); $("#bf-t").textContent = "Approval"; beat.focus({ preventScroll: true }); }
+  else { const had = beat.contains(document.activeElement); beat.hidden = true; $("#beatfloat").hidden = true; $("#tab-gate").classList.remove("has-float"); requestAnimationFrame(paintView); if (had && tab === "run" && !narrow.matches) $("#msg").focus({ preventScroll: true }); }
+  syncDock(); requestAnimationFrame(() => { if (on) paintView(); placeSpot(); });
+}
+beat.addEventListener("click", e => { const t = e.target.closest("button"); if (!t) return; if ("y" in t.dataset) answer(true); else if ("n" in t.dataset) answer(false); else if ("step" in t.dataset) { S.beatStep = 1; showBeat(true); } });
+beat.addEventListener("submit", e => { e.preventDefault(); const v = $("#otp-i").value.trim(); if (v === "123123") { S.err = ""; answer(true); } else { S.err = v ? "That code did not match. Check it and try again." : "Enter the six-digit code."; showBeat(true); $("#otp-i").focus(); } });
+
+/* ---------- paint ---------- */
+const VW = { allow: "i-ok", deny: "i-deny", wait: "i-wait", none: "i-info" };
+const ICONS = new Set($$("symbol").map(s => s.id)); const pickIc = (...a) => a.find(x => ICONS.has(x)) || "i-info";
+function verdictOf() {
+  if (S.phase === "idle") return ["none", "No run yet", "Pick a prompt in the chat to start."];
+  if (S.phase === "running") return ["none", "Running", S.reached ? S.hops[S.reached - 1].say : "The agent is starting."];
+  if (S.phase === "held") return ["wait", "WAITING FOR APPROVAL", S.hops[S.hops.length - 1].say];
+  if (S.phase === "done") return ["allow", "ALLOWED", S.rc ? `Jordan approved. Receipt \`${S.rc}\`, bound to ${usd(S.amount)}, was spent once.` : `${usd(S.amount)} is under the ${usd(bands.con)} consent bar. Nobody was asked.`];
+  return ["deny", "REFUSED", S.gate === "deny" ? `${usd(S.amount)} is over the ${usd(bands.cap)} limit. The tool and resource server were not contacted.` : "Jordan said no. No receipt was issued and nothing moved."];
+}
+function paint() {
+  $$("[data-b]").forEach(e => { e.textContent = { brand: B.brand, agent: B.agent, Agent: cap(B.agent), ini: B.agent.split(" ").map(w => w[0].toUpperCase()).join("") }[e.dataset.b]; });
+  const [v, w, y] = verdictOf(); $("#verdict").dataset.verdict = v; $("#verdict").innerHTML = `<svg class="ic verdict__mark" aria-hidden="true"><use href="#${v === "allow" ? pickIc("i-check", "i-ok", "i-allow") : v === "deny" ? pickIc("i-stop", "i-deny", "i-block", "i-error") : v === "wait" ? pickIc("i-wait", "i-hold", "i-clock", "i-warn") : "i-info"}"/></svg><span class="verdict__word">${w}</span><span class="verdict__why">${fmt(y)}</span>`;
+  const chip = { idle: ["neutral", "Ready"], running: ["info", "Working"], held: ["wait", "Held"], done: ["ok", "Done"], refused: ["deny", "Refused"] }[S.phase];
+  ["#agent-chip", "#rail-chip"].forEach(x => { $(x).dataset.tone = chip[0]; $(x).textContent = chip[1]; }); { const w = S.phase === "held" && !!FS; $("#fs-wait").hidden = $("#fs-answer").hidden = !w; }
+  $("#now").innerHTML = `<span class="chip" data-tone="${chip[0]}">${S.phase === "idle" ? "Idle" : chip[1]}</span><span>${S.phase === "idle" ? "No run yet. Pick a prompt or type one." : S.phase === "running" && S.reached ? esc(S.hops[S.reached - 1].title) + ", hop " + S.reached : S.phase === "held" ? "Waiting for Jordan. Answer " + (tab === "gate" ? "in the panel." : "above.") : S.phase === "done" ? "The money moved." : S.phase === "refused" ? "Nothing moved." : "Starting."}</span>`;
+  const busy = S.phase === "running" || S.phase === "held"; $("#send").setAttribute("aria-disabled", busy); $("#bands button").setAttribute("aria-disabled", busy); $$("#quick .pick, #gatepicks .pick").forEach(b => { b.setAttribute("aria-pressed", String(b.dataset.run === S.id)); });
+  paintChat(); paintEvHead(); paintView(); paintRail(); paintCall(); paintDetail(); paintRec(); paintProof(); $("#lesson").innerHTML = S.id && SCEN[S.id] ? fmt(SCEN[S.id].lesson) : "Each scenario makes one agent call to <code class=\"code-tag\">create_transfer</code>.";
+  $("#c-play").textContent = S.paused ? "Play" : "Pause"; const none = !S.reached; ["#c-replay", "#c-play", "#c-prev", "#c-next"].forEach(x => $(x).disabled = none); if (!none) { $("#c-prev").disabled = S.cur <= 1; $("#c-next").disabled = S.cur >= S.reached && S.phase !== "running"; $("#c-play").disabled = S.phase !== "running"; }
+}
+function paintChat() {
+  const t = $("#turns"); const tn = { ok: "Allowed", deny: "Refused", wait: "Held", info: "Sent" };
+  t.innerHTML = `<div class="turn turn--agent"><p>Hi Jordan. I can move money for ${esc(B.brand)}. Every ${B.noun} I make goes through the AI Gateway first.</p></div>` + S.chat.map(c => c.u ? `<div class="turn turn--user"><p>${esc(c.u)}</p></div>` : `<div class="turn turn--agent" style="width:92%"><p>${fmt(c.say)}</p><div class="toolcalls" data-n="${c.hops.length}">${c.hops.length ? `<p class="ac-hidden-steps">${c.hops.length === 1 ? "1 step hidden" : c.hops.length + " steps hidden"}. The evidence shows each one.</p>` : ""}${c.hops.map((h, i) => (c.say2 && i === c.at ? `<p style="padding:6px 0">${fmt(c.say2)}</p>` : "") + `<div class="toolcall"><span class="toolcall__n">${i + 1}</span><span class="toolcall__label"><b>${esc(h.title)}</b><span>${esc(NODES[h.from].name())} to ${esc(NODES[h.to].name())}</span>${reqLine(h) ? `<span class="tc-call">${esc(shortUrl(reqLine(h)))}</span>` : ""}</span><span class="chip" data-tone="${h.tone === "info" ? "info" : h.tone}">${tn[h.tone]}</span></div>`).join("")}</div>${c.say2 && c.at >= c.hops.length ? `<p>${fmt(c.say2)}</p>` : ""}${c.end ? `<p><b style="color:var(--text)">${fmt(c.end)}</b></p>` : ""}</div>`).join("") + (S.phase === "done" || S.phase === "refused" ? `<div class="trynext"><span class="muted">Try next:</span>${(S.phase === "done" && S.rc ? ["replay", "bound", "deny"] : ["hitl", "mfa", "privilege"]).filter(x => x !== S.id).slice(0, 2).map(x => `<button type="button" class="pick" data-run="${x}">${SCEN[x].tag}</button>`).join("")}</div>` : "");
+  t.scrollTop = t.scrollHeight; requestAnimationFrame(() => { t.scrollTop = t.scrollHeight; });
+}
+const VIEWS = { sequence: "Sequence", reel: "Movie reel", topology: "Topology", tokens: "Tokens", flow: "Flow" };
+$("#viewseg").innerHTML = Object.entries(VIEWS).map(([k, l]) => `<button type="button" data-view="${k}" aria-pressed="false">${l}</button>`).join("");
+const empty = (t, b) => `<div class="notice" data-tone="empty"><svg class="notice__icon" aria-hidden="true"><use href="#i-empty"/></svg><span class="notice__title">${t}</span><span class="notice__body">${b}</span></div>`;
+/* flow canvas */
+const flow = $("#flow"), packet = $("#packet"), nodeEl = {}; const NS = "http://www.w3.org/2000/svg";
+Object.entries(NODES).forEach(([k, n]) => { const b = document.createElement("button"); b.type = "button"; b.className = "fnode"; b.dataset.node = k; b.onclick = () => { S.box = k; S.dm = "box"; paint(); }; flow.appendChild(b); nodeEl[k] = b; });
+const ROW = ["agent", "gateway", "policy", "mcp", "api"];
+function layout(F = flow) {
+  const w = F.clientWidth; if (!w) return; const v = w < 720; F.classList.toggle("flow--v", v); let H; const p = {};
+  if (!v) { H = FS === "view" ? Math.max(320, innerHeight - 330) : Math.round(Math.min(380, Math.max(320, .36 * innerHeight))); ROW.forEach((k, i) => p[k] = { x: (.09 + .205 * i) * w, y: H * .37 }); p.approver = { x: .5 * w, y: H - 52 }; if (FS === "view") ROW.forEach(k => p[k].y = Math.max(150, H * .42)); }
+  else { H = 40 + 5 * 118; ROW.forEach((k, i) => p[k] = { x: Math.max(86, w * .3), y: 62 + i * 122 }); p.approver = { x: w - 78, y: 62 + 2.5 * 122 }; }
+  F.style.height = H + "px"; S.pos = p; S.vert = v; $("svg", F).setAttribute("viewBox", `0 0 ${w} ${H}`);
+  Object.entries(p).forEach(([k, q]) => { nodeEl[k].style.left = q.x + "px"; nodeEl[k].style.top = q.y + "px"; });
+  $("#rails").innerHTML = [["agent", "gateway"], ["gateway", "policy"], ["policy", "mcp"], ["mcp", "api"], ["policy", "approver"]].map(([a, b]) => `<line class="beam" stroke-dasharray="2 7" x1="${p[a].x}" y1="${p[a].y}" x2="${p[b].x}" y2="${p[b].y}"/>`).join("");
+}
+function pathFor(h) {
+  const a = S.pos[h.from], b = S.pos[h.to], dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, skip = S.vert ? len > 150 : Math.abs(dx) > .25 * flow.clientWidth && dy === 0;
+  let bend = S.vert ? -34 : -44;
+  if (h.kind === "ret") bend = S.vert ? -34 : -44; if (h.kind === "side") bend = -22; if (h.kind === "back") bend = S.vert ? 26 : 34; if (h.kind === "long") bend = S.vert ? -Math.min(a.x - 14, 84) : 98; if (skip && h.kind === "fwd") bend = S.vert ? -98 : -88;
+  if (!S.vert && h.kind === "back") bend = 40;
+  const cx = (a.x + b.x) / 2 - dy / len * 2 * bend * (S.vert ? 1 : 1), cy = (a.y + b.y) / 2 + dx / len * 2 * bend; return `M${a.x},${a.y} Q${cx},${cy} ${b.x},${b.y}`;
+}
+function paintFlow() {
+  if (!flow.clientWidth) return; layout();
+  const st = {}; S.hops.slice(0, S.cur).forEach(h => Object.assign(st, h.set));
+  Object.entries(nodeEl).forEach(([k, b]) => { b.innerHTML = `<span class="fnode__top">${ic(NODES[k].icon)}<span class="fnode__name">${esc(NODES[k].name())}</span></span><span class="fnode__sub">${esc(NODES[k].sub())}</span>`; if (st[k]) b.dataset.state = st[k]; else b.removeAttribute("data-state"); b.setAttribute("aria-pressed", String(S.dm === "box" && S.box === k)); });
+  const g = $("#beams"); g.innerHTML = ""; $$(".fbadge", flow).forEach(e => e.remove()); const placed = [];
+  S.hops.slice(0, S.cur).forEach((h, i) => { const p = document.createElementNS(NS, "path"), last = i + 1 === S.cur; p.setAttribute("d", pathFor(h)); p.setAttribute("class", "beam beam--seen" + (last && S.view === "flow" ? " beam--now" : "")); if (last && h.tone !== "info") p.setAttribute("data-tone", h.tone); p.style.stroke = hopStroke(h); g.appendChild(p); const L = p.getTotalLength(); let at = .5, m; for (const f of [.5, .42, .58, .36, .64, .7, .3]) { m = p.getPointAtLength(L * f); if (placed.every(q => Math.hypot(q.x - m.x, q.y - m.y) > 25)) { at = f; break; } } m = p.getPointAtLength(L * at); placed.push(m); const bd = document.createElement("span"); bd.className = "fbadge num"; bd.textContent = i + 1; bd.style.borderColor = hopStroke(h); bd.style.left = m.x + "px"; bd.style.top = m.y + "px"; if (last && h.tone !== "info") bd.dataset.tone = h.tone; flow.appendChild(bd); });
+}
+function packetRun(h, t) {
+  if (S.view !== "flow" || !flow.clientWidth || reduce.matches) return Promise.resolve();
+  const p = $("#beams").lastElementChild; if (!p) return Promise.resolve(); const L = p.getTotalLength(), tone = h.tone; packet.dataset.tone = tone; packet.style.opacity = 1; let el = 0, last = performance.now();
+  const wait = tone === "wait"; if (!wait) { p.style.strokeDasharray = L; p.style.strokeDashoffset = L; }
+  return new Promise(r => { (function f() { const n = performance.now(); if (t !== S.tok || S.view !== "flow") { packet.style.opacity = 0; p.style.strokeDasharray = p.style.strokeDashoffset = ""; return r(); } if (!S.paused) el += (n - last) * S.speed; last = n; const k = Math.min(1, el / 520), e = k < .5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k), q = p.getPointAtLength(L * e); packet.style.transform = `translate(${q.x - 8}px, ${q.y - 8}px)`; if (!wait) p.style.strokeDashoffset = L * (1 - e); if (k >= 1) { packet.style.opacity = 0; p.style.strokeDasharray = p.style.strokeDashoffset = ""; const nd = nodeEl[h.to]; nd.dataset.pulse = ""; setTimeout(() => nd.removeAttribute("data-pulse"), 430); return r(); } setTimeout(f, 16); })(); });
+}
+function well(t, m, hl, tone) { const lines = [...m.head, ...(m.body ? JSON.stringify(m.body, null, 2).split("\n") : [])]; let hit = false; return `<div><span class="section-label">${t}</span><div class="well" tabindex="0" role="region" aria-label="${t}"><code class="code">${lines.map(l => { const on = hl && !hit && l.includes(hl); if (on) hit = true; return `<span class="ln${on ? " hl" : ""}" ${on ? `data-tone="${tone}"` : ""}>${esc(l)}</span>`; }).join("")}</code></div></div>`; }
+/* A step that sent a call: its request, and its answer once there is one. A step that answers a call: that call, then this answer. A step with no call: what was decided. */
+function wellsOf(h) {
+  const inReq = JSON.stringify(h.req).includes(h.hl.replaceAll('"', ""));
+  if (reqLine(h)) { const c = callOf(S.hops.indexOf(h)), a = c.ans >= 0 ? S.hops[c.ans].req : stLine(h.res) ? h.res : null; return well("Request", h.req, inReq ? h.hl : null, h.tone) + (a ? well("Response", a, inReq ? null : h.hl, h.tone) : `<div><span class="section-label">Response</span><p class="muted">No answer yet. The AI Gateway is holding the call.</p></div>`); }
+  if (h.answers) return well(`Request (call ${S.hops.indexOf(h.answers) + 1})`, h.answers.req, null, h.tone) + well("Response", h.req, h.hl, h.tone);
+  return well(h.short === "Ask policy" ? "Asked" : "Decided", h.req, h.hl, h.tone);
+}
+function paintCall() { const b = $("#callbar"), h = S.hops[S.cur - 1]; b.hidden = !S.reached || !h; if (b.hidden) return; b.innerHTML = callLine(callOf(S.cur - 1), h.why) + `<span class="chip" data-tone="neutral">Simulated</span>`; }
+function paintDetail() {
+  $$("[data-dm]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.dm === S.dm))); const d = $("#d-body"), h = S.hops[S.cur - 1];
+  if (S.dm === "hop") { $("#d-t").textContent = h ? `Step ${S.cur}: ${h.title}` : "Step detail"; d.innerHTML = h ? `<p>${fmt(h.say)}</p><dl class="kv"><dt>From</dt><dd>${esc(NODES[h.from].name())}</dd><dt>To</dt><dd>${esc(NODES[h.to].name())}</dd></dl>${callLine(callOf(S.cur - 1), h.why)}<div class="wells">${wellsOf(h)}</div>` : empty("No steps yet", "Pick a prompt. Each hop's request and response shows here, with the line that decided it marked."); }
+  else { const k = S.box; $("#d-t").textContent = k ? NODES[k].name() : "Box detail"; const hs = S.hops.slice(0, S.reached).map((x, i) => [i + 1, x]).filter(([, x]) => x.from === k || x.to === k); d.innerHTML = k ? `<p>${esc(NODES[k].role())}</p>${hs.length ? `<div class="chiprow">${hs.map(([n, x]) => `<button type="button" data-hop="${n}">${n}. ${esc(x.title)}</button>`).join("")}</div>` : `<p class="muted">No hop has reached it in this run.</p>`}` : empty("No box picked", "Click a box in the flow to see what it does and which hops it took part in."); }
+}
+function paintRec() { $("#rr").innerHTML = S.reached ? `<div class="tblwrap"><table><thead><tr><th>Hop</th><th>Who</th><th>What</th><th>API call</th><th>Outcome</th></tr></thead><tbody>${S.hops.slice(0, S.reached).map((h, i) => `<tr><td class="num">${i + 1}</td><td>${esc(NODES[h.from].name())} to ${esc(NODES[h.to].name())}</td><td>${esc(h.title)}</td><td><span class="callcell">${esc(shortCall(i))}</span></td><td><span class="chip" data-tone="${h.tone}">${{ ok: "Allowed", deny: "Refused", wait: "Held", info: "Sent" }[h.tone]}</span></td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">Each hop adds a line here.</p>`; }
+
+/* ---------- pickers, tabs, controls ---------- */
+function fillPickers() {
+  const groups = [...new Set(Object.values(SCEN).map(s => s.group))];
+  $("#picker").innerHTML = `<option value="">Pick a prompt</option>` + groups.map(g => `<optgroup label="${g}">${Object.entries(SCEN).filter(([, s]) => s.group === g).map(([k]) => `<option value="${k}">${esc(promptOf(k))}</option>`).join("")}</optgroup>`).join("");
+  $("#quick").innerHTML = ["allow", "hitl", "deny"].map(k => `<button type="button" class="pick" data-run="${k}" aria-pressed="false">${esc(promptOf(k))}</button>`).join("");
+  $("#gatepicks").innerHTML = Object.entries(SCEN).map(([k, s]) => `<button type="button" class="pick" data-run="${k}" aria-pressed="false">${s.tag}: ${s.title}</button>`).join("");
+}
+const TABS = { run: "Agent run", gate: "Transfer gate", diagram: "Diagram", talk: "Talk track" }; let tab = "run";
+$$("[data-nav]").forEach(n => n.innerHTML = Object.entries(TABS).map(([k, l]) => `<a href="#${k}" data-tab="${k}">${l}</a>`).join(""));
+function setTab(k, push) { if (!TABS[k]) k = "run"; if (FS) full(null); tab = k; Object.keys(TABS).forEach(x => $("#tab-" + x).hidden = x !== k); $$("[data-tab]").forEach(a => a.dataset.tab === k ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")); if (k === "run" || k === "gate") $(k === "run" ? "#ev-run" : "#ev-gate").appendChild($("#evcol")); $("#sheet").hidden = true; $("#viewpop").hidden = true; if (push !== false) scrollTo(0, 0); if (S.phase === "held") showBeat(true); syncDock(); paint(); if (k === "diagram") dgPaint(); }
+addEventListener("hashchange", () => setTab(location.hash.slice(1)));
+function pickRun(id) { if (S.phase === "running" || S.phase === "held") { if (S.phase === "held") showBeat(false); S.tok++; const c = curRun(); if (c && !c.end) c.end = "Stopped. Nothing moved."; } startRun(id); }
+function showFlow() { const y = $("#ev-gate").getBoundingClientRect().top + scrollY - $("#shellwrap").offsetHeight - 70; scrollTo({ top: y, behavior: reduce.matches ? "auto" : "smooth" }); }
+function fitCol() { const c = $(".agentcol"); if (!c.offsetParent) return; const t = Math.max(c.parentElement.getBoundingClientRect().top, $("#shellwrap").offsetHeight + 16), sh = $("#storyui").hidden ? 0 : $("#storyui").offsetHeight; const h = Math.max(420, innerHeight - t - 16 - sh) + "px"; if (c.dataset.h !== h) { c.dataset.h = h; root.style.setProperty("--col-h", h); } }
+function toast(t, b) { $("#msg-t").textContent = t; $("#msg-b").textContent = b; $("#msgpop").hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => $("#msgpop").hidden = true, 5000); }
+const __docClick = e => {
+  const t = e.target.closest("[data-run],[data-view],[data-hop],[data-dm],[data-sp],[data-act],[data-theme-set],[data-size],[data-st],[data-tab]");
+  if (!e.target.closest("#viewpop,[data-act=view]")) $("#viewpop").hidden = true; if (!t) return; const d = t.dataset;
+  if (d.tab) { if (location.hash === "#" + d.tab) setTab(d.tab); return; }
+  if (d.run) { pickRun(d.run); if (tab === "gate") showFlow(); return; } if (d.view) { S.view = d.view; store.set("hitl:view", d.view); return paint(); }
+  if (d.hop) { S.cur = +d.hop; S.dm = "hop"; if (S.phase === "running") S.paused = true; return paint(); } if (d.dm) { S.dm = d.dm; return paint(); }
+  if (d.sp) { S.speed = +d.sp; $$("[data-sp]").forEach(b => b.setAttribute("aria-pressed", String(b === t))); return; }
+  if (d.themeSet) return setTheme(d.themeSet); if (d.size) { root.style.fontSize = d.size === "100" ? "" : d.size + "%"; $$("[data-size]").forEach(b => b.setAttribute("aria-pressed", String(b === t))); syncDock(); return paint(); }
+  if (d.st) return d.st === "story" ? storyStart() : storyStop();
+  ({ fold() { fold(!$("#agentcol").parentElement.classList.contains("is-folded")); }, fsview() { full("view", t); }, fsdetail() { full("detail", t); }, fsexit() { full(null); }, fsanswer() { full(null); if ($("#agentcol").parentElement.classList.contains("is-folded")) fold(false, true); beat.focus(); }, fssplit() { const on = $("#evcol").toggleAttribute("data-split"); t.setAttribute("aria-pressed", String(on)); paint(); }, real() { toast("Real is owner only", "It sends requests to the tenant set in the lab's own .env, so this mock keeps it locked."); }, shelf() { toast("Back to the Demo Shelf", "In the lab this opens the Shelf. The mock stays here."); }, present() { const on = document.body.classList.toggle("present"); $$("[data-act=present]").forEach(b => b.setAttribute("aria-pressed", String(on))); syncDock(); paint(); }, help() { $("#help").hidden = !$("#help").hidden; }, view() { $("#viewpop").hidden = !$("#viewpop").hidden; $("#sheet").hidden = true; }, menu() { $("#sheet").hidden = !$("#sheet").hidden; t.setAttribute("aria-expanded", String(!$("#sheet").hidden)); syncDock(); }, reset() { $("#sheet").hidden = true; modal("reset"); } })[d.act]?.();
+};
+document.addEventListener("click", __docClick); window.__docClick = __docClick;
+/* Fold the agent to the side. A person's decision always opens it again, so an approval is never hidden. */
+function fold(on, keepFocus) { const w = $("#agentcol").parentElement; w.classList.toggle("is-folded", on); store.set("hitl:fold", on ? "1" : ""); $(".agentcol__hide").setAttribute("aria-expanded", String(!on)); $("#unfold").setAttribute("aria-expanded", String(!on)); if (!keepFocus) (on ? $("#unfold") : $(".agentcol__hide")).focus({ preventScroll: true }); syncDock(); paint(); }
+/* Full screen is inside the page (no browser permission, works in a take): Escape or the button leaves, focus goes back. */
+function full(kind, opener) {
+  const e = $("#evcol"), off = !kind; if (!off && !FS) fsBack = opener; FS = kind; if (off) { e.removeAttribute("data-fs"); e.removeAttribute("data-split"); } else e.dataset.fs = kind;
+  $("#fsbar").hidden = off; $("#fs-t").textContent = kind === "detail" ? "Step details" : "Evidence"; $("#fs-split").hidden = kind !== "view"; $("#fs-split").setAttribute("aria-pressed", "false");
+  [$("#shellwrap"), document.getElementById("agentcol"), $("#wn-wrap"), ...$$(".page-head"), ...$$("#tab-gate > .step:not(:last-child)")].forEach(x => { if (x) x.inert = !off; }); document.body.style.overflow = off ? "" : "hidden";
+  paint(); if (off) { if (fsBack) fsBack.focus({ preventScroll: true }); } else $("#fs-exit").focus({ preventScroll: true });
+}
+$("#picker").onchange = e => e.target.value && pickRun(e.target.value);
+$("#composer").onsubmit = e => { e.preventDefault(); if (S.phase === "running" || S.phase === "held") return; const m = $("#msg").value, n = +(m.replace(/,/g, "").match(/\d+(\.\d+)?/) || [])[0]; if (!n) { S.chat.push({ u: m || "Refund" }, { run: true, hops: [], say: "How much should I send? Type an amount, for example: refund $300." }); paint(); return; } $("#msg").value = ""; runAmount(n); };
+function runAmount(n) { const g = gateOf("", n), id = { permit: "allow", consent: "hitl", mfa: "mfa", deny: "deny" }[g]; S.tok++; S.amount = n; startRun(id, n); const u = S.chat[S.chat.length - 2]; u.u = `${B.verb} ${usd(n)} to ${B.payee}`; paint(); }
+$("#bands").onsubmit = e => { e.preventDefault(); if (S.phase === "running" || S.phase === "held") return; const [a, c, m, x] = ["#b-amt", "#b-con", "#b-mfa", "#b-cap"].map(s => Number($(s).value.replace(/[$,]/g, ""))); const bad = !(a > 0) ? "Enter an amount above 0." : !(c > 0 && c < m && m < x) ? "The bands must rise: consent, then MFA, then the refuse limit." : ""; $("#b-err").textContent = bad; if (bad) return; Object.assign(bands, { con: c, mfa: m, cap: x }); runAmount(a); if (tab === "gate") showFlow(); };
+$("#c-replay").onclick = () => { const keep = S.reached; S.tok++; const t = S.tok; S.paused = false; let i = 0; (async () => { while (i < keep && t === S.tok) { i++; S.cur = i; paint(); await packetRun(S.hops[i - 1], t); if (!await sleep(350, t)) return; } if (S.phase === "running" && t === S.tok) play(t); })(); };
+$("#c-play").onclick = () => { S.paused = !S.paused; if (!S.paused) S.cur = S.reached; paint(); }; $("#c-prev").onclick = () => { S.paused = S.phase === "running"; S.cur = Math.max(1, S.cur - 1); paint(); }; $("#c-next").onclick = () => { if (S.cur < S.reached) { S.cur++; paint(); } else { S.paused = false; paint(); } };
+function setTheme(t) { if (t === "system") delete root.dataset.theme; else root.dataset.theme = t; $$("[data-theme-set]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.themeSet === t))); }
+$("#biz").onchange = e => { B = BIZ[e.target.value]; fillPickers(); resetRun(); buildTrack(); };
+addEventListener("keydown", e => { if (e.key === "Escape" && FS && $("#scrim").hidden) { full(null); return; } if (e.key === "Escape") { $("#help").hidden = $("#viewpop").hidden = $("#sheet").hidden = $("#msgpop").hidden = true; if (!$("#scrim").hidden) closeModal(); } if (e.key.toLowerCase() === "p" && !e.metaKey && !e.ctrlKey && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && $("#scrim").hidden) $("[data-act=present]").click(); if (e.key === "Tab") { const box = !$("#scrim").hidden ? $("#modal") : !$("#slide").hidden ? $("#slide") : null; if (box) { const f = $$("button", box), i = f.indexOf(document.activeElement); e.preventDefault(); f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus(); } } });
+let back = null;
+function modal(kind) { back = document.activeElement; $("#scrim").hidden = false; $("#modal").innerHTML = kind === "mode" ? `<h2 id="m-t">HITL MFA Lab <span class="modechip">MOCK</span></h2><p>Everything here is simulated, including the phone and the money. Nothing leaves this page.</p><p>The Mode switch in the header always shows which mode you are in.</p><div class="modal__foot"><button type="button" data-mx>Got it</button></div>` : `<h2 id="m-t">Reset the lab?</h2><p>This clears the conversation, the run and any pending approval. Your theme and text size stay.</p><div class="modal__foot"><button type="button" data-mx>Cancel</button><button type="button" class="danger" data-mr>Reset</button></div>`; $("[data-mx]").focus(); }
+function closeModal() { $("#scrim").hidden = true; if (back && back.focus) back.focus(); }
+$("#scrim").onclick = e => { if (e.target.closest("[data-mr]")) { closeModal(); storyStop(); Object.assign(bands, { con: 250, mfa: 500, cap: 2000 }); [["#b-amt", 300], ["#b-con", 250], ["#b-mfa", 500], ["#b-cap", 2000]].forEach(([s, v]) => $(s).value = v); $("#b-err").textContent = ""; resetRun(); } else if (e.target.closest("[data-mx]")) closeModal(); };
+function syncDock() { requestAnimationFrame(() => { root.style.setProperty("--head-h", $(".shell").offsetHeight + $("#proof").offsetHeight + "px"); const sh = $("#storyui").hidden ? 0 : $("#storyui").offsetHeight; root.style.setProperty("--story-h", sh + "px"); document.body.style.setProperty("--dock-h", (narrow.matches && tab === "run" ? $("#dock").offsetHeight : 0) + sh + "px"); $("#beatfloat").style.bottom = $("#help").style.bottom = 24 + sh + "px"; fitCol(); }); }
+let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { syncDock(); paint(); if (tab === "diagram") dgPaint(); placeSpot(); }, 80); });
+
+/* ---------- diagram tab ---------- */
+const DG = { agent: ["AI agent", "calls create_transfer", .1, .5], gate: ["AI Gateway", "asks the policy", .34, .5], c: ["HITL consent", "$250 to $499", .6, .12], m: ["PingOne MFA", "$500 to $2,000", .6, .31], ci: ["CIBA", "own phone, any amount", .6, .5], p: ["PingID push", "any amount", .6, .69], pr: ["Privilege policy", "held in HITL Requests", .6, .88], ok: ["Transfer runs", "one receipt, spent once", .88, .5], no: ["Refused", "over $2,000, or a no", .34, .88] };
+const DE = [["agent", "gate"], ["gate", "c"], ["gate", "m"], ["gate", "ci"], ["gate", "p"], ["gate", "pr"], ["c", "ok"], ["m", "ok"], ["ci", "ok"], ["p", "ok"], ["pr", "ok"], ["gate", "no"]];
+const DS = [["The agent asks to move money.", ["agent"], [0]], ["The AI Gateway holds the call and asks the policy.", ["gate"], [0]], ["In the consent band, a person approves.", ["c"], [1]], ["At the MFA bar, they also prove it is them.", ["m"], [2]], ["An agent call can be approved out-of-band on the phone.", ["ci"], [3]], ["Or with a PingID push.", ["p"], [4]], ["Or held by a Privilege policy until an approver releases it.", ["pr"], [5]], ["A yes becomes one receipt, for one call.", ["ok"], [6, 7, 8, 9, 10]], ["Over the limit, nobody can approve it.", ["no"], [11]]];
+let dgs = -1, dgt = 0, dpos = {}; const dg = $("#dg"), dEl = {};
+const dgReset = () => { dpos = Object.fromEntries(Object.entries(DG).map(([k, v]) => [k, [v[2], v[3]]])); };
+Object.entries(DG).forEach(([k, v]) => { const b = document.createElement("button"); b.type = "button"; b.className = "fnode"; b.innerHTML = `<span class="fnode__name">${v[0]}</span><span class="fnode__sub">${v[1]}</span>`; dg.appendChild(b); dEl[k] = b; b.onpointerdown = e => { b.setPointerCapture(e.pointerId); const r = dg.getBoundingClientRect(), ox = e.clientX - r.left - dpos[k][0] * r.width, oy = e.clientY - r.top - dpos[k][1] * r.height; b.onpointermove = m => { dpos[k] = [Math.min(.94, Math.max(.06, (m.clientX - r.left - ox) / r.width)), Math.min(.92, Math.max(.08, (m.clientY - r.top - oy) / r.height))]; dgPaint(); }; b.onpointerup = b.onpointercancel = () => b.onpointermove = null; }; b.onkeydown = e => { const d = { ArrowLeft: [-.02, 0], ArrowRight: [.02, 0], ArrowUp: [0, -.03], ArrowDown: [0, .03] }[e.key]; if (d) { e.preventDefault(); dpos[k] = [dpos[k][0] + d[0], dpos[k][1] + d[1]]; dgPaint(); } }; });
+function dgPaint() { const w = dg.clientWidth, h = dg.clientHeight; if (!w) return; $("svg", dg).setAttribute("viewBox", `0 0 ${w} ${h}`); const cur = DS[dgs]; const tone = cur && cur[1][0] === "no" ? "deny" : cur && cur[1][0] === "ok" ? "ok" : null; Object.keys(DG).forEach(k => { dEl[k].style.left = dpos[k][0] * w + "px"; dEl[k].style.top = dpos[k][1] * h + "px"; if (cur && cur[1].includes(k)) dEl[k].dataset.state = tone || "active"; else dEl[k].removeAttribute("data-state"); }); $("#dg-e").innerHTML = DE.map(([a, b], i) => `<line class="beam ${cur && cur[2].includes(i) ? "beam--seen beam--now" : ""}" ${tone ? `data-tone="${tone}"` : ""} x1="${dpos[a][0] * w}" y1="${dpos[a][1] * h}" x2="${dpos[b][0] * w}" y2="${dpos[b][1] * h}"/>`).join(""); $("#dg-now").innerHTML = `<span class="chip" data-tone="${cur ? "info" : "neutral"}">${cur ? `${dgs + 1} of ${DS.length}` : "Idle"}</span><span>${cur ? cur[0] : "Press Simulate to walk the steps."}</span>`; $("#dg-prev").disabled = dgs <= 0; $("#dg-next").disabled = dgs >= DS.length - 1; }
+$("#dg-sim").onclick = async () => { const t = ++dgt; for (let i = 0; i < DS.length && t === dgt; i++) { dgs = i; dgPaint(); await new Promise(r => setTimeout(r, 1300)); } }; $("#dg-prev").onclick = () => { dgt++; dgs--; dgPaint(); }; $("#dg-next").onclick = () => { dgt++; dgs++; dgPaint(); }; $("#dg-reset").onclick = () => { dgt++; dgs = -1; dgReset(); dgPaint(); };
+
+/* ---------- talk track ---------- */
+function buildTrack() {
+  const T = [["Say first", "Everything here is simulated: the policy bands, the MFA challenge and the phone.", null], ["The amount bands", "One policy decides by band: permit, human consent, device MFA, or deny.", "allow"], ["Precedence", "Deny beats step-up, and step-up beats consent. The highest gate wins.", "mfa"], ["CIBA, out-of-band", "The amount is $150 on purpose. The trigger is the agent, not the amount. A rogue agent cannot approve itself.", "ciba"], ["Receipts", "Approvals are receipts: one use, bound to the amount. Approving $300 cannot later authorize $600.", "bound"], ["Privilege hold", "The AI Gateway holds the call. The approver releases it in HITL Requests and PingID confirms them. The agent retries once, inside 90 seconds.", "privilege"], ["Close", "Reset clears your workspace. Nothing was sent anywhere.", null]];
+  $("#track").innerHTML = T.map(([t, s, r], i) => `<li class="card"><div class="card__head"><h2>${i + 1}. ${t}</h2>${r ? `<a class="btn" href="#run" data-go="${r}">Run ${SCEN[r].tag}</a>` : ""}</div><p>${esc(s)}</p></li>`).join("");
+  $("#facts").innerHTML = [["Measured", "ok", "The amount bands decide the gate: permit, consent, step-up or deny."], ["Measured", "ok", "An approval receipt is single-use and bound to its amount."], ["Measured", "ok", "A Privilege request stays open 120 seconds. The agent then has 90 seconds to retry."], ["Unverified", "wait", "The PUSH scenario simulates the push. The phone is a panel on the page."]].map(f => `<li><span><span class="chip" data-tone="${f[1]}">${f[0]}</span></span><span>${f[2]}</span></li>`).join("");
+}
+$("#track").onclick = e => { const a = e.target.closest("[data-go]"); if (a) setTimeout(() => pickRun(a.dataset.go), 60); };
+
+/* ---------- story: spotlight, proof counter, chapter rail ---------- */
+const SCN = ["The agent asks", "A person decides", "Nobody can approve", "A receipt works once"];
+const ST = [
+  { s: 0, t: "#chat-sp", t2: "#starter", h: "An agent wants to move money", b: () => `The ${B.agent} at ${B.brand} works for Jordan. It can't touch the money itself.` },
+  { s: 0, t2: "#flow", run: "allow", h: "A small amount runs", b: () => "$120 is under the consent bar. Follow the dot: gateway, policy, tool, money." },
+  { s: 1, t2: "#verdict", run: "hitl", wait: "held", h: "A larger one stops", b: () => "$300 needs a person. The call is held, and nothing has moved." },
+  { s: 1, t2: "#dock", turn: true, h: "You are Jordan", b: () => "Approve or deny in the highlighted card. The flow picks up from your answer." },
+  { s: 1, t2: "#v-flow", h: "The answer became a receipt", b: () => S.phase === "refused" ? "You said no, so no receipt was issued and nothing moved." : "One use, for this amount. The AI Gateway spent it on this call." },
+  { s: 2, t2: "#verdict", run: "deny", wait: "refused", h: "Some calls nobody can approve", b: () => "$2,500 is over the limit. There is no approval to ask for, and the tool is never contacted." },
+  { s: 3, t2: "#verdict", run: "replay", wait: "held", h: "Try the same receipt again", b: () => "The agent resends the spent receipt. It does not count, so Jordan is asked again." },
+  { s: 3, t2: "#detail", h: "Here is the line that decided", b: () => "The policy's own answer says the receipt is already spent." }];
+let st = -1, stRun = -1;
+function storyStart() { dispatchEvent(new Event("mock:story-start")); if (FS) full(null); if ($("#agentcol").parentElement.classList.contains("is-folded")) fold(false, true); $("#sheet").hidden = true; if (location.hash && location.hash !== "#run") location.hash = "#run"; setTab("run"); resetRun(); S.view = "flow"; $$("[data-st]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.st === "story"))); st = -1; stRun = -1; paint(); slide("Before money moves, a person decides", `The ${B.agent} at ${B.brand} asks to move money four times. Watch who gets to say yes.`, "Start", () => storyGo(0)); }
+function storyStop() { dispatchEvent(new Event("mock:story-stop")); $$("[data-st]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.st === "demo"))); st = -1; $("#slide").hidden = $("#storyui").hidden = $("#spot").hidden = $("#proof").hidden = true; syncDock(); }
+function slide(t, b, go, fn) { $("#sl-t").textContent = t; $("#sl-b").textContent = b; $("#sl-go").textContent = go; $("#sl-go").onclick = () => { $("#slide").hidden = true; fn(); }; $("#slide").hidden = false; $("#storyui").hidden = true; $("#spot").hidden = true; syncDock(); $("#sl-go").focus(); }
+$("#sl-x").onclick = $("#st-exit").onclick = storyStop;
+function storyGo(i) { st = i; const x = ST[i]; $("#storyui").hidden = false; if (x.run && stRun !== i) { if (S.phase === "held") showBeat(false); stRun = i; pickRun(x.run); } else if (x.run === undefined && i > 0 && i < stRun) { /* looking back: keep the run on screen */ } if (x.t2 === "#detail") { S.cur = Math.min(3, S.reached); S.dm = "hop"; paint(); } storyTick(); syncDock(); const tg = $(x.t2); const r = tg.getBoundingClientRect(); if (r.top < 120 || r.bottom > innerHeight - 170) tg.scrollIntoView({ block: "center", behavior: reduce.matches ? "auto" : "smooth" }); placeSpot(); [120, 320, 620, 900].forEach(ms => setTimeout(placeSpot, ms)); }
+function storyTick() { if (st < 0 || !$("#slide").hidden) return; const x = ST[st], ready = x.turn ? S.phase === "done" || S.phase === "refused" : x.run ? S.phase === "done" || S.phase === "refused" || S.phase === "held" : true; $("#st-say").innerHTML = `<b>${esc(x.h)}</b>${esc(x.b())}`; $("#st-turn").hidden = !(x.turn && S.phase === "held"); $("#st-next").setAttribute("aria-disabled", String(!ready)); $("#st-next").textContent = st === ST.length - 1 ? "Finish" : "Next"; $("#st-prev").setAttribute("aria-disabled", String(st === 0)); $("#chapters").innerHTML = SCN.map((n, i) => { const m = ST.map((q, j) => [q, j]).filter(([q]) => q.s === i), done = m.filter(([, j]) => j <= st).length; return `<span ${x.s === i ? 'aria-current="step"' : ""}><em>${i + 1}. ${n}</em><i><u style="width:${Math.round(done / m.length * 100)}%"></u></i></span>`; }).join(""); placeSpot(); }
+$("#st-next").onclick = () => { if ($("#st-next").getAttribute("aria-disabled") === "true") return; if (st === ST.length - 1) { if (S.phase === "held") showBeat(false); slide("What to remember", "The amount picks the gate. A person's yes is one receipt, for one call. Above the limit there is no yes to give.", "Watch again", storyStart); } else storyGo(st + 1); };
+$("#st-prev").onclick = () => { if (st > 0) storyGo(st - 1); };
+function paintProof() { const on = st >= 0 && S.total.run > 0; $("#proof").hidden = !on; if (on) $("#proof").innerHTML = [["run", "hops run"], ["ok", "allowed"], ["no", "refused"], ["notrun", "steps not run"]].map(([k, l]) => `<span><b>${S.total[k]}</b>${l}</span>`).join("") + '<span class="mode-chip" data-mode="mock">Simulated</span>'; syncDock(); if (st >= 0) storyTick(); }
+function placeSpot() { const s = $("#spot"); if (st < 0 || !$("#slide").hidden) { s.hidden = true; return; } const r = $(ST[st].t2).getBoundingClientRect(); s.hidden = !r.width; const top = Math.max(r.top - 6, $("#shellwrap").offsetHeight + 4), bot = Math.min(r.bottom + 6, innerHeight - $("#storyui").offsetHeight - 4); s.style.left = r.left - 6 + "px"; s.style.width = r.width + 12 + "px"; s.style.top = top + "px"; s.style.height = Math.max(0, bot - top) + "px"; }
+addEventListener("scroll", () => { fitCol(); placeSpot(); }, { passive: true });
+
+/* ---------- 2026-12-06: lanes, the evidence header and the five views (criteria 22, 23, 26) ---------- */
+/* Every view colours a step by its SENDER's lane; a refusal is --status-deny and a hold --status-warn (red only for refusals). */
+const LANE = { agent: "agent", gateway: "gateway", policy: "authorize", approver: "hitl", mcp: "mcp", api: "api" };
+const laneS = k => `var(--lns-${LANE[k] || "agent"})`;
+const hopStroke = h => h.tone === "deny" ? "var(--status-deny)" : h.tone === "wait" ? "var(--status-warn)" : laneS(h.from);
+const WORD = { ok: "Allowed", deny: "Refused", wait: "Held", info: "Sent" };
+const SPEEDS = [[1200, "Fast"], [2500, "Steady"], [4500, "Slow"]];
+let reelMs = +(store.get("hitl:reel-speed") || 2500), reelT = 0;
+S.rr = store.get("hitl:run-record") === "1"; S.tokMode = "run"; S.tokEnc = "enc"; S.tc = null;
+const stopReel = () => { if (reelT) { clearInterval(reelT); reelT = 0; } };
+
+function paintEvHead() {
+  $("#ev-count").textContent = S.reached ? `${S.reached} of ${S.hops.length} hops` : "nothing run yet";
+  $("#rr-toggle").setAttribute("aria-pressed", String(S.rr)); $("#runrec").hidden = !S.rr;
+}
+const thumb = (h, i, cur) => `<button type="button" class="rl-thumb" data-hop="${i + 1}" style="--ln:${laneS(h.from)}" ${cur ? 'aria-current="step"' : ""} aria-label="Step ${i + 1}, ${esc(h.title)}, ${WORD[h.tone]}"><span class="rl-thumb__top"><span class="rl-n">${i + 1}</span><span class="chip" data-tone="${h.tone}">${WORD[h.tone]}</span></span><b>${esc(h.title)}</b><span class="rl-thumb__r">${esc(NODES[h.from].name())} → ${esc(NODES[h.to].name())}</span></button>`;
+/* The strip of thumbnails rides under Topology, Tokens and Flow; it scrolls sideways in its own row, never the page. */
+function paintRail() {
+  const show = S.reached > 0 && ["topology", "tokens", "flow"].includes(S.view); $("#railwrap").hidden = !show;
+  $("#rail").innerHTML = show ? S.hops.slice(0, S.reached).map((h, i) => thumb(h, i, i + 1 === S.cur)).join("") : "";
+  const c = $("#rail [aria-current]"); if (c) { const w = $("#railwrap"); w.scrollLeft = c.offsetLeft - w.clientWidth / 2 + c.clientWidth / 2; }
+}
+function paintView() {
+  $$("#viewseg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === S.view)));
+  const v = S.view, o = $("#v-other"), topo = v === "topology" && S.reached > 0;
+  $("#v-flow").hidden = v !== "flow"; $("#v-topo").hidden = !topo; o.hidden = v === "flow" || topo; $("#walk").hidden = v === "reel";
+  if (v !== "reel") stopReel();
+  if (v === "flow") return paintFlow();
+  if (topo) return paintTopo();
+  if (v === "topology") { o.innerHTML = empty("Topology draws here", "Pick a prompt. Each box appears as the run reaches it, left to right."); return; }
+  if (v === "sequence") { o.innerHTML = S.reached ? seqSVG() : empty("The sequence draws here", "Pick a prompt. Each step adds an arrow as it happens."); return fitLabels(); }
+  if (v === "reel") { o.innerHTML = S.reached ? reelHTML() : empty("The movie plays here", "Pick a prompt. Each step becomes one frame."); return; }
+  if (S.tokMode === "try" && o.querySelector("#tc-h") && S.tc && S.tc.src === tokBase().raw) return; // keep an edit in progress
+  o.innerHTML = tokensHTML(); if (S.tokMode === "try") tcBuild();
+}
+
+/* Sequence: lanes in a fixed order, one row per step; plain title above the arrow, the call under it (criteria 19, 22). */
+function seqSVG() {
+  const W = 1000, x = k => 85 + LANES.indexOf(k) * 166, TOP = 76, RH = 58, H = TOP + S.reached * RH + 40;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Sequence of ${S.reached} steps"><rect class="wn-svg" data-wn="23" x="${x("gateway") - 78}" y="2" width="156" height="${H - 4}" rx="10"/>`;
+  LANES.forEach(k => { const c = laneS(k), n = esc(NODES[k].name()); s += `<line class="sq-life" style="stroke:${c}" x1="${x(k)}" x2="${x(k)}" y1="40" y2="${H - 30}"/><rect class="sq-lbox" style="stroke:${c}" x="${x(k) - 70}" y="6" width="140" height="34" rx="7"/><text class="sq-ltx" x="${x(k)}" y="28">${n}</text><rect class="sq-lbox" style="stroke:${c}" x="${x(k) - 70}" y="${H - 30}" width="140" height="28" rx="7"/><text class="sq-ltx" x="${x(k)}" y="${H - 11}">${n}</text>`; });
+  S.hops.slice(0, S.reached).forEach((h, i) => {
+    const y = TOP + i * RH + 26, a = x(h.from), b = x(h.to), d = b > a ? 1 : -1, cx = (a + b) / 2, v = h.tone === "deny" ? "deny" : h.tone === "wait" ? "held" : "ok", call = shortCall(i), sx = Math.min(W - 10 - call.length * 3.7, Math.max(10 + call.length * 3.7, cx));
+    s += `<g class="hop sq-row" data-hop="${i + 1}" data-verdict="${v}" ${i + 1 === S.cur ? "data-on" : ""} style="--c:${hopStroke(h)}"><title>${i + 1}. ${esc(h.title)}: ${esc(call)}</title><rect class="sq-hit" x="0" y="${y - 40}" width="${W}" height="${RH}"/><path class="sq-msg" d="M${a} ${y} H${b - d * 11}"/><path class="sq-head" d="M${b} ${y} l${-d * 12} -6.5 v13 z"/><rect class="sq-albox" x="${cx - 80}" y="${y - 35}" width="160" height="20" rx="5"/><text class="sq-al" x="${cx}" y="${y - 20.5}">${i + 1}. ${esc(h.title)}</text><text class="sq-sub" x="${sx}" y="${y + 17}">${esc(call)}</text></g>`;
+  });
+  return `<div class="seq" data-wn="26s 27">${s}</svg></div>`;
+}
+/* Label boxes fit their text, measured in SVG units (shared SequenceView: getComputedTextLength + 20). */
+function fitLabels() { $$("#v-other .sq-row").forEach(g => { const t = $(".sq-al", g), r = $(".sq-albox", g); if (!t || !r) return; const w = Math.min(980, t.getComputedTextLength() + 20), cx = +t.getAttribute("x"); r.setAttribute("width", w); r.setAttribute("x", Math.max(4, Math.min(996 - w, cx - w / 2))); }); }
+
+/* Movie reel: the player covers the revealed steps only; Play and Next stop at a held step and never answer it. */
+const SPEC = { Hold: { mandate: "A held call does not run until a person approves it.", why: "The agent cannot approve its own request. Only Jordan can.", failure: "Skip the hold and the agent moves money nobody agreed to." }, Deny: { mandate: "Over the hard limit the answer is DENY, whatever else is presented.", why: "No approval or step-up can lift a ceiling." }, Forward: { mandate: "An approval receipt is spent once, for the amount it names.", failure: "Without that, one yes could pay out again and again." } };
+function teach(h) { const sp = SPEC[h.short]; if (!sp || (h.short === "Forward" && !S.rc)) return ""; return `<div class="rl-teach">${sp.mandate ? `<section><h4>What the spec says</h4><p>${esc(sp.mandate)}</p></section>` : ""}${sp.why ? `<section><h4>Why it matters</h4><p>${esc(sp.why)}</p></section>` : ""}${sp.failure ? `<section class="rl-teach__bad"><h4>If you skip it</h4><p>${esc(sp.failure)}</p></section>` : ""}</div>`; }
+function reelHTML() {
+  const n = S.reached, i = Math.max(1, Math.min(S.cur || n, n)), h = S.hops[i - 1], still = reduce.matches;
+  const bar = `<div class="rl-bar" role="toolbar" aria-label="Movie reel controls"><button type="button" data-reel="prev" ${i <= 1 ? "disabled" : ""} aria-label="Previous step">‹ Prev</button><button type="button" class="primary" data-reel="play" ${still ? 'aria-disabled="true" aria-describedby="rl-still"' : ""}>${reelT ? "Pause" : i >= n ? "Replay" : "Play"}</button><button type="button" data-reel="next" ${i >= n ? "disabled" : ""} aria-label="Next step">Next ›</button>${still ? `<span id="rl-still" class="muted">Motion is reduced: step through with Prev and Next.</span>` : ""}<label class="rl-speed">Speed <select id="reel-speed" aria-label="Walk-through speed">${SPEEDS.map(([ms, l]) => `<option value="${ms}" ${ms === reelMs ? "selected" : ""}>${l}</option>`).join("")}</select></label><span class="rl-sp"></span><button type="button" class="withic fs-hide" data-act="fsview" data-wn="20" title="Full screen"><svg class="ic" aria-hidden="true"><use href="#i-full"/></svg>Full screen</button></div>`;
+  const prog = `<ol class="rl-prog" aria-hidden="true">${S.hops.slice(0, n).map((x, j) => `<li data-on="${j < i}" style="--ln:${hopStroke(x)}"></li>`).join("")}</ol>`;
+  const stage = `<article class="rl-stage" style="--ln:${laneS(h.from)}" aria-live="polite"><header class="rl-stage__head"><span class="rl-count"><span class="rl-n rl-n--big">${i}</span><span class="muted">of ${n}</span></span><span class="chip" data-tone="${h.tone}">${WORD[h.tone]}</span></header><h3 class="rl-title" data-wn="22">${esc(h.title)}</h3><div class="rl-route"><span class="rl-actor" style="--ln:${laneS(h.from)}">${esc(NODES[h.from].name())}</span><span class="rl-arrow" aria-hidden="true">${still ? "" : "<i></i>"}</span><span class="rl-actor" style="--ln:${laneS(h.to)}">${esc(NODES[h.to].name())}</span></div><p class="rl-say">${fmt(h.say)}</p>${callLine(callOf(i - 1), h.why)}${teach(h)}</article>`;
+  return `<section class="rl" aria-label="Movie reel" data-wn="26m">${bar}${prog}${stage}<div class="rl-film" role="region" tabindex="0" aria-label="All steps, click one">${S.hops.slice(0, n).map((x, j) => thumb(x, j, j + 1 === i)).join("")}</div></section>`;
+}
+function reelPlay() {
+  if (reelT) { stopReel(); return paint(); } if (reduce.matches || !S.reached) return;
+  if (S.cur >= S.reached) S.cur = 1; if (S.phase === "running") S.paused = true;
+  reelT = setInterval(() => { if (S.view !== "reel" || S.cur >= S.reached || S.hops[S.cur - 1].tone === "wait") { stopReel(); return paint(); } S.cur++; paint(); }, reelMs); paint();
+}
+
+/* Topology: boxes left to right in the order the run reaches them, over the whole cast; an arrow appears only when its step is revealed. */
+const TP = { k: 1, tx: 0, ty: 0, user: false, moved: {}, key: "", p: {} }, NW = 152, NH = 54;
+function topoLayout() {
+  const cast = []; S.hops.forEach(h => [h.from, h.to].forEach(k => { if (!cast.includes(k)) cast.push(k); }));
+  const layer = { [cast[0]]: 0 }; S.hops.forEach(h => { if (layer[h.to] === undefined) layer[h.to] = (layer[h.from] || 0) + 1; });
+  const cols = {}; cast.forEach(k => (cols[layer[k]] = cols[layer[k]] || []).push(k));
+  const p = {}; Object.entries(cols).forEach(([l, ks]) => ks.forEach((k, j) => { p[k] = { x: 30 + l * 230, y: 150 + (j - (ks.length - 1) / 2) * 150 }; }));
+  return p;
+}
+function topoFit(W, H) { const ps = Object.values(TP.p); if (!ps.length) return; const x0 = Math.min(...ps.map(q => q.x)), y0 = Math.min(...ps.map(q => q.y)), x1 = Math.max(...ps.map(q => q.x)) + NW, y1 = Math.max(...ps.map(q => q.y)) + NH + 70; TP.k = Math.min(1, (W - 40) / (x1 - x0), (H - 30) / (y1 - y0)); TP.tx = (W - (x1 - x0) * TP.k) / 2 - x0 * TP.k; TP.ty = (H - (y1 - y0) * TP.k) / 2 - y0 * TP.k + 8; }
+function paintTopo() {
+  const box = $("#topo"); box.style.height = (FS === "view" ? Math.max(360, innerHeight - 290) : 380) + "px"; const W = box.clientWidth, H = box.clientHeight; if (!W) return;
+  const key = S.id + ":" + S.gate + ":" + S.hops.length; if (TP.key.split(":").slice(0, 2).join(":") !== key.split(":").slice(0, 2).join(":")) { TP.user = false; TP.moved = {}; } TP.key = key;
+  TP.p = Object.assign(topoLayout(), TP.moved); if (!TP.user) topoFit(W, H);
+  const p = TP.p, seen = new Set(), pair = {}; S.hops.slice(0, S.reached).forEach(h => { seen.add(h.from); seen.add(h.to); });
+  let edges = "", labs = "";
+  S.hops.slice(0, S.reached).forEach((h, i) => {
+    const a = p[h.from], b = p[h.to], c = hopStroke(h), lit = i + 1 === S.cur, k2 = h.from + ">" + h.to, n = pair[k2] = (pair[k2] || 0) + 1;
+    /* a call and its reply bow to opposite sides; a second arrow the same way bows further */
+    const ca = [a.x + NW / 2, a.y + NH / 2], cb = [b.x + NW / 2, b.y + NH / 2], vx = cb[0] - ca[0], vy = cb[1] - ca[1], vl = Math.hypot(vx, vy) || 1, nx = -vy / vl, ny = vx / vl;
+    const bend = 30 + 28 * (n - 1); /* the normal flips with the direction, so a reply bows to the other side */
+    const q = [(ca[0] + cb[0]) / 2 + nx * bend, (ca[1] + cb[1]) / 2 + ny * bend];
+    const clip = (c0, t) => { const dx = t[0] - c0[0], dy = t[1] - c0[1], k = Math.min((NW / 2 + 3) / (Math.abs(dx) || 1e-6), (NH / 2 + 3) / (Math.abs(dy) || 1e-6)); return [c0[0] + dx * k, c0[1] + dy * k]; };
+    const s = clip(ca, q), e = clip(cb, q);
+    const dx = e[0] - q[0], dy = e[1] - q[1], L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, e2 = [e[0] - ux * 9, e[1] - uy * 9];
+    const m = [(s[0] + 2 * q[0] + e[0]) / 4, (s[1] + 2 * q[1] + e[1]) / 4];
+    edges += `<path class="tp-edge ${lit ? "is-lit" : ""} ${h.tone === "wait" ? "is-held" : ""}" style="stroke:${c}" d="M${s[0]},${s[1]} Q${q[0]},${q[1]} ${e2[0]},${e2[1]}"/><path class="tp-head" style="fill:${c}" d="M${e[0]},${e[1]} L${e[0] - ux * 12 - uy * 6},${e[1] - uy * 12 + ux * 6} L${e[0] - ux * 12 + uy * 6},${e[1] - uy * 12 - ux * 6} z"/>`;
+    /* the lit step's title sits on the outside of its arrow's bow, away from the boxes it joins */
+    const t = lit ? `${esc(h.title)}` : "", tw = t ? h.title.length * 7.1 + 16 : 0, ox = nx * Math.sign(bend), oy = ny * Math.sign(bend), lx = m[0] + ox * 24 + (ox < -.3 ? -tw : ox > .3 ? 0 : -tw / 2), ly = m[1] + oy * 26 - 11;
+    labs += `<g class="tp-lab" data-hop="${i + 1}"><title>${i + 1}. ${esc(h.title)}</title>${t ? `<rect class="tp-tbg" x="${lx}" y="${ly}" width="${tw}" height="22" rx="5"/><text class="tp-t" x="${lx + 8}" y="${ly + 15.5}">${t}</text>` : ""}<circle cx="${m[0]}" cy="${m[1]}" r="11" style="stroke:${c}"/><text class="tp-num" x="${m[0]}" y="${m[1] + 4}">${i + 1}</text></g>`;
+  });
+  const nodes = Object.entries(p).map(([k, q]) => `<g class="tp-node ${seen.has(k) ? "" : "is-idle"}" data-node="${k}" aria-pressed="${S.dm === "box" && S.box === k}" transform="translate(${q.x} ${q.y})"><title>${esc(NODES[k].name())}${seen.has(k) ? "" : ", not reached yet"}</title><rect width="${NW}" height="${NH}" rx="10" style="stroke:${laneS(k)}"/><text class="tp-name" x="12" y="23">${esc(NODES[k].name())}</text><text class="tp-sub" x="12" y="41">${esc(NODES[k].sub())}</text></g>`).join("");
+  box.innerHTML = `<svg role="img" aria-label="Topology of ${S.reached} steps"><g id="topo-g" transform="translate(${TP.tx.toFixed(1)} ${TP.ty.toFixed(1)}) scale(${TP.k.toFixed(3)})">${edges}${nodes}${labs}</g></svg>`;
+}
+function topoZoom(f, cx, cy) { const box = $("#topo"); if (cx === undefined) { cx = box.clientWidth / 2; cy = box.clientHeight / 2; } const k = Math.max(.3, Math.min(2.5, TP.k * f)); TP.tx = cx - (cx - TP.tx) * k / TP.k; TP.ty = cy - (cy - TP.ty) * k / TP.k; TP.k = k; TP.user = true; paintTopo(); }
+{ const box = $("#topo");
+  box.addEventListener("pointerdown", e => {
+    if (e.button !== 0) return; const node = e.target.closest(".tp-node"), lab = e.target.closest(".tp-lab"), x0 = e.clientX, y0 = e.clientY; let moved = false;
+    const st = node ? { ...TP.p[node.dataset.node] } : { tx: TP.tx, ty: TP.ty }; box.setPointerCapture(e.pointerId);
+    const mv = m => { const dx = m.clientX - x0, dy = m.clientY - y0; if (!moved && Math.hypot(dx, dy) < 4) return; moved = true; if (node) TP.moved[node.dataset.node] = { x: st.x + dx / TP.k, y: st.y + dy / TP.k }; else { TP.tx = st.tx + dx; TP.ty = st.ty + dy; } TP.user = true; paintTopo(); };
+    const up = () => { box.removeEventListener("pointermove", mv); box.removeEventListener("pointerup", up); box.removeEventListener("pointercancel", up); if (moved) return; if (lab) { S.cur = +lab.dataset.hop; S.dm = "hop"; if (S.phase === "running") S.paused = true; paint(); } else if (node) { S.box = node.dataset.node; S.dm = "box"; paint(); } };
+    box.addEventListener("pointermove", mv); box.addEventListener("pointerup", up); box.addEventListener("pointercancel", up);
+  });
+  /* The wheel over the diagram scrolls the page; zoom is Ctrl/Cmd + wheel (a trackpad pinch) or the buttons (criterion 26). */
+  box.addEventListener("wheel", e => { if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault(); const r = box.getBoundingClientRect(); topoZoom(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+}
+
+/* Tokens: every credential the run used, in order of first appearance. The tool token is found raw in the Forward step's header. */
+const b64u = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const b64uBytes = u8 => btoa(String.fromCharCode(...u8)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64u = s => { try { return JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - s.length % 4) % 4))))); } catch (e) { return null; } };
+const IAT = 1796551200;
+function toolTok(rc) { const h = { alg: "ES256", typ: "at+jwt", kid: "mock-gateway-key-1" }, p = { iss: `https://gateway.${B.host}.example`, aud: `https://tools.${B.host}.example/mcp`, sub: "jordan.lee", client_id: pid(), scope: "create_transfer", amount: S.amount.toFixed(2), ...(rc ? { receipt: rc } : {}), act: { sub: pid() }, iat: IAT, exp: IAT + 300, jti: "tt_" + (rc || "permit").replace(/\W/g, "").slice(-6) }; return b64u(JSON.stringify(h)) + "." + b64u(JSON.stringify(p)) + "." + b64u("MOCK signature, never verified"); }
+const fwdIdx = () => S.hops.slice(0, S.reached).findIndex(h => h.short === "Forward");
+const rawTok = i => { const l = (S.hops[i].req.head || []).find(x => /^authorization: Bearer eyJ/.test(x)); return l ? l.split(" ").pop() : null; };
+function tokBase() { const i = fwdIdx(), raw = i >= 0 ? rawTok(i) : null; if (raw) { const [h, p] = raw.split("."); return { raw, h: unb64u(h), p: unb64u(p), sig: raw.split(".")[2], step: i + 1 }; } const ex = { alg: "ES256", typ: "at+jwt", kid: "made-up-example" }, ep = { iss: "https://made-up-example.example", aud: "https://tools.example/mcp", sub: "someone", scope: "read", iat: IAT, exp: IAT + 300 }; const r = b64u(JSON.stringify(ex)) + "." + b64u(JSON.stringify(ep)) + "." + b64u("made-up signature"); return { raw: r, h: ex, p: ep, sig: r.split(".")[2], step: 0 }; }
+const tcard = (t, chip, tone, rows, extra = "") => `<article class="card tokc"><div class="card__head"><h3>${t}</h3><span class="chip" data-tone="${tone}">${chip}</span></div><dl class="kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>${extra}</article>`;
+function tokensHTML() {
+  const top = `<div class="tok-top"><div class="seg" role="group" aria-label="Tokens view shows" data-wn="26k"><button type="button" data-tok="run" aria-pressed="${S.tokMode === "run"}">Run's tokens</button><button type="button" data-tok="try" aria-pressed="${S.tokMode === "try"}">Try a change</button></div><span class="muted" style="font-size:var(--fs-xs)">Nothing pasted, edited or signed leaves this page.</span></div>`;
+  if (S.tokMode === "try") return `<div class="tok">${top}${tryHTML()}</div>`;
+  const rev = S.hops.slice(0, S.reached), at = s => rev.findIndex(h => h.short === s) + 1, cards = [];
+  if (rev.length) cards.push(tcard("Agent access key", "Masked", "neutral", [["Belongs to", esc(cap(B.agent))], ["Sent", "step 1, in the Authorization header"], ["Shown", "Masked. The lab never shows this key, so the page does not decode it."]]));
+  if (S.id === "replay" || S.id === "bound") cards.push(tcard("Receipt rcpt_3F9A", "Ignored", "deny", [["From", "Jordan Lee, earlier"], ["Why", S.id === "replay" ? "Already spent" : "Bound to $300"], ["Sent", "step 1, in the x-receipt header"]]));
+  const ap = at("Approved"), fw = at("Forward");
+  if (ap) cards.push(tcard("Receipt " + esc(S.rc), fw ? "Spent" : "Valid", fw ? "neutral" : "ok", [["From", `Jordan Lee, step ${ap}`], ["Can do", `one ${B.noun}, bound to ${usd(S.amount)}`], ["Sent", fw ? `step ${fw}, in the x-receipt header` : "not yet"]]));
+  if (S.phase === "held" && S.gate === "ciba") cards.push(tcard("auth_req_id 1c266114", "Pending", "wait", [["From", "PingOne"], ["Use", "polled until the phone answers"]]));
+  if (fw) {
+    const t = tokBase(), [eh, ep, es] = t.raw.split("."), life = t.p.exp - t.p.iat;
+    const body = S.tokEnc === "enc" ? `<div class="well" tabindex="0" role="region" aria-label="Tool token, encoded"><code class="code jwt"><span class="jwt-h">${eh}</span>.<span class="jwt-p">${ep}</span>.<span class="jwt-s">${es}</span></code></div>` : `<div class="tok-dec">${well("Header", J([], t.h), '"alg"', "info")}${well("Claims", J([], t.p), '"act"', "ok")}${well("Signature", J(["MOCK. Signatures are not verified on this page."]), null, "info")}</div>`;
+    const fwd = reqLine(S.hops[fw - 1]).split(" ")[1], ties = [["aud", "the tool's address in step " + fw, t.p.aud === fwd], ["act.sub", "the calling agent, " + pid(), t.p.act && t.p.act.sub === pid()], ...(S.rc ? [["receipt", "the receipt Jordan approved", t.p.receipt === S.rc]] : [])];
+    cards.push(tcard(`Tool token <span class="muted">at+jwt</span>`, "Mock", "info", [["Issuer", `<code class="code-tag">${esc(t.p.iss)}</code>`], ["Audience", `<code class="code-tag">${esc(t.p.aud)}</code>`], ["Sent", `step ${fw}, in the Authorization header`], ["Acting", `${esc(t.p.act.sub)} for ${esc(t.p.sub)} (the act claim)`]],
+      `<div class="tok-life"><span>Lifetime</span><i><u style="width:100%"></u></i><span>${life} seconds, iat to exp</span></div><div class="seg" role="group" aria-label="Show the tool token"><button type="button" data-enc="enc" aria-pressed="${S.tokEnc === "enc"}">Encoded</button><button type="button" data-enc="dec" aria-pressed="${S.tokEnc === "dec"}">Decoded</button></div>${body}<div><span class="section-label">How they tie together</span><ul class="tok-ties">${ties.map(([c, w, ok]) => `<li><span class="chip" data-tone="${ok ? "ok" : "wait"}">${ok ? "Matches" : "Does not match"}</span><span><code class="code-tag">${c}</code> against ${esc(w)}</span></li>`).join("")}</ul><p class="field-hint">Recomputed in your browser. Signatures are not verified on this page.</p></div>`));
+  }
+  return `<div class="tok">${top}${cards.length ? `<div class="tok-cards">${cards.join("")}</div><p class="field-hint">All simulated. Nothing here is a real credential.</p>` : empty("Tokens list here", "Pick a prompt. Each credential appears when the run first uses it.")}</div>`;
+}
+const pretty = o => JSON.stringify(o, null, 2);
+function tryHTML() {
+  const b = tokBase(); if (!S.tc || S.tc.src !== b.raw) S.tc = { src: b.raw, h: pretty(b.h), p: pretty(b.p), sig: "orig" };
+  return `<section class="card tryc" aria-label="Try a change"><p>${b.step ? `A copy of the tool token from step ${b.step}.` : "No token in this run yet, so this starts from a made-up example (its iss says so)."} Change a claim and see what the signature does.</p><div class="field"><label for="tc-h">Header</label><textarea id="tc-h" rows="5" spellcheck="false">${esc(S.tc.h)}</textarea></div><div class="field"><label for="tc-p">Claims</label><textarea id="tc-p" rows="12" spellcheck="false">${esc(S.tc.p)}</textarea></div><div class="field"><label for="tc-sig">Signature</label><select id="tc-sig" class="picker"><option value="orig" ${S.tc.sig === "orig" ? "selected" : ""}>Keep the original signature</option><option value="p256" ${S.tc.sig === "p256" ? "selected" : ""}>Sign with a throwaway P-256 key made in this browser</option><option value="none" ${S.tc.sig === "none" ? "selected" : ""}>None (alg: none, unsafe)</option></select></div><div id="tc-out" aria-live="polite"></div></section>`;
+}
+let tcKey = null;
+async function tcBuild() {
+  const out = $("#tc-out"); if (!out || !S.tc) return; const b = tokBase(); let h, p;
+  try { h = JSON.parse(S.tc.h); p = JSON.parse(S.tc.p); } catch (e) { out.innerHTML = `<p class="field-error" role="alert">That is not valid JSON yet: ${esc(e.message)}</p>`; return; }
+  const changed = JSON.stringify(h) !== JSON.stringify(b.h) || JSON.stringify(p) !== JSON.stringify(b.p); let sig = b.sig, chip;
+  if (S.tc.sig === "none") { h = { ...h, alg: "none" }; sig = ""; chip = ["wait", "Unsigned: alg none. Unsafe: a gateway must refuse it."]; }
+  else if (S.tc.sig === "p256") {
+    h = { ...h, alg: "ES256", kid: "throwaway-key-made-in-this-browser" };
+    try { tcKey = tcKey || await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]); const input = b64u(JSON.stringify(h)) + "." + b64u(JSON.stringify(p)); sig = b64uBytes(new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, tcKey.privateKey, new TextEncoder().encode(input)))); chip = ["info", "Signed with a throwaway key. Its kid says so; the gateway does not trust it."]; }
+    catch (e) { chip = ["wait", "This browser cannot sign here (no WebCrypto)."]; }
+  } else chip = changed ? ["wait", "Signature no longer valid: the token changed after it was signed."] : ["ok", "Unchanged: the original signature still matches."];
+  const tok = [b64u(JSON.stringify(h)), b64u(JSON.stringify(p)), sig];
+  out.innerHTML = `<div style="display:grid;gap:8px"><span><span class="chip" data-tone="${chip[0]}">${S.tc.sig === "orig" ? (changed ? "Changed" : "Original") : S.tc.sig === "none" ? "alg: none" : "Throwaway key"}</span> <span>${chip[1]}</span></span><div class="well" tabindex="0" role="region" aria-label="Rebuilt token"><code class="code jwt"><span class="jwt-h">${tok[0]}</span>.<span class="jwt-p">${tok[1]}</span>.<span class="jwt-s">${tok[2]}</span></code></div></div>`;
+}
+document.addEventListener("input", e => { if (!S.tc) return; if (e.target.id === "tc-h") S.tc.h = e.target.value; else if (e.target.id === "tc-p") S.tc.p = e.target.value; else return; tcBuild(); });
+document.addEventListener("change", e => {
+  if (e.target.id === "tc-sig" && S.tc) { S.tc.sig = e.target.value; tcBuild(); }
+  if (e.target.id === "reel-speed") { reelMs = +e.target.value; store.set("hitl:reel-speed", String(reelMs)); if (reelT) { stopReel(); reelPlay(); } }
+});
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-tok],[data-enc],[data-reel],[data-tz],[data-act=rrtoggle]"); if (!t) return; const d = t.dataset;
+  if (d.tok) { S.tokMode = d.tok; paint(); } else if (d.enc) { S.tokEnc = d.enc; paint(); }
+  else if (d.reel) { if (t.disabled || t.getAttribute("aria-disabled") === "true") return; if (d.reel === "play") return reelPlay(); stopReel(); if (S.phase === "running") S.paused = true; S.cur = Math.max(1, Math.min(S.reached, (S.cur || 1) + (d.reel === "next" ? 1 : -1))); paint(); }
+  else if (d.tz) { if (d.tz === "in") topoZoom(1.2); else if (d.tz === "out") topoZoom(1 / 1.2); else if (d.tz === "one") { TP.k = 1; TP.user = true; paintTopo(); } else { if (d.tz === "reset") TP.moved = {}; TP.user = false; paintTopo(); } }
+  else if (d.act === "rrtoggle") { S.rr = !S.rr; store.set("hitl:run-record", S.rr ? "1" : ""); paintEvHead(); }
+});
+/* hooks for the agent column, Start over and the What's new legend (separate scripts below) */
+window.__mock = { reached: () => S.reached, run: id => pickRun(id), phase: () => S.phase };
+window.__heldDeny = () => { if (S.phase !== "held") return false; S.tok++; S.answer = false; showBeat(false); return true; };
+window.__storyStop = () => { if (st >= 0 || !$("#slide").hidden) storyStop(); };
+
+
+/* ---------- boot ---------- */
+dgReset(); fillPickers(); buildTrack(); setTab(location.hash.slice(1) || "run", false); syncDock(); modal("mode");
+document.fonts && document.fonts.ready.then(() => { syncDock(); paint(); });
+})();
+</script>
+<script>
+/* Criteria 24 and 25 (from agent-column-mock.html): the agent opens docked; it can fold, resize, float over the page or open in its own window,
+   and the visitor controls the chat (Show each step, Start over). The mock moves the column's DOM node; the kit uses a React portal. */
+(() => {
+const D = document, root = D.documentElement, work = D.querySelector("#tab-run .work"), col = D.getElementById("agentcol");
+const split = D.querySelector(".ac-split"), slot = D.querySelector(".ac-slot"), away = D.querySelector(".ac-away"), head = col.querySelector(".agentcol__head");
+const wide = matchMedia("(min-width: 900px)");
+const LS = { get: k => { try { return JSON.parse(localStorage.getItem("hitl:ac:" + k)); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem("hitl:ac:" + k, JSON.stringify(v)); } catch (e) {} } };
+let place = "dock", win = null, fl = LS.get("float"), story = false;
+const MIN_W = 320, maxW = () => Math.max(MIN_W, Math.min(760, work.clientWidth - 380));
+const kick = () => dispatchEvent(new Event("resize"));
+
+["e", "w", "s", "se", "sw"].forEach(k => { const h = D.createElement("span"); h.className = "ac-rz"; h.dataset.rz = k; h.setAttribute("aria-hidden", "true"); col.appendChild(h); });
+const edge = D.createElement("div"); edge.className = "ac-edge"; edge.innerHTML = "<p>Let go to open the agent in its own window</p>"; D.body.appendChild(edge);
+
+/* the folded tab and the away tab show the agent's live status */
+const chip = D.getElementById("agent-chip");
+const mirror = () => ["rail-chip", "away-chip"].forEach(id => { const c = D.getElementById(id); if (c && chip) { c.textContent = chip.textContent; c.dataset.tone = chip.dataset.tone || "neutral"; } });
+new MutationObserver(mirror).observe(chip, { childList: true, characterData: true, subtree: true, attributes: true }); mirror();
+
+function note(t, b) { const p = D.getElementById("msgpop"); if (!p) return; D.getElementById("msg-t").textContent = t; D.getElementById("msg-b").textContent = b; p.hidden = false; clearTimeout(note.t); note.t = setTimeout(() => { p.hidden = true; }, 6000); }
+
+/* ---- width of the docked column ---- */
+function aria() { const w = Math.round(col.getBoundingClientRect().width); split.setAttribute("aria-valuemin", MIN_W); split.setAttribute("aria-valuemax", maxW()); split.setAttribute("aria-valuenow", w); split.setAttribute("aria-valuetext", w + " pixels wide"); }
+function setW(w, save) {
+  if (w == null) { col.classList.remove("ac-sized"); work.style.removeProperty("--agent-w"); if (save) LS.set("w", null); }
+  else { w = Math.round(Math.min(maxW(), Math.max(MIN_W, w))); work.style.setProperty("--agent-w", w + "px"); col.classList.add("ac-sized"); if (save) LS.set("w", w); }
+  aria(); kick();
+}
+split.addEventListener("pointerdown", e => {
+  if (e.button) return; e.preventDefault(); split.setPointerCapture(e.pointerId); split.classList.add("is-dragging"); D.body.classList.add("ac-resizing");
+  const x0 = e.clientX, w0 = col.getBoundingClientRect().width;
+  const mv = m => setW(w0 + (m.clientX - x0));
+  const up = () => { split.classList.remove("is-dragging"); D.body.classList.remove("ac-resizing"); split.removeEventListener("pointermove", mv); split.removeEventListener("pointerup", up); split.removeEventListener("pointercancel", up); LS.set("w", Math.round(col.getBoundingClientRect().width)); };
+  split.addEventListener("pointermove", mv); split.addEventListener("pointerup", up); split.addEventListener("pointercancel", up);
+});
+split.addEventListener("dblclick", () => setW(null, true));
+split.addEventListener("keydown", e => {
+  const w = col.getBoundingClientRect().width, step = e.shiftKey ? 64 : 24;
+  if (e.key === "ArrowLeft") setW(w - step, true); else if (e.key === "ArrowRight") setW(w + step, true);
+  else if (e.key === "Home") setW(MIN_W, true); else if (e.key === "End") setW(maxW(), true); else if (e.key === "Enter") setW(null, true); else return;
+  e.preventDefault();
+});
+
+/* ---- where the column sits: dock | float | window ---- */
+function setPlace(p) {
+  place = p; work.dataset.ac = p;
+  col.querySelector('[data-ac="dock"]').hidden = p === "dock"; col.querySelector('[data-ac="float"]').hidden = p !== "dock"; col.querySelector('[data-ac="pop"]').hidden = p === "window";
+  away.hidden = p === "dock"; const where = D.getElementById("away-where"); if (where) where.textContent = p === "float" ? "Floating" : "In its own window";
+  away.querySelector("button").setAttribute("aria-label", p === "float" ? "Put the floating agent back in the page" : "Bring the agent back from its own window"); kick();
+}
+const clampRect = r => { const W = innerWidth, H = innerHeight; r.w = Math.min(Math.max(MIN_W, r.w), W - 16); r.h = Math.min(Math.max(320, r.h), H - 16); r.x = Math.min(Math.max(120 - r.w, r.x), W - 120); r.y = Math.min(Math.max(8, r.y), H - 56); return r; };
+const applyRect = r => Object.assign(col.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px" });
+const unsetRect = () => ["left", "top", "width", "height"].forEach(k => col.style.removeProperty(k));
+function lift() { col.classList.add("ac-lift"); setTimeout(() => col.classList.remove("ac-lift"), 200); }
+function openFold() { if (work.classList.contains("is-folded")) D.getElementById("unfold").click(); }
+function toFloat(r) {
+  if (place === "window") return; openFold();
+  const b = col.getBoundingClientRect(), w = Math.min(460, b.width || 460);
+  fl = clampRect({ ...(r || fl || { x: innerWidth - w - 32, y: 96, w, h: Math.min(innerHeight - 140, 720) }) });
+  col.classList.add("ac-floating"); applyRect(fl); setPlace("float"); lift(); say("The agent is floating"); head.querySelector('[data-ac="dock"]').focus({ preventScroll: true });
+}
+function toDock(quiet) { if (place === "window") return back(false, quiet); if (place !== "float") return; col.classList.remove("ac-floating"); unsetRect(); setPlace("dock"); say("The agent is back in the page"); if (!quiet) head.querySelector('[data-ac="float"]').focus({ preventScroll: true }); }
+
+/* drag by the header: from the dock it lifts off; dropped on the slot it docks; let go past the browser's edge, it opens in its own window */
+head.addEventListener("pointerdown", e => {
+  if (e.button || e.target.closest("button,a,input,select,.chip") || !wide.matches || place === "window" || story) return;
+  const b = col.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY; let ox = e.clientX - b.left; const oy = e.clientY - b.top; let moved = false, outside = false;
+  head.setPointerCapture(e.pointerId);
+  const mv = m => {
+    if (!moved) {
+      if (Math.hypot(m.clientX - x0, m.clientY - y0) < 6) return; moved = true;
+      if (place === "dock") toFloat({ x: b.left, y: b.top, w: Math.min(b.width, 520), h: Math.min(b.height, innerHeight - 120) });
+      ox = Math.min(ox, fl.w - 40); work.classList.add("ac-show-slot");
+    }
+    fl = clampRect({ ...fl, x: m.clientX - ox, y: m.clientY - oy }); applyRect(fl);
+    const s = slot.getBoundingClientRect(); slot.classList.toggle("is-hot", m.clientX >= s.left && m.clientX <= s.right && m.clientY >= s.top && m.clientY <= s.bottom);
+    outside = m.clientX <= 0 || m.clientY <= 0 || m.clientX >= innerWidth - 1 || m.clientY >= innerHeight - 1; edge.classList.toggle("is-on", outside);
+  };
+  const up = u => {
+    head.removeEventListener("pointermove", mv); head.removeEventListener("pointerup", up); head.removeEventListener("pointercancel", up);
+    edge.classList.remove("is-on"); const hot = slot.classList.contains("is-hot"); slot.classList.remove("is-hot"); work.classList.remove("ac-show-slot");
+    if (!moved) return;
+    if (u.type === "pointerup" && outside) { if (!popOut({ x: u.screenX, y: u.screenY })) note("The browser kept the window closed", "Allow pop-ups for this page, or use the pop-out button in the agent's header."); return; }
+    if (hot) toDock(); else LS.set("float", fl);
+  };
+  head.addEventListener("pointermove", mv); head.addEventListener("pointerup", up); head.addEventListener("pointercancel", up);
+});
+
+head.addEventListener("dblclick", e => { if (place === "float" && !e.target.closest("button,a,input,select")) toDock(); });
+
+/* size a floating agent from its edges */
+col.addEventListener("pointerdown", e => {
+  const h = e.target.closest(".ac-rz"); if (!h || place !== "float") return; e.preventDefault(); e.stopPropagation(); h.setPointerCapture(e.pointerId);
+  const k = h.dataset.rz, x0 = e.clientX, y0 = e.clientY, r0 = { ...fl };
+  const mv = m => { const dx = m.clientX - x0, dy = m.clientY - y0, r = { ...r0 }; if (k.includes("e")) r.w = r0.w + dx; if (k.includes("s")) r.h = r0.h + dy; if (k.includes("w")) { r.w = Math.max(MIN_W, r0.w - dx); r.x = r0.x + r0.w - r.w; } fl = clampRect(r); applyRect(fl); };
+  const up = () => { h.removeEventListener("pointermove", mv); h.removeEventListener("pointerup", up); h.removeEventListener("pointercancel", up); LS.set("float", fl); kick(); };
+  h.addEventListener("pointermove", mv); h.addEventListener("pointerup", up); h.addEventListener("pointercancel", up);
+});
+
+/* ---- its own window: the same column moves into it, so the run, the chat and the evidence stay one ---- */
+function syncRoot(d) { const r = d.documentElement; [...r.attributes].forEach(a => r.removeAttribute(a.name)); [...root.attributes].forEach(a => r.setAttribute(a.name, a.value)); }
+new MutationObserver(() => { if (win && !win.closed) syncRoot(win.document); }).observe(root, { attributes: true });
+function popOut(at) {
+  if (place === "window" && win && !win.closed) { win.focus(); return true; }
+  const b = col.getBoundingClientRect(), w = Math.round(Math.max(380, Math.min(560, b.width || 460))), h = Math.round(Math.max(560, Math.min(screen.availHeight - 80, b.height || 760)));
+  const left = at ? Math.round(at.x - w / 2) : Math.round(screenX + outerWidth - w - 24), top = at ? Math.round(at.y - 24) : Math.round(screenY + 80);
+  const W = open("", "agent-window", `popup=yes,width=${w},height=${h},left=${left},top=${top}`);
+  if (!W) return false;
+  const d = W.document; d.open(); d.write('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Agent</title></head><body class="ac-window"></body></html>'); d.close();
+  D.querySelectorAll('head link[rel="stylesheet"], head link[rel="preconnect"], style').forEach(n => d.head.appendChild(d.importNode(n, true)));
+  D.querySelectorAll("body > svg").forEach(s => { if (s.querySelector("symbol")) d.body.appendChild(d.importNode(s, true)); });
+  syncRoot(d); d.title = ((col.querySelector("#chat-t") || {}).textContent || "Agent") + " · HITL MFA Lab";
+  openFold(); if (place === "float") { col.classList.remove("ac-floating"); unsetRect(); }
+  d.body.appendChild(col);
+  window.__agentDoc = d; win = W; setPlace("window");
+  d.addEventListener("click", window.__docClick); d.addEventListener("click", onAc);
+  W.addEventListener("pagehide", () => { if (win === W) back(true); });
+  say("The agent is in its own window"); W.focus(); away.querySelector("button").focus({ preventScroll: true }); return true;
+}
+function back(closing, quiet) {
+  if (!win) return; const W = win; win = null; work.insertBefore(col, slot); window.__agentDoc = null; setPlace("dock"); say("The agent is back in the page");
+  if (!closing) W.close(); window.focus(); if (!quiet) head.querySelector('[data-ac="float"]').focus({ preventScroll: true });
+}
+addEventListener("pagehide", () => { if (win) win.close(); });
+
+function onAc(e) {
+  const t = e.target.closest("[data-ac]"); if (!t) return; const a = t.dataset.ac;
+  if (story && (a === "float" || a === "pop")) return note("Not while Story runs", "Story keeps the agent in the page. Exit Story to float it or open its own window.");
+  if (a === "float") toFloat(); else if (a === "dock" || a === "back") toDock();
+  else if (a === "pop") { if (!popOut()) note("The browser kept the window closed", "Allow pop-ups for this page to open the agent in its own window."); }
+  else if (a === "reset") startOver();
+}
+D.addEventListener("click", onAc);
+addEventListener("resize", () => { if (place === "float" && fl) applyRect(fl = clampRect(fl)); aria(); });
+wide.addEventListener("change", () => { if (!wide.matches && place === "float") toDock(); });
+
+/* steps or result only (remembered); approvals sit outside the turns, so they always show */
+const stepsSw = D.getElementById("ac-steps");
+const showSteps = on => { stepsSw.checked = on; col.classList.toggle("ac-result-only", !on); };
+const setSteps = on => { showSteps(on); LS.set("steps", on); };
+stepsSw.addEventListener("change", () => { if (story) return showSteps(stepsSw.checked); setSteps(stepsSw.checked); }); showSteps(LS.get("steps") === true); /* off by default: the evidence beside the chat shows each step */
+
+/* start over: clears the conversation and the run (stops one in progress); keeps mode, theme, place, width and the steps choice */
+const resetBtn = col.querySelector('[data-ac="reset"]'), turns = D.getElementById("turns");
+const resetState = () => resetBtn.setAttribute("aria-disabled", String(!turns.querySelector(".turn--user")));
+new MutationObserver(resetState).observe(turns, { childList: true }); resetState();
+function startOver() {
+  if (resetBtn.getAttribute("aria-disabled") === "true" || !window.__resetRun) return;
+  const denied = window.__heldDeny && window.__heldDeny(); if (window.__storyStop) window.__storyStop();
+  window.__resetRun(); const s = col.querySelector("#ac-reset-say"); s.textContent = ""; setTimeout(() => { s.textContent = denied ? "Started over. The held call was denied first." : "Started over"; }, 50);
+  col.querySelector("#msg").focus({ preventScroll: true });
+}
+
+/* announcements, Answer from full screen, Story */
+function say(t) { const r = col.querySelector("#ac-move-say"); r.textContent = ""; setTimeout(() => { r.textContent = t; }, 30); }
+D.addEventListener("click", e => { if (e.target.closest('[data-act="fsanswer"]') && place === "float") toDock(true); }, true);
+addEventListener("mock:story-start", () => { story = true; if (place === "window") back(false, true); else if (place === "float") toDock(true); showSteps(true); setW(null); col.querySelectorAll('[data-ac="float"],[data-ac="pop"]').forEach(b => b.setAttribute("aria-disabled", "true")); });
+addEventListener("mock:story-stop", () => { if (!story) return; story = false; showSteps(LS.get("steps") === true); const w = LS.get("w"); if (w && wide.matches) setW(w); col.querySelectorAll('[data-ac="float"],[data-ac="pop"]').forEach(b => b.removeAttribute("aria-disabled")); });
+const w0 = LS.get("w"); if (w0 && wide.matches) setW(w0); else aria();
+setPlace("dock");
+})();
+</script>
+<style id="page-scroll">
+/* Criterion 27: the page-scroll chord's cursor, byte for byte from shared/top-menu/top-menu.css (branch feat/page-scroll-one-gesture, PR #1025; source page-scroll-cursor.svg). */
+html.rds-armed, html.rds-armed *, html.rds-dragging, html.rds-dragging * { cursor: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2232%22%20height%3D%2232%22%20viewBox%3D%220%200%2032%2032%22%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%2213%22%20fill%3D%22%230b1626%22%20fill-opacity%3D%22.85%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%222%22/%3E%3Cpath%20d%3D%22M16%205.5l-4%204h8z%20M16%2026.5l-4-4h8z%20M5.5%2016l4-4v8z%20M26.5%2016l-4-4v8z%22%20fill%3D%22%23ffffff%22/%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%222.2%22%20fill%3D%22%23ffffff%22/%3E%3C/svg%3E") 16 16, all-scroll !important; user-select: none !important; }
+</style>
+<script>
+/* Criterion 27, the same logic as shared/top-menu/pageScroll.js (PR #1025): hold the LEFT button, then press the RIGHT one; while both are held,
+   dragging moves the page like a hand tool and the wheel moves the page by its own distance. Nothing under the pointer sees it: a diagram does
+   not pan or zoom, a panel does not scroll. A right press on its own (or Ctrl+click on macOS) keeps the browser's menu. In full screen it
+   scrolls the full-screen panel. Releasing either button, or the window losing focus, ends it. */
+(() => {
+const scroller = () => document.querySelector("#evcol[data-fs]") || document.scrollingElement || document.documentElement;
+const root = document.documentElement, BIT = [1, 4, 2, 8, 16], LINE = 16;
+let drag = null, swallow = false;
+const start = e => { const el = scroller(); drag = { y: e.clientY, x: e.clientX, top: el.scrollTop, left: el.scrollLeft, el }; swallow = true; window.getSelection?.()?.removeAllRanges(); root.classList.add("rds-armed", "rds-dragging"); };
+const stop = () => { drag = null; root.classList.remove("rds-dragging", "rds-armed"); };
+const end = () => { stop(); swallow = false; };
+const down = e => { if ((e.buttons & 3) === 3) { start(e); e.preventDefault(); e.stopPropagation(); } else if (e.buttons === BIT[e.button]) end(); };
+const move = e => {
+  if (drag && (e.buttons & 3) !== 3) stop();
+  if (drag) { drag.el.scrollTop = drag.top - (e.clientY - drag.y); drag.el.scrollLeft = drag.left - (e.clientX - drag.x); }
+  if (swallow) { e.preventDefault(); e.stopImmediatePropagation(); }
+  if (swallow && e.buttons === 0) end();
+};
+const up = e => { if (drag && (e.buttons & 3) !== 3) stop(); if (swallow && e.buttons === 0) setTimeout(() => { if (!drag) swallow = false; }, 0); };
+const click = e => { if (swallow || drag) { e.preventDefault(); e.stopPropagation(); } };
+const menu = e => { if (drag || swallow || ((e.buttons & 1) && !e.ctrlKey)) e.preventDefault(); };
+const select = e => { if (drag) e.preventDefault(); };
+const wheel = e => {
+  if (!drag) return; e.preventDefault(); e.stopImmediatePropagation();
+  const unit = e.deltaMode === 1 ? LINE : e.deltaMode === 2 ? drag.el.clientHeight || innerHeight : 1, dx = e.deltaX * unit, dy = e.deltaY * unit;
+  drag.el.scrollTop += dy; drag.el.scrollLeft += dx; drag.top += dy; drag.left += dx;
+};
+const opts = { capture: true, passive: false };
+[[document, "mousedown", down], [document, "pointerdown", e => { if (drag) e.stopPropagation(); }], [window, "mousemove", move], [window, "pointermove", move], [window, "mouseup", up], [window, "pointerup", up], [window, "click", click], [window, "auxclick", click], [document, "contextmenu", menu], [document, "selectstart", select], [window, "wheel", wheel]].forEach(([t, type, fn]) => t.addEventListener(type, fn, opts));
+addEventListener("blur", end);
+})();
+</script>
+<style id="whats-new">
+/* Review layer, not part of the standard: outlines and numbered badges mark what changed since the owner approved this mock on 2026-11-30.
+   Outlines never take space and the badges sit in a fixed layer of their own, so the layout is the same with the layer on or off. */
+html.wn-on [data-wn]:not(rect) { outline: 2px solid var(--wn); outline-offset: 3px; }
+html.wn-on [data-wn="21"] { outline-style: dashed; }
+html.wn-on .wn-pulse { outline: 2px solid var(--wn); outline-offset: 3px; animation: wn-pulse 1.4s ease-out 2; }
+@keyframes wn-pulse { 0%, 100% { outline-offset: 3px; outline-width: 2px; } 35% { outline-offset: 9px; outline-width: 5px; } }
+.wn-svg { display: none; fill: none; stroke: var(--wn); stroke-width: 2; stroke-dasharray: 6 4; } html.wn-on .wn-svg { display: inline; }
+.wn-layer { position: fixed; inset: 0; pointer-events: none; z-index: 360; }
+.wn-badge { display: inline-grid; place-items: center; min-width: 30px; height: 22px; padding: 0 7px; border-radius: 11px; background: var(--wn); color: var(--wn-ink); font: 700 12px/1 var(--font-mono); border: 2px solid var(--wn); flex: none; }
+.wn-badge[data-kind="had"] { background: var(--surface); color: var(--wn); }
+.wn-badge[data-kind="pending"] { background: var(--surface); color: var(--text); border-style: dashed; }
+.wn-pin { position: absolute; box-shadow: 0 1px 4px color-mix(in srgb, var(--shadow-ink, #000) 45%, transparent); }
+.wn-pin.is-pulse { animation: wn-bump .45s ease-out 4; } @keyframes wn-bump { 50% { transform: scale(1.35); } }
+.wn-wrap { max-width: 2200px; margin: 0 auto; padding: var(--s-4) max(16px, env(safe-area-inset-left, 0px)) 0; }
+.wn { border: 1px solid var(--wn); border-radius: var(--r-lg); background: color-mix(in srgb, var(--wn) 6%, var(--surface)); }
+.wn > summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); padding: var(--s-3) var(--s-4); cursor: pointer; list-style: none; }
+.wn > summary::-webkit-details-marker { display: none; }
+.wn > summary::before { content: ""; width: 8px; height: 8px; border-right: 2px solid var(--text); border-bottom: 2px solid var(--text); transform: rotate(-45deg); transition: transform .15s; flex: none; }
+.wn[open] > summary::before { transform: rotate(45deg); }
+.wn h2 { font-size: var(--fs-md); } .wn__sub { font-size: var(--fs-sm); color: var(--text-body); flex: 1 1 280px; }
+.wn__body { padding: 0 var(--s-4) var(--s-3); display: grid; gap: var(--s-2); }
+.wn__keys { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: var(--fs-xs); color: var(--text-body); align-items: center; } .wn__keys span { display: inline-flex; gap: 6px; align-items: center; }
+.wn__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); }
+.wn-item { width: 100%; height: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; text-align: left; align-items: start; padding: 8px 10px; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-md); color: var(--text); font: inherit; font-size: var(--fs-xs); line-height: 1.4; font-weight: 400; min-height: 0; }
+button.wn-item:hover { border-color: var(--wn); background: var(--surface); }
+.wn-item .wn-badge { margin-top: 1px; } .wn-item__m { color: var(--muted); white-space: nowrap; } .wn-item > .wn-item__m { grid-column: 2; display: flex; gap: 4px 10px; flex-wrap: wrap; white-space: normal; } .wn-item > .wn-item__m:empty { display: none; }
+.wn-tag { font-weight: 700; color: var(--text); }
+.wn-sw { display: inline-flex; align-items: center; gap: 6px; } .wn-sw i { width: 22px; height: 14px; border-radius: 4px; display: inline-block; border: 1px solid var(--hairline); }
+.wn-hide { margin-left: auto; }
+@container shell (max-width: 599px) { .wn-toggle .tbtn__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } .shell .wn-toggle { padding-inline: 9px; } }
+@media (prefers-reduced-motion: reduce) { html.wn-on .wn-pulse, .wn-pin.is-pulse { animation: none; } html.wn-on .wn-pulse { outline-width: 5px; } }
+</style>
+<script>
+/* What's new: a review layer over the mock. ON when the page opens; the header toggle shows the clean mock. */
+(() => {
+const D = document, R = D.documentElement, wait = ms => new Promise(r => setTimeout(r, ms));
+const TAG = { new: "New", had: "Was in the 11-30 mock", pending: "Pending owner decision" };
+const WN = [
+  { id: "21", n: "21", kind: "had", date: "2026-12-02", text: "The agent is a chat: greeting, type box with Send, Try one chips, All prompts." },
+  { id: "22", n: "22", kind: "new", date: "2026-12-02", text: "Step titles are plain English (\"Ask PingOne Authorize\"), never a method or path; the call sits under the title.", run: true },
+  { id: "23", n: "23", kind: "new", date: "2026-12-05", text: "Every tool call goes through the AI Gateway lane, the answer too: resource server → AI Gateway → agent.", view: "sequence", run: true },
+  { id: "24", n: "24", kind: "new", date: "2026-12-06", text: "Docked by default. Float it, pop it out into its own window, Put back in one click. Drag its header to lift it." },
+  { id: "24r", n: "24", kind: "new", date: "2026-12-06", text: "Resize bar between agent and evidence: drag it, or focus it and use the arrow keys.", wide: true },
+  { id: "25", n: "25", kind: "new", date: "2026-12-06", text: "Show each step is off (\"n steps hidden\"). Start over clears chat and run; a held call is denied first." },
+  { id: "26v", n: "26", kind: "new", date: "2026-12-06", text: "Five views in order: Sequence (opens first), Movie reel, Topology, Tokens, Flow." },
+  { id: "26s", n: "26", kind: "new", date: "2026-12-06", text: "Sequence: arrows and label outlines in the sender's lane colour; actor boxes bold outlines, no fill. Red only for refusals.", view: "sequence", run: true },
+  { id: "26m", n: "26", kind: "new", date: "2026-12-06", text: "Movie reel is a player: Prev, Play, Next, Speed, one stage, a filmstrip that wraps.", view: "reel", run: true },
+  { id: "26t", n: "26", kind: "new", date: "2026-12-06", text: "Topology draws the run as it happens, left to right; boxes not reached yet are dashed.", view: "topology", run: true },
+  { id: "26k", n: "26", kind: "new", date: "2026-12-06", text: "Tokens: Run's tokens | Try a change; Encoded | Decoded per token; how they tie together.", view: "tokens", run: true },
+  { id: "20", n: "20", kind: "new", date: "2026-12-06", text: "Full screen sits in the view's own bar, never on a row by itself." },
+  { id: "26r", n: "26", kind: "new", date: "2026-12-06", text: "Run record is a toggle in the evidence header, off by default." },
+  { id: "26h", n: "26", kind: "new", date: "2026-12-06", text: "The page holds still during a run; the chat scrolls inside its column." },
+  { id: "27", n: "27", kind: "new", date: "2026-12-06", text: "Hold left, then right: drag or wheel scrolls the page, even over a diagram. A right click alone keeps the menu.", view: "topology", run: true },
+  { id: "p993", n: "26", kind: "pending", date: "2026-12-06", text: "Agent lane in a yellower orange, away from red (PR #993, held). Not applied.", swatch: true }];
+const byId = Object.fromEntries(WN.map(w => [w.id, w]));
+const list = D.getElementById("wn-list");
+list.innerHTML = WN.map(w => { const inner = `<span class="wn-badge" data-kind="${w.kind}">${w.n}</span><span>${w.text} <span class="wn-item__m"><span class="wn-tag">${TAG[w.kind]}</span> · ${w.date.slice(5)}</span></span><span class="wn-item__m">${w.swatch ? `<span class="wn-sw"><i style="background:#eb6834"></i>today</span><span class="wn-sw"><i style="background:#d97a00"></i>proposed #d97a00</span>` : ""}</span>`; return `<li>${w.kind === "pending" ? `<div class="wn-item">${inner}</div>` : `<button type="button" class="wn-item" data-wn-go="${w.id}">${inner}</button>`}</li>`; }).join("");
+D.getElementById("wn-count").textContent = `${WN.filter(w => w.kind !== "pending").length} changes, 1 pending`;
+if (matchMedia("(max-width: 899px)").matches) D.getElementById("wn").open = false;
+
+const layer = D.createElement("div"); layer.className = "wn-layer"; layer.setAttribute("aria-hidden", "true"); D.body.appendChild(layer);
+let raf = 0, pulse = null; const sched = () => { if (!raf) raf = requestAnimationFrame(place); };
+function place() {
+  raf = 0; if (!R.classList.contains("wn-on")) { if (layer.firstChild) layer.innerHTML = ""; return; }
+  const top = D.getElementById("shellwrap").getBoundingClientRect().bottom, dk = D.getElementById("dock"), su = D.getElementById("storyui"), taken = [], out = [];
+  let bot = innerHeight; if (dk && getComputedStyle(dk).position === "fixed") bot = Math.min(bot, dk.getBoundingClientRect().top); if (su && !su.hidden) bot = Math.min(bot, su.getBoundingClientRect().top);
+  D.querySelectorAll("[data-wn]").forEach(el => {
+    if (el.closest("[hidden],[inert]")) return; const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2 || r.bottom < top + 6 || r.top > bot - 24) return;
+    el.dataset.wn.split(" ").forEach(id => { const w = byId[id]; if (!w) return; let x = Math.min(r.right - 10, innerWidth - 8), y = Math.max(r.top - 11, top + 3); while (taken.some(t => Math.abs(t[0] - x) < 34 && Math.abs(t[1] - y) < 24)) x -= 36; taken.push([x, y]); out.push(`<span class="wn-badge wn-pin${pulse === id ? " is-pulse" : ""}" data-kind="${w.kind}" data-id="${id}" style="left:${Math.max(4, x - 30)}px;top:${y}px">${w.n}</span>`); });
+  });
+  const html = out.join(""); if (layer.innerHTML !== html) layer.innerHTML = html;
+}
+addEventListener("scroll", sched, { capture: true, passive: true }); addEventListener("resize", sched);
+const mo = new MutationObserver(sched); [D.querySelector("main"), D.getElementById("shellwrap")].forEach(n => mo.observe(n, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "class", "style", "data-fs", "inert", "aria-pressed"] }));
+setInterval(sched, 600);
+
+function setWN(on) { R.classList.toggle("wn-on", on); D.querySelectorAll('[data-act="wn"]').forEach(b => b.setAttribute("aria-pressed", String(on))); D.getElementById("wn-wrap").hidden = !on; sched(); }
+async function go(id) {
+  const w = byId[id]; if (!w) return; const M = window.__mock;
+  if (location.hash && location.hash !== "#run") { location.hash = "#run"; await wait(150); }
+  if (w.view) { const b = D.querySelector(`#viewseg [data-view="${w.view}"]`); if (b && b.getAttribute("aria-pressed") !== "true") b.click(); await wait(80); }
+  if (w.run && M && !M.reached()) { M.run("allow"); await wait(900); }
+  const el = [...D.querySelectorAll("[data-wn]")].find(e => e.dataset.wn.split(" ").includes(id) && !e.closest("[hidden],[inert]") && e.getBoundingClientRect().width > 1);
+  if (!el) return; (el.closest("svg") ? el.closest(".seq") || el : el).scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  const tgt = el.closest("#v-other, #v-topo") || el; /* a view re-renders while a run draws: pulse its stable frame */ tgt.classList.remove("wn-pulse"); void tgt.offsetWidth; tgt.classList.add("wn-pulse"); pulse = id; sched();
+  setTimeout(() => { tgt.classList.remove("wn-pulse"); if (pulse === id) { pulse = null; sched(); } }, 2900);
+}
+D.addEventListener("click", e => { if (e.target.closest('[data-act="wn"]')) setWN(!R.classList.contains("wn-on")); const g = e.target.closest("[data-wn-go]"); if (g) go(g.dataset.wnGo); });
+setWN(true);
+})();
+</script>
+</body>
+</html>
