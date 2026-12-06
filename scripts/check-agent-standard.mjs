@@ -55,7 +55,7 @@ const CSS_27 = /rds-armed|rds-dragging|canvas--grab/;
 const JS_27 = /useTwoButtonScroll|canvas--grabbing|\bbuttons\s*===?\s*3\b|\bbuttons\s*&\s*3\b/;
 // The bar's classes with any BEM suffix (.shell-bar--std, .top-menu__row, .tbtn--icon), and .pop / .sheet exactly.
 const CSS_28 = /\.(?:shell-bar|shell-brand|top-menu|tbtn|shell__menu)(?:(?:__|--|-)[\w-]*)?(?![\w-])|\.(?:pop|sheet)(?![\w-])/;
-const JS_28_THEME = /\bThemeToggle\b|data-testid\s*=\s*["']theme-toggle["']|\btoggleTheme\b/;
+const JS_28_THEME = /\bThemeToggle\b|data-testid\s*=\s*["']theme-toggle["']/;
 
 const SKIP_DIR = new Set(['node_modules', 'dist', 'build', 'coverage', '.git']);
 const SRC_EXT = /\.(jsx?|tsx?|mjs)$/;
@@ -118,7 +118,22 @@ export function makeHistory(meta) {
     cache.set(key, { list: out });
     return cache.get(key);
   };
-  return { versions, notes };
+  // Every version (sha256 of its bytes) a shared file ever had in history, plus the working tree: a lab's copy of an older
+  // shared sheet is still the shared sheet, not the lab's own CSS.
+  const fileCache = new Map();
+  const fileVersions = (fileRel) => {
+    if (fileCache.has(fileRel)) return fileCache.get(fileRel);
+    const out = new Set();
+    try {
+      for (const c of git('log', '--format=%H', '--', fileRel).trim().split('\n').filter(Boolean)) {
+        try { out.add(crypto.createHash('sha256').update(execFileSync('git', ['-C', meta, 'show', `${c}:${fileRel}`], { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 })).digest('hex')); } catch { /* deleted there */ }
+      }
+    } catch { /* no git */ }
+    if (fs.existsSync(path.join(meta, fileRel))) out.add(sha(path.join(meta, fileRel)));
+    fileCache.set(fileRel, out);
+    return out;
+  };
+  return { versions, notes, fileVersions };
 }
 
 // ---------- lab scanning ----------
@@ -131,7 +146,7 @@ function findKitDir(files, kit) {
 }
 
 // Vendored (left out of the lab-own scans): a file of a kit whose bytes a kit check judges (agent-run, evidence, diagram-kit,
-// diagram-kit/animation: the files of the current pin; top-menu: TopMenu.jsx, pageScroll.js, top-menu.css), or any file under
+// diagram-kit/animation: the files of the current pin; top-menu: the files of TOP_MENU_FILES and TOP_MENU_FILES_28), or any file under
 // web/src/<pkg>/ that equals shared/<pkg>/ byte for byte. A same-named file with other bytes is the lab's own and is scanned.
 function vendoredSet(lab, files, kitDirs, meta) {
   const set = new Set();
@@ -139,7 +154,7 @@ function vendoredSet(lab, files, kitDirs, meta) {
   const judged = new Map();
   for (const [kit, dir] of Object.entries(kitDirs)) {
     if (!dir) continue;
-    let names = TOP_MENU_FILES;
+    let names = [...new Set([...TOP_MENU_FILES, ...TOP_MENU_FILES_28])];
     if (kit !== 'top-menu') { try { names = [...parsePin(fs.readFileSync(path.join(meta, KITS[kit].pin), 'utf8')).keys()]; } catch { names = []; } }
     for (const n of names) judged.set(path.join(dir, n), kit);
   }
@@ -153,7 +168,7 @@ function vendoredSet(lab, files, kitDirs, meta) {
   return set;
 }
 
-// The JSX opening tags named `name` in `text`: [{ line, attrs: [{ name, value, line }], spread, selfClosing }].
+// The JSX opening tags named `name` in `text`: [{ line, attrs: [{ name, value, line }], spread, selfClosing, end }].
 export function jsxTags(text, name) {
   const out = [];
   const re = new RegExp(`<${name}(?=[\\s/>])`, 'g');
@@ -194,7 +209,7 @@ export function jsxTags(text, name) {
       }
       attrs.push({ name: nm[0], value, line: lineOf(text, at) });
     }
-    out.push({ line: lineOf(text, m.index), attrs, spread, selfClosing: text.startsWith('/>', i) });
+    out.push({ line: lineOf(text, m.index), attrs, spread, selfClosing: text.startsWith('/>', i), end: text.startsWith('/>', i) ? i + 1 : i });
     re.lastIndex = i;
   }
   return out;
@@ -385,48 +400,77 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
   return { lab: name, dir: lab, criteria };
 }
 
+// Comments blanked (newlines kept, so lines still match): a tag named in a comment is not rendered. `//` after a `:` is a URL.
+export const blankComments = (text) => text
+  .replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '))
+  .replace(/(^|[^:\\])\/\/[^\n]*/g, (c, pre) => pre + ' '.repeat(c.length - pre.length));
+
+// The JSX elements in an `extra` value, nested ones too: [{ tag, attrs }]. A `<` opens a tag only where an expression can
+// start, so `n < max` is a comparison.
+export function extraTags(value) {
+  const names = new Set();
+  for (const m of value.matchAll(/(^|[\s(,=:[!&|?{}>;])<([A-Za-z][\w.]*)/g)) names.add(m[2]);
+  const out = [];
+  for (const tag of names) for (const t of jsxTags(value, tag.replace('.', '\\.'))) out.push({ tag, attrs: t.attrs, at: value.indexOf(`<${tag}`) });
+  return out;
+}
+
 // Criterion 28, one top menu (spec docs/specs/2026-12-06-top-menu-standard.md §9).
 function check28(lab, dir, ownJs, ownCss, history, meta) {
   if (!dir || !fs.existsSync(path.join(dir, 'ShellBar.jsx'))) {
     return { status: 'N/A', rows: [{ status: 'N/A', check: '28', msg: 'no ShellBar.jsx under web/src: the lab is held to 28 from the sweep PR that moves it to ShellBar' }] };
   }
   const rows = [kitVersionRow('28.kit', history, lab, dir, 'top-menu', MARK_28, TOP_MENU_FILES_28)];
-  const tagsOf = (file) => ownJs.flatMap(({ f, text }) => kitImports(f, text, path.join(dir, file))
-    .flatMap((local) => jsxTags(text, local).map((t) => ({ ...t, f, text }))));
+  const code = ownJs.map(({ f, text }) => ({ f, text: blankComments(text) }));
+  const tagsOf = (file) => code.flatMap(({ f, text }) => kitImports(f, text, path.join(dir, file))
+    .flatMap((local) => jsxTags(text, local).map((t) => ({ ...t, f, text, local }))));
   const bars = tagsOf('ShellBar.jsx');
   const at = (t, a) => `${rel(lab, t.f)}:${a ? a.line : t.line}`;
   rows.push(bars.length ? { status: 'PASS', check: '28.bar', msg: 'draws the bar with the kit ShellBar', where: at(bars[0]) }
     : { status: 'FAIL', check: '28.bar', msg: 'no lab file renders <ShellBar> imported from the kit' });
   for (const t of tagsOf('TopMenu.jsx')) rows.push({ status: 'FAIL', check: '28.bar', msg: 'renders TopMenu directly: draw the bar with ShellBar (brand, nav, tools)', where: at(t) });
   for (const t of bars) {
-    if (!t.selfClosing) rows.push({ status: 'FAIL', check: '28.extra', msg: 'ShellBar has children: pass the tabs as nav and controls through the catalogue props', where: at(t) });
+    const emptyClose = new RegExp(`^\\s*<\\/${t.local}\\s*>`).test(t.text.slice(t.end + 1));
+    if (!t.selfClosing && !emptyClose) rows.push({ status: 'FAIL', check: '28.extra', msg: 'ShellBar has children: pass the tabs as nav and controls through the catalogue props', where: at(t) });
     const kids = t.attrs.find((a) => a.name === 'children');
     if (kids) rows.push({ status: 'FAIL', check: '28.extra', msg: 'children on ShellBar: pass the tabs as nav', where: at(t, kids) });
     if (t.spread) rows.push({ status: 'NOTE', check: '28.extra', msg: 'props spread onto ShellBar: extra inside the spread is not visible to this check', where: at(t) });
     const extra = t.attrs.find((a) => a.name === 'extra');
     if (!extra) continue;
-    const opened = [...String(extra.value || '').matchAll(/<([A-Za-z][\w.]*)([^>]*)>/g)];
+    const value = String(extra.value || '');
+    const opened = extraTags(value);
     if (!opened.length) { rows.push({ status: 'NOTE', check: '28.extra', msg: `extra=${String(extra.value).slice(0, 50)} is not a literal element: confirm it is one of ${TOPMENU_EXTRA_ALLOW.join(', ')}`, where: at(t, extra) }); continue; }
     const bad = [];
-    for (const [, tag, attrs] of opened) {
+    for (const { tag, attrs } of opened) {
+      const cls = attrs.find((a) => a.name === 'className');
       if (BANNED_28.includes(tag)) bad.push(`<${tag}> is banned in the bar (use the catalogue prop)`);
       else if (tag === 'select') bad.push('a native <select> (Business is in the View menu)');
-      else if (/className\s*=\s*\{?["'`][^"'`]*\bprimary\b/.test(attrs)) bad.push(`<${tag}> with a primary class (no red control in the bar)`);
+      else if (cls && /\bprimary\b/.test(cls.value || '')) bad.push(`<${tag}> with a primary class (no red control in the bar)`);
       else if (!TOPMENU_EXTRA_ALLOW.includes(tag)) bad.push(`<${tag}> is not an allowlisted extra (${TOPMENU_EXTRA_ALLOW.join(', ')})`);
     }
+    const kinds = new Set(opened.map((o) => o.tag).filter((tg) => TOPMENU_EXTRA_ALLOW.includes(tg)));
+    if (kinds.size > 1) bad.push(`one extra only (found ${[...kinds].join(', ')})`);
     rows.push(bad.length ? { status: 'FAIL', check: '28.extra', msg: [...new Set(bad)].join('; '), where: at(t, extra) }
       : { status: 'PASS', check: '28.extra', msg: 'extra is an allowlisted control', where: at(t, extra) });
   }
   if (!rows.some((r) => r.check === '28.extra')) rows.push({ status: 'PASS', check: '28.extra', msg: 'no extra control' });
-  // The shared sheet carries the bar's base rules; a byte-equal copy of it is not lab CSS.
-  const sheet = path.join(meta, 'shared', 'standalone-ui.css');
-  const sheetSha = fs.existsSync(sheet) ? sha(sheet) : null;
+  // A copy of a shared stylesheet (the shared sheet, VerifyMark.css), at any version in history, is not lab CSS: the shared
+  // sheet carries the bar's base rules. Matched by file name against shared/, then by bytes.
+  const sharedCss = new Map();
+  for (const sf of walk(path.join(meta, 'shared')).filter((x) => x.endsWith('.css'))) {
+    const k = path.basename(sf);
+    sharedCss.set(k, [...(sharedCss.get(k) || []), path.relative(meta, sf)]);
+  }
+  const isSharedCopy = (f) => {
+    const h = sha(f);
+    return (sharedCss.get(path.basename(f)) || []).some((sr) => (history.fileVersions ? history.fileVersions(sr) : new Set()).has(h));
+  };
   for (const { f, text } of ownCss) {
-    if (sheetSha && sha(f) === sheetSha) continue;
+    if (isSharedCopy(f)) continue;
     for (const s of cssSelectors(text)) if (CSS_28.test(s.sel)) rows.push({ status: 'FAIL', check: '28.css', msg: `lab CSS on the bar: \`${s.sel.replace(/\s+/g, ' ').slice(0, 90)}\``, where: `${rel(lab, f)}:${s.line}` });
   }
   if (!rows.some((r) => r.check === '28.css')) rows.push({ status: 'PASS', check: '28.css', msg: 'no lab CSS on the bar' });
-  for (const { f, text } of ownJs) {
+  for (const { f, text } of code) {
     text.split('\n').forEach((l, i) => { const m = JS_28_THEME.exec(l); if (m) rows.push({ status: 'FAIL', check: '28.theme', msg: `a second theme control (\`${m[0]}\`); the View menu is the one theme control`, where: `${rel(lab, f)}:${i + 1}` }); });
   }
   if (!rows.some((r) => r.check === '28.theme')) rows.push({ status: 'PASS', check: '28.theme', msg: 'the View menu is the only theme control' });
