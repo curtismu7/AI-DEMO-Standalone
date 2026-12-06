@@ -34,7 +34,8 @@ const noteW = (s, font, measured) => Math.max(150, textW(s, font, measured) + 32
 
 // castHops: the whole run, so the actor lanes are drawn before the first hop lands and never move (default: the lanes of `hops`).
 // actorStrip: false drops the row of actor chips above the diagram, so the diagram's own lanes are the only actor display (default true).
-export default function SequenceView({ hops = [], castHops = null, selected = null, onSelect, actorStrip = true }) {
+// tools: buttons the evidence column puts at the right end of the controls bar (Details, Full screen), so they need no row of their own.
+export default function SequenceView({ hops = [], castHops = null, selected = null, onSelect, actorStrip = true, tools = null }) {
   const uid = useId().replace(/[^A-Za-z0-9]/g, "");
   const [zoom, setZoom] = useState(() => { const v = readPref(K.zoom, (x) => x === "fit" || (Number(x) >= ZOOM_MIN && Number(x) <= ZOOM_MAX), ZOOM_DEFAULT); return v === "fit" ? v : Number(v); });
   const [boxW, setBoxW] = useState(0);
@@ -200,6 +201,7 @@ export default function SequenceView({ hops = [], castHops = null, selected = nu
           <Tag state="info" testId="slow-badge">Slow mode — {Math.min(revealed, total)}/{total}</Tag>
         </>)}
         <button type="button" aria-pressed={follow} onClick={() => setFollow((f) => !f)} title="Keep the current step in view">Follow flow</button>
+        {tools && <><span className="ev-spacer" />{tools}</>}
       </div>
 
       <div className="sq-stage">
