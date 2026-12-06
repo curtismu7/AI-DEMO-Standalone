@@ -263,3 +263,73 @@
 .turn-steps__what b { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
 .turn-steps__what span, .turn-steps__call { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; }
 .turn-steps__call { font-family: var(--font-mono); }
+
+/* ===== criteria 24-25 (final UI standard, 2026-12-06): the agent column moves (resize, float, own window, put back), "Show each step"
+   and Start over. Approved look: docs/final-ui-standard/agent-column-mock.html. Tokens only; the on state of the switch is neutral. ===== */
+.agentcol-home, .agentcol-host { display: contents; }
+.agentcol-fold:has(+ .agentcol-home) { display: block; } /* the section now sits in a portal host; the fold tab is only rendered while folded */
+.agentcol-split[hidden], .agentcol-slot[hidden], .agentcol-away[hidden] { display: none; } /* the attribute outranks the display rules below */
+.agentcol__who { overflow-wrap: anywhere; }
+.agentcol__tools { display: inline-flex; flex: none; gap: 2px; }
+.agentcol__head .agentcol__who { flex-basis: 120px; } /* room for the header tools on one row at the default width; a long name still wraps */
+.agentcol__tool { display: inline-grid; place-items: center; min-width: 36px; min-height: 36px; padding: 0; border-color: transparent; background: none; color: var(--text); }
+.agentcol__tool:hover { border-color: var(--border); }
+.agentcol__putback { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 12px; font-size: var(--fs-sm); font-weight: 600; }
+.agentcol__ic { flex: none; }
+/* steps or result only, and Start over */
+.agentcol__controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 4px 12px; border-bottom: 1px solid var(--border); }
+.agentcol__startover { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 8px; font-size: var(--fs-xs); }
+.agentcol .agentcol__startover[aria-disabled="true"] { opacity: 1; color: var(--muted); } /* the standard disabled style: full opacity, muted text */
+.agentcol__switch { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 36px; font-size: var(--fs-xs); color: var(--text-body); cursor: pointer; }
+.agentcol__switch input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.agentcol__track { position: relative; flex: none; width: 30px; height: 18px; border: 1px solid var(--muted); border-radius: 9px; background: var(--surface-2); }
+.agentcol__track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--muted); }
+.agentcol__switch input:checked + .agentcol__track { border-color: var(--text); background: var(--text); } /* neutral on state, never the brand red (owner decision 4) */
+.agentcol__switch input:checked + .agentcol__track::after { left: 14px; background: var(--surface); }
+.agentcol__switch input:focus-visible + .agentcol__track { outline: 2px solid var(--focus); outline-offset: 2px; }
+.agentcol__switch input[aria-disabled="true"] ~ span { color: var(--muted); }
+.agentcol--result-only .turn-steps { display: none; } /* a lab's own turn; the default turn does not render them */
+.turn__body .turn__hidden-steps { font-size: var(--fs-xs); color: var(--muted); }
+.agentcol__note { margin: 6px 12px; }
+.agentcol-note { flex: 1 1 100%; margin: 0; }
+/* the side tab while the agent floats or is in its own window: the status chip first, the height capped, so a long name wraps */
+.agentcol-away { flex: 0 0 auto; align-self: flex-start; min-width: 0; }
+.agentcol-away > button { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 44px; max-width: 200px; max-height: min(70dvh, 520px); padding: 12px 10px; writing-mode: vertical-rl; font-weight: 600; }
+.agentcol-away > button > span { overflow-wrap: anywhere; }
+/* float: fixed over the page, under a full-screen view (z 300) so full screen still covers and inerts it */
+.agentcol.agentcol--floating { position: fixed; z-index: 250; max-height: none; min-height: 320px; box-shadow: 0 18px 48px var(--shadow-ink), 0 2px 6px var(--shadow-ink); }
+.agentcol--floating .agentcol__head { cursor: move; }
+.agentcol__edge { position: absolute; z-index: 3; touch-action: none; }
+.agentcol__edge[data-edge="e"] { top: 12px; bottom: 12px; right: -5px; width: 10px; cursor: ew-resize; }
+.agentcol__edge[data-edge="w"] { top: 12px; bottom: 12px; left: -5px; width: 10px; cursor: ew-resize; }
+.agentcol__edge[data-edge="s"] { left: 12px; right: 12px; bottom: -5px; height: 10px; cursor: ns-resize; }
+.agentcol__edge[data-edge="se"] { right: -5px; bottom: -5px; width: 18px; height: 18px; cursor: nwse-resize; }
+.agentcol__edge[data-edge="sw"] { left: -5px; bottom: -5px; width: 18px; height: 18px; cursor: nesw-resize; }
+.agentcol-edge { position: fixed; inset: 0; z-index: 360; pointer-events: none; box-shadow: inset 0 0 0 4px var(--focus); }
+.agentcol-edge > p { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); margin: 0; padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-size: var(--fs-sm); font-weight: 600; }
+/* its own window */
+body.agentcol-window { margin: 0; background: var(--surface); }
+.agentcol.agentcol--window { position: static; width: 100%; height: 100dvh; max-height: none; border: 0; border-radius: 0; }
+body.agentcol-resizing { cursor: col-resize; user-select: none; }
+body.agentcol-dragging { user-select: none; }
+.agentcol-split, .agentcol-slot { display: none; }
+@media (min-width: 900px) {
+  .agentcol-fold, .agentcol-away { position: sticky; top: var(--s-4); }
+  .work[data-agent-place="dock"] .agentcol__head { cursor: grab; touch-action: none; }
+  .agentcol__head button { cursor: pointer; }
+  .work[data-agent-sized] .agentcol:not(.agentcol--floating):not(.agentcol--window) { flex: 0 0 var(--agent-w); width: var(--agent-w); max-width: var(--agent-w); }
+  /* the resize bar sits in the gap between the agent and the evidence */
+  .agentcol-split { position: sticky; top: var(--s-4); z-index: 2; display: block; flex: 0 0 12px; align-self: flex-start; height: min(70dvh, 720px); margin-inline: -12px; border-radius: 6px; cursor: col-resize; touch-action: none; }
+  .agentcol-split > span { position: absolute; left: 50%; top: 50%; width: 4px; height: 44px; margin: -22px 0 0 -2px; border-radius: 2px; background: var(--border); }
+  .agentcol-split:hover > span, .agentcol-split:focus-visible > span { height: 72px; margin-top: -36px; background: var(--text); }
+  .agentcol-split:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .work:has(.agentcol--folded) > .agentcol-split { display: none; }
+  /* the slot a dragged agent docks into: shown only while it is dragged */
+  .agentcol-slot { position: sticky; top: var(--s-4); display: grid; place-items: center; flex: 0 0 var(--agent-w, clamp(340px, 30vw, 460px)); align-self: flex-start; height: min(70dvh, 720px); padding: 16px; border: 2px dashed var(--border); border-radius: 10px; color: var(--muted); font-size: var(--fs-sm); text-align: center; }
+  .agentcol-slot.is-hot { border-color: var(--text); background: var(--surface-2); color: var(--text); }
+}
+@media (max-width: 899px) {
+  .agentcol__tools { display: none; }
+  .agentcol-away { width: 100%; }
+  .agentcol-away > button { width: 100%; max-width: none; max-height: none; justify-content: flex-start; writing-mode: horizontal-tb; }
+}

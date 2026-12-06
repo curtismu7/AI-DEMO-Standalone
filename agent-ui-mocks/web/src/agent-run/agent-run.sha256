@@ -1,7 +1,7 @@
-# sha256 of the files apps copy unchanged into web/src/agent-run/. Re-pin: shasum -a 256 AgentColumn.jsx AgentRunLayout.jsx Beat.jsx CopyButton.jsx EvidenceColumn.jsx FlowControls.jsx FlowView.jsx FlowView.test.jsx FullScreen.jsx PingSpinner.jsx TokensView.jsx ToolCallLine.jsx TopologyView.jsx TurnSteps.jsx agent-run.css agent-run.test.jsx beat.test.jsx branding/ping-logo.png evidenceColumn.test.jsx flowSteps.js flowSteps.test.jsx foldFixes.test.jsx fullScreen.test.jsx governance.js governance.test.jsx nowLine.js ping-spinner.css runFile.js smartScroll.js tryNext.js turnSteps.test.jsx useRevealedHops.js useRevealedHops.test.jsx
-bc5a94cfc4e3a1d8cbbdf996cefbecf5231a32513d6ae27a775d814f06accb3e  AgentColumn.jsx
-b2fae9f9ae6f8b2dff8881fc48e24e499d22b595333f514c8e618a7e60bde6c6  AgentRunLayout.jsx
-d1f10a3125595d68b9ee8c870a8418fbbb611bd91d5951369778c21303023dd4  Beat.jsx
+# sha256 of the files apps copy unchanged into web/src/agent-run/. Re-pin: shasum -a 256 AgentColumn.jsx AgentRunLayout.jsx Beat.jsx CopyButton.jsx EvidenceColumn.jsx FlowControls.jsx FlowView.jsx FlowView.test.jsx FullScreen.jsx PingSpinner.jsx TokensView.jsx ToolCallLine.jsx TopologyView.jsx TurnSteps.jsx agent-run.css agent-run.test.jsx agentColumnMoves.test.jsx agentPlacement.js agentPlacement.test.jsx beat.test.jsx beatHost.js branding/ping-logo.png chatControls.test.jsx evidenceColumn.test.jsx flowSteps.js flowSteps.test.jsx foldFixes.test.jsx fullScreen.test.jsx governance.js governance.test.jsx nowLine.js ping-spinner.css runFile.js smartScroll.js tryNext.js turnSteps.test.jsx useAgentPlacement.js useRevealedHops.js useRevealedHops.test.jsx
+9f0ce5fb97824237d0924a0e13312e1f36cf6a3fd01cd3cc833787415d55b721  AgentColumn.jsx
+9ee2deba117408af73777244922f778934c92cb3e535e57ba937907ff45a7889  AgentRunLayout.jsx
+4d8a442c056d5c59b1afb84fd456623116fd080648769a00d01b8ee437923b01  Beat.jsx
 e7945827eefb8d5f6a962c59b8aac51722d85a01757ba0ee4eb9374e3019b5c4  CopyButton.jsx
 2a806548c9bdfc7597ec714a1f4b30c57e85c9ca04aaf663cb752ef8b151e09c  EvidenceColumn.jsx
 de81f1e40126cdf1bca36f7de742361e3a624d850bd51d39ea6b92194e087414  FlowControls.jsx
@@ -13,10 +13,15 @@ ac801b29ee0371b1b22168f341c7938b154728121b3bf26511fbd2c5cffa47f1  TokensView.jsx
 132b1db5434b00e685f6be88d362254663666310255bc1b708261738d2ac8c21  ToolCallLine.jsx
 b9bc844a3d1f74cd5b918da1c5cecc2934507f114df5c32ca342043a64857a4a  TopologyView.jsx
 5938ab6dece264b597b9cdea8277c53cc29940e43144aec632eaf378512d6162  TurnSteps.jsx
-df863e98e537ce142b56afc4d4c413318fd27a6829daeaaaaecc883454988521  agent-run.css
+1b8ab31bec297025ad96520752c2361396fbdd9576623cbdef0853aca40170fe  agent-run.css
 970e5287dbcb97e7e43607c6d3949314f1cf4111d32e03c178e844a3eb520726  agent-run.test.jsx
+d96ac5fc657fe68a88dd89eaddedef13784060c3e132a63baba289939ccbd10b  agentColumnMoves.test.jsx
+abeb3d3ff9f225becd125903fc91ee76ec5fd3c75470ecf57b29333a1b617227  agentPlacement.js
+69f3ea781e224979a27e9397c82b76ff1687af094b6c052ef9b95f2c999de92e  agentPlacement.test.jsx
 43acf1eb1f844decfc04a6ab7cde4abaf776154fbe4c7ed43fb2adeab21c0417  beat.test.jsx
+00b8c008e3f33d7d51622a9dbad7a0af1ea00d5697629e27b127cb93b6fe7505  beatHost.js
 62c0f68d596b2d26591ecfa89046be008e237eeebd40e89beab7360892eee78c  branding/ping-logo.png
+42240b7541e1acc58ed639677813b9fb9b9cfa0d8af516f7f98d6c9d0fcdef81  chatControls.test.jsx
 53b19e8ef70b5d24002204b1449ffca439ebe8f9926d8e09415b8ef9a21d9396  evidenceColumn.test.jsx
 bac84fc0d49525247694c492ac93a3384f8e9ac2f0bc42389191878b656e1246  flowSteps.js
 8ca7b5bc3dd893ebfa298b210c29d52212608b9623f5318f7f3cc5b3bc8cd14a  flowSteps.test.jsx
@@ -30,5 +35,6 @@ fbf197ce408c2d594695ad8101e6b56756ae32280483cef628030b2b369ecbfd  ping-spinner.c
 e3f38bbd9b519967f2b171288238177333b1107450476b0f26f76ec0e3fb1ade  smartScroll.js
 98f735fa3f635cdaaeb0b894f03f1ba3d6c8d4accf4726c7a71e3bd76805146e  tryNext.js
 3665922c81cb2a6711310c3085b0d4671cc4bd45b256579485cd6598cfe6b62b  turnSteps.test.jsx
+a297c52b297bf4554efe9ffb036e084fef503ac6932cf98e3bf1cf9efe3c4d61  useAgentPlacement.js
 06404cfaa5990724e0946cd2b2eb323343c272157745961dd2470bfe7c04ba3f  useRevealedHops.js
 692eeb16896e3578e4004d91e7347fc9313992888a2f405827685311bd2ca9f0  useRevealedHops.test.jsx
