@@ -114,16 +114,23 @@ describe("Tokens view", () => {
   });
 });
 
-// Review follow-up to #1019: one rule for "names an actor" in actCheck and actChain, and real delegation data never disappears.
-describe("act names an actor: one rule for the check and the chain", () => {
+// Review follow-up to #1019, changed in kit round 4: actCheck needs a non-blank act.sub; the acting chain (display) still names a client_id
+// or numeric actor, so real delegation data never disappears.
+describe("act names an actor: the check (act.sub) and the chain (display)", () => {
   it("is missing when act names its actor only with a number or a client_id (kit round 4: act.sub must be a non-blank string)", () => {
     expect(actCheck(one(tok({ jti: "n1", act: { client_id: 12345 } })), always)).toBe("missing");
     expect(actCheck(one(tok({ jti: "n2", act: { sub: Number.NaN } })), always)).toBe("missing");
   });
 
-  it("still shows a client_id actor in the acting chain, beside No act claim (delegation data never disappears)", () => {
+  it("reads an act that PingOne serialized as a JSON string, like aeroguard's server", () => {
+    expect(actCheck(one(tok({ jti: "j1", act: JSON.stringify({ sub: "agent" }) })), always)).toBe("present");
+    expect(actCheck(one(tok({ jti: "j2", act: JSON.stringify({ sub: " " }) })), always)).toBe("missing");
+  });
+
+  it("still shows a client_id actor in the acting chain, and says act has no actor in act.sub (not No act claim)", () => {
     render(<TokensView shown={[tok({ jti: "n3", act: { client_id: 12345 } })]} selected={null} onSelect={() => {}} expectAct={always} />);
     expect(screen.getByTestId("token-act-1")).toHaveAttribute("data-state", "missing");
+    expect(screen.getByTestId("token-act-1").textContent).toMatch(/^No actor in act\.sub: this token has an act claim/);
     expect(screen.getByTestId("token-card-1").textContent).toMatch(/acting chain: alice → 12345/);
   });
 

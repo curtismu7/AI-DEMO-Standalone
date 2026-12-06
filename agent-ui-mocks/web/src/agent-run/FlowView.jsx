@@ -51,10 +51,10 @@ export default function FlowView({ hops = [], shown = hops, selected = null, onS
   const { revealed = shown.length, total = hops.length, playing = false, held = shown.at(-1)?.verdict === "held",
     speed = 650, toggle, replay, stepBack, stepForward, setSpeed, done = revealed >= total && !held } = controls || {};
   if (!hops.length) return <p className="ev-muted ev-starter__line" data-testid="flow-empty">The flow draws here, hop by hop, when the agent runs.</p>;
-  return <ReactFlowProvider><FlowCanvas {...{ hops, shown, selected, onSelect, onCloseDetail, runKey, controls: suppliedControls, controlsEnabled: suppliedControls !== null, playing, done, revealed, total, held, speed, toggle, replay, stepBack, stepForward, setSpeed, JsonView, active, labId }} /></ReactFlowProvider>;
+  return <ReactFlowProvider><FlowCanvas {...{ hops, shown, selected, onSelect, onCloseDetail, runKey, controls: suppliedControls, controlsEnabled: suppliedControls !== null, playing, done, revealed, total, held, speed, toggle, replay, stepBack, stepForward, setSpeed, JsonView, active, labId, stepExtra }} /></ReactFlowProvider>;
 }
 
-function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, controlsEnabled, playing, done, revealed, total, held, speed, toggle, replay: onReplay, stepBack, stepForward, setSpeed, JsonView, active, labId }) {
+function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, controlsEnabled, playing, done, revealed, total, held, speed, toggle, replay: onReplay, stepBack, stepForward, setSpeed, JsonView, active, labId, stepExtra }) {
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const narrow = useMediaQuery("(max-width: 599px)");
   const { fitView } = useReactFlow();

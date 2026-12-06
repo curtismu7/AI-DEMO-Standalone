@@ -365,9 +365,12 @@ describe("round 2 (mock v2 acceptance)", () => {
     expect(seen.at(-1)).toEqual([2, run.length]);
     cleanup();
     // a slot that returns nothing leaves the panel exactly as it was
-    const { container: c2 } = render(<StepDetailPanel hops={run} selected={2} onSelect={() => {}} stepExtra={() => null} />);
-    expect(screen.queryByTestId("sdp-extra")).toBeNull();
-    expect(c2.innerHTML).toBe(before);
+    for (const empty of [null, undefined, false, ""]) {
+      const { container: c2 } = render(<StepDetailPanel hops={run} selected={2} onSelect={() => {}} stepExtra={() => empty} />);
+      expect(screen.queryByTestId("sdp-extra")).toBeNull();
+      expect(c2.innerHTML).toBe(before);
+      cleanup();
+    }
   });
 
   test("11: the request line starts at the sender, below the arrowhead, on its own background (it never sits on an arrowhead or a lifeline)", () => {
