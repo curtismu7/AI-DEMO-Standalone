@@ -582,3 +582,54 @@ describe("sequence request line: path only", () => {
     expect(detail().textContent).toContain("client_id=demo-app");
   });
 });
+
+// Criterion 19 on the reel stage: the query is left out (no "?…"), the path is never cut with an ellipsis, a request recorded as text
+// loses its query too; the full line stays in the title.
+describe("reel request chip: path only, never cut", () => {
+  const Q = { n: 1, kind: "sign-in", from: "browser", to: "idp", title: "Sign in", verdict: "ok",
+    request: { method: "GET", url: "https://idp.example/as/authorize?client_id=demo-app&scope=openid" }, response: { status: 302 } };
+  const T = { n: 2, kind: "api-call", from: "agent", to: "api", title: "Read", verdict: "ok", request: { text: "GET https://api.example/accounts?id=7 HTTP/1.1\nhost: api.example" } };
+  test("a URL's query is left out of the chip and kept in the title", () => {
+    render(<MovieReel hops={[Q]} selected={1} onSelect={() => {}} />);
+    const chip = screen.getByTestId("reel-call-1");
+    expect(chip.querySelector(".rl2-req__p").textContent).toBe("/as/authorize");
+    expect(chip.textContent).not.toContain("?");
+    expect(chip.getAttribute("title")).toContain("client_id=demo-app");
+  });
+  test("a request recorded as text loses its query too", () => {
+    render(<MovieReel hops={[T]} selected={2} onSelect={() => {}} />);
+    expect(screen.getByTestId("reel-call-2").querySelector(".rl2-req__p").textContent).toBe("GET /accounts");
+  });
+  test("the path wraps: no ellipsis, no nowrap", () => {
+    const css = fs.readFileSync(path.join(process.cwd(), "src", "evidence", "evidence.css"), "utf8");
+    const rule = css.match(/\.rl2-req__p\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(rule).not.toMatch(/ellipsis|nowrap/);
+    expect(rule).toMatch(/overflow-wrap:\s*anywhere/);
+  });
+  test("the current filmstrip card is outlined in its lane stroke (3:1 in the light theme), not the raw lane colour", () => {
+    const css = fs.readFileSync(path.join(process.cwd(), "src", "evidence", "evidence.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const cur = [...css.matchAll(/\.rl2-thumb\[aria-current="step"\]\s*\{([^}]*)\}/g)].map((m) => m[1]).join(";");
+    expect(cur).toMatch(/var\(--lane-stroke/);
+    render(<MovieReel hops={[Q]} selected={1} onSelect={() => {}} />);
+    expect(screen.getByTestId("frame-1").style.getPropertyValue("--lane-stroke")).toContain("--sq-stroke-idp");
+  });
+});
+
+// Play and Next stop at the hold the run is waiting at, even with the "+N hops not in this run" shown after it.
+describe("reel stops at a visible held hop", () => {
+  const run = [
+    { n: 1, kind: "a", from: "agent", to: "gateway", title: "One", verdict: "ok" },
+    { n: 2, kind: "b", from: "gateway", to: "hitl", title: "Held", verdict: "held" },
+    { n: 3, kind: "c", from: "gateway", to: "mcp", title: "Skipped", verdict: "skip" },
+  ];
+  test("Next is disabled at the hold and Play does not walk onto a Not run frame", () => {
+    const onSelect = vi.fn();
+    render(<MovieReel hops={run} selected={2} onSelect={onSelect} />);
+    fireEvent.click(screen.getByText("+ 1 hops not in this run"));
+    expect(screen.getByLabelText("Next step").disabled).toBe(true);
+    const play = screen.getByText("Play");
+    expect(play.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(play);
+    expect(onSelect).not.toHaveBeenCalledWith(3);
+  });
+});

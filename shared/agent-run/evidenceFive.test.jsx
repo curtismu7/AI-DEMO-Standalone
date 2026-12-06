@@ -1,5 +1,7 @@
 // Criterion 26 (final UI standard, 2026-12-06): the evidence column five ways, the Tokens chain and Encoder, the page-scroll chord, and the
 // page holding still while a run draws. Runs in a lab that vendors agent-run/, evidence/ and diagram-kit/ (vitest + Testing Library + jsdom).
+import fs from "node:fs";
+import path from "node:path";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -247,6 +249,32 @@ describe("the page scrolls, not the panels", () => {
       off();
     }
   });
+
+  it("the release reaches React Flow's window capture listener, so its box drag or pan ends instead of following a buttonless pointer", () => {
+    const off = installRightDragScroll();
+    const up = vi.fn();
+    const drag = vi.fn();
+    window.addEventListener("mouseup", up, true);
+    window.addEventListener("mousemove", drag, true);
+    try {
+      ev("mousedown", { button: 0, buttons: 1, clientY: 200 });
+      ev("mousedown", { button: 2, buttons: 3, clientY: 200 });
+      window.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, cancelable: true, buttons: 3, clientY: 150 }));
+      window.dispatchEvent(new MouseEvent("mouseup", { button: 2, buttons: 1 }));
+      window.dispatchEvent(new MouseEvent("mouseup", { button: 0, buttons: 0 }));
+      expect(up).toHaveBeenCalledTimes(2);
+      // the left button's release would also make a click: still swallowed
+      const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+      window.dispatchEvent(click);
+      expect(click.defaultPrevented).toBe(true);
+      // any move React Flow sees after the release has no button held, so it is never a drag
+      for (const call of drag.mock.calls) expect(call[0].buttons).toBe(0);
+    } finally {
+      window.removeEventListener("mouseup", up, true);
+      window.removeEventListener("mousemove", drag, true);
+      off();
+    }
+  });
 });
 
 describe("during a run the page holds still", () => {
@@ -265,5 +293,26 @@ describe("during a run the page holds still", () => {
     expect(scrollBy).not.toHaveBeenCalled();
     act(() => { rerender(<AgentColumn agent={agent} composer={composer} turns={turns({ working: false, text: "Booked.", steps: [H(1), H(2), H(3)] })} />); });
     expect(scrollBy).toHaveBeenCalled();
+  });
+});
+
+// Lane colours are decoration (criterion 26): the Tokens Encoded/Decoded text is set in --text and the lane colour marks the part (an
+// underline, a section's left border). No raw hex outside the token palette.
+describe("Tokens encoded and decoded text is readable", () => {
+  it("no tkc-raw or tkc-dec rule sets its text colour from a lane, and none carries a hex fallback", () => {
+    const css = fs.readFileSync(path.join(process.cwd(), "src", "agent-run", "agent-run.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const rules = [...css.matchAll(/([^{}]*\.tkc-(?:raw|dec)[^{}]*)\{([^}]*)\}/g)];
+    expect(rules.length).toBeGreaterThan(3);
+    for (const [, sel, body] of rules) {
+      expect(body, sel).not.toMatch(/(?:^|;)\s*color:\s*(?:var\(--lane|currentColor)/);
+      expect(body, sel).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+    }
+  });
+  it("a token with exp but no iat says when it expires, never \"lives 0 s\" or \"no expiry\"", () => {
+    const t = jwt({ alg: "ES256", typ: "at+jwt" }, { iss: "https://idp.example", sub: "bob", scope: "read", jti: "at-9", exp: 2000000000 });
+    render(<TokensView shown={[H(1, { response: { status: 200, body: { access_token: t } } })]} selected={null} onSelect={() => {}} />);
+    const card = screen.getByTestId("token-card-1");
+    expect(card.textContent).not.toMatch(/lives 0 s|no expiry/);
+    expect(card.textContent).toMatch(/expires 2033-05-18 03:33 UTC/);
   });
 });

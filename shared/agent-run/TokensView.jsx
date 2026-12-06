@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CLAIM_WORDS, actChain, bindingsOf, decodeJwt, host, lifetime, lifetimeSeconds, tokensOf } from "./tokenChain";
 
+// exp as a UTC time, or null when it is not a time a Date can hold.
+const expiresAt = (exp) => { const d = new Date(typeof exp === "number" ? exp * 1000 : NaN); return Number.isNaN(d.getTime()) ? null : `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`; };
+
 // The Tokens view of the evidence column (criterion 26, approved 2026-12-06). Every token the run carried, found in the hops themselves (raw JWTs
 // and already-decoded ones), so a lab no longer has to list its token kinds:
 //   1. the chain: one card per token in the order it first appeared (what it is, who made it, who it is for, how long it lives, where it went);
@@ -243,7 +246,7 @@ export default function TokensView({ shown, selected, onSelect, JsonView }) {
                   <span className="tkc-card__who"><span className="ev-muted">by</span> {host(t.payload.iss)} {t.payload.aud != null && <><span className="ev-muted">for</span> {host(t.payload.aud)}</>}</span>
                   <span className="tkc-life">
                     <span className="tkc-life__bar" data-open={secs ? undefined : "true"} style={{ "--w": `${secs ? Math.max(6, Math.round((Math.log(secs + 1) / Math.log(longest + 1)) * 100)) : 100}%` }} aria-hidden="true" />
-                    <span className="tkc-life__t">{life ? `lives ${life}` : t.payload.jti ? "no expiry: one use (jti)" : "no expiry claim"}</span>
+                    <span className="tkc-life__t">{life ? `lives ${life}` : expiresAt(t.payload.exp) ? `expires ${expiresAt(t.payload.exp)}` : t.payload.jti ? "no expiry: one use (jti)" : "no expiry claim"}</span>
                   </span>
                   {chain && <span className="tkc-card__act">acting chain: {chain.map(host).join(" → ")}</span>}
                   <span className="tkc-card__seen ev-muted">{t.seen.map((s) => `step ${s.n} ${s.text}`).join(" · ")}</span>

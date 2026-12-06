@@ -2,7 +2,7 @@
 // independent check for the bindings the page recomputes (ath, RFC 7638 thumbprints).
 import { createHash, webcrypto } from "node:crypto";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { bindingsOf, tokensOf } from "./tokenChain";
+import { bindingsOf, lifetime, tokensOf } from "./tokenChain";
 
 const b64u = (v) => Buffer.from(typeof v === "string" ? v : JSON.stringify(v)).toString("base64url");
 const jwt = (header, payload, sig = "c2ln") => `${b64u(header)}.${b64u(payload)}.${sig}`;
@@ -131,5 +131,34 @@ describe("how they tie together", () => {
     expect(client.detail).toMatch(/does not match/);
     const key = bindings.find((b) => b.label === "is signed by the key named in");
     expect(key.state).toBe("failed");
+  });
+});
+
+describe("a proof's htu and htm against the call (RFC 9449 §4.2: htu is the URI without query and fragment)", () => {
+  const proofFor = (htm, htu) => jwt({ alg: "ES256", typ: "dpop+jwt" }, { htm, htu, jti: `p-${htm}-${htu}` });
+  const tie = async (htm, htu, method, url) => {
+    const hops = [hop(1, { request: { method, url, headers: { dpop: proofFor(htm, htu) } } })];
+    return (await bindingsOf(tokensOf(hops), hops)).find((b) => b.label === "is good for one call only");
+  };
+  test("a call with a query string matches a proof whose htu has none", async () => {
+    expect((await tie("GET", "https://api.example/accounts", "GET", "https://api.example/accounts?id=1#x")).state).toBe("checked");
+  });
+  test("a call recorded with a relative URL is resolved against the htu's origin", async () => {
+    expect((await tie("GET", "https://api.example/accounts", "GET", "/accounts?id=1")).state).toBe("checked");
+  });
+  test("another path still fails", async () => {
+    expect((await tie("GET", "https://api.example/accounts", "GET", "https://api.example/payments")).state).toBe("failed");
+  });
+  test("a method that differs fails even when the URL matches", async () => {
+    const b = await tie("POST", "https://api.example/accounts", "GET", "https://api.example/accounts");
+    expect(b.state).toBe("failed");
+    expect(b.detail).toMatch(/called GET/);
+  });
+});
+
+describe("lifetime", () => {
+  test("a token with exp but no iat has no lifetime to state (never \"0 s\")", () => {
+    expect(lifetime({ exp: 2000000000 })).toBeNull();
+    expect(lifetime({ iat: 100, exp: 400 })).toBe("5 min");
   });
 });

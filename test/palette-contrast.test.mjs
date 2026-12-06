@@ -246,12 +246,15 @@ function laneColour(value, tokens) {
 }
 function strokeDecls(source) {
   const flat = source.replace(/\/\*[\s\S]*?\*\//g, '');
-  const light = [...flat.matchAll(/(?:^|\})\s*\.sq\s*\{([^}]*)\}/g)].find((m) => m[1].includes('--sq-stroke-'));
+  // The same mixes apply to the Movie reel (.rl2) and its one-row strip (.rl2-strip): the current filmstrip card is outlined in its lane
+  // stroke (reel decision 1), so the pale lanes stay visible on white.
+  const SEL = String.raw`(?:\.sq|\.sq,\s*\.rl2,\s*\.rl2-strip|:is\(\.sq,\s*\.rl2,\s*\.rl2-strip\))`;
+  const light = [...flat.matchAll(new RegExp(String.raw`(?:^|\})\s*(${SEL})\s*\{([^}]*)\}`, 'g'))].find((m) => m[2].includes('--sq-stroke-'));
   assert.ok(light, 'evidence.css: no .sq block with the light-theme --sq-stroke-* mixes');
-  const decls = new Map([...light[1].matchAll(/(--sq-stroke-[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
-  const resets = [/@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root:not\(\[data-theme="light"\]\)\s*\.sq\s*\{([^}]*)\}/, /:root\[data-theme="dark"\]\s*\.sq\s*\{([^}]*)\}/]
+  const decls = new Map([...light[2].matchAll(/(--sq-stroke-[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+  const resets = [new RegExp(String.raw`@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root:not\(\[data-theme="light"\]\)\s*${SEL}\s*\{([^}]*)\}`), new RegExp(String.raw`:root\[data-theme="dark"\]\s*${SEL}\s*\{([^}]*)\}`)]
     .map((re) => re.exec(flat)?.[1] ?? null);
-  return { decls, resets };
+  return { decls, resets, selector: light[1], flat };
 }
 
 test('Sequence lane strokes hold 3:1 on --surface in both themes (criterion 26)', () => {
@@ -275,4 +278,14 @@ test('Sequence lane strokes hold 3:1 on --surface in both themes (criterion 26)'
       assert.ok(c >= 3, `${label}: the Sequence stroke for ${lane} is ${c.toFixed(2)}:1 on --surface, needs 3:1 (mix it toward --text in evidence.css)`);
     }
   }
+});
+
+test('the Movie reel current card uses the same 3:1 lane strokes (reel decision 1, criterion 26)', () => {
+  const { selector, flat } = strokeDecls(fs.readFileSync(EVIDENCE, 'utf8'));
+  assert.match(selector, /\.rl2\b/, 'the light-theme stroke mixes must apply under .rl2 (the reel)');
+  assert.match(selector, /\.rl2-strip\b/, 'the light-theme stroke mixes must apply under .rl2-strip (the one-row strip)');
+  const cur = [...flat.matchAll(/\.rl2-thumb\[aria-current="step"\]\s*\{([^}]*)\}/g)].map((m) => m[1]).join(';');
+  assert.match(cur, /var\(--lane-stroke/, 'the current filmstrip card is outlined in --lane-stroke, not the raw lane colour');
+  const reel = fs.readFileSync(path.join(ROOT, 'shared', 'evidence', 'MovieReel.jsx'), 'utf8');
+  assert.match(reel, /"--lane-stroke": laneStroke\(h\.to\)/, 'MovieReel sets --lane-stroke on each filmstrip card');
 });

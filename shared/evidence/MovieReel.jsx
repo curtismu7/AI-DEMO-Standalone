@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { callOf, callText, statusOf } from "./calls";
 import { visible } from "./safeText";
-import { actorOf, laneVar, readPref, stepKey, txt, verdictWord, verdictState, withSkipped, writePref, readsReal } from "./lanes";
+import { actorOf, laneStroke, laneVar, readPref, stepKey, txt, verdictWord, verdictState, withSkipped, writePref, readsReal } from "./lanes";
 import "./evidence.css";
 
 // The movie reel as a player (owner chose it 2026-12-06): a stage for the current step (who to whom, the request, what the spec says, why it
@@ -18,18 +18,19 @@ export const SPEEDS = [
 ];
 const K = { speed: "cal.ev.reel.speed2" };
 
-// The request as a demo reads it: method, path (the query shortened to ?…: criterion 19's compact exception, the full address is in the step
-// detail), status. A request recorded as text keeps the shared compact line.
+// The request as a demo reads it: method, path and status. The query is left out on the reel stage (criterion 19's compact exception; the
+// full line is in the chip's title and the full address in the step detail). A request recorded as text keeps the shared compact line,
+// its query left out too.
 function requestOf(h, hops) {
   const call = callOf(h, hops);
   const r = call.request;
   if (!r) return null;
   const status = statusOf(call);
   const bad = Number(call.response?.status) >= 400;
-  if (!r.method && !r.url) return r.text ? { text: callText(call, { compact: true }), status, bad } : null;
+  if (!r.method && !r.url) return r.text ? { text: callText(call, { compact: true }).replace(/(\/[^\s?#]*)[?#]\S*/, "$1"), full: callText(call, { compact: true }), status, bad } : null;
   let path = r.url || "";
   try { path = new URL(path).pathname; } catch { path = String(path).split("?")[0]; }
-  return { method: r.method || "", path: visible(path), status, bad, query: /\?/.test(r.url || "") };
+  return { method: r.method || "", path: visible(path), status, bad, full: `${r.method ? `${r.method} ` : ""}${visible(r.url || "")}` };
 }
 const reduceQuery = "(prefers-reduced-motion: reduce)";
 function useReducedMotion() {
@@ -61,11 +62,11 @@ function Request({ h, hops }) {
   const q = requestOf(h, hops);
   const tool = h.tool ? <span className="rl2-req__tool">{visible(h.tool)}</span> : null;
   if (!q) return <span className="rl2-req rl2-req--none" data-testid={`reel-call-${h.n}`}>{txt(h.fact) || "No HTTP call"}{tool}</span>;
-  const line = q.text ?? `${q.method ? `${q.method} ` : ""}${q.path}${q.query ? "?…" : ""}`;
+  const line = q.full;
   return (
     <span className="rl2-req" title={`${line}${q.status ? ` → ${q.status}` : ""}${h.tool ? ` · ${visible(h.tool)}` : ""}`} data-testid={`reel-call-${h.n}`}>
       {q.method && <><b className="rl2-req__m">{q.method}</b>{" "}</>}
-      <code className="rl2-req__p">{q.text ?? q.path}{q.query && <span className="ev-muted">?…</span>}</code>
+      <code className="rl2-req__p">{q.text ?? q.path}</code>
       {q.status && <>{" "}<span className={`rl2-req__s${q.bad ? " rl2-req__s--bad" : ""}`}>{q.status}</span></>}
       {tool && <>{" "}{tool}</>}
     </span>
@@ -105,7 +106,8 @@ export default function MovieReel({ hops = [], selected = null, onSelect, strip 
   // hop is the end: Play and Next stop there, and there is nothing to replay yet (the hold is answered in the chat, never here).
   const ran = shown.filter((h) => h.verdict !== "skip");
   const waiting = holds !== "terminal" && ran.length > 0 && ran[ran.length - 1].verdict === "held";
-  const last = ns.length - 1;
+  // The last step Play and Next reach: the held hop while the run waits there, even with the skipped hops shown after it.
+  const last = waiting ? ns.indexOf(ran[ran.length - 1].n) : ns.length - 1;
   const atEnd = ns.length > 0 && at >= last;
 
   const tick = useRef(null);
@@ -145,7 +147,7 @@ export default function MovieReel({ hops = [], selected = null, onSelect, strip 
   if (!hops.length) return <p className="ev-empty" data-testid="reel-empty">Run a use case to fill the reel.</p>;
 
   const thumb = (h, cls = "rl2-thumb") => (
-    <button key={h.n} type="button" className={cls} ref={(el) => { frames.current[h.n] = el; }} style={{ "--lane": laneVar(h.to) }}
+    <button key={h.n} type="button" className={cls} ref={(el) => { frames.current[h.n] = el; }} style={{ "--lane": laneVar(h.to), "--lane-stroke": laneStroke(h.to) }}
       data-verdict={h.verdict || "ok"} aria-current={h.n === selected ? "step" : undefined} tabIndex={h.n === cur ? 0 : -1}
       aria-label={`Step ${h.n}, ${txt(h.title)}, ${verdictWord(h.verdict)}`} data-testid={`frame-${h.n}`}
       onClick={() => { setRunning(false); onSelect?.(h.n); }} onKeyDown={(e) => onKey(e, h.n)}>

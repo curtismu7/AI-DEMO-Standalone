@@ -109,10 +109,12 @@ export default function EvidenceColumn({
   const complete = Boolean(started) && !working && !lastHeld && hops.length > 0 && shown.length >= hops.length;
   const actions = Boolean(started) && hops.length > 0;
   // Prev / Next walk the steps shown so far, never a step the run has not reached.
-  // Sequence and Movie reel carry Details and Full screen at the right end of their own controls bar (owner, 2026-12-06, Movie reel
-  // review), so no row holds a lone Full screen button. Only when the shared view itself is drawn: a lab-supplied view or the pre-run
-  // starter line has no such bar and keeps the row; Topology, Flow and Tokens keep it too.
-  const inBar = (v) => (v === "sequence" || v === "reel") && !viewContent[v] && hops.length > 0;
+  // Full screen never sits on a row of its own (criterion 20). Sequence and Movie reel carry Details and Full screen at the right end of
+  // their own controls bar (owner, 2026-12-06, Movie reel review), when the shared view itself is drawn with its bar (the reel has one
+  // only once a hop is revealed). Every other case (Topology, Tokens, Flow, a lab-supplied view, the pre-run starter line) carries them at
+  // the right end of the view-tab row.
+  const inBar = (v) => !viewContent[v] && hops.length > 0 && (v === "sequence" || (v === "reel" && shown.length > 0));
+  const tabRowTools = on && !inBar(on) && (detailsAvailable || !fullOn);
   const viewTools = (detailsAvailable || !fullOn) ? <>{detailsAvailable && <button type="button" aria-pressed={showDetail} onClick={() => setShowDetail((value) => !value)}>Details</button>}{!fullOn && <button ref={viewOpener} type="button" data-testid="evidence-fullscreen" aria-label="Full screen" onClick={() => { setShowDetail(false); setFull("view"); }}>Full screen</button>}</> : null;
   const detailPanel = <StepDetailPanel hops={shown} selected={selected} onSelect={onSelect} onClose={onCloseDetail} onFullScreen={fullOn ? undefined : () => { setShowDetail(false); setFull("detail"); }} fullScreenRef={detailOpener} fullScreen={fullOn === "detail"} hot={on === "flow" ? ["decision", "outcome", "error"] : ["tool", "arguments", "status"]} />;
   const content = (v) => {
@@ -126,7 +128,6 @@ export default function EvidenceColumn({
   };
   const panelContent = <>
     {!on && <p className="ev-muted" data-testid="no-view">{noViewText || "No evidence view is embedded. Pick a tab above."}</p>}
-    {on && !inBar(on) && (detailsAvailable || !fullOn) && <div className="evcol__tools"><span className="ev-spacer" />{viewTools}</div>}
     {/* the call bar sits UNDER the view (standard §1 criterion 19, the approved mock) */}
     {on && <div className={`evcol__view ${fullOn === "view" && detailsVisible ? "evcol__view--detail" : ""} ${fullOn === "detail" ? "evcol__view--detail-only" : ""}`}><div className="evcol__canvas" hidden={fullOn === "detail"}>{content(on)}<CallLine hop={selectedCall} hops={hops} testId="evidence-call" className="evcol__call" />{on !== "reel" && on !== "sequence" && on !== "flow" && shown.length > 0 && <aside className="reel-vertical" aria-label="Movie reel, one row"><MovieReel hops={shown} selected={selected} onSelect={onSelect} strip /></aside>}</div>{detail && (fullOn ? <div hidden={!detailsVisible}>{detailPanel}</div> : detailPanel)}</div>}
     {!on && detail && detailPanel}
@@ -177,8 +178,11 @@ export default function EvidenceColumn({
           {lead}
           {/* The frame holds the view tabs and the panel, so a full-screen view keeps its tabs (the wrapper is display: contents until it opens). */}
           <FullScreen open={Boolean(fullOn)} returnFocusRef={fullOn === "detail" ? detailOpener : viewOpener} label={fullOn === "detail" ? `Step ${selected} details, full screen` : `${LABELS[on]} view, full screen`} waiting={lastHeld} onAnswer={answer} onClose={() => setFull(null)}>
-            <div className="evtabs seg" role="group" aria-label="Evidence view" data-testid="evidence-tabs" hidden={fullOn === "detail"}>
-              {shownViews.map((v) => <button key={v} type="button" aria-pressed={on === v ? "true" : "false"} aria-controls="evpanel" data-view={v} data-testid={`evtab-${v}`} onClick={() => choose(v)}>{LABELS[v]}</button>)}
+            <div className="evcol__tabrow" hidden={fullOn === "detail"}>
+              <div className="evtabs seg" role="group" aria-label="Evidence view" data-testid="evidence-tabs">
+                {shownViews.map((v) => <button key={v} type="button" aria-pressed={on === v ? "true" : "false"} aria-controls="evpanel" data-view={v} data-testid={`evtab-${v}`} onClick={() => choose(v)}>{LABELS[v]}</button>)}
+              </div>
+              {tabRowTools && <><span className="ev-spacer" />{viewTools}</>}
             </div>
             <div ref={panel} id="evpanel" role="region" aria-label={on ? `${LABELS[on]} view` : "Evidence view"} className={`evcol__panel ${fullOn ? "evcol__panel--full" : ""}`} data-testid="evpanel" data-view={on || "none"}>
               {panelContent}

@@ -158,9 +158,10 @@ export function tokensOf(hops) {
   return list;
 }
 
+// With no iat there is no lifetime to state (the card says when it expires instead).
 export const lifetime = (p) => {
-  if (typeof p.exp !== "number") return null;
-  const s = p.exp - (typeof p.iat === "number" ? p.iat : p.exp);
+  if (typeof p.exp !== "number" || typeof p.iat !== "number") return null;
+  const s = p.exp - p.iat;
   return s >= 86400 ? `${Math.round(s / 86400)} d` : s >= 3600 ? `${Math.round(s / 3600)} h` : s >= 60 ? `${Math.round(s / 60)} min` : `${s} s`;
 };
 export const lifetimeSeconds = (p) => (typeof p.exp === "number" && typeof p.iat === "number" ? p.exp - p.iat : null);
@@ -215,7 +216,10 @@ export async function bindingsOf(all, hops) {
     if (p.htm && p.htu) {
       const call = hops.find((h) => h.n === t.firstHop);
       const url = call?.request?.url, method = call?.request?.method;
-      if (url) out.push({ from: t, to: null, label: "is good for one call only", detail: `${p.htm} ${p.htu}${url === p.htu && (!method || method === p.htm) ? ", the exact request step " + call.n + " made." : `; step ${call.n} called ${method || ""} ${url}.`}`, state: url === p.htu ? "checked" : "failed" });
+      // RFC 9449 §4.2: htu is the target URI without its query and fragment; a relative request URL is resolved against htu's origin.
+      const bare = (u, base) => { try { const x = new URL(u, base); return x.origin + x.pathname; } catch { return String(u).split(/[?#]/)[0]; } };
+      const ok = url && bare(url, p.htu) === bare(p.htu) && (!method || method === p.htm);
+      if (url) out.push({ from: t, to: null, label: "is good for one call only", detail: `${p.htm} ${p.htu}${ok ? ", the exact request step " + call.n + " made." : `; step ${call.n} called ${method || ""} ${url}.`}`, state: ok ? "checked" : "failed" });
     }
   }
   for (let i = 0; i < tokens.length; i += 1) for (let j = i + 1; j < tokens.length; j += 1) {

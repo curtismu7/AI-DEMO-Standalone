@@ -117,12 +117,13 @@ describe("Movie reel player", () => {
     expect(screen.queryByText("If you skip it")).toBeNull();
   });
 
-  test("the stage names the recorded tool and shortens the query (criterion 19 exception)", () => {
+  test("the stage names the recorded tool and leaves the query out (criterion 19: the reel stage drops it)", () => {
     const hop = H(1, { tool: "get_balance", request: { method: "POST", url: "https://mcp.example/mcp?session=abc&x=1" }, response: { status: 200 } });
     render(<Reel hops={[hop]} start={1} />);
     const line = screen.getByTestId("reel-call-1");
     expect(line).toHaveTextContent("POST");
-    expect(line).toHaveTextContent("/mcp?…");
+    expect(line.querySelector(".rl2-req__p").textContent).toBe("/mcp");
+    expect(line).not.toHaveTextContent("?");
     expect(line).toHaveTextContent("200");
     expect(line).toHaveTextContent("get_balance");
     expect(line).not.toHaveTextContent("session=abc");
