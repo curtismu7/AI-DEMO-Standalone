@@ -10,8 +10,9 @@ Mock: `docs/final-ui-standard/after-top-menu-2026-12-06.html`.
   Props: `brand { mark, name, href? }`, `nav { items: [{ id, label, href? }], current, onSelect(id) }`.
   Every other prop goes to `TopMenu`.
 - `TopMenu.jsx` draws the tools. Its header comment lists every prop. `CATALOGUE` names each control (B1, N1, T1 to T13).
-- `top-menu.css` holds the bar's layout. The new rules are scoped to `.shell-bar--std`, so a lab that still draws
-  its own header keeps its old look after a re-vendor.
+- `top-menu.css` holds the bar's layout. The layout rules are scoped to `.shell-bar--std`.
+  The controls are not: a re-vendored `TopMenu.jsx` changes every lab's bar (see "Moving a lab" below).
+  So re-vendor `top-menu` only in the sweep PR that moves the lab to `ShellBar`.
 - `ReleaseNotes.jsx` is the dialog behind "What's new in vX.Y.Z".
 - `pageScroll.js` is the page-scroll gesture (below).
 
@@ -36,6 +37,18 @@ The bar draws its own box (dark in both themes, the gradient rule, edge to edge)
 1200 to 1299 hides labels, 1099 and under swaps Demo | Story for one Story toggle, 899 and under moves nav into the sheet.
 When the row would still overflow, `TopMenu` sets `data-fit` 1 to 5 on the bar: long labels go, then every label,
 then the Story toggle, then nav, then the phone layout. Below 600px every tool but Mode is in the Menu sheet.
+
+## Moving a lab (what changes for its tests)
+
+- `help-link`, `version` and `postman-download` are items in the Help menu. Open `help-menu` first.
+- `sign-out` is in the account menu. Open `who` first.
+- `vertical-select` is a Business button group in the View menu, not a `<select>`. Open `view-menu`, then click
+  `view-vertical-<id>`.
+- Text size is Small, Medium and Large (`view-font-S|M|L`). The `*-font-stepper` is gone.
+- Sign in is a neutral button in the row (`sign-in`). The centred slot and its red style are gone.
+- The Demo or Story group is named "Demo or Story" (it was "View").
+- A bare-node `extra` is hidden below 600px. Pass `{ node, sheet }` so the sheet has a copy.
+- The bar must sit directly in the page body: its negative margin cancels the shared body padding.
 
 ## Vendor into an app
 

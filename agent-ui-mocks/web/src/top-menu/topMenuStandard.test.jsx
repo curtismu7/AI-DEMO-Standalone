@@ -91,13 +91,14 @@ describe("the tools: one order, one type each", () => {
   });
 
   it("draws Sign in as a neutral bar button after View, not centred and not red", () => {
-    render(<ShellBar {...full()} />);
+    const onSignIn = vi.fn();
+    render(<ShellBar {...full({ signedIn: { subject: null, onSignIn } })} />);
     const b = screen.getByTestId("sign-in");
     expect(b).toHaveClass("tbtn");
     expect(b).not.toHaveClass("top-menu__signin");
     expect(b.closest(".top-menu__signin-slot")).toBeNull();
     fireEvent.click(b);
-    expect(full().signedIn.onSignIn).toBeDefined();
+    expect(onSignIn).toHaveBeenCalledTimes(1);
   });
 
   it("signed in: a menu with the subject and Sign out", () => {
@@ -225,6 +226,75 @@ describe("legacy TopMenu without ShellBar keeps working", () => {
   it("takes a bare node as extra", () => {
     render(<TopMenu extra={<span data-testid="x-extra">x</span>} />);
     expect(screen.getByTestId("x-extra")).toBeInTheDocument();
+  });
+});
+
+describe("review fixes (PR #1043)", () => {
+  it("marks a bar with nav, so the Menu button shows from 600 up only when there is a nav", () => {
+    const { unmount } = render(<ShellBar {...full()} />);
+    expect(screen.getByTestId("shell-bar")).toHaveClass("shell-bar--nav");
+    unmount();
+    render(<ShellBar {...full({ nav: undefined })} />);
+    expect(screen.getByTestId("shell-bar")).not.toHaveClass("shell-bar--nav");
+  });
+
+  it("the phone sheet: aria-controls, Escape closes and returns focus, a click outside closes", () => {
+    render(<ShellBar {...full()} />);
+    const btn = screen.getByTestId("menu-button");
+    fireEvent.click(btn);
+    const sheet = screen.getByTestId("menu-sheet");
+    expect(sheet.id).toBeTruthy();
+    expect(btn).toHaveAttribute("aria-controls", sheet.id);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByTestId("menu-sheet")).toBeNull();
+    expect(btn).toHaveFocus();
+    fireEvent.click(btn);
+    expect(screen.getByTestId("menu-sheet")).toBeInTheDocument();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByTestId("menu-sheet")).toBeNull();
+    fireEvent.click(btn);
+    fireEvent.pointerDown(screen.getByTestId("menu-sheet"));
+    expect(screen.getByTestId("menu-sheet")).toBeInTheDocument();
+  });
+
+  it("picking a Help item returns focus to the Help button", () => {
+    const onVersion = vi.fn();
+    render(<ShellBar {...full({ onVersion })} />);
+    fireEvent.click(screen.getByTestId("help-menu"));
+    fireEvent.click(screen.getByTestId("version"));
+    expect(onVersion).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("help-menu")).toHaveFocus();
+  });
+
+  it("the signed-in menu does not reopen by itself after the sign-in goes away", () => {
+    const props = full({ signedIn: { subject: "Ana", onSignOut: vi.fn() } });
+    const { rerender } = render(<ShellBar {...props} />);
+    fireEvent.click(screen.getByTestId("who"));
+    expect(screen.getByTestId("sign-out")).toBeInTheDocument();
+    rerender(<ShellBar {...props} showSignIn={false} />);
+    rerender(<ShellBar {...props} />);
+    expect(screen.queryByTestId("sign-out")).toBeNull();
+  });
+});
+
+describe("the overflow guard's measurement", () => {
+  // jsdom has no layout: give the row a 1000px box with 16px end padding, and put the last tool's right edge past the
+  // padded edge until the guard reaches step 2. scrollWidth alone would say it fits (the Shelf clip).
+  it("steps up when the last tool passes the row's padded edge, even when scrollWidth fits", () => {
+    const rect = (o) => ({ left: 0, top: 0, bottom: 56, height: 56, x: 0, y: 0, toJSON() {}, ...o });
+    const spyR = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function () {
+      if (this.classList?.contains("shell-bar__in")) return rect({ right: 1000, width: 1000 });
+      const bar = this.closest?.(".shell-bar--std");
+      const f = Number(bar?.dataset.fit || 0);
+      return rect({ right: f >= 2 ? 900 : 990, width: 40 });
+    });
+    const spyC = vi.spyOn(Element.prototype, "getClientRects").mockImplementation(() => [rect({})]);
+    const spyS = vi.spyOn(window, "getComputedStyle");
+    spyS.mockImplementation((el) => ({ paddingRight: el.classList?.contains("shell-bar__in") ? "16px" : "0px", getPropertyValue: () => "" }));
+    try {
+      render(<ShellBar {...full({ brand: { name: "" } })} />);
+      expect(screen.getByTestId("shell-bar").dataset.fit).toBe("2");
+    } finally { spyR.mockRestore(); spyC.mockRestore(); spyS.mockRestore(); }
   });
 });
 

@@ -14,7 +14,7 @@ import TopMenu from "./TopMenu.jsx";
 export default function ShellBar({ brand = {}, nav, ...menu }) {
   const items = nav?.items || [];
   return (
-    <header className="shell-bar shell-bar--std" data-testid="shell-bar">
+    <header className={`shell-bar shell-bar--std${items.length ? " shell-bar--nav" : ""}`} data-testid="shell-bar">
       <div className="shell-bar__in">
         <a className="shell-brand" href={brand.href || "#"} title={brand.name} data-testid="shell-brand">
           {brand.mark && <span className="brand-mark" aria-hidden="true">{brand.mark}</span>}

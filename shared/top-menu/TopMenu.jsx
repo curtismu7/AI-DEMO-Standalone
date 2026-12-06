@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import ReleaseNotes from "./ReleaseNotes.jsx";
 import { installPageScroll } from "./pageScroll.js";
 
@@ -182,6 +182,9 @@ export default function TopMenu({
   const helpMenu = useRef(null);
   const whoBtn = useRef(null);
   const whoMenu = useRef(null);
+  const menuBtn = useRef(null);
+  const sheetRef = useRef(null);
+  const sheetId = `top-menu-sheet-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const onVersionClick = onVersion || (() => setNotesOpen(true));
   const helpKeys = useMenu(helpOpen, setHelpOpen, helpBtn, helpMenu);
   const whoKeys = useMenu(whoOpen, setWhoOpen, whoBtn, whoMenu);
@@ -219,6 +222,22 @@ export default function TopMenu({
     return () => { document.removeEventListener("pointerdown", onOutside, true); document.removeEventListener("keydown", onKey); };
   }, [viewOpen]);
 
+  // The phone sheet closes on Escape (focus returns to the Menu button) and on a click outside it.
+  useEffect(() => {
+    if (!sheetOpen) return undefined;
+    const onOutside = (e) => {
+      if (sheetRef.current?.contains(e.target) || menuBtn.current?.contains(e.target)) return;
+      setSheetOpen(false);
+    };
+    const onKey = (e) => { if (e.key === "Escape") { setSheetOpen(false); menuBtn.current?.focus(); } };
+    document.addEventListener("pointerdown", onOutside, true);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("pointerdown", onOutside, true); document.removeEventListener("keydown", onKey); };
+  }, [sheetOpen]);
+
+  // The signed-in menu never reopens by itself: it closes when the sign-in goes away by another route.
+  useEffect(() => { if (!(showSignIn && signedIn?.subject)) setWhoOpen(false); }, [showSignIn, signedIn?.subject]);
+
   // The overflow guard (criterion 28): only inside ShellBar's bar. It measures the last visible tool against the row's
   // padded edge (scrollWidth misses a flex row's end padding, which is how the Shelf link got cut) and the brand name.
   const fit = useCallback(() => {
@@ -236,12 +255,22 @@ export default function TopMenu({
       return roomy && (!name || name.scrollWidth <= name.clientWidth + 1 || name.clientWidth >= 120);
     });
   }, []);
-  useLayoutEffect(() => { fit(); });
+  // Re-measure when what is drawn changes (not on every render: each pass forces layouts). The observer also watches the
+  // tools and the nav, whose widths follow their content, so a Text size change applied after this render still refits.
+  const drawn = [mode?.value, mode?.realAvailable, demoStory?.value, present?.active, Boolean(talkTrack), Boolean(onReset), Boolean(extra),
+    Boolean(help || version || postman), showSignIn && signedIn ? signedIn.subject || "-" : "", returnTo?.label, shelfUrl, (nav?.items || []).length].join("|");
+  useLayoutEffect(() => { fit(); }, [fit, drawn]);
   useEffect(() => {
     const bar = rootRef.current?.closest(".shell-bar--std");
     if (!bar) return undefined;
     let ro;
-    if (typeof ResizeObserver === "function") { ro = new ResizeObserver(() => fit()); ro.observe(bar); }
+    if (typeof ResizeObserver === "function") {
+      ro = new ResizeObserver(() => fit());
+      ro.observe(bar);
+      ro.observe(rootRef.current);
+      const navEl = bar.querySelector(".shell-bar__nav");
+      if (navEl) ro.observe(navEl);
+    }
     document.fonts?.ready?.then(() => fit());
     return () => ro?.disconnect();
   }, [fit]);
@@ -276,10 +305,10 @@ export default function TopMenu({
 
   const helpItems = [
     help && (help.href
-      ? <a key="h" role="menuitem" tabIndex={-1} href={help.href} target="_blank" rel="noreferrer" onClick={() => { setHelpOpen(false); help.onClick?.(); }} title={help.title || "Open this lab's documentation"} data-testid="help-link">{help.label || "Help for this lab"}</a>
-      : <button key="h" type="button" role="menuitem" tabIndex={-1} onClick={() => { setHelpOpen(false); helpAction(); }} title={help.title || "Open this lab's documentation"} data-testid="help-link">{help.label || "Help for this lab"}</button>),
-    version && <button key="v" type="button" role="menuitem" tabIndex={-1} onClick={() => { setHelpOpen(false); onVersionClick(); }} data-testid="version">What's new in {version}</button>,
-    postman?.repo && postman?.slug && <button key="p" type="button" role="menuitem" tabIndex={-1} onClick={() => { setHelpOpen(false); downloadPostman(postman); }} title="Download this lab's Postman collection and its variables file" data-testid="postman-download">Download Postman collection</button>,
+      ? <a key="h" role="menuitem" tabIndex={-1} href={help.href} target="_blank" rel="noreferrer" onClick={() => { setHelpOpen(false); helpBtn.current?.focus(); help.onClick?.(); }} title={help.title || "Open this lab's documentation"} data-testid="help-link">{help.label || "Help for this lab"}</a>
+      : <button key="h" type="button" role="menuitem" tabIndex={-1} onClick={() => { setHelpOpen(false); helpBtn.current?.focus(); helpAction(); }} title={help.title || "Open this lab's documentation"} data-testid="help-link">{help.label || "Help for this lab"}</button>),
+    version && <button key="v" type="button" role="menuitem" tabIndex={-1} onClick={() => { setHelpOpen(false); helpBtn.current?.focus(); onVersionClick(); }} data-testid="version">What's new in {version}</button>,
+    postman?.repo && postman?.slug && <button key="p" type="button" role="menuitem" tabIndex={-1} onClick={() => { setHelpOpen(false); helpBtn.current?.focus(); downloadPostman(postman); }} title="Download this lab's Postman collection and its variables file" data-testid="postman-download">Download Postman collection</button>,
   ].filter(Boolean);
 
   return (
@@ -367,7 +396,9 @@ export default function TopMenu({
         <button
           type="button"
           className="tbtn tbtn--icon shell__menu"
+          ref={menuBtn}
           aria-expanded={sheetOpen}
+          aria-controls={sheetOpen ? sheetId : undefined}
           aria-haspopup="true"
           aria-label="Menu"
           data-testid="menu-button"
@@ -397,7 +428,7 @@ export default function TopMenu({
       )}
       {/* Phone menu sheet: the nav, then every tool in the bar's order, then the View body */}
       {sheetOpen && (
-        <nav className="sheet" aria-label="Menu" data-testid="menu-sheet">
+        <nav className="sheet" id={sheetId} ref={sheetRef} aria-label="Menu" data-testid="menu-sheet">
           {navItems.length > 0
             ? (
               <div className="sheet__nav">

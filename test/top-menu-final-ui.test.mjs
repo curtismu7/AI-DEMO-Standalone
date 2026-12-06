@@ -53,7 +53,8 @@ test('ShelfLink sends cookies, so behind the lab-proxy the lab itself answers /a
 });
 
 // Criterion 28 (one top menu): the layout rules live in top-menu.css, scoped to ShellBar's .shell-bar--std, so a lab that has
-// not moved to ShellBar keeps its old bar after a re-vendor. The shared sheet is not changed (a change would turn every
+// not moved to ShellBar keeps its old bar's layout after a re-vendor. Its controls still change (Help and View menus, S/M/L, no
+// centred Sign in): re-vendor TopMenu only in the sweep PR that moves the lab to ShellBar. The shared sheet is not changed (a change would turn every
 // converted lab red on V1 until it re-copies).
 test('criterion 28: the collapse steps are scoped to .shell-bar--std and keyed on the container and on data-fit', () => {
   const raw = read('shared/top-menu/top-menu.css');
@@ -75,10 +76,18 @@ test('criterion 28: ShellBar draws its own box, so a lab needs no CSS on the bar
   assert.match(m[1], /margin-inline: calc\(-1 \* max\(16px, env\(safe-area-inset-left, 0px\)\)\) calc\(-1 \* max\(16px, env\(safe-area-inset-right, 0px\)\)\)/);
 });
 
+test('criterion 28: the Menu button shows from 600 up only when the bar has a nav, and the row pads by each side\'s safe area', () => {
+  const raw = read('shared/top-menu/top-menu.css');
+  assert.match(raw, /@container shell \(max-width: 899px\)[\s\S]*?\.shell-bar--std\.shell-bar--nav \.tbtn\.shell__menu \{ display: inline-flex/);
+  assert.match(raw, /\.shell-bar--std\.shell-bar--nav\[data-fit="4"\] \.tbtn\.shell__menu/);
+  assert.doesNotMatch(raw, /\.shell-bar--std\[data-fit="4"\] \.tbtn\.shell__menu/);
+  assert.match(raw, /padding-inline: max\(16px, env\(safe-area-inset-left, 0px\)\) max\(16px, env\(safe-area-inset-right, 0px\)\)/);
+});
+
 test('criterion 28: a link in the bar takes the buttons\' type and box, at low specificity', () => {
-  assert.match(css, /:where\(\.top-menu__row\) a\.tbtn \{[^}]*font: inherit[^}]*font-size: 0\.8125rem/);
-  // In the phone sheet a link is as tall as the sheet's buttons (44px touch target below 600px).
-  assert.match(css, /@media \(max-width: 599px\) \{\s*\.top-menu \.sheet a\.tbtn \{ min-height: 44px; \}/);
+  assert.match(css, /:where\(\.shell-bar--std \.top-menu__row\) a\.tbtn \{[^}]*font: inherit[^}]*font-size: 0\.8125rem/);
+  // In the phone sheet a link is as tall as the sheet's buttons (44px touch target below a 600px bar). Only in ShellBar's bar.
+  assert.match(css, /@container shell \(max-width: 599px\) \{\s*\.shell-bar--std \.top-menu \.sheet a\.tbtn \{ min-height: 44px; \}/);
 });
 
 test('criterion 28: no centred sign-in slot and no red sign-in button remain', () => {

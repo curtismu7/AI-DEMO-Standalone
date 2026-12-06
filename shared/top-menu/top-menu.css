@@ -74,8 +74,8 @@
   align-items: center;
   text-decoration: none;
 }
-@media (max-width: 599px) {
-  .top-menu .sheet a.tbtn { min-height: 44px; }
+@container shell (max-width: 599px) {
+  .shell-bar--std .top-menu .sheet a.tbtn { min-height: 44px; }
 }
 
 /* Lab-provided ShelfLink (children) keeps the fixed Ping-red chrome. */
@@ -190,7 +190,7 @@
 
 /* A link in the bar's row (Shelf, Back to) takes the buttons' type and box. It drew larger, lighter text than its neighbours.
    :where() keeps this at the buttons' specificity, so the shared .shell-bar .tbtn rules (colours, squeeze padding) still win. */
-:where(.top-menu__row) a.tbtn {
+:where(.shell-bar--std .top-menu__row) a.tbtn {
   font: inherit;
   font-size: 0.8125rem;
   font-weight: 600;
@@ -254,7 +254,8 @@
   flex-wrap: nowrap;
   min-width: 0;
   min-height: 56px;
-  padding: 8px max(16px, env(safe-area-inset-left, 0px));
+  padding-block: 8px;
+  padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
   box-sizing: border-box;
 }
 .shell-bar--std .shell-brand {
@@ -332,7 +333,7 @@
 }
 @container shell (max-width: 899px) {
   .shell-bar--std .shell-bar__nav { display: none; }
-  .shell-bar--std .tbtn.shell__menu { display: inline-flex; }
+  .shell-bar--std.shell-bar--nav .tbtn.shell__menu { display: inline-flex; }
 }
 @container shell (max-width: 599px) {
   .shell-bar--std .shell-bar__in { gap: 6px; padding-block: 4px; }
@@ -355,7 +356,7 @@
 .shell-bar--std[data-fit="4"] .shell-bar__nav,
 .shell-bar--std[data-fit="5"] .shell-bar__nav,
 .shell-bar--std[data-fit="5"] .top-menu__row .hide-sm { display: none; }
-.shell-bar--std[data-fit="4"] .tbtn.shell__menu,
+.shell-bar--std.shell-bar--nav[data-fit="4"] .tbtn.shell__menu,
 .shell-bar--std[data-fit="5"] .tbtn.shell__menu { display: inline-flex; }
 
 /* The page-scroll chord (pageScroll.js, criterion 27): the cursor says the page is in hand. Same rule as agent-run.css, so a page with only the header shows it. */
