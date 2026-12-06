@@ -366,3 +366,6 @@
 [submodule "standalone/verify-transactions-LAB"]
 	path = standalone/verify-transactions-LAB
 	url = https://github.com/curtismu7/verify-transactions-LAB.git
+[submodule "standalone/recognize-LAB"]
+	path = standalone/recognize-LAB
+	url = https://github.com/curtismu7/recognize-LAB.git
