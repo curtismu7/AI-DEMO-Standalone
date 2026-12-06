@@ -11,4 +11,4 @@ To clear the notice: empty the file (or delete everything after the marker) and 
 
 <!-- SHELF NOTICE BELOW — text after this marker is shown to users -->
 
-3.37: **recognize-LAB** is new — approve an agent's risky tool call with a PingOne Recognize face check, bound to that one call. Also: 3.36, **verify-transactions-LAB** — the PingOne Verify Transactions API pattern in a chat-first demo. Run update to pick it up.
+3.38: path-hosted labs can supply their explicit Shelf endpoint to the shared TopMenu. Native Docker discovery remains `/api/shelf`. Run update to pick it up.
