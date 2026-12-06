@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { installRightDragScroll } from "./rightDragScroll";
 import useAgentPlacement from "./useAgentPlacement";
 
 const AgentFold = createContext({});
@@ -28,6 +29,8 @@ export const useAgentPlace = () => useContext(AgentPlace);
 // The column is docked on every load; the visitor can resize it (the bar between the columns), float it or open it in its own
 // window (useAgentPlacement.js). Below 900px it is docked only.
 export default function AgentRunLayout({ agent, evidence, folded, onFold, onAnswer, labId, onStartOver, denyHeld, heldAt }) {
+  // Criterion 26: hold the left button, then the right, and drag to scroll the page (owner, 2026-12-06); on while an agent page is on screen.
+  useEffect(() => installRightDragScroll(), []);
   const [answerRequest, setAnswerRequest] = useState(0);
   const [call, setCall] = useState(null);
   const answerProp = useRef(onAnswer);
