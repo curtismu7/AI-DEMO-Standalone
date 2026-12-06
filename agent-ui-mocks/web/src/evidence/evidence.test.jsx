@@ -154,16 +154,16 @@ describe("sequence view", () => {
 });
 
 describe("movie reel", () => {
-  test("one frame per hop with number, lane, title, the one fact and a status word; clicking a frame opens its detail", () => {
+  test("a player: the stage shows the step (number, verdict, title, route, narrative); one filmstrip frame per hop; a click opens its detail", () => {
     render(<Harness hops={UC1_RUN} view="reel" />);
     const f1 = screen.getByTestId("frame-1");
-    expect(f1).toHaveTextContent(UC1_RUN[0].narrative);
     expect(f1.textContent).toContain("Sign-in");
-    expect(f1).toHaveAttribute("aria-label", "Step 1, Sign-in, Mock IdP, done");
-    expect(f1).toHaveAttribute("title", UC1_RUN[0].narrative);
+    expect(f1).toHaveAttribute("aria-label", "Step 1, Sign-in, done");
+    expect(screen.getByTestId("reel-stage")).toHaveTextContent(UC1_RUN[0].narrative);
     const f4 = screen.getByTestId("frame-4");
-    expect(f4.textContent).toBe(`4Mock IdPExchange${UC1_RUN[3].narrative}scope narrowed 4 → 1done`);
+    expect(f4.textContent).toBe("4doneExchangeBFF → Mock IdP");
     fireEvent.click(f4);
+    expect(screen.getByTestId("reel-stage")).toHaveTextContent(UC1_RUN[3].narrative);
     expect(f4.getAttribute("aria-current")).toBe("step");
     expect(detail().getAttribute("aria-label")).toBe("Step 4 detail");
     const diff = screen.getByTestId("claim-diff");
@@ -181,7 +181,7 @@ describe("movie reel", () => {
     expect(item).toMatch(/grid-row:\s*span 2/); // card row, then its request line under it
   });
 
-  test("arrow keys move between frames; Compact hides the fact", () => {
+  test("arrow keys move between frames", () => {
     render(<Harness hops={UC1_RUN} view="reel" start={1} />);
     screen.getByTestId("frame-1").focus();
     fireEvent.keyDown(screen.getByTestId("frame-1"), { key: "ArrowRight" });
@@ -189,19 +189,18 @@ describe("movie reel", () => {
     expect(document.activeElement).toBe(screen.getByTestId("frame-2"));
     fireEvent.keyDown(screen.getByTestId("frame-2"), { key: "ArrowLeft" });
     expect(detail().getAttribute("aria-label")).toBe("Step 1 detail");
-    fireEvent.click(screen.getByRole("button", { name: "Compact" }));
-    expect(screen.getByTestId("frame-4").textContent).not.toContain("scope narrowed");
   });
 
-  test("Run walks the frames at the chosen speed and stops on the last one; then it offers Replay", () => {
+  test("Play walks the frames at the chosen speed and stops on the last one; then it offers Replay", () => {
     vi.useFakeTimers();
     render(<Harness hops={UC1_RUN} view="reel" />);
-    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    fireEvent.change(screen.getByLabelText(/Speed/), { target: { value: "1200" } });
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
     expect(detail().getAttribute("aria-label")).toBe("Step 1 detail");
-    act(() => { vi.advanceTimersByTime(400); });
+    act(() => { vi.advanceTimersByTime(1200); });
     expect(detail().getAttribute("aria-label")).toBe("Step 2 detail");
     // one tick per act(), so React renders between ticks the way a browser does
-    for (let i = 0; i < 10; i += 1) act(() => { vi.advanceTimersByTime(400); });
+    for (let i = 0; i < 10; i += 1) act(() => { vi.advanceTimersByTime(1200); });
     expect(detail().getAttribute("aria-label")).toBe("Step 8 detail");
     expect(screen.getByRole("button", { name: "Replay" })).toBeTruthy();
   });

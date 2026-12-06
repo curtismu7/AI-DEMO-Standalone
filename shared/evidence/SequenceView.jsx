@@ -3,7 +3,7 @@ import { Tag } from "./Tag";
 import CallLine from "./CallLine";
 import { callOf, callText, statusOf } from "./calls";
 import ActorCard from "./ActorCard";
-import { actorOf, actorsIn, isNote, laneVar, ranReal, readPref, stepKey, touches, txt, verdictWord, withSkipped, writePref, readsReal } from "./lanes";
+import { actorOf, actorsIn, isNote, laneStroke, laneVar, ranReal, readPref, stepKey, touches, txt, verdictWord, withSkipped, writePref, readsReal } from "./lanes";
 import "./evidence.css";
 
 // Lifeline sequence diagram of one run, ported from AI-DEMO2's SequenceReelDiagram + SequenceActorHeader and driven by
@@ -187,7 +187,7 @@ export default function SequenceView({ hops = [], castHops = null, selected = nu
               const a = actorOf(id, ranReal(castHops || shown, id));
               const st = actorState(id);
               return (
-                <button type="button" key={id} className="sq-actor" data-state={st} style={{ "--lane": laneVar(id) }} aria-pressed={actor === id}
+                <button type="button" key={id} className="sq-actor" data-state={st} style={{ "--lane": laneVar(id), "--lane-stroke": laneStroke(id) }} aria-pressed={actor === id}
                   aria-label={`${a.label}, ${STATE_WORD[st]}, details`} data-testid={`actor-${id}`} onClick={() => openActor(id)}>
                   <span className="ev-ini" aria-hidden="true">{a.initials}</span>
                   <span className="sq-actor__txt"><b>{a.label}</b><span className="sq-actor__st">{STATE_WORD[st]}</span></span>
@@ -219,7 +219,7 @@ export default function SequenceView({ hops = [], castHops = null, selected = nu
                 </g>
               );
               return (
-                <g key={id} className="sq-lane" style={{ "--lane": laneVar(id) }} data-actor={id}>
+                <g key={id} className="sq-lane" style={{ "--lane": laneVar(id), "--lane-stroke": laneStroke(id) }} data-actor={id}>
                   {box(4, 34, 26, false, "top")}
                   <line className="sq-life" x1={x} y1="38" x2={x} y2={footY} />
                   {box(footY, 28, footY + 19, true, "bottom")}
@@ -244,7 +244,7 @@ export default function SequenceView({ hops = [], castHops = null, selected = nu
                 const x = colX(h.from);
                 const w = noteW(label);
                 return (
-                  <g key={h.n} {...common} style={{ "--lane": laneVar(h.from) }}>
+                  <g key={h.n} {...common} style={{ "--lane": laneVar(h.from), "--lane-stroke": laneStroke(h.from) }}>
                     {hit}
                     <rect className="sq-note" x={x - w / 2} y={y - 20} width={w} height="34" rx="6" />
                     <text className="sq-al" x={x} y={y + 2} textAnchor="middle">{label}</text>
@@ -256,7 +256,7 @@ export default function SequenceView({ hops = [], castHops = null, selected = nu
               const mid = (x1 + x2) / 2;
               const w = labelW(label);
               return (
-                <g key={h.n} {...common}>
+                <g key={h.n} {...common} style={{ "--lane": laneVar(h.from), "--lane-stroke": laneStroke(h.from) }}>
                   {callOf(h, hops).kind !== "none" && <title>{[callText(callOf(h, hops)), statusOf(callOf(h, hops))].filter(Boolean).join(" · ")}</title>}
                   {hit}
                   <line className="sq-msg" x1={x1} y1={y} x2={end} y2={y} markerEnd={`url(#${uid}${on ? "b" : "a"})`} />
