@@ -351,3 +351,20 @@ test('dark theme: the identity lane is clearly apart from the agent lane (OKLab 
     }
   }
 });
+
+// Kit round 4, owner-approved 2026-12-06: the identity family keeps its order in both themes. --lane-mcp-as and --lane-authorize are the
+// lighter siblings of --lane-idp (light #f2bd4d over #eda100; dark #ffe38a over #ffd23f). Metric: OKLab L of each sibling above idp's, and
+// OKLab dE >= 0.055 from idp, so the identity provider and its authorization server stay apart (dark #ffc04d sat dE 0.048, and darker).
+test('identity family: --lane-mcp-as and --lane-authorize are lighter than --lane-idp and distinct from it (OKLab dE >= 0.055), both themes', () => {
+  const { light, darks } = blockMap(fs.readFileSync(SHEET, 'utf8'));
+  const themes = [['light', light], ...darks.map((d, i) => [DARK_SEL[i], new Map([...light, ...d])])];
+  for (const [label, tokens] of themes) {
+    const idp = oklch(laneColour('var(--lane-idp)', tokens));
+    for (const tok of ['--lane-mcp-as', '--lane-authorize']) {
+      const sib = oklch(laneColour(`var(${tok})`, tokens));
+      const dE = Math.hypot(idp.L - sib.L, idp.a - sib.a, idp.b - sib.b);
+      assert.ok(sib.L > idp.L, `${label}: ${tok} (L ${sib.L.toFixed(3)}) must be lighter than --lane-idp (L ${idp.L.toFixed(3)})`);
+      assert.ok(dE >= 0.055, `${label}: ${tok} is OKLab dE ${dE.toFixed(3)} from --lane-idp, needs >= 0.055`);
+    }
+  }
+});
