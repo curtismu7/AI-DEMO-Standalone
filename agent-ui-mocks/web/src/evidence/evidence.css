@@ -76,7 +76,7 @@
 .sq-note { fill: var(--surface-2); stroke: var(--lane); stroke-width: 1.5; stroke-dasharray: 4 3; }
 .sq-row[data-pending="true"] { opacity: 0.45; }
 .sq-row:is([data-verdict="deny"], [data-verdict="error"]) .sq-msg { stroke-dasharray: 6 3; }
-.sq-row[data-verdict="deny"] .sq-al { fill: var(--danger-text); font-weight: 700; }
+.sq-row:is([data-verdict="deny"], [data-verdict="error"]) .sq-al { fill: var(--danger-text); font-weight: 700; }
 .sq-row[data-verdict="skip"] { opacity: 0.45; }
 .sq-row[data-verdict="skip"] .sq-msg { stroke-dasharray: 4 3; }
 
