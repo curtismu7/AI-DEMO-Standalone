@@ -1,19 +1,19 @@
-# sha256 of the files apps copy unchanged into web/src/agent-run/. Re-pin: shasum -a 256 AgentColumn.jsx AgentRunLayout.jsx Beat.jsx CopyButton.jsx EvidenceColumn.jsx FlowControls.jsx FlowView.jsx FlowView.test.jsx FullScreen.jsx PingSpinner.jsx TokensView.jsx ToolCallLine.jsx TopologyView.jsx TurnSteps.jsx agent-run.css agent-run.test.jsx agentColumnMoves.test.jsx agentPlacement.js agentPlacement.test.jsx beat.test.jsx beatHost.js branding/ping-logo.png chatControls.test.jsx diagramsFive.test.jsx evidenceColumn.test.jsx evidenceFive.test.jsx flowSteps.js flowSteps.test.jsx foldFixes.test.jsx fullScreen.test.jsx governance.js governance.test.jsx nowLine.js ping-spinner.css rightDragScroll.js runFile.js smartScroll.js tokenChain.js tokenChain.test.js tryNext.js turnSteps.test.jsx useAgentPlacement.js useRevealedHops.js useRevealedHops.test.jsx
+# sha256 of the files apps copy unchanged into web/src/agent-run/. Re-pin: shasum -a 256 AgentColumn.jsx AgentRunLayout.jsx Beat.jsx CopyButton.jsx EvidenceColumn.jsx FlowControls.jsx FlowView.jsx FlowView.test.jsx FullScreen.jsx PingSpinner.jsx TokensView.jsx ToolCallLine.jsx TopologyView.jsx TurnSteps.jsx agent-run.css agent-run.test.jsx agentColumnMoves.test.jsx agentPlacement.js agentPlacement.test.jsx beat.test.jsx beatHost.js branding/ping-logo.png chatControls.test.jsx diagramsFive.test.jsx evidenceColumn.test.jsx evidenceFive.test.jsx flowSteps.js flowSteps.test.jsx foldFixes.test.jsx fullScreen.test.jsx governance.js governance.test.jsx nowLine.js ping-spinner.css rightDragScroll.js runFile.js smartScroll.js tokenChain.js tokenAct.test.jsx tokenChain.test.js tryNext.js turnSteps.test.jsx useAgentPlacement.js useRevealedHops.js useRevealedHops.test.jsx
 2ccf5bd7ff2d841d2d743232a419475bfd8d4993f78aab441a55245b14578ac5  AgentColumn.jsx
 2a45b02dccc945b150773d6d7692f526d373d6035466c6c6e1e888750552d528  AgentRunLayout.jsx
 4d8a442c056d5c59b1afb84fd456623116fd080648769a00d01b8ee437923b01  Beat.jsx
 e7945827eefb8d5f6a962c59b8aac51722d85a01757ba0ee4eb9374e3019b5c4  CopyButton.jsx
-628f053eb0ab55ec1630c2e3a5b76ecc4eb69bd5b31899ac7aaf3c350293e84f  EvidenceColumn.jsx
+e647eb0f295c1c16946cff7eeffffd45421f27b1f050d8e1b6db762c83a27d81  EvidenceColumn.jsx
 de81f1e40126cdf1bca36f7de742361e3a624d850bd51d39ea6b92194e087414  FlowControls.jsx
 659db7d282919e79efb0e82eb31f2b441306b4e1af21d70bd16b4971b62c29b5  FlowView.jsx
 5047ec33f469e19e107f575d67d6545bc294d18ce4834301903538efc745da20  FlowView.test.jsx
 b575491a7b5fe8b3c0e33c4dbb91aba1e0ae0fb9913bd8bcbe3572bb794f5620  FullScreen.jsx
 16717f4cc1dfc3ec7ae777a2058131182f77775139ff68c46bd643a9eb775ecf  PingSpinner.jsx
-83ad89aad3d85fa2fb898aacad660ca21dd8e1c122c9ad545f638e621b75b5ef  TokensView.jsx
+f2f88e12b88a276aa3bdfb00d867e1e3479ccf7377fdb8ffdece0c708d979762  TokensView.jsx
 132b1db5434b00e685f6be88d362254663666310255bc1b708261738d2ac8c21  ToolCallLine.jsx
 121ddac3c24594900af1aca1adefe3b39bfb02533ee67fdb87a306b4151cf126  TopologyView.jsx
 5938ab6dece264b597b9cdea8277c53cc29940e43144aec632eaf378512d6162  TurnSteps.jsx
-0cc3946487a7a2bc433899ed845e95059d639e33e58043615666c9d49c1d6293  agent-run.css
+b2e7b9fec0b1fd5905690c91e718b14a6422b841c0fe247d6c3cc3518c97fe29  agent-run.css
 4ce7e518ecd3880a5132e5384c3fe7d250c080c830fe13c9b86f36af00652498  agent-run.test.jsx
 b0f4756cf83c28773555ef903b4f162a4ee82dec46e5d864e85a01560f0cdf3c  agentColumnMoves.test.jsx
 abeb3d3ff9f225becd125903fc91ee76ec5fd3c75470ecf57b29333a1b617227  agentPlacement.js
@@ -36,7 +36,8 @@ fbf197ce408c2d594695ad8101e6b56756ae32280483cef628030b2b369ecbfd  ping-spinner.c
 bb552cbeab9c882a2639abf01dbaeb684ca43c81a5fbff3b541a5f2a1fd11bec  rightDragScroll.js
 744b75f93267f7d3faf421d0d916737b678c6fe03eff883f0ad8363b5adcc330  runFile.js
 e3f38bbd9b519967f2b171288238177333b1107450476b0f26f76ec0e3fb1ade  smartScroll.js
-30e29ec9d8db9afc04c18708f106d8968c2e5f5fdf6affd479c5c5f856347bc2  tokenChain.js
+d889905844d3cc9ff99453511b9354f9f4c59c5f17fd7960d0965a636f385c2f  tokenChain.js
+3578e676e1ce88841fb8801d07757d4597b26891f0ad9b6367be5428295d2ff2  tokenAct.test.jsx
 b63afd8896d70fcfa71f5a1522915ac94093c8d8ef9d54c04f4bd01a02fd0eec  tokenChain.test.js
 98f735fa3f635cdaaeb0b894f03f1ba3d6c8d4accf4726c7a71e3bd76805146e  tryNext.js
 3665922c81cb2a6711310c3085b0d4671cc4bd45b256579485cd6598cfe6b62b  turnSteps.test.jsx

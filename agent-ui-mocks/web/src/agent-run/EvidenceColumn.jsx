@@ -22,6 +22,7 @@ import { actorOf, labPrefKey, laneVar, readPref, writePref } from "../evidence/l
 //   hops       the whole run (castHops)             shown      the revealed slice (hops.slice(0, n))          started   a run exists
 //   selected / onSelect / onCloseDetail             decision   { outcome: "PERMIT"|"DENY"|"HOLD", text } after the run, else null
 //   views      subset of ["sequence","reel","topology","tokens","flow"] (default all five, in that order)   graph   diagram-studio graph for Topology (rule 17)
+//   expectAct  optional (token) => boolean: the lab says which tokens must name their actor in act; Tokens flags one that does not
 //   JsonView   the lab's pinned JsonPane (rule 24), used by the step detail and the boxes' details; Tokens has its own decoder and shows without it
 //   view       controlled: the view on show, or null for none (the lab keeps it, e.g. in Quick Config); with onView. Uncontrolled: defaultView
 //   viewContent { topology, tokens, sequence, reel }  the lab's own node for a view (its DiagramView, its TokenView); default: the shared ones
@@ -67,7 +68,7 @@ const STARTER = {
 
 export default function EvidenceColumn({
   hops, shown, selected, onSelect, onCloseDetail, decision, started, views = ALL, graph, tokenKinds, view, onView, defaultView = "sequence",
-  viewContent = {}, JsonView, count, headerExtra, lead, replace, hint, working, onReplay, saveTurns, holds = "pause", starterCast = STARTER_CAST, onSkip, noViewText, children, real = false,
+  viewContent = {}, JsonView, expectAct, count, headerExtra, lead, replace, hint, working, onReplay, saveTurns, holds = "pause", starterCast = STARTER_CAST, onSkip, noViewText, children, real = false,
   runKey = "", flowControls = true, stale = false, active = true, onCallChange, labId: ownLabId,
 }) {
   const root = useRef(null);
@@ -126,7 +127,7 @@ export default function EvidenceColumn({
     if (v === "reel") return <div className="reel-main" aria-label="Movie reel"><MovieReel hops={shown} selected={selected} onSelect={onSelect} holds={holds} tools={viewTools} labId={labId} /></div>;
     if (v === "topology") return <TopologyView hops={hops} shown={shown} selected={selected} onSelect={onSelect} graph={graph} JsonView={JsonView} runKey={runKey} />;
     if (v === "flow") return <FlowView hops={hops} shown={shown} selected={selected} onSelect={onSelect} onCloseDetail={onCloseDetail} runKey={runKey} controls={flowControls === false ? null : typeof flowControls === "object" ? flowControls : {}} JsonView={JsonView} active={active} />;
-    return <TokensView shown={shown} selected={selected} onSelect={onSelect} tokenKinds={tokenKinds} JsonView={JsonView} />;
+    return <TokensView shown={shown} selected={selected} onSelect={onSelect} tokenKinds={tokenKinds} JsonView={JsonView} expectAct={expectAct} />;
   };
   const panelContent = <>
     {!on && <p className="ev-muted" data-testid="no-view">{noViewText || "No evidence view is embedded. Pick a tab above."}</p>}

@@ -290,6 +290,11 @@
 .tkc-card__top { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); }
 .tkc-card__who { overflow-wrap: anywhere; }
 .tkc-card__act { font-weight: 600; overflow-wrap: anywhere; }
+/* A token the lab expects to name its actor (act) and does not: the warning tint, words first; masked = not checked, neutral (owner: red only for refusals). */
+.tkc-card__noact, .tkc-noact { display: block; padding: 2px var(--s-2); border-radius: 4px; font-size: var(--fs-xs); font-weight: 700; overflow-wrap: anywhere; }
+.tkc-noact { margin: 0; font-size: var(--fs-sm); }
+.tkc-card__noact[data-state="missing"], .tkc-noact[data-state="missing"] { border: 1px solid var(--status-warn); background: var(--warn-bg); }
+.tkc-card__noact[data-state="unchecked"], .tkc-noact[data-state="unchecked"] { border: 1px dashed var(--muted); color: var(--muted); font-weight: 600; }
 .tkc-card__seen { overflow-wrap: anywhere; }
 .tkc-life { display: grid; gap: 3px; }
 .tkc-life__bar { display: block; height: 6px; width: var(--w); min-width: 0; border-radius: 3px; background: var(--muted); }

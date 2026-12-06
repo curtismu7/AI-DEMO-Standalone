@@ -208,6 +208,40 @@ pinned by `return-link.sha256`).
 - Preselect the app's own scenario from `uc` / `vertical` only where it obviously maps; otherwise show the strip only.
 - Theme tokens only (the strip's left edge is `--focus`, not the accent, so it never reads as the simulation banner).
 
+## 8h. Two-button page scroll over a diagram canvas (owner, 2026-12-06, from diagram-studio-LAB)
+
+Hold **both mouse buttons** over a diagram canvas and the page scrolls natively again; the cursor shows
+`grabbing` while held. Release either button and the canvas takes the wheel back (wheel zoom on a flow
+canvas, wheel pan on a sequence canvas). Reference implementation: diagram-studio-LAB PR #49
+(`web/src/useTwoButtonScroll.js` + its test; merge commit 29a608a). Fleet recipe:
+`docs/TWO-BUTTON-SCROLL-RECIPE.md`.
+
+- **Why**: React Flow (d3-zoom) calls `preventDefault` on every wheel over the canvas, so a diagram taller
+  or wider than its canvas traps page scrolling. The library's supported escape hatch is its `nowheel`
+  class: a wheel whose target sits inside a `.nowheel` ancestor is skipped by React Flow's handlers
+  **before** `preventDefault`, so the browser scrolls the page natively. The gesture toggles that class.
+- **Semantics that must not drift** (copy the hook, byte for byte; do not re-derive): `mousedown` with
+  `e.buttons === 3` (left | right) turns the gesture on, whichever button came first; the first `mouseup`
+  where `(e.buttons & 3) !== 3` turns it off; a window `blur` ends it, so the class cannot stick after
+  alt-tab with the buttons down. While held: `nowheel` on the React Flow wrapper, a window capture `wheel`
+  listener calling `stopPropagation()` so React Flow never double-handles the event, and a window capture
+  `contextmenu` listener calling `preventDefault()` — the right-hand press must not open the context menu
+  mid-gesture (only a real browser catches this; jsdom does not).
+- **The cursor says so**: while held the canvas root carries `canvas--grabbing`, ruled
+  `.canvas--grabbing, .canvas--grabbing * { cursor: grabbing !important; }` in the lab's own app CSS
+  (never the vendored shared sheet — the pin test would fail).
+- **Both layouts**: flow and sequence canvases each get the class on their React Flow wrapper. The hook is
+  mounted once, at the canvas root, **before any layout branch** (a hook count must not depend on the
+  layout), and passes the flag down as a prop.
+- **Tests prove it**: the hook's 5 jsdom tests (class on/off from either button first, release restores,
+  blur ends, wheel stopped at the window while held and flowing again after, context menu suppressed) plus
+  real-browser checks (a wheel pans the diagram while `scrollY` stays put; both buttons held scroll the page
+  by the wheel delta while the viewport transform freezes; release restores). A 200 or a unit test is not proof.
+- **Embed frames do nothing** — the gesture is harmless where the page cannot scroll; no special case.
+- **70 labs vendor `shared/diagram-kit`**: land the hook in the kit (export + a `dk-grabbing` cursor rule in
+  `diagram-kit.css`), re-pin, re-vendor per its README; labs not on the kit follow the recipe directly.
+- Fleet recipe: `docs/TWO-BUTTON-SCROLL-RECIPE.md`.
+
 ## 9. Buttons and tabs
 
 - Primary action: `class="primary"` (shared gradient rule). One primary per view.
