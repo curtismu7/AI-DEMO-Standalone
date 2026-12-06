@@ -34,7 +34,8 @@ const noteW = (s, font, measured) => Math.max(150, textW(s, font, measured) + 32
 
 // castHops: the whole run, so the actor lanes are drawn before the first hop lands and never move (default: the lanes of `hops`).
 // actorStrip: false drops the row of actor chips above the diagram, so the diagram's own lanes are the only actor display (default true).
-export default function SequenceView({ hops = [], castHops = null, selected = null, onSelect, actorStrip = true }) {
+// tools: buttons the evidence column puts at the right end of the controls bar (Details, Full screen), so they need no row of their own.
+export default function SequenceView({ hops = [], castHops = null, selected = null, onSelect, actorStrip = true, tools = null }) {
   const uid = useId().replace(/[^A-Za-z0-9]/g, "");
   const [zoom, setZoom] = useState(() => { const v = readPref(K.zoom, (x) => x === "fit" || (Number(x) >= ZOOM_MIN && Number(x) <= ZOOM_MAX), ZOOM_DEFAULT); return v === "fit" ? v : Number(v); });
   const [boxW, setBoxW] = useState(0);
@@ -200,6 +201,7 @@ export default function SequenceView({ hops = [], castHops = null, selected = nu
           <Tag state="info" testId="slow-badge">Slow mode — {Math.min(revealed, total)}/{total}</Tag>
         </>)}
         <button type="button" aria-pressed={follow} onClick={() => setFollow((f) => !f)} title="Keep the current step in view">Follow flow</button>
+        {tools && <><span className="ev-spacer" />{tools}</>}
       </div>
 
       <div className="sq-stage">
@@ -284,9 +286,9 @@ export default function SequenceView({ hops = [], castHops = null, selected = nu
                   <line className="sq-msg" x1={x1} y1={y} x2={end} y2={y} markerEnd={`url(#${uid}${on ? "b" : "a"})`} />
                   <rect className="sq-albox" x={mid - w / 2} y={y - 25} width={w} height="20" rx="5" />
                   <text className="sq-al" x={mid} y={y - 11} textAnchor="middle">{label}</text>
-                  {/* the call line spans the arrow (at least the label), one line; the whole call is in its title */}
+                  {/* the call line spans the arrow (at least the label), one line: method, path (a query as ?…) and status; the whole call is in its title */}
                   <foreignObject x={Math.max(8, Math.min(mid - Math.max(w, Math.abs(x2 - x1) - 12) / 2, width - 8 - Math.max(w, Math.abs(x2 - x1) - 12)))} y={y + 4} width={Math.max(w, Math.abs(x2 - x1) - 12)} height="22">
-                    <div xmlns="http://www.w3.org/1999/xhtml" className="sq-call" style={{ fontSize: "var(--fs-sm)" }}><CallLine hop={h} hops={hops} compact testId={`sequence-call-${h.n}`} /></div>
+                    <div xmlns="http://www.w3.org/1999/xhtml" className="sq-call" style={{ fontSize: "var(--fs-sm)" }}><CallLine hop={h} hops={hops} compact shortQuery testId={`sequence-call-${h.n}`} /></div>
                   </foreignObject>
                 </g>
               );

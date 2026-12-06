@@ -207,7 +207,7 @@ foreignObject .ev-call { pointer-events: none; color: var(--text); font-family: 
 .rl2-req__p { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); }
 .rl2-req__s { flex: none; padding: 0 6px; border-radius: 4px; background: var(--ok-bg); color: var(--status-ok); font: 700 var(--fs-xs)/1.4 var(--font-mono); }
 .rl2-req__s--bad { background: var(--deny-bg); color: var(--danger-text); }
-.rl2-req--none { color: var(--muted); font-style: italic; }
+.rl2-req--none { color: var(--muted); }
 .rl2-refs { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .rl2-ref { padding: 1px 7px; border: 1px solid var(--border); border-radius: 999px; font-size: var(--fs-xs); color: var(--text-body); text-decoration: none; white-space: nowrap; }
 .rl2-ref:hover, .rl2-ref:focus-visible { border-color: var(--accent); color: var(--text); }
@@ -223,7 +223,6 @@ foreignObject .ev-call { pointer-events: none; color: var(--text); font-family: 
 .rl2-teach section { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
 .rl2-teach h4 { margin: 0 0 4px; font-size: var(--fs-xs); font-weight: 700; color: var(--muted); }
 .rl2-teach p { margin: 0; font-size: var(--fs-sm); line-height: 1.45; }
-.rl2-teach__bad { border-color: color-mix(in srgb, var(--danger-text) 45%, var(--border)) !important; }
 .rl2-film, .rl2-strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(170px, 210px); gap: 8px; overflow-x: auto; padding: 2px 2px 6px; scroll-snap-type: x proximity; }
 .rl2-thumb { display: grid; gap: 4px; align-content: start; padding: 8px 10px; text-align: left; border: 1px solid var(--border); border-top: 2px solid var(--lane, var(--border)); border-radius: 10px; background: var(--surface); color: var(--text); scroll-snap-align: start; cursor: pointer; }
 .rl2-thumb[aria-current="step"] { background: var(--surface-2); box-shadow: 0 0 0 2px var(--accent-line); }
@@ -313,8 +312,8 @@ foreignObject .ev-call { pointer-events: none; color: var(--text); font-family: 
    skip it" is amber (a warning), and the current filmstrip card is outlined in its own lane colour, thicker; (2) the filmstrip wraps onto
    rows so every step shows, with no sideways scroll; (4) on a narrow reel the route stacks: sender, a down arrow, receiver. */
 .rl2-req__m { color: var(--text); }
-.rl2-teach__bad { border-color: var(--status-warn) !important; }
-.rl2-teach__bad h4 { color: var(--status-warn); }
+.rl2-teach .rl2-teach__bad { border-color: var(--status-warn); } /* two classes outrank .rl2-teach section's border */
+.rl2-teach .rl2-teach__bad h4 { color: var(--status-warn); }
 .rl2-thumb[aria-current="step"] { box-shadow: 0 0 0 3px var(--lane, var(--border)); }
 .rl2-film { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); overflow: visible; scroll-snap-type: none; }
 .rl2-stage { container-type: inline-size; }

@@ -88,7 +88,8 @@ function Teach({ spec }) {
   );
 }
 
-export default function MovieReel({ hops = [], selected = null, onSelect, strip = false, holds = "pause" }) {
+// tools: buttons the evidence column puts at the right end of the controls bar (Details, Full screen), so they need no row of their own.
+export default function MovieReel({ hops = [], selected = null, onSelect, strip = false, holds = "pause", tools = null }) {
   const [speed, setSpeed] = useState(() => Number(readPref(K.speed, (v) => SPEEDS.some((s) => String(s.ms) === v), SPEEDS[1].ms)));
   const [running, setRunning] = useState(false);
   const [showSkipped, setShowSkipped] = useState(false);
@@ -161,7 +162,6 @@ export default function MovieReel({ hops = [], selected = null, onSelect, strip 
   const step = shown[at];
   const controls = (
     <div className="sq-bar rl2-bar" role="toolbar" aria-label="Movie reel controls">
-      <span className="ev-spacer" />
       <button type="button" onClick={() => go(-1)} disabled={at <= 0} aria-label="Previous step">‹ Prev</button>
       <button type="button" className="primary" onClick={toggleRun} aria-disabled={still || (atEnd && waiting) ? "true" : undefined}
         aria-describedby={still ? "rl2-still-why" : undefined} data-state={running ? "running" : "paused"}>{running ? "Pause" : atEnd && !waiting ? "Replay" : "Play"}</button>
@@ -170,6 +170,7 @@ export default function MovieReel({ hops = [], selected = null, onSelect, strip 
       <label className="sq-speed">Speed{" "}
         <select aria-label="Walk-through speed" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>{SPEEDS.map((s) => <option key={s.ms} value={s.ms}>{s.label}</option>)}</select>
       </label>
+      {tools && <><span className="ev-spacer" />{tools}</>}
     </div>
   );
   const progress = (
