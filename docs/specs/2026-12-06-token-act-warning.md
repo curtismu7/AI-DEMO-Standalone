@@ -24,3 +24,7 @@ airguard-LAB's own Tokens view says "NO act claim" when a token should name the 
 
 ## Out of scope
 Verifying signatures; deciding by itself which tokens need `act`; changing airguard (it adopts this in its conversion).
+
+## Amendment, kit round 4 (owner 2026-12-06)
+
+`"present"` now needs `act.sub` to be a non-blank string (RFC 8693 names the actor in `sub`). Like aeroguard-agent-governance-LAB's server (`server/src/real.js` `actOf`), an `act` that PingOne serialized as a JSON string is read as that object; unlike it, a whitespace-only `sub` is blank (the owner's "non-blank"). `act: { sub: 5 }`, `{ sub: "" }`, `{ sub: " " }`, `{ client_id: "agent-app" }` and `{ client_id: 12345 }` are `"missing"`; `{ sub: "agent" }` is `"present"`. This replaces "`sub` or `client_id`, a non-empty string or a finite number" in the present rule and acceptance 2a. The acting chain is display only and keeps showing a `client_id` or numeric actor beside the missing line. When `act` is there but names no actor in `act.sub`, the missing line reads "No actor in act.sub: this token has an act claim, but it does not name the agent acting for the user in act.sub (RFC 8693)." instead of "No act claim". Test: `shared/agent-run/tokenAct.test.jsx`.

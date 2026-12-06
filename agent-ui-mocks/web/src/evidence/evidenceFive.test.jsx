@@ -353,6 +353,26 @@ describe("round 2 (mock v2 acceptance)", () => {
     expect(localStorage.getItem("cal.ev.rfcInfo")).toBeNull();
   });
 
+  test("10b: the step detail has an optional lab slot (stepExtra): nothing extra by default, the lab's per-step node when given (kit round 4)", () => {
+    const { container, unmount } = render(<StepDetailPanel hops={run} selected={2} onSelect={() => {}} />);
+    expect(screen.queryByTestId("sdp-extra")).toBeNull();
+    const before = container.innerHTML;
+    unmount();
+    const seen = [];
+    const stepExtra = (hop, ctx) => { seen.push([hop.n, ctx.hops.length]); return <p>Decided by {hop.title}</p>; };
+    render(<StepDetailPanel hops={run} selected={2} onSelect={() => {}} stepExtra={stepExtra} />);
+    expect(screen.getByTestId("sdp-extra")).toHaveTextContent(`Decided by ${run.find((h) => h.n === 2).title}`);
+    expect(seen.at(-1)).toEqual([2, run.length]);
+    cleanup();
+    // a slot that returns nothing leaves the panel exactly as it was
+    for (const empty of [null, undefined, false, ""]) {
+      const { container: c2 } = render(<StepDetailPanel hops={run} selected={2} onSelect={() => {}} stepExtra={() => empty} />);
+      expect(screen.queryByTestId("sdp-extra")).toBeNull();
+      expect(c2.innerHTML).toBe(before);
+      cleanup();
+    }
+  });
+
   test("11: the request line starts at the sender, below the arrowhead, on its own background (it never sits on an arrowhead or a lifeline)", () => {
     const hops = [H(1, { from: "agent", to: "gateway", request: { method: "POST", url: "https://gw.example/a/very/long/path/that/is/wider/than/the/arrow" } }), H(2, { from: "gateway", to: "agent", answers: 1, response: { status: 200 } })];
     const { container } = render(<SequenceView hops={hops} selected={null} onSelect={() => {}} />);
