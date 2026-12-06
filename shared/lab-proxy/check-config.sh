@@ -31,4 +31,21 @@ if [ -n "$PROTO" ]; then
   echo "$PROTO" >&2
   exit 1
 fi
+# A Referer-routed request (the page's /api and /assets calls) must reach the lab with the same Host as the page itself: labs refuse a
+# Host that is not on LAB_ALLOWED_HOSTS. 2026-12-06: three $lab_host_r entries used the container-style name and pingcli went blank (403 bad_host).
+HOSTS=$(awk '
+  /^map \$route_lab \$lab_host_r \{/ { inmap = 1; next }
+  inmap && /^\}/ { inmap = 0; next }
+  inmap && NF >= 2 && $1 !~ /^#/ { v = $2; sub(/;$/, "", v); hr[$1] = v; ln[$1] = NR }
+  /location = \/[^ ]+\/ / && /proxy_set_header Host / {
+    k = $0; sub(/.*location = \//, "", k); sub(/\/.*/, "", k)
+    h = $0; sub(/.*proxy_set_header Host /, "", h); sub(/;.*/, "", h); loc[k] = h
+  }
+  END { for (k in hr) if ((k in loc) && loc[k] != hr[k]) printf "%d: %s sends Host %s, its page route sends %s\n", ln[k], k, hr[k], loc[k] }
+' "$CONF")
+if [ -n "$HOSTS" ]; then
+  echo "FAIL: a Referer-routed Host differs from the lab's own page route (the lab refuses it with 403 bad_host):" >&2
+  echo "$HOSTS" >&2
+  exit 1
+fi
 echo "ok: every proxy_pass resolves at request time; X-Forwarded-Proto is the browser's scheme"
