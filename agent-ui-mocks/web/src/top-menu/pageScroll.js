@@ -31,6 +31,7 @@ export function installPageScroll(target = document) {
 }
 
 function listen(target) {
+  let wheeling = false; // the wheel listener is on (only during a chord)
   let drag = null;      // the chord: both buttons are down
   let swallow = false;  // after a chord, eat moves, the menu and the click until every button is up
 
@@ -40,8 +41,15 @@ function listen(target) {
     swallow = true;
     window.getSelection?.()?.removeAllRanges();
     root().classList.add("rds-armed", "rds-dragging");
+    // The wheel listener exists only while the chord is on: a non-passive wheel listener on every page all the time would make
+    // the browser wait for script on every ordinary scroll.
+    if (!wheeling) { window.addEventListener("wheel", wheel, opts); wheeling = true; }
   };
-  const stop = () => { drag = null; root().classList.remove("rds-dragging", "rds-armed"); };
+  const stop = () => {
+    drag = null;
+    root().classList.remove("rds-dragging", "rds-armed");
+    if (wheeling) { window.removeEventListener("wheel", wheel, opts); wheeling = false; }
+  };
   const end = () => { stop(); swallow = false; };
 
   const down = (e) => {
@@ -79,8 +87,12 @@ function listen(target) {
     const dx = e.deltaX * unit, dy = e.deltaY * unit;
     drag.el.scrollTop += dy;
     drag.el.scrollLeft += dx;
-    drag.top += dy;
-    drag.left += dx;
+    // Re-anchor the drag on where the page really is (the browser clamps at the top and bottom), so a wheel turn past the end
+    // never leaves a dead zone the next drag has to cross first.
+    drag.top = drag.el.scrollTop;
+    drag.left = drag.el.scrollLeft;
+    drag.y = e.clientY;
+    drag.x = e.clientX;
   };
 
   const opts = { capture: true, passive: false };
@@ -90,7 +102,6 @@ function listen(target) {
     [window, "mouseup", up], [window, "pointerup", up],
     [window, "click", click], [window, "auxclick", click],
     [target, "contextmenu", menu], [target, "selectstart", select],
-    [window, "wheel", wheel],
   ];
   on.forEach(([t, type, fn]) => t.addEventListener(type, fn, opts));
   window.addEventListener("blur", end);

@@ -15,9 +15,10 @@ The owner chose one shared gesture for all pages (2026-12-06): **hold left, then
 6. A lone right press still opens the browser menu, Ctrl+click on macOS still opens it, and the menu is held back only while the chord is on or just after it. This is unchanged.
 7. Calling `installPageScroll()` twice (TopMenu and AgentRunLayout on one page) handles each event once. The listeners go only when the last installer is removed.
 8. `shared/agent-run/rightDragScroll.js` becomes a one-line re-export of `installPageScroll` as `installRightDragScroll`. The existing chord tests in `evidenceFive.test.jsx` pass unchanged.
-9. The cursor rule (`html.rds-armed`, `html.rds-dragging`) is in `top-menu.css`, so header-only pages show the grab cursor too.
-10. Pins: `top-menu.sha256`, `top-menu.css.sha256` and `agent-run.sha256` are re-pinned, and the `agent-ui-mocks` copies are byte-equal.
+9. The cursor rule (`html.rds-armed`, `html.rds-dragging`) is in `top-menu.css`, so header-only pages show it too. It is the one standard cursor, `shared/top-menu/page-scroll-cursor.svg`: four arrows (owner 2026-12-06), byte-equal in every sheet that styles the chord (test).
+10. Pins: `shared/top-menu/top-menu.sha256` and `shared/agent-run/agent-run.sha256` are re-pinned, and so are their `agent-ui-mocks` copies. Each copy matches its own pin. `pageScroll.js`, `TopMenu.jsx` and `rightDragScroll.js` are byte-equal in both places; the mocks `top-menu.css` differs from shared on purpose (it lacks the 2026-12-05 Vertical-picker block), so it is not byte-equal.
 11. Docs: final UI standard criterion 27 with a change-log line; §8h rewritten as a dated correction that names what it replaces; `docs/TWO-BUTTON-SCROLL-RECIPE.md` points at the shared helper; the sweep handoff's recipe and tests list the gesture; the top-menu README gets a row.
+12. Review fixes (2026-12-06): the wheel listener exists only while the chord is held; a wheel turn re-anchors the drag on the clamped scroll position (no dead zone); `scripts/revendor-all.mjs` BLOCKS a lab whose new copy imports a file the lab lacks.
 
 ## Unhappy paths
 - **Right pressed first (Chrome on macOS opens the menu on the right press):** no chord, normal menu. Test: a right-only `mousedown` then `contextmenu` is not prevented.
@@ -30,7 +31,7 @@ The owner chose one shared gesture for all pages (2026-12-06): **hold left, then
 ## Out of scope
 - Converting diagram-studio-LAB off its own `useTwoButtonScroll` hook. That is a lab PR after the re-vendor: its hook is removed and the shared one takes over through `TopMenu`.
 - The fleet re-vendor. The Agent + Evidence sweep carries it, one PR per lab.
-- Removing the duplicate cursor rule from `agent-run.css`. Kit round 2 has uncommitted edits in that file; this is a follow-up after round 2 merges.
+- Removing the duplicate cursor rule from `agent-run.css` (kit round 2 has merged; a follow-up).
 
 ## Protected / must not break
 - React Flow box drag and pane pan begun before the chord end cleanly.
