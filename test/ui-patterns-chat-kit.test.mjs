@@ -1,9 +1,9 @@
 // P9 and the family chat kit (rule 31): the shared chat panel's composer is the interface's
 // primary action, so a page whose only non-vendored buttons are the kit's starters + Send has
 // exactly one primary — the Send — and must not fail P9's "no primary action" branch. The kit
-// is vendored byte-for-byte (chat-agent/ChatPanel.jsx), so the mark is its stable data-testid,
-// not a class. A lab that adds its own button to that page WITHOUT a primary of its own still
-// fails: the escape hatch is for the kit's composer, not for unmarked lab buttons.
+// is vendored byte-for-byte (chat-agent/ChatPanel.jsx), so a Send/starter mark counts only when
+// it comes from that imported file. A lab that adds its own button to that page WITHOUT a primary
+// of its own still fails: the escape hatch is for the kit's composer, not for lab-owned buttons.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -48,6 +48,21 @@ test('P9: a page whose only action buttons are the chat kit composer passes (the
   assert.equal(p9.status, 'PASS', `expected PASS, got ${p9.status}: ${p9.detail}`);
 });
 
+test('P9: a lab-owned button cannot forge the kit marks without importing the kit', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chatkit-forgery-'));
+  const lab = path.join(root, 'forgery-lab');
+  fs.cpSync(REACT, lab, { recursive: true });
+  const home = path.join(lab, 'web', 'src', 'pages', 'Home.jsx');
+  const src = fs.readFileSync(home, 'utf8');
+  assert.ok(src.includes('<button type="button" className="primary">Run</button>'), 'fixture Run button changed');
+  fs.writeFileSync(home, src.replace('<button type="button" className="primary">Run</button>',
+    '<button type="button" data-testid="chat-send" className="chat-agent__starter">Send</button>'));
+  const p9 = p9For(lab);
+  assert.equal(p9.status, 'DRIFT', `expected DRIFT, got ${p9.status}: ${p9.detail}`);
+});
+
+// The following two are regression boundary pins, not failing-first mutants: both already
+// drifted before the kit exemption. They prove the exemption does not weaken ordinary P9 rules.
 test('P9: the kit exemption does not launder a lab button without a primary into a pass', () => {
   // Add a plain (non-primary) lab button next to the chat: the page now has a lab action with
   // no primary anywhere — the kit's Send covers the composer, not the lab's own button.

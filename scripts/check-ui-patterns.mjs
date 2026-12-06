@@ -28,7 +28,8 @@
  *   P6  inspector layout (Tester tier): three parts when used
  *   P7  chips: text + a semantic tone from tokens, never colour alone
  *   P9  exactly ONE primary button per view state, judged where components are used (a dialog is its own state)
- *       (a page with no primary passes when its only buttons are a notice's own one recovery button)
+ *       (a page with no primary passes when its only buttons are a notice's own one recovery button,
+ *       or when they come from the imported chat kit, whose Send is the view's primary under rule 31)
  *   P10 button colours read only the shared tokens and resolve to the fixed Ping Red gradient
  *   P11 every modal is a FloatingDialog (advisory)
  *   H1  exactly one h1 and one main landmark
@@ -93,7 +94,7 @@ export const RULES = {
   P4: 'cards are bordered with a token top edge (accent edge optional) and are styled',
   P6: 'inspector layout (tree + form + output) is complete where used; Tester pages that probe use it',
   P7: 'chips carry text and a semantic tone class from tokens, never colour alone',
-  P9: 'exactly one primary button per view state, judged where components are used (a dialog is its own state)',
+  P9: 'exactly one primary button per view state (a dialog is its own state); notice-only buttons and buttons from the imported chat kit may be the only actions',
   P10: 'button colours read only shared tokens; the primary resolves to the fixed Ping Red gradient',
   P11: 'every modal is a FloatingDialog (advisory)',
   H1: 'exactly one h1 and one main landmark',
@@ -2166,9 +2167,13 @@ function ruleP9(u) {
     // The family chat kit (rule 31: the chat is the interface): its composer buttons are the
     // chat's own actions, judged by the kit, not a competing page-action group. The Send is the
     // view's primary (marked by its stable data-testid — the panel is vendored byte for byte),
-    // and the starters are its suggestion chips. Only the panel's own buttons are exempt: a lab
-    // button beside the chat still needs a primary of its own.
-    const kitButtons = content.filter((e) => attrText(e, 'data-testid') === 'chat-send' || hasClass(e, /^chat-agent__starter$/));
+    // and the starters are its suggestion chips. Only buttons actually imported from the kit are
+    // exempt: a lab button beside the chat, or one merely reusing the kit's marks, still fails.
+    const kitButtons = content.filter((e) => {
+      const source = origOf(e).doc?.file || '';
+      if (!/(?:^|\/)chat-agent\/ChatPanel\.jsx$/.test(source)) return false;
+      return attrText(e, 'data-testid') === 'chat-send' || hasClass(e, /^chat-agent__starter$/);
+    });
     if (kitButtons.length && kitButtons.length === content.length) {
       return PASS(R);
     }
