@@ -115,7 +115,7 @@ describe("act names an actor: one rule for the check and the chain", () => {
 
   it("shows the numeric actor in the acting chain, with no No act claim warning", () => {
     render(<TokensView shown={[tok({ jti: "n3", act: { client_id: 12345 } })]} selected={null} onSelect={() => {}} expectAct={always} />);
-    expect(screen.getByTestId("token-act-1")).toHaveAttribute("data-state", "present");
+    expect(screen.queryByTestId("token-act-1")).toBeNull(); // present: nothing new on the card (spec)
     expect(screen.getByTestId("token-card-1").textContent).toMatch(/acting chain: alice → 12345/);
   });
 
