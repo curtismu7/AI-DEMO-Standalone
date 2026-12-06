@@ -28,6 +28,10 @@
 /* ===== toolbar (sequence and reel) ===== */
 .sq-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
 .sq-bar button, .sq-bar select { min-height: 32px; padding: 0 10px; font-size: var(--fs-xs); }
+/* Full screen never sits on a row of its own (criterion 20; mock v2 acceptance, 2026-12-06): the bar's controls wrap inside .sq-bar__main,
+   and the end group (Details, Full screen) keeps the first line's right end. The step detail's header does the same. */
+.sq-bar__main { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1 1 0; min-width: 0; }
+.sq-bar__end { display: flex; align-items: center; gap: 6px; flex: none; margin-left: auto; align-self: flex-start; }
 .sq-grp { display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-xs); }
 .sq-grp button { min-height: 30px; padding: 0 8px; }
 .sq-sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 3px; }
@@ -53,7 +57,8 @@
 .sq-scroll { overflow-x: auto; overflow-y: visible; max-height: none; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
 .sq-svg { display: block; height: auto; max-width: none; }
 .sq-lbtn { cursor: pointer; }
-.sq-lbox { fill: var(--surface); stroke: var(--lane); stroke-width: 2; }
+/* actor boxes, top and bottom: a 3 px outline so the lane colour reads (owner, 2026-12-06: at 2 px mauve and amber read as grey); no fill tint */
+.sq-lbox { fill: var(--surface); stroke: var(--lane); stroke-width: 3; }
 .sq-lbtn:hover .sq-lbox { fill: var(--surface-2); }
 .sq-lbtn:focus-visible { outline: 3px solid var(--focus); }
 .sq-lt { fill: var(--text); font: 700 max(var(--fs-sm), calc(1rem * var(--ev-font))) var(--font-primary); }
@@ -97,6 +102,11 @@ foreignObject .ev-call { pointer-events: none; color: var(--text); font-family: 
 .sq-call .ev-call--compact { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sq-call .ev-call--compact :is(.ev-call__request, .ev-call__tool) { display: inline; white-space: nowrap; }
 .sq-call .ev-call--compact .ev-call__tool { margin-left: 6px; }
+/* The line starts at the sender (right of its lifeline for a call to the right, left of it for one to the left) on the page's own background,
+   so a lifeline or arrowhead never shows through the text (mock v2 acceptance, 2026-12-06). */
+.sq-call { display: flex; justify-content: flex-start; }
+.sq-call[data-dir="left"] { justify-content: flex-end; }
+.sq-call .ev-call--compact { max-width: 100%; padding: 0 4px; border-radius: 4px; background: var(--surface); text-align: start; }
 
 /* actor card: a FloatingDialog (shared/floating-dialog); the lane colour marks its top edge */
 .ev-actorcard-dialog.fd-panel { border-top-color: var(--lane); }
@@ -128,7 +138,9 @@ foreignObject .ev-call { pointer-events: none; color: var(--text); font-family: 
 
 /* ===== step detail ===== */
 .sdp { gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-top-color: var(--accent); border-radius: 10px; background: var(--bg-lab); font-size: max(var(--fs-sm), calc(1rem * var(--ev-scale))); }
-.sdp__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sdp__head { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 8px; }
+.sdp__headmain { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1 1 0; min-width: 0; }
+.sdp__end { display: flex; align-items: center; gap: 8px; flex: none; }
 .sdp__head button { min-height: 32px; padding: 0 10px; font-size: var(--fs-xs); }
 .sdp__num { display: inline-flex; align-items: center; justify-content: center; width: 1.9rem; height: 1.9rem; border-radius: 50%; background: var(--surface-2); color: var(--text); font-weight: 800; box-shadow: inset 0 -3px 0 var(--accent-line); }
 .sdp__title { min-width: 0; }
@@ -149,9 +161,11 @@ foreignObject .ev-call { pointer-events: none; color: var(--text); font-family: 
 .sdp__chg { color: var(--status-ok); font-family: var(--font-primary); font-size: var(--fs-sm); font-weight: 700; }
 .flow-detail { container: flow-detail / inline-size; }
 @media (min-width: 900px) {
-  .sdp__cols[data-rfc="on"] { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 0.9fr); }
-  .sdp__cols[data-rfc="off"] { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
-  .sdp__rfc { padding-left: 16px; border-left: 1px solid var(--border); }
+  /* The Request column gets the room (mock v2 acceptance, 2026-12-06: beside RFC info it was ~180 px at 1600 and URLs wrapped every 18
+     characters): two columns, What happened and Request, with RFC info under both. */
+  .sdp__cols[data-rfc="on"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }
+  .sdp__cols[data-rfc="off"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }
+  .sdp__rfc { grid-column: 1 / -1; padding-top: 12px; border-top: 1px solid var(--border); }
 }
 @container flow-detail (max-width: 699px) {
   .sdp__cols[data-rfc] { grid-template-columns: minmax(0, 1fr); }
@@ -159,6 +173,15 @@ foreignObject .ev-call { pointer-events: none; color: var(--text); font-family: 
 }
 
 @media (max-width: 600px) {
+  /* On a phone the title, Full screen and close keep the first line and the other controls take the full width under it (one control per
+     line in a narrow column otherwise): the main group dissolves into the header, a full-width break goes before the controls. */
+  .sdp__head { flex-wrap: wrap; }
+  .sdp__headmain { display: contents; }
+  .sdp__head > .sdp__num { order: 0; }
+  .sdp__title { order: 1; flex: 1 1 0; }
+  .sdp__end { order: 2; }
+  .sdp__headmain > .ev-spacer { order: 3; flex: 0 0 100%; height: 0; }
+  .sdp__headmain > :not(.sdp__title, .ev-spacer) { order: 4; }
   .sq-bar { gap: 4px; padding: 6px; }
   .sq-actors { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sdp { padding: 10px; }
@@ -213,6 +236,7 @@ foreignObject .ev-call { pointer-events: none; color: var(--text); font-family: 
 .rl2-ref:hover, .rl2-ref:focus-visible { border-color: var(--accent); color: var(--text); }
 
 /* Player */
+.ev-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .rl2-stage { display: grid; gap: 12px; padding: 18px 20px; border: 1px solid var(--border); border-top: 3px solid var(--lane, var(--accent)); border-radius: 14px; background: var(--surface); }
 .rl2-stage__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .rl2-stage__count { display: inline-flex; align-items: center; gap: 8px; }
@@ -278,7 +302,7 @@ foreignObject .ev-call { pointer-events: none; color: var(--text); font-family: 
 /* A lane stroke keeps 3:1 on the Sequence background (--surface) in both themes. In the light theme these lanes miss it (1.3 to 3.0:1 on white),
    so their stroke is mixed toward --text until it passes; every other lane, and every lane in the dark theme, is the lane colour itself.
    The pairs are asserted by test/palette-contrast.test.mjs in the meta repo. */
-.sq, .rl2, .rl2-strip {
+.sq, .rl2, .rl2-strip, .tp-canvas {
   --sq-stroke-page: color-mix(in srgb, var(--lane-page) 90%, var(--text));
   --sq-stroke-hitl: color-mix(in srgb, var(--lane-hitl) 90%, var(--text));
   --sq-stroke-a2a: color-mix(in srgb, var(--lane-a2a) 80%, var(--text));
@@ -295,13 +319,13 @@ foreignObject .ev-call { pointer-events: none; color: var(--text); font-family: 
   --sq-stroke-database: color-mix(in srgb, var(--lane-database) 55%, var(--text));
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) :is(.sq, .rl2, .rl2-strip) {
+  :root:not([data-theme="light"]) :is(.sq, .rl2, .rl2-strip, .tp-canvas) {
     --sq-stroke-page: initial; --sq-stroke-hitl: initial; --sq-stroke-a2a: initial; --sq-stroke-mcp: initial; --sq-stroke-gateway: initial;
     --sq-stroke-credentials: initial; --sq-stroke-idp: initial; --sq-stroke-mcp-as: initial; --sq-stroke-authorize: initial; --sq-stroke-bff: initial;
     --sq-stroke-registry: initial; --sq-stroke-llm: initial; --sq-stroke-api: initial; --sq-stroke-database: initial;
   }
 }
-:root[data-theme="dark"] :is(.sq, .rl2, .rl2-strip) {
+:root[data-theme="dark"] :is(.sq, .rl2, .rl2-strip, .tp-canvas) {
   --sq-stroke-page: initial; --sq-stroke-hitl: initial; --sq-stroke-a2a: initial; --sq-stroke-mcp: initial; --sq-stroke-gateway: initial;
   --sq-stroke-credentials: initial; --sq-stroke-idp: initial; --sq-stroke-mcp-as: initial; --sq-stroke-authorize: initial; --sq-stroke-bff: initial;
   --sq-stroke-registry: initial; --sq-stroke-llm: initial; --sq-stroke-api: initial; --sq-stroke-database: initial;

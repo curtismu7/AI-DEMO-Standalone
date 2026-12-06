@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { callOf, callText, statusOf } from "./calls";
+import { NO_CALL, callOf, callText, statusOf } from "./calls";
 import { visible } from "./safeText";
-import { actorOf, laneStroke, laneVar, readPref, stepKey, txt, verdictWord, verdictState, withSkipped, writePref, readsReal } from "./lanes";
+import { actorOf, labPrefKey, laneStroke, laneVar, readPref, stepKey, txt, verdictWord, verdictState, withSkipped, writePref, readsReal } from "./lanes";
 import "./evidence.css";
 
 // The movie reel as a player (owner chose it 2026-12-06): a stage for the current step (who to whom, the request, what the spec says, why it
@@ -16,7 +16,6 @@ export const SPEEDS = [
   { ms: 2500, label: "Steady" },
   { ms: 4500, label: "Slow" },
 ];
-const K = { speed: "cal.ev.reel.speed2" };
 
 // The request as a demo reads it: method, path and status. The query is left out on the reel stage (criterion 19's compact exception; the
 // full line is in the chip's title and the full address in the step detail). A request recorded as text keeps the shared compact line,
@@ -61,7 +60,7 @@ function Route({ h, hops, big = false, still = false }) {
 function Request({ h, hops }) {
   const q = requestOf(h, hops);
   const tool = h.tool ? <span className="rl2-req__tool">{visible(h.tool)}</span> : null;
-  if (!q) return <span className="rl2-req rl2-req--none" data-testid={`reel-call-${h.n}`}>{txt(h.fact) || "No HTTP call"}{tool}</span>;
+  if (!q) return <span className="rl2-req rl2-req--none" data-testid={`reel-call-${h.n}`}>{txt(h.fact) || NO_CALL}{tool}</span>;
   const line = q.full;
   return (
     <span className="rl2-req" title={`${line}${q.status ? ` → ${q.status}` : ""}${h.tool ? ` · ${visible(h.tool)}` : ""}`} data-testid={`reel-call-${h.n}`}>
@@ -90,12 +89,14 @@ function Teach({ spec }) {
 }
 
 // tools: buttons the evidence column puts at the right end of the controls bar (Details, Full screen), so they need no row of their own.
-export default function MovieReel({ hops = [], selected = null, onSelect, strip = false, holds = "pause", tools = null }) {
+// labId: the lab's id for the remembered speed (criterion 26, lanes.js labPrefKey); EvidenceColumn passes it.
+export default function MovieReel({ hops = [], selected = null, onSelect, strip = false, holds = "pause", tools = null, labId }) {
+  const K = useMemo(() => ({ speed: labPrefKey("cal.ev.reel.speed2", labId) }), [labId]);
   const [speed, setSpeed] = useState(() => Number(readPref(K.speed, (v) => SPEEDS.some((s) => String(s.ms) === v), SPEEDS[1].ms)));
   const [running, setRunning] = useState(false);
   const [showSkipped, setShowSkipped] = useState(false);
   const still = useReducedMotion();
-  useEffect(() => writePref(K.speed, speed), [speed]);
+  useEffect(() => writePref(K.speed, speed), [K, speed]);
 
   const skipped = hops.filter((h) => h.verdict === "skip");
   const shown = useMemo(() => withSkipped(hops, showSkipped), [hops, showSkipped]);
@@ -146,9 +147,11 @@ export default function MovieReel({ hops = [], selected = null, onSelect, strip 
 
   if (!hops.length) return <p className="ev-empty" data-testid="reel-empty">Run a use case to fill the reel.</p>;
 
+  // A step is coloured by its SENDER's lane in every view, as in Sequence (owner, 2026-12-06). In the player the card the stage shows is
+  // always the current one, even before anything is selected (mock v2 acceptance); the strip marks only a step the visitor picked.
   const thumb = (h, cls = "rl2-thumb") => (
-    <button key={h.n} type="button" className={cls} ref={(el) => { frames.current[h.n] = el; }} style={{ "--lane": laneVar(h.to), "--lane-stroke": laneStroke(h.to) }}
-      data-verdict={h.verdict || "ok"} aria-current={h.n === selected ? "step" : undefined} tabIndex={h.n === cur ? 0 : -1}
+    <button key={h.n} type="button" className={cls} ref={(el) => { frames.current[h.n] = el; }} style={{ "--lane": laneVar(h.from), "--lane-stroke": laneStroke(h.from) }}
+      data-verdict={h.verdict || "ok"} aria-current={h.n === (strip ? selected : cur) ? "step" : undefined} tabIndex={h.n === cur ? 0 : -1}
       aria-label={`Step ${h.n}, ${txt(h.title)}, ${verdictWord(h.verdict)}`} data-testid={`frame-${h.n}`}
       onClick={() => { setRunning(false); onSelect?.(h.n); }} onKeyDown={(e) => onKey(e, h.n)}>
       <span className="rl2-thumb__top"><span className="rl2-n">{h.n}</span><Verdict v={h.verdict} /></span>
@@ -164,6 +167,7 @@ export default function MovieReel({ hops = [], selected = null, onSelect, strip 
   const step = shown[at];
   const controls = (
     <div className="sq-bar rl2-bar" role="toolbar" aria-label="Movie reel controls">
+      <span className="sq-bar__main">
       <button type="button" onClick={() => go(-1)} disabled={at <= 0} aria-label="Previous step">‹ Prev</button>
       <button type="button" className="primary" onClick={toggleRun} aria-disabled={still || (atEnd && waiting) ? "true" : undefined}
         aria-describedby={still ? "rl2-still-why" : undefined} data-state={running ? "running" : "paused"}>{running ? "Pause" : atEnd && !waiting ? "Replay" : "Play"}</button>
@@ -172,7 +176,8 @@ export default function MovieReel({ hops = [], selected = null, onSelect, strip 
       <label className="sq-speed">Speed{" "}
         <select aria-label="Walk-through speed" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>{SPEEDS.map((s) => <option key={s.ms} value={s.ms}>{s.label}</option>)}</select>
       </label>
-      {tools && <><span className="ev-spacer" />{tools}</>}
+      </span>
+      {tools && <span className="sq-bar__end">{tools}</span>}
     </div>
   );
   const progress = (
@@ -188,7 +193,9 @@ export default function MovieReel({ hops = [], selected = null, onSelect, strip 
 
       {step && (
         <>
-          <article className="rl2-stage" style={{ "--lane": laneVar(step.to) }} aria-live="polite" data-testid="reel-stage">
+          {/* a screen reader hears the step number and title only, never the whole stage with its teaching text on every step */}
+          <p className="ev-sr" aria-live="polite" data-testid="reel-announce">{`Step ${step.n} of ${shown.length}: ${txt(step.title)}`}</p>
+          <article className="rl2-stage" style={{ "--lane": laneVar(step.from) }} data-testid="reel-stage">
             <header className="rl2-stage__head">
               <span className="rl2-stage__count"><span className="rl2-n rl2-n--big">{step.n}</span><span className="ev-muted">of {shown.length}</span></span>
               <Verdict v={step.verdict} />
