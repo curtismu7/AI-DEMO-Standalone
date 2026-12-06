@@ -189,10 +189,18 @@ Worked example: poppy-demo-LAB branch `mock/evidence-agent-v2` at the commit tra
    - `video/take.py` sends `agent-run:take` after each page load: `page.evaluate("on => window.dispatchEvent(new CustomEvent('agent-run:take', { detail: { on } }))", True)`, and `False` in its `finally` (poppy `video/take.py`).
    - Keep the ids takes drive: `aside.reel-vertical`, `evtab-*`, `frame-<n>`, `movie-reel`, `row-<n>`, `topology-canvas`; or update every take and e2e that uses a changed one in this PR (criterion 26, Protected "Takes keep working").
 8. **Delete lab CSS that restyles the kit:** any `.agentcol`, `.evcol`, `.turn`, `.composer` rules of the lab's own (agent-run README), and any rule on the removed reel markup (section 5.6).
+9. **One top menu (criterion 28; spec `docs/specs/2026-12-06-top-menu-standard.md`).** Do this once `shared/top-menu` on main has `ShellBar.jsx`. Until then, write `PARKED: ShellBar not merged` for this item.
+   - Re-vendor `shared/top-menu` (every file in its pin) and re-pin.
+   - Replace the lab's `<header className="shell-bar">…</header>` with `<ShellBar … />`. Pass the nav as `nav`, not as `children`.
+   - Pass controls only through the catalogue's props: `demoStory` instead of a `StoryToggle`, `returnTo` instead of a `ReturnLink`, `vertical` (it shows in the View menu as Business).
+   - Delete from the bar: `ShelfLink`, `VerifyMark`, `ModeToggle`, any theme toggle, the MOCK/REAL chip by the brand, and a Talk track tab when the lab has the Talk track toggle.
+   - Move a Speed picker, Quick checks or a view switch out of the bar, into the page.
+   - Delete every lab CSS rule on the bar (`.shell-bar`, `.shell-brand`, `.top-menu`, `.tbtn`, `.pop`, `.sheet`, the bar's `.seg`).
+   - Run `node scripts/check-agent-standard.mjs --lab <lab>` from the meta checkout. Criterion 28 must say PASS (or N/A until the check is merged; say so).
 
 ### c. Teaching leaves the demo view
 
-Owner rule (criterion 26, "Teaching stays out of the demo's way"; tracker header): talk tracks, training, long explanations and spec text go on the lab's other tabs (a Talk track tab, a Learn tab, or a dialog), never in the agent column or above the evidence. Your lab's list is in the survey's `teachingOnDemoView` and in tracker section 5. Move the text; do not delete it. The chat's greeting stays (criterion 21). The reel's Teach block and the token glossary stay: they live inside their views.
+Owner rule (criterion 26, "Teaching stays out of the demo's way"; tracker header): talk tracks, training, long explanations and spec text go on the lab's other tabs (a Learn tab) or in a dialog (the Talk track toggle opens one; criterion 28 drops the Talk track tab), never in the agent column or above the evidence. Your lab's list is in the survey's `teachingOnDemoView` and in tracker section 5. Move the text; do not delete it. The chat's greeting stays (criterion 21). The reel's Teach block and the token glossary stay: they live inside their views.
 
 ### d. PingAir brand, in the same PR, when the lab still shows an older airline name
 
@@ -271,6 +279,7 @@ Checklist (each a line in the PR, PASS or FAIL with what you saw):
 - [ ] Story with Play for me from the default tab reaches every bubble (`shared/story/tools/walk.py`, `play.py`), where the lab has Story.
 - [ ] PingAir Airlines on the default page, wrapping (not clipped) at 375, where step d applied.
 - [ ] No console errors from the lab. (DiagramKit `ArrowNoLabel` React prop warnings are a known shared-kit defect: list them, do not fix them in the lab.)
+- [ ] **28:** one header row at 1600, 1100, 900, 600 and 375, light and dark: brand and tabs left; tools in the catalogue order; the View menu is the only theme control; no red control in the bar; 56px from 600 up, at most 64px at 375; below 600 the Menu sheet holds every tool but Mode. (`PARKED` with item b9.)
 - [ ] No sideways scroll at 1600, 1280, 900, 768 and 375, light and dark (criteria 20 and 24); 1100 is for the Sequence label check.
 
 ### h. Independent review

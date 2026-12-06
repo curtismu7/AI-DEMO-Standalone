@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Top menu standard</title>
 <!--
-  Mock for docs/specs/2026-12-06-top-menu-standard.md (draft, for the owner's review; not approved).
+  Mock for docs/specs/2026-12-06-top-menu-standard.md (approved by the owner 2026-12-06; criterion 28).
   A working mock: never vendor this page or its script. One page, two modes:
     - the review page (default);
     - a single bar, for the width frames: ?bar=max|min|long&w=<px>&theme=light|dark&open=none|view|help|sheet&state=rest|pressed|locked
@@ -359,13 +359,13 @@
   <div id="live" class="live"></div>
   <main class="page" id="top">
     <div class="page-head">
-      <p class="section-label">Draft for the owner, 2026-12-06. Spec: docs/specs/2026-12-06-top-menu-standard.md</p>
+      <p class="section-label">Agreed by the owner, 2026-12-06 (criterion 28). Spec: docs/specs/2026-12-06-top-menu-standard.md</p>
       <h1>Top menu: one header bar for every lab</h1>
       <p>The bar above is live: every control works, the View and Help menus open, and the Menu sheet opens when the bar is narrow. Its controls are numbered as in the spec's catalogue; pick an entry in the Catalogue panel (beside the page when it is wide, at the end when narrow) to outline it. Everything below is the same bar in fixed-width frames.</p>
     </div>
     <div class="layout">
       <div class="frames">
-        <nav class="toc" aria-label="On this page"><a href="#widths-light">Widths, light</a><a href="#widths-dark">Widths, dark</a><a href="#states">Every control, every state</a><a href="#open">Menus and sheet open</a><a href="#maxmin">Maximum and minimum</a><a href="#guard">Long name, seven tabs</a><a href="#questions">Owner questions</a></nav>
+        <nav class="toc" aria-label="On this page"><a href="#widths-light">Widths, light</a><a href="#widths-dark">Widths, dark</a><a href="#states">Every control, every state</a><a href="#open">Menus and sheet open</a><a href="#maxmin">Maximum and minimum</a><a href="#guard">Long name, seven tabs</a><a href="#questions">Owner answers</a></nav>
         <section class="block" id="widths-light" aria-labelledby="h-wl"><header><h2 id="h-wl" class="theme-h">Widths, light theme</h2><p>The maximum set at 1600, 1100, 900, 600 and 375. Labels hide below 1300; Demo | Story becomes one Story toggle below 1100; nav moves into the sheet when it no longer fits (here at 900); below 600 only Mode and Menu stay.</p></header><div class="frames">${widths("light")}</div></section>
         <section class="block" id="widths-dark" aria-labelledby="h-wd"><header><h2 id="h-wd">Widths, dark theme</h2><p>The bar is the same navy in both themes; only the popover and the sheet follow the theme.</p></header><div class="frames">${widths("dark")}</div></section>
         <section class="block" id="states" aria-labelledby="h-st"><header><h2 id="h-st">Every control, every state</h2><p>Selected is a neutral fill and a light underline, never red. No control in the bar is red; the logo mark and the rule under the bar are the only red.</p></header>${strip(stateRows)}</section>
@@ -386,7 +386,7 @@
           </div></section>
         <section class="block" id="guard" aria-labelledby="h-gd"><header><h2 id="h-gd">A 65-character name and seven tabs</h2><p>The overflow guard applies the next step early, so the bar stays one row: at 1600 the labels go, at 1100 the nav moves to the sheet. The name ends in an ellipsis and keeps its full text in the tooltip.</p></header>
           <div class="frames">${frame("bar=long&theme=light&state=rest", 1600, 64, "long lab")}${frame("bar=long&theme=dark&state=rest", 1100, 64, "long lab")}${frame("bar=long&theme=light&state=rest", 375, 64, "long lab")}</div></section>
-        <section class="block" id="questions" aria-labelledby="h-q"><header><h2 id="h-q">Owner questions, with the recommendation this mock shows</h2></header>
+        <section class="block" id="questions" aria-labelledby="h-q"><header><h2 id="h-q">The owner's answers (2026-12-06), as this mock shows them</h2></header>
           <div class="qs">${QS.map(([q, r]) => `<div class="q"><b>${q}</b><span>${r}</span></div>`).join("")}</div></section>
       </div>
       <aside class="side" aria-labelledby="h-cat">

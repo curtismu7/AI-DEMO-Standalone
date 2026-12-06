@@ -1,7 +1,7 @@
 # Top menu standard: one header bar for every lab
 
-**Status:** draft, for the owner's review (steps 1 to 3: audit, standard, mock). Nothing in `shared/` or any lab changes
-until the owner answers the questions in §6 and says go.
+**Status:** agreed. The owner approved this standard on 2026-12-06 ("Top Menu standard looks great add it"), with all eight
+recommendations in §6. It is criterion 28 of the final UI standard.
 **Owner:** the owner decides; the owner questions are in §6.
 **Extends:** `docs/specs/2026-11-29-final-ui-standard.md` §5 ("Header and mode"). Where this file and §5 differ, §6
 lists the difference as a question; nothing in §5 is overridden silently.
@@ -295,7 +295,11 @@ mark and name.
 - rename a control or change its type ("Presenter (P)", a Theme select, a Mode select);
 - edit a vendored `TopMenu.jsx` / `top-menu.css` / `ShellBar.jsx` (2 labs run edited copies).
 
-## 6. Owner questions (each with a recommendation)
+## 6. Owner answers (2026-12-06)
+
+The owner accepted every recommendation below on 2026-12-06. The overflow guard (§4) and the nav on the left stay too.
+
+### The questions as asked, each with its recommendation (now the decision)
 
 1. **Q1 Tool order.** Three orders exist: §5/after-shell (Mode, Present, Help, View, Shelf), TopMenu code (Mode,
    Vertical, Present, Talk track, Shelf, Help, View, version, Postman, Reset) and the full-app mock (What's new, Mode,
@@ -350,7 +354,7 @@ tool row, so the 13 labs that pass their nav there, q4-targets and mock v2 show 
   no red in the bar (computed style against `--accent`); 56px at 1600/1100/900/600 and ≤64px at 375 with a 60-character
   name and seven tabs; Escape and outside click for the View and Help menus.
 
-## 8. Proposed criterion 28
+## 8. Criterion 28 (added to the standard on 2026-12-06; the standard's wording is the one that counts)
 
 > **28. One header bar** (owner, 2026-12-06: "one standard that every lab follows, down to each control's type"; spec
 > `docs/specs/2026-12-06-top-menu-standard.md`). Every lab draws its header with the shared `ShellBar`/`TopMenu` at or
@@ -360,7 +364,7 @@ tool row, so the 13 labs that pass their nav there, q4-targets and mock v2 show 
 > red in the bar; no lab CSS on the bar; 56px from 600px up and at most 64px at 375, one row, never wrapping. Tests:
 > the TopMenu tests in §7; in the browser, the walk in §10 at 1600, 1100, 900, 600 and 375 in both themes.
 
-## 9. Proposed machine check (criterion 28 in `scripts/check-agent-standard.mjs`, PR #1030)
+## 9. Machine check (criterion 28 in `scripts/check-agent-standard.mjs`; built after PR #1030 merges)
 
 Static, per lab, PASS / FAIL / N/A with file:line, held labs only (same `--enforce` / enforced-list rules as 24 to 27):
 - **N/A** when the lab has no `web/src` UI (status pages on the waiver list).
@@ -379,7 +383,7 @@ Static, per lab, PASS / FAIL / N/A with file:line, held labs only (same `--enfor
 - **Browser-only (listed, not checked here):** order and types as rendered, heights, no wrap, colours; they run in
   `scripts/ui-walk.mjs` (§10).
 
-## 10. Sweep handoff step to add
+## 10. Sweep handoff step (added to `docs/HANDOFF-2026-12-06-agent-evidence-sweep.md` step b9 and the step g checklist)
 
 Add to the agent-UI sweep handoff (tracker `~/Development/AGENT-UI-SWEEP-TRACKER.md`) and to
 `docs/CONVERT-A-LAB-TO-FINAL-UI.md`, as one step after the kit re-vendor:
