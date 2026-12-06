@@ -20,6 +20,12 @@ whenever you bump VERSION; never edit an old entry.
 
 <!-- SHELF RELEASES BELOW — newest first, one "## version" heading per release -->
 
+## 3.38 (2026-12-06)
+
+**Fixed**
+
+- Shared TopMenu accepts an opt-in `shelf.apiUrl`, so an explicitly path-hosted lab asks its own `/api/shelf`. Native/default requests keep `/api/shelf`, credentials and no-link failure behavior unchanged.
+
 ## 3.37 (2026-12-06)
 
 **New labs**

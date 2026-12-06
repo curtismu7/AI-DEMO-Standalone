@@ -17,10 +17,10 @@ Row: 1. `mode` — Mock | Real SEGMENTED control (neutral; Real shows a lock and
         visually hidden 600–1199px)
      4. `talkTrack` — talk-track/script toggle
      5. `shelfUrl` — Shelf link with the external icon (label hidden 600–1199px). A lab without the
-        URL at hand passes `shelf` instead (`true`, or `{ headers, credentials }` when every request
-        must carry the lab's headers): TopMenu asks the lab's `GET /api/shelf` (vendor
-        `shared/shelf-link-server`) once and shows the link when that returns a URL. The request sends cookies (`credentials`
-        defaults to `"same-origin"`), so behind the lab-proxy the `lab` cookie routes it to the lab
+        URL at hand passes `shelf` instead (`true`, or `{ apiUrl, headers, credentials }` for an opt-in
+        explicit path or when every request must carry the lab's headers). Without `shelf.apiUrl` TopMenu asks the lab's native `GET /api/shelf` (vendor
+        `shared/shelf-link-server`) once and shows the link when that returns a URL. With `shelf.apiUrl` that explicit URL is used instead. The request sends cookies (`credentials`
+        defaults to `"same-origin"`); without an explicit URL, the lab-proxy's `lab` cookie routes it to the lab
         itself. Use it in place
         of a `<ShelfLink/>` child, never with one
      6. `help` — the lab's documentation (icon button; a link when `href` is given, otherwise

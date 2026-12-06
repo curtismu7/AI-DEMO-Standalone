@@ -32,10 +32,11 @@ test('the phone sheet and the View popover are positioned against the bar, not t
   assert.match(rules('.top-menu .pop'), /right:\s*16px/);
 });
 
-test('the shelf prop asks /api/shelf with the lab headers; without it TopMenu makes no request', () => {
+test('the shelf prop supports an explicit same-lab endpoint and preserves the native default', () => {
   assert.match(jsx, /const askShelf = Boolean\(shelf\) && !shelfUrl;/);
   assert.match(jsx, /if \(!askShelf \|\| typeof fetch !== "function"\) return undefined;/);
-  assert.match(jsx, /fetch\("\/api\/shelf", \{ credentials: opts\.credentials \|\| "same-origin", headers: \{ Accept: "application\/json", \.\.\.\(extra \|\| \{\}\) \} \}\)/);
+  assert.match(jsx, /fetch\(opts\.apiUrl \|\| "\/api\/shelf", \{ credentials: opts\.credentials \|\| "same-origin", headers: \{ Accept: "application\/json", \.\.\.\(extra \|\| \{\}\) \} \}\)/);
+  assert.doesNotMatch(jsx, /labCookie|document\.cookie|headers\.referer|setCookie/i, 'the host path is supplied; proxy cookie/referer lookup is not recreated');
 });
 
 test('the phone sheet gives its Shelf and Help links the same box as its buttons, and only in the sheet', () => {
