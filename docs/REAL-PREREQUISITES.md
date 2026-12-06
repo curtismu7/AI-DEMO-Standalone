@@ -93,6 +93,11 @@ Each lab below lists the extra names it wants.
   `VTL_REAL_ENV_ID`, `VTL_REAL_WORKER_CLIENT_ID`, `VTL_REAL_WORKER_CLIENT_SECRET` (write-only), `VTL_REAL_USER_ID`,
   `VTL_REAL_POLICY_ID` in the lab's own `.env`; the person completes Web Verify in their own browser. Unset keeps
   Real refused (409). UNVERIFIED until that run. README "Mock and Real", `.env.example`.
+- `recognize-LAB`: owner-run Real against an environment with PingOne Recognize: `RECOGNIZE_P1_ENV_ID`,
+  `RECOGNIZE_P1_REGION`, `RECOGNIZE_SIGNIN_CLIENT_ID`, `RECOGNIZE_SIGNIN_CLIENT_SECRET` (write-only),
+  `RECOGNIZE_SIGNIN_USERNAME` (pi.flow sign-in), `RECOGNIZE=1`, `RECOGNIZE_CUSTOMER`, `RECOGNIZE_SERVICE_URL`,
+  `RECOGNIZE_JWKS_URL` in the lab's own `.env`. Any placeholder keeps Real off and names the missing setting. The
+  agent, rules and tools stay simulated. UNVERIFIED until that run. README "Mock and Real", `.env.example`.
 - **NOT YET STANDALONE: owner-run Real.** `pingcli-LAB`, `pingone-events-LAB` read `PINGONE_CLIENT_ID` and
   `PINGONE_CLIENT_SECRET`, but `scripts/pingone-setup.sh` writes `PINGONE_WORKER_CLIENT_ID` and
   `PINGONE_WORKER_CLIENT_SECRET`, so a colleague's setup does not fill them. Fill the lab's `.env` by hand from the
