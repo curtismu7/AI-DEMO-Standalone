@@ -29,7 +29,7 @@ Per lab it prints PASS, FAIL or N/A for each criterion, with the file and line o
 | 27 | `27.gesture` | lab-own JS has `useTwoButtonScroll`, `canvas--grabbing` or a `buttons === 3` handler |
 | 27 | `27.cursor` | lab-own CSS has a rule for the chord (`rds-armed`, `rds-dragging`, `canvas--grab*`) |
 
-Lab-own code is everything under `web/src` except `node_modules`, `dist`, `*.test.*` files and the files the lab vendored from `shared/` (files in a kit folder whose names the shared package has). Notes (never fail): a `viewContent` override of a shared view, a prop spread on `EvidenceColumn`.
+Lab-own code is everything under `web/src` except `node_modules`, `dist`, `*.test.*` files and vendored files: the kit files a kit check judges by hash, and any `web/src/<pkg>/<file>` equal byte for byte to `shared/<pkg>/<file>`. History versions count only from commits that carry the marker file (a branch started before the criterion and merged after it is not a version of it). Notes (never fail): a `viewContent` override of a shared view, a prop spread on `EvidenceColumn`.
 
 ## Enforcement
 - `scripts/agent-standard-enforced.txt` lists labs held to the checks in the meta CI; it starts empty, so main stays green while the fleet converts. A listed lab that fails, or (with `--require-checkout`) is not checked out, fails the run. Every other lab is advisory and exits 0.

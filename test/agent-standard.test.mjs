@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
 import { checkLab, jsxTags, cssSelectors, parsePin, main, makeHistory } from '../scripts/check-agent-standard.mjs';
 
 const META = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -194,7 +195,54 @@ test('main: advisory exits 0, --enforce and the enforced list exit 1, --require-
   fs.writeFileSync(list, 'bad-LAB\n');
   assert.equal(main(['--root', TMP, '--lab', 'bad-LAB', '--enforced', list], log), 1);
   fs.writeFileSync(list, 'not-here-LAB\n');
-  assert.equal(main(['--root', TMP, '--lab', GOOD.dir, '--enforced', list], log), 0);
-  assert.equal(main(['--root', TMP, '--lab', GOOD.dir, '--enforced', list, '--require-checkout'], log), 1);
+  const emptyRoot = fs.mkdtempSync(path.join(TMP, 'root-'));
+  assert.equal(main(['--root', emptyRoot, '--enforced', list], log), 0);
+  assert.equal(main(['--root', emptyRoot, '--enforced', list, '--require-checkout'], log), 1);
   assert.ok(out.some((l) => /held lab not checked out: not-here-LAB/.test(l)));
+});
+
+test('jsxTags: an apostrophe in a comment or in JSX text does not swallow the next props or tags', () => {
+  const text = '<E onPick={() => {\n  // don\'t keep\n  pick(n);\n}} views={["sequence"]} />\n<E a={ok && <p>Don\'t</p>} defaultView="flow" />';
+  const t = jsxTags(text, 'E');
+  assert.equal(t.length, 2);
+  assert.deepEqual(t[0].attrs.map((a) => a.name), ['onPick', 'views']);
+  assert.deepEqual(t[1].attrs.map((a) => a.name), ['a', 'defaultView']);
+});
+
+test('27.gesture: the masked chord test `(e.buttons & 3) === 3` in lab code fails', () => {
+  assert.equal(status(res(lab(({ w }) => w('web/src/chord.js', 'export const on = (e) => (e.buttons & 3) === 3;\n'))), '27.gesture'), 'FAIL');
+});
+
+test('vendored means equal bytes: a same-named file in web/src/<pkg> with other bytes is scanned', () => {
+  const r = res(lab(({ w }) => w('web/src/story/story.css', '.agentcol-split { display: none; }\n')));
+  assert.equal(status(r, '24.css'), 'FAIL');
+});
+
+test('25.css: a lab class that merely contains start-over is not the kit control', () => {
+  assert.equal(status(res(lab(({ w }) => w('web/src/app.css', '.wizard-start-over { color: red; }\n'))), '25.css'), 'PASS');
+});
+
+test('25.startover: a spread onto the kit tag is a NOTE, not a FAIL', () => {
+  const r = res(lab(({ app }) => app((a) => a.replace(' onStartOver={() => live.reset()}', ' {...rest}'))));
+  assert.equal(status(r, '25.startover'), 'NOTE');
+});
+
+// Needs full history (the meta CI agent-standard job fetches it; the shallow test job skips this).
+const shallow = (() => { try { return execFileSync('git', ['-C', META, 'rev-parse', '--is-shallow-repository'], { encoding: 'utf8' }).trim() !== 'false'; } catch { return true; } })();
+test('24.kit history: a version from before the marker fails, an older one since the marker passes', { skip: shallow && 'shallow clone' }, () => {
+  const git = (...a) => execFileSync('git', ['-C', META, ...a], { encoding: 'buffer', maxBuffer: 64 << 20 });
+  const mark = git('log', '--diff-filter=A', '--format=%H', '--', 'shared/agent-run/useAgentPlacement.js').toString().trim().split('\n').pop();
+  const vend = (commit) => (ctx) => {
+    const dir = path.join(ctx.dir, 'web/src/agent-run');
+    fs.rmSync(dir, { recursive: true });
+    for (const f of parsePin(git('show', `${commit}:shared/agent-run/agent-run.sha256`).toString()).keys()) {
+      fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+      fs.writeFileSync(path.join(dir, f), git('show', `${commit}:shared/agent-run/${f}`));
+    }
+  };
+  assert.equal(status(res(lab(vend(`${mark}^`))), '24.kit'), 'FAIL');
+  assert.equal(status(res(lab(vend(mark))), '24.kit'), 'PASS');
+  // a commit that has the newer evidence work but not the agent column (#989's branch before #987) is no 24 version
+  const side = git('log', '--diff-filter=A', '--format=%H', '--', 'shared/evidence/RunRecord.jsx').toString().trim().split('\n').pop();
+  try { git('cat-file', '-e', `${side}:shared/agent-run/useAgentPlacement.js`); } catch { assert.equal(status(res(lab(vend(side))), '24.kit'), 'FAIL'); }
 });

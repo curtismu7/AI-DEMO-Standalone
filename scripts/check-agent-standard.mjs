@@ -44,9 +44,9 @@ const MARK_27 = 'shared/top-menu/pageScroll.js';         // criterion 27, one pa
 const TOP_MENU_FILES = ['TopMenu.jsx', 'pageScroll.js', 'top-menu.css'];
 
 const CSS_24 = /\.agentcol(?:-split|-slot|-edge|-away|-home|-window|-dragging|-resizing|--floating|--window|__tools?\b|__putback|__edge)|data-agent-(?:place|sized)/;
-const CSS_25 = /\.agentcol(?:__controls|__switch|__track|__startover|--result-only)|\.turn__hidden-steps|start-over|steps-switch/;
+const CSS_25 = /\.agentcol(?:__controls|__switch|__track|__startover|--result-only)|\.turn__hidden-steps|data-testid\s*=\s*["']?(?:start-over|steps-switch|steps-hidden)\b/;
 const CSS_27 = /rds-armed|rds-dragging|canvas--grab/;
-const JS_27 = /useTwoButtonScroll|canvas--grabbing|\bbuttons\s*===?\s*3\b/;
+const JS_27 = /useTwoButtonScroll|canvas--grabbing|\bbuttons\s*===?\s*3\b|\bbuttons\s*&\s*3\b/;
 
 const SKIP_DIR = new Set(['node_modules', 'dist', 'build', 'coverage', '.git']);
 const SRC_EXT = /\.(jsx?|tsx?|mjs)$/;
@@ -90,16 +90,21 @@ export function makeHistory(meta) {
     const seen = new Set();
     const add = (text, at) => { if (text == null || seen.has(text)) return; seen.add(text); const m = parsePin(text); if (m.size) out.push({ at, files: m }); };
     if (!fs.existsSync(path.join(meta, markRel))) { cache.set(key, { missing: markRel, list: [] }); return cache.get(key); }
+    let shallow = false;
+    try { shallow = git('rev-parse', '--is-shallow-repository').trim() === 'true'; } catch { /* no git */ }
     let mark = '';
-    try { mark = git('log', '--diff-filter=A', '--format=%H', '--', markRel).trim().split('\n').pop() || ''; } catch { /* no git */ }
+    if (shallow) notes.add('history: shallow clone, current pin only (fetch full history to accept older versions since each criterion)');
+    else try { mark = git('log', '--diff-filter=A', '--format=%H', '--', markRel).trim().split('\n').pop() || ''; } catch { /* no git */ }
     if (mark) {
       try { add(git('show', `${mark}:${pinRel}`), mark.slice(0, 8)); } catch { /* pin did not exist at the marker */ }
       try {
         for (const c of git('log', '--format=%H', `${mark}..HEAD`, '--', pinRel).trim().split('\n').filter(Boolean)) {
+          // Only commits that carry the marker: a branch started before the criterion and merged after it is not a version of it.
+          try { git('cat-file', '-e', `${c}:${markRel}`); } catch { continue; }
           try { add(git('show', `${c}:${pinRel}`), c.slice(0, 8)); } catch { /* deleted in that commit */ }
         }
       } catch { /* shallow */ }
-    } else notes.add('history: current pin only (no git history for the marker file)');
+    } else if (!shallow) notes.add('history: current pin only (no git history for the marker file)');
     if (fs.existsSync(path.join(meta, pinRel))) add(fs.readFileSync(path.join(meta, pinRel), 'utf8'), 'working tree');
     cache.set(key, { list: out });
     return cache.get(key);
@@ -116,31 +121,25 @@ function findKitDir(files, kit) {
   return named || [...dirs.entries()].sort((a, b) => b[1] - a[1])[0][0];
 }
 
-const SHARED_NAMES = new Map();
-// A file is vendored when it sits in a web/src/<x> folder and shared/<x>/ (or the kit found for that folder) has that name.
+// Vendored (left out of the lab-own scans): a file of a kit whose bytes a kit check judges (agent-run, evidence, diagram-kit,
+// diagram-kit/animation: the files of the current pin; top-menu: TopMenu.jsx, pageScroll.js, top-menu.css), or any file under
+// web/src/<pkg>/ that equals shared/<pkg>/ byte for byte. A same-named file with other bytes is the lab's own and is scanned.
 function vendoredSet(lab, files, kitDirs, meta) {
   const set = new Set();
   const src = path.join(lab, 'web', 'src');
-  const sharedNames = (pkg) => {
-    const key = `${meta}|${pkg}`;
-    if (!SHARED_NAMES.has(key)) {
-      const d = path.join(meta, 'shared', pkg);
-      SHARED_NAMES.set(key, fs.existsSync(d) && fs.statSync(d).isDirectory() ? new Set(walk(d).map((f) => path.relative(d, f))) : null);
-    }
-    return SHARED_NAMES.get(key) || new Set();
-  };
-  const byDir = new Map(Object.entries(kitDirs).filter(([, d]) => d).map(([k, d]) => [d, k]));
+  const judged = new Map();
+  for (const [kit, dir] of Object.entries(kitDirs)) {
+    if (!dir) continue;
+    let names = TOP_MENU_FILES;
+    if (kit !== 'top-menu') { try { names = [...parsePin(fs.readFileSync(path.join(meta, KITS[kit].pin), 'utf8')).keys()]; } catch { names = []; } }
+    for (const n of names) judged.set(path.join(dir, n), kit);
+  }
   for (const f of files) {
-    const dir = path.dirname(f);
-    const kit = byDir.get(dir);
-    if (kit && sharedNames(kit).has(path.basename(f))) { set.add(f); continue; }
+    if (judged.has(f)) { set.add(f); continue; }
     const r = path.relative(src, f).split(path.sep);
-    if (r.length >= 2 && r[0] !== '..') {
-      for (let i = r.length - 1; i >= 1; i -= 1) {
-        const pkg = r.slice(0, i).join('/');
-        if (sharedNames(pkg).has(r.slice(i).join('/'))) { set.add(f); break; }
-      }
-    }
+    if (r.length < 2 || r[0] === '..') continue;
+    const twin = path.join(meta, 'shared', ...r);
+    if (fs.existsSync(twin) && fs.statSync(twin).isFile() && sha(twin) === sha(f)) set.add(f);
   }
   return set;
 }
@@ -160,7 +159,10 @@ export function jsxTags(text, name) {
       const start = i;
       while (i < text.length) {
         const c = text[i];
-        if (c === '"' || c === "'" || c === '`') { skipStr(c); continue; }
+        if (c === '/' && text[i + 1] === '/') { while (i < text.length && text[i] !== '\n') i += 1; continue; }
+        if (c === '/' && text[i + 1] === '*') { const e = text.indexOf('*/', i + 2); i = e < 0 ? text.length : e + 2; continue; }
+        // A quote opens a string only where an expression can start, so the apostrophe in JSX text ("Don't") is not one.
+        if (c === '`' || ((c === '"' || c === "'") && /[\s(,=:[!&|?{}+;]/.test(text[i - 1] || ' '))) { skipStr(c); continue; }
         if (c === '{') depth += 1;
         else if (c === '}') { depth -= 1; if (depth === 0) { i += 1; return text.slice(start, i); } }
         i += 1;
@@ -303,8 +305,10 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
     criteria['24'] = { status: roll(r24), rows: r24 };
 
     const so = [...layouts, ...columns].find((t) => t.attrs.some((a) => a.name === 'onStartOver'));
+    const spreadTag = [...layouts, ...columns].find((t) => t.spread);
     const r25 = [{ ...kit24, check: '25.kit' },
       so ? { status: 'PASS', check: '25.startover', msg: 'passes onStartOver', where: `${rel(lab, so.f)}:${so.attrs.find((a) => a.name === 'onStartOver').line}` }
+        : spreadTag ? { status: 'NOTE', check: '25.startover', msg: 'onStartOver is not visible: props are spread onto the kit tag (a wrapper); the browser checklist confirms Start over', where: `${rel(lab, spreadTag.f)}:${spreadTag.line}` }
         : { status: 'FAIL', check: '25.startover', msg: 'no <AgentRunLayout> or <AgentColumn> passes onStartOver: Start over shows as unavailable' },
       ...cssHits('25.css', CSS_25, 'lab CSS restyles the steps switch or Start over')];
     if (!r25.some((r) => r.check === '25.css')) r25.push({ status: 'PASS', check: '25.css', msg: 'no lab CSS on the steps switch or Start over' });
@@ -392,8 +396,9 @@ export function main(argv = process.argv.slice(2), log = console.log) {
   let code = 0;
   const missing = [];
   for (const r of results) if (!r.skipped && held(r) && Object.values(r.criteria).some((c) => c.status === 'FAIL')) code = 1;
-  for (const r of results) if (r.skipped && held(r) && (has('--require-checkout') || has('--enforce'))) { missing.push(r.lab); code = 1; }
-  if (has('--require-checkout')) {
+  // A held lab with no web/src is missing only where the run guarantees a checkout (meta CI); under --enforce alone it has no web UI.
+  for (const r of results) if (r.skipped && enforced.has(r.lab) && has('--require-checkout')) { missing.push(r.lab); code = 1; }
+  if (has('--require-checkout') && !named.length) {
     for (const l of enforced) if (!results.some((r) => r.lab === l && !r.skipped) && !missing.includes(l)) { missing.push(l); code = 1; }
   }
   if (has('--json')) { log(JSON.stringify({ meta, root, notes: [...history.notes], missing, results }, null, 1)); return code; }
