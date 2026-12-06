@@ -1,5 +1,7 @@
 # Todo for Kimi: the agent chat drives the demo (2026-12-05)
 
+> **Superseded 2026-12-06 by the Agent + Evidence standard (criteria 20-26).** Do not start a chat-only `chat/agent-driver` PR from this page. Every lab not yet done goes through the Agent + Evidence sweep: one PR per app, branch `feat/agent-evidence`, with the chat, the shared Evidence column and the PingAir brand together. The order, claims and gates are in `~/Development/AGENT-UI-SWEEP-TRACKER.md` (section 2 rows 4b, 6 and 7 must be open before any fleet lab starts); the recipe is `docs/HANDOFF-2026-12-06-agent-evidence-sweep.md` (PR #1006). This page stays as the record of the chat batches already merged and of the owner's decisions 1-7, which that sweep still uses.
+
 Written for: Kimi Pro (the building agent), working alone, one lab at a time, without asking the author questions. **Owner:** curtismu7. The coordinating session wrote this page and builds none of it.
 
 **What the owner asked (2026-12-05):** the agent chat drives the demo and is the page the lab opens on, wherever that makes sense. "Makes sense" means: the lab's story is an AI agent acting for a person. Testers, inspectors, workbenches, admin tools, hubs and docs keep their own UI (group E in `docs/CHAT-DRIVER-SWEEP.md` §8). Do not add a chat to them.
@@ -30,16 +32,16 @@ Order: the smallest change first. None of these has `docs/FINAL-UI-CONVERSION.md
 | [ ] | gateway-suite-LAB | 2 | no open PR | End to End tab: presets must send, add a greeting, make it the landing tab |
 | [ ] | mcp-demo-client-privilege-LAB | 2 | no open PR | vanilla JS, its own UI (rule 3) |
 | [ ] | ai-demo-standalone-LAB | 2 | no open PR | Dashboard composer becomes the landing view; Use Cases + Run page stays secondary |
-| [ ] | poppy-demo-LAB | 2 | no open PR | **video-pinned: Mock only, never re-record.** Branch from current `origin/main` (rolled back in #72) |
-| [ ] | agent-preferences-lab | 3 | converted, no kit | chat on a `chat/agent-driver` branch (converted lab) |
-| [ ] | a2a-lab-LAB | 3 | converted (parked), no kit | as above; leave the parked conversion items alone |
-| [ ] | meridian-a2a-hop-LAB | 3 | re-vendor #37 merged | multi-agent chain; effort L |
-| [ ] | personal-agent-demo-LAB | 3 | re-vendor #34 merged | |
-| [ ] | jit-lab-LAB | 3 | no open PR | |
-| [ ] | privilege-google-secrets-LAB | 3 | no open PR | |
-| [ ] | progressive-trust-ladder-LAB | 3 | no open PR | the engine picks the rung from amount and risk; the chat sends the amount |
-| [ ] | privilege-demo-LAB | 3 | no open PR | multi-page app; Console stays a secondary page; effort L |
-| [ ] | mcp-gateway-lab-LAB | 4 | no open PR | new persona: weather assistant |
+| [x] | poppy-demo-LAB | 2 | no open PR | **video-pinned: Mock only, never re-record.** Branch from current `origin/main` (rolled back in #72) — 2026-12-05: PR #78 (draft, tests only; conversion #76 already made the chat primary; review PASS, CI green; **still OPEN — merge with the batch**) |
+| [x] | agent-preferences-lab | 3 | converted, no kit | chat on a `chat/agent-driver` branch (converted lab) — DONE 2026-12-05: [PR #39](https://github.com/curtismu7/agent-preferences-lab-LAB/pull/39) draft, kit vendored, gate + review + browser done (see sweep §6) |
+| [x] | a2a-lab-LAB | 3 | converted (parked), no kit | as above; leave the parked conversion items alone — DONE 2026-12-05: [PR #48](https://github.com/curtismu7/a2a-lab-LAB/pull/48) draft, kit vendored, parked items untouched (see sweep §6) |
+| [x] | meridian-a2a-hop-LAB | 3 | re-vendor #37 merged | multi-agent chain; effort L — DONE 2026-12-05: [PR #43](https://github.com/curtismu7/meridian-a2a-hop-LAB/pull/43) draft, kit vendored, interpreter calls flow.runStep (the buttons' own code); review P1 (mock-under-real-label) fixed, **re-review PASS** (see sweep §6) |
+| [x] | personal-agent-demo-LAB | 3 | re-vendor #34 merged | — DONE 2026-12-05: [PR #39](https://github.com/curtismu7/personal-agent-demo-LAB/pull/39) draft, kit vendored, plan-shaped (page acts on walkthrough/hop/held with its own mechanisms); review **PASS-with-nits**, P2s fixed (see sweep §6) |
+| [x] | jit-lab-LAB | 3 | no open PR | — VERIFIED 2026-12-06: PR #36 already MERGED into main `723ac55` (2026-12-05) with the chat as the landing view; §5 checks pass through the lab proxy; no new PR needed (see sweep §6) |
+| [x] | privilege-google-secrets-LAB | 3 | no open PR | — DONE 2026-12-06: [PR #16](https://github.com/curtismu7/privilege-google-secrets-LAB/pull/16) draft, kit vendored, chat drives the same hubs.js gateway calls the cards run; review PASS-with-nits→re-review caught P1→fixed→**PASS** (see sweep §6) |
+| [x] | progressive-trust-ladder-LAB | 3 | no open PR | the engine picks the rung from amount and risk; the chat sends the amount — DONE 2026-12-06: [PR #31](https://github.com/curtismu7/progressive-trust-ladder-LAB/pull/31) draft, kit vendored, engine picks the rung, self-approval refused; review **PASS-with-nits**, nits fixed (see sweep §6). FLAG: main's CI is red on a pre-existing SHELF_URL repo pin (broken by #25), untouched here |
+| [x] | privilege-demo-LAB | 3 | no open PR | multi-page app; Console stays a secondary page; effort L — DONE 2026-12-06: [PR #51](https://github.com/curtismu7/privilege-demo-LAB/pull/51) draft, kit vendored, new /agent page first in nav, runToolCall shared with the console; review **PASS-with-nits** → focused re-review FAIL (2 P1s) → fixed → second re-review **PASS** (see sweep §6) |
+| [x] | mcp-gateway-lab-LAB | 4 | no open PR | new persona: weather assistant — DONE 2026-12-06: [PR #39](https://github.com/curtismu7/mcp-gateway-lab-LAB/pull/39) draft, kit vendored, weather assistant drives the same evaluateWeatherScope/normalizePolicy the cards and editor run; review **PASS-with-nits** (see sweep §6) |
 | [ ] | obo-lab-LAB | 4 | no open PR | new persona: delegated assistant |
 | [ ] | chatgpt-mcp-flow-LAB | 4 | no open PR | the Interlocks view stays a tester tab |
 | [ ] | privilege-semantic-cache-LAB | 4 | converted, no kit | `chat/agent-driver` branch; Real uses the owner's LLM key: Mock only for your checks |

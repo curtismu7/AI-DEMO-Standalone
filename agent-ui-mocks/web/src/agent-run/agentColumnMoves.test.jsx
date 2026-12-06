@@ -112,6 +112,26 @@ describe("resize", () => {
     expect(agentW()).toBe("");
     expect(work()).not.toHaveAttribute("data-agent-sized");
   });
+  test("after Enter or a double click resets the width, the separator reports the column's real width (mock v2 acceptance, 2026-12-06)", () => {
+    // the column is as wide as the page draws it: its --agent-w when one is set, else the shared default (471 at this size)
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function box() {
+      if (this.dataset?.testid !== "agent-column") return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 };
+      const w = parseInt(this.closest(".work")?.style.getPropertyValue("--agent-w"), 10) || 471;
+      return { left: 0, top: 0, right: w, bottom: 700, width: w, height: 700, x: 0, y: 0 };
+    });
+    render(<Lab />);
+    const s = sep();
+    fireEvent.keyDown(s, { key: "End" });
+    expect(s).toHaveAttribute("aria-valuenow", "760");
+    fireEvent.keyDown(s, { key: "Enter" });
+    expect(s).toHaveAttribute("aria-valuenow", "471");
+    expect(s.getAttribute("aria-valuetext")).toBe("471 pixels wide");
+    fireEvent.keyDown(s, { key: "Home" });
+    expect(s).toHaveAttribute("aria-valuenow", "320");
+    fireEvent.doubleClick(s);
+    expect(s).toHaveAttribute("aria-valuenow", "471");
+    expect(s.getAttribute("aria-valuetext")).toBe("471 pixels wide");
+  });
   test("a double click restores the default width", () => {
     render(<Lab />);
     fireEvent.keyDown(sep(), { key: "Home" });

@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { cloneElement, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ToolCallLine from "./ToolCallLine";
 import TurnSteps from "./TurnSteps";
@@ -10,7 +10,7 @@ import CopyButton from "./CopyButton";
 import { isParked } from "./smartScroll";
 import { norm, tryNext } from "./tryNext";
 import { BUSY, BeatHost } from "./beatHost";
-import { readJSON, stepsKey, writeJSON } from "./agentPlacement";
+import { labKey, readJSON, stepsKey, writeJSON } from "./agentPlacement";
 
 // The agent column of the standard agent-run page: header, the Now line, starter or chat turns, a footer (chips), and the composer. It is presentational
 // and slot-based so a lab keeps everything its own column had: it passes what its engine produced and its own pieces, nothing here decides anything.
@@ -32,6 +32,7 @@ import { readJSON, stepsKey, writeJSON } from "./agentPlacement";
 //              puts the select back on its heading and hands focus to the composer. Locked while the agent works. A prompt already used reads "· tried".
 //   foot       node                                  the lab's own footer (replaces chips), e.g. a "no demo pack yet" note
 //   composer   { kind: "chat", onSubmit(text), running, maxLength, placeholder }          free text + Send (uncontrolled; Enter or Send)
+//   composer.actions  a native button rendered beside Send; the kit disables it while the composer is busy or held
 //              { kind: "chat", value, onChange, onSubmit(), running, placeholder }       controlled
 //              { kind: "run", onSubmit(), running, disabled, disabledReason, label }      one Run button (testers and tools with no agent); say WHY it is off in disabledReason
 //   composer.inputId  the input's id (default "composer-input"); give each column its own when a page has two
@@ -168,6 +169,13 @@ function Composer({ composer, turns, inputRef, beatOpen = false, blockedReason =
         <button type="submit" className="primary" aria-disabled={blocked ? "true" : undefined} aria-describedby={blocked ? hintId : undefined} data-testid="composer-send">
           {busyOf(composer, turns) ? "Running…" : beatOpen ? "Approval required" : "Send"}
         </button>
+        {composer.actions && cloneElement(composer.actions, {
+          // Keep the action focusable so its reason can be read; block the callback, including keyboard-generated clicks, while the composer works.
+          disabled: composer.actions.props.disabled,
+          "aria-disabled": busy || composer.actions.props.disabled ? "true" : composer.actions.props["aria-disabled"],
+          "aria-describedby": busy ? [composer.actions.props["aria-describedby"], hintId].filter(Boolean).join(" ") : composer.actions.props["aria-describedby"],
+          onClick: (event) => { if (busy) { event.preventDefault(); return; } composer.actions.props.onClick?.(event); },
+        })}
         <span id={hintId} className="sr-only">{blocked ? why : ""}</span>
       </form>
     </>
@@ -277,7 +285,8 @@ export default function AgentColumn({ agent, status = "ready", now, beat, starte
   if (onAnswer === undefined) onAnswer = foldContext.onAnswer;
   // Inside AgentRunLayout the Answer request arrives through context, so a lab's own wrapper around this column still gets it.
   const answerRequest = answerProp || foldContext.answerRequest || 0;
-  const foldKey = `agent-run.folded:${typeof window === "undefined" ? "page" : window.location.pathname}`;
+  // per lab (criterion 26): the labId the lab gives AgentRunLayout, else the page path's first segment, like the width and steps keys
+  const foldKey = labKey("folded", foldContext.labId);
   // The column starts OPEN (standard §1 criterion 20 and the approved mock). Only the visitor's own fold or unfold is remembered
   // per lab: a hold, Answer or Story opens the column for now and leaves that choice as it was.
   const [ownFold, setOwnFold] = useState(() => readPref(foldKey, (v) => v === "true" || v === "false", "false") === "true");
@@ -391,7 +400,9 @@ export default function AgentColumn({ agent, status = "ready", now, beat, starte
   // The tall column (owner amendment 3) is taller than the window, and its dock is pinned to the window's bottom edge, so the newest turn can sit below the fold
   // or behind the dock even when it is at the end of its own scroller. Bring it above the dock by scrolling the PAGE the little that is needed (never so far that
   // the top of the turn leaves the window). Only where the column is taller than the window; nothing moves when the turn is already in view.
+  // Criterion 26 (owner, 2026-12-06): not while a run is still revealing steps; the page stays put so the Evidence views beside the chat stay in view as they fill in.
   const keepInWindow = (b) => {
+    if (running.current) return;
     const last = b.querySelector(".turn:last-child");
     const view = b.ownerDocument?.defaultView; // the agent's own window when it is popped out (criterion 24 build note)
     if (!last || !view) return;
@@ -404,6 +415,8 @@ export default function AgentColumn({ agent, status = "ready", now, beat, starte
   };
   // What changes in the newest turn without a new turn: its reply arrives, an approval card appears, a governance line is added, a step is revealed.
   const tail = turns[turns.length - 1];
+  const running = useRef(false);
+  running.current = Boolean(tail?.working);
   const autoKey = tail ? [tail.working ? 1 : 0, typeof tail.text === "string" ? tail.text.length : 0, tail.extra ? 1 : 0, tail.governance ? 1 : 0,
     Array.isArray(tail.steps) ? tail.steps.length : 0].join(":") : "";
   const onScroll = () => {

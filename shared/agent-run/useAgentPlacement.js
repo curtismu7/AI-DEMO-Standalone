@@ -86,7 +86,16 @@ export default function useAgentPlacement({ labId, workRef }) {
   const limits = widthLimits(workW);
   const effW = wide && place === "dock" && !story && savedW != null ? clampWidth(savedW, workW) : null;
   const measuredW = () => Math.round(colRef.current?.getBoundingClientRect?.().width || 0);
-  const nowW = effW ?? Math.min(limits.max, Math.max(limits.min, measuredW() || defaultWidth(view?.innerWidth)));
+  // With no saved width the column takes the stylesheet's default, so the separator reads the column's drawn width. It is read after the
+  // page has drawn the change (a layout effect, before paint): read during render it was the width before a reset (mock v2 acceptance,
+  // 2026-12-06: Enter or a double click left aria-valuenow at 320 or 760 while the column was back at its default 471).
+  const [drawnW, setDrawnW] = useState(0);
+  useLayoutEffect(() => {
+    if (effW != null) return;
+    const w = measuredW();
+    if (w !== drawnW) setDrawnW(w);
+  });
+  const nowW = effW ?? Math.min(limits.max, Math.max(limits.min, drawnW || measuredW() || defaultWidth(view?.innerWidth)));
   const setWidth = (w, save = true) => {
     const next = w == null ? null : clampWidth(w, workRef.current?.clientWidth || workW);
     setSavedW(next);

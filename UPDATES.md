@@ -11,4 +11,4 @@ To clear the notice: empty the file (or delete everything after the marker) and 
 
 <!-- SHELF NOTICE BELOW — text after this marker is shown to users -->
 
-3.36: **verify-transactions-LAB** is new — the PingOne Verify Transactions API pattern (create, then retrieve; poll vs callback; silent expiry) in a chat-first demo. Also: 3.35, **agent-session-guard-LAB** — per-call vs session-aware authorization with an exhaustive policy-model check. Run update to pick it up.
+3.37: **recognize-LAB** is new — approve an agent's risky tool call with a PingOne Recognize face check, bound to that one call. Also: 3.36, **verify-transactions-LAB** — the PingOne Verify Transactions API pattern in a chat-first demo. Run update to pick it up.
