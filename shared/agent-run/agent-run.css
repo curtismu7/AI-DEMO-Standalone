@@ -151,6 +151,10 @@
 .tp-edge .react-flow__edge-path { stroke: var(--lane); stroke-width: 2.5; }
 .tp-canvas .dk-label { border-color: var(--lane, var(--border)); }
 .tp-canvas .dk-label--on { border-color: var(--lane, var(--text)); }
+/* light theme: the agent's box is one step thicker than the other lanes, 4 px (owner, 2026-12-06); dark keeps 3 px */
+.tp-node[data-lane="agent"], .flow .fnode[data-lane="agent"] { border-width: 4px; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.tp-node[data-lane="agent"], .flow .fnode[data-lane="agent"]) { border-width: 3px; } }
+:root[data-theme="dark"] :is(.tp-node[data-lane="agent"], .flow .fnode[data-lane="agent"]) { border-width: 3px; }
 .tp-edge--now .react-flow__edge-path { stroke: var(--lane, var(--text)); stroke-width: 3.5; }
 .tp-edge--dim { opacity: 0.35; }
 .tp-edge--deny .react-flow__edge-path { stroke-dasharray: 6 3; }

@@ -330,16 +330,20 @@ foreignObject .ev-call { pointer-events: none; color: var(--text); font-family: 
   --sq-stroke-credentials: initial; --sq-stroke-idp: initial; --sq-stroke-mcp-as: initial; --sq-stroke-authorize: initial; --sq-stroke-bff: initial;
   --sq-stroke-registry: initial; --sq-stroke-llm: initial; --sq-stroke-api: initial; --sq-stroke-database: initial;
 }
-/* Light theme: the agent's outlines are darker (--sq-stroke-agent above: --lane-agent-line, #a35800, 5.3:1 on white) and at least 2.5 px
-   (owner, 2026-12-06). The actor chip (1 px) and the filmstrip card's lane edge (2 px) are thickened here; Sequence's actor boxes, Topology's
-   and Flow's boxes are already 3 px. The dark theme keeps the lane colour and the usual widths. */
+/* Light theme: the agent's outlines are darker (--sq-stroke-agent above: --lane-agent-line, #a35800, 5.3:1 on white) and one step thicker
+   than the other lanes in the same view (owner, 2026-12-06): Sequence's actor and lifeline boxes 4 px (others 3), the actor chip 2.5 px
+   (others 1) and the filmstrip card's lane edge 2.5 px (others 2); Topology's and Flow's agent box is 4 px in agent-run.css. The dark theme
+   keeps the lane colour and the usual widths. */
 .sq-actor[data-lane="agent"] { border-width: 2.5px; }
+.sq-lane[data-lane="agent"] .sq-lbox { stroke-width: 4; }
 .rl2-thumb[data-lane="agent"] { border-top-width: 2.5px; border-top-color: var(--lane-stroke, var(--lane)); } /* width and colour only: a skipped card keeps its dashed edge */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .sq-actor[data-lane="agent"] { border-width: 1px; }
+  :root:not([data-theme="light"]) .sq-lane[data-lane="agent"] .sq-lbox { stroke-width: 3; }
   :root:not([data-theme="light"]) .rl2-thumb[data-lane="agent"] { border-top-width: 2px; border-top-color: var(--lane); }
 }
 :root[data-theme="dark"] .sq-actor[data-lane="agent"] { border-width: 1px; }
+:root[data-theme="dark"] .sq-lane[data-lane="agent"] .sq-lbox { stroke-width: 3; }
 :root[data-theme="dark"] .rl2-thumb[data-lane="agent"] { border-top-width: 2px; border-top-color: var(--lane); }
 .rl2-req__tool { flex: none; padding: 0 6px; border-radius: 4px; background: var(--surface-2); color: var(--text); font: 700 var(--fs-xs)/1.4 var(--font-mono); }
 

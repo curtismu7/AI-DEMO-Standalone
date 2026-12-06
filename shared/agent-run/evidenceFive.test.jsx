@@ -445,8 +445,17 @@ describe("kit round 3", () => {
     expect(card.map((m) => m[2]).join(";")).toMatch(/border-top-width: 2\.5px; border-top-color: var\(--lane-stroke/);
     // width and colour only, never the border-top shorthand: a skipped agent card keeps its dashed edge
     expect(card.map((m) => m[2]).join(";")).not.toMatch(/border-top:/);
-    // the boxes and lifeline boxes stay at 3 px (already thicker than 2.5), in their lane stroke
+    // one step thicker than the other lanes: Sequence's agent actor and lifeline boxes 4 (others 3), in their lane stroke
     expect(src).toMatch(/\.sq-lbox \{ stroke: var\(--lane-stroke, var\(--lane\)\); \}/);
+    expect(src).toMatch(/(?:^|\}) \.sq-lane\[data-lane="agent"\] \.sq-lbox \{ stroke-width: 4; \}/);
+    expect(src).toMatch(/:root\[data-theme="dark"\] \.sq-lane\[data-lane="agent"\] \.sq-lbox \{ stroke-width: 3; \}/);
+    expect(src).toMatch(/:root:not\(\[data-theme="light"\]\) \.sq-lane\[data-lane="agent"\] \.sq-lbox \{ stroke-width: 3; \}/);
+    // and it outranks the evidence column's .evcol .sq-lbox (0,2,0) with (0,3,0)
+    expect(ar()).toMatch(/\.evcol \.sq-lbox \{ stroke-width: 3; \}/);
+    // Topology and Flow: the agent box 4 px in light (others 3), 3 px again in both dark blocks
+    expect(ar()).toMatch(/(?:^|\}) \.tp-node\[data-lane="agent"\], \.flow \.fnode\[data-lane="agent"\] \{ border-width: 4px; \}/);
+    expect(ar()).toMatch(/:root\[data-theme="dark"\] :is\(\.tp-node\[data-lane="agent"\], \.flow \.fnode\[data-lane="agent"\]\) \{ border-width: 3px; \}/);
+    expect(ar()).toMatch(/:root:not\(\[data-theme="light"\]\) :is\(\.tp-node\[data-lane="agent"\], \.flow \.fnode\[data-lane="agent"\]\) \{ border-width: 3px; \}/);
     // dark: both dark blocks put the chip and the card back and reset the stroke to the lane colour
     expect(src).toMatch(/:root\[data-theme="dark"\] \.sq-actor\[data-lane="agent"\] \{ border-width: 1px; \}/);
     expect(src).toMatch(/:root:not\(\[data-theme="light"\]\) \.sq-actor\[data-lane="agent"\] \{ border-width: 1px; \}/);

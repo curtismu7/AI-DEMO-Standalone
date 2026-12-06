@@ -27,9 +27,9 @@ both in line, and fix three smaller drifts found in the same review.
 10. Tokens: the tool switch reads "Run's tokens | Try a change"; test ids `tokens-mode-decode` / `tokens-mode-encode` unchanged.
 11. Owner addition (2026-12-06): in the LIGHT theme the agent's outlines are darker and thicker: `--sq-stroke-agent` is
     `var(--lane-agent-line, #a35800)` under `.sq, .rl2, .rl2-strip, .tp-canvas, .flow` (reset to `initial` in both dark blocks), so the
-    Sequence actor and lifeline boxes, Topology's and Flow's agent box and the agent's reel card ring take it; outlines thinner than 2.5 px
-    (the actor chip, 1 px, and the filmstrip card's lane edge, 2 px) become 2.5 px on `[data-lane="agent"]`; the boxes already at 3 px stay
-    3 px (never thinner). Dark theme unchanged.
+    Sequence actor and lifeline boxes, Topology's and Flow's agent box and the agent's reel card ring take it; every agent outline is one
+    step thicker than the other lanes in the same view (coordinator, for the owner): the boxes 4 px (others 3), the actor chip 2.5 px
+    (others 1) and the filmstrip card edge 2.5 px (others 2), on `[data-lane="agent"]`. Dark theme unchanged.
 
 ## Unhappy paths
 - Unknown actor id: falls back to `--lane-neutral` (muted), still drawn, never invisible.
