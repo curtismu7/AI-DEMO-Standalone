@@ -286,9 +286,9 @@ export default function SequenceView({ hops = [], castHops = null, selected = nu
                   <line className="sq-msg" x1={x1} y1={y} x2={end} y2={y} markerEnd={`url(#${uid}${on ? "b" : "a"})`} />
                   <rect className="sq-albox" x={mid - w / 2} y={y - 25} width={w} height="20" rx="5" />
                   <text className="sq-al" x={mid} y={y - 11} textAnchor="middle">{label}</text>
-                  {/* the call line spans the arrow (at least the label), one line; the whole call is in its title */}
+                  {/* the call line spans the arrow (at least the label), one line: method, path (a query as ?…) and status; the whole call is in its title */}
                   <foreignObject x={Math.max(8, Math.min(mid - Math.max(w, Math.abs(x2 - x1) - 12) / 2, width - 8 - Math.max(w, Math.abs(x2 - x1) - 12)))} y={y + 4} width={Math.max(w, Math.abs(x2 - x1) - 12)} height="22">
-                    <div xmlns="http://www.w3.org/1999/xhtml" className="sq-call" style={{ fontSize: "var(--fs-sm)" }}><CallLine hop={h} hops={hops} compact testId={`sequence-call-${h.n}`} /></div>
+                    <div xmlns="http://www.w3.org/1999/xhtml" className="sq-call" style={{ fontSize: "var(--fs-sm)" }}><CallLine hop={h} hops={hops} compact shortQuery testId={`sequence-call-${h.n}`} /></div>
                   </foreignObject>
                 </g>
               );

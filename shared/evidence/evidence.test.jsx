@@ -560,3 +560,25 @@ describe("SequenceView label boxes fit their text", () => {
     for (const b of boxes) expect(Number(b.getAttribute("width"))).toBeGreaterThanOrEqual(MEASURED + 12);
   });
 });
+
+// Owner answer (e), 2026-12-06: Sequence's request line under each arrow shows the path only, a query as "?…"; the full call stays in the
+// arrow's <title> and in the step detail.
+describe("sequence request line: path only", () => {
+  const Q = { n: 1, kind: "sign-in", from: "browser", to: "idp", title: "Sign in", verdict: "ok",
+    request: { method: "GET", url: "https://idp.example/as/authorize?client_id=demo-app&scope=openid" }, response: { status: 302 } };
+  const P = { n: 2, kind: "api-call", from: "agent", to: "api", title: "Read balance", verdict: "ok", request: { method: "GET", url: "https://api.example/accounts/7" }, response: { status: 200 } };
+  const T = { n: 3, kind: "prompt", from: "browser", to: "agent", title: "Ask", verdict: "ok", request: { text: "Is my balance ok?" } };
+  test("a query becomes ?… on the line, and the title keeps the whole call", () => {
+    const { container } = render(<SequenceView hops={[Q, P, T]} selected={null} onSelect={() => {}} />);
+    const line = screen.getByTestId("sequence-call-1").querySelector(".ev-call__request").textContent;
+    expect(line).toBe("GET /as/authorize?…");
+    const titles = [...container.querySelectorAll("title")].map((t) => t.textContent);
+    expect(titles.some((t) => t.includes("client_id=demo-app"))).toBe(true);
+    expect(screen.getByTestId("sequence-call-2").querySelector(".ev-call__request").textContent).toBe("GET /accounts/7");
+    expect(screen.getByTestId("sequence-call-3").querySelector(".ev-call__request").textContent).toBe("Is my balance ok?");
+  });
+  test("the step detail still shows the full address", () => {
+    render(<Harness hops={[Q]} start={1} />);
+    expect(detail().textContent).toContain("client_id=demo-app");
+  });
+});
