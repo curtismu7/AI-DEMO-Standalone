@@ -412,6 +412,8 @@ describe("kit round 3", () => {
     expect(msg(ev())).toMatch(/stroke-width: 4/);
     expect(msg(ar())).toMatch(/stroke-width: 4/);
     expect(msg(ev())).not.toMatch(/(?:^|;)\s*stroke:/);
+    // a failed (error) step is drawn as a refusal, as Topology and Flow draw it (stepStroke)
+    expect(ev()).toMatch(/\.sq-row:is\(\[data-verdict="deny"\], \[data-verdict="error"\]\) \.sq-msg, [^{]*\{ stroke: var\(--status-deny\); \}/);
   });
 
   it("Tokens: the tool switch reads Run's tokens | Try a change (test ids kept)", () => {
@@ -440,14 +442,16 @@ describe("kit round 3", () => {
     const chip = bodies(src, '\\.sq-actor\\[data-lane="agent"\\]').filter((m) => !/dark|data-theme/.test(m[1]));
     expect(chip.map((m) => m[2]).join(";")).toMatch(/border-width: 2\.5px/);
     const card = bodies(src, '\\.rl2-thumb\\[data-lane="agent"\\]').filter((m) => !/dark|data-theme/.test(m[1]));
-    expect(card.map((m) => m[2]).join(";")).toMatch(/border-top: 2\.5px solid var\(--lane-stroke/);
+    expect(card.map((m) => m[2]).join(";")).toMatch(/border-top-width: 2\.5px; border-top-color: var\(--lane-stroke/);
+    // width and colour only, never the border-top shorthand: a skipped agent card keeps its dashed edge
+    expect(card.map((m) => m[2]).join(";")).not.toMatch(/border-top:/);
     // the boxes and lifeline boxes stay at 3 px (already thicker than 2.5), in their lane stroke
     expect(src).toMatch(/\.sq-lbox \{ stroke: var\(--lane-stroke, var\(--lane\)\); \}/);
     // dark: both dark blocks put the chip and the card back and reset the stroke to the lane colour
     expect(src).toMatch(/:root\[data-theme="dark"\] \.sq-actor\[data-lane="agent"\] \{ border-width: 1px; \}/);
     expect(src).toMatch(/:root:not\(\[data-theme="light"\]\) \.sq-actor\[data-lane="agent"\] \{ border-width: 1px; \}/);
-    expect(src).toMatch(/:root\[data-theme="dark"\] \.rl2-thumb\[data-lane="agent"\] \{ border-top: 2px solid var\(--lane\); \}/);
-    expect(src).toMatch(/:root:not\(\[data-theme="light"\]\) \.rl2-thumb\[data-lane="agent"\] \{ border-top: 2px solid var\(--lane\); \}/);
+    expect(src).toMatch(/:root\[data-theme="dark"\] \.rl2-thumb\[data-lane="agent"\] \{ border-top-width: 2px; border-top-color: var\(--lane\); \}/);
+    expect(src).toMatch(/:root:not\(\[data-theme="light"\]\) \.rl2-thumb\[data-lane="agent"\] \{ border-top-width: 2px; border-top-color: var\(--lane\); \}/);
     expect(src).toMatch(/:root\[data-theme="dark"\] :is\([^)]*\) \{[^}]*--sq-stroke-agent: initial;/);
   });
 });

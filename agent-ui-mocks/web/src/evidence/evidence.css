@@ -75,7 +75,7 @@
 .sq-al { fill: var(--text); font: 600 max(var(--fs-sm), calc(1rem * var(--ev-font))) var(--font-primary); }
 .sq-note { fill: var(--surface-2); stroke: var(--lane); stroke-width: 1.5; stroke-dasharray: 4 3; }
 .sq-row[data-pending="true"] { opacity: 0.45; }
-.sq-row[data-verdict="deny"] .sq-msg { stroke-dasharray: 6 3; }
+.sq-row:is([data-verdict="deny"], [data-verdict="error"]) .sq-msg { stroke-dasharray: 6 3; }
 .sq-row[data-verdict="deny"] .sq-al { fill: var(--danger-text); font-weight: 700; }
 .sq-row[data-verdict="skip"] { opacity: 0.45; }
 .sq-row[data-verdict="skip"] .sq-msg { stroke-dasharray: 4 3; }
@@ -291,7 +291,7 @@ foreignObject .ev-call { pointer-events: none; color: var(--text); font-family: 
 .sq-msg { stroke: var(--lane-stroke, var(--lane, var(--muted))); stroke-width: 2.5; }
 .sq-head { fill: context-stroke; }
 .sq-albox { stroke: var(--lane-stroke, var(--lane, var(--border))); }
-.sq-row[data-verdict="deny"] .sq-msg, .sq-row[data-verdict="deny"] .sq-albox { stroke: var(--status-deny); }
+.sq-row:is([data-verdict="deny"], [data-verdict="error"]) .sq-msg, .sq-row:is([data-verdict="deny"], [data-verdict="error"]) .sq-albox { stroke: var(--status-deny); } /* a failed step reads as in Topology and Flow (stepStroke) */
 .sq-row:is([data-verdict="held"], [data-verdict="obligation"]) .sq-msg, .sq-row:is([data-verdict="held"], [data-verdict="obligation"]) .sq-albox { stroke: var(--status-warn); }
 .sq-row:is([data-verdict="held"], [data-verdict="obligation"]) .sq-msg { stroke-dasharray: 6 3; }
 /* the selected row keeps its lane (or deny / warn) colour and reads as selected by weight and the neutral hit fill: no red outside
@@ -334,13 +334,13 @@ foreignObject .ev-call { pointer-events: none; color: var(--text); font-family: 
    (owner, 2026-12-06). The actor chip (1 px) and the filmstrip card's lane edge (2 px) are thickened here; Sequence's actor boxes, Topology's
    and Flow's boxes are already 3 px. The dark theme keeps the lane colour and the usual widths. */
 .sq-actor[data-lane="agent"] { border-width: 2.5px; }
-.rl2-thumb[data-lane="agent"] { border-top: 2.5px solid var(--lane-stroke, var(--lane)); }
+.rl2-thumb[data-lane="agent"] { border-top-width: 2.5px; border-top-color: var(--lane-stroke, var(--lane)); } /* width and colour only: a skipped card keeps its dashed edge */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .sq-actor[data-lane="agent"] { border-width: 1px; }
-  :root:not([data-theme="light"]) .rl2-thumb[data-lane="agent"] { border-top: 2px solid var(--lane); }
+  :root:not([data-theme="light"]) .rl2-thumb[data-lane="agent"] { border-top-width: 2px; border-top-color: var(--lane); }
 }
 :root[data-theme="dark"] .sq-actor[data-lane="agent"] { border-width: 1px; }
-:root[data-theme="dark"] .rl2-thumb[data-lane="agent"] { border-top: 2px solid var(--lane); }
+:root[data-theme="dark"] .rl2-thumb[data-lane="agent"] { border-top-width: 2px; border-top-color: var(--lane); }
 .rl2-req__tool { flex: none; padding: 0 6px; border-radius: 4px; background: var(--surface-2); color: var(--text); font: 700 var(--fs-xs)/1.4 var(--font-mono); }
 
 /* Movie reel review (owner, 2026-12-06): (1) red only for primary actions and refusals: the request method reads as plain text, "If you
