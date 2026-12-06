@@ -6,13 +6,13 @@ Owner decision 2026-12-06 (airguard-LAB conflict report, Q6): add the warning to
 airguard-LAB's own Tokens view says "NO act claim" when a token should name the agent acting for the user (RFC 8693 `act`) and does not. That check is the point of several of its scenes. The shared token chain (criterion 26) shows an `act` chain when one exists, but says nothing when one is missing, so airguard would lose the check when it moves to the shared Evidence column. Every agent lab that issues delegated tokens gets the same check.
 
 ## Contract
-- `EvidenceColumn` and `TokensView` take an optional `expectAct(token)`. The lab decides; the kit never guesses. `token` is the chain entry (`role`, `payload`, `header`, `raw`, `seen`, `firstHop`, `masked`, `unreadable`).
+- `EvidenceColumn` and `TokensView` take an optional `expectAct(token)`. The lab decides; the kit never guesses. `token` is the chain entry (`role`, `payload`, `header`, `raw`, `seen`, `firstHop`, `masked`, `unreadable`). For a masked or unreadable token `payload` is null, so a lab decides by `role` or `firstHop` (or reads `payload?.`); an `expectAct` that throws counts as "not expected".
 - `tokenChain.js` exports `actCheck(token, expectAct)`, which returns one of:
   - `null`: no `expectAct`, it is not a function, it returned falsy, or it threw. No mark on the card.
   - `"present"`: `act` is an object naming an actor (`sub` or `client_id`, a non-empty string). Nothing new on the card; the acting chain shows as today.
   - `"missing"`: the token is decoded and `act` is absent, or names no actor (not an object, `{}`, a blank `sub`).
   - `"unchecked"`: the token is masked or unreadable, so the page cannot read its claims.
-- The card shows, for `missing`: "No act claim: this token should name the agent acting for the user, and it does not." For `unchecked`: "Should carry an act claim; this page cannot read the token, so it is not checked." The token's detail repeats the line. Colours: `missing` uses the warning tint (`--warn-bg`), and `unchecked` a neutral dashed outline in the muted text colour. Red stays for refusals only (owner rule). The words carry the meaning, never the colour alone.
+- The card shows, for `missing`: "No act claim: this token should name the agent acting for the user, and it does not." For `unchecked`: "Should carry an act claim; this page cannot read the token, so it is not checked." The token's detail repeats the line. Colours: `missing` uses the warning tint (`--warn-bg`) with a 1px `--status-warn` edge (the tint alone matches the card), and `unchecked` a 1px dashed outline in the muted text colour. On a `missing` card the acting chain is not shown, so a nameless `act` never reads "acting chain: alice → ?" beside "No act claim". Red stays for refusals only (owner rule). The words carry the meaning, never the colour alone.
 
 ## Acceptance
 1. With no `expectAct`, the Tokens view renders exactly as before.

@@ -43,6 +43,12 @@ describe("actCheck", () => {
     expect(actCheck(masked, always)).toBe("unchecked");
   });
 
+  it("is unchecked for an unreadable token-shaped string too", () => {
+    const bad = one(H(1, { response: { status: 200, body: { access_token: "eyJub3Q.eyJqc29u.c2ln" } } }));
+    expect(bad.unreadable).toBe(true);
+    expect(actCheck(bad, always)).toBe("unchecked");
+  });
+
   it("hands the lab the chain entry, so it can decide by role, claims or step", () => {
     const seen = [];
     actCheck(one(tok({ jti: "i" })), (t) => { seen.push(t); return false; });
@@ -77,6 +83,14 @@ describe("Tokens view", () => {
     const line = screen.getByTestId("token-act-1");
     expect(line).toHaveAttribute("data-state", "unchecked");
     expect(line.textContent).toMatch(/Should carry an act claim; this page cannot read the token, so it is not checked\./);
+    expect(screen.getByTestId("tokens-detail-act")).toHaveAttribute("data-state", "unchecked");
+  });
+
+  it("does not show an acting chain beside No act claim when act names no actor", () => {
+    render(<TokensView shown={[tok({ jti: "m", act: {} })]} selected={null} onSelect={() => {}} expectAct={always} />);
+    const card = screen.getByTestId("token-card-1");
+    expect(screen.getByTestId("token-act-1")).toHaveAttribute("data-state", "missing");
+    expect(card.textContent).not.toMatch(/acting chain/);
   });
 
   it("does not crash when the lab's expectAct throws", () => {

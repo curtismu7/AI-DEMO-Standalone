@@ -246,7 +246,8 @@ export default function TokensView({ shown, selected, onSelect, JsonView, expect
               </li>
             );
             const life = lifetime(t.payload), secs = lifetimeSeconds(t.payload);
-            const chain = actChain(t.payload);
+            const actState = actCheck(t, expectAct);
+            const chain = actState === "missing" ? null : actChain(t.payload); // a nameless act is "No act claim", not a chain ending in "?"
             return (
               <li key={t.id}>
                 <button type="button" className="tkc-card" aria-pressed={cur?.id === t.id ? "true" : "false"} onClick={() => setPick(t.id)} data-testid={`token-card-${t.idx}`}>
@@ -257,7 +258,7 @@ export default function TokensView({ shown, selected, onSelect, JsonView, expect
                     <span className="tkc-life__t">{life ? `lives ${life}` : expiresAt(t.payload.exp) ? `expires ${expiresAt(t.payload.exp)}` : t.payload.jti ? "no expiry: one use (jti)" : "no expiry claim"}</span>
                   </span>
                   {chain && <span className="tkc-card__act">acting chain: {chain.map(host).join(" → ")}</span>}
-                  <ActLine state={actCheck(t, expectAct)} testId={`token-act-${t.idx}`} className="tkc-card__noact" />
+                  <ActLine state={actState} testId={`token-act-${t.idx}`} className="tkc-card__noact" />
                   <span className="tkc-card__seen ev-muted">{t.seen.map((s) => `step ${s.n} ${s.text}`).join(" · ")}</span>
                 </button>
               </li>
