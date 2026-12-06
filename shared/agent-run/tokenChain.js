@@ -187,19 +187,31 @@ export async function bindingsOf(all, hops) {
       let hit = null;
       if (subtle) for (const o of raws) if ((await sha256(o.raw)) === p.ath) { hit = o; break; }
       const target = hit || tokens.find((o) => o !== t && o.role === "Access token");
-      if (target) out.push({ from: t, to: target, label: "carries the hash of", detail: hit ? `ath is the SHA-256 of token ${target.idx}, recomputed here: they match.` : target.raw ? `ath does not match the SHA-256 of token ${target.idx}.` : `The raw access token is redacted in Real mode, so the hash cannot be recomputed here.`, state: hit ? "checked" : target.raw ? "failed" : "unchecked" });
+      // Without WebCrypto nothing was hashed, so nothing can be said to differ.
+      const detail = hit ? `ath is the SHA-256 of token ${target?.idx}, recomputed here: they match.`
+        : !target?.raw ? "The raw access token is redacted in Real mode, so the hash cannot be recomputed here."
+        : !subtle ? `ath against the SHA-256 of token ${target.idx} cannot be recomputed here (no WebCrypto: the page is not a secure context).`
+        : `ath does not match the SHA-256 of token ${target.idx}.`;
+      if (target) out.push({ from: t, to: target, label: "carries the hash of", detail, state: hit ? "checked" : target.raw && subtle ? "failed" : "unchecked" });
     }
     if (p.cnf?.jwk && subtle) {
       const tp = await thumbprint(p.cnf.jwk);
       const signed = tokens.filter((o) => o !== t && o.header?.kid === tp);
       for (const o of signed) out.push({ from: o, to: t, label: "is signed by the key named in", detail: `Its kid is the RFC 7638 thumbprint of cnf.jwk in token ${t.idx}, recomputed here: they match.`, state: "checked" });
+      // No token signed with the bound key: a per-call session proof (the holder's proof) that names another kid is a mismatch.
+      if (!signed.length && tp) for (const o of tokens) if (o !== t && o.role === "Per-call session proof" && o.header?.kid != null) out.push({ from: o, to: t, label: "is signed by the key named in", detail: `Its kid is not the RFC 7638 thumbprint of cnf.jwk in token ${t.idx}, recomputed here: they do not match.`, state: "failed" });
     }
     if (p.cnf?.jkt) {
       const proof = tokens.find((o) => o.header?.jwk && o !== t);
       if (proof && subtle) { const tp = await thumbprint(proof.header.jwk); out.push({ from: proof, to: t, label: "proves the key bound in", detail: tp === p.cnf.jkt ? "Its jwk thumbprint equals cnf.jkt, recomputed here." : "Its jwk thumbprint does not equal cnf.jkt.", state: tp === p.cnf.jkt ? "checked" : "failed" }); }
     }
     const cid = p.client_id || p.azp;
-    if (cid) for (const o of tokens) if (o !== t && o.role === "Agent's proof of identity" && o.payload.iss === cid) out.push({ from: t, to: o, label: "was issued to the client proved by", detail: `client_id ${host(cid)} is the issuer of token ${o.idx}.`, state: "same" });
+    if (cid) {
+      const proofs = tokens.filter((o) => o !== t && o.role === "Agent's proof of identity");
+      const same = proofs.filter((o) => o.payload.iss === cid);
+      for (const o of same) out.push({ from: t, to: o, label: "was issued to the client proved by", detail: `client_id ${host(cid)} is the issuer of token ${o.idx}.`, state: "same" });
+      if (!same.length && proofs.length) out.push({ from: t, to: proofs[0], label: "was issued to the client proved by", detail: `client_id ${host(cid)} does not match the issuer of token ${proofs[0].idx} (${host(proofs[0].payload.iss)}).`, state: "failed" });
+    }
     if (p.htm && p.htu) {
       const call = hops.find((h) => h.n === t.firstHop);
       const url = call?.request?.url, method = call?.request?.method;
@@ -208,7 +220,7 @@ export async function bindingsOf(all, hops) {
   }
   for (let i = 0; i < tokens.length; i += 1) for (let j = i + 1; j < tokens.length; j += 1) {
     const a = tokens[i], b = tokens[j];
-    if (a.header?.kid && a.header.kid === b.header?.kid) out.push({ from: b, to: a, label: "is signed by the same key as", detail: `Both carry kid ${a.header.kid.slice(0, 12)}…: the agent's own key.`, state: "same" });
+    if (a.header?.kid && a.header.kid === b.header?.kid) out.push({ from: b, to: a, label: "is signed by the same key as", detail: `Both carry kid ${String(a.header.kid).slice(0, 12)}…: the agent's own key.`, state: "same" });
   }
   return out.map((x) => ({ ...x, fromName: name(x.from), toName: x.to ? name(x.to) : null }));
 }

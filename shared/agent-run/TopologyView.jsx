@@ -48,9 +48,10 @@ const hasReply = (steps, i) => steps.slice(i + 1).some((o) => o.from === steps[i
 // possible. The snake below is the first paint (and the fallback if ELK fails or is slow); a supplied graph's own x/y always win.
 // ELK (elkjs 0.12.2, EPL-2.0, 1.65 MB) loads only when Topology is first drawn: a lazy import, so it is a separate chunk, never in a lab's
 // entry bundle. Its layout is applied only if it lands before the first arrow is drawn and before any box is dragged; otherwise the snake
-// stays for this run and the layout (kept here, per cast) is used from the next run of the same cast.
+// stays for this run and the layout (kept here, per cast) is used from the next run of the same cast, or on Reset positions.
+// A failed chunk load is not cached (a network blip or a stale chunk after a redeploy): the next cast tries again.
 let elkReady = null;
-const loadElk = () => (elkReady ||= import("elkjs/lib/elk.bundled.js").then((m) => new m.default()));
+const loadElk = () => (elkReady ||= import("elkjs/lib/elk.bundled.js").then((m) => new m.default()).catch((e) => { elkReady = null; throw e; }));
 const LAYOUTS = new Map();
 export const clearLayoutCache = () => LAYOUTS.clear();
 const BOX = { width: 190, height: 56 };
@@ -100,10 +101,11 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView }) {
   const steps = useMemo(() => hops.filter((h) => h.from !== h.to && h.verdict !== "skip"), [hops]);
   const supplied = g.nodes.some((n) => n.x != null && n.y != null);
   const elkKey = `${g.nodes.map((n) => n.id).join("\0")}|${pairsOf(g.edges).map((e) => `${e.source}>${e.target}`).join(" ")}`;
-  const positions = useMemo(() => {
+  const placeAll = () => {
     const auto = LAYOUTS.get(elkKey) || layout(g.nodes.map((n) => n.id));
     return Object.fromEntries(g.nodes.map((n) => [n.id, n.x != null && n.y != null ? { x: n.x, y: n.y } : auto[n.id]]));
-  }, [g]); // eslint-disable-line react-hooks/exhaustive-deps
+  };
+  const positions = useMemo(placeAll, [g]); // eslint-disable-line react-hooks/exhaustive-deps
   const initialNodes = useMemo(() => g.nodes.map((n) => ({
     id: n.id, type: "box", position: positions[n.id], draggable: true,
     data: { id: n.id, label: n.label },
@@ -140,11 +142,19 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView }) {
     }).catch(() => { /* keep the snake */ });
     return () => { live = false; };
   }, [elkKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Reset positions (criterion 26): the kept ELK layout for this cast (or the snake), a supplied graph's own x/y, then a fit at most 1:1.
+  const resetPositions = () => {
+    const at = placeAll();
+    setOpen(null);
+    dragged.current = false;
+    setFlowNodes((ns) => ns.map((node) => (at[node.id] ? { ...node, position: at[node.id] } : node)));
+    requestAnimationFrame(() => fitView({ ...FIT, duration: reduced ? 0 : 300 }));
+  };
   const livePositions = Object.fromEntries(flowNodes.map((node) => [node.id, node.position]));
   const sel = hops.find((h) => h.n === selected);
 
   // Live drawing (owner, 2026-12-06): an arrow appears only once its step has happened, the newest step is lit and animated while nothing is
-  // selected, and a box the run has not reached yet is drawn faded and dashed. Positions come from the full cast, so nothing moves as it fills in.
+  // selected, and a box the run has not reached yet (every box, before the first arrow) is drawn faded and dashed. Positions come from the full cast, so nothing moves as it fills in.
   const seenSet = new Set(shown.map((s) => s.n));
   const latest = [...shown].reverse().find((s) => steps.some((h) => h.n === s.n));
   const nowN = selected ?? latest?.n;
@@ -152,7 +162,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView }) {
   const nodes = flowNodes.map((node) => ({
     ...node, zIndex: node.id === open ? 10 : undefined,
     // The label is read from the current graph: the node state is kept across runs with the same boxes, and the names can differ.
-    data: { ...node.data, label: g.nodes.find((n) => n.id === node.id)?.label ?? node.data.label, lane: laneVar(node.id), on: !!sel && (sel.from === node.id || sel.to === node.id), state: reached.size && !reached.has(node.id) ? "idle" : undefined, toggle: () => setOpen((o) => (o === node.id ? null : node.id)), passport: node.id === open ? boxPassport(g, node.id) : null, JsonView },
+    data: { ...node.data, label: g.nodes.find((n) => n.id === node.id)?.label ?? node.data.label, lane: laneVar(node.id), on: !!sel && (sel.from === node.id || sel.to === node.id), state: !reached.has(node.id) ? "idle" : undefined, toggle: () => setOpen((o) => (o === node.id ? null : node.id)), passport: node.id === open ? boxPassport(g, node.id) : null, JsonView },
   }));
   const drawn = steps.map((h, i) => ({ h, i })).filter(({ h }) => seenSet.has(h.n));
   drawnCount.current = drawn.length;
@@ -184,6 +194,8 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView }) {
   const pick = useCallback((item) => onSelect(Number(String(item.id).slice(1))), [onSelect]);
 
   return (
+    <>
+    <div className="tp-tools"><button type="button" className="tp-reset" onClick={resetPositions}>Reset positions</button></div>
     <div ref={canvas} className="tp-canvas" data-testid="topology-canvas">
       <PassportActions.Provider value={actions}>
         <ReactFlow zoomOnScroll={false} preventScrolling={false} nodes={nodes} edges={edges} onNodesChange={onNodesChange} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView fitViewOptions={FIT} nodesConnectable={false} nodesFocusable={false} minZoom={0.3}
@@ -195,6 +207,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView }) {
         </ReactFlow>
       </PassportActions.Provider>
     </div>
+    </>
   );
 }
 

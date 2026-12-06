@@ -16,15 +16,17 @@ vi.mock("@xyflow/react", async (load) => {
     ReactFlow: (props) => { rf.last = props; return <actual.ReactFlow {...props} />; },
   };
 });
-const elk = vi.hoisted(() => ({ pending: [], calls: 0 }));
+const elk = vi.hoisted(() => ({ pending: [], calls: 0, fail: false }));
 vi.mock("elkjs/lib/elk.bundled.js", () => ({
   default: class {
     layout(graph) {
       elk.calls += 1;
+      if (elk.fail) return Promise.reject(new Error("elk failed"));
       return new Promise((resolve) => { elk.pending.push(() => resolve({ children: graph.children.map((c, i) => ({ id: c.id, x: 1000 + i * 300, y: 700 })) })); });
     }
   },
 }));
+import { fireEvent, screen } from "@testing-library/react";
 import TopologyView, { clearLayoutCache } from "./TopologyView";
 import FlowView, { useContainerFit } from "./FlowView";
 
@@ -36,7 +38,7 @@ const landElk = async () => { await flush(); const go = elk.pending.splice(0); g
 const pos = () => Object.fromEntries(rf.last.nodes.map((n) => [n.id, n.position]));
 const elkPlaced = () => Object.values(pos()).every((p) => p.x >= 1000);
 
-beforeEach(() => { clearLayoutCache(); rf.fit.length = 0; rf.last = null; elk.pending.length = 0; elk.calls = 0; motion(false); });
+beforeEach(() => { clearLayoutCache(); rf.fit.length = 0; rf.last = null; elk.pending.length = 0; elk.calls = 0; elk.fail = false; motion(false); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("Topology", () => {
@@ -92,6 +94,61 @@ describe("Topology", () => {
     expect(edges.find((e) => e.id === "h3").animated).toBe(true);
     const idle = rf.last.nodes.filter((n) => n.data.state === "idle").map((n) => n.id);
     expect(idle).toEqual([]);
+    // a reached box carries no state at all (never data-state="0")
+    expect(rf.last.nodes.every((n) => n.data.state === undefined)).toBe(true);
+    expect(document.querySelector('[data-state="0"]')).toBeNull();
+  });
+
+  it("before the first arrow every box is idle", async () => {
+    render(<TopologyView hops={run} shown={[]} selected={null} onSelect={() => {}} runKey="e0" />);
+    await flush();
+    expect(rf.last.nodes.map((n) => n.data.state)).toEqual(rf.last.nodes.map(() => "idle"));
+    expect(document.querySelector('[data-state="0"]')).toBeNull();
+  });
+
+  it("ELK fails (the chunk or the layout rejects): the snake stays, every revealed arrow is drawn, nothing throws", async () => {
+    elk.fail = true;
+    render(<TopologyView hops={run} shown={[]} selected={null} onSelect={() => {}} runKey="x" />);
+    const snake = pos();
+    await landElk();
+    expect(pos()).toEqual(snake);
+    cleanup();
+    render(<TopologyView hops={run} shown={run} selected={null} onSelect={() => {}} runKey="x2" />);
+    await landElk();
+    expect(pos()).toEqual(snake);
+    expect(rf.last.edges.map((e) => e.id)).toEqual(["h1", "h2", "h3", "h4"]);
+    // nothing was kept from the failure: once ELK works, the next cast gets its layout
+    elk.fail = false;
+    cleanup();
+    render(<TopologyView hops={run} shown={[]} selected={null} onSelect={() => {}} runKey="x3" />);
+    await landElk();
+    expect(elkPlaced()).toBe(true);
+  });
+
+  it("Reset positions puts back the kept ELK layout after a drag, and fits at most 1:1", async () => {
+    render(<TopologyView hops={run} shown={run.slice(0, 1)} selected={null} onSelect={() => {}} runKey="rp" />);
+    await landElk(); // too late for this run: the first arrow is drawn, so the snake stays
+    expect(elkPlaced()).toBe(false);
+    act(() => { rf.last.onNodesChange([{ type: "position", id: "agent", dragging: true, position: { x: 5, y: 5 } }]); });
+    rf.fit.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: "Reset positions" }));
+    await act(async () => { await new Promise((r) => setTimeout(r, 40)); });
+    expect(elkPlaced()).toBe(true);
+    expect(rf.fit.length).toBeGreaterThan(0);
+    rf.fit.forEach((opts) => expect(opts?.maxZoom).toBe(1));
+  });
+
+  it("opening and closing a box refits at most 1:1 (FitOpen)", async () => {
+    vi.useFakeTimers();
+    render(<TopologyView hops={run} shown={run} selected={null} onSelect={() => {}} runKey="fo" />);
+    act(() => { vi.advanceTimersByTime(50); });
+    rf.fit.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: /Agent.*show details/ }));
+    act(() => { vi.advanceTimersByTime(200); });
+    fireEvent.click(screen.getByRole("button", { name: /Agent.*show details/ }));
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(rf.fit.length).toBeGreaterThanOrEqual(2);
+    rf.fit.forEach((opts) => expect(opts?.maxZoom ?? 2).toBeLessThanOrEqual(1));
   });
 
   it("a box the run has not reached is idle (dimmed by fill, never by opacity)", async () => {
@@ -146,12 +203,17 @@ describe("refits", () => {
     vi.useFakeTimers();
     const hops = [H(1, "agent", "gateway"), H(2, "gateway", "mcp"), H(3, "mcp", "api")];
     const view = (shown, runKey = "r1") => <FlowView hops={hops} shown={shown} runKey={runKey} controls={{ revealed: shown.length, total: hops.length }} />;
+    const ids = () => rf.last.nodes.map((n) => n.id).sort();
     const { rerender } = render(view(hops.slice(0, 1)));
     act(() => { vi.advanceTimersByTime(200); });
+    expect(ids()).toEqual(["agent", "gateway"]);
     rf.fit.length = 0;
     rerender(view(hops.slice(0, 2)));
     act(() => { vi.advanceTimersByTime(200); });
+    // every box of the revealed hops is on the canvas, and the refit covers all of them (no `nodes` filter)
+    expect(ids()).toEqual(["agent", "gateway", "mcp"]);
     expect(rf.fit.length).toBeGreaterThan(0);
+    rf.fit.forEach((opts) => expect(opts.nodes).toBeUndefined());
     rf.fit.forEach((opts) => expect(opts.maxZoom).toBe(1));
     rf.fit.length = 0;
     act(() => { rf.last.onMoveStart?.(new MouseEvent("wheel"), { x: 0, y: 0, zoom: 1 }); });

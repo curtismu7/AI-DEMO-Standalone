@@ -1,7 +1,7 @@
 // Criterion 26: the token chain read from a run's hops (shared/agent-run/tokenChain.js). Node's own WebCrypto and hashing are the
 // independent check for the bindings the page recomputes (ath, RFC 7638 thumbprints).
 import { createHash, webcrypto } from "node:crypto";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { bindingsOf, tokensOf } from "./tokenChain";
 
 const b64u = (v) => Buffer.from(typeof v === "string" ? v : JSON.stringify(v)).toString("base64url");
@@ -88,5 +88,48 @@ describe("how they tie together", () => {
     const bindings = await bindingsOf(tokens, hops);
     expect(bindings.find((b) => b.label === "carries the hash of").state).toBe("failed");
     expect(bindings.every((b) => b.from.payload && (!b.to || b.to.payload))).toBe(true);
+  });
+
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  test("WebCrypto unavailable (not a secure context): ath is unchecked with the reason, never a mismatch", async () => {
+    const access = jwt({ alg: "ES256", typ: "at+jwt" }, { iss: "https://idp.example", scope: "read", jti: "at-1" });
+    const ath = createHash("sha256").update(access).digest("base64url");
+    const proof = jwt({ alg: "ES256", typ: "dpop+jwt" }, { jti: "p-1", ath });
+    const hops = [hop(1, { response: { body: { access_token: access } } }), hop(2, { request: { headers: { dpop: proof } } })];
+    vi.stubGlobal("crypto", {});
+    const bindings = await bindingsOf(tokensOf(hops), hops);
+    const tie = bindings.find((b) => b.label === "carries the hash of");
+    expect(tie.state).toBe("unchecked");
+    expect(tie.detail).toMatch(/cannot be recomputed here \(no WebCrypto: the page is not a secure context\)/);
+    expect(tie.detail).not.toMatch(/does not match/);
+  });
+
+  test("a kid that is not a string does not throw", async () => {
+    const a = jwt({ alg: "ES256", kid: 42 }, { iss: "https://a.example", jti: "k-1" });
+    const b = jwt({ alg: "ES256", kid: 42 }, { iss: "https://a.example", jti: "k-2" });
+    const hops = [hop(1, { request: { body: { assertion: a } } }), hop(2, { request: { body: { assertion: b } } })];
+    const bindings = await bindingsOf(tokensOf(hops), hops);
+    expect(bindings.find((x) => x.label === "is signed by the same key as").detail).toContain("42");
+  });
+
+  test("a client_id that is not the agent's proof issuer, and a session proof whose kid is not the cnf.jwk thumbprint, are marked as not matching", async () => {
+    const { publicKey } = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    const jwk = await webcrypto.subtle.exportKey("jwk", publicKey);
+    const pub = { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y };
+    const assertion = jwt({ alg: "ES256" }, { iss: "agent-one", sub: "agent-one", jti: "as-1" });
+    const access = jwt({ alg: "ES256", typ: "at+jwt" }, { iss: "https://idp.example", client_id: "agent-two", jti: "at-1" });
+    const delegation = jwt({ alg: "ES256", typ: "delegation+jwt" }, { iss: "https://agent.example", jti: "d-1", cnf: { jwk: pub } });
+    const call = jwt({ alg: "ES256", typ: "session+jwt", kid: "some-other-key" }, { jti: "s-1" });
+    const hops = [
+      hop(1, { request: { body: { client_assertion: assertion } }, response: { body: { access_token: access } } }),
+      hop(2, { request: { headers: { session: call }, body: { delegation } } }),
+    ];
+    const bindings = await bindingsOf(tokensOf(hops), hops);
+    const client = bindings.find((b) => b.label === "was issued to the client proved by");
+    expect(client.state).toBe("failed");
+    expect(client.detail).toMatch(/does not match/);
+    const key = bindings.find((b) => b.label === "is signed by the key named in");
+    expect(key.state).toBe("failed");
   });
 });

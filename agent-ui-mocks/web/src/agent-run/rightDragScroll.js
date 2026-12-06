@@ -7,6 +7,7 @@
 // button's release would make is swallowed. In full screen it scrolls the full-screen panel, not the page behind it.
 const scroller = () => document.querySelector(".fullscreen--fixed") || document.scrollingElement || document.documentElement;
 const root = () => document.documentElement;
+const BIT = [1, 4, 2, 8, 16]; // MouseEvent.button (0 left, 1 middle, 2 right, 3 back, 4 forward) → its MouseEvent.buttons bit
 
 export function installRightDragScroll(target = document) {
   let drag = null;      // the chord: both buttons are down
@@ -24,7 +25,7 @@ export function installRightDragScroll(target = document) {
 
   const down = (e) => {
     if ((e.buttons & 3) === 3) { start(e); e.preventDefault(); e.stopPropagation(); }
-    else if (e.buttons === (1 << e.button)) swallow = false; // a fresh single press
+    else if (e.buttons === BIT[e.button]) end(); // a fresh single press: any earlier chord is over (button index → its `buttons` bit)
   };
   const move = (e) => {
     if (drag && (e.buttons & 3) !== 3) stop(); // one button let go: the scroll ends
@@ -32,16 +33,18 @@ export function installRightDragScroll(target = document) {
       drag.el.scrollTop = drag.top - (e.clientY - drag.y);
       drag.el.scrollLeft = drag.left - (e.clientX - drag.x);
     }
-    if (swallow) { e.preventDefault(); e.stopPropagation(); }
+    // stopImmediatePropagation: React Flow's box drag and pane pan listen on window in the capture phase too, after this listener.
+    if (swallow) { e.preventDefault(); e.stopImmediatePropagation(); }
     if (swallow && e.buttons === 0) end();
   };
   const up = (e) => {
     if (drag && (e.buttons & 3) !== 3) stop();
-    if (swallow) { e.stopPropagation(); if (e.buttons === 0) setTimeout(() => { if (!drag) swallow = false; }, 0); }
+    if (swallow) { e.stopImmediatePropagation(); if (e.buttons === 0) setTimeout(() => { if (!drag) swallow = false; }, 0); }
   };
   const click = (e) => { if (swallow || drag) { e.preventDefault(); e.stopPropagation(); } };
   // The menu: held back only when the left button is already down (the chord), or right after one (Windows opens it on release).
-  const menu = (e) => { if (drag || swallow || (e.buttons & 1)) e.preventDefault(); };
+  // Never for Ctrl+click: on macOS that is the one-button way to open the menu, and the left button is down when it fires.
+  const menu = (e) => { if (drag || swallow || ((e.buttons & 1) && !e.ctrlKey)) e.preventDefault(); };
   const select = (e) => { if (drag) e.preventDefault(); };
 
   const opts = { capture: true, passive: false };

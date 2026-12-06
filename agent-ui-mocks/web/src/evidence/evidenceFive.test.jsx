@@ -13,9 +13,9 @@ const css = () => fs.readFileSync(path.join(process.cwd(), "src", "evidence", "e
 const motion = (reduce) => vi.stubGlobal("matchMedia", (q) => ({ matches: reduce && /reduce/.test(q), media: q, addEventListener() {}, removeEventListener() {} }));
 const H = (n, extra = {}) => ({ n, from: "agent", to: "gateway", title: `Step ${n}`, kind: "gateway-check", verdict: "ok", mock: true, ...extra });
 
-function Reel({ hops, start = null, onPick }) {
+function Reel({ hops, start = null, onPick, holds }) {
   const [sel, setSel] = useState(start);
-  return <MovieReel hops={hops} selected={sel} onSelect={(n) => { onPick?.(n); setSel(n); }} />;
+  return <MovieReel hops={hops} selected={sel} holds={holds} onSelect={(n) => { onPick?.(n); setSel(n); }} />;
 }
 const stageN = () => Number(screen.getByTestId("reel-stage").querySelector(".rl2-n--big").textContent);
 
@@ -51,16 +51,53 @@ describe("Movie reel player", () => {
     expect(screen.getByLabelText(/Speed/)).toHaveValue("1200");
   });
 
-  test("Play and Next stop at a visible held hop and never answer it", () => {
+  test("Play and Next stop at a visible held hop the run is waiting at, and never answer it", () => {
     vi.useFakeTimers();
     const pick = vi.fn();
-    render(<Reel hops={[H(1), H(2, { verdict: "held" }), H(3)]} start={1} onPick={pick} />);
+    // the reveal (holds: "pause") stops at the hold, so the held hop is the last one the player is given
+    render(<Reel hops={[H(1), H(2, { verdict: "held" })]} start={1} onPick={pick} />);
     fireEvent.click(screen.getByRole("button", { name: "Play" }));
     act(() => { vi.advanceTimersByTime(20000); });
     expect(stageN()).toBe(2);
     expect(screen.getByRole("button", { name: "Next step" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Replay" })).toBeNull();
     expect(pick).not.toHaveBeenCalledWith(3);
     expect(screen.queryByRole("button", { name: /approve|deny|answer/i })).toBeNull();
+  });
+
+  test("hops past a hold (a terminal hold, or a hold already answered): Next, Play and Prev walk every revealed step", () => {
+    vi.useFakeTimers();
+    // aeroguard's human-in-the-loop run with holds: "terminal": step-up held, then tool-held held
+    const hops = [H(1), H(2), H(3, { verdict: "held" }), H(4, { verdict: "held" })];
+    render(<Reel hops={hops} start={3} holds="terminal" />);
+    const next = screen.getByRole("button", { name: "Next step" });
+    expect(next).not.toBeDisabled();
+    fireEvent.click(next);
+    expect(stageN()).toBe(4);
+    expect(screen.getByRole("button", { name: "Next step" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Previous step" }));
+    expect(stageN()).toBe(3);
+    fireEvent.click(screen.getByTestId("frame-1"));
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    for (let i = 0; i < 6; i += 1) act(() => { vi.advanceTimersByTime(SPEEDS[1].ms); });
+    expect(stageN()).toBe(4);
+    cleanup();
+    render(<Reel hops={[H(1), H(2, { verdict: "held" }), H(3)]} start={2} />);
+    fireEvent.click(screen.getByRole("button", { name: "Next step" }));
+    expect(stageN()).toBe(3);
+  });
+
+  test("a terminal hold that ends the run offers Replay; a run waiting at its hold does not", () => {
+    render(<MovieReel hops={[H(1), H(2, { verdict: "held" })]} selected={2} onSelect={() => {}} holds="terminal" />);
+    expect(screen.getByRole("button", { name: "Replay" })).toBeTruthy();
+    cleanup();
+    render(<MovieReel hops={[H(1), H(2, { verdict: "held" })]} selected={2} onSelect={() => {}} />);
+    expect(screen.getByRole("button", { name: "Play" })).toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("the speed select keeps its accessible name", () => {
+    render(<Reel hops={[H(1), H(2)]} start={1} />);
+    expect(screen.getByLabelText("Walk-through speed")).toBeTruthy();
   });
 
   test("Prev and Next stop at the ends", () => {
@@ -189,6 +226,15 @@ describe("Run record", () => {
     rerender(<RunRecord hops={[H(1, { source: "real", mock: false })]} />);
     expect(screen.getByTestId("run-record")).toHaveTextContent("Real");
     expect(screen.getByTestId("run-record")).not.toHaveTextContent("Simulated");
+  });
+
+  test("a run with real and mock hops is not labelled Real over the mock ones: the badge says Mixed and each simulated row says so", () => {
+    render(<RunRecord hops={[H(1, { from: "browser", to: "idp", source: "real", mock: false }), H(2), H(3, { verdict: "skip" })]} />);
+    const badge = screen.getByTestId("run-record").querySelector(".rr__src");
+    expect(badge).toHaveTextContent("Mixed: 1 of 2 steps real");
+    expect(badge).toHaveAttribute("data-real", "mixed");
+    expect(screen.getByTestId("rr-row-2")).toHaveTextContent("Simulated");
+    expect(screen.getByTestId("rr-row-1")).not.toHaveTextContent("Simulated");
   });
 });
 

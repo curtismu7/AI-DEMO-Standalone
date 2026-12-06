@@ -18,7 +18,11 @@ export function outcomeOf(h, hops) {
 
 export default function RunRecord({ hops = [], selected = null, onSelect }) {
   if (!hops.length) return null;
-  const real = hops.some((h) => h.source === "real");
+  // Real only when every step that ran came from a real call (criterion 15); some real and some mock is Mixed, and each mock row says Simulated.
+  const ran = hops.filter((h) => h.verdict !== "skip");
+  const realCount = ran.filter((h) => h.source === "real").length;
+  const real = realCount > 0 && realCount === ran.length ? "true" : realCount > 0 ? "mixed" : "false";
+  const badge = real === "true" ? "Real" : real === "mixed" ? `Mixed: ${realCount} of ${ran.length} steps real` : "Simulated";
   const callCell = (h) => {
     const call = callOf(h, hops);
     if (call.kind === "answer") return `${statusOf(call) || "reply"} to call ${call.hop?.n ?? "?"}`;
@@ -33,7 +37,7 @@ export default function RunRecord({ hops = [], selected = null, onSelect }) {
     <section className="rr card" aria-label="Run record" data-testid="run-record">
       <header className="rr__head">
         <h3 className="rr__title">Run record</h3>
-        <span className="rr__src" data-real={real ? "true" : "false"}><span aria-hidden="true">●</span> {real ? "Real" : "Simulated"}</span>
+        <span className="rr__src" data-real={real}><span aria-hidden="true">●</span> {badge}</span>
       </header>
       <div className="rr__scroll">
         <table className="rr__table">
@@ -43,7 +47,7 @@ export default function RunRecord({ hops = [], selected = null, onSelect }) {
               <tr key={h.n} aria-current={h.n === selected ? "step" : undefined} onClick={() => onSelect?.(h.n)} data-testid={`rr-row-${h.n}`}>
                 <td><button type="button" className="rr__n" onClick={(e) => { e.stopPropagation(); onSelect?.(h.n); }} aria-label={`Step ${h.n}: show it`}>{h.n}</button></td>
                 <td>{actorOf(h.from, readsReal(h, hops)).label} to {actorOf(h.to, readsReal(h, hops)).label}</td>
-                <td>{txt(h.title)}</td>
+                <td>{txt(h.title)}{real === "mixed" && h.source !== "real" && h.verdict !== "skip" && <> <span className="rr__sim">Simulated</span></>}</td>
                 <td><code className="rr__call">{callCell(h)}</code></td>
                 <td>{(() => { const [word, state] = outcomeOf(h, hops); return <span className="rr__out" data-state={state}><span aria-hidden="true">●</span> {word}</span>; })()}</td>
               </tr>

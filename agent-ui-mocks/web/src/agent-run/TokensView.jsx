@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CLAIM_WORDS, actChain, bindingsOf, decodeJwt, host, lifetime, lifetimeSeconds, tokensOf } from "./tokenChain";
 
 // The Tokens view of the evidence column (criterion 26, approved 2026-12-06). Every token the run carried, found in the hops themselves (raw JWTs
@@ -192,9 +192,12 @@ export default function TokensView({ shown, selected, onSelect, JsonView }) {
   const [bindings, setBindings] = useState([]);
   const [pick, setPick] = useState(null);
   const [mode, setMode] = useState("decode");
-  useEffect(() => { let live = true; bindingsOf(tokens, shown).then((b) => { if (live) setBindings(b); }); return () => { live = false; }; }, [tokens, shown]);
-  // A step picked in another view picks the token that step carried.
-  useEffect(() => { const t = tokens.find((x) => x.seen.some((s) => s.n === selected)); if (t) setPick(t.id); }, [selected, tokens]);
+  useEffect(() => { let live = true; bindingsOf(tokens, shown).then((b) => { if (live) setBindings(b); }).catch(() => { if (live) setBindings([]); }); return () => { live = false; }; }, [tokens, shown]);
+  // A step picked in another view picks the token that step carried. Only a new pick does: a hop revealed during a run (new `tokens`)
+  // never takes away the token the visitor clicked.
+  const tokensNow = useRef(tokens);
+  tokensNow.current = tokens;
+  useEffect(() => { const t = tokensNow.current.find((x) => x.seen.some((s) => s.n === selected)); if (t) setPick(t.id); }, [selected]);
 
   const withDiff = shown.filter((h) => h.claimDiff && (h.claimDiff.before || h.claimDiff.after));
   const cur = tokens.find((t) => t.id === pick) || tokens[0];

@@ -1,5 +1,6 @@
 // Criterion 26 (final UI standard, 2026-12-06): the evidence column five ways, the Tokens chain and Encoder, the page-scroll chord, and the
 // page holding still while a run draws. Runs in a lab that vendors agent-run/, evidence/ and diagram-kit/ (vitest + Testing Library + jsdom).
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import EvidenceColumn from "./EvidenceColumn";
@@ -64,7 +65,68 @@ describe("Run record toggle", () => {
   });
 });
 
+describe("a refused or held run reads the same everywhere (aeroguard-agent-governance-LAB hop shapes)", () => {
+  // shapes from aeroguard's decision.test.js (gateway refusal; human-in-the-loop with two held hops, holds: "terminal")
+  const plan = (n) => H(n, { from: "agent", to: "llm", kind: "llm-plan", response: { body: { tool_calls: [{ name: "get_weather" }] } } });
+  const deny = [plan(1),
+    H(2, { from: "agent", to: "gateway", kind: "gateway-check", verdict: "deny", response: { body: { error: "policy_denied" } } }),
+    H(3, { from: "gateway", to: "agent", kind: "tool-refused", verdict: "deny", answers: 2, response: { body: { dispatched: false, refused_by: "gateway" } } })];
+  const hold = [plan(1),
+    H(2, { from: "agent", to: "authorize", kind: "authorize-decision", response: { body: { decision: "HITL_REQUIRED" } } }),
+    H(3, { from: "authorize", to: "agent", kind: "step-up", verdict: "held" }),
+    H(4, { from: "agent", to: "gateway", kind: "tool-held", verdict: "held" })];
+  const words = () => [...screen.getByTestId("run-record").querySelectorAll(".rr__out")].map((c) => c.textContent.replace("●", "").trim());
+  // The reel keeps the kit's verdict words (lanes.js: "denied", "held"); it must carry the same status as the Run record row and the banner.
+  const stage = () => { const v = screen.getByTestId("reel-stage").querySelector(".rl2-verdict"); return [v.textContent, v.dataset.state]; };
+  const state = (n) => screen.getByTestId(`rr-row-${n}`).querySelector(".rr__out").dataset.state;
+
+  it("a deny run: banner REFUSED, the deciding hops read Refused in the Run record and the reel, nothing reads Allowed", () => {
+    window.history.replaceState({}, "", "/aeroguard/");
+    localStorage.setItem("cal.ev.record:aeroguard", "on");
+    render(<EvidenceColumn {...base} hops={deny} shown={deny} selected={3} decision={{ outcome: "DENY", text: "Refused by the gateway." }} defaultView="reel" />);
+    expect(screen.getByTestId("verdict-banner")).toHaveTextContent("REFUSED");
+    expect(words()).toEqual(["Sent", "Refused", "Refused"]);
+    expect(words()).not.toContain("Allowed");
+    expect(stage()).toEqual(["denied", "bad"]);
+    expect(state(3)).toBe("bad");
+    expect(screen.getByTestId("verdict-banner").dataset.verdict).toBe("deny");
+    expect(screen.getByTestId("frame-2").dataset.verdict).toBe("deny");
+  });
+
+  it("a terminal hold run: banner WAITING FOR APPROVAL, the held hops read Held, nothing reads Allowed, and the reel walks to the last hold", () => {
+    window.history.replaceState({}, "", "/aeroguard/");
+    localStorage.setItem("cal.ev.record:aeroguard", "on");
+    function Col() {
+      const [sel, setSel] = useState(3);
+      return <EvidenceColumn {...base} hops={hold} shown={hold} selected={sel} onSelect={setSel} holds="terminal" decision={{ outcome: "HOLD", text: "Needs a person." }} defaultView="reel" />;
+    }
+    render(<Col />);
+    expect(screen.getByTestId("verdict-banner")).toHaveTextContent("WAITING FOR APPROVAL");
+    expect(words()).toEqual(["Sent", "Sent", "Held", "Held"]);
+    expect(stage()).toEqual(["held", "warn"]);
+    expect(state(3)).toBe("warn");
+    expect(screen.getByTestId("verdict-banner").dataset.verdict).toBe("wait");
+    fireEvent.click(within(screen.getByRole("toolbar", { name: "Movie reel controls" })).getByRole("button", { name: "Next step" }));
+    expect(screen.getByTestId("reel-stage").querySelector(".rl2-n--big").textContent).toBe("4");
+    expect(stage()).toEqual(["held", "warn"]);
+  });
+});
+
 describe("Tokens: the chain, the decoder and the Encoder", () => {
+  it("a hop revealed during a run never takes away the token the visitor clicked", () => {
+    const second = jwt({ alg: "ES256", typ: "at+jwt" }, { iss: "https://idp.example", sub: "bob", jti: "at-2" });
+    const third = jwt({ alg: "ES256", typ: "at+jwt" }, { iss: "https://idp.example", sub: "carol", jti: "at-3" });
+    const one = [hops[0], H(2, { response: { status: 200, body: { access_token: second } } })];
+    const { rerender } = render(<TokensView shown={one} selected={1} onSelect={() => {}} />);
+    expect(screen.getByTestId("token-card-1")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByTestId("token-card-2"));
+    expect(screen.getByTestId("token-card-2")).toHaveAttribute("aria-pressed", "true");
+    rerender(<TokensView shown={[...one, H(3, { response: { status: 200, body: { access_token: third } } })]} selected={1} onSelect={() => {}} />);
+    expect(screen.getByTestId("token-card-2")).toHaveAttribute("aria-pressed", "true");
+    rerender(<TokensView shown={[...one, H(3, { response: { status: 200, body: { access_token: third } } })]} selected={3} onSelect={() => {}} />);
+    expect(screen.getByTestId("token-card-3")).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("a run with no tokens says so and still offers Decode your own token and the Encoder, with no empty cards", () => {
     render(<TokensView shown={[H(1)]} selected={null} onSelect={() => {}} />);
     expect(screen.getByTestId("tokens-empty")).toHaveTextContent(/No token/);
@@ -145,6 +207,45 @@ describe("the page scrolls, not the panels", () => {
       panel.remove();
     }
     expect(document.documentElement.classList.contains("rds-dragging")).toBe(false);
+  });
+
+  it("a macOS Ctrl+click (left button down, ctrlKey) still opens the menu", () => {
+    const off = installRightDragScroll();
+    try {
+      ev("mousedown", { button: 0, buttons: 1, ctrlKey: true });
+      expect(ev("contextmenu", { button: 0, buttons: 1, ctrlKey: true }).defaultPrevented).toBe(false);
+      window.dispatchEvent(new MouseEvent("mouseup", { button: 0, buttons: 0 }));
+    } finally { off(); }
+  });
+
+  it("a fresh right press on its own after a chord clears the swallow (button index mapped to its buttons bit)", () => {
+    const off = installRightDragScroll();
+    try {
+      ev("mousedown", { button: 0, buttons: 1 });
+      ev("mousedown", { button: 2, buttons: 3 });
+      // the release events are lost (the pointer left the window), then a plain right press opens the menu
+      ev("mousedown", { button: 2, buttons: 2 });
+      expect(ev("contextmenu", { button: 2, buttons: 2 }).defaultPrevented).toBe(false);
+      expect(ev("mousedown", { button: 1, buttons: 4 }).defaultPrevented).toBe(false);
+    } finally { off(); }
+  });
+
+  it("during the chord no other window capture listener (React Flow's box drag and pane pan) sees the moves", () => {
+    const off = installRightDragScroll();
+    const flow = vi.fn();
+    window.addEventListener("mousemove", flow, true);
+    window.addEventListener("pointermove", flow, true);
+    try {
+      ev("mousedown", { button: 0, buttons: 1, clientY: 200 });
+      ev("mousedown", { button: 2, buttons: 3, clientY: 200 });
+      window.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, cancelable: true, buttons: 3, clientY: 150 }));
+      expect(flow).not.toHaveBeenCalled();
+      window.dispatchEvent(new MouseEvent("mouseup", { button: 0, buttons: 0 }));
+    } finally {
+      window.removeEventListener("mousemove", flow, true);
+      window.removeEventListener("pointermove", flow, true);
+      off();
+    }
   });
 });
 

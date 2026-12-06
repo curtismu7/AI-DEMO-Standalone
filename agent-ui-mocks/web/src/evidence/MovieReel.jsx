@@ -8,7 +8,8 @@ import "./evidence.css";
 // matters, what goes wrong if skipped) with Prev / Play / Next, a progress bar and a filmstrip of every step.
 // `strip` is the one-row filmstrip shown under the other views: number, title, route and status only; a click picks the step.
 // Everything is read from the hops (title, narrative, fact, spec, request, response); nothing is invented. A frame click calls onSelect(n).
-// The player covers only the hops it is given (the revealed ones, criterion 14): Play and Next stop at a held hop and never answer it.
+// The player covers only the hops it is given (the revealed ones, criterion 14): Play and Next stop at a held hop the run is waiting at (the
+// last hop it was given) and never answer it. Hops after a hold (a terminal hold, `holds: "terminal"`, or a hold already answered) are walked.
 // Reduced motion: no moving dot and no auto-advance (Prev and Next stay). The filmstrip and the strip scroll sideways inside their own row.
 export const SPEEDS = [
   { ms: 1200, label: "Fast" },
@@ -87,7 +88,7 @@ function Teach({ spec }) {
   );
 }
 
-export default function MovieReel({ hops = [], selected = null, onSelect, strip = false }) {
+export default function MovieReel({ hops = [], selected = null, onSelect, strip = false, holds = "pause" }) {
   const [speed, setSpeed] = useState(() => Number(readPref(K.speed, (v) => SPEEDS.some((s) => String(s.ms) === v), SPEEDS[1].ms)));
   const [running, setRunning] = useState(false);
   const [showSkipped, setShowSkipped] = useState(false);
@@ -99,9 +100,11 @@ export default function MovieReel({ hops = [], selected = null, onSelect, strip 
   const ns = shown.map((h) => h.n);
   const cur = ns.includes(selected) ? selected : ns[0];
   const at = ns.indexOf(cur);
-  // The last step the player may walk to: the first held hop on show (a hold is answered in the chat, never here), else the last step.
-  const held = shown.findIndex((h) => h.verdict === "held");
-  const last = held >= 0 ? held : ns.length - 1;
+  // The player walks every step it is given. When the run is waiting at a hold (its last ran hop is held and the hold is answerable), that
+  // hop is the end: Play and Next stop there, and there is nothing to replay yet (the hold is answered in the chat, never here).
+  const ran = shown.filter((h) => h.verdict !== "skip");
+  const waiting = holds !== "terminal" && ran.length > 0 && ran[ran.length - 1].verdict === "held";
+  const last = ns.length - 1;
   const atEnd = ns.length > 0 && at >= last;
 
   const tick = useRef(null);
@@ -119,12 +122,12 @@ export default function MovieReel({ hops = [], selected = null, onSelect, strip 
   const toggleRun = () => {
     if (still) return;
     if (running) { setRunning(false); return; }
-    if (atEnd && held < 0) onSelect?.(ns[0]);
+    if (atEnd && !waiting) onSelect?.(ns[0]);
     else if (!ns.includes(selected)) onSelect?.(ns[0]);
     else if (atEnd) return;
     setRunning(true);
   };
-  const go = (d) => { setRunning(false); const n = ns[Math.min(last, Math.max(0, at + d))]; if (n != null) onSelect?.(n); };
+  const go = (d) => { setRunning(false); const n = ns[Math.min(Math.max(last, at), Math.max(0, at + d))]; if (n != null) onSelect?.(n); };
 
   const frames = useRef({});
   const onKey = (e, n) => { const next = stepKey(e, n, ns, onSelect); if (next != null && next !== n) frames.current[next]?.focus(); };
@@ -160,12 +163,12 @@ export default function MovieReel({ hops = [], selected = null, onSelect, strip 
     <div className="sq-bar rl2-bar" role="toolbar" aria-label="Movie reel controls">
       <span className="ev-spacer" />
       <button type="button" onClick={() => go(-1)} disabled={at <= 0} aria-label="Previous step">‹ Prev</button>
-      <button type="button" className="primary" onClick={toggleRun} aria-disabled={still || (atEnd && held >= 0) ? "true" : undefined}
-        aria-describedby={still ? "rl2-still-why" : undefined} data-state={running ? "running" : "paused"}>{running ? "Pause" : atEnd && held < 0 ? "Replay" : "Play"}</button>
+      <button type="button" className="primary" onClick={toggleRun} aria-disabled={still || (atEnd && waiting) ? "true" : undefined}
+        aria-describedby={still ? "rl2-still-why" : undefined} data-state={running ? "running" : "paused"}>{running ? "Pause" : atEnd && !waiting ? "Replay" : "Play"}</button>
       <button type="button" onClick={() => go(1)} disabled={atEnd} aria-label="Next step">Next ›</button>
       {still && <span id="rl2-still-why" className="ev-muted">Motion is reduced: step through with Prev and Next.</span>}
       <label className="sq-speed">Speed{" "}
-        <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>{SPEEDS.map((s) => <option key={s.ms} value={s.ms}>{s.label}</option>)}</select>
+        <select aria-label="Walk-through speed" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>{SPEEDS.map((s) => <option key={s.ms} value={s.ms}>{s.label}</option>)}</select>
       </label>
     </div>
   );
