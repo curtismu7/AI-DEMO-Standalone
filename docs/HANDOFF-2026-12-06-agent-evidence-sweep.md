@@ -265,6 +265,7 @@ Checklist (each a line in the PR, PASS or FAIL with what you saw):
 - [ ] **Movie reel** (`~/Development/HANDOFF-2026-12-06-movie-reel-decisions.md`): the filmstrip wraps (every card visible, no sideways scroll); the method chip is plain text; "If you skip it" is amber; the current card is outlined in its lane colour; on a phone the route stacks with a down arrow; Full screen sits at the right end of the Prev / Play / Next / Speed bar.
 - [ ] **Full screen** sits in Sequence's toolbar and the reel's bar, or at the end of the view-tab row for the other views: never on a row of its own (criterion 20).
 - [ ] **No red** outside the primary button and refusals. Lanes are coloured.
+- [ ] **Agent lane** (owner 2026-12-06): yellow-orange, not red; in light mode the agent's outline is the darker `--lane-agent-line`, thicker than other lanes; dark unchanged.
 - [ ] **Topology** draws live: arrows appear as hops are revealed, the newest lit, every arrow drawn after a fresh-page run.
 - [ ] **Tokens** shows the token chain (or the "no tokens" sentence with "Decode your own token").
 - [ ] Catalog text names the lab's own actors (no "the BFF" where there is none).
