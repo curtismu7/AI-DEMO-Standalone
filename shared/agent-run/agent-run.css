@@ -112,10 +112,9 @@
 .approval p { margin: 0; }
 .approval__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
-/* Quiet sequence diagram (owner 2026-11-28: "tone the colors down"). Scoped overrides only: the shared evidence component stays
-   unmodified. Lane colours keep their hue (actors stay tellable apart, and each is named in words) but lose most saturation;
-   lifelines recede; the progress bar and the selected-row band use the neutral border and accent tints, not full green / red. */
-.evcol .sq-actor, .evcol .sq-lbox, .evcol .sq-life, .evcol .sq-note { filter: saturate(0.3); }
+/* Sequence diagram in the evidence column. Scoped overrides only: the shared evidence component stays unmodified. Lane colours show
+   at full strength on the outlines (owner 2026-12-06: "remove the filter"; this replaces the 2026-11-28 saturate(0.3) toning-down);
+   the progress bar and the selected-row band use the neutral border and accent tints, not full green / red. */
 .evcol .sq-lbox { stroke-width: 3; } /* actor boxes: 3 px so the lane colour reads (owner, 2026-12-06; evidence.css) */
 .evcol .sq-life { opacity: 0.4; }
 .evcol .sq-prog span[data-state="done"] { background: color-mix(in oklab, var(--status-ok) 40%, var(--surface-2)); border-color: transparent; }
