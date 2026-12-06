@@ -49,6 +49,16 @@ Repeat these to any subagent you start.
 15. **Never edit a vendored copy.** Copy from `shared/` at a merged commit and re-pin. A needed change goes into `shared/` through its own meta PR (tracker rule 3), never into a lab.
 16. **Read before you build:** `~/Development/STANDALONE-RULES.md`, the lab's `CLAUDE.md`, this page, and the documents section 3 points at. Check the skills list and use the ones that apply (`standalone-demo`, `webapp-testing`, `verification-before-completion`).
 
+### 1a. If you run in opencode (Kimi)
+
+opencode does not load the owner's `~/.claude/CLAUDE.md` or Claude Code skills, and Claude sessions cannot see you (`ListAgents` does not list you). So:
+
+1. **Skills (rule 16):** read the skill files directly and follow them: `~/.claude/skills/standalone-demo/SKILL.md`, `~/.claude/skills/webapp-testing/SKILL.md`, `~/.claude/skills/verification-before-completion/SKILL.md`.
+2. **Rules:** section 1 is the whole rule set for you; nothing else is loaded. Repeat it to any subagent you start.
+3. **Claim first, every time** (section 2.2): the tracker claim is the only way other agents know a lab is yours. Write `Kimi (opencode) <YYYY-MM-DD HH:MM>` in `Claimed by`.
+4. **Worktrees** go at `~/Development/agent-evidence-wt/<lab>` exactly (rule 1), never under `$TMPDIR/opencode/` (the checks find the lab by folder name).
+5. **Independent review (step h):** start the opencode `reviewer` subagent (`~/.config/opencode/agents/reviewer.md`, read-only) with the full path of the saved diff, this page and `docs/specs/2026-11-29-final-ui-standard.md`, never your summary. Write "Independent review: opencode reviewer subagent" and its verdict in the PR. A Claude session also reviews every Kimi PR when it opens (owner, 2026-12-06); that does not replace yours.
+
 ## 2. Choosing an app
 
 ### 2.1 Which labs
@@ -264,7 +274,7 @@ Checklist (each a line in the PR, PASS or FAIL with what you saw):
 
 ### h. Independent review
 
-A different reviewer reads the diff, not your summary. Save it: `git -C ~/Development/agent-evidence-wt/<lab> diff origin/main... > $TMPDIR/<lab>-agent-evidence.diff`. A Claude builder starts a fresh subagent (or `/code-review` on the branch) with the diff path, this page and the standard. Fix what it finds (test first), re-run the tests. **Kimi**, or any builder that cannot start a reviewer: write `Independent review: PENDING (diff at <path>)` in the PR and the report; the owner's reviewer does it.
+A different reviewer reads the diff, not your summary. Save it: `git -C ~/Development/agent-evidence-wt/<lab> diff origin/main... > $TMPDIR/<lab>-agent-evidence.diff`. A Claude builder starts a fresh subagent (or `/code-review` on the branch) with the diff path, this page and the standard. Fix what it finds (test first), re-run the tests. **Kimi in opencode** uses its `reviewer` subagent (section 1a, item 5). Any builder that cannot start a reviewer: write `Independent review: PENDING (diff at <path>)` in the PR and the report; the owner's reviewer does it.
 
 ### i. The PR, then stop
 

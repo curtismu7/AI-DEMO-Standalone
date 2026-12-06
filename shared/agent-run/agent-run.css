@@ -112,11 +112,10 @@
 .approval p { margin: 0; }
 .approval__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
-/* Quiet sequence diagram (owner 2026-11-28: "tone the colors down"). Scoped overrides only: the shared evidence component stays
-   unmodified. Lane colours keep their hue (actors stay tellable apart, and each is named in words) but lose most saturation;
-   lifelines recede; the progress bar and the selected-row band use the neutral border and accent tints, not full green / red. */
-.evcol .sq-actor, .evcol .sq-lbox, .evcol .sq-life, .evcol .sq-note { filter: saturate(0.3); }
-.evcol .sq-lbox { stroke-width: 1.5; }
+/* Sequence diagram in the evidence column. Scoped overrides only: the shared evidence component stays unmodified. Lane colours show
+   at full strength on the outlines (owner 2026-12-06: "remove the filter"; this replaces the 2026-11-28 saturate(0.3) toning-down);
+   the progress bar and the selected-row band use the neutral border and accent tints, not full green / red. */
+.evcol .sq-lbox { stroke-width: 3; } /* actor boxes: 3 px so the lane colour reads (owner, 2026-12-06; evidence.css) */
 .evcol .sq-life { opacity: 0.4; }
 .evcol .sq-prog span[data-state="done"] { background: color-mix(in oklab, var(--status-ok) 40%, var(--surface-2)); border-color: transparent; }
 .evcol .sq-prog span[data-state="on"] { background: color-mix(in oklab, var(--accent) 55%, var(--surface-2)); border-color: transparent; }
@@ -128,6 +127,8 @@
 .evcol button[aria-pressed="true"], .evcol button.primary { background: var(--surface-2); background-image: none; color: var(--text); border: 1px solid var(--border); box-shadow: none; font-weight: 700; }
 .evcol button[aria-pressed="true"], .agentcol button[aria-pressed="true"] { box-shadow: inset 0 -3px 0 var(--accent-line); } /* pressed is a bar as well as weight, never colour alone */
 .evcol .dk-label--on { color: var(--text); border-color: color-mix(in oklab, var(--accent) 55%, var(--border)); }
+/* Topology's lit label is never accent-tinted (mock v2 acceptance, 2026-12-06: red only for primary actions and refusals) */
+.evcol .tp-canvas .dk-label--on { border-color: var(--text); }
 .evcol .rl-f { border-top-color: color-mix(in oklab, var(--lane, var(--border)) 35%, var(--muted)); }
 .evcol .rl-f__n { border-color: color-mix(in oklab, var(--lane, var(--border)) 35%, var(--muted)); }
 .evcol .rl-f[aria-current="step"] { background: var(--surface-2); outline-color: color-mix(in oklab, var(--accent) 45%, var(--border)); }
@@ -137,15 +138,16 @@
 
 /* Topology view (diagram-kit + React Flow) */
 .tp-canvas .react-flow { --xy-background-color-default: var(--surface); --xy-edge-stroke-default: var(--muted); --xy-edge-label-background-color-default: var(--surface); --xy-edge-label-color-default: var(--text); --xy-controls-button-background-color-default: var(--surface); --xy-controls-button-color-default: var(--text); --xy-controls-button-border-color-default: var(--border); --xy-controls-button-background-color-hover-default: var(--surface-2); --xy-background-pattern-dots-color-default: var(--border); }
-.tp-canvas { height: 440px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); overflow: hidden; }
+.tp-canvas { --dk-active: var(--text); height: 440px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); overflow: hidden; }
 .tp-node { position: relative; min-width: 140px; max-width: 224px; border: 1.5px solid color-mix(in oklab, var(--lane, var(--border)) 35%, var(--muted)); border-radius: 10px; background: var(--surface); color: var(--text); }
-.tp-node[data-on="true"] { outline: 2px solid color-mix(in oklab, var(--accent) 45%, var(--border)); outline-offset: 1px; background: var(--surface-2); }
+.tp-node[data-on="true"] { outline: 2px solid color-mix(in oklab, var(--text) 55%, var(--border)); outline-offset: 1px; background: var(--surface-2); }
 .tp-node[data-state="idle"] { border-style: dashed; background: color-mix(in srgb, var(--surface-2) 60%, var(--surface)); } /* criterion 26: a box the run has not reached yet; dimmed by fill and a dashed outline, never by opacity (text keeps full contrast, §4.4) */
 .tp-node__name { display: block; width: 100%; min-height: 36px; padding: 8px 12px; border: 0; background: none; color: var(--text); font-weight: 700; text-align: center; cursor: pointer; }
 .tp-node.dk-open { width: 300px; max-width: 300px; }
 .tp-handle { opacity: 0; width: 6px; height: 6px; }
 .tp-edge .react-flow__edge-path { stroke: var(--muted); stroke-width: 2; }
-.tp-edge--now .react-flow__edge-path { stroke: var(--accent); stroke-width: 3; }
+/* the lit arrow is its sender's lane colour, thicker (and animated where motion is allowed); red only for primary actions and refusals (mock v2 acceptance, 2026-12-06) */
+.tp-edge--now .react-flow__edge-path { stroke: var(--lane, var(--text)); stroke-width: 3.5; }
 .tp-edge--dim { opacity: 0.35; }
 .tp-edge--deny .react-flow__edge-path { stroke-dasharray: 6 3; }
 
@@ -226,7 +228,11 @@
 .agentcol__fold { flex: 0 0 auto; min-width: 44px; min-height: 44px; }
 .agentcol--folded { display: none; }
 /* The view-tab row: the tabs, then Details and Full screen at its right end (criterion 20: Full screen never sits on a row of its own). */
-.evcol__tabrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* Full screen never sits on a row of its own (criterion 20; mock v2 acceptance, 2026-12-06): the tabs wrap inside their own group, the end group stays on the first line */
+.evcol__tabrow { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 8px; }
+.evcol__tabrow > .evtabs { flex: 1 1 0; min-width: 0; }
+.evcol__tabend { display: flex; flex: none; gap: 8px; margin-left: auto; }
+.evcol__tabend > button { min-height: 44px; }
 .evcol__tabrow[hidden] { display: none; }
 .evcol__tabrow > button { min-height: 44px; }
 .evcol__view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
@@ -277,7 +283,10 @@
 .tkc-h { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: var(--fs-md); }
 .tkc-chain { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; counter-reset: none; }
 .tkc-card { display: grid; gap: 6px; width: 100%; height: 100%; padding: 10px 12px; text-align: left; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); color: var(--text); font-size: var(--fs-xs); line-height: 1.35; cursor: pointer; }
-.tkc-card[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+/* nothing in a token card is red unless a check failed (mock v2 acceptance, 2026-12-06): the chosen card, its number and its lifetime bar are neutral */
+/* .evcol scopes it above the shared pressed-button underline (.evcol button[aria-pressed="true"], an accent line) */
+.evcol .tkc-card[aria-pressed="true"], .tkc-card[aria-pressed="true"] { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
+.tkc-num { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; flex: none; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font-weight: 700; font-size: var(--fs-xs); }
 .tkc-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tkc-card__top { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); }
 .tkc-card__who { overflow-wrap: anywhere; }
@@ -289,7 +298,7 @@
 .tkc-card__noact[data-state="unchecked"], .tkc-noact[data-state="unchecked"] { border: 1px dashed var(--muted); color: var(--muted); font-weight: 600; }
 .tkc-card__seen { overflow-wrap: anywhere; }
 .tkc-life { display: grid; gap: 3px; }
-.tkc-life__bar { display: block; height: 6px; width: var(--w); min-width: 0; border-radius: 3px; background: var(--accent); }
+.tkc-life__bar { display: block; height: 6px; width: var(--w); min-width: 0; border-radius: 3px; background: var(--muted); }
 .tkc-life__bar[data-open="true"] { width: 100%; background: repeating-linear-gradient(90deg, var(--border) 0 6px, transparent 6px 10px); }
 .tkc-life__t { font-weight: 600; }
 .tkc-ties ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
@@ -366,8 +375,8 @@ html.rds-armed, html.rds-armed *, html.rds-dragging, html.rds-dragging * { curso
 .tp-edge.tp-edge--deny .react-flow__edge-path { stroke: var(--status-deny); }
 .tp-edge.tp-edge--warn .react-flow__edge-path { stroke: var(--status-warn); stroke-dasharray: 6 3; }
 /* Topology: Reset positions, above the canvas on the right (as in Flow) */
-.tp-tools { display: flex; justify-content: flex-end; margin-bottom: var(--s-2); }
-.tp-tools .tp-reset { background: var(--surface); }
+.tp-reset-panel { margin: var(--s-2); }
+.tp-reset-panel .tp-reset { background: var(--surface); }
 
 /* ===== criteria 24-25 (final UI standard, 2026-12-06): the agent column moves (resize, float, own window, put back), "Show each step"
    and Start over. Approved look: docs/final-ui-standard/agent-column-mock.html. Tokens only; the on state of the switch is neutral. ===== */

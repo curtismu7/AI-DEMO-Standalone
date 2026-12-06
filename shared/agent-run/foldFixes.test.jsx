@@ -201,7 +201,8 @@ describe("full screen sits in the view's own bar or the view-tab row", () => {
   const tabsOrBar = (container) => {
     const btn = container.querySelector("[data-testid=evidence-fullscreen]");
     expect(btn).not.toBeNull();
-    const row = btn.parentElement;
+    // the button sits in the row's end group (.evcol__tabend, .sq-bar__end) since mock v2 acceptance (2026-12-06): the row is that group's parent
+    const row = btn.closest(".evcol__tabrow, .sq-bar");
     return row.querySelector("[data-testid=evidence-tabs]") || row.matches(".sq-bar, .rl2-bar") ? row : null;
   };
   test("each of the five views: the Full screen button's row also holds the tabs or the view's toolbar", () => {

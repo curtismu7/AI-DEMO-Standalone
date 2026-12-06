@@ -184,3 +184,24 @@ describe("placing the labels", () => {
     expect(after).toBeLessThan(before / 4);
   });
 });
+
+// Mock v2 acceptance (2026-12-06, finding 2): an arrow that would run behind another box, or over an arrow already drawn, arcs above (top to
+// top) or beside the row instead. Every same-side pair detours, each with its own depth (sag), and the labels follow the same curve.
+describe("same-side detours", () => {
+  const at = (sourcePosition, targetPosition, extra = {}) => ({ sourceX: 100, sourceY: 100, sourcePosition, targetX: 700, targetY: 100, targetPosition, ...extra });
+  it("top to top arcs ABOVE the handles, by the given sag", () => {
+    const curve = curveOf([100, 100, Position.Top], [700, 100, Position.Top], 90);
+    expect(curve[0]).toEqual([100, 100]); expect(curve[3]).toEqual([700, 100]);
+    expect(pointAt(curve, 0.5)[1]).toBeCloseTo(100 - 90, 5);
+    expect(arrowPath(at(Position.Top, Position.Top, { sag: 90 }))).toBe("M100,100 C100,-20 700,-20 700,100");
+  });
+  it("right to right and left to left bulge sideways; bottom to bottom keeps its 44 px default", () => {
+    expect(pointAt(curveOf([100, 100, Position.Right], [100, 500, Position.Right], 60), 0.5)[0]).toBeCloseTo(160, 5);
+    expect(pointAt(curveOf([100, 100, Position.Left], [100, 500, Position.Left], 60), 0.5)[0]).toBeCloseTo(40, 5);
+    expect(pointAt(curveOf([100, 100, Position.Bottom], [700, 100, Position.Bottom]), 0.5)[1]).toBeCloseTo(144, 5);
+  });
+  it("placeLabels puts a detour's label on its arc, not on the straight line between the ends", () => {
+    const placed = placeLabels({ edges: [{ id: "a", text: "3. Over the top", from: [100, 100, Position.Top], to: [700, 100, Position.Top], sag: 120 }], boxes: [] });
+    expect(placed.get("a").y).toBeCloseTo(100 - 120, 0);
+  });
+});

@@ -247,8 +247,10 @@ function laneColour(value, tokens) {
 function strokeDecls(source) {
   const flat = source.replace(/\/\*[\s\S]*?\*\//g, '');
   // The same mixes apply to the Movie reel (.rl2) and its one-row strip (.rl2-strip): the current filmstrip card is outlined in its lane
-  // stroke (reel decision 1), so the pale lanes stay visible on white.
-  const SEL = String.raw`(?:\.sq|\.sq,\s*\.rl2,\s*\.rl2-strip|:is\(\.sq,\s*\.rl2,\s*\.rl2-strip\))`;
+  // stroke (reel decision 1), so the pale lanes stay visible on white; and to Topology's canvas (.tp-canvas), whose lit arrow is its sender's
+  // lane stroke (mock v2 acceptance, 2026-12-06).
+  const LIST = String.raw`\.sq,\s*\.rl2,\s*\.rl2-strip(?:,\s*\.tp-canvas)?`;
+  const SEL = String.raw`(?:\.sq|${LIST}|:is\(${LIST}\))`;
   const light = [...flat.matchAll(new RegExp(String.raw`(?:^|\})\s*(${SEL})\s*\{([^}]*)\}`, 'g'))].find((m) => m[2].includes('--sq-stroke-'));
   assert.ok(light, 'evidence.css: no .sq block with the light-theme --sq-stroke-* mixes');
   const decls = new Map([...light[2].matchAll(/(--sq-stroke-[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
@@ -287,5 +289,11 @@ test('the Movie reel current card uses the same 3:1 lane strokes (reel decision 
   const cur = [...flat.matchAll(/\.rl2-thumb\[aria-current="step"\]\s*\{([^}]*)\}/g)].map((m) => m[1]).join(';');
   assert.match(cur, /var\(--lane-stroke/, 'the current filmstrip card is outlined in --lane-stroke, not the raw lane colour');
   const reel = fs.readFileSync(path.join(ROOT, 'shared', 'evidence', 'MovieReel.jsx'), 'utf8');
-  assert.match(reel, /"--lane-stroke": laneStroke\(h\.to\)/, 'MovieReel sets --lane-stroke on each filmstrip card');
+  // a step takes its SENDER's lane in every view (owner, 2026-12-06)
+  assert.match(reel, /"--lane-stroke": laneStroke\(h\.from\)/, "MovieReel sets --lane-stroke (the sender's) on each filmstrip card");
+});
+
+test("Topology's lit arrow uses the same 3:1 lane strokes (sender lane, mock v2 acceptance 2026-12-06)", () => {
+  const { selector } = strokeDecls(fs.readFileSync(EVIDENCE, 'utf8'));
+  assert.match(selector, /\.tp-canvas\b/, 'the light-theme stroke mixes must apply under .tp-canvas (Topology)');
 });

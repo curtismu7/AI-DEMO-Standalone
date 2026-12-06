@@ -237,7 +237,7 @@ export default function TokensView({ shown, selected, onSelect, JsonView, expect
             if (!t.payload) return (
               <li key={t.id}>
                 <button type="button" className="tkc-card" data-kind={t.masked ? "masked" : "unreadable"} aria-pressed={cur?.id === t.id ? "true" : "false"} onClick={() => setPick(t.id)} data-testid={`token-card-${t.idx}`}>
-                  <span className="tkc-card__top"><span className="step-num" aria-hidden="true">{t.idx}</span><b>{t.role}</b></span>
+                  <span className="tkc-card__top"><span className="tkc-num" aria-hidden="true">{t.idx}</span><b>{t.role}</b></span>
                   <span className="tkc-card__state">{t.masked ? "Masked by the lab: not decoded on this page" : "Could not be read"}</span>
                   {t.unreadable && <code className="tkc-card__raw">{t.raw}</code>}
                   <ActLine state={actCheck(t, expectAct)} testId={`token-act-${t.idx}`} className="tkc-card__noact" />
@@ -247,11 +247,13 @@ export default function TokensView({ shown, selected, onSelect, JsonView, expect
             );
             const life = lifetime(t.payload), secs = lifetimeSeconds(t.payload);
             const actState = actCheck(t, expectAct);
-            const chain = actState === "missing" ? null : actChain(t.payload); // a nameless act is "No act claim", not a chain ending in "?"
+            const fullChain = actChain(t.payload);
+            // Beside "No act claim" a chain where no actor is named is hidden (not a chain ending in "?"); nested actors that are named stay.
+            const chain = actState === "missing" && fullChain && fullChain.slice(1).every((x) => x === "?") ? null : fullChain;
             return (
               <li key={t.id}>
                 <button type="button" className="tkc-card" aria-pressed={cur?.id === t.id ? "true" : "false"} onClick={() => setPick(t.id)} data-testid={`token-card-${t.idx}`}>
-                  <span className="tkc-card__top"><span className="step-num" aria-hidden="true">{t.idx}</span><b>{t.role}</b></span>
+                  <span className="tkc-card__top"><span className="tkc-num" aria-hidden="true">{t.idx}</span><b>{t.role}</b></span>
                   <span className="tkc-card__who"><span className="ev-muted">by</span> {host(t.payload.iss)} {t.payload.aud != null && <><span className="ev-muted">for</span> {host(t.payload.aud)}</>}</span>
                   <span className="tkc-life">
                     <span className="tkc-life__bar" data-open={secs ? undefined : "true"} style={{ "--w": `${secs ? Math.max(6, Math.round((Math.log(secs + 1) / Math.log(longest + 1)) * 100)) : 100}%` }} aria-hidden="true" />
@@ -282,7 +284,7 @@ export default function TokensView({ shown, selected, onSelect, JsonView, expect
 
         {cur && !cur.payload && (
           <section className="tkc-detail" aria-label={`Token ${cur.idx}: ${cur.role}`} data-testid="tokens-detail">
-            <h3 className="tkc-h"><span className="step-num" aria-hidden="true">{cur.idx}</span>{cur.role}</h3>
+            <h3 className="tkc-h"><span className="tkc-num" aria-hidden="true">{cur.idx}</span>{cur.role}</h3>
             <p className="tkc-what">{cur.what}</p>
             <ActLine state={actCheck(cur, expectAct)} testId="tokens-detail-act" className="tkc-noact" />
             <p className="tkc-steps">
@@ -293,7 +295,7 @@ export default function TokensView({ shown, selected, onSelect, JsonView, expect
         )}
         {cur && cur.payload && (
           <section className="tkc-detail" aria-label={`Token ${cur.idx}: ${cur.role}`} data-testid="tokens-detail">
-            <h3 className="tkc-h"><span className="step-num" aria-hidden="true">{cur.idx}</span>{cur.role}
+            <h3 className="tkc-h"><span className="tkc-num" aria-hidden="true">{cur.idx}</span>{cur.role}
               <button type="button" className="tkc-step tkc-h__act" onClick={() => { setMode("encode"); window.requestAnimationFrame(() => document.querySelector('[data-testid="tokens-view"]')?.scrollIntoView({ block: "start", behavior: "smooth" })); }} data-testid="tokens-edit">Edit in Encoder</button>
             </h3>
             <p className="tkc-what">{cur.what}</p>
@@ -316,7 +318,7 @@ export default function TokensView({ shown, selected, onSelect, JsonView, expect
       <Pasted JsonView={JsonView} />
       {diffHop && (
         <section className="tk-diff" aria-label={`What step ${diffHop.n} changed in the claims`}>
-          <h3 className="tk-diff__title"><span className="step-num" aria-hidden="true">{diffHop.n}</span>{diffHop.title}: what changed in the claims</h3>
+          <h3 className="tk-diff__title"><span className="tkc-num" aria-hidden="true">{diffHop.n}</span>{diffHop.title}: what changed in the claims</h3>
           <p className="ev-muted" data-testid="tokens-changed">Changed: {(diffHop.claimDiff.changed || []).join(", ") || "nothing"}</p>
           {JsonView && (
             <div className="tk-diff__cols">

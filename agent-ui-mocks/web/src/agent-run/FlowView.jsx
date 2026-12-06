@@ -46,15 +46,15 @@ const FIT = { padding: 0.16, maxZoom: 1 };
 const reply = (steps, index) => steps.slice(0, index).some((step) => step.from === steps[index].to && step.to === steps[index].from);
 const hasReply = (steps, index) => steps.slice(index + 1).some((step) => step.from === steps[index].to && step.to === steps[index].from);
 
-export default function FlowView({ hops = [], shown = hops, selected = null, onSelect = () => {}, onCloseDetail = () => {}, runKey = 0, controls = {}, JsonView, active = true }) {
+export default function FlowView({ hops = [], shown = hops, selected = null, onSelect = () => {}, onCloseDetail = () => {}, runKey = 0, controls = {}, JsonView, active = true, labId }) {
   const suppliedControls = controls;
   const { revealed = shown.length, total = hops.length, playing = false, held = shown.at(-1)?.verdict === "held",
     speed = 650, toggle, replay, stepBack, stepForward, setSpeed, done = revealed >= total && !held } = controls || {};
   if (!hops.length) return <p className="ev-muted ev-starter__line" data-testid="flow-empty">The flow draws here, hop by hop, when the agent runs.</p>;
-  return <ReactFlowProvider><FlowCanvas {...{ hops, shown, selected, onSelect, onCloseDetail, runKey, controls: suppliedControls, controlsEnabled: suppliedControls !== null, playing, done, revealed, total, held, speed, toggle, replay, stepBack, stepForward, setSpeed, JsonView, active }} /></ReactFlowProvider>;
+  return <ReactFlowProvider><FlowCanvas {...{ hops, shown, selected, onSelect, onCloseDetail, runKey, controls: suppliedControls, controlsEnabled: suppliedControls !== null, playing, done, revealed, total, held, speed, toggle, replay, stepBack, stepForward, setSpeed, JsonView, active, labId }} /></ReactFlowProvider>;
 }
 
-function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, controlsEnabled, playing, done, revealed, total, held, speed, toggle, replay: onReplay, stepBack, stepForward, setSpeed, JsonView, active }) {
+function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, controlsEnabled, playing, done, revealed, total, held, speed, toggle, replay: onReplay, stepBack, stepForward, setSpeed, JsonView, active, labId }) {
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const narrow = useMediaQuery("(max-width: 599px)");
   const { fitView } = useReactFlow();
@@ -175,7 +175,7 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
           <button type="button" aria-pressed={detailMode === "box" ? "true" : "false"} onClick={() => openActor(selectedActor || selectedHop.to)}>Box</button>
         </div>
         {detailMode === "box" && open ? <p className="ev-muted">The selected actor's raw evidence is open in the diagram. Close it to return to this hop.</p>
-          : <StepDetailPanel hops={shown} selected={selectedHop.n} onSelect={onSelect} onClose={onCloseDetail} hot={["decision", "outcome", "error"]} JsonView={JsonView} />}
+          : <StepDetailPanel hops={shown} selected={selectedHop.n} onSelect={onSelect} onClose={onCloseDetail} hot={["decision", "outcome", "error"]} JsonView={JsonView} labId={labId} />}
       </div>}
     </div>
   );
