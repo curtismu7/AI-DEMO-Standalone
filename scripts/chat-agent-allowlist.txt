@@ -18,7 +18,6 @@ privilege-gateway-client-LAB own-endpoint: rule 31 ancestor: its chat predates t
 ai-demo-standalone-LAB own-endpoint: sweep wave 2: chat lands inside its conversion (lab-local composer on the Dashboard; own endpoint today)
 #
 # --- group B/C/D in-flight or awaiting the sweep: convert, then leave this list ---
-poppy-demo-LAB sweep wave 2: Atlas chat becomes the landing view (video-pinned: Mock only; branch from current origin/main)
 gateway-suite-LAB sweep wave 2: End to End tab chat; presets send; greeting
 mcp-demo-client-privilege-LAB own-endpoint: sweep wave 2: vanilla JS page (public/, no web/src for the guard to walk); sweep step 9 forbids a React port; meet criterion 21 in place
 #
