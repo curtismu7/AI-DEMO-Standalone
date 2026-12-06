@@ -1,0 +1,25 @@
+# The token chain warns when a token should carry `act` and does not
+
+Owner decision 2026-12-06 (airguard-LAB conflict report, Q6): add the warning to the shared kit, not to one lab.
+
+## What and for whom
+airguard-LAB's own Tokens view says "NO act claim" when a token should name the agent acting for the user (RFC 8693 `act`) and does not. That check is the point of several of its scenes. The shared token chain (criterion 26) shows an `act` chain when one exists, but says nothing when one is missing, so airguard would lose the check when it moves to the shared Evidence column. Every agent lab that issues delegated tokens gets the same check.
+
+## Contract
+- `EvidenceColumn` and `TokensView` take an optional `expectAct(token)`. The lab decides; the kit never guesses. `token` is the chain entry (`role`, `payload`, `header`, `raw`, `seen`, `firstHop`, `masked`, `unreadable`).
+- `tokenChain.js` exports `actCheck(token, expectAct)`, which returns one of:
+  - `null`: no `expectAct`, it is not a function, it returned falsy, or it threw. No mark on the card.
+  - `"present"`: `act` is an object naming an actor (`sub` or `client_id`, a non-empty string). Nothing new on the card; the acting chain shows as today.
+  - `"missing"`: the token is decoded and `act` is absent, or names no actor (not an object, `{}`, a blank `sub`).
+  - `"unchecked"`: the token is masked or unreadable, so the page cannot read its claims.
+- The card shows, for `missing`: "No act claim: this token should name the agent acting for the user, and it does not." For `unchecked`: "Should carry an act claim; this page cannot read the token, so it is not checked." The token's detail repeats the line. Colours: `missing` uses the warning tint (`--warn-bg`), and `unchecked` a neutral dashed outline in the muted text colour. Red stays for refusals only (owner rule). The words carry the meaning, never the colour alone.
+
+## Acceptance
+1. With no `expectAct`, the Tokens view renders exactly as before.
+2. A decoded token the lab expects to carry `act`: no `act` gives the missing line; a valid `act` gives no line; `act: {}` or `act: { sub: "" }` gives the missing line.
+3. A masked token the lab expects to carry `act` gives the unchecked line, never "missing".
+4. An `expectAct` that throws, or is not a function, gives no line and no crash.
+5. `EvidenceColumn` passes `expectAct` through to the Tokens view.
+
+## Out of scope
+Verifying signatures; deciding by itself which tokens need `act`; changing airguard (it adopts this in its conversion).
