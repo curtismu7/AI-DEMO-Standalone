@@ -123,22 +123,26 @@ body.present .hide-present { display: none; } body.present { font-size: 1.125rem
 /* Lane colours: the shared --lane-* tokens (shared/standalone-ui.css). --lns-* is the stroke a lane draws with: in light, the pale lanes are
    mixed toward --text until the line keeps 3:1 on the canvas (shared/evidence/evidence.css, --sq-stroke-*); in dark, the lane itself. */
 :root {
-  --lane-agent: #eb6834; --lane-gateway: #5fc8a1; --lane-authorize: #f2bd4d; --lane-hitl: #5f98df; --lane-mcp: #1baf7a; --lane-api: color-mix(in oklab, #e87ba4 55%, white);
-  --lns-agent: var(--lane-agent); --lns-gateway: color-mix(in srgb, var(--lane-gateway) 70%, var(--text)); --lns-authorize: color-mix(in srgb, var(--lane-authorize) 65%, var(--text));
+  --lane-agent: #d97a00; --lane-gateway: #5fc8a1; --lane-authorize: #f2bd4d; --lane-hitl: #5f98df; --lane-mcp: #1baf7a; --lane-api: color-mix(in oklab, #e87ba4 55%, white);
+  --lns-agent: #a35800; --lns-gateway: color-mix(in srgb, var(--lane-gateway) 70%, var(--text)); --lns-authorize: color-mix(in srgb, var(--lane-authorize) 65%, var(--text));
   --lns-hitl: color-mix(in srgb, var(--lane-hitl) 90%, var(--text)); --lns-mcp: color-mix(in srgb, var(--lane-mcp) 90%, var(--text)); --lns-api: color-mix(in srgb, var(--lane-api) 65%, var(--text));
   --wn: #5b3fd6; --wn-ink: #ffffff;
+  /* owner 2026-12-06: in light mode the agent's outline is darker (#a35800, 5.3:1 on white) and one step thicker than the other lanes */
+  --agent-lbox-w: 4.5; --agent-tp-w: 4; --agent-thumb-w: 4px;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --lane-agent: #ff6b4a; --lane-gateway: #6ee3bd; --lane-authorize: #ffc04d; --lane-hitl: #7db8ff; --lane-mcp: #2ed9a3; --lane-api: color-mix(in oklab, #ff5599 75%, white);
+    --lane-agent: #ff9633; --lane-gateway: #6ee3bd; --lane-authorize: #ffc04d; --lane-hitl: #7db8ff; --lane-mcp: #2ed9a3; --lane-api: color-mix(in oklab, #ff5599 75%, white);
     --lns-agent: var(--lane-agent); --lns-gateway: var(--lane-gateway); --lns-authorize: var(--lane-authorize); --lns-hitl: var(--lane-hitl); --lns-mcp: var(--lane-mcp); --lns-api: var(--lane-api);
     --wn: #b9a8ff; --wn-ink: #140a33;
+    --agent-lbox-w: 3; --agent-tp-w: 2.5; --agent-thumb-w: 2px;
   }
 }
 :root[data-theme="dark"] {
-  --lane-agent: #ff6b4a; --lane-gateway: #6ee3bd; --lane-authorize: #ffc04d; --lane-hitl: #7db8ff; --lane-mcp: #2ed9a3; --lane-api: color-mix(in oklab, #ff5599 75%, white);
+  --lane-agent: #ff9633; --lane-gateway: #6ee3bd; --lane-authorize: #ffc04d; --lane-hitl: #7db8ff; --lane-mcp: #2ed9a3; --lane-api: color-mix(in oklab, #ff5599 75%, white);
   --lns-agent: var(--lane-agent); --lns-gateway: var(--lane-gateway); --lns-authorize: var(--lane-authorize); --lns-hitl: var(--lane-hitl); --lns-mcp: var(--lane-mcp); --lns-api: var(--lane-api);
   --wn: #b9a8ff; --wn-ink: #140a33;
+  --agent-lbox-w: 3; --agent-tp-w: 2.5; --agent-thumb-w: 2px;
 }
 
 /* the agent header wraps its buttons to a second row before it squeezes the name (criterion 24, long names) */
@@ -157,7 +161,7 @@ body.present .hide-present { display: none; } body.present { font-size: 1.125rem
 
 /* 26: Sequence, coloured by the sender's lane on arrows and box outlines only; no fills */
 .seq .sq-life { stroke-width: 1.5; stroke-dasharray: 5 5; }
-.seq .sq-lbox { fill: none; stroke-width: 3; }
+.seq .sq-lbox { fill: none; stroke-width: 3; } .seq .sq-lbox.is-agent { stroke-width: var(--agent-lbox-w); }
 .seq .sq-ltx { fill: var(--text); font-size: 13px; font-weight: 700; text-anchor: middle; }
 .seq .sq-row { cursor: pointer; } .seq .sq-hit { fill: transparent; } .seq .sq-row:hover .sq-hit { fill: color-mix(in srgb, var(--text) 5%, transparent); }
 .seq .sq-msg { stroke: var(--c); stroke-width: 2.5; fill: none; } .seq .sq-row .sq-head { fill: var(--c); stroke: none; }
@@ -200,6 +204,7 @@ body.present .hide-present { display: none; } body.present { font-size: 1.125rem
 button.rl-thumb { display: grid; gap: 4px; align-content: start; justify-items: start; padding: 8px 10px; text-align: left; border: 1px solid var(--border); border-top: 2px solid var(--ln); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-weight: 500; min-height: 0; min-width: 0; }
 button.rl-thumb:hover { background: var(--surface-2); }
 button.rl-thumb[aria-current="step"] { box-shadow: 0 0 0 3px var(--ln); }
+button.rl-thumb.is-agent { border-top-width: var(--agent-thumb-w); }
 .rl-thumb__top { display: flex; justify-content: space-between; align-items: center; gap: 6px; width: 100%; } .rl-thumb b { font-size: var(--fs-sm); overflow-wrap: anywhere; } .rl-thumb__r { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; }
 .rl-strip { display: flex; gap: 8px; padding: 3px; } .rl-strip .rl-thumb { flex: 0 0 180px; }
 @media (prefers-reduced-motion: reduce) { .rl-arrow i { animation: none; } }
@@ -211,6 +216,7 @@ button.rl-thumb[aria-current="step"] { box-shadow: 0 0 0 3px var(--ln); }
 .tp-node { cursor: pointer; } .tp-node rect { fill: var(--surface); stroke-width: 2.5; }
 .tp-node.is-idle rect { fill: var(--surface-2); stroke: var(--muted) !important; stroke-dasharray: 6 4; stroke-width: 1.5; }
 .tp-node[aria-pressed="true"] rect { stroke-width: 4; }
+.tp-node.is-agent:not(.is-idle) rect { stroke-width: var(--agent-tp-w); } .tp-node.is-agent[aria-pressed="true"] rect { stroke-width: calc(var(--agent-tp-w) + 1.5); }
 .tp-name { fill: var(--text); font-size: 13px; font-weight: 700; } .tp-sub { fill: var(--muted); font-size: 11.5px; }
 .tp-edge { fill: none; stroke-width: 2; } .tp-head { stroke: none; }
 .tp-edge.is-held { stroke-dasharray: 6 4; } .tp-edge.is-lit { stroke-width: 3.5; stroke-dasharray: 10 6; animation: tp-flow 1s linear infinite; }
@@ -397,7 +403,7 @@ body.ac-window .ac-tools [data-ac="float"], body.ac-window .ac-tools [data-ac="p
 
 <main>
 <div class="wn-wrap" id="wn-wrap"><details class="wn" id="wn" open><summary><h2>What's new since the 11-30 approval</h2><span class="wn__sub">Each change since the owner approved this mock is outlined and numbered by its criterion. <span id="wn-count"></span>. Click one to go to it.</span><button type="button" class="quiet wn-hide" data-act="wn" aria-pressed="true">Hide highlights</button></summary>
-  <div class="wn__body"><div class="wn__keys"><span><span class="wn-badge" data-kind="new">26</span>New since 11-30</span><span><span class="wn-badge" data-kind="had">21</span>In the 11-30 mock, now a written criterion</span><span><span class="wn-badge" data-kind="pending">26</span>Pending owner decision (legend only)</span></div><ol class="wn__list" id="wn-list"></ol></div></details></div>
+  <div class="wn__body"><div class="wn__keys"><span><span class="wn-badge" data-kind="new">26</span>New since 11-30</span><span><span class="wn-badge" data-kind="had">21</span>In the 11-30 mock, now a written criterion</span></div><ol class="wn__list" id="wn-list"></ol></div></details></div>
 <section class="page" id="tab-run">
   <div class="page-head"><h1>Agent run</h1><p class="hide-present">Ask the <span data-b="agent"></span> at <span data-b="brand"></span> to move money. Watch each hop, and see where a person has to say yes.</p></div>
   <div class="work">
@@ -792,7 +798,7 @@ function paintEvHead() {
   $("#ev-count").textContent = S.reached ? `${S.reached} of ${S.hops.length} hops` : "nothing run yet";
   $("#rr-toggle").setAttribute("aria-pressed", String(S.rr)); $("#runrec").hidden = !S.rr;
 }
-const thumb = (h, i, cur) => `<button type="button" class="rl-thumb" data-hop="${i + 1}" style="--ln:${laneS(h.from)}" ${cur ? 'aria-current="step"' : ""} aria-label="Step ${i + 1}, ${esc(h.title)}, ${WORD[h.tone]}"><span class="rl-thumb__top"><span class="rl-n">${i + 1}</span><span class="chip" data-tone="${h.tone}">${WORD[h.tone]}</span></span><b>${esc(h.title)}</b><span class="rl-thumb__r">${esc(NODES[h.from].name())} → ${esc(NODES[h.to].name())}</span></button>`;
+const thumb = (h, i, cur) => `<button type="button" class="rl-thumb${LANE[h.from] === "agent" ? " is-agent" : ""}" data-hop="${i + 1}" style="--ln:${laneS(h.from)}" ${cur ? 'aria-current="step"' : ""} aria-label="Step ${i + 1}, ${esc(h.title)}, ${WORD[h.tone]}"><span class="rl-thumb__top"><span class="rl-n">${i + 1}</span><span class="chip" data-tone="${h.tone}">${WORD[h.tone]}</span></span><b>${esc(h.title)}</b><span class="rl-thumb__r">${esc(NODES[h.from].name())} → ${esc(NODES[h.to].name())}</span></button>`;
 /* The strip of thumbnails rides under Topology, Tokens and Flow; it scrolls sideways in its own row, never the page. */
 function paintRail() {
   const show = S.reached > 0 && ["topology", "tokens", "flow"].includes(S.view); $("#railwrap").hidden = !show;
@@ -817,12 +823,12 @@ function paintView() {
 function seqSVG() {
   const W = 1000, x = k => 85 + LANES.indexOf(k) * 166, TOP = 76, RH = 58, H = TOP + S.reached * RH + 40;
   let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Sequence of ${S.reached} steps"><rect class="wn-svg" data-wn="23" x="${x("gateway") - 78}" y="2" width="156" height="${H - 4}" rx="10"/>`;
-  LANES.forEach(k => { const c = laneS(k), n = esc(NODES[k].name()); s += `<line class="sq-life" style="stroke:${c}" x1="${x(k)}" x2="${x(k)}" y1="40" y2="${H - 30}"/><rect class="sq-lbox" style="stroke:${c}" x="${x(k) - 70}" y="6" width="140" height="34" rx="7"/><text class="sq-ltx" x="${x(k)}" y="28">${n}</text><rect class="sq-lbox" style="stroke:${c}" x="${x(k) - 70}" y="${H - 30}" width="140" height="28" rx="7"/><text class="sq-ltx" x="${x(k)}" y="${H - 11}">${n}</text>`; });
+  LANES.forEach(k => { const c = laneS(k), n = esc(NODES[k].name()); s += `<line class="sq-life" style="stroke:${c}" x1="${x(k)}" x2="${x(k)}" y1="40" y2="${H - 30}"/><rect class="sq-lbox${LANE[k] === "agent" ? " is-agent" : ""}" style="stroke:${c}" x="${x(k) - 70}" y="6" width="140" height="34" rx="7"/><text class="sq-ltx" x="${x(k)}" y="28">${n}</text><rect class="sq-lbox${LANE[k] === "agent" ? " is-agent" : ""}" style="stroke:${c}" x="${x(k) - 70}" y="${H - 30}" width="140" height="28" rx="7"/><text class="sq-ltx" x="${x(k)}" y="${H - 11}">${n}</text>`; });
   S.hops.slice(0, S.reached).forEach((h, i) => {
     const y = TOP + i * RH + 26, a = x(h.from), b = x(h.to), d = b > a ? 1 : -1, cx = (a + b) / 2, v = h.tone === "deny" ? "deny" : h.tone === "wait" ? "held" : "ok", call = shortCall(i), sx = Math.min(W - 10 - call.length * 3.7, Math.max(10 + call.length * 3.7, cx));
     s += `<g class="hop sq-row" data-hop="${i + 1}" data-verdict="${v}" ${i + 1 === S.cur ? "data-on" : ""} style="--c:${hopStroke(h)}"><title>${i + 1}. ${esc(h.title)}: ${esc(call)}</title><rect class="sq-hit" x="0" y="${y - 40}" width="${W}" height="${RH}"/><path class="sq-msg" d="M${a} ${y} H${b - d * 11}"/><path class="sq-head" d="M${b} ${y} l${-d * 12} -6.5 v13 z"/><rect class="sq-albox" x="${cx - 80}" y="${y - 35}" width="160" height="20" rx="5"/><text class="sq-al" x="${cx}" y="${y - 20.5}">${i + 1}. ${esc(h.title)}</text><text class="sq-sub" x="${sx}" y="${y + 17}">${esc(call)}</text></g>`;
   });
-  return `<div class="seq" data-wn="26s 27">${s}</svg></div>`;
+  return `<div class="seq" data-wn="26s p993 27">${s}</svg></div>`;
 }
 /* Label boxes fit their text, measured in SVG units (shared SequenceView: getComputedTextLength + 20). */
 function fitLabels() { $$("#v-other .sq-row").forEach(g => { const t = $(".sq-al", g), r = $(".sq-albox", g); if (!t || !r) return; const w = Math.min(980, t.getComputedTextLength() + 20), cx = +t.getAttribute("x"); r.setAttribute("width", w); r.setAttribute("x", Math.max(4, Math.min(996 - w, cx - w / 2))); }); }
@@ -874,7 +880,7 @@ function paintTopo() {
     const t = lit ? `${esc(h.title)}` : "", tw = t ? h.title.length * 7.1 + 16 : 0, ox = nx * Math.sign(bend), oy = ny * Math.sign(bend), lx = m[0] + ox * 24 + (ox < -.3 ? -tw : ox > .3 ? 0 : -tw / 2), ly = m[1] + oy * 26 - 11;
     labs += `<g class="tp-lab" data-hop="${i + 1}"><title>${i + 1}. ${esc(h.title)}</title>${t ? `<rect class="tp-tbg" x="${lx}" y="${ly}" width="${tw}" height="22" rx="5"/><text class="tp-t" x="${lx + 8}" y="${ly + 15.5}">${t}</text>` : ""}<circle cx="${m[0]}" cy="${m[1]}" r="11" style="stroke:${c}"/><text class="tp-num" x="${m[0]}" y="${m[1] + 4}">${i + 1}</text></g>`;
   });
-  const nodes = Object.entries(p).map(([k, q]) => `<g class="tp-node ${seen.has(k) ? "" : "is-idle"}" data-node="${k}" aria-pressed="${S.dm === "box" && S.box === k}" transform="translate(${q.x} ${q.y})"><title>${esc(NODES[k].name())}${seen.has(k) ? "" : ", not reached yet"}</title><rect width="${NW}" height="${NH}" rx="10" style="stroke:${laneS(k)}"/><text class="tp-name" x="12" y="23">${esc(NODES[k].name())}</text><text class="tp-sub" x="12" y="41">${esc(NODES[k].sub())}</text></g>`).join("");
+  const nodes = Object.entries(p).map(([k, q]) => `<g class="tp-node ${seen.has(k) ? "" : "is-idle"}${LANE[k] === "agent" ? " is-agent" : ""}" data-node="${k}" aria-pressed="${S.dm === "box" && S.box === k}" transform="translate(${q.x} ${q.y})"><title>${esc(NODES[k].name())}${seen.has(k) ? "" : ", not reached yet"}</title><rect width="${NW}" height="${NH}" rx="10" style="stroke:${laneS(k)}"/><text class="tp-name" x="12" y="23">${esc(NODES[k].name())}</text><text class="tp-sub" x="12" y="41">${esc(NODES[k].sub())}</text></g>`).join("");
   box.innerHTML = `<svg role="img" aria-label="Topology of ${S.reached} steps"><g id="topo-g" transform="translate(${TP.tx.toFixed(1)} ${TP.ty.toFixed(1)}) scale(${TP.k.toFixed(3)})">${edges}${nodes}${labs}</g></svg>`;
 }
 function topoZoom(f, cx, cy) { const box = $("#topo"); if (cx === undefined) { cx = box.clientWidth / 2; cy = box.clientHeight / 2; } const k = Math.max(.3, Math.min(2.5, TP.k * f)); TP.tx = cx - (cx - TP.tx) * k / TP.k; TP.ty = cy - (cy - TP.ty) * k / TP.k; TP.k = k; TP.user = true; paintTopo(); }
@@ -1214,11 +1220,11 @@ const WN = [
   { id: "26r", n: "26", kind: "new", date: "2026-12-06", text: "Run record is a toggle in the evidence header, off by default." },
   { id: "26h", n: "26", kind: "new", date: "2026-12-06", text: "The page holds still during a run; the chat scrolls inside its column." },
   { id: "27", n: "27", kind: "new", date: "2026-12-06", text: "Hold left, then right: drag or wheel scrolls the page, even over a diagram. A right click alone keeps the menu.", view: "topology", run: true },
-  { id: "p993", n: "26", kind: "pending", date: "2026-12-06", text: "Agent lane in a yellower orange, away from red (PR #993, held). Not applied.", swatch: true }];
+  { id: "p993", n: "26", kind: "new", date: "2026-12-06", text: "Agent lane is a yellower orange, away from red (approved, PR #993). In light mode the agent's outline is darker and thicker.", swatch: true, view: "sequence", run: true }];
 const byId = Object.fromEntries(WN.map(w => [w.id, w]));
 const list = D.getElementById("wn-list");
-list.innerHTML = WN.map(w => { const inner = `<span class="wn-badge" data-kind="${w.kind}">${w.n}</span><span>${w.text} <span class="wn-item__m"><span class="wn-tag">${TAG[w.kind]}</span> · ${w.date.slice(5)}</span></span><span class="wn-item__m">${w.swatch ? `<span class="wn-sw"><i style="background:#eb6834"></i>today</span><span class="wn-sw"><i style="background:#d97a00"></i>proposed #d97a00</span>` : ""}</span>`; return `<li>${w.kind === "pending" ? `<div class="wn-item">${inner}</div>` : `<button type="button" class="wn-item" data-wn-go="${w.id}">${inner}</button>`}</li>`; }).join("");
-D.getElementById("wn-count").textContent = `${WN.filter(w => w.kind !== "pending").length} changes, 1 pending`;
+list.innerHTML = WN.map(w => { const inner = `<span class="wn-badge" data-kind="${w.kind}">${w.n}</span><span>${w.text} <span class="wn-item__m"><span class="wn-tag">${TAG[w.kind]}</span> · ${w.date.slice(5)}</span></span><span class="wn-item__m">${w.swatch ? `<span class="wn-sw"><i style="background:#eb6834"></i>was</span><span class="wn-sw"><i style="background:#d97a00"></i>now #d97a00</span><span class="wn-sw"><i style="background:#a35800"></i>light outline #a35800</span>` : ""}</span>`; return `<li>${w.kind === "pending" ? `<div class="wn-item">${inner}</div>` : `<button type="button" class="wn-item" data-wn-go="${w.id}">${inner}</button>`}</li>`; }).join("");
+D.getElementById("wn-count").textContent = `${WN.filter(w => w.kind !== "pending").length} changes`;
 if (matchMedia("(max-width: 899px)").matches) D.getElementById("wn").open = false;
 
 const layer = D.createElement("div"); layer.className = "wn-layer"; layer.setAttribute("aria-hidden", "true"); D.body.appendChild(layer);
