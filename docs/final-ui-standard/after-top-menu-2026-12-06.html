@@ -71,7 +71,7 @@
   /* A link in the bar gets the buttons' type and box (the Shelf link drew larger, lighter text than its neighbours). */
   .shell a.tbtn { font: var(--w-semi) var(--fs-sm)/1.2 var(--font-primary); border-radius: var(--r-sm); padding: 9px 14px; min-height: 38px; box-sizing: border-box; }
   .shell a.tbtn.tbtn--icon { padding-inline: 9px; }
-  .shell__logo { width: auto; min-width: 28px; padding-inline: 4px; }
+  .shell__logo { width: auto; min-width: 28px; padding-inline: 4px; flex: none; }
   .shell__brand { min-width: calc(28px + 9ch); }
 
   /* Panels under the bar: the View popover, the Help menu, the sheet. */
@@ -361,7 +361,7 @@
     <div class="page-head">
       <p class="section-label">Draft for the owner, 2026-12-06. Spec: docs/specs/2026-12-06-top-menu-standard.md</p>
       <h1>Top menu: one header bar for every lab</h1>
-      <p>The bar above is live: every control works, the View and Help menus open, and the Menu sheet opens when the bar is narrow. Its controls are numbered as in the spec's catalogue; pick an entry on the right to outline it. Everything below is the same bar in fixed-width frames.</p>
+      <p>The bar above is live: every control works, the View and Help menus open, and the Menu sheet opens when the bar is narrow. Its controls are numbered as in the spec's catalogue; pick an entry in the Catalogue panel (beside the page when it is wide, at the end when narrow) to outline it. Everything below is the same bar in fixed-width frames.</p>
     </div>
     <div class="layout">
       <div class="frames">
@@ -384,7 +384,7 @@
             ${frame("bar=min&theme=light&state=rest", 1600, 64, "minimum")}
             <div class="pair">${frame("bar=max&theme=dark&state=pressed", 375, 64, "maximum")}${frame("bar=min&theme=dark&state=rest", 375, 64, "minimum")}</div>
           </div></section>
-        <section class="block" id="guard" aria-labelledby="h-gd"><header><h2 id="h-gd">A 64-character name and seven tabs</h2><p>The overflow guard applies the next step early, so the bar stays one row: at 1600 the labels go, at 1100 the nav moves to the sheet. The name ends in an ellipsis and keeps its full text in the tooltip.</p></header>
+        <section class="block" id="guard" aria-labelledby="h-gd"><header><h2 id="h-gd">A 65-character name and seven tabs</h2><p>The overflow guard applies the next step early, so the bar stays one row: at 1600 the labels go, at 1100 the nav moves to the sheet. The name ends in an ellipsis and keeps its full text in the tooltip.</p></header>
           <div class="frames">${frame("bar=long&theme=light&state=rest", 1600, 64, "long lab")}${frame("bar=long&theme=dark&state=rest", 1100, 64, "long lab")}${frame("bar=long&theme=light&state=rest", 375, 64, "long lab")}</div></section>
         <section class="block" id="questions" aria-labelledby="h-q"><header><h2 id="h-q">Owner questions, with the recommendation this mock shows</h2></header>
           <div class="qs">${QS.map(([q, r]) => `<div class="q"><b>${q}</b><span>${r}</span></div>`).join("")}</div></section>
