@@ -210,6 +210,13 @@ pinned by `return-link.sha256`).
 
 ## 8h. Two-button page scroll over a diagram canvas (owner, 2026-12-06, from diagram-studio-LAB)
 
+> **Corrected 2026-12-06 (owner: one shared gesture for every page; final UI standard criterion 27).** The gesture below is replaced by
+> `shared/top-menu/pageScroll.js`, which `TopMenu` installs on every page. Hold the **left** button, **then** the right; while both are held,
+> dragging **or** the wheel moves the page, and nothing under the pointer sees the wheel. The cursor is `shared/top-menu/page-scroll-cursor.svg`
+> (in `top-menu.css`), not `grabbing`. "Whichever button came first" is withdrawn: Chrome on macOS opens the menu as the right button goes
+> down, so a right-first press keeps the menu. Do not copy `useTwoButtonScroll`; diagram-studio-LAB moves to the shared helper.
+> The text below is kept as history of what #49 built.
+
 Hold **both mouse buttons** over a diagram canvas and the page scrolls natively again; the cursor shows
 `grabbing` while held. Release either button and the canvas takes the wheel back (wheel zoom on a flow
 canvas, wheel pan on a sequence canvas). Reference implementation: diagram-studio-LAB PR #49
