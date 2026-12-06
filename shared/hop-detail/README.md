@@ -49,6 +49,7 @@ A hop is one arrow in the chain. The engine already fills the **raw** fields; `e
 
 ### Rules
 
+- The Personal Agent Protocol kinds (poppy-demo-LAB, 2026-12-05) are `poppy-discovery`, `par`, `redirect-sign-in`, `code-exchange` and `poppy-session-call`; their refs may cite personalagentprotocol.org and IETF drafts on datatracker.ietf.org.
 - Every `kind` an engine can emit has a catalog entry. A hop no specification governs says so (`spec.none: true`) instead of being left out.
 - Catalog text has no tenant ids, client ids, real hostnames or customer names. Hosts are `.example` or `.invalid`.
 - Secrets and keys are always `[write-only]`, in both modes: `client_secret`, `password`, `secret`, API keys (`api_key`, `x-api-key`), `private_key`, `code_verifier`, and Basic credentials. Keys match in any spelling (`clientSecret`, `client-secret`). JSON-string bodies, URL fragments and header pairs are walked too; the walk is depth-limited and cycle-safe. **Mock mode** keeps MOCK tokens raw, because the rulebook shows tokens raw for teaching (`enrichHop(hop, catalog, extra, { tokens: 'raw' })`). **Real mode** redacts: token-bearing keys (`access_token`, `id_token`, `refresh_token`, `subject_token`, `actor_token`, `assertion`, `client_assertion`, `authorization`, `cookie`, `set-cookie`) become `[redacted]`, any JWT-shaped string becomes `[redacted-jwt]`, `client_secret` and `password` become `[write-only]`. Decoded mock token claims are shown separately (and labelled MOCK).
