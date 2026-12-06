@@ -1,6 +1,7 @@
 # Final UI standard: spec and implementation guide
 
 **Change log**
+- **2026-12-06 (one top menu):** §1 gains criterion 28. Every lab draws its header with the shared `ShellBar`/`TopMenu`, in one order, with one type per control. The owner approved the draft and its eight recommendations (spec `docs/specs/2026-12-06-top-menu-standard.md`, audit `docs/specs/2026-12-06-top-menu-audit.md`, mock `docs/final-ui-standard/after-top-menu-2026-12-06.html`). §5 now points at that catalogue. Criterion 27 (#1025) merged first; 28 builds on its top-menu.
 - **2026-12-06 (Start over clears the server conversation):** criterion 25 gains: Start over also clears the agent's server-side conversation history, so the next message starts a fresh conversation, in Mock and Real (owner). Labs do it in their `onStartOver` handler (the kit already has the hook); no kit change.
 - **2026-12-06 (kit round 3: every Topology and Flow step in its sender's lane):** criterion 26 now covers every Topology and Flow arrow, arrowhead and label outline (not only the newest), each box outlined 3 px in its own lane (the agent's 4 px in light; Flow keeps the §4.4 `--box-dark` fill; status by ring, dash and verdict word; §4.3 and §4.4 updated), the selected Sequence row keeps its lane colour with a heavier line (no accent red), the Tokens switch reads "Run's tokens | Try a change", and in the light theme the agent's outlines are darker (`--lane-agent-line`, fallback `#a35800`) and one step thicker than the other lanes (boxes 4 px against 3; chip and card edge 2.5 px). The light-theme a2a and mcp strokes mix a little more `--text` (75% and 85%) to hold 3:1 on Flow's `--flow-canvas`. Tests: `shared/agent-run/diagramsFive.test.jsx`, `evidenceFive.test.jsx`, `shared/diagram-kit/DiagramKit.test.jsx`, `test/palette-contrast.test.mjs`. Spec: `docs/specs/2026-12-06-lane-colour-topology-flow.md`.
 - **2026-12-06 (agent lane yellow-orange, darker outline in light):** the owner approved the agent lane in yellow-orange, `--lane-agent` `#d97a00` light / `#ff9633` dark (`--lane-a2a` `#e8a24f` / `#ffb873`), moved away from red and `--accent`. New token `--lane-agent-line`: `#a35800` in light (5.18:1 on `--bg`), `var(--lane-agent)` in dark. In light mode every outline that marks the agent uses it, one step thicker than the other lanes (criterion 26). Shared sheet PR #993; the kit draws the outlines.
@@ -216,6 +217,16 @@ Every lab tells one run as a story a room can follow: the chat asks, the flow sh
     - **One standard cursor.** While the chord is held, every element shows the page-scroll cursor `shared/top-menu/page-scroll-cursor.svg` (a dark disc with four arrows (up, down, left, right) and a centre dot, 32 px, hotspot 16 16, fallback `all-scroll`), set on `html.rds-armed` and `html.rds-dragging`. It is defined once in `top-menu.css`; `agent-run.css` carries a byte-equal copy until kit round 2 lands. No lab draws its own cursor for it (`grab`, `grabbing` or a new icon).
     - **Every page, no special case.** Where the page cannot scroll, the gesture does nothing. `AgentRunLayout` installs it too, and a second install shares the first one's listeners.
     - Tests: `shared/top-menu/pageScroll.test.jsx` (wheel untouched without the chord; wheel moves the page by line or page units; wheel and drag add up; one release or a blur ends it; a lone right press keeps the menu; two installs handle each event once; TopMenu installs and removes it); `test/top-menu-final-ui.test.mjs` (the cursor in both sheets decodes to the SVG). Browser: on a page with a diagram canvas, the wheel zooms or scrolls as the lab sets it; left then right plus the wheel moves the page while the diagram's transform holds; release gives the wheel back; the cursor shows; light and dark.
+28. **One top menu** (owner, 2026-12-06: "one standard that every lab follows, down to each control's type"; approved the same day: "Top Menu standard looks great add it"). The catalogue is `docs/specs/2026-12-06-top-menu-standard.md` §3; the mock is `docs/final-ui-standard/after-top-menu-2026-12-06.html`.
+    - **Status (2026-12-06):** agreed. The shared `ShellBar` is being built in `shared/top-menu`. A lab is held to this criterion from its sweep PR, once it re-vendors a `top-menu` that has `ShellBar.jsx`.
+    - **One shared bar.** The lab draws its header with `ShellBar` (brand, nav, tools). It passes controls only through the catalogue's props. It never puts its own control in the bar.
+    - **Places.** Brand and nav tabs on the left. Tools on the right, in this order: Mode, Demo | Story, Present, Talk track, Reset, one allowlisted extra, Help, View, Sign in, Back to, Shelf. A lab leaves out what it does not have; the rest keep their order.
+    - **Types.** Mode and Demo | Story are segmented controls. Present and Talk track are toggle buttons. Reset is a button that asks first. Help is a menu (Help, What's new in vX.Y.Z, Postman). View is a menu with Theme (System, Light, Dark), Text size (Small, Medium, Large) and Business (the vertical). Sign in is a neutral button. Back to and Shelf are links.
+    - **One theme control:** the View menu. No sun, moon or other theme toggle anywhere.
+    - **Not in the bar:** a MOCK/REAL chip at the brand, VerifyMark (shelf and About only), a Talk track tab beside the toggle, a red control of any kind, a native select, a speed or scenario picker.
+    - **No lab CSS on the bar.** A lab has no rule on `.shell-bar`, `.shell-brand`, `.shell-bar__nav`, `.top-menu`, `.tbtn`, `.tbtn__label`, `.shell__menu`, `.pop`, `.sheet` or the bar's `.seg` (the check's `CSS_28`, spec §9).
+    - **Size.** One row, never wrapping: a 56px row plus the 3px rule (a 59px bar) from 600px up, at most 64px at 375 including the rule. When the row is too narrow, the overflow guard collapses it in fixed steps. Below 600px, every tool but Mode is in the phone sheet.
+    - **How it is checked.** Statically by criterion 28 in `scripts/check-agent-standard.mjs` (the kit version, banned components, the extra allowlist, lab bar CSS, a second theme control). In the browser at 1600, 1100, 900, 600 and 375 in both themes: order, types, height, one row, no red control.
 
 ### Unhappy paths (each needs a test or a recorded browser check)
 - **Zero hops** (before the first run): the Flow view shows its starter line ("The flow draws here, hop by hop, when the agent runs"), with no canvas errors.
@@ -643,20 +654,22 @@ Hold behaviour:
 
 ## 5. Header and mode (W5), shared `top-menu`
 
+**The header's full catalogue is `docs/specs/2026-12-06-top-menu-standard.md` (criterion 28, agreed 2026-12-06).** It names every control, its type, label, icon, order, states and test id. Where this section and the catalogue differ, the catalogue wins.
+
 - **Class mapping:** the mock's `.shell` is the shared `.shell-bar`; put the container query on `.shell-bar`.
-- **Sizing by container query on the bar** (`container: shell / inline-size`), not viewport media queries, so a preview frame and the live bar agree. Measured in the mock: 56px at 1600 and at 900 (the Present and Shelf labels become visually hidden below 1200px), and at most 64px at 375.
-- **One row from 900px up:**
+- **Sizing by container query on the bar** (`container: shell / inline-size`), not viewport media queries, so a preview frame and the live bar agree. Sizes and steps: criterion 28 and the catalogue's §4.
+- **One row from 600px up** (the order and types are in the catalogue):
   - brand: logo plus lab name
   - nav: tabs with `aria-current="page"` and the neutral selected style on the dark bar (`--on-box-line` underline)
   - tools on the right:
-    - Mode segmented control: Mock | Real (Real shows a lock and "owner only" when not configured, and keeps the 409 behaviour). It shows Real only when the real path runs (§1 criterion 17)
+    - Mode segmented control: Mock | Real (Real shows a lock and the catalogue's tooltip when not configured, and keeps the 409 behaviour). It shows Real only when the real path runs (§1 criterion 17)
       - An unpressed segment has no surface of its own on the bar; a locked one also takes `--on-box` (top-menu dims it and draws the lock). Page-coloured button rules (`button[aria-disabled]`, and `.top-menu button` where `top-menu.css` loads after the shared sheet) made "Real" or "Mock" unreadable in the light theme (1.08:1, found 2026-12-03). The View popover and phone sheet keep the page colours. Check **both** segments, locked and unlocked, in both themes on the real header: a walk with Real configured never draws the locked one, and axe skips disabled controls.
     - **Present**
     - Help
     - **View** menu: theme System/Light/Dark and text size, in one menu (today they are separate controls)
     - Shelf: a link with the external icon
 - **Below 600px:** brand plus a Menu button that opens a sheet with nav and tools.
-- **Height:** at most 64px at both widths. Today it is 101-115px at 1600 and 258-288px at 375.
+- **Height:** criterion 28 (a 59px bar from 600 up, at most 64px at 375). Today it is 101-115px at 1600 and 258-288px at 375.
 - **Gradient rule:** the 3px gradient rule under the bar stays (brand), but **not** under each control.
 - **Owner approval:** the top-menu layout was approved on 2026-11-12. This change is the owner's 2026-11-29 approval of the mock, recorded here.
 - **Real is only for a real call (owner, 2026-12-01).** The control offers Real only when the lab has a call it makes to a real service (a gateway, PingOne, a real agent program). A lab that has none offers Mock only, and what its own engine did in Real stays reachable in Mock, labelled as the lab's own engine (§1 criterion 17, fourth bullet). Do not delete the engine.

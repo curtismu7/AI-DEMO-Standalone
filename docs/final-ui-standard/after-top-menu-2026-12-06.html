@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Top menu standard</title>
+<!--
+  Mock for docs/specs/2026-12-06-top-menu-standard.md (approved by the owner 2026-12-06; criterion 28).
+  A working mock: never vendor this page or its script. One page, two modes:
+    - the review page (default);
+    - a single bar, for the width frames: ?bar=max|min|long&w=<px>&theme=light|dark&open=none|view|help|sheet&state=rest|pressed|locked
+  Colours: tokens from assets/final-ui.css only. Icons: assets/icons.svg, plus i-talk (proposed for the sprite) inline below.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/final-ui.css">
+<style>
+  /* ===== The standard bar (page-local; tokens only). What shared/top-menu would carry. ===== */
+  .shell-wrap { position: relative; }
+  .shell__in { flex-wrap: nowrap; min-width: 0; }
+  .shell__brand { min-width: 0; flex: 0 1 auto; }
+  .shell__brand .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 34ch; }
+  .shell__nav { flex-wrap: nowrap; flex: none; }
+  .shell__nav a { white-space: nowrap; }
+  .shell__tools { flex-wrap: nowrap; flex: none; }
+  .shell .tbtn { white-space: nowrap; }
+  .shell .tbtn--squeeze .tbtn__label { white-space: nowrap; }
+  .shell .tbtn.shell__menu { display: none; }
+  .shell .seg { flex-wrap: nowrap; }
+  /* Demo | Story collapses to one Story toggle (step 3). */
+  .shell .st-one { display: none; }
+
+  /* Step 2: squeeze labels hidden below 1300 (the shared sheet hides them from 600 to 1199 today). */
+  @container shell (min-width: 600px) and (max-width: 1299px) {
+    .tbtn__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .shell .tbtn--squeeze { padding-inline: 9px; }
+    .shell__in { gap: var(--s-3); } .shell__tools { gap: var(--s-1); }
+  }
+  /* Step 3: below 1100 nav tightens; Demo | Story becomes the Story toggle. */
+  @container shell (max-width: 1099px) {
+    .shell__nav a { padding-inline: 8px; }
+    .shell .st-seg { display: none; } .shell .st-one { display: inline-flex; }
+    .shell .shell__brand .name { max-width: 22ch; }
+  }
+  /* Step 4: below 900 nav moves into the sheet (the Menu button shows only when there is a nav). */
+  @container shell (max-width: 899px) {
+    .shell__nav { display: none; } .shell:has(.shell__nav) .tbtn.shell__menu { display: inline-flex; }
+    .shell .shell__brand .name { max-width: 18ch; }
+  }
+  /* Step 5: below 600 every tool but Mode goes to the sheet. */
+  @container shell (max-width: 599px) {
+    .shell__in { gap: 6px; padding-block: 4px; }
+    .shell .tbtn.shell__menu { display: inline-flex; }
+    .shell__tools .hide-sm, .shell .st-one { display: none; }
+    .shell .seg button { padding-inline: 8px; }
+    .shell .shell__brand .name { max-width: 16ch; }
+  }
+  /* The overflow guard: TopMenu applies the next step early when the row still overflows (spec §4):
+     1 = the long labels go (extra, Sign in, Back to), 2 = every label goes, 3 = Demo | Story becomes the Story toggle, 4 = nav to the sheet, 5 = the phone layout. */
+  .shell[data-fit="1"] .tbtn--lp .tbtn__label, .shell[data-fit="2"] .tbtn__label, .shell[data-fit="3"] .tbtn__label, .shell[data-fit="4"] .tbtn__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .shell[data-fit="1"] .tbtn--lp, .shell[data-fit="2"] .tbtn--squeeze, .shell[data-fit="3"] .tbtn--squeeze, .shell[data-fit="4"] .tbtn--squeeze { padding-inline: 9px; }
+  .shell[data-fit="3"] .st-seg, .shell[data-fit="4"] .st-seg { display: none; }
+  .shell[data-fit="3"] .st-one, .shell[data-fit="4"] .st-one { display: inline-flex; }
+  .shell[data-fit="4"] .shell__nav { display: none; }
+  .shell[data-fit="4"]:has(.shell__nav) .tbtn.shell__menu { display: inline-flex; }
+  /* 5 = the phone layout early: every tool but Mode goes to the sheet. */
+  .shell[data-fit="5"] .shell__nav, .shell[data-fit="5"] .shell__tools .hide-sm, .shell[data-fit="5"] .st-one { display: none; }
+  .shell[data-fit="5"] .tbtn.shell__menu { display: inline-flex; }
+  @container shell (max-width: 599px) { .shell[data-fit] .st-one { display: none; } }
+  .menu[hidden] { display: none; }
+  /* A link in the bar gets the buttons' type and box (the Shelf link drew larger, lighter text than its neighbours). */
+  .shell a.tbtn { font: var(--w-semi) var(--fs-sm)/1.2 var(--font-primary); border-radius: var(--r-sm); padding: 6px 14px; min-height: 36px; box-sizing: border-box; }
+  .shell a.tbtn.tbtn--icon { padding-inline: 9px; }
+  .shell__logo { width: auto; min-width: 28px; padding-inline: 4px; flex: none; }
+  .shell__brand { min-width: calc(28px + 9ch); }
+
+  /* Panels under the bar: the View popover, the Help menu, the sheet. */
+  .shell-wrap .pop { top: calc(100% + 6px); right: 16px; }
+  .menu { position: absolute; top: calc(100% + 6px); z-index: var(--z-dock); min-width: 15rem; background: var(--surface); color: var(--text-body); border: 1px solid var(--hairline); border-radius: var(--r-md); box-shadow: var(--shadow-1); padding: var(--s-1); display: grid; gap: 2px; }
+  .menu [role="menuitem"] { display: flex; align-items: center; gap: var(--s-2); text-align: left; justify-content: flex-start; background: transparent; border: 0; color: var(--text); min-height: 40px; padding: 8px 12px; border-radius: var(--r-sm); font-weight: var(--w-semi); text-decoration: none; }
+  .menu [role="menuitem"]:hover, .menu [role="menuitem"]:focus-visible { background: var(--surface-2); }
+  .menu [role="menuitem"] small { color: var(--muted); font-weight: var(--w-regular); margin-left: auto; padding-left: var(--s-3); }
+  .menu__who { padding: 8px 12px; font-size: var(--fs-xs); color: var(--muted); }
+  .sheet .sheet__group { display: grid; gap: 6px; }
+  .sheet .sheet__tools .btn, .sheet .sheet__tools button { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; }
+  .pop .seg, .sheet .seg { flex-wrap: wrap; }
+
+  /* ===== Review page ===== */
+  .review { border-bottom: 1px solid var(--hairline); background: var(--surface); }
+  .review__in { display: flex; gap: var(--s-3); align-items: center; padding: var(--s-2) max(16px, env(safe-area-inset-left, 0px)); max-width: 2200px; margin: 0 auto; flex-wrap: wrap; }
+  .review__in .spacer { margin-left: auto; }
+  .layout { display: grid; gap: var(--s-5); grid-template-columns: minmax(0, 1fr); align-items: start; }
+  @media (min-width: 1280px) { .layout { grid-template-columns: minmax(0, 1fr) 22rem; } .side { position: sticky; top: var(--s-4); max-height: calc(100dvh - 2 * var(--s-4)); overflow: auto; } }
+  .block { display: grid; gap: var(--s-4); padding-top: var(--s-5); border-top: 1px solid var(--hairline); scroll-margin-top: var(--s-4); min-width: 0; }
+  .block > header { display: grid; gap: var(--s-2); }
+  .toc { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); font-size: var(--fs-sm); font-weight: var(--w-semi); }
+  .fig { margin: 0; display: grid; gap: var(--s-2); min-width: 0; }
+  .fig figcaption { font-size: var(--fs-xs); color: var(--muted); display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); }
+  .fig figcaption b { color: var(--text); }
+  .frame { border: 1px solid var(--hairline); border-radius: var(--r-md); overflow: hidden; background: var(--bg); position: relative; }
+  .frame iframe { border: 0; display: block; transform-origin: 0 0; background: var(--bg); }
+  .frames { display: grid; gap: var(--s-4); }
+  .pair { display: grid; gap: var(--s-4); grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); align-items: start; }
+  .theme-h { display: flex; align-items: center; gap: var(--s-2); }
+  /* State gallery: real bar controls on the bar's own colour. */
+  .shell.strip { border: 0; box-shadow: none; border-radius: var(--r-md); padding: var(--s-3) var(--s-4); }
+  .states { display: grid; gap: var(--s-2); }
+  .state-row { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr); gap: var(--s-3); align-items: center; padding-block: 6px; border-top: 1px solid color-mix(in srgb, var(--on-box) 14%, transparent); }
+  .state-row:first-child { border-top: 0; }
+  .state-row > b { font-size: var(--fs-sm); color: var(--on-box); }
+  .state-row > b small { display: block; font-weight: var(--w-regular); color: color-mix(in srgb, var(--on-box) 72%, transparent); font-size: var(--fs-xs); }
+  .state-row .cells { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; }
+  .cell { display: inline-grid; gap: 4px; justify-items: start; }
+  .cell > i { font-style: normal; font-size: var(--fs-xs); color: color-mix(in srgb, var(--on-box) 72%, transparent); }
+  @media (max-width: 599px) { .state-row { grid-template-columns: minmax(0, 1fr); } }
+  .tbtn.is-hover { background: color-mix(in srgb, var(--on-box) 10%, transparent); }
+  .tbtn.is-focus { outline: 2px solid var(--on-box); outline-offset: 2px; }
+  /* Side panel: catalogue map. */
+  .side { display: grid; gap: var(--s-3); }
+  .side ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+  .side li button { width: 100%; display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); gap: var(--s-2); text-align: left; background: transparent; border: 1px solid transparent; padding: 6px 8px; min-height: 0; font-weight: var(--w-regular); }
+  .side li button:hover, .side li button[aria-pressed="true"] { background: var(--surface-2); border-color: var(--hairline); }
+  .side li button[aria-pressed="true"] { box-shadow: inset 3px 0 0 var(--accent-line); }
+  .side .code { font: var(--w-semi) var(--fs-xs)/1.4 var(--font-mono); color: var(--text); }
+  .side .what { display: grid; gap: 2px; font-size: var(--fs-xs); color: var(--text-body); }
+  .side .what b { font-size: var(--fs-sm); color: var(--text); }
+  .side .what code { font-size: var(--fs-xs); overflow-wrap: anywhere; }
+  [data-cat].is-lit { outline: 2px dashed var(--on-box-line); outline-offset: 3px; border-radius: var(--r-sm); }
+  .q { display: grid; gap: var(--s-1); padding: var(--s-3); border: 1px solid var(--hairline); border-radius: var(--r-md); background: var(--surface); }
+  .q b { color: var(--text); }
+  .qs { display: grid; gap: var(--s-2); grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+  .stub { padding: var(--s-4) max(16px, env(safe-area-inset-left, 0px)); display: grid; gap: var(--s-2); }
+  .stub span { display: block; height: 10px; border-radius: var(--r-pill); background: var(--surface-2); }
+  body.is-frame { min-height: 0; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- Proposed addition to assets/icons.svg: the Talk track bubble TopMenu already draws. -->
+  <symbol id="i-talk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-7l-4 4v-4H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/></symbol>
+</svg>
+<div id="app"></div>
+<script>
+(() => {
+  const Q = new URLSearchParams(location.search);
+  const FRAME = Q.has("bar");
+  const root = document.documentElement;
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const ic = (id) => `<svg class="ic" aria-hidden="true"><use href="${id === "i-talk" ? "" : "assets/icons.svg"}#${id}"/></svg>`;
+
+  // ---------- Lab presets ----------
+  const LABS = {
+    max: { mark: "HITL", name: "HITL MFA Lab", nav: ["Agent run", "Transfer gate", "Diagram", "Stories"], mode: true, story: true, present: true, talk: true, reset: true,
+      extra: { label: "Workspace: default", icon: "i-key" }, help: true, version: "v1.4.2", postman: true, signin: true, back: "Customer Agent", shelf: true,
+      verticals: [["airlines", "Airline"], ["banking", "Bank"], ["health", "Health"], ["retail", "Retail"]] },
+    min: { mark: "MRS", name: "MCP Resource Server", nav: [], mode: false, story: false, present: false, talk: false, reset: false, help: true, version: "v0.3.0", shelf: true },
+    long: { mark: "PAG", name: "PingAir Agent Governance with Privilege, Cedar and the AI Gateway", nav: ["Agent", "Run history", "Diagram", "Policies", "Keys", "Stories", "Limits"],
+      mode: true, story: true, present: true, talk: true, reset: true, help: true, version: "v0.1.0", shelf: true, verticals: [["airlines", "Airline"], ["banking", "Bank"]] },
+  };
+
+  // ---------- One bar ----------
+  function barHTML(lab, st, uid) {
+    const mode = lab.mode ? `<div class="seg" role="group" aria-label="Mode" data-testid="mode-seg" data-cat="T1">
+        <button type="button" data-testid="mode-mock" aria-pressed="${st.mode === "mock"}" data-act="mode" data-v="mock">Mock</button>
+        <button type="button" data-testid="mode-real" aria-pressed="${st.mode === "real"}" ${st.locked ? 'aria-disabled="true" title="Real is not configured. Mock keeps working."' : ""} data-act="mode" data-v="real">Real${st.locked ? ic("i-lock") : ""}</button></div>` : "";
+    const story = lab.story ? `<div class="seg st-seg hide-sm" role="group" aria-label="Demo or Story" data-testid="story-toggle" data-cat="T2">
+        <button type="button" data-testid="story-toggle-demo" aria-pressed="${!st.story}" data-act="story" data-v="demo">Demo</button>
+        <button type="button" data-testid="story-toggle-story" aria-pressed="${st.story}" data-act="story" data-v="story">Story</button></div>
+      <button type="button" class="tbtn st-one" aria-pressed="${st.story}" data-act="story" data-v="toggle" data-cat="T2" title="Story (Demo when off)">Story</button>` : "";
+    const sq = (cat, act, icon, label, attrs = "") => `<button type="button" class="tbtn tbtn--squeeze hide-sm${/T6|T10/.test(cat) ? " tbtn--lp" : ""}" data-cat="${cat}" data-act="${act}" ${attrs}>${ic(icon)}<span class="tbtn__label">${esc(label)}</span></button>`;
+    const present = lab.present ? sq("T3", "present", "i-play", st.present ? "Exit present" : "Present", `data-testid="presenter" aria-pressed="${st.present}" aria-keyshortcuts="P" title="Present (P)"`) : "";
+    const talk = lab.talk ? sq("T4", "talk", "i-talk", "Talk track", `data-testid="talk-track-toggle" aria-pressed="${st.talk}" title="Talk track: the presenter script"`) : "";
+    const reset = lab.reset ? sq("T5", "reset", "i-replay", "Reset", `data-testid="reset" aria-label="Reset the lab" title="Reset the lab"`) : "";
+    const extra = lab.extra ? sq("T6", "extra", lab.extra.icon, lab.extra.label, `data-testid="extra-workspace" title="${esc(lab.extra.label)}"`) : "";
+    const help = lab.help ? `<button type="button" class="tbtn tbtn--icon hide-sm" data-cat="T7" data-act="help" data-testid="help-menu" aria-haspopup="menu" aria-expanded="${st.open === "help"}" aria-controls="${uid}-help" aria-label="Help" title="Help">${ic("i-help")}</button>` : "";
+    const view = `<button type="button" class="tbtn tbtn--icon hide-sm" data-cat="T8" data-act="view" data-testid="view-menu" aria-haspopup="true" aria-expanded="${st.open === "view"}" aria-controls="${uid}-view" aria-label="View: theme and text size" title="View: theme and text size">${ic("i-view")}</button>`;
+    const signin = lab.signin && st.mode === "real" ? (st.signedIn
+      ? sq("T10", "who", "i-user", "Ana Gomez", `data-testid="who" aria-haspopup="menu" aria-expanded="false" title="Signed in as Ana Gomez"`)
+      : sq("T10", "signin", "i-user", "Sign in", `data-testid="sign-in" title="Sign in (Real mode)"`)) : "";
+    const back = lab.back ? `<a class="tbtn tbtn--squeeze tbtn--lp hide-sm" href="#back" data-cat="T11" data-testid="return-link" title="Back to ${esc(lab.back)}">${ic("i-prev")}<span class="tbtn__label">Back to ${esc(lab.back)}</span></a>` : "";
+    const shelf = lab.shelf ? `<a class="tbtn tbtn--squeeze hide-sm" href="#shelf" target="_blank" rel="noreferrer" data-cat="T12" data-testid="shelf-link" title="Open the Demo Shelf">${ic("i-out")}<span class="tbtn__label">Shelf</span></a>` : "";
+    const menu = `<button type="button" class="tbtn tbtn--icon shell__menu" data-cat="T13" data-act="sheet" data-testid="menu-button" aria-haspopup="true" aria-expanded="${st.open === "sheet"}" aria-controls="${uid}-sheet" aria-label="Menu">${ic(st.open === "sheet" ? "i-close" : "i-menu")}</button>`;
+    const nav = lab.nav.length ? `<nav class="shell__nav" aria-label="Lab sections" data-cat="N1">${lab.nav.map((t, i) => `<a href="#${uid}-tab${i}" data-testid="nav-${i}" ${i === st.tab ? 'aria-current="page"' : ""} data-act="tab" data-v="${i}">${esc(t)}</a>`).join("")}</nav>` : "";
+    const brand = `<a class="shell__brand" href="#${uid}" data-testid="shell-brand" data-cat="B1" title="${esc(lab.name)}"><span class="shell__logo" aria-hidden="true">${esc(lab.mark)}</span><span class="name">${esc(lab.name)}</span></a>`;
+    return `<div class="shell-wrap" data-uid="${uid}"><header class="shell" data-fit="0"><div class="shell__in">${brand}${nav}
+      <div class="shell__tools">${mode}${story}${present}${talk}${reset}${extra}${help}${view}${signin}${back}${shelf}${menu}</div></div></header>
+      ${panels(lab, st, uid)}</div>`;
+  }
+  function viewBody(lab, st, p) {
+    const seg = (label, key, opts, cur) => `<div class="pop__row"><span class="section-label" id="${p}-${key}">${label}</span><div class="seg" role="group" aria-labelledby="${p}-${key}" ${key === "biz" ? 'data-testid="vertical-select" data-cat="T9"' : ""}>${opts.map(([v, l]) => `<button type="button" data-testid="${p}-${key}-${v}" aria-pressed="${cur === v}" data-act="${key}" data-v="${v}">${l}</button>`).join("")}</div></div>`;
+    return seg("Theme", "theme", [["auto", "System"], ["light", "Light"], ["dark", "Dark"]], st.theme)
+      + seg("Text size", "size", [["S", "Small"], ["M", "Medium"], ["L", "Large"]], st.size)
+      + (lab.verticals ? seg("Business", "biz", lab.verticals, st.biz) : "");
+  }
+  function helpItems(lab, tag = "button") {
+    const it = (id, label, small = "") => tag === "button"
+      ? `<button type="button" role="menuitem" data-testid="${id}" tabindex="-1">${label}${small ? `<small>${small}</small>` : ""}</button>`
+      : `<button type="button" class="btn" data-testid="sheet-${id}">${label}</button>`;
+    return it("help-link", "Help for this lab") + it("version", `What's new in ${esc(lab.version)}`, tag === "button" ? "Release notes" : "") + (lab.postman ? it("postman-download", "Download Postman collection") : "");
+  }
+  function panels(lab, st, uid) {
+    const view = `<div class="pop" id="${uid}-view" role="group" aria-label="View: theme and text size" data-testid="view-pop" ${st.open === "view" ? "" : "hidden"}>${viewBody(lab, st, "view")}</div>`;
+    const help = lab.help ? `<div class="menu" id="${uid}-help" role="menu" aria-label="Help" style="right:${lab.shelf ? 120 : 64}px" ${st.open === "help" ? "" : "hidden"}>${helpItems(lab)}</div>` : "";
+    const t = (cat, label, extra = "") => `<button type="button" class="btn toggle" data-cat="${cat}" ${extra}>${label}</button>`;
+    const sheet = `<nav class="sheet" id="${uid}-sheet" aria-label="Menu" data-testid="menu-sheet" ${st.open === "sheet" ? "" : "hidden"}>
+      ${lab.nav.length ? `<div class="sheet__nav">${lab.nav.map((n, i) => `<a href="#${uid}-tab${i}" data-testid="sheet-nav-${i}" ${i === st.tab ? 'aria-current="page"' : ""}>${esc(n)}</a>`).join("")}</div>` : ""}
+      ${lab.story ? `<div class="sheet__group"><span class="section-label" id="${uid}-sst">Demo or Story</span><div class="seg" role="group" aria-labelledby="${uid}-sst"><button type="button" aria-pressed="${!st.story}" data-act="story" data-v="demo">Demo</button><button type="button" aria-pressed="${st.story}" data-act="story" data-v="story">Story</button></div></div>` : ""}
+      <div class="sheet__tools">
+        ${lab.present ? t("T3", "Present", `aria-pressed="${st.present}" data-act="present"`) : ""}
+        ${lab.talk ? t("T4", "Talk track", `aria-pressed="${st.talk}" data-act="talk"`) : ""}
+        ${lab.reset ? `<button type="button" class="btn">Reset</button>` : ""}
+        ${lab.extra ? `<button type="button" class="btn">${esc(lab.extra.label)}</button>` : ""}
+        ${lab.help ? helpItems(lab, "sheet") : ""}
+        ${lab.signin && st.mode === "real" ? `<button type="button" class="btn">${st.signedIn ? "Sign out (Ana Gomez)" : "Sign in"}</button>` : ""}
+        ${lab.back ? `<a class="btn" href="#back">Back to ${esc(lab.back)}</a>` : ""}
+        ${lab.shelf ? `<a class="btn" href="#shelf" target="_blank" rel="noreferrer">Shelf</a>` : ""}
+      </div>
+      ${viewBody(lab, st, "sheet")}
+    </nav>`;
+    return view + help + sheet;
+  }
+
+  // The overflow guard: apply the next collapse step while the row overflows (the spec's §4).
+  function fit(wrap) {
+    const sh = $(".shell", wrap), row = $(".shell__in", sh);
+    const brand = $(".shell__brand", sh), name = $(".name", brand);
+    // scrollWidth misses a flex row's end padding, so measure the last visible control against the padded edge.
+    const ok = () => {
+      const r = row.getBoundingClientRect(), pr = parseFloat(getComputedStyle(row).paddingRight) || 0;
+      const last = [...sh.querySelectorAll(".shell__tools > *")].filter((e) => e.offsetParent).pop();
+      const fits = row.scrollWidth <= row.clientWidth + 1 && (!last || last.getBoundingClientRect().right <= r.right - pr + 1);
+      return fits && (!name || name.scrollWidth <= name.clientWidth + 1 || name.clientWidth >= 120);
+    };
+    for (let f = 0; f <= 5; f++) { sh.dataset.fit = String(f); if (ok()) return f; }
+    return 5;
+  }
+
+  // Interactive bar (live bar and frames).
+  function mount(host, labKey, st0, opts = {}) {
+    const lab = LABS[labKey], uid = host.id || ("b" + Math.random().toString(36).slice(2, 7));
+    let st = { ...st0 };
+    const render = (focusSel) => {
+      host.innerHTML = barHTML(lab, st, uid);
+      const wrap = $(".shell-wrap", host); fit(wrap);
+      document.fonts?.ready.then(() => fit(wrap));
+      if (focusSel) $(focusSel, host)?.focus();
+      opts.onRender?.(host, st);
+    };
+    host.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-act]"); if (!b || !host.contains(b)) return;
+      const a = b.dataset.act, v = b.dataset.v;
+      if (a === "tab") { e.preventDefault(); st.tab = +v; render(`[data-testid="nav-${v}"]`); return; }
+      if (b.getAttribute("aria-disabled") === "true") return;
+      if (a === "mode") st.mode = v;
+      else if (a === "story") st.story = v === "toggle" ? !st.story : v === "story";
+      else if (a === "present") st.present = !st.present;
+      else if (a === "talk") st.talk = !st.talk;
+      else if (a === "signin") st.signedIn = true;
+      else if (a === "theme") { st.theme = v; opts.onTheme?.(v); }
+      else if (a === "size") st.size = v;
+      else if (a === "biz") st.biz = v;
+      else if (a === "view" || a === "help" || a === "sheet") st.open = st.open === a ? "none" : a;
+      else return;
+      render(`[data-act="${a}"]${v ? `[data-v="${v}"]` : ""}`);
+      if (a === "help" && st.open === "help") $('[role="menuitem"]', host)?.focus();
+    });
+    host.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && st.open !== "none") { const was = st.open; st.open = "none"; render(`[data-act="${was}"]`); }
+      const items = $$('[role="menuitem"]', host); const i = items.indexOf(document.activeElement);
+      if (i >= 0 && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus(); }
+      if (i >= 0 && (e.key === "Home" || e.key === "End")) { e.preventDefault(); items[e.key === "Home" ? 0 : items.length - 1].focus(); }
+    });
+    document.addEventListener("pointerdown", (e) => { if (st.open !== "none" && st.open !== "sheet" && !host.contains(e.target)) { st.open = "none"; render(); } }, true);
+    render();
+    new ResizeObserver(() => fit($(".shell-wrap", host))).observe(host);
+    return { get st() { return st; } };
+  }
+
+  const STATES = {
+    rest: { mode: "mock", story: false, present: false, talk: false, tab: 0, theme: "auto", size: "M", biz: "airlines", open: "none", locked: false, signedIn: false },
+    pressed: { mode: "real", story: true, present: true, talk: true, tab: 1, theme: "auto", size: "M", biz: "airlines", open: "none", locked: false, signedIn: true },
+    locked: { mode: "mock", story: false, present: false, talk: false, tab: 0, theme: "auto", size: "M", biz: "airlines", open: "none", locked: true, signedIn: false },
+  };
+
+  // ================= Frame mode: one bar at one width =================
+  if (FRAME) {
+    document.body.classList.add("is-frame");
+    const theme = Q.get("theme") || "light"; root.dataset.theme = theme;
+    const st = { ...(STATES[Q.get("state")] || STATES.rest), open: Q.get("open") || "none", theme };
+    const host = document.createElement("div"); host.id = "f"; $("#app").append(host);
+    const stub = document.createElement("div"); stub.className = "stub"; stub.setAttribute("aria-hidden", "true");
+    stub.innerHTML = "<span style='width:40%'></span><span style='width:70%'></span><span style='width:55%'></span><span style='width:62%'></span><span style='width:48%'></span>";
+    mount(host, Q.get("bar") || "max", st, { onTheme: (v) => { root.dataset.theme = v === "auto" ? theme : v; } });
+    $("#app").append(stub);
+    return;
+  }
+
+  // ================= Review page =================
+  const CAT = [
+    ["B1", "Brand", "link", "shell-brand", "ShellBar brand"],
+    ["N1", "Nav tabs", "links, aria-current", "nav-<id>", "ShellBar nav"],
+    ["T1", "Mode", "segmented", "mode-seg", "mode"],
+    ["T2", "Demo | Story", "segmented → toggle < 1100", "story-toggle", "demoStory (new)"],
+    ["T3", "Present", "toggle button", "presenter", "present"],
+    ["T4", "Talk track", "toggle button", "talk-track-toggle", "talkTrack"],
+    ["T5", "Reset", "button → confirm", "reset", "onReset"],
+    ["T6", "Lab extra (one)", "button, allowlist", "extra-*", "extra { node, sheet }"],
+    ["T7", "Help", "menu button", "help-menu", "help, version, postman"],
+    ["T8", "View", "menu button → popover", "view-menu", "theme, fontSize"],
+    ["T9", "Business (vertical)", "segmented in View", "vertical-select", "vertical"],
+    ["T10", "Sign in", "button / menu button", "sign-in, who", "showSignIn, signedIn"],
+    ["T11", "Back to", "link", "return-link", "returnTo (new)"],
+    ["T12", "Shelf", "link, new tab", "shelf-link", "shelf / shelfUrl"],
+    ["T13", "Menu (sheet)", "menu button", "menu-button", "(always)"],
+  ];
+  const W = [1600, 1100, 900, 600, 375];
+  const frame = (q, w, h, cap) => `<figure class="fig"><div class="frame" data-w="${w}" data-h="${h}"><iframe title="${esc(cap)}" src="?${q}&w=${w}" width="${w}" height="${h}"></iframe></div><figcaption><b>${w}px</b> ${esc(cap)} <span class="hval"></span></figcaption></figure>`;
+  const widths = (theme) => W.map((w) => frame(`bar=max&theme=${theme}&state=rest`, w, 64, `${theme}, maximum set`)).join("");
+
+  const strip = (rows) => `<div class="shell strip"><div class="states">${rows.map(([name, sub, cells]) => `<div class="state-row"><b>${name}<small>${sub}</small></b><div class="cells">${cells.map(([cap, html]) => `<span class="cell">${html}<i>${cap}</i></span>`).join("")}</div></div>`).join("")}</div></div>`;
+  const segH = (label, a, b, pa, extra = "") => `<div class="seg" role="group" aria-label="${label}"><button type="button" aria-pressed="${pa}">${a}</button><button type="button" aria-pressed="${!pa}" ${extra}>${b}</button></div>`;
+  const tb = (icon, label, attrs = "", cls = "") => `<button type="button" class="tbtn tbtn--squeeze ${cls}" ${attrs}>${ic(icon)}<span>${label}</span></button>`;
+  const tbi = (icon, label, attrs = "", cls = "") => `<button type="button" class="tbtn tbtn--icon ${cls}" aria-label="${label}" ${attrs}>${ic(icon)}</button>`;
+  const stateRows = [
+    ["T1 Mode", "segmented", [["Mock pressed", segH("Mode", "Mock", "Real", true)], ["Real pressed", segH("Mode", "Mock", "Real", false)], ["Real locked", segH("Mode", "Mock", `Real${ic("i-lock")}`, true, 'aria-disabled="true" title="Real is not configured. Mock keeps working."')]]],
+    ["T2 Demo | Story", "segmented; one toggle below 1100", [["Demo", segH("Demo or Story", "Demo", "Story", true)], ["Story", segH("Demo or Story", "Demo", "Story", false)], ["below 1100, off", `<button type="button" class="tbtn" aria-pressed="false">Story</button>`], ["below 1100, on", `<button type="button" class="tbtn" aria-pressed="true">Story</button>`], ["take running", `<div class="seg" role="group" aria-label="Demo or Story"><button type="button" aria-pressed="false" aria-disabled="true" title="A take is running">Demo</button><button type="button" aria-pressed="true" aria-disabled="true" title="A take is running">Story</button></div>`]]],
+    ["T3 Present", "toggle", [["off", tb("i-play", "Present", 'aria-pressed="false"')], ["on", tb("i-play", "Exit present", 'aria-pressed="true"')], ["600–1299", tbi("i-play", "Present", 'aria-pressed="false"')]]],
+    ["T4 Talk track", "toggle", [["off", tb("i-talk", "Talk track", 'aria-pressed="false"')], ["on", tb("i-talk", "Talk track", 'aria-pressed="true"')], ["600–1299", tbi("i-talk", "Talk track")]]],
+    ["T5 Reset", "button → confirm", [["rest", tb("i-replay", "Reset")], ["hover", tb("i-replay", "Reset", "", "is-hover")], ["focus", tb("i-replay", "Reset", "", "is-focus")], ["600–1299", tbi("i-replay", "Reset the lab")]]],
+    ["T6 Extra", "allowlisted button", [["Workspace", tb("i-key", "Workspace: default")]]],
+    ["T7 Help", "menu button", [["closed", tbi("i-help", "Help", 'aria-haspopup="menu" aria-expanded="false"')], ["open", tbi("i-help", "Help", 'aria-haspopup="menu" aria-expanded="true"', "is-hover")]]],
+    ["T8 View", "menu button", [["closed", tbi("i-view", "View: theme and text size", 'aria-expanded="false"')], ["open", tbi("i-view", "View: theme and text size", 'aria-expanded="true"', "is-hover")]]],
+    ["T10 Sign in", "neutral, Real only", [["signed out", tb("i-user", "Sign in")], ["signed in", tb("i-user", "Ana Gomez", 'aria-haspopup="menu"')]]],
+    ["T11 Back to", "link", [["rest", `<a class="tbtn tbtn--squeeze" href="#back">${ic("i-prev")}<span>Back to Customer Agent</span></a>`]]],
+    ["T12 Shelf", "link, new tab", [["rest", `<a class="tbtn tbtn--squeeze" href="#shelf">${ic("i-out")}<span>Shelf</span></a>`], ["600–1299", `<a class="tbtn tbtn--icon" href="#shelf" aria-label="Shelf">${ic("i-out")}</a>`]]],
+    ["T13 Menu", "below 600, or nav collapsed", [["closed", `<button type="button" class="tbtn tbtn--icon" aria-label="Menu" aria-expanded="false">${ic("i-menu")}</button>`], ["open", `<button type="button" class="tbtn tbtn--icon" aria-label="Menu" aria-expanded="true">${ic("i-close")}</button>`]]],
+  ];
+
+  const QS = [
+    ["Q1 Tool order", "Mode, Demo | Story, Present, Talk track, Reset, [extra], Help, View, [Sign in], [Back to], Shelf."],
+    ["Q2 Business (vertical)", "Inside the View menu (as the full-app mock), not a select in the bar."],
+    ["Q3 Help is a menu", "Help, What's new in vX.Y.Z, Postman: the version and Postman buttons leave the bar."],
+    ["Q4 Talk track", "The toggle only; no Talk track tab beside it (27 labs have both)."],
+    ["Q5 Brand chip, VerifyMark", "No MOCK/REAL chip at the brand; VerifyMark on the shelf and in About, not the bar."],
+    ["Q6 Sign in", "Neutral button at T10, never red or centred."],
+    ["Q7 Whole bar shared", "ShellBar draws brand, nav and tools."],
+    ["Q8 Text size", "Small | Medium | Large; no A−/A+, no percentages."],
+  ];
+
+  $("#app").innerHTML = `
+  <nav class="review" aria-label="Review pack"><div class="review__in">
+    <a href="index.html">Overview</a><a href="after-shell.html">Header and messages (11-29)</a>
+    <span class="spacer"></span>
+    <span class="section-label" id="pg-theme">Page theme</span>
+    <div class="seg" role="group" aria-labelledby="pg-theme" id="pg-theme-seg"><button type="button" data-t="auto" aria-pressed="true">System</button><button type="button" data-t="light" aria-pressed="false">Light</button><button type="button" data-t="dark" aria-pressed="false">Dark</button></div>
+  </div></nav>
+  <div id="live" class="live"></div>
+  <main class="page" id="top">
+    <div class="page-head">
+      <p class="section-label">Agreed by the owner, 2026-12-06 (criterion 28). Spec: docs/specs/2026-12-06-top-menu-standard.md</p>
+      <h1>Top menu: one header bar for every lab</h1>
+      <p>The bar above is live: every control works, the View and Help menus open, and the Menu sheet opens when the bar is narrow. Its controls are numbered as in the spec's catalogue; pick an entry in the Catalogue panel (beside the page when it is wide, at the end when narrow) to outline it. Everything below is the same bar in fixed-width frames.</p>
+    </div>
+    <div class="layout">
+      <div class="frames">
+        <nav class="toc" aria-label="On this page"><a href="#widths-light">Widths, light</a><a href="#widths-dark">Widths, dark</a><a href="#states">Every control, every state</a><a href="#open">Menus and sheet open</a><a href="#maxmin">Maximum and minimum</a><a href="#guard">Long name, seven tabs</a><a href="#questions">Owner answers</a></nav>
+        <section class="block" id="widths-light" aria-labelledby="h-wl"><header><h2 id="h-wl" class="theme-h">Widths, light theme</h2><p>The maximum set at 1600, 1100, 900, 600 and 375. Labels hide below 1300; Demo | Story becomes one Story toggle below 1100; nav moves into the sheet when it no longer fits (here at 900); below 600 only Mode and Menu stay.</p></header><div class="frames">${widths("light")}</div></section>
+        <section class="block" id="widths-dark" aria-labelledby="h-wd"><header><h2 id="h-wd">Widths, dark theme</h2><p>The bar is the same navy in both themes; only the popover and the sheet follow the theme.</p></header><div class="frames">${widths("dark")}</div></section>
+        <section class="block" id="states" aria-labelledby="h-st"><header><h2 id="h-st">Every control, every state</h2><p>Selected is a neutral fill and a light underline, never red. No control in the bar is red; the logo mark and the rule under the bar are the only red.</p></header>${strip(stateRows)}</section>
+        <section class="block" id="open" aria-labelledby="h-op"><header><h2 id="h-op">Menus and the sheet, open</h2><p>View: theme, text size and Business in one popover. Help: help, What's new, Postman. The sheet at 375 holds everything the bar hides, in the bar's order.</p></header>
+          <div class="pair">
+            ${frame("bar=max&theme=light&state=rest&open=view", 1100, 340, "View menu open, light")}
+            ${frame("bar=max&theme=dark&state=rest&open=view", 1100, 340, "View menu open, dark")}
+            ${frame("bar=max&theme=light&state=pressed&open=help", 1100, 230, "Help menu open, light (Real, signed in, Story, Present, Talk track on)")}
+            ${frame("bar=max&theme=dark&state=pressed&open=help", 1100, 230, "Help menu open, dark")}
+            ${frame("bar=max&theme=light&state=rest&open=sheet", 375, 1060, "Phone sheet open, light")}
+            ${frame("bar=max&theme=dark&state=locked&open=sheet", 375, 1060, "Phone sheet open, dark (Real locked)")}
+          </div></section>
+        <section class="block" id="maxmin" aria-labelledby="h-mm"><header><h2 id="h-mm">Maximum set beside the minimum set</h2><p>Maximum: every catalogue control (HITL MFA Lab with a workspace switch, Real signed in, opened from Customer Agent). Minimum: a one-page, Mock-only lab: brand, Help, View, Shelf. The order of what is there never changes.</p></header>
+          <div class="frames">
+            ${frame("bar=max&theme=light&state=pressed", 1600, 64, "maximum, Real and signed in")}
+            ${frame("bar=min&theme=light&state=rest", 1600, 64, "minimum")}
+            <div class="pair">${frame("bar=max&theme=dark&state=pressed", 375, 64, "maximum")}${frame("bar=min&theme=dark&state=rest", 375, 64, "minimum")}</div>
+          </div></section>
+        <section class="block" id="guard" aria-labelledby="h-gd"><header><h2 id="h-gd">A 65-character name and seven tabs</h2><p>The overflow guard applies the next step early, so the bar stays one row: at 1600 the labels go, at 1100 the nav moves to the sheet. The name ends in an ellipsis and keeps its full text in the tooltip.</p></header>
+          <div class="frames">${frame("bar=long&theme=light&state=rest", 1600, 64, "long lab")}${frame("bar=long&theme=dark&state=rest", 1100, 64, "long lab")}${frame("bar=long&theme=light&state=rest", 375, 64, "long lab")}</div></section>
+        <section class="block" id="questions" aria-labelledby="h-q"><header><h2 id="h-q">The owner's answers (2026-12-06), as this mock shows them</h2></header>
+          <div class="qs">${QS.map(([q, r]) => `<div class="q"><b>${q}</b><span>${r}</span></div>`).join("")}</div></section>
+      </div>
+      <aside class="side" aria-labelledby="h-cat">
+        <h2 id="h-cat">Catalogue</h2>
+        <p class="section-label">Each control, its spec entry (§3), type, test id and TopMenu prop. Pick one to outline it in the live bar.</p>
+        <ol>${CAT.map(([id, name, type, tid, prop]) => `<li><button type="button" aria-pressed="false" data-map="${id}"><span class="code">${id}</span><span class="what"><b>${name}</b><span>${type}</span><code>${tid}</code><code>${prop}</code></span></button></li>`).join("")}</ol>
+      </aside>
+    </div>
+  </main>`;
+
+  // Page theme.
+  const setTheme = (t) => { if (t === "auto") delete root.dataset.theme; else root.dataset.theme = t; $$("#pg-theme-seg button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.t === t))); };
+  $("#pg-theme-seg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setTheme(b.dataset.t); });
+
+  // Live bar.
+  mount($("#live"), "max", { ...STATES.rest }, { onTheme: (v) => setTheme(v) });
+
+  // Catalogue map: outline the control in the live bar.
+  $(".side").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-map]"); if (!b) return;
+    const on = b.getAttribute("aria-pressed") !== "true";
+    $$(".side [data-map]").forEach((x) => x.setAttribute("aria-pressed", "false")); $$("#live .is-lit").forEach((x) => x.classList.remove("is-lit"));
+    if (!on) return;
+    b.setAttribute("aria-pressed", "true");
+    const els = $$(`#live [data-cat="${b.dataset.map}"]`).filter((x) => x.offsetParent);
+    els.forEach((x) => x.classList.add("is-lit"));
+    if (!els.length && b.dataset.map === "T9") { $('#live [data-act="view"]')?.click(); setTimeout(() => $$('#live [data-cat="T9"]').forEach((x) => x.classList.add("is-lit")), 0); }
+    $("#live").scrollIntoView({ block: "nearest" });
+  });
+
+  // Frames: scale each fixed-width iframe to its column, and show the measured bar height.
+  const scale = () => $$(".frame").forEach((f) => {
+    const w = +f.dataset.w, h = +f.dataset.h, ifr = $("iframe", f);
+    const s = Math.min(1, f.clientWidth / w); ifr.style.transform = `scale(${s})`; f.style.height = `${Math.ceil(h * s)}px`;
+  });
+  new ResizeObserver(scale).observe(document.body); scale();
+  $$(".frame iframe").forEach((ifr) => ifr.addEventListener("load", () => {
+    const d = ifr.contentDocument; const sh = d && d.querySelector(".shell");
+    if (sh) ifr.closest(".fig").querySelector(".hval").textContent = `bar ${Math.round(sh.getBoundingClientRect().height)}px · step ${sh.dataset.fit}`;
+  }));
+})();
+</script>
+</body>
+</html>

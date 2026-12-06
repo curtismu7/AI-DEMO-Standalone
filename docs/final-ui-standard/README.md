@@ -6,6 +6,7 @@ The visual reference for `docs/specs/2026-11-29-final-ui-standard.md`. Open `ind
 - `assets/icons.svg`: the one icon set (24px grid, 1.75 stroke, `currentColor`).
 - `after-agent-run.html`: the chat drives the opt-in Flow view hop by hop. Covers Allow, Refuse, and Hold with Approve or Deny.
 - `after-shell.html`: the one-row header, the mode modal, notices, the Now line, verdict banners and status chips.
+- `after-top-menu-2026-12-06.html`: the one top menu (criterion 28, agreed 2026-12-06): each control's type and order, five widths, both themes, menus and sheet open.
 - `after-dialogs.html`: human beats docked in the chat, floating help, and the destructive confirm modal.
 - `after-components.html`: palette with measured contrast, type scale, buttons and selection, chips, cards, forms and data states.
 - `after-story.html`: the seven Story and video effects (spotlight, proof counter, chapter rail, Allow | Refuse, claim chips, run receipt, three lengths) in light and dark, mirroring `shared/story/overlay.js`.
