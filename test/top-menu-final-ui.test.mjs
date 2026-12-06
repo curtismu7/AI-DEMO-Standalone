@@ -86,3 +86,14 @@ test('criterion 28: the mocks harness carries a byte-equal copy of shared/top-me
     assert.deepEqual(fs.readFileSync(new URL(`agent-ui-mocks/web/src/top-menu/${f}`, root)), fs.readFileSync(new URL(`shared/top-menu/${f}`, root)), f);
   }
 });
+
+test('the page-scroll gesture has one standard cursor: page-scroll-cursor.svg, used byte for byte wherever the chord is styled (criterion 27)', () => {
+  const svg = read('shared/top-menu/page-scroll-cursor.svg').trim();
+  const cursorOf = (file) => {
+    const m = read(file).match(/html\.rds-dragging \*\s*\{\s*cursor: url\("data:image\/svg\+xml,([^"]+)"\) 16 16, all-scroll !important;/);
+    assert.ok(m, `${file}: the chord's cursor rule is missing`);
+    return decodeURIComponent(m[1]);
+  };
+  for (const file of ['shared/top-menu/top-menu.css', 'shared/agent-run/agent-run.css', 'agent-ui-mocks/web/src/top-menu/top-menu.css', 'agent-ui-mocks/web/src/agent-run/agent-run.css']) assert.equal(cursorOf(file), svg, `${file}: re-encode page-scroll-cursor.svg; never draw a second cursor`);
+  assert.match(read('shared/top-menu/TopMenu.jsx'), /useEffect\(\(\) => installPageScroll\(\), \[\]\)/);
+});

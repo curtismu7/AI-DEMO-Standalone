@@ -35,9 +35,9 @@ for app in "${APPS[@]}"; do
     echo "SKIP   $name (no web/src/top-menu yet)"
     continue
   fi
-  for f in top-menu.css TopMenu.jsx; do
-    # server-rendered labs vendor only the css; TopMenu.jsx is optional
-    if [ "$f" = "TopMenu.jsx" ] && [ ! -f "$vendored/TopMenu.jsx" ]; then continue; fi
+  for f in top-menu.css TopMenu.jsx pageScroll.js; do
+    # server-rendered labs vendor only the css; TopMenu.jsx (and pageScroll.js, which it imports) are optional
+    if [ "$f" != "top-menu.css" ] && [ ! -f "$vendored/TopMenu.jsx" ]; then continue; fi
     if [ ! -f "$vendored/$f" ]; then echo "MISSING $name web/src/top-menu/$f"; rc=1; continue; fi
     want="$(hash "$canonical_dir/$f")"
     have="$(hash "$vendored/$f")"

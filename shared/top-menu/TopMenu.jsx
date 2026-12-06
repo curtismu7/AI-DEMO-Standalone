@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import ReleaseNotes from "./ReleaseNotes.jsx";
+import { installPageScroll } from "./pageScroll.js";
 
 /**
  * TopMenu: the tools of the one top menu (criterion 28, owner-approved 2026-12-06;
@@ -184,6 +185,9 @@ export default function TopMenu({
   const onVersionClick = onVersion || (() => setNotesOpen(true));
   const helpKeys = useMenu(helpOpen, setHelpOpen, helpBtn, helpMenu);
   const whoKeys = useMenu(whoOpen, setWhoOpen, whoBtn, whoMenu);
+
+  // One page-scroll gesture on every page (criterion 27, owner 2026-12-06): hold left, then right, and drag or turn the wheel.
+  useEffect(() => installPageScroll(), []);
 
   // Shelf link (owner, 2026-12-03): a lab that passes shelf (and no shelfUrl) gets the link from its own
   // GET /api/shelf, asked once with the lab's request headers; no answer means no link, never a broken one.
