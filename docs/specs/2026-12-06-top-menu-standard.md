@@ -369,15 +369,14 @@ tool row, so the 13 labs that pass their nav there, q4-targets and mock v2 show 
 ## 9. Machine check (criterion 28 in `scripts/check-agent-standard.mjs`, the checker #1030 added)
 
 Static, per lab, PASS / FAIL / N/A with file:line, held labs only (same `--enforce` / enforced-list rules as 24 to 27):
-- **N/A** when the lab has no `web/src` UI (status pages on the waiver list).
+- **N/A** when the lab has no `web/src` UI, and until it vendors `ShellBar.jsx` (a lab is held to 28 from its sweep PR).
 - **Kit version:** `top-menu` copies equal one version of `shared/top-menu/top-menu.sha256` at or after the commit that
   adds `shared/top-menu/ShellBar.jsx` (new `MARK_28`; reuses `makeHistory`). Catches pre-final and edited copies.
-- **Rendered through the kit:** a JSX file renders `<ShellBar` (or `<TopMenu` inside a `shell-bar` header during the
-  deprecation window).
+- **Rendered through the kit:** a JSX file renders `<ShellBar` imported from the kit. Rendering `<TopMenu` directly fails.
 - **Banned in the bar:** `<ShelfLink`, `<StoryToggle`, `<VerifyMark`, `<ModeToggle`, `<ThemeToggle`, a `<select` or a
-  `className="…primary…"` inside `extra` / `children` of `TopMenu`/`ShellBar`; any `children` that contains a `<nav`
-  (use `nav`). Regex over the JSX element, the same extractor the audit used.
-- **One allowlisted extra:** `extra` names one element whose component is on `TOPMENU_EXTRA_ALLOW` (`WorkspaceSwitch`,
+  `className="…primary…"` inside ShellBar's `extra`; any children on ShellBar (use `nav`). Read from the JSX element with the
+  checker's `jsxTags`. An `extra` that is not a literal element is a NOTE.
+- **One allowlisted extra:** every element in `extra` is a component on `TOPMENU_EXTRA_ALLOW` (`WorkspaceSwitch`,
   `WorkspaceField`).
 - **No bar CSS:** lab CSS (not the vendored sheets) has no selector matching
   `.shell-bar`, `.shell-brand`, `.top-menu`, `.tbtn` or `.shell__menu` with any BEM suffix (`.shell-bar__nav`, `.tbtn__label`,
