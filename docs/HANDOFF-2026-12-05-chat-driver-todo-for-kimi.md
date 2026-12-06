@@ -44,6 +44,14 @@ Order: the smallest change first. None of these has `docs/FINAL-UI-CONVERSION.md
 | [ ] | chatgpt-mcp-flow-LAB | 4 | no open PR | the Interlocks view stays a tester tab |
 | [ ] | privilege-semantic-cache-LAB | 4 | converted, no kit | `chat/agent-driver` branch; Real uses the owner's LLM key: Mock only for your checks |
 | [ ] | pf-privilege-obo-LAB | 4 | no open PR | **video-pinned: Mock only** |
+| [ ] | ciba-approval-sequence-LAB | 4 | converted | `chat/agent-driver` branch; the 71-message teaching sequence stays as a tab |
+| [ ] | privilege-model-fallback-LAB | 4 | converted | the provider-fault control stays beside the chat |
+| [ ] | data-protection-LAB | 4 | no open PR | |
+| [ ] | jev-lab-LAB | 4 | no open PR | the two-decider bake-off stays as a tab |
+| [ ] | no-tool-no-promise-LAB | 3 | no open PR | one chat; each reply shows the governed and ungoverned columns side by side (decision 4) |
+| [ ] | hostile-a2a-LAB | 3 | no open PR | as no-tool-no-promise (decision 4) |
+| [ ] | hostile-mcp-LAB | 3 | #36 open, CI only | as no-tool-no-promise (decision 4); #36 touches CI, not the UI: go ahead, but do not edit the files it changes |
+| [ ] | worker-demo-LAB | 3 | no open PR | chat for the three persona scenarios; the unattended sweep stays an "Armed" switch beside the chat (decision 5); effort L |
 
 ## 2. Wait: someone else's PR is open on the lab
 
@@ -57,21 +65,20 @@ Start only after that PR has merged (check again with `gh pr view`). Build on th
 | agentcore-pingone-demo-LAB | #6 open, JsonView re-vendor |
 | agent-mcp-door-demo-LAB | its Tier 2 conversion (started 2026-12-05) and #8 |
 | ai-guard-demo-LAB | the nine-app final-UI conversion batch, which carries its chat (see §6 wave 1 of the sweep doc); #23 open |
-| ai-guard-sidecar-LAB | #29 draft conversion, then ai-guard-demo's agent tab; also owner decision 6 |
+| ai-guard-sidecar-LAB | #29 draft conversion, then ai-guard-demo's agent tab (decision 6: in) |
+| ai-policies-LAB | #52 draft, final-UI conversion (decision 6: in; Evaluate stays a second tab) |
+| agent-audit-trail-LAB | #39 draft, final-UI conversion (decision 6: in) |
 | customer-agent-LAB | #56 open (verify-only lab, §7) |
 
 ## 3. Skip: owner decision or another session's work
 
 | Lab | Why |
 |---|---|
-| hostile-a2a-LAB, hostile-mcp-LAB, no-tool-no-promise-LAB | owner decision 4 (one chat, both columns per reply?) is unanswered |
-| worker-demo-LAB | owner decision 5 (sweep as an "Armed" switch?) is unanswered |
-| ai-policies, agent-audit-trail, ciba-approval-sequence, data-protection, jev-lab, privilege-model-fallback | owner decision 6 (borderline: in or out?) is unanswered |
 | intent-purpose-behaviour-LAB | another session's uncommitted `feat/agent-chat-prompts` worktree; never adopt it |
 | privilege-model-armor-LAB | another session's uncommitted `feat/chat-agent-demo` worktree; leave it |
 | every lab in sweep doc §8 and the §2 item 7 borderline tools | tools, testers and hubs: no chat (owner 2026-12-05) |
 
-When the owner answers a decision, the coordinating session moves those labs into section 1.
+Owner decisions 4, 5 and 6 were answered on 2026-12-05 (all as proposed, all seven borderline labs in); those labs are now in sections 1 and 2.
 
 ## 4. Verify only (already a chat)
 
