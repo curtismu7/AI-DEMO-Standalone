@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -168,6 +170,15 @@ describe("movie reel", () => {
     const changed = [...diff.querySelectorAll('tr[data-changed="true"] td:first-child')].map((td) => td.textContent);
     expect(changed).toEqual(["aud changed", "scope changed", "azp changed", "client_id changed", "act changed"]);
     expect(diff.textContent).not.toMatch(/\biat\b|\bexp\b/);
+  });
+
+  test("a frame's request line sits under its card, not beside it (beside, it squeezed the card)", () => {
+    // Read from disk: vitest turns CSS imports into empty strings. Every lab vendors this folder at web/src/evidence/ and runs tests from web/.
+    const css = fs.readFileSync(path.join(process.cwd(), "src", "evidence", "evidence.css"), "utf8");
+    const item = css.match(/\.rl li\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(item).toMatch(/display:\s*grid/);
+    expect(item).toMatch(/grid-template-rows:\s*subgrid/); // cards in one row share a height
+    expect(item).toMatch(/grid-row:\s*span 2/); // card row, then its request line under it
   });
 
   test("arrow keys move between frames; Compact hides the fact", () => {
