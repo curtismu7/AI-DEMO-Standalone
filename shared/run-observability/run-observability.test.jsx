@@ -1,6 +1,6 @@
 // RunObservability tests (vitest + Testing Library + jsdom). Run where the folder is vendored
 // (web/src/run-observability/, next to web/src/components/JsonPane.jsx).
-import { render, screen, within, fireEvent } from "@testing-library/react";
+import { render, screen, within, fireEvent, act } from "@testing-library/react";
 import { beforeEach, describe, expect, test } from "vitest";
 import RunObservability from "./RunObservability";
 import { setJsonView } from "../components/JsonPane";
@@ -225,6 +225,40 @@ describe("RunObservability", () => {
         }
         unmount();
       }
+    } finally { globalThis.ResizeObserver = original; }
+  });
+
+  test("the panel measures itself before the first paint: a side column starts stacked even with no ResizeObserver", () => {
+    const originalRO = globalThis.ResizeObserver;
+    const originalRect = HTMLElement.prototype.getBoundingClientRect;
+    delete globalThis.ResizeObserver;
+    HTMLElement.prototype.getBoundingClientRect = function () { return this.dataset?.testid === "run-observability" ? { width: 538, height: 400 } : originalRect.call(this); };
+    try {
+      render(<RunObservability record={realRecord} source="real" />);
+      expect(screen.getByTestId("run-observability")).toHaveAttribute("data-narrow", "true");
+      expect(screen.getByTestId("ro-table")).toHaveAttribute("role", "table");
+    } finally { HTMLElement.prototype.getBoundingClientRect = originalRect; globalThis.ResizeObserver = originalRO; }
+  });
+
+  test("the panel follows a resize after mount and stops observing when it unmounts", () => {
+    const original = globalThis.ResizeObserver;
+    const made = [];
+    globalThis.ResizeObserver = class { constructor(cb) { this.cb = cb; this.off = false; made.push(this); } observe() {} disconnect() { this.off = true; } };
+    try {
+      const { unmount } = render(<RunObservability record={realRecord} source="real" />);
+      const panel = screen.getByTestId("run-observability");
+      expect(panel).toHaveAttribute("data-narrow", "false");
+      const ro = made[made.length - 1];
+      act(() => ro.cb([{ contentRect: { width: 538 } }]));
+      expect(panel).toHaveAttribute("data-narrow", "true");
+      expect(screen.getByTestId("ro-table")).toHaveAttribute("role", "table");
+      act(() => ro.cb([{ contentRect: { width: 1200 } }]));
+      expect(panel).toHaveAttribute("data-narrow", "false");
+      expect(screen.getByTestId("ro-table")).not.toHaveAttribute("role");
+      act(() => ro.cb());
+      expect(panel).toHaveAttribute("data-narrow", "false");
+      unmount();
+      expect(made.every((r) => r.off)).toBe(true);
     } finally { globalThis.ResizeObserver = original; }
   });
 

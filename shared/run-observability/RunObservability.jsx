@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import Json from "../components/JsonPane";
 import "./run-observability.css";
 
@@ -88,13 +88,15 @@ const NARROW = `(max-width: ${NARROW_PX}px)`;
 function useNarrow(ref) {
   const get = () => (typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia(NARROW).matches : false);
   const [narrow, setNarrow] = useState(get);
-  useEffect(() => {
+  // A layout effect, and one measure before paint, so a panel in a side column never paints the squeezed table first (the panel remounts per run).
+  useLayoutEffect(() => {
     const mq = typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia(NARROW) : null;
-    let width = Infinity;
-    const on = () => setNarrow(Boolean(mq?.matches) || width <= NARROW_PX);
     const el = ref.current;
+    const first = el?.getBoundingClientRect?.().width;
+    let width = first > 0 ? first : Infinity;   // 0 = hidden or not laid out (jsdom): the observer reports the real width later
+    const on = () => setNarrow(Boolean(mq?.matches) || width <= NARROW_PX);
     const ro = el && typeof ResizeObserver === "function"
-      ? new ResizeObserver((entries) => { const w = entries[entries.length - 1]?.contentRect?.width; if (typeof w === "number") width = w; on(); })
+      ? new ResizeObserver((entries) => { const w = entries?.[entries.length - 1]?.contentRect?.width; if (typeof w === "number") width = w; on(); })
       : null;
     ro?.observe(el);
     on();
