@@ -2,14 +2,14 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "re
 import { createPortal } from "react-dom";
 import ToolCallLine from "./ToolCallLine";
 import TurnSteps from "./TurnSteps";
-import { useAgentFold } from "./AgentRunLayout";
+import { useAgentFold, useAgentPlace } from "./AgentRunLayout";
 import { readPref, writePref } from "../evidence/lanes";
 import { Tag } from "../evidence/Tag";
 import PingSpinner from "./PingSpinner";
 import CopyButton from "./CopyButton";
 import { isParked } from "./smartScroll";
 import { norm, tryNext } from "./tryNext";
-import { BeatHost } from "./beatHost";
+import { BUSY, BeatHost } from "./beatHost";
 import { readJSON, stepsKey, writeJSON } from "./agentPlacement";
 
 // The agent column of the standard agent-run page: header, the Now line, starter or chat turns, a footer (chips), and the composer. It is presentational
@@ -67,7 +67,7 @@ export const historyOf = (composer, turns) =>
 export function HiddenSteps({ steps }) {
   const n = (Array.isArray(steps) ? steps : []).filter(Boolean).length;
   if (!n) return null;
-  return <p className="turn__hidden-steps" data-testid="steps-hidden">{n === 1 ? "1 step hidden. The evidence shows it." : `${n} steps hidden. The evidence shows each one.`}</p>;
+  return <p className="turn__hidden-steps" data-testid="steps-hidden">{n === 1 ? "1 step hidden" : `${n} steps hidden. The evidence shows each one.`}</p>;
 }
 
 function DefaultTurn({ t, newest = false, showSteps = true }) {
@@ -269,7 +269,7 @@ export default function AgentColumn({ agent, status = "ready", now, beat, starte
   folded: controlledFold, onFold, onAnswer, answerRequest: answerProp = 0, onStartOver: ownStartOver, denyHeld: ownDenyHeld, heldAt: ownHeldAt }) {
   const foldContext = useAgentFold();
   // Criterion 24: where the column sits (dock, float, own window) comes from AgentRunLayout; without it the column is always docked.
-  const pl = foldContext.placement || null;
+  const pl = useAgentPlace();
   const floating = pl?.place === "float";
   const inWindow = pl?.place === "window";
   // Inside AgentRunLayout the layout's fold props win over the column's own, as they did when the layout cloned the column.
@@ -354,10 +354,13 @@ export default function AgentColumn({ agent, status = "ready", now, beat, starte
     frame(focusBeat);
   }, [answerRequest]);
   // Story opens the agent (with or without a full-screen view); it does not move focus.
+  // A take ("agent-run:take", dispatched by a lab's video/take.py) opens it and turns steps on the same way (criterion 24).
   useEffect(() => {
     const story = (event) => { setStoryOn(Boolean(event.detail?.on)); if (event.detail?.on) setFoldedRef.current(false, false); };
+    const take = (event) => { setTakeOn(Boolean(event.detail?.on)); if (event.detail?.on) setFoldedRef.current(false, false); };
     window.addEventListener("story:view", story);
-    return () => window.removeEventListener("story:view", story);
+    window.addEventListener("agent-run:take", take);
+    return () => { window.removeEventListener("story:view", story); window.removeEventListener("agent-run:take", take); };
   }, []);
   const openHeld = () => { if (foldContext.onAnswer) foldContext.onAnswer(); else { setFolded(false, false); onAnswer?.(); frame(focusBeat); } };
   const [state, label] = STATUS[status] || STATUS.ready;
@@ -390,13 +393,14 @@ export default function AgentColumn({ agent, status = "ready", now, beat, starte
   // the top of the turn leaves the window). Only where the column is taller than the window; nothing moves when the turn is already in view.
   const keepInWindow = (b) => {
     const last = b.querySelector(".turn:last-child");
-    if (!last || typeof window === "undefined") return;
+    const view = b.ownerDocument?.defaultView; // the agent's own window when it is popped out (criterion 24 build note)
+    if (!last || !view) return;
     const r = last.getBoundingClientRect();
     if (!(r.height > 0)) return;
     const dock = b.closest(".agentcol")?.querySelector(".agentcol__dock");
-    const floor = Math.min(window.innerHeight, dock ? dock.getBoundingClientRect().top : window.innerHeight);
+    const floor = Math.min(view.innerHeight, dock ? dock.getBoundingClientRect().top : view.innerHeight);
     const over = r.bottom + 8 - floor;
-    if (over > 0 && typeof window.scrollBy === "function") window.scrollBy({ top: Math.min(over, Math.max(0, r.top - 60)), behavior: "auto" });
+    if (over > 0 && typeof view.scrollBy === "function") view.scrollBy({ top: Math.min(over, Math.max(0, r.top - 60)), behavior: "auto" });
   };
   // What changes in the newest turn without a new turn: its reply arrives, an approval card appears, a governance line is added, a step is revealed.
   const tail = turns[turns.length - 1];
@@ -409,7 +413,7 @@ export default function AgentColumn({ agent, status = "ready", now, beat, starte
     follow.current = parked;
     if (parked) { seen.current = turns.length; setMissed(0); setBehind(false); setArrivals(0); }
   };
-  useEffect(() => { window.addEventListener("resize", onScroll); return () => window.removeEventListener("resize", onScroll); }); // a resize can leave the visitor parked: clear a stale pill
+  useEffect(() => { const view = docOf().defaultView || window; view.addEventListener("resize", onScroll); return () => view.removeEventListener("resize", onScroll); }); // a resize (of the agent's own window, when it has one) can leave the visitor parked: clear a stale pill
   useEffect(() => {
     const b = box.current;
     if (!b) return;
@@ -434,13 +438,14 @@ export default function AgentColumn({ agent, status = "ready", now, beat, starte
   const turnsLen = useRef(turns.length); turnsLen.current = turns.length;
   useEffect(() => {
     const b = box.current;
-    if (!b || typeof ResizeObserver === "undefined") return undefined;
-    const ro = new ResizeObserver(() => { if (follow.current && turnsLen.current > 0 && box.current) toNewest(box.current); });
+    const RO = (b?.ownerDocument?.defaultView || window).ResizeObserver; // the realm the column is drawn in
+    if (!b || typeof RO !== "function") return undefined;
+    const ro = new RO(() => { if (follow.current && turnsLen.current > 0 && box.current) toNewest(box.current); });
     ro.observe(b);
     const dock = b.closest(".agentcol") && b.closest(".agentcol").querySelector(".agentcol__dock");
     if (dock) ro.observe(dock);
     return () => ro.disconnect();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [windowDoc]); // eslint-disable-line react-hooks/exhaustive-deps
   const inputRef = useRef(null);
   const beatDock = useRef(null);
   const hadBeat = useRef(false);
@@ -454,10 +459,13 @@ export default function AgentColumn({ agent, status = "ready", now, beat, starte
 
   // Criterion 25: "Show each step" (remembered per lab; on while Story runs, without overwriting the choice) and Start over.
   const labId = foldContext.labId;
-  const [ownSteps, setOwnSteps] = useState(() => readJSON(stepsKey(labId), (v) => typeof v === "boolean", true));
+  // Off by default where the evidence column is beside the chat (it shows each step); on in a lab with no evidence column.
+  const [ownSteps, setOwnSteps] = useState(() => readJSON(stepsKey(labId), (v) => typeof v === "boolean", !foldContext.hasEvidence));
   const [storyOn, setStoryOn] = useState(false);
-  const showSteps = storyOn || ownSteps;
-  const toggleSteps = () => { if (storyOn) return; const next = !ownSteps; setOwnSteps(next); writeJSON(stepsKey(labId), next); };
+  const [takeOn, setTakeOn] = useState(false);
+  const stepsForced = storyOn || takeOn;
+  const showSteps = stepsForced || ownSteps;
+  const toggleSteps = () => { if (stepsForced) return; const next = !ownSteps; setOwnSteps(next); writeJSON(stepsKey(labId), next); };
   const startOverFn = foldContext.onStartOver !== undefined ? foldContext.onStartOver : ownStartOver;
   const denyHeldFn = foldContext.denyHeld !== undefined ? foldContext.denyHeld : ownDenyHeld;
   const heldAtName = foldContext.heldAt ?? ownHeldAt;
@@ -470,29 +478,41 @@ export default function AgentColumn({ agent, status = "ready", now, beat, starte
   const generation = useRef(0);
   const soBusy = useRef(false);
   const denyFailed = useRef(false);
+  // A docked Beat registers its deny only while its approval is still open (beatHost.js), so a granted or refused card is not a hold.
   const beatDeny = useRef(null);
-  const beatHost = useMemo(() => ({ register(fn) { beatDeny.current = fn; return () => { if (beatDeny.current === fn) beatDeny.current = null; }; } }), []);
+  const [beatLive, setBeatLive] = useState(false);
+  const beatHost = useMemo(() => ({ register(fn) {
+    beatDeny.current = fn; setBeatLive(true);
+    return () => { if (beatDeny.current === fn) { beatDeny.current = null; setBeatLive(false); } };
+  } }), []);
+  // A live hold only: an open Beat, the Now line at a hold, or the lab's "held" status. An answered card in an old turn is not one.
+  const holdLive = beatLive || now?.state === "held" || status === "held";
+  // A failed deny belongs to the hold it failed on: when that hold ends, the next one is denied first again.
+  useEffect(() => { if (!holdLive) denyFailed.current = false; }, [holdLive]);
   const lastLen = useRef(turns.length);
-  useEffect(() => { if (lastLen.current === 0 && turns.length > 0) setSoNote(""); lastLen.current = turns.length; }, [turns.length]); // the line stays until the next run
+  useEffect(() => { if (turns.length > lastLen.current) setSoNote(""); lastLen.current = turns.length; }, [turns.length]); // the line stays until the next run
   const startOver = async () => {
     if (soWhy || soBusy.current) return;
     // A held call is denied first (owner 2026-12-06), through the docked Beat's own Deny, else the lab's denyHeld. Never approve.
-    const holding = pending || status === "held";
-    if (holding && !denyFailed.current) {
+    // With no deny to call, the hold would stay live at the product: that counts as a failed deny, so nothing is cleared.
+    const afterFail = denyFailed.current;
+    if ((beatDeny.current || now?.state === "held" || status === "held") && !afterFail) {
       const deny = beatDeny.current || denyHeldFn;
+      let result = false;
       if (typeof deny === "function") {
         soBusy.current = true;
-        let ok = false;
-        try { ok = (await deny()) !== false; } catch { ok = false; }
+        try { result = await deny(); } catch { result = false; }
         soBusy.current = false;
-        if (!ok) {
-          denyFailed.current = true; // a second Start over clears without a second deny
-          setSoNote(`The held call could not be denied at ${heldAtName || "the product"}: deny it there.`);
-          return;
-        }
+      }
+      if (result === BUSY) { setSoNote("An answer to the approval is still on its way. Press Start over again when it has finished."); return; }
+      if (result === false) {
+        denyFailed.current = true; // a second Start over clears without a second deny
+        setSoNote(`The held call could not be denied at ${heldAtName || "the product"}: deny it there.`);
+        return;
       }
     }
     denyFailed.current = false;
+    if (!afterFail) setSoNote("");
     generation.current += 1;
     startOverFn({ generation: generation.current, story: storyOn });
     setSoSaid((said) => (said === "Started over" ? "Started over." : "Started over"));
@@ -535,7 +555,7 @@ export default function AgentColumn({ agent, status = "ready", now, beat, starte
         </button>
         <span id={soHint} className="sr-only">{soWhy}</span>
         <label className="agentcol__switch">
-          <input type="checkbox" role="switch" checked={showSteps} onChange={toggleSteps} aria-disabled={storyOn ? "true" : undefined} data-testid="steps-switch" />
+          <input type="checkbox" role="switch" checked={showSteps} onChange={toggleSteps} aria-disabled={stepsForced ? "true" : undefined} data-testid="steps-switch" />
           <span className="agentcol__track" aria-hidden="true" />
           <span>Show each step</span>
         </label>
@@ -582,10 +602,11 @@ export default function AgentColumn({ agent, status = "ready", now, beat, starte
     {folded && <div className="agentcol-fold" data-testid="agent-fold"><button ref={unfoldButton} type="button" aria-expanded="false" aria-label={`Show the agent — ${agent?.name || "agent"}`} onClick={() => held ? openHeld() : setFolded(false)}><span aria-hidden="true">›</span> <span className="agentcol-fold__word">Show the agent</span> <span>{agent?.name || "Agent"}</span><Tag state={state}>{label}</Tag>{held && <span>Answer needed</span>}</button></div>}
     {pl && place !== "dock" && (
       <div className="agentcol-away" data-testid="agent-away" hidden={pl.dragging}>
-        <button ref={awayButton} type="button" aria-label={`Put the agent back. ${held ? "Held" : label}`} onClick={() => pl.dock()}>
+        <button ref={awayButton} type="button" aria-label={`Put the agent back. ${held ? "Held" : label}. ${agent?.name || "Agent"}`} onClick={() => pl.dock()}>
           <Tag state={held ? "warn" : state}>{held ? "Held" : label}</Tag>
           <span className="agentcol-away__where">{inWindow ? "In its own window" : "Floating"}</span>
           <span>Put it back</span>
+          <span className="agentcol-away__name">{agent?.name || "Agent"}</span>
         </button>
       </div>
     )}

@@ -5,7 +5,8 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import AgentColumn from "./AgentColumn";
-import AgentRunLayout from "./AgentRunLayout";
+import AgentRunLayout, { useAgentFold } from "./AgentRunLayout";
+import Beat from "./Beat";
 import EvidenceColumn from "./EvidenceColumn";
 
 const agent = { initials: "A", name: "Refund agent" };
@@ -17,7 +18,11 @@ const ptr = (el, type, init = {}) => act(() => { el.dispatchEvent(new MouseEvent
 
 let workW = 1600;
 const widthDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+// A wide page (900px and up) unless a test says otherwise: a harness may stub matchMedia as never matching.
+const realMatchMedia = window.matchMedia;
+const wideMedia = (query) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
 beforeEach(() => {
+  window.matchMedia = wideMedia;
   localStorage.clear();
   workW = 1600;
   Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get() { return this.classList?.contains("work") ? workW : 0; } });
@@ -27,7 +32,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   if (widthDesc) Object.defineProperty(HTMLElement.prototype, "clientWidth", widthDesc); else delete HTMLElement.prototype.clientWidth;
-  delete window.matchMedia;
+  if (realMatchMedia) window.matchMedia = realMatchMedia; else delete window.matchMedia;
   document.documentElement.removeAttribute("data-theme");
   document.head.querySelectorAll("[data-test-sheet]").forEach((n) => n.remove());
   document.querySelectorAll("[data-fake-window]").forEach((n) => n.remove());
@@ -280,6 +285,62 @@ describe("own window", () => {
     expect(fw2.closed).toBe(true);
     expect(screen.getByTestId("agent-column")).toBeInTheDocument();
   });
+  test("the window closed during a hold and a run: the column comes back docked with the approval card and the working turn", async () => {
+    const fw = fakeWindow();
+    vi.spyOn(window, "open").mockImplementation(() => fw);
+    render(<Lab status="held" beat={card()} turns={[{ id: 1, you: "refund $5", text: "Done" }, { id: 2, you: "refund $9", working: true }]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open the agent in its own window" }));
+    await settle();
+    expect(fw.document.body.contains(within(fw.document.body).getByTestId("b"))).toBe(true);
+    act(() => fw.close());
+    await settle();
+    const col = screen.getByTestId("agent-column");
+    expect(within(col).getByTestId("b")).toBeInTheDocument();
+    expect(within(col).getByText("refund $9")).toBeInTheDocument();
+    expect(within(col).getByTestId("ping-spinner")).toBeInTheDocument();
+    expect(screen.getByTestId("agent-status")).toHaveTextContent("Waiting for approval");
+  });
+  test("in its own window the column follows that window: its resize, and scrolling the newest reply into it", async () => {
+    const fw = fakeWindow();
+    const view = fw.document.defaultView;
+    const add = vi.spyOn(view, "addEventListener");
+    view.scrollBy = vi.fn();
+    const pageScroll = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+    vi.spyOn(window, "open").mockImplementation(() => fw);
+    const box = function () {
+      return this.classList?.contains("turn") ? { top: 500, bottom: 3000, height: 2500, left: 0, right: 400, width: 400 } : { top: 0, bottom: 0, height: 0, left: 0, right: 0, width: 0 };
+    };
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(box);
+    vi.spyOn(view.HTMLElement.prototype, "getBoundingClientRect").mockImplementation(box); // the window's own realm
+    render(<Lab />);
+    fireEvent.click(screen.getByRole("button", { name: "Open the agent in its own window" }));
+    await settle();
+    expect(add.mock.calls.some(([type]) => type === "resize")).toBe(true);
+    fireEvent.change(within(fw.document.body).getByTestId("composer-input"), { target: { value: "hi" } });
+    fireEvent.submit(within(fw.document.body).getByTestId("composer-input").closest("form"));
+    await settle();
+    expect(view.scrollBy).toHaveBeenCalled();
+    expect(pageScroll).not.toHaveBeenCalled();
+  });
+  test("a Beat in the window reads that window's focus: a press inside the card is not taken back to the card", async () => {
+    const fw = fakeWindow();
+    vi.spyOn(window, "open").mockImplementation(() => fw);
+    function Held() {
+      const [phase, setPhase] = useState("pending");
+      return (
+        <AgentRunLayout agent={<AgentColumn agent={agent} status="held" beat={<Beat title="Approve?" phase={phase} onDeny={() => Promise.resolve()} onApprove={() => { setPhase("granted"); return Promise.resolve(); }} />} />} evidence={ev()} />
+      );
+    }
+    render(<Held />);
+    fireEvent.click(screen.getByRole("button", { name: "Open the agent in its own window" }));
+    await settle();
+    const deny = within(fw.document.body).getByTestId("beat-deny");
+    act(() => { deny.focus(); });
+    expect(fw.document.activeElement).toBe(deny);
+    fireEvent.click(within(fw.document.body).getByTestId("beat-approve"));
+    await settle();
+    expect(fw.document.activeElement).toBe(deny);
+  });
   test("one window per lab per tab: a second pop-out reuses the window name", async () => {
     const fw = fakeWindow();
     const open = vi.spyOn(window, "open").mockImplementation(() => fw);
@@ -303,6 +364,18 @@ describe("own window", () => {
     await act(() => new Promise((r) => setTimeout(r, 300)));
     expect(screen.getByTestId("agent-place-note")).toHaveTextContent(/allow pop-ups/i);
     fireEvent.click(screen.getByRole("button", { name: "Float the agent over the page" }));
+    expect(screen.queryByTestId("agent-place-note")).toBeNull();
+  });
+  test("pop-ups blocked: the line goes at the next action, such as a Send", async () => {
+    vi.spyOn(window, "open").mockImplementation(() => null);
+    render(<Lab />);
+    fireEvent.click(screen.getByRole("button", { name: "Open the agent in its own window" }));
+    await settle();
+    expect(screen.getByTestId("agent-place-note")).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "hi" } });
+    fireEvent.keyDown(screen.getByTestId("composer-input"), { key: "Enter" });
+    fireEvent.click(screen.getByTestId("composer-send"));
+    await settle();
     expect(screen.queryByTestId("agent-place-note")).toBeNull();
   });
   test("a drag past the browser's edge opens the window; blocked, the line also points to the pop-out button", () => {
@@ -407,6 +480,25 @@ describe("Story and takes", () => {
     expect(fw.closed).toBe(true);
     expect(screen.getByTestId("agent-column")).toBeInTheDocument();
   });
+  test("a take (agent-run:take) docks a floating agent, closes its window and uses the default width while it runs", async () => {
+    const take = (on) => act(() => { window.dispatchEvent(new CustomEvent("agent-run:take", { detail: { on } })); });
+    localStorage.setItem("agent-run.width:/lab/", "600");
+    const fw = fakeWindow();
+    vi.spyOn(window, "open").mockImplementation(() => fw);
+    render(<Lab labId="/lab/" />);
+    fireEvent.click(screen.getByRole("button", { name: "Float the agent over the page" }));
+    take(true);
+    expect(screen.getByTestId("agent-column")).not.toHaveClass("agentcol--floating");
+    expect(agentW()).toBe("");
+    expect(screen.getByRole("button", { name: "Open the agent in its own window" })).toHaveAttribute("aria-disabled", "true");
+    take(false);
+    expect(agentW()).toBe("600px");
+    fireEvent.click(screen.getByRole("button", { name: "Open the agent in its own window" }));
+    await settle();
+    take(true);
+    await settle();
+    expect(fw.closed).toBe(true);
+  });
 });
 
 describe("narrow screens (under 900px)", () => {
@@ -451,6 +543,22 @@ describe("long names", () => {
     const button = within(screen.getByTestId("agent-away")).getByRole("button");
     const kids = [...button.children].filter((n) => n.textContent.trim());
     expect(kids[0]).toHaveTextContent("Running");
+    expect(button).toHaveTextContent("A".repeat(60));
+  });
+});
+
+describe("placement does not re-render the evidence", () => {
+  test("a float drag re-renders the agent column, never the evidence column's fold consumers", () => {
+    let renders = 0;
+    function Probe() { useAgentFold(); renders += 1; return <div data-testid="probe" />; }
+    render(<AgentRunLayout agent={<AgentColumn agent={agent} />} evidence={<Probe />} />);
+    const before = renders;
+    fireEvent.click(screen.getByRole("button", { name: "Float the agent over the page" }));
+    const head = screen.getByTestId("agent-head");
+    ptr(head, "pointerdown", { clientX: 100, clientY: 20 });
+    for (let i = 1; i <= 5; i += 1) ptr(window, "pointermove", { clientX: 100 + i * 20, clientY: 40 });
+    ptr(window, "pointerup", { clientX: 200, clientY: 40 });
+    expect(renders).toBe(before);
   });
 });
 

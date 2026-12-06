@@ -8,8 +8,13 @@ import AgentRunLayout from "./AgentRunLayout";
 import Beat from "./Beat";
 import EvidenceColumn from "./EvidenceColumn";
 
-beforeEach(() => { localStorage.clear(); });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+// A wide page (900px and up): a harness may stub matchMedia as never matching, which would hide Float and the resize bar.
+const realMatchMedia = window.matchMedia;
+beforeEach(() => {
+  window.matchMedia = (query) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+  localStorage.clear();
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); if (realMatchMedia) window.matchMedia = realMatchMedia; else delete window.matchMedia; });
 
 const agent = { initials: "A", name: "Refund agent" };
 const H = (n, o = {}) => ({ n, from: "agent", to: "gateway", kind: "gateway-check", title: `Ask the policy ${n}`, narrative: "x", fact: "f", ...o });
@@ -18,47 +23,59 @@ const settle = () => act(() => new Promise((r) => setTimeout(r, 60)));
 const deferred = () => { let resolve; let reject; const p = new Promise((a, b) => { resolve = a; reject = b; }); return { p, resolve, reject }; };
 const done = { id: 1, you: "refund $5", text: "Refunded $5.", steps: [H(1), H(2)] };
 
-// A lab in miniature: it owns the run, the hold and the clear; the shared column only calls it.
-function Lab({ start = [done], held = false, deny, approve = vi.fn(), onStartOver, labId, heldAt, denyHeld, running = false, extra = {} }) {
+// A lab in miniature: it owns the run, the hold and the clear; the shared column only calls it. `ctl` hands the test its setters.
+function Lab({ start = [done], held = false, deny, approve = vi.fn(), onStartOver, labId, heldAt, denyHeld, running = false, extra = {}, noEvidence = false, phase, ctl }) {
   const [turns, setTurns] = useState(start);
   const [hold, setHold] = useState(held);
   const [gen, setGen] = useState(0);
   const [busy, setBusy] = useState(running);
+  if (ctl) Object.assign(ctl, { setTurns, setHold });
   const clear = (info) => { onStartOver?.(info); setGen(info.generation); setTurns([]); setHold(false); setBusy(false); };
-  const beat = hold ? <Beat title="Approve the refund?" generation={gen} onApprove={approve} onDeny={deny} /> : null;
+  const beat = hold ? <Beat title="Approve the refund?" generation={gen} phase={phase} onApprove={approve} onDeny={deny} /> : null;
   return (
     <AgentRunLayout labId={labId} onStartOver={clear} heldAt={heldAt} denyHeld={denyHeld}
       agent={<AgentColumn agent={agent} status={hold ? "held" : busy ? "running" : "done"} beat={beat} turns={turns}
         starter={{ title: "Hi, I move refunds", blurb: "Pick a prompt" }} chips={{ label: "Try one", items: [{ id: "a", text: "refund $5", onPick: () => {} }] }}
         composer={{ kind: "chat", running: busy, onSubmit: (t) => setTurns((x) => [...x, { id: x.length + 1, you: t, text: "ok", steps: [H(1)] }]) }} {...extra} />}
-      evidence={ev(turns.length ? [H(1)] : [])} />
+      evidence={noEvidence ? null : ev(turns.length ? [H(1)] : [])} />
   );
 }
 const stepsSwitch = () => screen.getByRole("switch", { name: "Show each step" });
 const startOver = () => screen.getByTestId("start-over");
 
 describe("Show each step", () => {
-  test("on by default: each reply lists its steps", () => {
+  test("the switch starts off beside an evidence column and on without one", () => {
     render(<Lab />);
+    expect(stepsSwitch()).not.toBeChecked();
+    expect(screen.queryByTestId("turn-steps")).toBeNull();
+    cleanup();
+    render(<Lab noEvidence />);
+    expect(stepsSwitch()).toBeChecked();
+    expect(screen.getByTestId("turn-steps")).toBeInTheDocument();
+    cleanup();
+    render(<AgentColumn agent={agent} turns={[done]} composer={{ kind: "chat", onSubmit: () => {} }} />);
+    expect(stepsSwitch()).toBeChecked();
+  });
+  test("on: each reply lists its steps", () => {
+    render(<Lab />);
+    fireEvent.click(stepsSwitch());
     expect(stepsSwitch()).toBeChecked();
     expect(screen.getByTestId("turn-steps")).toBeInTheDocument();
   });
   test("off: the reply keeps its words and result, and says in real text how many steps are hidden", () => {
     render(<Lab />);
-    fireEvent.click(stepsSwitch());
     expect(stepsSwitch()).not.toBeChecked();
     expect(screen.queryByTestId("turn-steps")).toBeNull();
     expect(screen.getByTestId("turn-answer-text")).toHaveTextContent("Refunded $5.");
     expect(screen.getByTestId("steps-hidden")).toHaveTextContent("2 steps hidden. The evidence shows each one.");
   });
-  test("one hidden step is said in the singular", () => {
+  test("one hidden step is said in the singular, as the standard words it", () => {
     render(<Lab start={[{ ...done, steps: [H(1)] }]} />);
-    fireEvent.click(stepsSwitch());
-    expect(screen.getByTestId("steps-hidden")).toHaveTextContent(/^1 step hidden\./);
+    expect(screen.getByTestId("steps-hidden").textContent).toBe("1 step hidden");
   });
   test("the evidence does not change, and a held run's approval card is never hidden", () => {
     render(<Lab held deny={() => Promise.resolve()} start={[{ ...done, extra: <div className="approval" data-testid="appr">Approve?</div> }]} />);
-    fireEvent.click(stepsSwitch());
+    expect(stepsSwitch()).not.toBeChecked();
     expect(screen.getByTestId("beat")).toBeVisible();
     expect(screen.getByTestId("appr")).toBeVisible();
     expect(screen.getByTestId("evidence-column")).toBeInTheDocument();
@@ -66,27 +83,33 @@ describe("Show each step", () => {
   test("a lab's own renderTurn is told whether to show steps", () => {
     const renderTurn = vi.fn((t, opts) => <li key={t.id} data-testid="own-turn">{opts?.showSteps ? "steps" : "result only"}</li>);
     render(<Lab extra={{ renderTurn }} />);
-    expect(screen.getByTestId("own-turn")).toHaveTextContent("steps");
-    fireEvent.click(stepsSwitch());
     expect(screen.getByTestId("own-turn")).toHaveTextContent("result only");
+    fireEvent.click(stepsSwitch());
+    expect(screen.getByTestId("own-turn")).toHaveTextContent("steps");
   });
   test("the choice survives a reload, per lab", () => {
     const { unmount } = render(<Lab labId="/a/" />);
     fireEvent.click(stepsSwitch());
     unmount();
     render(<Lab labId="/a/" />);
-    expect(stepsSwitch()).not.toBeChecked();
+    expect(stepsSwitch()).toBeChecked();
     cleanup();
     render(<Lab labId="/b/" />);
-    expect(stepsSwitch()).toBeChecked();
+    expect(stepsSwitch()).not.toBeChecked();
   });
   test("Story turns steps on while it runs and gives the remembered choice back after", () => {
     render(<Lab labId="/a/" />);
-    fireEvent.click(stepsSwitch());
     act(() => { window.dispatchEvent(new CustomEvent("story:view", { detail: { on: true } })); });
     expect(stepsSwitch()).toBeChecked();
     expect(screen.getByTestId("turn-steps")).toBeInTheDocument();
     act(() => { window.dispatchEvent(new CustomEvent("story:view", { detail: { on: false } })); });
+    expect(stepsSwitch()).not.toBeChecked();
+  });
+  test("a take (agent-run:take) turns steps on while it runs, the same as Story", () => {
+    render(<Lab labId="/a/" />);
+    act(() => { window.dispatchEvent(new CustomEvent("agent-run:take", { detail: { on: true } })); });
+    expect(stepsSwitch()).toBeChecked();
+    act(() => { window.dispatchEvent(new CustomEvent("agent-run:take", { detail: { on: false } })); });
     expect(stepsSwitch()).not.toBeChecked();
   });
 });
@@ -141,7 +164,7 @@ describe("Start over", () => {
     fireEvent.click(startOver());
     await settle();
     expect(screen.getByTestId("agent-status")).not.toHaveTextContent("Running");
-    expect(stepsSwitch()).not.toBeChecked();
+    expect(stepsSwitch()).toBeChecked();
     expect(screen.getByTestId("agent-column")).toHaveClass("agentcol--floating");
     expect(localStorage.getItem("agent-run.width:/a/")).toBe("320");
   });
@@ -191,6 +214,80 @@ describe("Start over", () => {
     await settle();
     expect(screen.queryByTestId("start-over-note")).toBeNull();
   });
+  test("a hold with no deny to call (no Beat onDeny, no denyHeld) clears nothing and says so; a second press clears", async () => {
+    const f = vi.fn();
+    render(<Lab onStartOver={f} heldAt="Privilege" extra={{ status: "held" }} start={[{ ...done, extra: <div className="approval">Approve?</div> }]} />);
+    fireEvent.click(startOver());
+    await settle();
+    expect(f).not.toHaveBeenCalled();
+    expect(screen.getByTestId("start-over-note")).toHaveTextContent("The held call could not be denied at Privilege: deny it there");
+    fireEvent.click(startOver());
+    await settle();
+    expect(f).toHaveBeenCalledOnce();
+  });
+  test("an answered approval card in an old turn is not a hold: no deny, it clears at once", async () => {
+    const denyHeld = vi.fn(() => Promise.reject(new Error("nothing held")));
+    const f = vi.fn();
+    render(<Lab denyHeld={denyHeld} onStartOver={f} start={[{ ...done, extra: <div className="approval">Approved</div> }]} />);
+    fireEvent.click(startOver());
+    await settle();
+    expect(denyHeld).not.toHaveBeenCalled();
+    expect(f).toHaveBeenCalledOnce();
+    expect(screen.queryByTestId("start-over-note")).toBeNull();
+  });
+  test("a Beat that is no longer pending (granted) is not denied", async () => {
+    const deny = vi.fn(() => Promise.resolve());
+    const f = vi.fn();
+    render(<Lab held phase="granted" deny={deny} onStartOver={f} extra={{ status: "done" }} />);
+    fireEvent.click(startOver());
+    await settle();
+    expect(deny).not.toHaveBeenCalled();
+    expect(f).toHaveBeenCalledOnce();
+  });
+  test("an answer already in flight on the card is not read as a failed deny; nothing clears until it settles", async () => {
+    const a = deferred();
+    const approve = vi.fn(() => a.p);
+    const deny = vi.fn(() => Promise.resolve());
+    const f = vi.fn();
+    render(<Lab held approve={approve} deny={deny} onStartOver={f} heldAt="PingID" />);
+    fireEvent.click(screen.getByTestId("beat-approve"));
+    fireEvent.click(startOver());
+    await settle();
+    fireEvent.click(startOver());
+    await settle();
+    expect(deny).not.toHaveBeenCalled();
+    expect(f).not.toHaveBeenCalled();
+    expect(screen.queryByText(/could not be denied/)).toBeNull();
+    expect(screen.getByTestId("start-over-note")).toHaveTextContent(/still on its way/);
+    await act(async () => { a.resolve(true); await a.p; });
+    await settle();
+    fireEvent.click(startOver());
+    await settle();
+    expect(deny).toHaveBeenCalledOnce();
+    expect(f).toHaveBeenCalledOnce();
+  });
+  test("a failed deny is tied to that hold: once it ends, the next hold is denied first again, and a new turn clears the line", async () => {
+    const ctl = {};
+    let fail = true;
+    const deny = vi.fn(() => (fail ? Promise.reject(new Error("no answer")) : Promise.resolve()));
+    const f = vi.fn();
+    render(<Lab held deny={deny} onStartOver={f} heldAt="PingID" ctl={ctl} />);
+    fireEvent.click(startOver());
+    await settle();
+    expect(screen.getByTestId("start-over-note")).toBeInTheDocument();
+    // the visitor denies at PingID by hand: the lab ends the hold, and the chat goes on
+    act(() => { ctl.setHold(false); });
+    act(() => { ctl.setTurns((x) => [...x, { id: 9, you: "again", text: "ok", steps: [H(1)] }]); });
+    await settle();
+    expect(screen.queryByTestId("start-over-note")).toBeNull();
+    // a second, unrelated hold arrives: Start over denies it first, and the deny fails again: nothing is cleared
+    act(() => { ctl.setHold(true); });
+    await settle();
+    fireEvent.click(startOver());
+    await settle();
+    expect(deny).toHaveBeenCalledTimes(2);
+    expect(f).not.toHaveBeenCalled();
+  });
   test("a deny that resolves false counts as failed", async () => {
     const f = vi.fn();
     render(<Lab held deny={() => Promise.resolve(false)} onStartOver={f} />);
@@ -202,7 +299,7 @@ describe("Start over", () => {
   test("a hold shown as a turn's approval card (no Beat) is denied through the lab's denyHeld", async () => {
     const denyHeld = vi.fn(() => Promise.resolve());
     const f = vi.fn();
-    render(<Lab denyHeld={denyHeld} onStartOver={f} start={[{ ...done, extra: <div className="approval">Approve?</div> }]} />);
+    render(<Lab denyHeld={denyHeld} onStartOver={f} extra={{ status: "held" }} start={[{ ...done, extra: <div className="approval">Approve?</div> }]} />);
     fireEvent.click(startOver());
     await settle();
     expect(denyHeld).toHaveBeenCalledOnce();

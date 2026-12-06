@@ -1,6 +1,6 @@
 // Criterion 24 (final UI standard): the pure maths behind the agent column's width, floating place and storage.
 import { afterEach, describe, expect, test } from "vitest";
-import { MIN_W, clampRect, clampWidth, defaultWidth, firstFloatRect, inRect, labKey, outside, readJSON, viewportEdges, widthKey, widthLimits, writeJSON } from "./agentPlacement";
+import { MIN_W, clampRect, clampWidth, defaultWidth, firstFloatRect, inRect, labIdOf, labKey, outside, readJSON, viewportEdges, widthKey, widthLimits, writeJSON } from "./agentPlacement";
 
 afterEach(() => { document.body.innerHTML = ""; localStorage.clear(); });
 
@@ -28,6 +28,19 @@ describe("storage per lab", () => {
   test("keys include the lab id (every lab behind the lab-proxy shares one origin)", () => {
     expect(labKey("width", "/poppy-demo/")).toBe("agent-run.width:/poppy-demo/");
     expect(widthKey("/a/")).not.toBe(widthKey("/b/"));
+  });
+  test("the default lab id is the first path segment (the lab-proxy prefix), so a lab's own routes share one key", () => {
+    const was = window.location.pathname;
+    try {
+      window.history.pushState({}, "", "/poppy-demo/run/step");
+      expect(labIdOf()).toBe("/poppy-demo/");
+      expect(labKey("width")).toBe("agent-run.width:/poppy-demo/");
+      window.history.pushState({}, "", "/poppy-demo/");
+      expect(labKey("width")).toBe("agent-run.width:/poppy-demo/");
+      window.history.pushState({}, "", "/");
+      expect(labIdOf()).toBe("/");
+      expect(labIdOf("/given/")).toBe("/given/");
+    } finally { window.history.pushState({}, "", was); }
   });
   test("blocked storage falls back to the default with no error", () => {
     const real = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
@@ -66,6 +79,20 @@ describe("a floating agent's place", () => {
     expect(r.x + r.w).toBe(1264);
     expect(r.w).toBe(420);
     expect(r.y).toBe(80);
+  });
+  test("it first floats over no flow node: with nodes under the far edge it takes the side that covers none", () => {
+    const work = { left: 16, top: 80, right: 1264, width: 1248 };
+    const nodes = [{ left: 900, right: 1100, top: 100, bottom: 160 }, { left: 1120, right: 1250, top: 400, bottom: 460 }];
+    const r = firstFloatRect(work, { width: 420, height: 640 }, vp, { top: 64, bottom: 800 }, nodes);
+    const hit = (n) => !(r.x + r.w <= n.left || r.x >= n.right || r.y + r.h <= n.top || r.y >= n.bottom);
+    expect(nodes.some(hit)).toBe(false);
+    expect(r.w).toBe(420);
+  });
+  test("when every place covers a node it takes the one that covers the least, and with no nodes it keeps the far edge", () => {
+    const work = { left: 16, top: 80, right: 1264, width: 1248 };
+    const everywhere = [{ left: 0, right: 1280, top: 0, bottom: 800 }];
+    expect(firstFloatRect(work, { width: 420, height: 640 }, vp, { top: 64, bottom: 800 }, everywhere).x + 420).toBe(1264);
+    expect(firstFloatRect(work, { width: 420, height: 640 }, vp, { top: 64, bottom: 800 }, []).x + 420).toBe(1264);
   });
   test("viewportEdges reads the shell bar as the top edge and the chapter rail as the bottom edge", () => {
     document.body.innerHTML = '<div class="shell" id="s"></div><div class="story-rail" id="r"></div>';

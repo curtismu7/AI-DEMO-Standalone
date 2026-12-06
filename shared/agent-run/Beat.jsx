@@ -1,6 +1,6 @@
 import { useContext, useEffect, useId, useRef, useState } from "react";
 import ErrorBoundary from "../error-boundary/ErrorBoundary";
-import { BeatHost } from "./beatHost";
+import { BUSY, BeatHost } from "./beatHost";
 
 export const DEFAULT_BEAT_STEPS = ["Request", "Policy", "Human", "Receipt", "Executed"];
 
@@ -9,6 +9,7 @@ const errorText = (value) => {
   return `${text || "The server did not accept the response."} Try again.`;
 };
 
+const CLOSED = new Set(["granted", "refused", "done", "blocked", "denied", "approved", "expired", "lapsed"]);
 const secondsAt = (expiresAt) => Math.max(0, Math.ceil((Number(expiresAt) - Date.now()) / 1000));
 const formatSeconds = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
@@ -95,7 +96,8 @@ function BeatContent({
       firstPhase.current = false;
       return;
     }
-    if (!focusedOnce.current && initialFocus && !card.current?.contains(document.activeElement)) card.current?.focus({ preventScroll: true });
+    // the card's own document: in the agent's own window (criterion 24) the page's activeElement is not the visitor's focus
+    if (!focusedOnce.current && initialFocus && !card.current?.contains((card.current?.ownerDocument || document).activeElement)) card.current?.focus({ preventScroll: true });
     focusedOnce.current = true;
     setAnnouncement(phase ? `${phase}: ${typeof title === "string" ? title : "Approval state changed"}` : "");
   }, [phase]);
@@ -139,8 +141,7 @@ function BeatContent({
   // Start over (criterion 25) denies through this card, so a failed deny leaves it pending with its reason and Try again.
   const host = useContext(BeatHost);
   const denyNow = useRef(null);
-  denyNow.current = onDeny ? () => run(onDeny) : null;
-  useEffect(() => (host && onDeny ? host.register(() => denyNow.current ? denyNow.current() : Promise.resolve(false)) : undefined), [host, Boolean(onDeny)]); // eslint-disable-line react-hooks/exhaustive-deps
+  denyNow.current = onDeny ? () => (pending.current ? Promise.resolve(BUSY) : run(onDeny)) : null;
 
   const approve = () => {
     if (answeredRef.current && onPoll) {
@@ -160,6 +161,9 @@ function BeatContent({
   };
 
   const lapsed = expired || (expiresAt != null && remaining === 0);
+  // Registered only while the approval is open: a granted, refused or lapsed card is no longer a hold to deny.
+  const open = Boolean(onDeny) && !lapsed && !CLOSED.has(phase);
+  useEffect(() => (host && open ? host.register(() => (denyNow.current ? denyNow.current() : Promise.resolve(false))) : undefined), [host, open]);
   useEffect(() => {
     if (lapsed && !announcedLapse.current) {
       announcedLapse.current = true;

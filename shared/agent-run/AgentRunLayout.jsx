@@ -3,8 +3,12 @@ import useAgentPlacement from "./useAgentPlacement";
 
 const AgentFold = createContext({});
 const RunCall = createContext(null);
+// Where the agent sits (criterion 24) changes on every pointermove of a drag, so it has a context of its own that only
+// AgentColumn reads: the evidence column (a useAgentFold consumer) is not re-rendered by a drag or a resize.
+const AgentPlace = createContext(null);
 export const useAgentFold = () => useContext(AgentFold);
 export const useRunCall = () => useContext(RunCall);
+export const useAgentPlace = () => useContext(AgentPlace);
 
 // The two-column frame owns the fold props and the Answer hand-off. Both slots are rendered as given (never cloned), so a
 // plain element or the lab's own wrapper component works: AgentColumn and EvidenceColumn find the layout through context.
@@ -12,8 +16,10 @@ export const useRunCall = () => useContext(RunCall);
 //   onAnswer          called at once when the visitor asks to answer (Answer in a full-screen view, or the folded rail during a hold);
 //                     the column then opens and the card gets focus on the next frame
 // Criteria 24 and 25 (final UI standard, 2026-12-06):
-//   labId             the lab's id for "remembered per lab" (width, floating place, steps choice); default: the page path, which
-//                     names the lab behind the lab-proxy (every lab there shares one origin)
+//   labId             the lab's id for "remembered per lab" (width, floating place, steps choice); default: the page path's first
+//                     segment ("/poppy-demo/"), which names the lab behind the lab-proxy (every lab there shares one origin).
+//                     A lab served at the origin root with its own routes passes one.
+//   evidence          when given, "Show each step" starts OFF (the evidence shows each step); without it, ON (criterion 25)
 //   onStartOver({ generation, story })   the lab's clear: stop the run, clear the conversation, the evidence and composer.history,
 //                     pass `generation` to its Beat, and end Story when `story` is true. Without it Start over is off, with a reason.
 //   denyHeld()        the lab's Deny for a held call that is not a docked shared Beat with onDeny (a turn's approval card).
@@ -34,12 +40,14 @@ export default function AgentRunLayout({ agent, evidence, folded, onFold, onAnsw
   // The chat's tool row: the latest tool call of the run on screen. Kept as is when nothing changed, so a lab's wrapper that
   // builds new hop arrays on every render cannot start a render loop.
   const callChange = useCallback((next) => setCall((prev) => (prev?.hop === next?.hop && prev?.hops?.length === next?.hops?.length ? prev : next)), []);
-  const value = useMemo(() => ({ folded, onFold, onAnswer: requestAnswer, answerRequest, onCallChange: callChange, placement, labId, onStartOver, denyHeld, heldAt }),
-    [folded, onFold, requestAnswer, answerRequest, callChange, placement, labId, onStartOver, denyHeld, heldAt]);
+  const hasEvidence = evidence != null && evidence !== false;
+  const value = useMemo(() => ({ folded, onFold, onAnswer: requestAnswer, answerRequest, onCallChange: callChange, labId, onStartOver, denyHeld, heldAt, hasEvidence }),
+    [folded, onFold, requestAnswer, answerRequest, callChange, labId, onStartOver, denyHeld, heldAt, hasEvidence]);
   const p = placement;
   const sized = p.effW != null;
   return (
     <AgentFold.Provider value={value}>
+      <AgentPlace.Provider value={placement}>
       <RunCall.Provider value={call}>
         <div className="work" data-testid="agent-run" ref={workRef} data-agent-place={p.place} data-agent-sized={sized ? "" : undefined} style={sized ? { "--agent-w": `${p.effW}px` } : undefined}>
           {p.note && <p className="agentcol-note notice" data-tone="warn" role="status" data-testid="agent-place-note"><span className="notice__body">{p.note}</span></p>}
@@ -54,6 +62,7 @@ export default function AgentRunLayout({ agent, evidence, folded, onFold, onAnsw
           {evidence}
         </div>
       </RunCall.Provider>
+      </AgentPlace.Provider>
     </AgentFold.Provider>
   );
 }

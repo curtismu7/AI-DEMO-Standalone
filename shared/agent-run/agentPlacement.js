@@ -19,8 +19,14 @@ export const clampWidth = (w, workW) => { const { min, max } = widthLimits(workW
 // the shared default width: clamp(340px, 30vw, 460px)
 export const defaultWidth = (viewportW) => Math.round(Math.min(460, Math.max(340, 0.3 * (viewportW || 0))));
 
-// "Remembered per lab": the lab's id is in every key, because every lab behind the lab-proxy shares one origin.
-export const labIdOf = (labId) => labId || (typeof window === "undefined" ? "page" : window.location.pathname);
+// "Remembered per lab": the lab's id is in every key, because every lab behind the lab-proxy shares one origin. The default is
+// the path's first segment (the lab-proxy prefix, "/poppy-demo/"), so a lab's own client-side routes share one key.
+export const labIdOf = (labId) => {
+  if (labId) return labId;
+  if (typeof window === "undefined") return "page";
+  const first = window.location.pathname.split("/").filter(Boolean)[0];
+  return first ? `/${first}/` : "/";
+};
 export const labKey = (name, labId) => `agent-run.${name}:${labIdOf(labId)}`;
 export const widthKey = (labId) => labKey("width", labId);
 export const floatKey = (labId) => labKey("float", labId);
@@ -66,11 +72,27 @@ export function clampRect(r, vp, edges = { top: 0, bottom: vp.h }) {
   return { x, y, w, h };
 }
 
-// It first floats at the work area's far edge, at its docked size (the evidence then takes the width under it).
-export function firstFloatRect(work, col, vp, edges) {
+// It first floats at the work area's far edge, at its docked size (the evidence then takes the width under it), over no flow
+// node (criteria 8 and 24): `nodes` are the rects of the boxes on screen. If the far edge covers one, it tries the near edge,
+// then lower down each edge, and takes the first place that covers none, else the one that covers the least.
+const overlap = (r, n) => Math.max(0, Math.min(r.x + r.w, n.right) - Math.max(r.x, n.left)) * Math.max(0, Math.min(r.y + r.h, n.bottom) - Math.max(r.y, n.top));
+export function firstFloatRect(work, col, vp, edges, nodes = []) {
   const w = col.width > 0 ? col.width : 460;
   const h = col.height > 0 ? col.height : Math.min(720, vp.h - 140);
-  return clampRect({ x: work.right - w, y: Math.max(work.top, edges.top + 8), w, h }, vp, edges);
+  const top = Math.max(work.top, edges.top + 8);
+  const left = Number.isFinite(work.left) ? work.left : 0;
+  const low = Math.max(top, edges.bottom - h - 8);
+  const places = [{ x: work.right - w, y: top }, { x: left, y: top }, { x: work.right - w, y: low }, { x: left, y: low }]
+    .map((p) => clampRect({ ...p, w, h }, vp, edges));
+  if (!nodes.length) return places[0];
+  let best = places[0];
+  let bestCover = Infinity;
+  for (const r of places) {
+    const cover = nodes.reduce((sum, n) => sum + overlap(r, n), 0);
+    if (cover === 0) return r;
+    if (cover < bestCover) { best = r; bestCover = cover; }
+  }
+  return best;
 }
 
 export const inRect = (p, r) => Boolean(r) && p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;

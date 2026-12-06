@@ -6,7 +6,8 @@ import { LIFT, MIN_W, clampRect, clampWidth, defaultWidth, firstFloatRect, float
 //   place   "dock" (always on load) | "float" (fixed over the page, moved by its header) | "window" (its own browser window;
 //           AgentColumn portals into a host node that moves into that window's body)
 //   width   the docked column's width from the resize bar, remembered per lab and re-clamped on every resize
-// Story (the "story:view" event) docks the agent, closes its window and uses the default width while it runs.
+// Story (the "story:view" event) and a take (the "agent-run:take" event, { detail: { on } }, which a lab's video/take.py
+// dispatches when it starts and ends) dock the agent, close its window and use the default width while they run.
 // Code here uses the page's own window; AgentColumn uses its element's ownerDocument, so it works in either document.
 
 const TAB_ID = Math.random().toString(36).slice(2, 8); // one agent window per lab per tab
@@ -52,7 +53,9 @@ export default function useAgentPlacement({ labId, workRef }) {
   const [wide, setWide] = useState(() => media(view)?.matches ?? true);
   const wideRef = useRef(wide);
   wideRef.current = wide;
-  const [story, setStory] = useState(false);
+  const [storyOn, setStoryOn] = useState(false);
+  const [takeOn, setTakeOn] = useState(false);
+  const story = storyOn || takeOn; // Story or a take: both hold the agent docked
   const storyRef = useRef(false);
   storyRef.current = story;
   const [dragging, setDragging] = useState(false);
@@ -66,6 +69,8 @@ export default function useAgentPlacement({ labId, workRef }) {
   const [modalReason, setModalReason] = useState("");
 
   const vp = () => ({ w: view?.innerWidth || 0, h: view?.innerHeight || 0 });
+  // the flow's boxes on screen (Flow, Topology): the first float covers none of them (criteria 8 and 24)
+  const flowNodes = () => [...(doc?.querySelectorAll(".react-flow__node") || [])].map((n) => n.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
   const edges = () => viewportEdges(doc, vp());
   const go = (next, focusTarget) => {
     placeRef.current = next;
@@ -121,7 +126,7 @@ export default function useAgentPlacement({ labId, workRef }) {
     const e = edges();
     const next = r ? clampRect(r, v, e)
       : rectRef.current ? clampRect(rectRef.current, v, e)
-        : firstFloatRect(workRef.current?.getBoundingClientRect() || { right: v.w, top: 0 }, colRef.current?.getBoundingClientRect() || {}, v, e);
+        : firstFloatRect(workRef.current?.getBoundingClientRect() || { right: v.w, top: 0 }, colRef.current?.getBoundingClientRect() || {}, v, e, flowNodes());
     rectRef.current = next;
     setRect(next);
     go("float", focus ? "putback" : null);
@@ -298,28 +303,41 @@ export default function useAgentPlacement({ labId, workRef }) {
     };
     const mq = media(view);
     const change = (m) => { setWide(m.matches); wideRef.current = m.matches; if (!m.matches && placeRef.current === "float") live.current.dock(false); };
-    const storyView = (event) => {
-      const on = Boolean(event.detail?.on);
-      setStory(on);
-      storyRef.current = on;
-      if (on && placeRef.current !== "dock") live.current.dock(false);
+    const held = { story: false, take: false };
+    const hold = (kind, set) => (event) => {
+      held[kind] = Boolean(event.detail?.on);
+      set(held[kind]);
+      storyRef.current = held.story || held.take;
+      if (held[kind] && placeRef.current !== "dock") live.current.dock(false);
     };
+    const storyView = hold("story", setStoryOn);
+    const takeView = hold("take", setTakeOn);
     const pageGone = () => { if (winRef.current && !winRef.current.closed) winRef.current.close(); };
     const ro = typeof view.ResizeObserver === "function" && workRef.current ? new view.ResizeObserver(() => live.current.measure()) : null;
     if (ro) ro.observe(workRef.current);
     view.addEventListener("resize", resize);
     mq?.addEventListener?.("change", change);
     view.addEventListener("story:view", storyView);
+    view.addEventListener("agent-run:take", takeView);
     view.addEventListener("pagehide", pageGone);
     return () => {
       view.removeEventListener("resize", resize);
       mq?.removeEventListener?.("change", change);
       view.removeEventListener("story:view", storyView);
+      view.removeEventListener("agent-run:take", takeView);
       view.removeEventListener("pagehide", pageGone);
       ro?.disconnect();
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { live.current.closeWin(); }, []); // the layout leaves the page: its window goes with it
+  // The pop-ups-blocked line stays until the visitor's next action (a press or a key anywhere in the page), not a timer.
+  useEffect(() => {
+    if (!note || !doc) return undefined;
+    const clear = () => setNote("");
+    doc.addEventListener("pointerdown", clear, true);
+    doc.addEventListener("keydown", clear, true);
+    return () => { doc.removeEventListener("pointerdown", clear, true); doc.removeEventListener("keydown", clear, true); };
+  }, [note]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return {
     place, rect, wide, story, dragging, hot, edgeOn, note, announce, focusReq, modalReason,
