@@ -332,3 +332,22 @@ test('light theme: the agent outline is the darker --lane-agent-line (#a35800 fa
   assert.ok(rgb, 'cannot resolve --sq-stroke-agent');
   assert.ok(contrast(rgb, [255, 255, 255]) >= 5, 'the light agent outline must be at least 5:1 on white');
 });
+
+// Kit round 4 (owner, 2026-12-06): in dark mode the identity lane must not read as the agent. #ffa500 sat OKLab dE 0.043 and 12 deg of
+// OKLCH hue from the agent's #ff9633, so dark --lane-idp moved to gold (#ffd23f: dE 0.143, 32 deg). Metric: Euclidean distance in OKLab
+// (dE >= 0.10) AND OKLCH hue difference (>= 25 deg), in both dark blocks, for the agent fill and the agent outline (--lane-agent-line).
+const oklch = (rgb) => { const [L, a, b] = toOklab(rgb); return { L, a, b, h: ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360 }; };
+test('dark theme: the identity lane is clearly apart from the agent lane (OKLab dE >= 0.10 and hue >= 25 deg)', () => {
+  const { light, darks } = blockMap(fs.readFileSync(SHEET, 'utf8'));
+  for (const [i, dark] of darks.entries()) {
+    const tokens = new Map([...light, ...dark]);
+    const idp = oklch(laneColour('var(--lane-idp)', tokens));
+    for (const agentTok of ['--lane-agent', '--lane-agent-line']) {
+      const agent = oklch(laneColour(`var(${agentTok})`, tokens));
+      const dE = Math.hypot(idp.L - agent.L, idp.a - agent.a, idp.b - agent.b);
+      const dH = Math.abs(((idp.h - agent.h + 540) % 360) - 180);
+      assert.ok(dE >= 0.1, `${DARK_SEL[i]}: --lane-idp is OKLab dE ${dE.toFixed(3)} from ${agentTok}, needs >= 0.10`);
+      assert.ok(dH >= 25, `${DARK_SEL[i]}: --lane-idp is ${dH.toFixed(1)} deg of hue from ${agentTok}, needs >= 25`);
+    }
+  }
+});
