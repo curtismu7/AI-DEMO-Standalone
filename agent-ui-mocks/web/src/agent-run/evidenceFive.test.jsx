@@ -55,7 +55,7 @@ describe("Run record toggle", () => {
     expect(screen.queryByTestId("run-record")).toBeNull();
     fireEvent.click(toggle);
     expect(screen.getByTestId("run-record")).toBeTruthy();
-    expect(localStorage.getItem("cal.ev.record:lab-a")).toBe("on");
+    expect(localStorage.getItem("cal.ev.record:/lab-a/")).toBe("on");
     cleanup();
     window.history.replaceState({}, "", "/lab-b/");
     render(<EvidenceColumn {...base} />);
@@ -85,7 +85,7 @@ describe("a refused or held run reads the same everywhere (aeroguard-agent-gover
 
   it("a deny run: banner REFUSED, the deciding hops read Refused in the Run record and the reel, nothing reads Allowed", () => {
     window.history.replaceState({}, "", "/aeroguard/");
-    localStorage.setItem("cal.ev.record:aeroguard", "on");
+    localStorage.setItem("cal.ev.record:/aeroguard/", "on");
     render(<EvidenceColumn {...base} hops={deny} shown={deny} selected={3} decision={{ outcome: "DENY", text: "Refused by the gateway." }} defaultView="reel" />);
     expect(screen.getByTestId("verdict-banner")).toHaveTextContent("REFUSED");
     expect(words()).toEqual(["Sent", "Refused", "Refused"]);
@@ -98,7 +98,7 @@ describe("a refused or held run reads the same everywhere (aeroguard-agent-gover
 
   it("a terminal hold run: banner WAITING FOR APPROVAL, the held hops read Held, nothing reads Allowed, and the reel walks to the last hold", () => {
     window.history.replaceState({}, "", "/aeroguard/");
-    localStorage.setItem("cal.ev.record:aeroguard", "on");
+    localStorage.setItem("cal.ev.record:/aeroguard/", "on");
     function Col() {
       const [sel, setSel] = useState(3);
       return <EvidenceColumn {...base} hops={hold} shown={hold} selected={sel} onSelect={setSel} holds="terminal" decision={{ outcome: "HOLD", text: "Needs a person." }} defaultView="reel" />;
@@ -373,7 +373,7 @@ describe("round 2 (mock v2 acceptance)", () => {
       evidence={<EvidenceColumn {...base} />} />);
     fireEvent.click(screen.getByTestId("toggle-run-record"));
     expect(localStorage.getItem("cal.ev.record:/poppy-demo/")).toBe("on");
-    expect(localStorage.getItem("cal.ev.record:root")).toBeNull();
+    expect(localStorage.getItem("cal.ev.record:/")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "large text" }));
     expect(localStorage.getItem("cal.ev.seq.font:/poppy-demo/")).toBe("large");
     expect(localStorage.getItem("cal.ev.seq.zoom2:/poppy-demo/")).toBe("fit");
@@ -387,6 +387,6 @@ describe("round 2 (mock v2 acceptance)", () => {
     window.history.replaceState({}, "", "/lab-z/");
     render(<EvidenceColumn {...base} />);
     fireEvent.click(screen.getByRole("button", { name: "small text" }));
-    expect(localStorage.getItem("cal.ev.seq.font:lab-z")).toBe("small");
+    expect(localStorage.getItem("cal.ev.seq.font:/lab-z/")).toBe("small");
   });
 });

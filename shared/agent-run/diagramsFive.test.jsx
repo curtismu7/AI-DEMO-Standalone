@@ -243,6 +243,8 @@ describe("Topology round 2 (mock v2 acceptance)", () => {
     expect(nowRules).not.toMatch(/--accent/);
     // the active label is drawn in text colour on Topology, never the accent
     expect(css()).toMatch(/\.tp-canvas \{[^}]*--dk-active: var\(--text\)/);
+    // and the rule that wins inside the evidence column (.evcol .dk-label--on is accent-tinted for Flow) is overridden for Topology
+    expect(css()).toMatch(/\.evcol \.tp-canvas \.dk-label--on \{ border-color: var\(--text\); \}/);
     // the boxes of the chosen step are ringed in text colour, never the accent
     expect(css()).toMatch(/\.tp-node\[data-on="true"\] \{ outline: 2px solid color-mix\(in oklab, var\(--text\)/);
     // a refusal and a hold still win over the lane colour

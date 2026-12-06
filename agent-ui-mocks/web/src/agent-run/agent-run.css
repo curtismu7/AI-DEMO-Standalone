@@ -128,6 +128,8 @@
 .evcol button[aria-pressed="true"], .evcol button.primary { background: var(--surface-2); background-image: none; color: var(--text); border: 1px solid var(--border); box-shadow: none; font-weight: 700; }
 .evcol button[aria-pressed="true"], .agentcol button[aria-pressed="true"] { box-shadow: inset 0 -3px 0 var(--accent-line); } /* pressed is a bar as well as weight, never colour alone */
 .evcol .dk-label--on { color: var(--text); border-color: color-mix(in oklab, var(--accent) 55%, var(--border)); }
+/* Topology's lit label is never accent-tinted (mock v2 acceptance, 2026-12-06: red only for primary actions and refusals) */
+.evcol .tp-canvas .dk-label--on { border-color: var(--text); }
 .evcol .rl-f { border-top-color: color-mix(in oklab, var(--lane, var(--border)) 35%, var(--muted)); }
 .evcol .rl-f__n { border-color: color-mix(in oklab, var(--lane, var(--border)) 35%, var(--muted)); }
 .evcol .rl-f[aria-current="step"] { background: var(--surface-2); outline-color: color-mix(in oklab, var(--accent) 45%, var(--border)); }

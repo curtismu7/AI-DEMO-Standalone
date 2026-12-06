@@ -119,14 +119,14 @@ export default function EvidenceColumn({
   const inBar = (v) => !viewContent[v] && hops.length > 0 && (v === "sequence" || (v === "reel" && shown.length > 0));
   const tabRowTools = on && !inBar(on) && (detailsAvailable || !fullOn);
   const viewTools = (detailsAvailable || !fullOn) ? <>{detailsAvailable && <button type="button" aria-pressed={showDetail} onClick={() => setShowDetail((value) => !value)}>Details</button>}{!fullOn && <button ref={viewOpener} type="button" data-testid="evidence-fullscreen" aria-label="Full screen" onClick={() => { setShowDetail(false); setFull("view"); }}>Full screen</button>}</> : null;
-  const detailPanel = <StepDetailPanel hops={shown} selected={selected} onSelect={onSelect} onClose={onCloseDetail} onFullScreen={fullOn ? undefined : () => { setShowDetail(false); setFull("detail"); }} fullScreenRef={detailOpener} fullScreen={fullOn === "detail"} hot={on === "flow" ? ["decision", "outcome", "error"] : ["tool", "arguments", "status"]} />;
+  const detailPanel = <StepDetailPanel hops={shown} selected={selected} onSelect={onSelect} onClose={onCloseDetail} onFullScreen={fullOn ? undefined : () => { setShowDetail(false); setFull("detail"); }} fullScreenRef={detailOpener} fullScreen={fullOn === "detail"} hot={on === "flow" ? ["decision", "outcome", "error"] : ["tool", "arguments", "status"]} labId={labId} />;
   const content = (v) => {
     if (viewContent[v]) return viewContent[v];
     if (!hops.length) return <p className="ev-muted ev-starter__line" data-testid={`${v}-starter`}>{STARTER[v]}</p>;
     if (v === "sequence") return <SequenceView hops={shown} castHops={hops} actorStrip={false} selected={selected} onSelect={onSelect} tools={viewTools} labId={labId} />;
     if (v === "reel") return <div className="reel-main" aria-label="Movie reel"><MovieReel hops={shown} selected={selected} onSelect={onSelect} holds={holds} tools={viewTools} labId={labId} /></div>;
     if (v === "topology") return <TopologyView hops={hops} shown={shown} selected={selected} onSelect={onSelect} graph={graph} JsonView={JsonView} runKey={runKey} />;
-    if (v === "flow") return <FlowView hops={hops} shown={shown} selected={selected} onSelect={onSelect} onCloseDetail={onCloseDetail} runKey={runKey} controls={flowControls === false ? null : typeof flowControls === "object" ? flowControls : {}} JsonView={JsonView} active={active} />;
+    if (v === "flow") return <FlowView hops={hops} shown={shown} selected={selected} onSelect={onSelect} onCloseDetail={onCloseDetail} runKey={runKey} controls={flowControls === false ? null : typeof flowControls === "object" ? flowControls : {}} JsonView={JsonView} active={active} labId={labId} />;
     return <TokensView shown={shown} selected={selected} onSelect={onSelect} tokenKinds={tokenKinds} JsonView={JsonView} expectAct={expectAct} />;
   };
   const panelContent = <>

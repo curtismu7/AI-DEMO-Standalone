@@ -9,6 +9,7 @@ import MovieReel, { SPEEDS } from "./MovieReel";
 import RunRecord, { outcomeOf } from "./RunRecord";
 import SequenceView from "./SequenceView";
 import CallLine from "./CallLine";
+import StepDetailPanel from "./StepDetailPanel";
 
 const css = () => fs.readFileSync(path.join(process.cwd(), "src", "evidence", "evidence.css"), "utf8");
 const motion = (reduce) => vi.stubGlobal("matchMedia", (q) => ({ matches: reduce && /reduce/.test(q), media: q, addEventListener() {}, removeEventListener() {} }));
@@ -329,6 +330,26 @@ describe("round 2 (mock v2 acceptance)", () => {
     } finally {
       if (desc) Object.defineProperty(HTMLElement.prototype, "clientWidth", desc);
     }
+  });
+
+  test("8: at the large text size (A+) the lane boxes still fit their names: sized at the chosen scale", () => {
+    window.history.replaceState({}, "", "/lab-big/");
+    localStorage.setItem("cal.ev.seq.font:/lab-big/", "large");
+    const cast = [H(1, { from: "browser", to: "agent" }), H(2, { from: "agent", to: "api" })];
+    render(<SequenceView hops={cast} selected={null} onSelect={() => {}} />);
+    const box = screen.getByTestId("sequence-svg").querySelector('[data-actor="api"] .sq-lbox');
+    // "Resource" at 1.18 x 9 px a character, plus 16 px padding
+    expect(Number(box.getAttribute("width"))).toBeGreaterThanOrEqual("Resource".length * 9 * 1.18 + 16 - 0.01);
+    window.history.replaceState({}, "", "/");
+  });
+
+  test("10: the step detail remembers RFC info and its text size per lab", () => {
+    render(<StepDetailPanel hops={run} selected={2} onSelect={() => {}} labId="/lab-sd/" />);
+    fireEvent.click(screen.getByTestId("rfc-toggle"));
+    fireEvent.click(screen.getByRole("button", { name: "Larger text" }));
+    expect(localStorage.getItem("cal.ev.rfcInfo:/lab-sd/")).toBe("0");
+    expect(localStorage.getItem("cal.ev.sdp.zoom:/lab-sd/")).not.toBeNull();
+    expect(localStorage.getItem("cal.ev.rfcInfo")).toBeNull();
   });
 
   test("11: the request line starts at the sender, below the arrowhead, on its own background (it never sits on an arrowhead or a lifeline)", () => {

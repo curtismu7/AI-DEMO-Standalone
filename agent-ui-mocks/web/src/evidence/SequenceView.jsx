@@ -34,14 +34,15 @@ const labelW = (s, font, measured) => textW(s, font, measured) + 20;
 const noteW = (s, font, measured) => Math.max(150, textW(s, font, measured) + 32);
 // An actor's name in its lane box: one line when it fits, else two lines split at the space that keeps the longer line shortest (never
 // clipped: the box grows to the longest word and the lanes spread, the chart scrolling sideways; mock v2 acceptance, 2026-12-06).
-const nameW = (s) => s.length * CHAR_W;
-export function nameLines(label, room) {
+// sized at the chosen text size (A-/A/A+), like the step labels
+const nameW = (s, font = "medium") => s.length * CHAR_W * (FONT_SCALE[font] || 1);
+export function nameLines(label, room, font = "medium") {
   const words = String(label).split(/\s+/).filter(Boolean);
-  if (words.length < 2 || nameW(label) <= room) return [String(label)];
+  if (words.length < 2 || nameW(label, font) <= room) return [String(label)];
   let best = null;
   for (let i = 1; i < words.length; i += 1) {
     const lines = [words.slice(0, i).join(" "), words.slice(i).join(" ")];
-    const w = Math.max(...lines.map(nameW));
+    const w = Math.max(...lines.map((l) => nameW(l, font)));
     if (!best || w < best.w) best = { lines, w };
   }
   return best.lines;
@@ -174,10 +175,10 @@ export default function SequenceView({ hops = [], castHops = null, selected = nu
   const gaps = Math.max(cast.length - 1, 0);
   const fitCol = zoom === "fit" && boxW > 0 && gaps > 0 ? Math.max(MIN_COL, Math.min(COL, Math.floor((boxW - 2 * Math.max(BOX_W / 2 + 8, 80)) / gaps))) : COL;
   // a lane box is never narrower than its actor's name on at most two lines (+ 16 px padding); lanes spread so boxes keep a 12 px gap
-  const nameRoom = cast.reduce((m, id) => Math.max(m, ...nameLines(actorOf(id, ranReal(castHops || shown, id)).label, 0).map(nameW)), 0) + 16;
+  const nameRoom = cast.reduce((m, id) => Math.max(m, ...nameLines(actorOf(id, ranReal(castHops || shown, id)).label, 0, font).map((l) => nameW(l, font))), 0) + 16;
   const laneBox = Math.max(Math.min(BOX_W, fitCol - 12), nameRoom);
   const col = Math.max(fitCol, laneBox + 12);
-  const wraps = cast.some((id) => nameLines(actorOf(id, ranReal(castHops || shown, id)).label, laneBox - 16).length > 1);
+  const wraps = cast.some((id) => nameLines(actorOf(id, ranReal(castHops || shown, id)).label, laneBox - 16, font).length > 1);
   const topH = wraps ? 46 : 34, footH = wraps ? 40 : 28;
   const pad = zoom === "fit" && col < COL ? Math.max(laneBox / 2 + 8, 80) : Math.max(COL / 2, BOX_W / 2 + 8, half + 8);
   const colX = (id) => pad + cast.indexOf(id) * col;
@@ -262,7 +263,7 @@ export default function SequenceView({ hops = [], castHops = null, selected = nu
             {cast.map((id) => {
               const x = colX(id);
               const a = actorOf(id, ranReal(castHops || shown, id));
-              const lines = nameLines(a.label, laneBox - 16);
+              const lines = nameLines(a.label, laneBox - 16, font);
               const box = (y, h, small, where) => {
                 const step = small ? 15 : 17;
                 const ty = y + h / 2 + (small ? 4 : 5) - ((lines.length - 1) * step) / 2;
@@ -270,7 +271,7 @@ export default function SequenceView({ hops = [], castHops = null, selected = nu
                   <g role="button" tabIndex={-1} className="sq-lbtn" aria-label={`${a.label} actor details (${where})`} onClick={() => openActor(id)} onKeyDown={(e) => actorKey(e, id)}>
                     <rect className="sq-lbox" x={x - laneBox / 2} y={y} width={laneBox} height={h} rx="7" />
                     <text className={`sq-lt${small ? " sq-lt--sm" : ""}`} x={x} y={ty} textAnchor="middle">
-                      {lines.length > 1 ? lines.map((l, k) => <tspan key={l} x={x} dy={k ? step : 0}>{l}</tspan>) : a.label}
+                      {lines.length > 1 ? lines.map((l, k) => <tspan key={k} x={x} dy={k ? step : 0}>{l}</tspan>) : a.label}
                     </text>
                   </g>
                 );

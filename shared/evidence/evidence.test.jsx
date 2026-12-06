@@ -295,7 +295,9 @@ describe("step detail", () => {
     fireEvent.click(btn);
     expect(btn.getAttribute("aria-pressed")).toBe("false");
     expect(screen.queryByTestId("rfc-column")).toBeNull();
-    expect(window.localStorage.getItem("cal.ev.rfcInfo")).toBe("0");
+    // remembered per lab (criterion 26): the key carries the lab's id, here the page path's first segment ("/" at the origin root)
+    expect(window.localStorage.getItem(`cal.ev.rfcInfo:${window.location.pathname.split("/").filter(Boolean)[0] ? `/${window.location.pathname.split("/").filter(Boolean)[0]}/` : "/"}`)).toBe("0");
+    expect(window.localStorage.getItem("cal.ev.rfcInfo")).toBeNull();
     unmount();
     render(<StepDetailPanel hops={UC1_RUN} selected={4} onSelect={() => {}} />);
     expect(screen.getByTestId("rfc-toggle").getAttribute("aria-pressed")).toBe("false");
