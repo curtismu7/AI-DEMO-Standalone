@@ -32,6 +32,8 @@ Each lab named here waits for an answer. The sweep skips it and writes `BLOCKED:
 
 ## 3. The prompt the owner pastes
 
+Kimi's ordered todo list, with each lab's state on 2026-12-05 (do now, wait, skip): `docs/HANDOFF-2026-12-05-chat-driver-todo-for-kimi.md`.
+
 ```
 Sweep the Ping demo labs so the agent chat is the primary driver. In curtismu7/AI-DEMO-Standalone, on main, read docs/CHAT-DRIVER-SWEEP.md and follow it.
 List: <wave N | the lab names>. Batch: <3 for the first run, then 5>.
