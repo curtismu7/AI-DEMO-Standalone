@@ -49,6 +49,24 @@ describe("EvidenceColumn final UI wiring", () => {
   });
 });
 
+describe("EvidenceColumn step detail slot (kit round 4)", () => {
+  const extra = (hop) => <span>Answered by step {hop.n}</span>;
+  it("passes stepExtra to the step detail under a view", () => {
+    render(<EvidenceColumn {...base} selected={1} views={["sequence"]} stepExtra={extra} />);
+    expect(screen.getByTestId("sdp-extra")).toHaveTextContent("Answered by step 1");
+  });
+  it("passes stepExtra to Flow's own step detail", () => {
+    render(<EvidenceColumn {...base} defaultView="flow" views={["flow"]} flowControls={false} runKey="one" stepExtra={extra} />);
+    fireEvent.click(screen.getByTestId("frame-1"));
+    expect(screen.getByTestId("sdp-extra")).toHaveTextContent("Answered by step 1");
+  });
+  it("adds nothing without it", () => {
+    render(<EvidenceColumn {...base} selected={1} views={["sequence"]} />);
+    expect(screen.getByTestId("step-detail")).toBeTruthy();
+    expect(screen.queryByTestId("sdp-extra")).toBeNull();
+  });
+});
+
 describe("EvidenceColumn starter card", () => {
   it("names the real identity provider when the lab says the next run is real, and the mock one otherwise", () => {
     render(<EvidenceColumn hops={[]} shown={[]} started={false} real />);

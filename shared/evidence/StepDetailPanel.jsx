@@ -72,7 +72,10 @@ function RfcColumn({ spec }) {
   );
 }
 
-export default function StepDetailPanel({ hops = [], selected = null, onSelect, onClose, hot = HOP_HOT, JsonView = Json, onFullScreen, fullScreen = false, fullScreenRef, labId }) {
+// stepExtra (optional, kit round 4, owner 2026-12-06): (hop, { hops }) => node, the lab's own per-step content (facts such as "Answered by /
+// Decided by", HTTP in parts, a decoded block under a raw token, Pop out / Dock). It sits under the call line, before the columns; null or
+// no function adds nothing, so a lab that does not pass it gets the panel exactly as before.
+export default function StepDetailPanel({ hops = [], selected = null, onSelect, onClose, hot = HOP_HOT, JsonView = Json, onFullScreen, fullScreen = false, fullScreenRef, labId, stepExtra }) {
   const RFC_KEY = labPrefKey(RFC, labId), ZOOM_KEY = labPrefKey(ZOOM, labId);
   const [rfc, setRfc] = useState(() => readPref(RFC_KEY, (v) => v === "1" || v === "0", "1") === "1");
   const [zoom, setZoom] = useState(() => Number(readPref(ZOOM_KEY, (v) => { const n = Number(v); return n >= Z_MIN && n <= Z_MAX; }, Z_DEFAULT)));
@@ -93,6 +96,7 @@ export default function StepDetailPanel({ hops = [], selected = null, onSelect, 
   const diff = h.claimDiff && (h.claimDiff.before || h.claimDiff.after) ? h.claimDiff : null;
   const changed = Boolean(diff) || kv.length > 0;
   const d = h.decision;
+  const extra = typeof stepExtra === "function" ? stepExtra(h, { hops }) : null;
 
   return (
     <section className="ev-root sdp" aria-label={`Step ${h.n} detail`} data-testid="step-detail" style={{ "--ev-scale": zoom / 100 }}
@@ -126,6 +130,7 @@ export default function StepDetailPanel({ hops = [], selected = null, onSelect, 
       </div>
 
       <CallLine hop={h} hops={hops} testId="step-call" />
+      {extra != null && extra !== false && <div className="sdp__extra" data-testid="sdp-extra">{extra}</div>}
       <div className="sdp__cols" data-rfc={rfc ? "on" : "off"}>
         <div className="sdp__col">
           <h4>What happened</h4>
