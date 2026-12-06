@@ -22,6 +22,7 @@ A lab leaves out what it does not have; the rest keep their order.
 
 - **Mode** and **Demo | Story** are segmented controls. Wire Demo | Story with `useStoryView(prefix)` from `shared/story`.
 - **Present** and **Talk track** are toggles. **Reset** is a button; the lab asks "Reset the lab?" itself.
+- The **extra** is one allowlisted control: an icon plus a `tbtn__label`, so it still reads when labels hide.
 - **Help** is a menu: Help for this lab, What's new in vX.Y.Z, Download Postman collection.
 - **View** is a menu: Theme (System, Light, Dark), Text size (Small, Medium, Large) and Business (`vertical`).
   It is the one theme control.
@@ -31,6 +32,7 @@ A lab leaves out what it does not have; the rest keep their order.
 ## Size and the overflow guard
 
 One row that never wraps: 56px from 600px up, at most 64px at 375px. Container steps by the bar's width:
+The bar draws its own box (dark in both themes, the gradient rule, edge to edge); a lab sets nothing on it.
 1200 to 1299 hides labels, 1099 and under swaps Demo | Story for one Story toggle, 899 and under moves nav into the sheet.
 When the row would still overflow, `TopMenu` sets `data-fit` 1 to 5 on the bar: long labels go, then every label,
 then the Story toggle, then nav, then the phone layout. Below 600px every tool but Mode is in the Menu sheet.

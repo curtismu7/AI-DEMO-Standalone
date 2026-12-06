@@ -74,6 +74,9 @@
   align-items: center;
   text-decoration: none;
 }
+@media (max-width: 599px) {
+  .top-menu .sheet a.tbtn { min-height: 44px; }
+}
 
 /* Lab-provided ShelfLink (children) keeps the fixed Ping-red chrome. */
 .top-menu a.shelf-link,
@@ -185,9 +188,9 @@
 .rn-dialog li { margin: 0.4rem 0; }
 .rn-dialog code { overflow-wrap: anywhere; }
 
-/* A link in the bar (Shelf, Back to) takes the buttons' type and box. It drew larger, lighter text than its neighbours.
+/* A link in the bar's row (Shelf, Back to) takes the buttons' type and box. It drew larger, lighter text than its neighbours.
    :where() keeps this at the buttons' specificity, so the shared .shell-bar .tbtn rules (colours, squeeze padding) still win. */
-:where(.top-menu) a.tbtn {
+:where(.top-menu__row) a.tbtn {
   font: inherit;
   font-size: 0.8125rem;
   font-weight: 600;
@@ -204,6 +207,8 @@
   padding: 4px;
 }
 .top-menu .top-menu__menu [role="menuitem"] {
+  font: inherit;
+  font-size: 0.875rem;
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -230,8 +235,17 @@
 }
 
 /* ===== One top menu: ShellBar (criterion 28) ===== */
-.shell-bar--std {
+/* The bar's own box: dark in both themes, the gradient rule under it, edge to edge (it cancels the shared body padding).
+   Two classes, so a lab's leftover .shell-bar rule cannot change it. */
+.shell-bar.shell-bar--std {
   position: relative;
+  display: block;
+  margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px))) calc(-1 * max(16px, env(safe-area-inset-right, 0px)));
+  padding: 0;
+  background: var(--box-dark);
+  color: var(--on-box);
+  border-bottom: 3px solid transparent;
+  border-image: var(--accent-gradient) 1;
 }
 .shell-bar--std .shell-bar__in {
   display: flex;

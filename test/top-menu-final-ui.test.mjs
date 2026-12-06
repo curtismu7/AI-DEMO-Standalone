@@ -64,8 +64,21 @@ test('criterion 28: the collapse steps are scoped to .shell-bar--std and keyed o
   assert.match(raw, /\.shell-bar--std\[data-fit="5"\] \.top-menu__row \.hide-sm/);
 });
 
+test('criterion 28: ShellBar draws its own box, so a lab needs no CSS on the bar', () => {
+  const raw = read('shared/top-menu/top-menu.css');
+  const m = raw.match(/\.shell-bar\.shell-bar--std \{([^}]*)\}/);
+  assert.ok(m, 'a .shell-bar.shell-bar--std block');
+  assert.match(m[1], /background: var\(--box-dark\)/);
+  assert.match(m[1], /color: var\(--on-box\)/);
+  assert.match(m[1], /border-image: var\(--accent-gradient\) 1/);
+  // The shared sheet pads body by max(16px, safe area); the bar cancels it to run edge to edge.
+  assert.match(m[1], /margin-inline: calc\(-1 \* max\(16px, env\(safe-area-inset-left, 0px\)\)\) calc\(-1 \* max\(16px, env\(safe-area-inset-right, 0px\)\)\)/);
+});
+
 test('criterion 28: a link in the bar takes the buttons\' type and box, at low specificity', () => {
-  assert.match(css, /:where\(\.top-menu\) a\.tbtn \{[^}]*font: inherit[^}]*font-size: 0\.8125rem/);
+  assert.match(css, /:where\(\.top-menu__row\) a\.tbtn \{[^}]*font: inherit[^}]*font-size: 0\.8125rem/);
+  // In the phone sheet a link is as tall as the sheet's buttons (44px touch target below 600px).
+  assert.match(css, /@media \(max-width: 599px\) \{\s*\.top-menu \.sheet a\.tbtn \{ min-height: 44px; \}/);
 });
 
 test('criterion 28: no centred sign-in slot and no red sign-in button remain', () => {
