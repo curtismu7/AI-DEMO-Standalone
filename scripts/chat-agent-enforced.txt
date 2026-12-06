@@ -13,3 +13,9 @@ ai-guard-demo-LAB
 privilege-gateway-client-LAB
 trusted-issuers-LAB
 workload-identity-LAB
+# Chat-driver sweep batch 2 (merged 2026-12-06): kit-driven chats, now enforced.
+poppy-demo-LAB
+progressive-trust-ladder-LAB
+mcp-gateway-lab-LAB
+privilege-demo-LAB
+privilege-google-secrets-LAB
