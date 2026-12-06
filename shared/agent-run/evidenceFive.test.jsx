@@ -331,6 +331,9 @@ describe("round 2 (mock v2 acceptance)", () => {
     expect(rules("\\.tkc-num")).not.toMatch(/accent/);
     expect(rules("\\.tkc-life__bar")).not.toMatch(/accent/);
     expect(rules('\\.tkc-card\\[aria-pressed="true"\\]')).not.toMatch(/accent/);
+    // and it outranks the shared pressed-button underline (.evcol button[aria-pressed="true"]: an accent line), which a bare
+    // .tkc-card[aria-pressed] lost to in the browser
+    expect(css()).toMatch(/\.evcol \.tkc-card\[aria-pressed="true"\][^{]*\{[^}]*box-shadow: 0 0 0 1px var\(--text\)/);
   });
 
   it("Full screen never sits on a row of its own: before a run it stays at the end of the view-tab row, which never wraps it away", () => {
@@ -355,6 +358,8 @@ describe("round 2 (mock v2 acceptance)", () => {
     expect(ev).toMatch(/\.sq-bar__end \{[^}]*flex: none/);
     expect(ev).toMatch(/\.sdp__headmain \{[^}]*flex: 1 1 0/);
     expect(ev).toMatch(/\.sdp__end \{[^}]*flex: none/);
+    // on a phone the main group dissolves into the header so its controls take the full width under the title line, not one per line
+    expect(ev).toMatch(/@media \(max-width: 600px\) \{[^@]*\.sdp__headmain \{ display: contents; \}[^@]*\.sdp__headmain > \.ev-spacer \{ order: 3; flex: 0 0 100%/);
   });
 
   it("storage per lab: the labId the lab gives AgentRunLayout keys the Run record, Sequence's zoom, text size and speed, and the fold", () => {

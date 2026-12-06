@@ -172,6 +172,15 @@ foreignObject .ev-call { pointer-events: none; color: var(--text); font-family: 
 }
 
 @media (max-width: 600px) {
+  /* On a phone the title, Full screen and close keep the first line and the other controls take the full width under it (one control per
+     line in a narrow column otherwise): the main group dissolves into the header, a full-width break goes before the controls. */
+  .sdp__head { flex-wrap: wrap; }
+  .sdp__headmain { display: contents; }
+  .sdp__head > .sdp__num { order: 0; }
+  .sdp__title { order: 1; flex: 1 1 0; }
+  .sdp__end { order: 2; }
+  .sdp__headmain > .ev-spacer { order: 3; flex: 0 0 100%; height: 0; }
+  .sdp__headmain > :not(.sdp__title, .ev-spacer) { order: 4; }
   .sq-bar { gap: 4px; padding: 6px; }
   .sq-actors { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sdp { padding: 10px; }
