@@ -113,7 +113,7 @@ Breakpoints are the **bar's** width (container query `shell` on `.shell-bar`), n
 | Keyboard/ARIA | `role="group" aria-label="Demo or Story"` (**not** "View": `StoryToggle` uses "View" today, which collides with the View menu's name). |
 | 1600 / 1100 / 900 / 600 / 375 | Segmented / segmented / **one "Story" toggle button** (`aria-pressed`, the Demo segment hidden; as in the full-app mock) / Story toggle / in the sheet as a segmented control. |
 | Test id | `story-toggle`, `story-toggle-demo`, `story-toggle-story` (unchanged) |
-| Prop | **New** `demoStory={{ prefix, onChange }}`; TopMenu renders `StoryToggle` itself, in the bar and in the sheet. Labs stop putting `StoryToggle` in `extra` or `children`. |
+| Prop | **New** `demoStory={{ value, onChange, disabledReason? }}`, wired with `useStoryView(prefix)` from `shared/story` (it remembers the choice and announces `story:view`). TopMenu draws the control itself, in the bar and in the sheet. Labs stop putting `StoryToggle` in `extra` or `children`. |
 
 ### T3. Present
 
@@ -233,7 +233,7 @@ Breakpoints are the **bar's** width (container query `shell` on `.shell-bar`), n
 | Position | T11, just before Shelf (both leave the lab). |
 | 1600 / 1100 / 900 / 600 / 375 | Icon + label / icon / icon / icon / sheet. |
 | Test id | `return-link` |
-| Prop | **New** `returnTo={{ app }}`; TopMenu renders `ReturnLink variant="header"` itself. |
+| Prop | **New** `returnTo={{ href, label }}`; the lab gets both from `shared/return-link`'s target. TopMenu draws the link itself. |
 
 ### T12. Shelf
 
@@ -336,8 +336,8 @@ tool row, so the 13 labs that pass their nav there, q4-targets and mock v2 show 
 - **New `ShellBar.jsx`** (Q7): `<ShellBar brand nav …topMenuProps />` renders `header.shell-bar` > brand, `nav.shell-bar__nav`
   and `TopMenu`. Sets `position: relative` itself (today each lab must remember to).
 - **TopMenu props:** new `demoStory`, `returnTo`, `nav` (for the sheet; ShellBar passes it), `extra={{ node, sheet }}`;
-  `vertical.options` take `{ id, label }`; `children` stays one release as a deprecated alias (sheet only, never drawn
-  in the row) so labs can move without a flag day.
+  `vertical.options` take `{ id, label }`; `children` stays one release as a deprecated alias so labs can move without a flag day. With
+  `nav` it is ignored; without `nav` it is drawn in the old place (row and sheet). Criterion 28's check flags it.
 - **Order and grouping** per Q1; Help menu (Q3); Sign in moves to T10 as a neutral button (Q6); version and Postman
   move into the Help menu.
 - **Sheet carries every control** (Mode stays in the bar; Demo|Story, Vertical in the View body, extra, Back to).
@@ -345,7 +345,8 @@ tool row, so the 13 labs that pass their nav there, q4-targets and mock v2 show 
   container query and `data-fit`.
 - **Icons:** draw from the sprite's paths (`i-replay` for Reset, `i-prev`, `i-user`, `i-close`), add `i-talk` to
   `docs/final-ui-standard/assets/icons.svg`.
-- **`top-menu.css`:** drop the red `a.shelf-link` rules and `.top-menu__signin-slot`; stop the last control being cut
+- **`top-menu.css`:** drop `.top-menu__signin-slot`; keep the red `a.shelf-link` rules only for labs not yet on
+  ShellBar (a ShellBar lab has no `<ShelfLink/>` child, so they never apply there); stop the last control being cut
   at the bar's right edge (the guard measures the last control against the padded edge, not `scrollWidth`); give a link in the bar (`a.tbtn`: Shelf, Back to) the
   buttons' font and box, since it draws larger, lighter text than its neighbours today; `StoryToggle`'s group label becomes "Demo or Story".
 - **Keep:** `pageScroll` install (criterion 27, #1025), the `/api/shelf` fetch, every
