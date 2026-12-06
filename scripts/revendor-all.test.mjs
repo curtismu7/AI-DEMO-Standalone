@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { tmp, repo, git, write, sha, metaRepo, labFiles, V1, V2 } from './lib/git-fixtures.mjs';
 
 const SCRIPT = path.join(process.env.PALETTE_SCRIPTS_DIR || path.dirname(fileURLToPath(import.meta.url)), 'revendor-all.mjs'); // PALETTE_SCRIPTS_DIR: run the tests against another copy of the script
@@ -201,4 +201,54 @@ test('a new copy that imports a file the lab lacks BLOCKS that lab (it would not
   assert.match(res('labAgentOnly').blocked.join('\n'), /imports \.\.\/top-menu\/pageScroll/);
   assert.equal(res('labHas').blocked.length, 0);
   assert.equal(fs.readFileSync(path.join(L, 'labHas', 'web/src/top-menu/TopMenu.jsx'), 'utf8'), NEW);
+});
+
+// One lab, one changed shared TopMenu.jsx: what does a dry run block? `files` are the lab's extra files.
+function importCase(NEW, files = {}) {
+  const root = tmp('revendor-spec');
+  const m = path.join(root, 'meta');
+  const OLD = 'export default function TopMenu() { return null; }\n';
+  repo(m, { 'shared/top-menu/TopMenu.jsx': OLD });
+  const base = git(m, 'rev-parse', 'HEAD').trim();
+  write(m, { 'shared/top-menu/TopMenu.jsx': NEW });
+  git(m, 'add', '--all');
+  git(m, 'commit', '-qm', 'new copy');
+  const L = path.join(root, 'labs');
+  repo(path.join(L, 'lab'), { 'web/src/top-menu/TopMenu.jsx': OLD, 'web/src/top-menu/top-menu.sha256': `${sha(OLD)}  standalone/lab/web/src/top-menu/TopMenu.jsx\n`, ...files });
+  const r = spawnSync('node', [SCRIPT, '--root', L, '--shared', path.join(m, 'shared'), '--since', base, '--json'], { encoding: 'utf8' });
+  return JSON.parse(r.stdout).results[0].blocked.join('\n');
+}
+
+test('import scan: a "/*" in a // comment or a string does not hide a later import; an import in a trailing // comment does not block', () => {
+  assert.match(importCase('// see a/*.js\nimport { p } from "./pageScroll.js";\n/* end */\n'), /imports \.\/pageScroll\.js/);
+  assert.match(importCase('const glob = "shared/x/*.test.mjs";\nimport { p } from "./pageScroll.js";\n/* end */\n'), /imports \.\/pageScroll\.js/);
+  assert.equal(importCase('foo(); // import "./gone.js"\nexport default 1;\n'), '');
+  assert.equal(importCase('const s = "import \\"./gone.js\\"";\nexport default s;\n'), '');
+});
+
+test('import scan: bare import, import(), export from; resolution: exact letter case, ?query dropped, index files, no .css/.cjs guessing', () => {
+  assert.match(importCase('import "./side.js";\n'), /imports \.\/side\.js/);
+  assert.match(importCase('const m = () => import("./lazy.js");\n'), /imports \.\/lazy\.js/);
+  assert.match(importCase('export { a } from "./re.js";\n'), /imports \.\/re\.js/);
+  assert.equal(importCase('import "./side.js";\nimport("./lazy.js");\nexport * from "./re.js";\n', { 'web/src/top-menu/side.js': '', 'web/src/top-menu/lazy.js': '', 'web/src/top-menu/re.js': '' }), '');
+  assert.match(importCase('import { p } from "./PageScroll.js";\n', { 'web/src/top-menu/pageScroll.js': '' }), /imports \.\/PageScroll\.js/); // passes on macOS, breaks on Linux CI
+  assert.equal(importCase('import svg from "./icon.svg?raw";\n', { 'web/src/top-menu/icon.svg': '<svg/>' }), '');
+  assert.equal(importCase('import kit from "./kit";\n', { 'web/src/top-menu/kit/index.js': '' }), '');
+  assert.equal(importCase('import kit from "./kit";\n', { 'web/src/top-menu/kit.tsx': '' }), '');
+  assert.match(importCase('import "./theme";\n', { 'web/src/top-menu/theme.css': '' }), /imports \.\/theme/); // Vite does not try .css
+  assert.match(importCase('import "./old";\n', { 'web/src/top-menu/old.cjs': '' }), /imports \.\/old/);
+});
+
+test('importSpecifiers skips template literals (nested ${}), regex literals and JSX text', async () => {
+  const { importSpecifiers } = await import(pathToFileURL(SCRIPT).href);
+  const src = [
+    'const t = `import "./t1.js" ${ {a: `${"./t2.js"}`}.a } // not a comment`;',
+    'import a from "./a.js";',
+    'const re = /["/]\\/*/g; import "./b.js"; /* x */',
+    'const p = <p>don\'t // keep</p>;',
+    'import c from "./c.js";',
+    'x / 2 / import("./d.js");',
+    'obj.from("./no.js");',
+  ].join('\n');
+  assert.deepEqual(importSpecifiers(src), ['./a.js', './b.js', './c.js', './d.js']);
 });

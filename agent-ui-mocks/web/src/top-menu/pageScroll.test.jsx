@@ -168,6 +168,41 @@ describe("the page-scroll gesture (criterion 27)", () => {
     expect(wheel({ deltaY: 100 }, panel).defaultPrevented).toBe(false);
   });
 
+  it("the wheel listener count stays 0 or 1: across blur, a repeated press, two installs and an uninstall mid-chord", () => {
+    let live = 0;
+    const add = window.addEventListener;
+    const rem = window.removeEventListener;
+    const fns = new Set(); // the same function counts once, as the browser does
+    window.addEventListener = function (type, fn, ...rest) { if (type === "wheel" && !fns.has(fn)) { fns.add(fn); live += 1; } return add.call(this, type, fn, ...rest); };
+    window.removeEventListener = function (type, fn, ...rest) { if (type === "wheel" && fns.delete(fn)) live -= 1; return rem.call(this, type, fn, ...rest); };
+    try {
+      const offA = installPageScroll();
+      const offB = installPageScroll(); // a second install shares the first one's listeners
+      expect(live).toBe(0);
+      chord();
+      expect(live).toBe(1);
+      down({ button: 2, buttons: 3, clientX: 50, clientY: 200 }); // the right button pressed again while the chord is on
+      expect(live).toBe(1);
+      window.dispatchEvent(new Event("blur"));
+      expect(live).toBe(0);
+      window.dispatchEvent(new Event("blur")); // a second blur removes nothing twice
+      expect(live).toBe(0);
+      up(0);
+      chord();
+      expect(live).toBe(1);
+      offA(); // one installer gone mid-chord: the other still holds the gesture
+      expect(live).toBe(1);
+      offB(); // the last one gone mid-chord: the wheel listener goes with it
+      expect(live).toBe(0);
+      expect(html().classList.contains("rds-dragging")).toBe(false);
+      expect(wheel({ deltaY: 120 }, panel).defaultPrevented).toBe(false);
+      expect(top).toBe(100);
+    } finally {
+      window.addEventListener = add;
+      window.removeEventListener = rem;
+    }
+  });
+
   it("TopMenu installs the gesture while it is mounted, and removes it on unmount", () => {
     const view = render(<TopMenu />);
     chord();

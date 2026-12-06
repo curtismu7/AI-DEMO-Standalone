@@ -67,3 +67,6 @@ Check the vendored copies: `scripts/check-top-menu.sh` in the meta repo.
 full-screen panel). Vendor `pageScroll.js` with `TopMenu.jsx` (it is imported) and pin it beside it. The cursor rule is in
 `top-menu.css`; its source is `page-scroll-cursor.svg` (reference only, not vendored). `shared/agent-run/rightDragScroll.js` re-exports
 the same function, and two installs share one set of listeners. Spec: `docs/specs/2026-12-06-page-scroll-one-gesture.md`.
+Known limit: the gesture adds its window wheel listener (capture) when the chord starts, so a window capture wheel listener that a page
+registered before that still sees the chord's wheel events. None exists in the kit or the labs today; if one is added, have it ignore
+events while `html.rds-dragging` is set.
