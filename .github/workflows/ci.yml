@@ -130,3 +130,24 @@ jobs:
         run: node --test test/ui-patterns.test.mjs test/ui-patterns-mutation.test.mjs test/ui-patterns-weak-spots.test.mjs test/ui-patterns-conditional-primary.test.mjs
       - name: Enforced pages pass
         run: node scripts/check-ui-patterns.mjs --require-checkout
+
+  chat-agents:
+    # Chat-agent format guard (rules 21 + 31): every lab chat is the family's chat — the
+    # shared agent-run kit or the shared ChatPanel; a hand-rolled composer fails unless its
+    # lab is on scripts/chat-agent-allowlist.txt (seeded from docs/CHAT-DRIVER-SWEEP.md).
+    # Enforced labs (scripts/chat-agent-enforced.txt) must be present and kit-driven.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+      - name: Check out the labs whose chats are enforced or allowlisted
+        run: |
+          for app in $(sed 's/#.*//' scripts/chat-agent-enforced.txt; sed 's/#.*//' scripts/chat-agent-allowlist.txt | awk '{ print $1 }'); do
+            [ -n "$app" ] && git submodule update --init --depth 1 "standalone/$app" || true
+          done
+      - name: Guard tests (each rule catches what it claims)
+        run: node --test test/chat-agents.test.mjs
+      - name: Every chat is the family chat
+        run: node scripts/check-chat-agents.mjs --require-checkout
