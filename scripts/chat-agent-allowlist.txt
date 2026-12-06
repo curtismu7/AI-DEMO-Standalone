@@ -1,0 +1,26 @@
+# Chat-agent allowlist: labs permitted to run a chat surface that is NOT the shared
+# agent-run kit (criterion 21) or the shared chat panel (rule 31). One lab per line:
+#   <lab> <reason>
+# Seeded from docs/CHAT-DRIVER-SWEEP.md (measured 2026-12-05) and the rulebook. A lab
+# leaves this list by adopting the shared chat or by the owner's decision; a line whose
+# lab no longer matches fails the guard (the list only shrinks).
+#
+# --- group E: tools/testers with no agent persona; their UI is a tool, not a chat ---
+demo-shelf-LAB owner 2026-12-05: shelf launcher's Q&A drawer is a tool, not an agent persona (sweep group E; wave: none)
+poppy-verification-LAB owner 2026-12-05: chat is secondary on purpose (sweep group E)
+#
+# --- own-UI labs the sweep grandfathered: same checks, lab's own stack and own endpoint ---
+muse-LAB own-endpoint: sweep wave 1: own React chat over its /api/live/ask flow; greeting + chips + picker added by muse-LAB#66 (own UI grandfathered)
+privilege-a2a-anthropic-demo-LAB own-endpoint: sweep wave 1: TypeScript app, its own /chat SSE endpoint and UI; sweep step 9 forbids a React port (own UI grandfathered)
+trusted-issuers-LAB own-endpoint: rule 31 ancestor: its shipped chat became the canonical ChatPanel; migrating to the vendored copy opportunistically, not by guard (rule 31 README)
+workload-identity-LAB own-endpoint: rule 31 ancestor: its shipped chat became the canonical ChatPanel; migrating to the vendored copy opportunistically, not by guard (rule 31 README)
+privilege-gateway-client-LAB own-endpoint: rule 31 ancestor: its chat predates the shared component with richer history handling; migrate opportunistically (rule 31 README)
+ai-demo-standalone-LAB own-endpoint: sweep wave 2: chat lands inside its conversion (lab-local composer on the Dashboard; own endpoint today)
+#
+# --- group B/C/D in-flight or awaiting the sweep: convert, then leave this list ---
+poppy-demo-LAB sweep wave 2: Atlas chat becomes the landing view (video-pinned: Mock only; branch from current origin/main)
+gateway-suite-LAB sweep wave 2: End to End tab chat; presets send; greeting
+mcp-demo-client-privilege-LAB own-endpoint: sweep wave 2: vanilla JS page (public/, no web/src for the guard to walk); sweep step 9 forbids a React port; meet criterion 21 in place
+#
+# --- tester/tool consoles with an embedded command box, no agent persona (group E) ---
+gateway-claims-LAB own-endpoint: owner 2026-12-05: On-behalf-of console is a tester tool (sweep group E borderline, proposed keep); no family chat endpoint

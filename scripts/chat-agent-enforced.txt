@@ -1,0 +1,15 @@
+# Labs whose chat the guard ENFORCES in CI (must be present and kit-driven when CI runs).
+# One lab per line. These are the labs whose submodule CI checks out for this guard; a lab
+# listed here that is missing from the checkout fails the run (--require-checkout).
+privilege-model-armor-LAB
+agent-session-guard-LAB
+cedar-in-privilege-LAB
+hitl-mfa-lab-LAB
+aeroguard-agent-governance-LAB
+coding-agents-LAB
+customer-agent-LAB
+observability-run-LAB
+ai-guard-demo-LAB
+privilege-gateway-client-LAB
+trusted-issuers-LAB
+workload-identity-LAB
