@@ -1,6 +1,6 @@
 # Agent composer actions spec
 
-**Status:** implemented in the Model Armor consumer; independent review pending  **Owner:** Curtis Muir  **Tier:** 2
+**Status:** implemented in the Model Armor consumer; independent review passed; owner approval pending  **Owner:** Curtis Muir  **Tier:** 2
 
 ## Goal
 Let a lab put its own action immediately beside Send inside the shared composer's form, without editing the lab's vendored agent-run copy. Model Armor will use this for Clear demo.
@@ -12,7 +12,7 @@ Let a lab put its own action immediately beside Send inside the shared composer'
 
 ## Unhappy paths
 - No actions: no extra element.
-- Busy/held: the kit clones the supplied element with `disabled`; the owner control is a native button, so activation cannot start a competing request.
+- Busy/held: the kit keeps the action focusable with `aria-disabled` and its described reason, and suppresses activation without overriding a consumer's own native `disabled`.
 - Narrow viewport: the existing flex layout wraps actions rather than overflowing.
 
 ## Out of scope
