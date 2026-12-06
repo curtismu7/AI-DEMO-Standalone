@@ -153,7 +153,7 @@ jobs:
         run: node scripts/check-chat-agents.mjs --require-checkout
 
   agent-standard:
-    # Final UI standard criteria 24-27 (scripts/check-agent-standard.mjs; spec
+    # Final UI standard criteria 24-28 (scripts/check-agent-standard.mjs; spec
     # docs/specs/2026-12-06-standards-checks-24-27.md). Fails only when a lab on
     # scripts/agent-standard-enforced.txt misses one; every other lab is advisory.
     # Full history: a lab's kit copy is judged against every shared pin version since the criterion landed.
