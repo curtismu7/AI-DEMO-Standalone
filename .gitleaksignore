@@ -9,3 +9,7 @@ d47da853475bf4ce44d5bbbc7993632e53010f11:HANDOFF-TW-SIGNIN-FLEET-2026-11-15.md:g
 91b7df71698aed8c3bb59c6b5f5c1da079369c0a:docs/privilege-env-rebuild/scripts/agent_control_watch.py:curl-auth-header:79
 # Same agent_control_watch.py self-test fixture as above (made-up bearer string, not a credential), seen again under the squash commit of #724 that carried main's copy of the file onto the audit branch
 95c4df0e401ce25b6c09dbfe0b303a27bf9ea100:docs/privilege-env-rebuild/scripts/agent_control_watch.py:curl-auth-header:79
+# tokenAct.test.jsx (PR #1019, 503eb136): a made-up, deliberately unreadable token-shaped string for the "unreadable token" test
+# (false positive, not a credential). The line was rewritten in the next commit so labs that vendor the file do not trip.
+503eb1368beed693d5fb140b1d8f962bf5304c36:shared/agent-run/tokenAct.test.jsx:generic-api-key:47
+503eb1368beed693d5fb140b1d8f962bf5304c36:agent-ui-mocks/web/src/agent-run/tokenAct.test.jsx:generic-api-key:47

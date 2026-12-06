@@ -295,7 +295,9 @@ describe("step detail", () => {
     fireEvent.click(btn);
     expect(btn.getAttribute("aria-pressed")).toBe("false");
     expect(screen.queryByTestId("rfc-column")).toBeNull();
-    expect(window.localStorage.getItem("cal.ev.rfcInfo")).toBe("0");
+    // remembered per lab (criterion 26): the key carries the lab's id, here the page path's first segment ("/" at the origin root)
+    expect(window.localStorage.getItem(`cal.ev.rfcInfo:${window.location.pathname.split("/").filter(Boolean)[0] ? `/${window.location.pathname.split("/").filter(Boolean)[0]}/` : "/"}`)).toBe("0");
+    expect(window.localStorage.getItem("cal.ev.rfcInfo")).toBeNull();
     unmount();
     render(<StepDetailPanel hops={UC1_RUN} selected={4} onSelect={() => {}} />);
     expect(screen.getByTestId("rfc-toggle").getAttribute("aria-pressed")).toBe("false");
@@ -616,7 +618,7 @@ describe("reel request chip: path only, never cut", () => {
     const cur = [...css.matchAll(/\.rl2-thumb\[aria-current="step"\]\s*\{([^}]*)\}/g)].map((m) => m[1]).join(";");
     expect(cur).toMatch(/var\(--lane-stroke/);
     render(<MovieReel hops={[Q]} selected={1} onSelect={() => {}} />);
-    expect(screen.getByTestId("frame-1").style.getPropertyValue("--lane-stroke")).toContain("--sq-stroke-idp");
+    expect(screen.getByTestId("frame-1").style.getPropertyValue("--lane-stroke")).toContain("--sq-stroke-browser"); // the sender's lane (owner, 2026-12-06)
   });
 });
 

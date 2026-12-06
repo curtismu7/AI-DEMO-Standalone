@@ -11,7 +11,7 @@ import FlowView from "./FlowView";
 import TokensView from "./TokensView";
 import PingSpinner from "./PingSpinner";
 import { saveRun } from "./runFile";
-import { actorOf, laneVar, readPref, writePref } from "../evidence/lanes";
+import { actorOf, labPrefKey, laneVar, readPref, writePref } from "../evidence/lanes";
 
 // The evidence column of the standard agent-run page. Five views of ONE run, chosen with small chips (criterion 26): Sequence (the live
 // SequenceView, lanes drawn from the whole run via castHops so nothing shifts when a hop lands), Movie reel (a player), Topology (diagram-kit,
@@ -22,6 +22,7 @@ import { actorOf, laneVar, readPref, writePref } from "../evidence/lanes";
 //   hops       the whole run (castHops)             shown      the revealed slice (hops.slice(0, n))          started   a run exists
 //   selected / onSelect / onCloseDetail             decision   { outcome: "PERMIT"|"DENY"|"HOLD", text } after the run, else null
 //   views      subset of ["sequence","reel","topology","tokens","flow"] (default all five, in that order)   graph   diagram-studio graph for Topology (rule 17)
+//   expectAct  optional (token) => boolean: the lab says which tokens must name their actor in act; Tokens flags one that does not
 //   JsonView   the lab's pinned JsonPane (rule 24), used by the step detail and the boxes' details; Tokens has its own decoder and shows without it
 //   view       controlled: the view on show, or null for none (the lab keeps it, e.g. in Quick Config); with onView. Uncontrolled: defaultView
 //   viewContent { topology, tokens, sequence, reel }  the lab's own node for a view (its DiagramView, its TokenView); default: the shared ones
@@ -40,15 +41,16 @@ import { actorOf, laneVar, readPref, writePref } from "../evidence/lanes";
 //                this goes through context; the prop still works). Selecting a step never changes it. It is only the
 //                newest-unassociated-turn fallback: a completed AgentColumn turn supplies its own `call`.
 //   runKey identifies a new run: Topology remounts/recomputes layout; a same-cast replay keeps positions.
+//   labId        the lab's id for its remembered choices (Run record, Sequence and reel settings); default: AgentRunLayout's labId, else the page path
 //   real         the next run will be a Real one: the starter card names the real actors (a drawn run is named by its own hops).
 //   starterCast  actor ids of the starter card shown before the first run (default browser, idp, agent, gateway, authorize, mcp), or [{ id, label }]
 //   Before the first run the column is never blank (owner amendment 1): a starter card with the cast and, under each view chip, a line saying what
 //   draws there. A view the lab supplies in viewContent keeps its own content; the card goes when the run starts.
 const ALL = ["sequence", "reel", "topology", "tokens", "flow"];
 const AVAILABLE = ALL;
-// Every lab behind the lab-proxy shares one origin, so a remembered choice carries the lab's id: the first segment of the page path
-// (https://local.ping-devops.com:8443/<lab>/), or "root" for a lab served at "/".
-const labKey = (name) => `${name}:${(typeof window === "undefined" ? "" : window.location.pathname.split("/")[1]) || "root"}`;
+// Every lab behind the lab-proxy shares one origin, so a remembered choice carries the lab's id (criterion 26): the labId the lab gives
+// AgentRunLayout (or this column's own labId prop), else the first segment of the page path (https://local.ping-devops.com:8443/<lab>/),
+// or "root" for a lab served at "/" (lanes.js labPrefKey).
 const LABELS = { sequence: "Sequence", reel: "Movie reel", topology: "Topology", tokens: "Tokens", flow: "Flow" };
 const BANNER = { PERMIT: ["ALLOWED", "allow"], DENY: ["REFUSED", "deny"], HOLD: ["WAITING FOR APPROVAL", "wait"] };
 // An outcome this banner does not know is never read as ALLOWED: it shows its own word on a neutral card (a lab passes decision={null} when it has no verdict to claim).
@@ -66,8 +68,8 @@ const STARTER = {
 
 export default function EvidenceColumn({
   hops, shown, selected, onSelect, onCloseDetail, decision, started, views = ALL, graph, tokenKinds, view, onView, defaultView = "sequence",
-  viewContent = {}, JsonView, count, headerExtra, lead, replace, hint, working, onReplay, saveTurns, holds = "pause", starterCast = STARTER_CAST, onSkip, noViewText, children, real = false,
-  runKey = "", flowControls = true, stale = false, active = true, onCallChange,
+  viewContent = {}, JsonView, expectAct, count, headerExtra, lead, replace, hint, working, onReplay, saveTurns, holds = "pause", starterCast = STARTER_CAST, onSkip, noViewText, children, real = false,
+  runKey = "", flowControls = true, stale = false, active = true, onCallChange, labId: ownLabId,
 }) {
   const root = useRef(null);
   const panel = useRef(null);
@@ -77,7 +79,8 @@ export default function EvidenceColumn({
   const [full, setFull] = useState(null);
   const [showDetail, setShowDetail] = useState(false);
   // The run record table (criterion 26): a header toggle, off by default, remembered per lab.
-  const recordKey = labKey("cal.ev.record");
+  const labId = ownLabId ?? fold.labId;
+  const recordKey = labPrefKey("cal.ev.record", labId);
   const [record, setRecord] = useState(() => readPref(recordKey, (v) => v === "on" || v === "off", "off") === "on");
   const toggleRecord = () => setRecord((v) => { writePref(recordKey, v ? "off" : "on"); return !v; });
   const answer = () => { setFull(null); fold.onAnswer?.(); };
@@ -116,15 +119,15 @@ export default function EvidenceColumn({
   const inBar = (v) => !viewContent[v] && hops.length > 0 && (v === "sequence" || (v === "reel" && shown.length > 0));
   const tabRowTools = on && !inBar(on) && (detailsAvailable || !fullOn);
   const viewTools = (detailsAvailable || !fullOn) ? <>{detailsAvailable && <button type="button" aria-pressed={showDetail} onClick={() => setShowDetail((value) => !value)}>Details</button>}{!fullOn && <button ref={viewOpener} type="button" data-testid="evidence-fullscreen" aria-label="Full screen" onClick={() => { setShowDetail(false); setFull("view"); }}>Full screen</button>}</> : null;
-  const detailPanel = <StepDetailPanel hops={shown} selected={selected} onSelect={onSelect} onClose={onCloseDetail} onFullScreen={fullOn ? undefined : () => { setShowDetail(false); setFull("detail"); }} fullScreenRef={detailOpener} fullScreen={fullOn === "detail"} hot={on === "flow" ? ["decision", "outcome", "error"] : ["tool", "arguments", "status"]} />;
+  const detailPanel = <StepDetailPanel hops={shown} selected={selected} onSelect={onSelect} onClose={onCloseDetail} onFullScreen={fullOn ? undefined : () => { setShowDetail(false); setFull("detail"); }} fullScreenRef={detailOpener} fullScreen={fullOn === "detail"} hot={on === "flow" ? ["decision", "outcome", "error"] : ["tool", "arguments", "status"]} labId={labId} />;
   const content = (v) => {
     if (viewContent[v]) return viewContent[v];
     if (!hops.length) return <p className="ev-muted ev-starter__line" data-testid={`${v}-starter`}>{STARTER[v]}</p>;
-    if (v === "sequence") return <SequenceView hops={shown} castHops={hops} actorStrip={false} selected={selected} onSelect={onSelect} tools={viewTools} />;
-    if (v === "reel") return <div className="reel-main" aria-label="Movie reel"><MovieReel hops={shown} selected={selected} onSelect={onSelect} holds={holds} tools={viewTools} /></div>;
+    if (v === "sequence") return <SequenceView hops={shown} castHops={hops} actorStrip={false} selected={selected} onSelect={onSelect} tools={viewTools} labId={labId} />;
+    if (v === "reel") return <div className="reel-main" aria-label="Movie reel"><MovieReel hops={shown} selected={selected} onSelect={onSelect} holds={holds} tools={viewTools} labId={labId} /></div>;
     if (v === "topology") return <TopologyView hops={hops} shown={shown} selected={selected} onSelect={onSelect} graph={graph} JsonView={JsonView} runKey={runKey} />;
-    if (v === "flow") return <FlowView hops={hops} shown={shown} selected={selected} onSelect={onSelect} onCloseDetail={onCloseDetail} runKey={runKey} controls={flowControls === false ? null : typeof flowControls === "object" ? flowControls : {}} JsonView={JsonView} active={active} />;
-    return <TokensView shown={shown} selected={selected} onSelect={onSelect} tokenKinds={tokenKinds} JsonView={JsonView} />;
+    if (v === "flow") return <FlowView hops={hops} shown={shown} selected={selected} onSelect={onSelect} onCloseDetail={onCloseDetail} runKey={runKey} controls={flowControls === false ? null : typeof flowControls === "object" ? flowControls : {}} JsonView={JsonView} active={active} labId={labId} />;
+    return <TokensView shown={shown} selected={selected} onSelect={onSelect} tokenKinds={tokenKinds} JsonView={JsonView} expectAct={expectAct} />;
   };
   const panelContent = <>
     {!on && <p className="ev-muted" data-testid="no-view">{noViewText || "No evidence view is embedded. Pick a tab above."}</p>}
@@ -182,7 +185,7 @@ export default function EvidenceColumn({
               <div className="evtabs seg" role="group" aria-label="Evidence view" data-testid="evidence-tabs">
                 {shownViews.map((v) => <button key={v} type="button" aria-pressed={on === v ? "true" : "false"} aria-controls="evpanel" data-view={v} data-testid={`evtab-${v}`} onClick={() => choose(v)}>{LABELS[v]}</button>)}
               </div>
-              {tabRowTools && <><span className="ev-spacer" />{viewTools}</>}
+              {tabRowTools && <span className="evcol__tabend">{viewTools}</span>}
             </div>
             <div ref={panel} id="evpanel" role="region" aria-label={on ? `${LABELS[on]} view` : "Evidence view"} className={`evcol__panel ${fullOn ? "evcol__panel--full" : ""}`} data-testid="evpanel" data-view={on || "none"}>
               {panelContent}

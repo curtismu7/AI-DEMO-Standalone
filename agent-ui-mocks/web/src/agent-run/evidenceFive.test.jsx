@@ -8,6 +8,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import EvidenceColumn from "./EvidenceColumn";
 import TokensView from "./TokensView";
 import AgentColumn from "./AgentColumn";
+import AgentRunLayout from "./AgentRunLayout";
 import { installRightDragScroll } from "./rightDragScroll";
 
 const b64u = (v) => btoa(JSON.stringify(v)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -54,7 +55,7 @@ describe("Run record toggle", () => {
     expect(screen.queryByTestId("run-record")).toBeNull();
     fireEvent.click(toggle);
     expect(screen.getByTestId("run-record")).toBeTruthy();
-    expect(localStorage.getItem("cal.ev.record:lab-a")).toBe("on");
+    expect(localStorage.getItem("cal.ev.record:/lab-a/")).toBe("on");
     cleanup();
     window.history.replaceState({}, "", "/lab-b/");
     render(<EvidenceColumn {...base} />);
@@ -84,7 +85,7 @@ describe("a refused or held run reads the same everywhere (aeroguard-agent-gover
 
   it("a deny run: banner REFUSED, the deciding hops read Refused in the Run record and the reel, nothing reads Allowed", () => {
     window.history.replaceState({}, "", "/aeroguard/");
-    localStorage.setItem("cal.ev.record:aeroguard", "on");
+    localStorage.setItem("cal.ev.record:/aeroguard/", "on");
     render(<EvidenceColumn {...base} hops={deny} shown={deny} selected={3} decision={{ outcome: "DENY", text: "Refused by the gateway." }} defaultView="reel" />);
     expect(screen.getByTestId("verdict-banner")).toHaveTextContent("REFUSED");
     expect(words()).toEqual(["Sent", "Refused", "Refused"]);
@@ -97,7 +98,7 @@ describe("a refused or held run reads the same everywhere (aeroguard-agent-gover
 
   it("a terminal hold run: banner WAITING FOR APPROVAL, the held hops read Held, nothing reads Allowed, and the reel walks to the last hold", () => {
     window.history.replaceState({}, "", "/aeroguard/");
-    localStorage.setItem("cal.ev.record:aeroguard", "on");
+    localStorage.setItem("cal.ev.record:/aeroguard/", "on");
     function Col() {
       const [sel, setSel] = useState(3);
       return <EvidenceColumn {...base} hops={hold} shown={hold} selected={sel} onSelect={setSel} holds="terminal" decision={{ outcome: "HOLD", text: "Needs a person." }} defaultView="reel" />;
@@ -314,5 +315,80 @@ describe("Tokens encoded and decoded text is readable", () => {
     const card = screen.getByTestId("token-card-1");
     expect(card.textContent).not.toMatch(/lives 0 s|no expiry/);
     expect(card.textContent).toMatch(/expires 2033-05-18 03:33 UTC/);
+  });
+});
+
+// Mock v2 acceptance (2026-12-06), findings 3, 7 and 10.
+describe("round 2 (mock v2 acceptance)", () => {
+  const css = () => fs.readFileSync(path.join(process.cwd(), "src", "agent-run", "agent-run.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
+  const rules = (sel) => [...css().matchAll(new RegExp(`${sel}[^{,]*\\{([^}]*)\\}`, "g"))].map((m) => m[1]).join(";");
+
+  it("Tokens: the lifetime bar, the chain numbers and the chosen card are never the accent red (no token here failed a check)", () => {
+    render(<TokensView shown={hops} selected={null} onSelect={() => {}} />);
+    const card = screen.getByTestId("token-card-1");
+    const badge = card.querySelector(".tkc-card__top > span");
+    expect(badge.className).toBe("tkc-num"); // not the lab's .step-num, which a lab may paint in its accent
+    expect(rules("\\.tkc-num")).not.toMatch(/accent/);
+    expect(rules("\\.tkc-life__bar")).not.toMatch(/accent/);
+    expect(rules('\\.tkc-card\\[aria-pressed="true"\\]')).not.toMatch(/accent/);
+    // and it outranks the shared pressed-button underline (.evcol button[aria-pressed="true"]: an accent line), which a bare
+    // .tkc-card[aria-pressed] lost to in the browser
+    expect(css()).toMatch(/\.evcol \.tkc-card\[aria-pressed="true"\][^{]*\{[^}]*box-shadow: 0 0 0 1px var\(--text\)/);
+  });
+
+  it("Sequence's actor boxes keep their 3 px lane outline inside the evidence column (owner, 2026-12-06): never thinned there", () => {
+    expect(rules("\\.evcol \\.sq-lbox")).toMatch(/stroke-width: 3/);
+    expect(rules("\\.evcol \\.sq-lbox")).not.toMatch(/stroke-width: 1\.5/);
+    // and in full lane colour (owner, 2026-12-06: "remove the filter"): no saturate() greys the outlines, actors, lifelines or notes
+    expect(css()).not.toMatch(/\.evcol \.sq-[a-z]+[^{]*\{[^}]*saturate\(/);
+  });
+
+  it("Full screen never sits on a row of its own: before a run it stays at the end of the view-tab row, which never wraps it away", () => {
+    render(<EvidenceColumn hops={[]} shown={[]} started={false} selected={null} onSelect={() => {}} />);
+    const fs1 = screen.getByTestId("evidence-fullscreen");
+    expect(fs1.parentElement.className).toBe("evcol__tabend");
+    expect(rules("\\.evcol__tabrow")).toMatch(/flex-wrap: nowrap/);
+    expect(rules("\\.evcol__tabrow > \\.evtabs")).toMatch(/flex: 1 1 0/);
+    expect(rules("\\.evcol__tabend")).toMatch(/flex: none/);
+  });
+
+  it("Full screen in Sequence's toolbar and the step detail stays on the first line: its own end group, beside a wrapping group", () => {
+    render(<EvidenceColumn {...base} selected={1} />);
+    const bar = screen.getByRole("toolbar", { name: "Sequence controls" });
+    const fsBtn = within(bar).getByTestId("evidence-fullscreen");
+    expect(fsBtn.parentElement.className).toBe("sq-bar__end");
+    expect(bar.querySelector(":scope > .sq-bar__main")).not.toBeNull();
+    const detailFs = screen.getByTestId("detail-fullscreen");
+    expect(detailFs.parentElement.className).toBe("sdp__end");
+    const ev = fs.readFileSync(path.join(process.cwd(), "src", "evidence", "evidence.css"), "utf8").replace(/\s+/g, " ");
+    expect(ev).toMatch(/\.sq-bar__main \{[^}]*flex: 1 1 0/);
+    expect(ev).toMatch(/\.sq-bar__end \{[^}]*flex: none/);
+    expect(ev).toMatch(/\.sdp__headmain \{[^}]*flex: 1 1 0/);
+    expect(ev).toMatch(/\.sdp__end \{[^}]*flex: none/);
+    // on a phone the main group dissolves into the header so its controls take the full width under the title line, not one per line
+    expect(ev).toMatch(/@media \(max-width: 600px\) \{[^@]*\.sdp__headmain \{ display: contents; \}[^@]*\.sdp__headmain > \.ev-spacer \{ order: 3; flex: 0 0 100%/);
+  });
+
+  it("storage per lab: the labId the lab gives AgentRunLayout keys the Run record, Sequence's zoom, text size and speed, and the fold", () => {
+    window.history.replaceState({}, "", "/"); // a lab at the origin root that passes its own id
+    render(<AgentRunLayout labId="/poppy-demo/" agent={<AgentColumn agent={{ initials: "A", name: "Agent" }} turns={[]} starter={{ title: "Hi", blurb: "x" }} composer={{ kind: "chat", onSubmit: () => {} }} />}
+      evidence={<EvidenceColumn {...base} />} />);
+    fireEvent.click(screen.getByTestId("toggle-run-record"));
+    expect(localStorage.getItem("cal.ev.record:/poppy-demo/")).toBe("on");
+    expect(localStorage.getItem("cal.ev.record:/")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "large text" }));
+    expect(localStorage.getItem("cal.ev.seq.font:/poppy-demo/")).toBe("large");
+    expect(localStorage.getItem("cal.ev.seq.zoom2:/poppy-demo/")).toBe("fit");
+    expect(localStorage.getItem("cal.ev.seq.font")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Fold the agent"));
+    expect(localStorage.getItem("agent-run.folded:/poppy-demo/")).toBe("true");
+    expect(localStorage.getItem("agent-run.folded:/")).toBeNull();
+  });
+
+  it("storage per lab without a labId: the page path's first segment, as before", () => {
+    window.history.replaceState({}, "", "/lab-z/");
+    render(<EvidenceColumn {...base} />);
+    fireEvent.click(screen.getByRole("button", { name: "small text" }));
+    expect(localStorage.getItem("cal.ev.seq.font:/lab-z/")).toBe("small");
   });
 });

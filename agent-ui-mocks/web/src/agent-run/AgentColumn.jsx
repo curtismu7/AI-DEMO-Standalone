@@ -10,7 +10,7 @@ import CopyButton from "./CopyButton";
 import { isParked } from "./smartScroll";
 import { norm, tryNext } from "./tryNext";
 import { BUSY, BeatHost } from "./beatHost";
-import { readJSON, stepsKey, writeJSON } from "./agentPlacement";
+import { labKey, readJSON, stepsKey, writeJSON } from "./agentPlacement";
 
 // The agent column of the standard agent-run page: header, the Now line, starter or chat turns, a footer (chips), and the composer. It is presentational
 // and slot-based so a lab keeps everything its own column had: it passes what its engine produced and its own pieces, nothing here decides anything.
@@ -285,7 +285,8 @@ export default function AgentColumn({ agent, status = "ready", now, beat, starte
   if (onAnswer === undefined) onAnswer = foldContext.onAnswer;
   // Inside AgentRunLayout the Answer request arrives through context, so a lab's own wrapper around this column still gets it.
   const answerRequest = answerProp || foldContext.answerRequest || 0;
-  const foldKey = `agent-run.folded:${typeof window === "undefined" ? "page" : window.location.pathname}`;
+  // per lab (criterion 26): the labId the lab gives AgentRunLayout, else the page path's first segment, like the width and steps keys
+  const foldKey = labKey("folded", foldContext.labId);
   // The column starts OPEN (standard §1 criterion 20 and the approved mock). Only the visitor's own fold or unfold is remembered
   // per lab: a hold, Answer or Story opens the column for now and leaves that choice as it was.
   const [ownFold, setOwnFold] = useState(() => readPref(foldKey, (v) => v === "true" || v === "false", "false") === "true");
