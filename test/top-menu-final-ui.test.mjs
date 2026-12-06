@@ -58,6 +58,6 @@ test('the page-scroll gesture has one standard cursor: page-scroll-cursor.svg, u
     assert.ok(m, `${file}: the chord's cursor rule is missing`);
     return decodeURIComponent(m[1]);
   };
-  for (const file of ['shared/top-menu/top-menu.css', 'shared/agent-run/agent-run.css']) assert.equal(cursorOf(file), svg, `${file}: re-encode page-scroll-cursor.svg; never draw a second cursor`);
+  for (const file of ['shared/top-menu/top-menu.css', 'shared/agent-run/agent-run.css', 'agent-ui-mocks/web/src/top-menu/top-menu.css', 'agent-ui-mocks/web/src/agent-run/agent-run.css']) assert.equal(cursorOf(file), svg, `${file}: re-encode page-scroll-cursor.svg; never draw a second cursor`);
   assert.match(read('shared/top-menu/TopMenu.jsx'), /useEffect\(\(\) => installPageScroll\(\), \[\]\)/);
 });

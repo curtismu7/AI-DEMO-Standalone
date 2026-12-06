@@ -174,3 +174,31 @@ test('usage errors exit 2 with a usage line: --lab or --since without a value, a
     assert.match(r.stderr, /usage:/);
   }
 });
+
+test('a new copy that imports a file the lab lacks BLOCKS that lab (it would not build); a lab that carries the file is updated', () => {
+  const root = tmp('revendor-imports');
+  const m = path.join(root, 'meta');
+  const OLD = 'export default function TopMenu() { return null; }\n';
+  const NEW = 'import { installPageScroll } from "./pageScroll.js";\n// import "./not-a-real-import.js" in a comment is ignored\nexport default function TopMenu() { installPageScroll(); return null; }\n';
+  const DRAG_OLD = 'export function installRightDragScroll() {}\n';
+  const DRAG_NEW = 'export { installPageScroll as installRightDragScroll } from "../top-menu/pageScroll";\n';
+  repo(m, { 'shared/top-menu/TopMenu.jsx': OLD, 'shared/agent-run/rightDragScroll.js': DRAG_OLD });
+  const base = git(m, 'rev-parse', 'HEAD').trim();
+  write(m, { 'shared/top-menu/TopMenu.jsx': NEW, 'shared/top-menu/pageScroll.js': 'export const installPageScroll = () => {};\n', 'shared/agent-run/rightDragScroll.js': DRAG_NEW });
+  git(m, 'add', '--all');
+  git(m, 'commit', '-qm', 'page scroll');
+  const L = path.join(root, 'labs');
+  const pin = (name) => `${sha(OLD)}  standalone/${name}/web/src/top-menu/TopMenu.jsx\n`;
+  repo(path.join(L, 'labLacks'), { 'web/src/top-menu/TopMenu.jsx': OLD, 'web/src/top-menu/top-menu.sha256': pin('labLacks') });
+  repo(path.join(L, 'labHas'), { 'web/src/top-menu/TopMenu.jsx': OLD, 'web/src/top-menu/pageScroll.js': 'x\n', 'web/src/top-menu/top-menu.sha256': pin('labHas') });
+  repo(path.join(L, 'labAgentOnly'), { 'web/src/agent-run/rightDragScroll.js': DRAG_OLD });
+  const r = spawnSync('node', [SCRIPT, '--root', L, '--shared', path.join(m, 'shared'), '--since', base, '--json', '--apply'], { encoding: 'utf8' });
+  assert.equal(r.status, 1, r.stderr);
+  const out = JSON.parse(r.stdout);
+  const res = (n) => out.results.find((x) => x.lab === n);
+  assert.match(res('labLacks').blocked.join('\n'), /imports \.\/pageScroll\.js, which this lab does not carry/);
+  assert.equal(fs.readFileSync(path.join(L, 'labLacks', 'web/src/top-menu/TopMenu.jsx'), 'utf8'), OLD); // nothing written
+  assert.match(res('labAgentOnly').blocked.join('\n'), /imports \.\.\/top-menu\/pageScroll/);
+  assert.equal(res('labHas').blocked.length, 0);
+  assert.equal(fs.readFileSync(path.join(L, 'labHas', 'web/src/top-menu/TopMenu.jsx'), 'utf8'), NEW);
+});

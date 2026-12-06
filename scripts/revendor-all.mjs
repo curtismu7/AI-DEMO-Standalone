@@ -26,6 +26,7 @@
  *     .md, Dockerfile, an unrecognised *.sha256 line, ...) -> BLOCKED: NOTHING is written for that lab (a new copy with
  *     a stale reference would break it). Reported, not guessed.
  * To roll a change out to every lab (branch, commit, push, PR, merge, pin), use scripts/rollout-palette.mjs, which runs this.
+ * A new copy whose relative imports name a file the lab lacks BLOCKS the lab (it would not build).
  * It never adds a file a lab does not already carry, skips labs that are not checked out or have uncommitted tracked
  * changes, and never commits or pushes. Exit 1 if anything was BLOCKED, 2 on a usage error.
  */
@@ -143,6 +144,23 @@ function planPins(lab, item, read) {
   return { edits, blocked, notes };
 }
 
+const JS_EXT = new Set(['.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx']);
+/**
+ * Relative imports in a new shared copy that this lab does not carry. A copy that imports a file the lab lacks would break
+ * its build (TopMenu.jsx -> ./pageScroll.js, agent-run/rightDragScroll.js -> ../top-menu/pageScroll), and this tool never adds
+ * files, so such a lab is BLOCKED: vendor the new file with the lab's sweep PR first.
+ */
+function missingImports(lab, f, cur) {
+  if (!JS_EXT.has(path.extname(f))) return [];
+  const text = cur.toString('utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const specs = [...text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["'](\.{1,2}\/[^"']+)["']/g)].map((m) => m[1]);
+  const base = path.dirname(path.join(lab, f));
+  return [...new Set(specs)].filter((spec) => {
+    const p = path.resolve(base, spec);
+    return ![p, ...[...JS_EXT, '.json', '.css'].map((e) => p + e), ...[...JS_EXT].map((e) => path.join(p, 'index' + e))].some((c) => fs.existsSync(c) && fs.statSync(c).isFile());
+  });
+}
+
 function processLab(name, lab, changed, opts) {
   const res = { lab: name, status: 'ok', updates: [], inSync: 0, diverged: [], blocked: [], notes: [], pins: [] };
   if (!fs.existsSync(path.join(lab, '.git'))) return { ...res, status: 'skipped: not checked out' };
@@ -164,6 +182,8 @@ function processLab(name, lab, changed, opts) {
     const plan = planPins(lab, item, (pf) => (typeof writes.get(pf) === 'string' ? writes.get(pf) : fs.readFileSync(path.join(lab, pf), 'utf8')));
     res.notes.push(...plan.notes);
     if (plan.blocked.length) { res.blocked.push(...plan.blocked.map((b) => `${f} (${b})`)); continue; }
+    const missing = missingImports(lab, f, item.cur);
+    if (missing.length) { res.blocked.push(`${f} (the new copy imports ${missing.join(', ')}, which this lab does not carry: vendor it first)`); continue; }
     writes.set(f, item.cur);
     res.updates.push({ file: f, kind: path.extname(f).slice(1) || 'file', from: item.old.slice(0, 8), to: item.now.slice(0, 8) });
     for (const [pf, text] of plan.edits) {

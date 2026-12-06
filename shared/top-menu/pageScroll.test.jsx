@@ -45,9 +45,14 @@ describe("the page-scroll gesture (criterion 27)", () => {
     try {
       chord();
       expect(html().classList.contains("rds-dragging")).toBe(true);
+      let atWindow = 0;
+      const later = () => { atWindow += 1; }; // a window capture listener added after the gesture's (React Flow and React register late too)
+      window.addEventListener("wheel", later, true);
       const e = wheel({ deltaY: 120, deltaX: 30 }, panel);
+      window.removeEventListener("wheel", later, true);
       expect(e.defaultPrevented).toBe(true);
       expect(seen).toBe(0);
+      expect(atWindow).toBe(0);
       expect(top).toBe(220);
       expect(left).toBe(30);
     } finally { off(); }
@@ -68,11 +73,45 @@ describe("the page-scroll gesture (criterion 27)", () => {
     const off = installPageScroll();
     try {
       chord();
-      wheel({ deltaY: 100 }, panel);
+      wheel({ deltaY: 100, clientY: 200 }, panel); // a real wheel event carries the pointer's position
       expect(top).toBe(200);
       move(150); // dragged 50 px up: the page moves 50 px further down
       expect(top).toBe(250);
     } finally { off(); }
+  });
+
+  it("a wheel turn past the top leaves no dead zone: the next drag moves the page at once (the browser clamps scrollTop)", () => {
+    Object.defineProperty(panel, "scrollTop", { configurable: true, get: () => top, set: (v) => { top = Math.max(0, v); } });
+    top = 0;
+    const off = installPageScroll();
+    try {
+      chord(); // pointer at y 200
+      wheel({ deltaY: -300, clientY: 200 }, panel); // already at the top: nothing moves
+      expect(top).toBe(0);
+      move(150); // dragged 50 px up: the page moves 50 px down straight away
+      expect(top).toBe(50);
+    } finally { off(); }
+  });
+
+  it("listens to the wheel only while the chord is held, so ordinary scrolling is never held up by a non-passive listener", () => {
+    const added = [];
+    const removed = [];
+    const add = window.addEventListener;
+    const rem = window.removeEventListener;
+    window.addEventListener = function (type, ...rest) { if (type === "wheel") added.push(type); return add.call(this, type, ...rest); };
+    window.removeEventListener = function (type, ...rest) { if (type === "wheel") removed.push(type); return rem.call(this, type, ...rest); };
+    const off = installPageScroll();
+    try {
+      expect(added.length).toBe(0);
+      chord();
+      expect(added.length).toBe(1);
+      up(1);
+      expect(removed.length).toBe(1);
+    } finally {
+      off();
+      window.addEventListener = add;
+      window.removeEventListener = rem;
+    }
   });
 
   it("releasing one button ends the chord: the next wheel goes to the canvas again", () => {
