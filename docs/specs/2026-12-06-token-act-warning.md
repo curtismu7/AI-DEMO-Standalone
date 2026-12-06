@@ -9,7 +9,7 @@ airguard-LAB's own Tokens view says "NO act claim" when a token should name the 
 - `EvidenceColumn` and `TokensView` take an optional `expectAct(token)`. The lab decides; the kit never guesses. `token` is the chain entry (`role`, `payload`, `header`, `raw`, `seen`, `firstHop`, `masked`, `unreadable`). For a masked or unreadable token `payload` is null, so a lab decides by `role` or `firstHop` (or reads `payload?.`); an `expectAct` that throws counts as "not expected".
 - `tokenChain.js` exports `actCheck(token, expectAct)`, which returns one of:
   - `null`: no `expectAct`, it is not a function, it returned falsy, or it threw. No mark on the card.
-  - `"present"`: `act` is an object naming an actor (`sub` or `client_id`, a non-empty string). Nothing new on the card; the acting chain shows as today.
+  - `"present"`: `act` is an object naming an actor (`sub` or `client_id`, a non-empty string or a finite number; the acting chain uses the same rule). Nothing new on the card; the acting chain shows as today.
   - `"missing"`: the token is decoded and `act` is absent, or names no actor (not an object, `{}`, a blank `sub`).
   - `"unchecked"`: the token is masked or unreadable, so the page cannot read its claims.
 - The card shows, for `missing`: "No act claim: this token should name the agent acting for the user, and it does not." For `unchecked`: "Should carry an act claim; this page cannot read the token, so it is not checked." The token's detail repeats the line. Colours: `missing` uses the warning tint (`--warn-bg`) with a 1px `--status-warn` edge (the tint alone matches the card), and `unchecked` a 1px dashed outline in the muted text colour. On a `missing` card the acting chain is not shown, so a nameless `act` never reads "acting chain: alice → ?" beside "No act claim". Red stays for refusals only (owner rule). The words carry the meaning, never the colour alone.
@@ -17,6 +17,7 @@ airguard-LAB's own Tokens view says "NO act claim" when a token should name the 
 ## Acceptance
 1. With no `expectAct`, the Tokens view renders exactly as before.
 2. A decoded token the lab expects to carry `act`: no `act` gives the missing line; a valid `act` gives no line; `act: {}` or `act: { sub: "" }` gives the missing line.
+2a. A numeric actor (`act: { client_id: 12345 }`) is present. Beside the missing line, nested actors that are named still show in the acting chain (`act: { act: { sub: "agent-1" } }`); a chain that names no one is hidden.
 3. A masked token the lab expects to carry `act` gives the unchecked line, never "missing".
 4. An `expectAct` that throws, or is not a function, gives no line and no crash.
 5. `EvidenceColumn` passes `expectAct` through to the Tokens view.
