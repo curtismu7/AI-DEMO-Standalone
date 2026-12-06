@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import ErrorBoundary from "../error-boundary/ErrorBoundary";
+import { BeatHost } from "./beatHost";
 
 export const DEFAULT_BEAT_STEPS = ["Request", "Policy", "Human", "Receipt", "Executed"];
 
@@ -99,8 +100,9 @@ function BeatContent({
     setAnnouncement(phase ? `${phase}: ${typeof title === "string" ? title : "Approval state changed"}` : "");
   }, [phase]);
 
+  // Resolves true when the lab accepted the answer, false when it failed or was refused (Start over reads it: criterion 25).
   const run = (callback) => {
-    if (pending.current || typeof callback !== "function") return;
+    if (pending.current || typeof callback !== "function") return Promise.resolve(false);
     const call = active.current.call;
     const thisGeneration = generation;
     const currentCall = () => mounted.current && active.current.generation === thisGeneration;
@@ -112,22 +114,33 @@ function BeatContent({
       pending.current = false;
       setBusy(false);
     };
-    try {
-      Promise.resolve(callback(currentCall)).then((result) => {
-        if (result === false) throw new Error("The server did not accept the response.");
-        unlock();
-      }).catch((reason) => {
-        if (!currentCall() || active.current.call !== call) return;
-        unlock();
-        setError(errorText(reason));
-        setAnnouncement(`Action failed: ${errorText(reason)}`);
-      });
-    } catch (reason) {
+    const fail = (reason) => {
       unlock();
       setError(errorText(reason));
       setAnnouncement(`Action failed: ${errorText(reason)}`);
-    }
+    };
+    return new Promise((settle) => {
+      try {
+        Promise.resolve(callback(currentCall)).then((result) => {
+          if (result === false) throw new Error("The server did not accept the response.");
+          unlock();
+          settle(true);
+        }).catch((reason) => {
+          if (currentCall() && active.current.call === call) fail(reason);
+          settle(false);
+        });
+      } catch (reason) {
+        fail(reason);
+        settle(false);
+      }
+    });
   };
+
+  // Start over (criterion 25) denies through this card, so a failed deny leaves it pending with its reason and Try again.
+  const host = useContext(BeatHost);
+  const denyNow = useRef(null);
+  denyNow.current = onDeny ? () => run(onDeny) : null;
+  useEffect(() => (host && onDeny ? host.register(() => denyNow.current ? denyNow.current() : Promise.resolve(false)) : undefined), [host, Boolean(onDeny)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const approve = () => {
     if (answeredRef.current && onPoll) {
