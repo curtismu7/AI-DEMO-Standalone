@@ -2162,7 +2162,17 @@ function ruleP9(u) {
     }
   }
   if (!(groups.get(null) || { list: [] }).list.length) {
-    const content = own.filter((e) => isButtonEl(e) && !isTabLike(e) && !inShellChrome(e) && !inDialog(e) && !inNotice(e));
+    let content = own.filter((e) => isButtonEl(e) && !isTabLike(e) && !inShellChrome(e) && !inDialog(e) && !inNotice(e));
+    // The family chat kit (rule 31: the chat is the interface): its composer buttons are the
+    // chat's own actions, judged by the kit, not a competing page-action group. The Send is the
+    // view's primary (marked by its stable data-testid — the panel is vendored byte for byte),
+    // and the starters are its suggestion chips. Only the panel's own buttons are exempt: a lab
+    // button beside the chat still needs a primary of its own.
+    const kitButtons = content.filter((e) => attrText(e, 'data-testid') === 'chat-send' || hasClass(e, /^chat-agent__starter$/));
+    if (kitButtons.length && kitButtons.length === content.length) {
+      return PASS(R);
+    }
+    content = content.filter((e) => !kitButtons.includes(e));
     if (content.length) return mk(R, 'DRIFT', `${uniqLocs(content.map((e) => loc(e))).length} button(s) (first at ${fmt(loc(content[0]))}) but none is the primary action`, [loc(content[0], 'no primary')]);
     return mk(R, 'INFO', 'no action buttons on this page');
   }
