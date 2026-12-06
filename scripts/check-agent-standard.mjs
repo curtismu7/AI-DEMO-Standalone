@@ -400,10 +400,26 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
   return { lab: name, dir: lab, criteria };
 }
 
-// Comments blanked (newlines kept, so lines still match): a tag named in a comment is not rendered. `//` after a `:` is a URL.
-export const blankComments = (text) => text
-  .replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '))
-  .replace(/(^|[^:\\])\/\/[^\n]*/g, (c, pre) => pre + ' '.repeat(c.length - pre.length));
+// Comments blanked (newlines kept, so lines still match): a tag named in a comment is not rendered. Strings are skipped, so
+// "web/src/*" or "//cdn" is not a comment; a quote opens a string only where an expression can start (not "Don't" in JSX text).
+export function blankComments(text) {
+  const out = text.split('');
+  const blank = (a, b) => { for (let k = a; k < b; k += 1) if (out[k] !== '\n') out[k] = ' '; };
+  let i = 0;
+  while (i < text.length) {
+    const c = text[i];
+    if (c === '/' && text[i + 1] === '/') { const e = text.indexOf('\n', i); const end = e < 0 ? text.length : e; blank(i, end); i = end; continue; }
+    if (c === '/' && text[i + 1] === '*') { const e = text.indexOf('*/', i + 2); const end = e < 0 ? text.length : e + 2; blank(i, end); i = end; continue; }
+    if (c === '`' || ((c === '"' || c === "'") && /[\s(,=:[!&|?{}+;]/.test(text[i - 1] || ' '))) {
+      i += 1;
+      while (i < text.length && text[i] !== c) { if (text[i] === '\\') i += 1; if (c !== '`' && text[i] === '\n') break; i += 1; }
+      i += 1;
+      continue;
+    }
+    i += 1;
+  }
+  return out.join('');
+}
 
 // The JSX elements in an `extra` value, nested ones too: [{ tag, attrs }]. A `<` opens a tag only where an expression can
 // start, so `n < max` is a comparison.

@@ -348,6 +348,11 @@ test('28.css: lab CSS on the bar fails with file:line; generic names and the sha
   assert.equal(status(lab28(({ w }) => w('web/src/styles/standalone-ui.css', `${SHEET28}/* lab tweak */\n`)), '28.css'), 'FAIL');
 });
 
+test('28: comment markers inside strings do not hide tags', () => {
+  const r = lab28(({ app }) => app((a) => `import TopMenu from "./top-menu/TopMenu.jsx";\nconst glob = "web/src/*";\nconst cdn = "//cdn.example/x"; const T = () => <TopMenu />;\n/** doc */\n${a}`));
+  assert.deepEqual(rows(r, '28.bar').filter((x) => x.status === 'FAIL').map((x) => x.where), ['web/src/App.jsx:3']);
+});
+
 test('28.theme: a second theme control fails; a handler named toggleTheme does not', () => {
   const r = lab28(({ w }) => w('web/src/Theme.jsx', 'export function ThemeToggle() { return <button data-testid="theme-toggle" />; }\n'));
   assert.equal(status(r, '28.theme'), 'FAIL');
