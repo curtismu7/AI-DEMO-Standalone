@@ -7,7 +7,7 @@ Let a lab put its own action immediately beside Send inside the shared composer'
 
 ## Acceptance criteria
 1. `composer.actions` is an optional React node rendered after Send, inside the chat form; no actions means byte-compatible behavior and markup structure for existing consumers.
-2. The supplied control remains a native keyboard-operable action, participates in normal responsive flex layout, and shares the composer's `busy` lock while Send/Run is held or running.
+2. The supplied control remains a native keyboard-operable action, participates in normal responsive flex layout, and shares the composer's `busy` lock while Send/Run is held or running. Its `aria-disabled` and described reason stay keyboard/screen-reader discoverable; a lab-supplied native `disabled` still wins.
 3. The existing text/history/send behavior and run composer are unchanged. The shared kit test suite proves the slot, keyboard click, busy behavior and no-slot compatibility.
 
 ## Unhappy paths
