@@ -23,3 +23,14 @@ if [ -n "$LONG" ]; then
   exit 1
 fi
 echo "ok: every proxy_pass resolves at request time"
+
+# The routing maps must key off $effective_lab (cookie OR the Referer's lab), never the bare
+# cookie: two labs open side-by-side rewrite the shared cookie and an older tab's /api calls
+# then land on the wrong lab (404 no-such-endpoint, owner hit 2026-12-06).
+for m in '$lab_upstream' '$lab_scheme' '$lab_prefix' '$lab_host'; do
+  case "$(grep -c "map \$effective_lab $m" "$CONF" 2>/dev/null)" in
+    1) : ;;
+    *) echo "FAIL: map $m is not keyed on \$effective_lab (see the referer-vs-cookie fix, 2026-12-06)" >&2; exit 1 ;;
+  esac
+done
+grep -q 'map \$http_referer \$referer_lab' "$CONF" || { echo "FAIL: the \$referer_lab map is missing (stale-cookie fix)" >&2; exit 1; }
