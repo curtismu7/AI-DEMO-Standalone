@@ -1,5 +1,10 @@
 # Two-button page scroll recipe (fleet sweep, §8h)
 
+> **Superseded 2026-12-06 by final UI standard criterion 27** (owner: one shared gesture for every page). Do not copy
+> `useTwoButtonScroll`. A lab gets the gesture by vendoring `shared/top-menu` (TopMenu.jsx, pageScroll.js, top-menu.css),
+> which its Agent + Evidence sweep PR does (`docs/HANDOFF-2026-12-06-agent-evidence-sweep.md`, step a). diagram-studio-LAB removes
+> its own hook and `canvas--grabbing` in that PR. The real-browser checks in step 4 below still apply, with left-then-right.
+
 Apply this identically to each lab that draws diagrams from diagram-studio data (rule 17). Reference
 implementation, merged and verified: `standalone/diagram-studio-LAB` PR #49 (`feat/two-button-scroll`,
 merge commit 29a608a) — files `web/src/useTwoButtonScroll.js`, `web/src/useTwoButtonScroll.test.jsx`,

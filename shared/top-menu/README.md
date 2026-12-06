@@ -17,10 +17,10 @@ Row: 1. `mode` — Mock | Real SEGMENTED control (neutral; Real shows a lock and
         visually hidden 600–1199px)
      4. `talkTrack` — talk-track/script toggle
      5. `shelfUrl` — Shelf link with the external icon (label hidden 600–1199px). A lab without the
-        URL at hand passes `shelf` instead (`true`, or `{ headers, credentials }` when every request
-        must carry the lab's headers): TopMenu asks the lab's `GET /api/shelf` (vendor
-        `shared/shelf-link-server`) once and shows the link when that returns a URL. The request sends cookies (`credentials`
-        defaults to `"same-origin"`), so behind the lab-proxy the `lab` cookie routes it to the lab
+        URL at hand passes `shelf` instead (`true`, or `{ apiUrl, headers, credentials }` for an opt-in
+        explicit path or when every request must carry the lab's headers). Without `shelf.apiUrl` TopMenu asks the lab's native `GET /api/shelf` (vendor
+        `shared/shelf-link-server`) once and shows the link when that returns a URL. With `shelf.apiUrl` that explicit URL is used instead. The request sends cookies (`credentials`
+        defaults to `"same-origin"`); without an explicit URL, the lab-proxy's `lab` cookie routes it to the lab
         itself. Use it in place
         of a `<ShelfLink/>` child, never with one
      6. `help` — the lab's documentation (icon button; a link when `href` is given, otherwise
@@ -60,3 +60,13 @@ fontSize state live in the app. `applyFontSize(step)` sets the root `--fs`; add
 `html { font-size: var(--fs, 16px); }` in the app stylesheet to make it take effect.
 
 Check the vendored copies: `scripts/check-top-menu.sh` in the meta repo.
+
+## Page scroll (criterion 27, owner 2026-12-06)
+
+`TopMenu` installs `pageScroll.js` once: hold the left button, then the right, and drag or turn the wheel to move the page (or the
+full-screen panel). Vendor `pageScroll.js` with `TopMenu.jsx` (it is imported) and pin it beside it. The cursor rule is in
+`top-menu.css`; its source is `page-scroll-cursor.svg` (reference only, not vendored). `shared/agent-run/rightDragScroll.js` re-exports
+the same function, and two installs share one set of listeners. Spec: `docs/specs/2026-12-06-page-scroll-one-gesture.md`.
+Known limit: the gesture adds its window wheel listener (capture) when the chord starts, so a window capture wheel listener that a page
+registered before that still sees the chord's wheel events. None exists in the kit or the labs today; if one is added, have it ignore
+events while `html.rds-dragging` is set.
