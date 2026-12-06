@@ -381,8 +381,9 @@ Static, per lab, PASS / FAIL / N/A with file:line, held labs only (same `--enfor
 - **No bar CSS:** lab CSS (not the vendored sheets) has no selector matching
   `.shell-bar`, `.shell-brand`, `.top-menu`, `.tbtn` or `.shell__menu` with any BEM suffix (`.shell-bar__nav`, `.tbtn__label`,
   `.tbtn--icon`), or exactly `.pop` or `.sheet` (pattern `CSS_28`; `.popover-card` and `.sheet-music` do not match). A
-  byte-equal copy of the shared sheet is not lab CSS.
-- **No second theme control:** no `ThemeToggle`, `data-testid="theme-toggle"` or `toggleTheme` in `web/src`.
+  copy of a shared stylesheet (the shared sheet, VerifyMark.css) at any version in history is not lab CSS.
+- **No second theme control:** no `ThemeToggle` or `data-testid="theme-toggle"` in lab code (a handler named `toggleTheme`
+  may feed the View menu).
 - **Browser-only (listed, not checked here):** order and types as rendered, heights, no wrap, colours; they run in
   `scripts/ui-walk.mjs` (§10).
 
