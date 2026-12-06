@@ -212,8 +212,8 @@ agent-audit-trail-LAB/story
 # 2026-11-16: legacy header -> shell-bar, batch 9: poppy-agent-tester-LAB (renamed poppy-demo-LAB) (3 pages), saas-access-LAB (9),
 # secrets-vault-LAB (9), observability-LAB (7) converted (0 drift); pingone-mcp-inspector-LAB (8) retired 2026-11-18 (merged into mfa-admin-mcp-LAB, entries removed);
 # their pins are bumped in the same PR.
+# 2026-12-05: poppy-demo-LAB (#76, #77; ce96258) converted to the final UI: the Agent run tab is a chat (criterion 21), so the old chat page is gone.
 poppy-demo-LAB/run
-poppy-demo-LAB/chat
 poppy-demo-LAB/diagram
 saas-access-LAB/request
 saas-access-LAB/approvals
