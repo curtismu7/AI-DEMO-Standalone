@@ -246,3 +246,104 @@ test('24.kit history: a version from before the marker fails, an older one since
   const side = git('log', '--diff-filter=A', '--format=%H', '--', 'shared/evidence/RunRecord.jsx').toString().trim().split('\n').pop();
   try { git('cat-file', '-e', `${side}:shared/agent-run/useAgentPlacement.js`); } catch { assert.equal(status(res(lab(vend(side))), '24.kit'), 'FAIL'); }
 });
+
+// ---------- criterion 28, one top menu ----------
+// A throwaway meta repo whose shared/top-menu has ShellBar.jsx (the marker), so these run whether or not ShellBar is on main.
+const META28 = path.join(TMP, 'meta28');
+const TM28 = { 'ShellBar.jsx': 'export default function ShellBar() { return null; }\n', 'TopMenu.jsx': 'export default function TopMenu() { return null; }\n',
+  'ReleaseNotes.jsx': 'export default () => null;\n', 'pageScroll.js': 'export const installPageScroll = () => () => {};\n', 'top-menu.css': '.top-menu { display: flex; }\n' };
+const SHEET28 = '.shell-bar .tbtn { color: var(--on-box); }\n.page { margin: 0; }\n';
+{
+  const git = (...a) => execFileSync('git', ['-C', META28, ...a], { stdio: 'ignore' });
+  fs.mkdirSync(path.join(META28, 'shared', 'top-menu'), { recursive: true });
+  fs.writeFileSync(path.join(META28, 'shared', 'standalone-ui.css'), SHEET28);
+  const crypto = await import('node:crypto');
+  let pin = '';
+  for (const [n, t] of Object.entries(TM28)) {
+    fs.writeFileSync(path.join(META28, 'shared', 'top-menu', n), t);
+    pin += `${crypto.createHash('sha256').update(t).digest('hex')}  ${n}\n`;
+  }
+  fs.writeFileSync(path.join(META28, 'shared', 'top-menu', 'top-menu.sha256'), pin);
+  git('init', '-q');
+  git('add', '.');
+  git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '-m', 'meta with ShellBar');
+}
+const HISTORY28 = makeHistory(META28);
+const BAR = `import ShellBar from "./top-menu/ShellBar.jsx";
+export default function App({ s }) {
+  return <ShellBar brand={{ mark: "HI", name: "HITL" }} nav={s.nav} mode={s.mode} theme={s.theme} />;
+}
+`;
+function lab28(edit = () => {}, name = `bar-${(n += 1)}-LAB`) {
+  const dir = path.join(TMP, name);
+  const w = (rel, text) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };
+  for (const [f, t] of Object.entries(TM28)) w(`web/src/top-menu/${f}`, t);
+  w('web/src/App.jsx', BAR);
+  w('web/src/styles/standalone-ui.css', SHEET28);
+  w('web/src/app.css', '.page { padding: 1rem; }\n.popover-card { margin: 0; }\n.sheet-music { margin: 0; }\n');
+  edit({ dir, w, app: (f) => w('web/src/App.jsx', f(BAR)) });
+  return checkLab(dir, { meta: META28, history: HISTORY28 });
+}
+const c28 = (r) => r.criteria['28'];
+
+test('28: N/A until the lab vendors ShellBar.jsx; a lab that meets it passes', () => {
+  assert.equal(c28(GOOD).status, 'N/A');
+  const good = lab28();
+  assert.equal(c28(good).status, 'PASS', JSON.stringify(c28(good).rows.filter((x) => x.status !== 'PASS')));
+});
+
+test('28.kit: an edited or missing top-menu file fails', () => {
+  const edited = lab28(({ dir }) => fs.appendFileSync(path.join(dir, 'web/src/top-menu/TopMenu.jsx'), '// tweak\n'));
+  assert.equal(status(edited, '28.kit'), 'FAIL');
+  assert.match(rows(edited, '28.kit')[0].msg, /TopMenu\.jsx differs/);
+  const missing = lab28(({ dir }) => fs.rmSync(path.join(dir, 'web/src/top-menu/ReleaseNotes.jsx')));
+  assert.match(rows(missing, '28.kit')[0].msg, /ReleaseNotes\.jsx missing/);
+});
+
+test('28.bar: no ShellBar fails; rendering TopMenu directly fails', () => {
+  assert.equal(status(lab28(({ app }) => app((a) => a.replace('<ShellBar ', '<header '))), '28.bar'), 'FAIL');
+  const direct = lab28(({ app }) => app((a) => `import TopMenu from "./top-menu/TopMenu.jsx";\n${a.replace('/>;', '/>;\n  // <TopMenu/> below\n')}export const Old = () => <TopMenu mode={null} />;\n`));
+  assert.equal(status(direct, '28.bar'), 'FAIL');
+  assert.ok(rows(direct, '28.bar').some((x) => /renders TopMenu directly/.test(x.msg) && /App\.jsx:\d+/.test(x.where)));
+});
+
+test('28.extra: an allowlisted extra passes; a banned, unlisted, select or primary extra fails; children fail', () => {
+  const withExtra = (v) => lab28(({ app }) => app((a) => a.replace('theme={s.theme}', `theme={s.theme} extra={${v}}`)));
+  assert.equal(status(withExtra('{ node: <WorkspaceSwitch value={s.ws} />, sheet: <WorkspaceSwitch sheet /> }'), '28.extra'), 'PASS');
+  for (const [v, re] of [['<ShelfLink />', /ShelfLink> is banned/], ['<StoryToggle prefix="x" />', /StoryToggle> is banned/], ['<SpeedPicker />', /not an allowlisted extra/],
+    ['<select value={s.v} />', /native <select>/], ['<button className="btn primary">Go</button>', /primary class/]]) {
+    const r = withExtra(v);
+    assert.equal(status(r, '28.extra'), 'FAIL', v);
+    assert.match(rows(r, '28.extra').find((x) => x.status === 'FAIL').msg, re);
+  }
+  assert.equal(status(withExtra('s.extra'), '28.extra'), 'NOTE');
+  const kids = lab28(({ app }) => app((a) => a.replace('theme={s.theme} />', 'theme={s.theme}><nav>Tabs</nav></ShellBar>')));
+  assert.match(rows(kids, '28.extra').find((x) => x.status === 'FAIL').msg, /ShellBar has children/);
+});
+
+test('28.css: lab CSS on the bar fails with file:line; generic names and the shared sheet copy do not', () => {
+  const r = lab28(({ w }) => w('web/src/app.css', '.page { padding: 1rem; }\n\n.shell-bar--std { background: red; }\n.top-menu__row .tbtn--icon { gap: 0; }\n.sheet { top: 0; }\n'));
+  const hits = rows(r, '28.css').filter((x) => x.status === 'FAIL');
+  assert.deepEqual(hits.map((x) => x.where), ['web/src/app.css:3', 'web/src/app.css:4', 'web/src/app.css:5']);
+  // .popover-card, .sheet-music and the byte-equal copy of the shared sheet (which styles .shell-bar .tbtn) pass
+  assert.equal(status(lab28(), '28.css'), 'PASS');
+  // an edited copy of the sheet is the lab's own CSS
+  assert.equal(status(lab28(({ w }) => w('web/src/styles/standalone-ui.css', `${SHEET28}/* lab tweak */\n`)), '28.css'), 'FAIL');
+});
+
+test('28.theme: a second theme control fails', () => {
+  const r = lab28(({ w }) => w('web/src/Theme.jsx', 'export function ThemeToggle() { return <button data-testid="theme-toggle" />; }\n'));
+  assert.equal(status(r, '28.theme'), 'FAIL');
+  assert.match(rows(r, '28.theme')[0].where, /web\/src\/Theme\.jsx:1/);
+});
+
+test('28: the meta checkout without ShellBar.jsx cannot pass a ShellBar lab', () => {
+  const noMark = path.join(TMP, 'meta-no-mark');
+  fs.mkdirSync(path.join(noMark, 'shared', 'top-menu'), { recursive: true });
+  fs.copyFileSync(path.join(META28, 'shared', 'top-menu', 'top-menu.sha256'), path.join(noMark, 'shared', 'top-menu', 'top-menu.sha256'));
+  const dir = path.join(TMP, 'bar-nomark-LAB');
+  for (const [f, t] of Object.entries(TM28)) { fs.mkdirSync(path.join(dir, 'web/src/top-menu'), { recursive: true }); fs.writeFileSync(path.join(dir, 'web/src/top-menu', f), t); }
+  fs.writeFileSync(path.join(dir, 'web/src/App.jsx'), BAR);
+  const r = checkLab(dir, { meta: noMark, history: makeHistory(noMark) });
+  assert.match(rows(r, '28.kit')[0].msg, /ShellBar\.jsx is not in this meta checkout/);
+});

@@ -11,7 +11,7 @@ name: Lab standards
 #
 # Add `with: { lab: <folder> }` only when the lab's folder in standalone/ differs from its repo name.
 # It runs, against the calling lab's checkout, with this repo's checkers at main:
-#   - scripts/check-agent-standard.mjs --enforce   criteria 24-27, including the kit pins (agent-run, evidence,
+#   - scripts/check-agent-standard.mjs --enforce   criteria 24-28, including the kit pins (agent-run, evidence,
 #                                                  diagram-kit, top-menu equal a shared version since each criterion)
 #   - scripts/check-ui-patterns.mjs                the lab's pages (enforced ones per scripts/ui-pattern-converted.txt)
 #   - scripts/check-chat-agents.mjs                the chat is the family chat (rules 21 + 31)
