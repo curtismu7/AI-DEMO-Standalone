@@ -3242,6 +3242,7 @@ const y1SharedNames = () => (y1Shared ||= new Set((() => { try { return fs.readd
 const Y1_STORY_OK = (name) => y1SharedNames().has(name) || name === 'captions.md' || /\.test\.[cm]?[jt]sx?$/.test(name);
 const Y1_ROUTE = /^story[-_]?route\.[cm]?[jt]s$/i;   // a lab's GET /api/story: it serves toApi(buildAutoStory(...)), nothing hand-written
 const Y1_SERVES = /["'`][^"'`\n]*\/api\/story["'`]/;   // a server file (outside web/) that names the /api/story route registers it, whatever its name
+const Y1_STORY_DIRS = new Set(['web/src/story', 'server/src/story']);   // the vendored folders; a story/ folder anywhere else (assets) is not judged
 function y1Scan(appDir) {
   const out = { files: [], routes: new Set(), tagged: false };
   const walk = (dir, depth) => {
@@ -3252,7 +3253,7 @@ function y1Scan(appDir) {
       const p = path.join(dir, e.name);
       const relp = path.relative(appDir, p).split(path.sep).join('/');
       if (e.isDirectory()) {
-        if (e.name === 'story') { try { for (const f of fs.readdirSync(p, { withFileTypes: true })) if (!f.isDirectory() && !Y1_STORY_OK(f.name)) out.files.push(`${relp}/${f.name}`); } catch { /* unreadable */ } continue; }
+        if (e.name === 'story') { if (!Y1_STORY_DIRS.has(relp)) continue; try { for (const f of fs.readdirSync(p, { withFileTypes: true })) if (!f.isDirectory() && !Y1_STORY_OK(f.name)) out.files.push(`${relp}/${f.name}`); } catch { /* unreadable */ } continue; }
         if (!SKIP_DIRS.has(e.name) && !VENDORED_DIRS.has(e.name)) walk(p, depth + 1);
         continue;
       }

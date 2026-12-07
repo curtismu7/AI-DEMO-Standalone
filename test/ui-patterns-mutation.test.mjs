@@ -206,6 +206,7 @@ const CASES = [
   ['Y1', 'clean-react', {}, { ...Y1_AUTO, 'server/src/story.ts': 'app.get("/api/story", (req, res) => res.json(captions));\n' }, 'DRIFT', 'a server file of any name that serves /api/story with words of its own'],
   ['Y1', 'clean-react', {}, { ...Y1_AUTO, 'server/src/routes/story.js': 'router.get(`/api/story`, (req, res) => res.json(steps));\n' }, 'DRIFT', 'a routes/story.js that serves /api/story by hand'],
   ['Y1', 'clean-react', {}, { ...Y1_AUTO, 'server/src/index.js': 'import { toApi, buildAutoStory } from "./story/autoScript.js";\napp.get("/api/story", (req, res) => res.json(toApi(buildAutoStory({}))));\n' }, 'PASS', 'the server registers /api/story with toApi'],
+  ['Y1', 'clean-react', {}, { ...Y1_AUTO, 'web/public/story/intro.json': '{}\n', 'web/src/assets/story/cover.svg': '<svg/>\n' }, 'PASS', 'a story assets folder outside web/src/story and server/src/story is not judged'],
   ['Y1', 'clean-react', {}, { ...Y1_AUTO, 'server/src/storyRoute.js': 'import { toApi, buildAutoStory } from "./story/autoScript.js";\nexport const route = (req, res) => res.json(toApi(buildAutoStory({})));\n', 'web/src/story/captions.md': '# Step: answer-1\n## Text\nx\n', 'web/src/story/story.css': '.story-bar { color: red; }\n' }, 'PASS', 'a story route that serves toApi, overrides and the vendored sheet'],
 ];
 
