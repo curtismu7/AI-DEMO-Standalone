@@ -36,7 +36,8 @@ const site = {
   fine: "Mock fares, made up for this lab.",
 };
 
-beforeEach(() => { localStorage.clear(); sessionStorage.clear(); window.history.replaceState(null, "", "/test-lab/"); });
+// A lab's test config may set VITE_START_VIEW="details" (README); these pinned tests start from the kit's own default whatever it says.
+beforeEach(() => { vi.stubEnv("VITE_START_VIEW", ""); localStorage.clear(); sessionStorage.clear(); window.history.replaceState(null, "", "/test-lab/"); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 describe("ConsumerStarter (29.8)", () => {
@@ -215,6 +216,17 @@ describe("useChatResume (29.9)", () => {
     }
     render(<Bare />);
     expect(rebuild).not.toHaveBeenCalled();
+  });
+  test("a turn that was on hold or still working is not rebuilt after a reload (review: a HITL hold never comes back)", () => {
+    for (const t of [{ id: 1, you: "pay the bill", ucId: "UC3", status: "held" }, { id: 1, you: "pay the bill", ucId: "UC3", outcome: "HITL_HOLD" }, { id: 1, you: "pay the bill", ucId: "UC3", working: true }]) {
+      saveChat(LAB, [t]);
+      expect(loadChat(LAB)[0]).toMatchObject({ ucId: "UC3", status: "done" });
+      const rebuild = vi.fn();
+      const { unmount } = render(<ResumeLab mode="mock" rebuild={rebuild} />);
+      expect(rebuild).not.toHaveBeenCalled();
+      unmount();
+      sessionStorage.clear();
+    }
   });
   test("a hand-off or a note is not rebuilt", () => {
     saveChat(LAB, [{ id: 1, you: "open the partner app", ucId: "UC47", status: "handoff" }]);
@@ -406,6 +418,21 @@ describe("ConsumerViews (29.1-29.3)", () => {
     expect(said()).toEqual(["book a business seat to Denver for $380"]);
     expect(run).toHaveBeenCalledTimes(1);
     expect(mounts).toBe(1);
+  });
+  test("a lab's own shellBar.extra is kept beside the view switch, in the row and in the sheet (review: it was dropped)", () => {
+    for (const extra of [{ node: <button type="button" data-testid="lab-extra">Run log</button>, sheet: <button type="button" data-testid="lab-extra-sheet">Run log</button> }, <button type="button" data-testid="lab-extra">Run log</button>]) {
+      const { unmount } = render(
+        <ConsumerViews labId={LAB} site={site} user="alex" prompts={prompts} onAsk={() => {}} agent={<AgentColumn agent={agent} turns={[]} composer={{ kind: "chat", onSubmit() {} }} />}
+          shellBar={{ brand: { mark: "PA", name: "PingAir" }, extra }} layoutProps={{ labId: LAB }} details={(slot) => <main>{slot}</main>} />,
+      );
+      const bar = screen.getByTestId("shell-bar");
+      expect(within(bar).getByTestId("lab-extra")).toBeInTheDocument();
+      expect(within(bar).getByTestId("extra-view-switch")).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId("menu-button"));
+      expect(screen.getByTestId("extra-view-switch-sheet")).toBeInTheDocument();
+      if (extra.sheet) expect(screen.getByTestId("lab-extra-sheet")).toBeInTheDocument();
+      unmount();
+    }
   });
   test("the view switch is the bar's one extra, neutral, in the row and in the phone sheet", () => {
     render(<ViewsLab />);
