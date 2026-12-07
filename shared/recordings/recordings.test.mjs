@@ -506,3 +506,12 @@ test('S6 crafted input cannot stall the scan: linear time, a 32 KB string cap, a
   assert.throws(() => scrubRun(rawHuge, OPTS), (e) => e instanceof ScrubError && /too large/.test(e.message));
   assert.equal(MAX_FILE_BYTES, 256 * 1024);
 });
+
+// ---------- Third review (2026-12-07, code review at 44a2d1fb): each case failed before its fix ----------
+test('T1 a session or device field that holds an object or a boolean does not refuse the capture', () => {
+  const rec = scrubRun(withBody({ session: { status: 'active', expires_in: 300 }, device: { type: 'phone' }, sid: true }), OPTS);
+  assert.deepEqual(rec.hops[1].response.body.device, { type: 'phone' });
+  assert.equal(rec.hops[1].response.body.sid, true);
+  const bad = structuredClone(rec); bad.hops[1].response.body.session = 'sess-4471';
+  assert.ok(findLeaks(bad, OPTS).some((l) => /session/.test(l)), 'a real session id string is still a leak');
+});

@@ -408,7 +408,8 @@ export function findLeaks(recording, opts = {}) {
   const visit = (v, where, depth = 0, k = '') => {
     if (depth > 60) return;
     if (k && WRITE_ONLY.has(k) && !(v == null || v === '' || v === '[write-only]')) found.add(`${where}: a secret under a secret-named key (credential)`);
-    else if (k && SESSION_KEYS.has(k) && v != null && v !== '' && !/^session-\d+$/.test(String(v))) found.add(`${where}: a session id that is not a placeholder (credential)`);
+    // Strings and numbers only, as the scrubber: a session object ({ status }) or a flag (sid: true) is walked like any other value.
+    else if (k && SESSION_KEYS.has(k) && (typeof v === 'string' || typeof v === 'number') && v !== '' && !/^session-\d+$/.test(String(v))) found.add(`${where}: a session id that is not a placeholder (credential)`);
     else if (k && !SESSION_KEYS.has(k) && secretKey(k) && !scrubbedSecret(v, k)) found.add(`${where}: a secret under a secret-named key (credential)`);
     if (k && ID_KEYS.has(k) && typeof v === 'string' && v.trim() && !PLACEHOLDER_UUID.test(v)) found.add(`${where}: an identifier that is not a placeholder (${k})`);
     if (typeof v === 'string') {
