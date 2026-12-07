@@ -99,6 +99,17 @@ Read the old handoff's batch 4 rows in full: they list what to swap, what to kee
 
 If one of these PRs has merged or closed by the time you finish 2a-2c, run step 1 for that lab; if nothing else clashes, do it after 2c and say so in the report. Otherwise list it as skipped.
 
+### 2e. Added 2026-12-07: unblock the agent-mcp-door-demo pin (do after 2c)
+
+Its PingAir PR #38 is merged, but the meta repo cannot pin it: the lab's main also carries its final-UI conversion (#37), and the meta `ui-patterns` check then fails the lab's `index` page on **V1**: `web/src/standalone-ui.css` is an older copy of `shared/standalone-ui.css`. (T5, `VerifyMark.css` 0.8rem, is listed too but is advisory, and that file is byte-identical to `shared/`: do not touch it.)
+
+1. Worktree `~/Development/pingair-swap-wt/sheet/agent-mcp-door-demo-LAB` on branch `fix/sheet-recopy` from the lab's `origin/main`.
+2. Copy `shared/standalone-ui.css` byte for byte from AI-DEMO-Standalone commit `405f9044f07e867de3f1c996856a0058d41d8d9d` (`git -C ~/Development/AI-DEMO-Standalone show 405f9044:shared/standalone-ui.css > web/src/standalone-ui.css`).
+3. Re-pin it in the lab: write the new sha256 into `scripts/standalone-ui.sha256`, and replace the canonical commit `da1b968c1eb3b4824cc2a685fb261a6a5669a052` with `405f9044f07e867de3f1c996856a0058d41d8d9d` in `scripts/repo.test.mjs` and `.github/workflows/ci.yml` (and anywhere else `git grep da1b968c` finds it for this sheet).
+4. Prove it: the lab's full tests green (rule 7 isolation), then the meta checker from a clean meta worktree (`git -C ~/Development/AI-DEMO-Standalone worktree add --detach <tmp> origin/main`, then `node <tmp>/scripts/check-ui-patterns.mjs --root ~/Development/pingair-swap-wt/sheet --app agent-mcp-door-demo-LAB`) must print `ENFORCED PASS agent-mcp-door-demo-LAB/index`; remove the tmp worktree after. The reviewer checked this result on 2026-12-07: FAIL before the copy, PASS after.
+5. Browser check (section 5): the sheet changed, so look at 1600px and 375px, light and dark, for anything that moved or clipped.
+6. PR titled "Re-copy the shared sheet at 405f9044 (ui-patterns V1)", body with the checker output and test counts; mark ready when green. Never merge, never pin. Tracker row: add "sheet fix PR #N open (ready)" to the agent-mcp-door-demo-LAB row.
+
 ### Already done (do not redo)
 
 Batch 1 (15), batch 2 (15 incl. progressive-trust-ladder #33 and hostile-mcp #37), hitl-mfa-lab (in its UI PR #112), and the three pilots. The tracker lists them.
