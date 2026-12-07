@@ -100,6 +100,7 @@ return (
 - The agent is mounted once and portalled into the view on screen (`AgentSlot`), so a view switch never re-mounts it or re-runs anything. The view switch is the ShellBar's one `extra`.
 - `AgentColumn` gains `live` (the lab's `useRevealedHops` result: the newest turn works while it plays), `panel` (the P5 control-panel slot, above the chips and composer,
   never reset by Start over) and `renderTurn(t, { showSteps, thinking, stepsNode, mark })`. The avatar is the Ping mark everywhere. Start over also clears the stored chat.
+- **Auto Story (A4, spec `docs/specs/2026-12-07-auto-story.md`):** pass `story={{ runHops: () => run.hops, held, answerHold, mode }}` and the Demo | Story control appears as top-menu T2; the walk (`shared/story/useAutoStory.js`) starts on the site, moves to details after the first answer and ends back on the site; Exit returns to the starting view and nothing is re-run. Prompts carry their Mock `outcome`; `site.story = { header, lead }`. This makes `agent-run` import `../story/useAutoStory.js`: vendor `shared/story` beside it.
 - The mode notice and other `overlays` render in every view, so the notice shows once on load, never over the first Show details.
 - Tests: set `test.env.VITE_START_VIEW = "details"` in the lab's vite config (its existing suites test the details page).
 
