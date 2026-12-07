@@ -1451,6 +1451,19 @@ describe("amendment 3: the tall column (the CSS is pinned)", () => {
     expect(wide).toMatch(/\.agentcol__dock \{[^}]*z-index: 2/);
     expect(wide).not.toMatch(/\.agentcol__dock \{[^}]*position: sticky/);
   });
+  test("an over-tall dock scrolls within itself and cannot collapse the transcript", () => {
+    const body = rule(".agentcol__body");
+    const scroll = rule(".agentcol__scroll");
+    const dock = rule(".agentcol__dock");
+    expect(body).toMatch(/flex: 1 0 160px/);
+    expect(body).toMatch(/min-height: 160px/);
+    expect(scroll).toMatch(/flex: 1 1 auto/);
+    expect(scroll).toMatch(/min-height: 160px/);
+    expect(dock).toMatch(/flex: 0 1 auto/);
+    expect(dock).toMatch(/min-height: 0/);
+    expect(dock).toMatch(/max-height: calc\(100dvh - 16rem\)/);
+    expect(dock).toMatch(/overflow-y: auto/);
+  });
   test("the composer itself is no longer the sticky piece (it could cover the chips); below 900px nothing is sticky or fixed-height", () => {
     expect(rule(".agentcol__compose")).not.toMatch(/sticky/);
     const before = cssText.slice(0, cssText.indexOf("@media (min-width: 900px)"));
