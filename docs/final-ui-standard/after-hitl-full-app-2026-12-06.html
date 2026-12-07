@@ -773,7 +773,7 @@ function well(t, m, hl, tone) { const lines = [...m.head, ...(m.body ? JSON.stri
 /* Kit round 5 (owner 2026-12-07, option A): the step's key facts, only those the step carries. Answered by: the sender of an answer, or the
    receiver of a call whose answer is in; Decided by: the recorded "by". Each token is decoded right under the raw value that carries it. */
 function factsOf(h) {
-  const c = callOf(S.hops.indexOf(h)), by = h.req.body && typeof h.req.body.by === "string" && h.req.body.by.trim() ? h.req.body.by.trim() : null;
+  const c = callOf(S.hops.indexOf(h)), b = h.req.body || {}, by = typeof b.by === "string" && b.by.trim() ? b.by.trim() : typeof b.decision === "string" && b.decision.trim() ? NODES[h.from].name() : null; // a decision step names its sender as the decider (owner 2026-12-07)
   const ans = h.answers ? NODES[h.from].name() : c && c.own && (c.ans >= 0 || stLine(h.res)) ? NODES[h.to].name() : null;
   return ans || by ? `<dl class="kv" aria-label="Key facts of this step" data-wn="26f">${ans ? `<dt>Answered by:</dt><dd>${esc(ans)}</dd>` : ""}${by ? `<dt>Decided by:</dt><dd>${esc(by)}</dd>` : ""}</dl>` : "";
 }
