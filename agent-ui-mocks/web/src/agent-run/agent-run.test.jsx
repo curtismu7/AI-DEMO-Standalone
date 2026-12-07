@@ -1451,6 +1451,16 @@ describe("amendment 3: the tall column (the CSS is pinned)", () => {
     expect(wide).toMatch(/\.agentcol__dock \{[^}]*z-index: 2/);
     expect(wide).not.toMatch(/\.agentcol__dock \{[^}]*position: sticky/);
   });
+  test("the desktop dock sizes to its content, with a height cap rather than a viewport-sized basis", () => {
+    const desktopDock = [...wide.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+      .filter(([, selectors]) => selectors.split(",").some((selector) => selector.trim() === ".agentcol__dock"))
+      .map(([, , declarations]) => declarations).join("\n");
+    expect(desktopDock).toMatch(/flex: 0 1 auto/);
+    expect(desktopDock).toMatch(/max-height: 50dvh/);
+    expect(desktopDock).not.toMatch(/flex: 0 1 (?!auto)/);
+    expect(desktopDock).toMatch(/(?:^|\s)flex-basis: auto(?:;|$)/);
+    expect(desktopDock).not.toMatch(/(?:^|\s)overflow(?:-x|-y)?\s*:/);
+  });
   test("an over-tall dock scrolls within itself and cannot collapse the transcript", () => {
     const body = rule(".agentcol__body");
     const scroll = rule(".agentcol__scroll");
