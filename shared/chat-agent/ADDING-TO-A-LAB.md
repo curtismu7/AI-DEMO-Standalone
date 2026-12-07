@@ -31,6 +31,12 @@ and `branding/ping-logo.png`, `server/src/chatAgent.js`, the pin). Then:
   copy the canonical pin and check `shasum -c` passes in the web folder;
 - the lab's pin test: hash each vendored file, compare to the pin (`assert.deepEqual(problems, [])`);
   copy the shape from the lab's other pin tests (top-menu, run-observability).
+- **Re-vendoring a lab that already has the chat (2026-12-06, the dancing Ping mark):** the kit gained
+  `PingSpinner.jsx`, `ping-spinner.css` and a `branding/` folder. A lab's existing `chat-agent.pin.test.js`
+  that hard-codes the file list (`["ChatPanel.jsx","chat-agent.css","chat-agent.test.jsx"]`) and the
+  folder listing goes red until you add them; update it in the same PR. Also add a check that
+  `web/public/branding/ping-logo.png` exists (jsdom never loads images, so no render test catches a
+  missing logo), and run the vendored `chat-agent.test.jsx` in the lab.
 - **Dependency:** the lab's `server/package.json` gains `@anthropic-ai/sdk` (only there; the web
   workspace does not need it). `npm install`, commit the lock.
 
