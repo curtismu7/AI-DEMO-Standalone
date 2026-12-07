@@ -1,5 +1,7 @@
 # Handoff: swap AirGuard Airlines for PingAir Airlines in 58 labs (2026-12-05)
 
+> **Start from [`HANDOFF-2026-12-07-pingair-finish.md`](HANDOFF-2026-12-07-pingair-finish.md)** (2026-12-07), which follows [`HANDOFF-TEMPLATE.md`](HANDOFF-TEMPLATE.md) and says which labs to do now. This page stays its recipe (§1) and per-lab notes (§3); its section numbers do not change.
+
 Written for: the building agent (Kimi Pro) that works alone, one lab at a time, and cannot ask the author questions. The coordinating session wrote this page and does not build these labs. **Owner:** curtismu7.
 
 **What this is.** The family's fictional airline is now **PingAir Airlines** (short name **PingAir**). The name lives in one shared file, `shared/brand/airlineBrand.js`; each lab copies that file and reads the name from it, so the next rename is a shared edit plus a re-copy. Three pilot labs are done and merged (privilege-rate-limit-LAB #13, gateway-suite-LAB #33, aeroguard-agent-governance-LAB #93) and pinned (AI-DEMO-Standalone #947). This page covers **step 2 of the rollout: the 58 labs that still say AirGuard Airlines on `main`** (sweep of 2026-12-05). The contract is the spec, `docs/specs/2026-12-05-pingair-brand.md` (criteria 1 to 8, unhappy paths, out of scope): read it first. The older airline spec `docs/specs/2026-11-28-airline-default-fleet.md` still holds for everything except the name (canonical cast, vertical id `airlines`, its recipe notes and traps).
