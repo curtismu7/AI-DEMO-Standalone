@@ -11,6 +11,7 @@
 import { createElement, useEffect, useRef, useState } from "react";
 import StoryBar from "./StoryBar.jsx";
 import { useStoryView } from "./StoryToggle.jsx";
+import "./story.css";   // the bar's look comes with the hook: a kit lab imports nothing for Story
 
 async function readOverrides(fetchImpl) {
   try {

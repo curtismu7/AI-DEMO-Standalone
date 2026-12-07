@@ -34,6 +34,18 @@ export function firstSentence(text) {
   return w.length > 25 ? `${w.slice(0, 25).join(' ')}…` : s;
 }
 
+// The Story bar is fixed at the bottom; a control the walk asks the viewer to press must never sit under it (or below it, off screen). Scroll the page up by the overlap
+// (plus a gap) and return how far it asked to move; 0 when there is no bar, no control or no overlap. The overlay does this on phones only.
+const BAR_GAP = 9;
+export function clearOfBar(el, bar, scrollBy) {
+  if (!el || !bar) return 0;
+  const r = el.getBoundingClientRect(); const b = bar.getBoundingClientRect();
+  if (!r.width || !b.width || r.bottom + BAR_GAP <= b.top) return 0;   // height only: the bar widens when it says "Your turn", after this runs
+  const dy = Math.ceil(r.bottom + BAR_GAP - b.top);
+  scrollBy({ top: dy, left: 0, behavior: 'instant' });
+  return dy;
+}
+
 // Fill the composer the way a person typing would, so the page's own state (React) sees it.
 function typeInto(el, text) {
   const proto = el.tagName === 'TEXTAREA' ? globalThis.HTMLTextAreaElement?.prototype : globalThis.HTMLInputElement?.prototype;
@@ -68,6 +80,8 @@ export function createAutoHost({ api, site, prompts, overrides = null, names = {
     const a = api(); const now = val(a.view); const want = wanted(s.view);
     if (s.view && (now === 'details') !== (want === 'details')) { a.setView(want); await sleep(SETTLE_MS); }
     for (let waited = 0; s.waitMs && s.target && !q(s.target) && waited < s.waitMs; waited += 100) await sleep(100);
+    const win = root?.defaultView || root?.ownerDocument?.defaultView;
+    if (s.prompt?.press && win) clearOfBar(q(s.prompt.press), root.querySelector?.('.story-bar'), (o) => win.scrollBy(o));
   };
   const answerText = () => {
     const el = q({ css: '[data-testid="turn-answer-text"]', last: true }) || q({ css: '[data-testid="turn-answer"]', last: true });
@@ -80,7 +94,7 @@ export function createAutoHost({ api, site, prompts, overrides = null, names = {
   const toEngine = (s) => ({
     ...s,
     target: !s.target ? undefined : s.trigger === 'run-done' && Number.isInteger(s.ask) ? () => (landedFor(s.ask) ? q(s.target) : null) : () => q(s.target),
-    before: s.view || s.waitMs ? prepare(s) : undefined,
+    before: s.view || s.waitMs || s.prompt?.press ? prepare(s) : undefined,
     live: s.live === 'answer' ? answerText : undefined,
   });
   const steps = built.steps.map(toEngine);
@@ -148,7 +162,7 @@ export function createAutoHost({ api, site, prompts, overrides = null, names = {
     },
     switchTab: () => {},
     runHops: () => { const h = api().runHops?.(); return Array.isArray(h) ? h : []; },
-    headerBottom: () => { const h = root?.querySelector?.('.shell-bar'); return h ? h.getBoundingClientRect().bottom : 0; },
+    headerBottom: () => { const h = root?.querySelector?.('.shell-bar'); return h ? Math.max(0, h.getBoundingClientRect().bottom) : 0; },   // scrolled off the top: 0
     header: () => root?.querySelector?.('.shell-bar') || null,
   };
 

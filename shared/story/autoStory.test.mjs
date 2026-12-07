@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { buildAutoStory, choosePrompts, runOutcome, decidingHop, chapters, expandInPlace, applyOverrides, toApi, FORMAT } from './autoScript.js';
 import { PHRASES, HOP_FIELDS, KIND_CLASS, NAMES, fieldsIn, phraseFor, nameOf, systemOf } from './storyPhrases.js';
-import { createAutoHost, resolveTarget, firstSentence } from './autoHost.js';
+import { createAutoHost, resolveTarget, firstSentence, clearOfBar } from './autoHost.js';
 import { parseOverrides, CaptionsError } from './captions.js';
 import { unreadable } from './hold.js';
 import { createStory } from './engine.js';
@@ -284,4 +284,26 @@ test('resolveTarget: hop rows by data-hop-index, the last answer, the first visi
   assert.equal(resolveTarget({ css: '[data-testid="site-panel"]' }, p.root, () => false), null, 'an invisible match is not a target');
   assert.equal(firstSentence('Your balance is 1,234. Anything else?'), 'Your balance is 1,234.');
   assert.equal(firstSentence('   '), undefined);
+});
+
+test('clearOfBar: a button under the Story bar is scrolled up above it; one clear of it, or with no bar, is left alone', () => {
+  const box = (top, bottom, left = 0, right = 100) => ({ getBoundingClientRect: () => ({ top, bottom, left, right, width: right - left, height: bottom - top }) });
+  const moved = [];
+  const scrollBy = (o) => moved.push(o.top);
+  assert.equal(clearOfBar(box(1040, 1080), box(1020, 1070), scrollBy), 69, 'Send hidden by the bar: up by its bottom - bar top + gap');
+  assert.deepEqual(moved, [69]);
+  assert.equal(clearOfBar(box(1083, 1123), box(1020, 1070), scrollBy), 112, 'below the bar, off screen: up as far');
+  assert.equal(clearOfBar(box(900, 940), box(1020, 1070), scrollBy), 0, 'above the bar');
+  assert.equal(clearOfBar(box(1040, 1080, 0, 100), box(1020, 1070, 500, 900), scrollBy), 69, 'beside the bar now: it widens once the step says Your turn');
+  assert.equal(clearOfBar(box(1040, 1080), null, scrollBy), 0, 'no bar');
+  assert.equal(clearOfBar(null, box(1020, 1070), scrollBy), 0, 'no button');
+  assert.deepEqual(moved, [69, 112, 69]);
+});
+
+test('headerBottom: a header scrolled off the top gives 0, not a negative offset (the engine warns on a negative one)', () => {
+  const p = page('details');
+  const made = createAutoHost({ api: () => p.api, site: SITE, prompts: PROMPTS.slice(0, 1), root: p.root, isVisible: () => true });
+  assert.equal(made.host.headerBottom(), 64);
+  p.root.querySelector('.shell-bar').getBoundingClientRect = () => ({ bottom: -43 });
+  assert.equal(made.host.headerBottom(), 0);
 });
