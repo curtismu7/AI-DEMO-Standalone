@@ -1300,8 +1300,9 @@ export function discoverPages(appDir, cache = new FileCache()) {
       // single-page app
       const { views } = detectViews(cache, [], entry, htmlRoot, rel);
       // A vendored component (shared/gateway-trace, ...) that a page renders behind a mode check looks like a routed view to viewEvidence():
-      // it is pinned byte for byte, so it is never a page of its own.
-      for (const vf of [...views.keys()]) if (isVendoredFile(appDir, vf)) views.delete(vf);
+      // it is pinned byte for byte, so it is never a page of its own. Page discovery stays by folder (page ids do not move); the rules
+      // still judge such a file by its bytes (isVendoredFile in buildUnit).
+      for (const vf of [...views.keys()]) if (isVendoredPath(appDir, vf)) views.delete(vf);
       // No switch between pages is left, only conditions inside one (`entry.outcome === 'held' && <ApproveButtons/>`): the app is one page,
       // "index", not a page named after the condition (muse-LAB after #60 lost its allowlisted index page that way).
       if (views.size && [...views.values()].every((v) => v.weak)) views.clear();
