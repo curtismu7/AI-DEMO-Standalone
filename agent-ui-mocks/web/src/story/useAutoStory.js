@@ -6,7 +6,8 @@
 //   const auto = useAutoStory({ labId, site, prompts, api, enabled });
 //   <ShellBar ... demoStory={auto.demoStory} />  {auto.bar}
 //     api        the view interface (autoHost.js): { view, setView, sendPrompt, answerHold, runHops, busy, held, mode, modeKnown }, a new object each render is fine.
-//                Story never starts until modeKnown is true (a Story remembered across a reload waits for the lab's /api/info); anything but mode 'mock' is Real.
+//                Story never starts until modeKnown is true and mode is 'mock' or 'real' (a Story remembered across a reload waits for the lab's
+//                /api/info; when /api/info fails, keep modeKnown false or mode null, never a default 'mock'); anything but mode 'mock' is Real.
 //     overrides  parsed overrides; leave it out to read them from the lab's own GET api/story (`overrides` field; none when that fails)
 //     enabled    false: no Story control and nothing runs
 import { createElement, useEffect, useRef, useState } from "react";
@@ -33,7 +34,10 @@ export default function useAutoStory({ labId = "story", site, prompts, api, over
   // Every render: a run that started, landed or reached a hold (busy / held changed).
   useEffect(() => { live.current?.made.update(); });
 
-  const modeKnown = (typeof api?.modeKnown === "function" ? api.modeKnown() : api?.modeKnown) === true;
+  const mode = typeof api?.mode === "function" ? api.mode() : api?.mode;
+  // Starts only once the lab has read its mode AND says which one: a mode it was never told (missing, null, unknown) is refused, so a lab whose
+  // /api/info failed cannot start Story by accident (the host would treat it as Real anyway; this stops it earlier).
+  const modeKnown = (typeof api?.modeKnown === "function" ? api.modeKnown() : api?.modeKnown) === true && (mode === "mock" || mode === "real");
   useEffect(() => {
     if (!enabled || value !== "story" || !modeKnown) return undefined;
     let cancelled = false; let made = null; let engine = null; let off = null;
@@ -63,7 +67,6 @@ export default function useAutoStory({ labId = "story", site, prompts, api, over
     };
   }, [value, enabled, modeKnown]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const mode = typeof api?.mode === "function" ? api.mode() : api?.mode;
   return {
     demoStory: enabled ? { value, onChange: choose } : undefined,
     story,
