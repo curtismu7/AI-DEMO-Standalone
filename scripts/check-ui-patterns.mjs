@@ -3245,8 +3245,8 @@ const Y1_SERVES = /["'`][^"'`\n]*\/api\/story["'`]/;   // a server file (outside
 const Y1_STORY_DIRS = new Set(['web/src/story', 'server/src/story']);   // the vendored folders: the "lab file inside the vendored folder" rule applies here only
 const Y1_TEST = /\.(?:test|spec)\.[cm]?[jt]sx?$/i;   // a test that fetches /api/story is not a route
 const Y1_TOAPI = /\btoApi\s*\(/;
-// A file that registers /api/story passes when it calls toApi( itself, when a local module it imports does (or is the lab's storyRoute.*: that module
-// is then judged on its own), or when any server file of the lab calls toApi( (the route is split some other way).
+// A file that registers /api/story passes when it calls toApi( itself, or when a local module it imports does (or is the lab's storyRoute.*: that
+// module is then judged on its own). Another server file calling toApi( is not enough: an unused storyRoute.js would hide a hand-written route.
 function y1Delegates(file, text, codeText) {
   for (const m of text.matchAll(/(?:from|import\s*\(|require\s*\()\s*["'](\.{1,2}\/[^"']+)["']/g)) {
     const base = path.resolve(path.dirname(file), m[1]);
@@ -3285,8 +3285,7 @@ function y1Scan(appDir) {
     }
   };
   walk(appDir, 0);
-  const anyToApi = [...server.values()].some((t) => Y1_TOAPI.test(t));
-  for (const { p, relp, t } of serves) if (!anyToApi && !y1Delegates(p, t, server)) { out.files.push(relp); out.routes.add(relp); }
+  for (const { p, relp, t } of serves) if (!y1Delegates(p, t, server)) { out.files.push(relp); out.routes.add(relp); }
   return out;
 }
 function ruleY1(u) {
