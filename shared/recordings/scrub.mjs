@@ -290,14 +290,14 @@ function swapWords(pairs, word, boundary) {
         if (!list) continue;
         const hit = list.find(([real]) => s.startsWith(real, m.index) && !boundary.test(s[m.index + real.length] || ''));
         if (!hit) continue;
-        out += s.slice(last, m.index) + hit[1];
+        out += s.slice(last, m.index) + (typeof hit[1] === 'function' ? hit[1](hit[0]) : hit[1]);
         last = m.index + hit[0].length;
         wordG.lastIndex = last;
       }
     }
     out += s.slice(last);
     // A string that does not start with a word character (rare): one bounded pattern each.
-    for (const [real, f] of odd) out = out.replace(new RegExp(`(?<!${boundary.source})${escapeRe(real)}(?!${boundary.source})`, 'g'), f);
+    for (const [real, f] of odd) out = out.replace(new RegExp(`(?<!${boundary.source})${escapeRe(real)}(?!${boundary.source})`, 'g'), () => (typeof f === 'function' ? f(real) : f));
     return out;
   };
 }
@@ -350,6 +350,10 @@ export function scrubRun(raw, opts = {}) {
   const nameSwaps = nameTable(names, fake, castOf(opts));
   const idList = [...ids].sort((a, b) => b.length - a.length);
   const fakeId = (v) => (PLACEHOLDER_UUID.test(v) ? v : fake.uuid(UUID_ONE.test(v) ? v.toLowerCase() : v.trim()));
+  // One pass per string for all ids and all names (fakes still handed out lazily, in order of first use).
+  const swapIds = swapWords(idList.map((id) => [id, fakeId]), /[A-Za-z0-9_-]+/, /[A-Za-z0-9_-]/);
+  const swapNames = swapWords(nameSwaps, /[A-Za-z]+/, /[A-Za-z]/);
+  const castMail = castEmails(castOf(opts));
 
   // Identifiers in free text: percent-encoded runs first (decoded, scrubbed, re-encoded), then emails, UUIDs, Real hosts, IPv4 addresses,
   // known ids, known names, and credentials.
@@ -358,15 +362,14 @@ export function scrubRun(raw, opts = {}) {
       const [a, b] = trimEdges(w);
       const core = w.slice(a, b);
       if (tooLongWord(core)) return `${w.slice(0, a)}[omitted: a long word]${w.slice(b)}`;
-      if (core.includes('@') && EMAIL_ONE.test(core)) return isCastEmail(core, castEmails(castOf(opts))) ? w : `${w.slice(0, a)}${fake.email(core.toLowerCase())}${w.slice(b)}`;
+      if (core.includes('@') && EMAIL_ONE.test(core)) return isCastEmail(core, castMail) ? w : `${w.slice(0, a)}${fake.email(core.toLowerCase())}${w.slice(b)}`;
       let mid = core;
       for (const h of hostsIn(core)) if (hostIsReal(h, opts.realHosts)) mid = mid.split(h).join(fake.host(h));
       return mid === core ? w : `${w.slice(0, a)}${mid}${w.slice(b)}`;
     });
     out = out.replace(UUID, (u) => (PLACEHOLDER_UUID.test(u) ? u : fake.uuid(u.toLowerCase())));
     out = out.replace(IPV4, (ip) => (SAFE_IP(ip) ? ip : fake.ip(ip)));
-    for (const id of idList) out = out.replace(new RegExp(`(?<![A-Za-z0-9_-])${escapeRe(id)}(?![A-Za-z0-9_-])`, 'g'), () => fakeId(id));
-    for (const [real, f] of nameSwaps) out = out.replace(new RegExp(`(?<![A-Za-z])${escapeRe(real)}(?![A-Za-z])`, 'g'), f);
+    out = swapNames(swapIds(out));
     return scrubCreds(out);
   };
   const text = (s) => plain(s.replace(PCT_RUN, (m) => { const d = pctDecode(m); if (d === m) return m; const o = plain(d); return o === d ? m : encodeURIComponent(o); }));

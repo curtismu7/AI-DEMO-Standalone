@@ -702,3 +702,14 @@ test('U5 two recordings with the same use case and params: replay warns and keep
   const files = ['uc8.json', 'uc8-again.json'].map((f) => ({ file: f, text: fs.readFileSync(path.join(dir, f), 'utf8') }));
   assert.match(checkRecordings(files, { ...OPTS, now: day(1) }).fails.join('\n'), /same use case and params/);
 });
+
+test('U6 three thousand names are swapped in well under the old 7.7 s (one pass per string)', () => {
+  const word = (i) => `Zq${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + (Math.floor(i / 26) % 26))}${String.fromCharCode(97 + (Math.floor(i / 676) % 26))}`;
+  const people = Array.from({ length: 3000 }, (_, i) => ({ given_name: word(i) }));
+  const raw = bareRun({ hops: [{ id: 2, kind: 'api', response: { body: { people } } }], reply: people.slice(0, 500).map((p) => p.given_name).join(', ') });
+  const t = performance.now();
+  const rec = scrubRun(raw, OPTS);
+  const ms = performance.now() - t;
+  assert.ok(ms < 2000, `scrubRun with 3000 names took ${Math.round(ms)} ms`);
+  assert.ok(!rec.reply.includes('Zq'), rec.reply.slice(0, 80));
+});
