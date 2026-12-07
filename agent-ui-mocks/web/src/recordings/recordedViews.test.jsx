@@ -61,13 +61,17 @@ describe("with the Mock run, the recording shows its content", () => {
     it(`${lab}: the hops' own verdict words, the tool name and decoded claims are on screen`, () => {
       const raw = load(lab);
       // The Mock run carries the same values, but not at the same place (request and response one level down): nothing is
-      // borrowed as the fallback, so every value on screen was kept because the fixed lists or the Mock run vouch for it.
-      const mock = { ...raw, hops: raw.hops.map((h) => ({ ...h, request: { moved: h.request }, response: { moved: h.response } })) };
+      // borrowed as the fallback. The tool name and the scope are left out of it as values (tokens too, they carry the scope),
+      // so mockHas cannot vouch for them: only the tool rule (the Mock hop's own tool field) and scope vouching (the Mock's
+      // scope words, in another order) keep them. Dropping either rule, or mockHas, turns this test red.
+      const { tool, scope } = SHOWS[lab];
+      const scrubbed = (v) => typeof v === "string" ? (/eyJ/.test(v) ? "[token]" : v === tool ? "other_tool" : scope && v.includes(scope) ? "other words" : v) : Array.isArray(v) ? v.map(scrubbed) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, scrubbed(x)])) : v;
+      const mock = { ...raw, params: { ...raw.params, scope: scope ? `${scope} openid` : undefined },
+        hops: raw.hops.map((h) => ({ ...scrubbed(h), tool: tool && JSON.stringify(h.request || {}).includes(tool) ? tool : undefined, request: { moved: scrubbed(h.request) }, response: { moved: scrubbed(h.response) } })) };
       // The whole pipeline, findLeaks included: the fixtures carry the reworded Mock labels (check-mock-text passes on them).
       const rec = scrubRun({ ...raw, startedAt: START, labVersion: "1" }, { cast: [], realHosts: ["gw.internal-real.net"], now: () => new Date(START), mock });
       expect(rec.hops.map((h) => h.verdict), `${lab} verdicts`).toEqual(raw.hops.map((h) => h.verdict));
       const hops = rec.hops.map((h) => ({ ...h, source: "recorded", recordedAt: rec.recordedAt }));
-      const { tool } = SHOWS[lab];
       // open the step that calls the tool (JSON-RPC tools/call: params.name), the field the tool rule keeps
       const calls = (h) => /tools\/call/.test(JSON.stringify(h.request || {}));
       const pick = tool ? hops.find((h) => calls(h) && new RegExp(`name\\W+${tool}`).test(JSON.stringify(h.request))) : hops[0];
@@ -85,7 +89,9 @@ describe("with the Mock run, the recording shows its content", () => {
         if (v === "tokens" && SHOWS[lab].scope) {
           // every token card in turn: the scope may sit on any of them
           const claims = [...container.querySelectorAll('[data-testid^="token-card-"]')].map((card) => { fireEvent.click(card); return screen.getAllByTestId("tokens-detail").map((n) => n.textContent).join(" "); }).join(" ");
-          expect(claims, `${lab} decoded scope`).toMatch(new RegExp(`scope claims[^]*${SHOWS[lab].scope}`));
+          // the scope claim's own row in the decoded table: "scope claims<value>Scope: what the holder may do."
+          const rows = [...claims.matchAll(/scope claims(.*?)Scope: what/g)].map((m) => m[1]);
+          expect(rows.some((r) => r.split(" ").includes(SHOWS[lab].scope)), `${lab} decoded scope rows: ${rows.join(" | ")}`).toBe(true);
           expect(claims, `${lab} decoded claim values`).not.toMatch(/\[not kept\]/);
         }
       }
