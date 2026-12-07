@@ -86,7 +86,7 @@ import ConsumerViews from "./agent-run/ConsumerViews.jsx";
 import useChatResume from "./agent-run/useChatResume.js";
 import { site } from "./site.js";
 
-useChatResume({ labId: LAB_ID, turns, setTurns, mode, rebuild: (turn) => rerunInPlace(turn) }); // Mock only; Real never re-runs
+useChatResume({ labId: LAB_ID, turns, setTurns, mode, modeKnown: infoLoaded, rebuild: (turn) => rerunInPlace(turn) }); // modeKnown once /api/info answered; Mock only; Real never re-runs
 const agentEl = <AgentColumn agent={...} turns={turns} live={live} composer={...} /* starter, picker, renderTurn as today */ />;
 return (
   <ConsumerViews labId={LAB_ID} site={site} user={userId} prompts={prompts} busy={busy} onAsk={(text) => say(text)}
