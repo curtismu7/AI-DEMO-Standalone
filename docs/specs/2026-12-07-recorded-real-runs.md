@@ -15,7 +15,7 @@ The browser never holds a Real token (the server redacts it: `shared/hop-detail/
 3. **First labs:** poppy-demo, hitl-mfa-lab and pingair-agent-governance, with their consumer-first PRs. Every other lab adds it in its Agent + Evidence wave PR.
 4. **Automatic when present.** Mock uses the recording for a use case when one exists, else made-up data. The evidence always says which.
 5. **Any reviewer may approve a recording PR**, with the review checklist filled in and `check-recordings`, gitleaks and forbidden-strings green. The author never approves their own recording, and no agent merges one.
-6. **Stale only on a lab version change.** A recording whose `labVersion` no longer matches is ignored and the doctor says "re-record". There is no age limit.
+6. **Stale on a lab version change, or after 90 days** (owner, 2026-12-07: "add also after 90 days"). A recording whose `labVersion` no longer matches, or whose `recordedAt` is more than 90 days before today, is ignored and Mock falls back to made-up data; the doctor says "re-record UC8" and why. From day 76 the doctor and `check-recordings` warn ("expires in N days"). The warning never fails CI, so an unrelated PR is never blocked by a recording's age.
 
 ## Design
 
@@ -67,7 +67,7 @@ Recorded hops carry `source: "recorded"` and `recordedAt`. The run's outcome mus
    - an unknown claim is dropped;
    - an input the scrubber cannot clean (for example a JWT inside a base64 blob) makes capture refuse.
 2. `check-recordings.mjs` fails on a planted real-looking UUID, email, non-re-issued `eyJ` or Real hostname, and passes on the scrubber's own output. It runs in meta CI and each lab's CI.
-3. Lab server: with `recordings/uc8.json` present, a Mock UC8 run returns recorded hops labelled `source: "recorded"`. The same run with other parameters, with `MOCK_RECORDINGS=off` or with a corrupt file returns the made-up run (the corrupt file is reported by the doctor). Both runs have the same outcome.
+3. Lab server: with `recordings/uc8.json` present, a Mock UC8 run returns recorded hops labelled `source: "recorded"`. The same run with other parameters, with `MOCK_RECORDINGS=off` or with a corrupt file returns the made-up run (the corrupt file is reported by the doctor). Both runs have the same outcome. With an injected clock, a recording 89 days old replays, one 91 days old gives the made-up run with the doctor's reason, and one 80 days old replays with the "expires in 10 days" warning.
 4. The capture route returns 404 in Mock and in hosted; in Real it never writes to disk (test the file system), and the raw run is gone after Start over or a restart.
 5. Web: the details page shows the badge on a recorded run and not on a made-up one, in both themes. The consumer view shows none. Save as recording is visible only in Real.
 6. Live (owner's go, Real): record UC8 in pingair-agent-governance, review the file against the checklist (below), commit it via PR, then check Mock and the hosted copy show it with the badge.
@@ -76,6 +76,7 @@ Recorded hops carry `source: "recorded"` and `recordedAt`. The run's outcome mus
 
 - No Real run yet: made-up data, no badge.
 - A recording from an older lab version (hop kinds changed): `labVersion` mismatch → ignored, doctor says "re-record UC8".
+- A recording older than 90 days: ignored on the next server start or run (made-up data, no badge), doctor says "re-record UC8: older than 90 days". Hosted and takes change on that day too, so re-record before it (the day-76 warning).
 - The Real run was refused or held: recordable; the replay shows the same refusal.
 - A scrub miss: CI's `check-recordings`, gitleaks and forbidden-strings fail the PR; the reviewer's checklist is the last line.
 - Two presenters record the same use case: the PR conflict is the signal; the newer recording wins by review.
