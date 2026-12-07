@@ -98,7 +98,7 @@ return (
 
 **Set `infoLoaded` and `mode` in the same update** (one `setState` of the `/api/info` answer, or both inside the same handler so React batches them). If `infoLoaded` turns true one render before `mode` becomes `'real'`, `useChatResume` (and auto Story's `modeKnown`) sees the stale `'mock'` for that render and rebuilds the remembered chat in Mock.
 
-**When `/api/info` fails, `infoLoaded` stays false (or `mode` stays `null`): never default `mode` to `'mock'` in a `catch`.** A Real lab whose `/api/info` failed would otherwise look like Mock, and Play for me would answer a hold for the presenter. The kit enforces the rest: auto Story starts only when `modeKnown` is true **and** `mode` is exactly `'mock'` or `'real'`, and its host treats anything but `'mock'` as Real.
+**`infoLoaded` (Story's `modeKnown`) stays false until `/api/info` has answered, and stays false when it fails: never default `mode` to `'mock'` in a `catch`.** A Real lab whose `/api/info` failed would otherwise look like Mock, and Play for me would answer a hold for the presenter. The kit enforces the rest: auto Story's mode is `story.mode` only (ConsumerViews never falls back to the ShellBar's mode, whose state may still be its `'mock'` default), it starts only when `modeKnown` is true **and** `mode` is exactly `'mock'` or `'real'`, and its host treats anything but `'mock'` as Real.
 
 
 - `site.js`: `{ nav: [{ label, prompt }], hero: { title, blurb }, section, cards: [{ id, title, sub, price?, cta, prompt }], trips?: { title, blurb, cta, prompt }, fine, assistant? }`.
