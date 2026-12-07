@@ -70,3 +70,20 @@ test('the existing token values are unchanged and the half steps sit between the
   };
   for (const [name, value] of Object.entries(want)) assert.equal(tokens.byName.get(name), value, name);
 });
+
+// A2 review item 9 (2026-12-07): consumer.css is tokens only. Every size is a shared token or one named --ca-* layout token, defined once
+// in the sheet's :root block. Allowed literals: border and outline widths, and @media breakpoints (var() cannot go there).
+test('consumer.css: no literal px outside its --ca-* token block (borders, outlines and breakpoints excepted)', () => {
+  const css = fs.readFileSync(new URL('../shared/agent-run/consumer.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const body = css.replace(/:root\s*\{[^}]*\}/, '');
+  const bad = [];
+  for (const m of body.matchAll(/([\w-]+)\s*:\s*([^;{}]*?\d+px[^;{}]*)[;}]/g)) {
+    const [, prop, value] = m;
+    if (/^(?:border(?:-[\w-]+)?|outline(?:-offset)?)$/.test(prop)) continue;
+    if (/^(?:min|max)-(?:width|height)$/.test(prop) && /^\s*\d+px\s*$/.test(value) && /@media[^{]*$/.test(body.slice(0, m.index))) continue;
+    bad.push(`${prop}: ${value.trim()}`);
+  }
+  assert.deepEqual(bad, []);
+  const block = (/:root\s*\{([^}]*)\}/.exec(css) || [])[1] || '';
+  for (const t of body.matchAll(/var\((--ca-[\w-]+)\)/g)) assert.ok(block.includes(`${t[1]}:`), `${t[1]} is defined in the :root block`);
+});
