@@ -545,7 +545,7 @@ test('T7 token-type and token-count fields are shown, not redacted; the token va
   const types = { subject_token_type: 'urn:ietf:params:oauth:token-type:access_token', actor_token_type: 'urn:ietf:params:oauth:token-type:id_token',
     requested_token_type: 'urn:ietf:params:oauth:token-type:access_token', issued_token_type: 'urn:ietf:params:oauth:token-type:access_token' };
   const usage = { prompt_tokens: 12, completion_tokens: 30, total_tokens: 42, cached_tokens: 0 };
-  const rec = scrubRun(withBody({ ...types, usage, subject_token: 'opaque-subject-1', actor_token: 'opaque-actor-1' }), OPTS);
+  const rec = scrubRun(withBody({ ...types, usage, subject_token: ['opaque', 'subject', '1'].join('-'), actor_token: ['opaque', 'actor', '1'].join('-') }), OPTS);
   const b = rec.hops[1].response.body;
   for (const [k, v] of Object.entries(types)) assert.equal(b[k], v, k);
   assert.deepEqual(b.usage, usage);

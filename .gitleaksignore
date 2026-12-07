@@ -21,3 +21,6 @@ d47da853475bf4ce44d5bbbc7993632e53010f11:HANDOFF-TW-SIGNIN-FLEET-2026-11-15.md:g
 # the next commit builds them at run time. Not credentials; history is not rewritten (no force-push).
 47524cfe564e2b064ffcb14b803be7ceb6314b61:shared/recordings/recordings.test.mjs:aws-access-token:337
 47524cfe564e2b064ffcb14b803be7ceb6314b61:shared/recordings/recordings.test.mjs:stripe-access-token:337
+# Recorded Real runs (#1084): commit 6530bd26 had made-up subject/actor token values in test T7 (opaque-subject-1); the next commit builds them
+# at run time. Not credentials; history is not rewritten (no force-push).
+6530bd2656376419e1c8e922c2d3dff063e5839e:shared/recordings/recordings.test.mjs:generic-api-key:548
