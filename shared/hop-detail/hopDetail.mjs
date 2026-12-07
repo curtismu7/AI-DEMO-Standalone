@@ -10,8 +10,26 @@ const WRITE_ONLY = new Set(['client_secret', 'password', 'secret', 'api_key', 'x
 export { WRITE_ONLY, TOKEN_KEYS };
 // A JWT's header always starts with base64url "{" ("eyJ"), which keeps dotted hostnames out of the match.
 const JWT = /^eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*$/;
-// Starts only where a run of token characters starts: a long run (eyJeyJ...) is read once, not once per position (quadratic).
-const JWT_IN_TEXT = /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g;
+// JWTs in free text. Whole runs of token characters and dots are matched (each character read once, so a long run stays
+// linear); inside a run, a segment from its first eyJ on (8+ chars) plus a next segment of 8+ chars and a third segment is a JWT.
+// The JWT may be glued to a prefix (Bearer%20eyJ..., %3DeyJ..., session_eyJ..., x-eyJ...): the prefix stays, the JWT goes.
+const TOKEN_RUN = /[A-Za-z0-9_.-]+/g;
+function jwtsInRun(run, onJwt) {
+  if (!run.includes('.') || !run.includes('eyJ')) return run;
+  const seg = run.split('.');
+  const out = [];
+  for (let i = 0; i < seg.length; i++) {
+    const p = seg[i].indexOf('eyJ');
+    if (p >= 0 && seg[i].length - p >= 8 && i + 2 < seg.length && seg[i + 1].length >= 8) {
+      onJwt();
+      out.push(`${seg[i].slice(0, p)}[redacted-jwt]`);
+      i += 2;
+    } else out.push(seg[i]);
+  }
+  return out.join('.');
+}
+const redactJwtsInText = (text) => text.replace(TOKEN_RUN, (run) => jwtsInRun(run, () => {}));
+const hasJwtInText = (text) => { let found = false; for (const m of text.matchAll(TOKEN_RUN)) { jwtsInRun(m[0], () => { found = true; }); if (found) return true; } return false; };
 const VERDICTS = new Set(['ok', 'deny', 'held', 'obligation', 'skip', 'error']);
 const STAGE_RESULTS = new Set(['pass', 'fail', 'skip']);
 const MAX_DEPTH = 40;
@@ -53,7 +71,7 @@ export function redact(value, key = '', tokens = 'redact', depth = 0, seen = new
     }
     if (hide && JWT.test(value)) return '[redacted-jwt]';
     const s = redactParams(value, hide);
-    return hide ? s.replace(JWT_IN_TEXT, '[redacted-jwt]') : s;
+    return hide ? redactJwtsInText(s) : s;
   }
   if (value && typeof value === 'object') {
     if (seen.has(value)) return '[cycle]';
@@ -172,7 +190,6 @@ export function validateHop(h, catalog, opts = {}) {
   if (h?.kv !== undefined && (!Array.isArray(h.kv) || h.kv.some((r) => !Array.isArray(r) || r.length !== 2))) p.push('kv must be a list of [key, value] pairs');
   let text = '';
   try { text = JSON.stringify([h?.request, h?.response]); } catch { p.push('request or response cannot be serialised'); }
-  if (opts.tokens !== 'raw' && JWT_IN_TEXT.test(text)) p.push('request or response still contains a JWT');
-  JWT_IN_TEXT.lastIndex = 0;
+  if (opts.tokens !== 'raw' && hasJwtInText(text)) p.push('request or response still contains a JWT');
   return p;
 }
