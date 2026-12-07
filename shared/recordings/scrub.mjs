@@ -94,7 +94,17 @@ const scrubCreds = (s) => CRED_RULES.reduce((out, [, re, r]) => out.replace(re, 
 // One pass over runs of URL characters (linear: a quantified %XX pattern backtracks quadratically on long text); only runs holding a %XX count.
 const PCT_RUN = /[A-Za-z0-9._~!*'()+%-]+/g;
 const PCT = /%[0-9A-Fa-f]{2}/;
-const pctDecode = (m) => { if (!PCT.test(m)) return m; try { return decodeURIComponent(m); } catch { return m; } };
+// Decoded until it stops changing (at most 5 rounds): %252540 is an @ encoded three times.
+const pctDecode = (m) => {
+  let out = m;
+  for (let i = 0; i < 5 && PCT.test(out); i += 1) {
+    let next;
+    try { next = decodeURIComponent(out); } catch { break; }
+    if (next === out) break;
+    out = next;
+  }
+  return out;
+};
 // Base64 blobs that decode to UTF-8 text (any script, no control characters) are scanned too.
 const UTF8 = new TextDecoder('utf-8', { fatal: true });
 const blobText = (blob) => { try { const t = UTF8.decode(Buffer.from(blob.replace(/-/g, '+').replace(/_/g, '/'), 'base64')); return /^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f�]{8,}$/u.test(t) ? t : ''; } catch { return ''; } };

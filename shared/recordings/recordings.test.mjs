@@ -450,3 +450,13 @@ test('S3 header shapes: HAR {name, value} objects and a flat string array under 
     assert.ok(findLeaks(bad, OPTS).some((l) => /credential/.test(l)), `findLeaks flags ${JSON.stringify(headers).slice(0, 40)}`);
   }
 });
+
+test('S4 an email percent-encoded more than once is scrubbed and found', () => {
+  const twice = PERSON.replace('@', '%252540');
+  const raw = rawRun();
+  raw.hops[1].request.url = `https://mcp.example/cb?login_hint=${twice}`;
+  const rec = scrubRun(raw, OPTS);
+  assert.ok(!JSON.stringify(rec).includes('whitfield'), rec.hops[1].request.url);
+  const bad = structuredClone(rec); bad.hops[1].request.url = `https://mcp.example/cb?login_hint=${twice}`;
+  assert.ok(findLeaks(bad, OPTS).some((l) => /email/.test(l)));
+});
