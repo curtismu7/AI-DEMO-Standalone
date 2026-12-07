@@ -19,3 +19,5 @@ progressive-trust-ladder-LAB
 mcp-gateway-lab-LAB
 privilege-demo-LAB
 privilege-google-secrets-LAB
+# Agent + Evidence: MCP shared-kit chat merged as lab #41 (2026-12-07).
+mcp-elicitation-LAB
