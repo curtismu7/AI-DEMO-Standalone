@@ -21,7 +21,7 @@ one server agent, so every lab that has a chat shows the same thing the same way
 | `branding/ping-logo.png` | `web/src/chat-agent/branding/` (pinned) AND `web/public/branding/ping-logo.png` | every lab | the official mark the spinner loads from `branding/ping-logo.png`; without the public copy the mark is hidden |
 | `chat-agent.css` | `web/src/chat-agent/chat-agent.css` | every lab | tokens only (rule 30), light and dark, usable at 375px |
 | `chat-agent.test.jsx` | `web/src/chat-agent/chat-agent.test.jsx` | every lab | vitest + Testing Library; runs in the lab |
-| `chatAgent.js` | `server/src/chatAgent.js` | labs with Real chat | the key-optional Claude loop: `agentConfig`, `turn`, `AgentError`, `DEFAULT_AGENT_MODEL`, `CHAT_LIMITS`. The lab passes its own `runTool` (the lab's one tool: name, description, schema, `run`) |
+| `chatAgent.js` | `server/src/chatAgent.js` | labs with Real chat | the key-optional Claude loop: `agentConfig`, `turn`, `AgentError`, `DEFAULT_AGENT_MODEL`, `POLARIS_DEFAULT_MODEL`, `CHAT_LIMITS`. Polaris through Privilege when `POLARIS_LLM_*` is set, else Anthropic. The lab passes its own `runTool` (the lab's one tool: name, description, schema, `run`) |
 | `chat-agent.sha256` | beside the files | every lab | byte-for-byte pin, like `gateway-trace.sha256` |
 | `chatMock.js`, `chatRoutes.js` | — | NOT vendored | the lab writes these: the interpreter is the lab's flow, the routes are the lab's API style. `chatRoutes.js` in a lab is ~40 lines mounting `POST /api/chat` + `GET /api/chat/meta` |
 
@@ -41,13 +41,20 @@ GET  /api/chat/meta                               → { mode, agent: { configure
 - `mode` in the response is the mode that ran (the mode shown is the mode that runs, rule 19).
 - **Mock** (`getMode() !== 'real'`): the lab's interpreter maps the message to its own flow and returns
   `{ mode:'mock', reply, run? }`. No model, no network; netguard untouched.
-- **Real**: `chatAgent.turn` runs the Claude loop with the lab's one tool. The key
-  (`<PREFIX>_ANTHROPIC_API_KEY`) is write-only: read from the lab `.env`, given to the SDK, never
-  returned, logged or traced. Without it: `503 agent_not_configured` with the how-to.
+- **Real**: `chatAgent.turn` runs the Claude loop with the lab's one tool, on one of two providers
+  (`agentConfig().provider`, spec `docs/specs/2026-12-07-chat-agent-polaris.md`):
+  - **Polaris** (default when set): `POLARIS_LLM_BASE_URL` + `POLARIS_LLM_VIRTUAL_KEY` (+ optional
+    `POLARIS_LLM_MODEL`, default `anthropic.Polaris.Model.Smart.Medium`), from the shared
+    `~/Development/.env`. OpenAI chat completions through the Privilege gateway's custom key
+    `lab-polaris-llm-key`, which holds the real Polaris key. The lab passes `fetchImpl` (its netguard fetch).
+  - **Anthropic** (fallback): `<PREFIX>_ANTHROPIC_API_KEY` from the lab `.env`, as before.
+  Either key is write-only: never returned, logged or traced. Neither set: `503 agent_not_configured`
+  with the how-to. A malformed `POLARIS_LLM_BASE_URL` is `configured:false`, never a silent fallback.
 - **Limits** (enforced server-side): message ≤ 2000 chars, history ≤ 40 messages / 12 kB, ≤ 6 tool calls
   and ≤ 8 model calls per turn, 30 s model timeout. A long message is `400 bad_message`, never a crash.
-- **Netguard**: the model origin (`api.anthropic.com`) is allowed for the duration of a Real turn only
-  (host allowance, released in `finally`); Mock accounting is unchanged.
+- **Netguard**: the model origin (`agentConfig().origin`: the gateway host for Polaris,
+  `https://api.anthropic.com` otherwise) is allowed for the duration of a Real turn only (host allowance,
+  released in `finally`); Mock accounting is unchanged.
 
 **Web** (`ChatPanel`): props `{ mode, meta?, starters, onSend? }` — the lab passes its current mode
 (string: `'mock' | 'real'`), optionally pre-fetched meta, its own starter prompts, and (tests only) a send
