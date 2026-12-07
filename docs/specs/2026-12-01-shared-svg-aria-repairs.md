@@ -28,3 +28,10 @@ The original SVG scope is already on `main`: commit `f887b69e` introduced the ex
 - Repaired observability in HITL's installed Vite harness: 35/35 passed on 2026-12-01; HITL's historical package was restored and its pin reverified. This is historical evidence, not the current-main gate.
 - Repaired HITL diagram plus Story: 106/106 passed on 2026-12-01 (16 diagram, 90 Story); current-main SVG coverage supersedes that implementation.
 - Fresh current-main package tests, manifest verification, repo gate and independent exact-patch review are required before merge.
+
+## Rescue closeout (2026-12-07)
+
+- The final effective diff against `origin/main` is exactly the four in-scope files. Reconciling the same branch's older worktree commits preserved that four-file diff; no force-push was used.
+- The full committed mock harness passes 864/864, observability Node/pin suites pass 76/76, and the tracked-file attribution gate reports zero credits. Shared Node suites pass 364/364. The root-plus-scripts test gate completes with **756 passes, 1 skip and 0 failures** in 272 seconds. The isolated mock production build also passed (568 modules).
+- Independent review of the effective repaired diff at `6bc10ad7` found no correctness defects. It verified singular/plural counts, empty-lane semantics, unchanged current-main SVG code and manifest scope; its read-only review did not rerun tests.
+- Local fallback is disclosed because the Air was unreachable. Fresh PR CI and the completed root gate are required before merge; no lab re-vendor, deployment or merge authorization is implied.
