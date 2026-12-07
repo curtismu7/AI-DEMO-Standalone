@@ -100,7 +100,7 @@ What is kept, and where the views render it (`shared/` paths; hop-detail's `enri
 **Remaining limits (why the reviewer approval of criterion 30 stays).**
 - A Real value equal to a value the Mock run or a fixed list shows is kept. A lab that puts a real value in its Mock run vouches for it.
 - An object key in `FIXED_KEYS` is kept whatever the run; only its value is judged.
-- `findLeaks` runs on the result. With a lab's Mock run, Mock text the denylist reads as a credential (a label such as "tools/list with no token: ...") makes capture refuse; such a lab needs its Mock wording or the denylist adjusted before its first capture.
+- `findLeaks` runs on the result, Mock text included, and never trusts Mock text. **Before a lab captures, its Mock text must pass check-mock-text** (`shared/recordings/check-mock-text.mjs <lab dir>`, owner decision 2026-12-07). **Reword any flagged label; never loosen findLeaks.** A Mock UUID kept or borrowed as a fallback becomes a placeholder UUID.
 
 **3. Replay (Mock, automatic).** At start, the lab's Mock server loads `recordings/*.json` through `replay.mjs`. A recording file is `{ format: "recording/1", useCase, params, recordedAt, labVersion, outcome, hops, reply }`. For a Mock run of `(useCase, params)`:
 - an exact match on use case **and** parameters (for example the same flight and cabin) gives the recorded hops, with the outcome and reply of the recording;

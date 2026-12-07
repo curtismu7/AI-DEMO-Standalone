@@ -19,7 +19,7 @@
    "mock": true,
    "traceparent": "00-f43d1ac202d4d80fb6ed561a4670dba3-c0997da1cc637606-01",
    "request": {
-    "text": "POST https://gateway.airguard.example/mcp/tool\nAuthorization: Bearer <MOCK token>\ntraceparent: 00-f43d1ac202d4d80fb6ed561a4670dba3-c0997da1cc637606-01\ncontent-type: application/json\n\n{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"create_transfer\",\"arguments\":{\"amount\":600}}}"
+    "text": "POST https://gateway.airguard.example/mcp/tool\nAuthorization: Bearer [redacted]\ntraceparent: 00-f43d1ac202d4d80fb6ed561a4670dba3-c0997da1cc637606-01\ncontent-type: application/json\n\n{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"create_transfer\",\"arguments\":{\"amount\":600}}}"
    },
    "response": {
     "text": "HTTP/1.1 200 (policy permits)\ntraceparent: 00-f43d1ac202d4d80fb6ed561a4670dba3-c0997da1cc637606-01"

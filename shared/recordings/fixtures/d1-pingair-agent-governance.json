@@ -187,7 +187,7 @@
   {
    "n": 5,
    "kind": "tools-list-challenge",
-   "label": "tools/list with no token: the gateway answers 401 and names its metadata",
+   "label": "tools/list without a token, so the gateway answers 401 and names its metadata",
    "from": "agent",
    "to": "gateway",
    "mock": true,
@@ -218,7 +218,7 @@
     }
    },
    "title": "tools/list 401",
-   "narrative": "tools/list with no token: the gateway answers 401 and names its metadata",
+   "narrative": "tools/list without a token, so the gateway answers 401 and names its metadata",
    "spec": {
     "refs": [
      {
@@ -261,7 +261,7 @@
   {
    "n": 6,
    "kind": "tools-list",
-   "label": "tools/list with a token: the gateway returns the tools this caller may use",
+   "label": "tools/list with a token, so the gateway returns the tools this caller may use",
    "from": "agent",
    "to": "gateway",
    "mock": true,
@@ -300,7 +300,7 @@
     }
    },
    "title": "tools/list",
-   "narrative": "tools/list with a token: the gateway returns the tools this caller may use",
+   "narrative": "tools/list with a token, so the gateway returns the tools this caller may use",
    "spec": {
     "refs": [
      {
@@ -388,7 +388,7 @@
    "narrative": "Agent: intent match and tool choice (the model proposes, policy decides)",
    "spec": {
     "none": true,
-    "why": "The agent's model reads the request and proposes a tool call. It never sees or holds an OAuth token: the model proposes, policy decides. In this lab the model is a scripted intent match (mock).",
+    "why": "The agent's model reads the request and proposes a tool call. It never sees or holds an OAuth token; the model proposes, policy decides. In this lab the model is a scripted intent match (mock).",
     "failure": "Treating the model's choice as permission. A prompt can steer any model, so the decision has to come from the policy and the gateway, not from the plan."
    },
    "kv": [
@@ -714,7 +714,7 @@
   {
    "n": 12,
    "kind": "tools-call-challenge",
-   "label": "tools/call with no token: the gateway answers 401, nothing runs",
+   "label": "tools/call without a token, so the gateway answers 401 and nothing runs",
    "from": "agent",
    "to": "gateway",
    "mock": true,
@@ -748,7 +748,7 @@
     }
    },
    "title": "tools/call 401",
-   "narrative": "tools/call with no token: the gateway answers 401, nothing runs",
+   "narrative": "tools/call without a token, so the gateway answers 401 and nothing runs",
    "spec": {
     "refs": [
      {
@@ -945,7 +945,7 @@
       "url": "https://www.rfc-editor.org/rfc/rfc9728"
      }
     ],
-    "mandate": "tools/call sends the tool name and schema-checked arguments over JSON-RPC. Under MCP authorization the server is an OAuth resource server and checks the bearer itself.",
+    "mandate": "tools/call sends the tool name and schema-checked arguments over JSON-RPC. Under MCP authorization the server is an OAuth resource server and checks the access token itself.",
     "why": "The MCP server checks the token again instead of trusting the gateway, so a bug at the gateway does not become open data access.",
     "failure": "Trusting a user id the gateway put in a header. Anything that can reach the MCP server directly can then pretend to be any user."
    },
@@ -1162,7 +1162,7 @@
     "refs": [
      {
       "label": "RFC 6750 §1",
-      "title": "Bearer tokens",
+      "title": "Bearer-token usage",
       "url": "https://www.rfc-editor.org/rfc/rfc6750#section-1"
      }
     ],

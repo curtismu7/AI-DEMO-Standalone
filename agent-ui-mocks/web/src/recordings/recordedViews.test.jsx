@@ -7,7 +7,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import EvidenceColumn from "../agent-run/EvidenceColumn";
-import { scrubRun, allowlistRun } from "../../../../shared/recordings/scrub.mjs";
+import { verdictWord } from "../evidence/lanes";
+import { scrubRun } from "../../../../shared/recordings/scrub.mjs";
 
 const DIR = path.resolve(__dirname, "../../../../shared/recordings/fixtures");
 const LABS = ["poppy-demo", "hitl-mfa-lab", "pingair-agent-governance"];
@@ -49,38 +50,53 @@ describe("a scrubbed recording renders in every evidence view", () => {
 // Round 6 (Peer 87): with the lab's Mock run as opts.mock, a Real run shaped like it keeps what the views show, and the views show it:
 // a tool name, a verdict chip and a decoded token claim. The fixture is its own Mock run here, the case where Real matched Mock.
 const SHOWS = {
-  "poppy-demo": { tool: null, claim: true },
-  "hitl-mfa-lab": { tool: "create_transfer", claim: false },
-  "pingair-agent-governance": { tool: "book_airline_flight", claim: true },
+  "poppy-demo": { tool: null, scope: "bookings:read" },
+  // hitl names its tool only inside a request text longer than 256 characters: kept only when borrowed from the Mock hop at the
+  // same place (the test below), never by vouching (the length cap comes first).
+  "hitl-mfa-lab": { tool: null, scope: null },
+  "pingair-agent-governance": { tool: "book_airline_flight", scope: "flights:book" },
 };
 describe("with the Mock run, the recording shows its content", () => {
   for (const lab of LABS) {
-    it(`${lab}: tool name, verdict chip and decoded claim are on screen`, () => {
+    it(`${lab}: the hops' own verdict words, the tool name and decoded claims are on screen`, () => {
       const raw = load(lab);
-      // allowlistRun, not scrubRun: with the fixture as its own Mock run, Mock ids (jti) survive and the second layer refuses them,
-      // which a Real run never meets (its ids differ from the Mock's). This test is about what the views draw.
-      const rec = allowlistRun({ ...raw, startedAt: START, labVersion: "1" }, { cast: [], realHosts: ["gw.internal-real.net"], now: () => new Date(START), mock: raw });
+      // The Mock run carries the same values, but not at the same place (request and response one level down): nothing is
+      // borrowed as the fallback, so every value on screen was kept because the fixed lists or the Mock run vouch for it.
+      const mock = { ...raw, hops: raw.hops.map((h) => ({ ...h, request: { moved: h.request }, response: { moved: h.response } })) };
+      // The whole pipeline, findLeaks included: the fixtures carry the reworded Mock labels (check-mock-text passes on them).
+      const rec = scrubRun({ ...raw, startedAt: START, labVersion: "1" }, { cast: [], realHosts: ["gw.internal-real.net"], now: () => new Date(START), mock });
+      expect(rec.hops.map((h) => h.verdict), `${lab} verdicts`).toEqual(raw.hops.map((h) => h.verdict));
       const hops = rec.hops.map((h) => ({ ...h, source: "recorded", recordedAt: rec.recordedAt }));
-      // select the hop that calls the tool, so its step detail is open
       const { tool } = SHOWS[lab];
-      const pick = (tool && hops.find((h) => JSON.stringify(h.request || {}).includes(tool))) || hops[0];
+      // open the step that calls the tool (JSON-RPC tools/call: params.name), the field the tool rule keeps
+      const calls = (h) => /tools\/call/.test(JSON.stringify(h.request || {}));
+      const pick = tool ? hops.find((h) => calls(h) && new RegExp(`name\\W+${tool}`).test(JSON.stringify(h.request))) : hops[0];
+      expect(pick, `${lab}: the recorded request still names ${tool}`).toBeTruthy();
       const { container } = render(<EvidenceColumn hops={hops} shown={hops} started selected={pick.n} onSelect={() => {}} working={false} />);
       const texts = [];
       fireEvent.click(screen.getByTestId("evtab-reel"));
-      const chips = [...container.querySelectorAll(".rl2-verdict")].map((c) => c.textContent.trim());
+      const chips = [...container.querySelectorAll(".rl2-thumb")].map((t) => [Number(t.querySelector(".rl2-n")?.textContent), t.querySelector(".rl2-verdict")?.textContent.trim()]);
       expect(chips.length, `${lab} verdict chips`).toBeGreaterThan(0);
-      expect(chips.every((c) => c.length > 0 && c !== "[not kept]"), `${lab} verdict chip words: ${chips.join(",")}`).toBe(true);
+      for (const [n, word] of chips) expect(word, `${lab} step ${n} chip`).toBe(verdictWord(raw.hops.find((h) => h.n === n).verdict));
+      if (tool) expect(screen.getAllByTestId("step-detail").map((d) => d.textContent).join(" "), `${lab} tool name in the step detail`).toContain(tool);
       for (const v of ["sequence", "reel", "topology", "tokens", "flow"]) {
         fireEvent.click(screen.getByTestId(`evtab-${v}`));
         texts.push(container.textContent);
-        if (v === "tokens" && SHOWS[lab].claim) {
-          const claims = screen.getAllByTestId("tokens-detail").map((n) => n.textContent).join(" ");
-          expect(claims, `${lab} decoded claims`).toMatch(/\b(?:scope|sub|aud|iss)\b/);
+        if (v === "tokens" && SHOWS[lab].scope) {
+          // every token card in turn: the scope may sit on any of them
+          const claims = [...container.querySelectorAll('[data-testid^="token-card-"]')].map((card) => { fireEvent.click(card); return screen.getAllByTestId("tokens-detail").map((n) => n.textContent).join(" "); }).join(" ");
+          expect(claims, `${lab} decoded scope`).toMatch(new RegExp(`scope claims[^]*${SHOWS[lab].scope}`));
           expect(claims, `${lab} decoded claim values`).not.toMatch(/\[not kept\]/);
         }
       }
-      if (tool) expect(texts.join(" "), `${lab} tool name`).toContain(tool);
       expect(texts.join(" "), `${lab} with the Mock run`).not.toMatch(/undefined|NaN|\[object Object\]/);
     });
   }
+});
+it("hitl-mfa-lab: with the Mock hop at the same place, the recorded request text names its tool in the step detail", () => {
+  const raw = load("hitl-mfa-lab");
+  const rec = scrubRun({ ...raw, startedAt: START, labVersion: "1" }, { cast: [], realHosts: ["gw.internal-real.net"], now: () => new Date(START), mock: raw });
+  const hops = rec.hops.map((h) => ({ ...h, source: "recorded", recordedAt: rec.recordedAt }));
+  render(<EvidenceColumn hops={hops} shown={hops} started selected={1} onSelect={() => {}} working={false} />);
+  expect(screen.getAllByTestId("step-detail").map((d) => d.textContent).join(" ")).toContain("create_transfer");
 });

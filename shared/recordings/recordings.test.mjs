@@ -102,9 +102,10 @@ test('AC1 a real-shaped run comes out re-issued, faked and write-only, with stab
   assert.equal(rec.hops[1].request.url, 'https://gateway.example/mcp');
   const body = JSON.parse(rec.hops[1].response.body);
   // allowlist (owner, 2026-12-07): an email, a name and an opaque id are not kept; the reply is the Mock run's reply
-  assert.deepEqual(Object.values(body.user), [NOT_KEPT, NOT_KEPT, NOT_KEPT], 'a name, an email (its key is not on the fixed list either) and an opaque id');
+  // a name and an email (its key is not on the fixed list either) are not kept; a UUID becomes a placeholder UUID (round 6)
+  assert.deepEqual(Object.values(body.user).slice(0, 2), [NOT_KEPT, NOT_KEPT]);
   assert.equal(body.user.name, NOT_KEPT);
-  assert.equal(body.user.id, NOT_KEPT);
+  assert.ok(isPlaceholderUuid(body.user.id));
   assert.equal(body.decision, 'PERMIT');
   assert.equal(rec.reply, MOCK_UC8.reply);
   assert.equal(scrubRun(rawRun(), { ...OPTS, mock: { ...MOCK_UC8, reply: undefined } }).reply, REPLY_PLACEHOLDER, 'with no Mock reply, the placeholder sentence');
@@ -964,4 +965,11 @@ test('W5 a long value is cut off before any value rule: a 300-character status o
   const { opts, run, body } = R6;
   const b = allowlistRun(run(body({ status: 'a'.repeat(300), name: `a_${'b'.repeat(300)}` })), opts).hops[0].response.body;
   assert.deepEqual(b, { status: NOT_KEPT, name: NOT_KEPT });
+  // The cap comes before the vouching rules: a long value the cast list or the Mock run vouches for is still not kept.
+  const longStatus = `pending_${'c'.repeat(300)}`;
+  const longName = `Emma ${'d'.repeat(300)}`;
+  const mock = { hops: [{ kind: 'api-call', response: { body: {} } }, { kind: 'policy-check', response: { body: { status: longStatus } } }] };
+  const c = allowlistRun(run(body({ status: longStatus, passenger: longName })), { ...opts, cast: [{ name: longName }], mock }).hops[0].response.body;
+  assert.equal(c.status, NOT_KEPT, 'the Mock run shows it, but it is too long');
+  assert.ok(!JSON.stringify(c).includes(longName), 'a cast value, but too long');
 });

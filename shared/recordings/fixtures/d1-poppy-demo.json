@@ -343,7 +343,7 @@
       "url": "https://www.rfc-editor.org/rfc/rfc6750#section-2.1"
      }
     ],
-    "mandate": "Each call carries the access token as a Bearer and a Poppy-Session: a JWT the agent's delegated key signs for this one method and URL.",
+    "mandate": "Each call carries the access token as a Bearer, plus a Poppy-Session header (a JWT the agent's delegated key signs for this one method and URL).",
     "why": "The token says what the person allowed; the session says which agent is asking right now and binds the call to it, so a copied token alone is refused.",
     "failure": "Sending the Bearer token alone. Anyone who copies it can call as the agent until it expires."
    },
