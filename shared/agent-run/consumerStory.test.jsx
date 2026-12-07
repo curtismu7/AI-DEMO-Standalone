@@ -16,7 +16,7 @@ const HOPS = [
 ];
 const agent = { name: "PingAir assistant", initials: "PA" };
 
-function StoryLab({ onRun, story = true }) {
+function StoryLab({ onRun, story = true, storyMode = "mock" }) {
   const [turns, setTurns] = useState([]);
   const [busy, setBusy] = useState(false);
   const [hops, setHops] = useState([]);
@@ -31,7 +31,7 @@ function StoryLab({ onRun, story = true }) {
       shellBar={{ brand: { mark: "PA", name: "PingAir" }, theme: { value: "light", onChange() {} }, mode: { value: "mock", onChange() {} } }}
       layoutProps={{ labId: LAB, onStartOver: () => setTurns([]), evidence }}
       details={(slot) => <main data-testid="details-page"><h1>Details</h1>{slot}</main>}
-      story={story ? { runHops: () => hops, held: false, answerHold: () => {}, mode: "mock", modeKnown: true, overrides: null } : null} />
+      story={story ? { runHops: () => hops, held: false, answerHold: () => {}, mode: storyMode, modeKnown: true, overrides: null } : null} />
   );
 }
 
@@ -104,4 +104,11 @@ test("a corner panel the visitor closed is opened again for the question, nothin
   expect(screen.getByTestId("site-panel")).toBeVisible();
   expect(screen.getByTestId("composer-input")).toHaveValue("show my upcoming trips");
   expect(run).not.toHaveBeenCalled();
+});
+
+test("/api/info failed: story.mode is null and the ShellBar still says mock, so Story does not start (never the bar's mode)", async () => {
+  render(<StoryLab onRun={() => {}} storyMode={null} />);
+  await act(async () => { fireEvent.click(screen.getByTestId("story-toggle-story")); });
+  await act(async () => { await new Promise((r) => setTimeout(r, 80)); });
+  expect(screen.queryByTestId("story-bar")).toBeNull();
 });
