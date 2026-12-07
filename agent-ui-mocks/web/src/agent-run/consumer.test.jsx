@@ -299,6 +299,39 @@ describe("useChatResume (29.9)", () => {
     render(<ResumeLab mode="mock" rebuild={answered} />);
     expect(answered.mock.calls[0][1]).toEqual({ noHold: true });
   });
+  // #1101 peer review follow-ups.
+  test("two holds and one hitl-receipt: one hold is still open, so the turn is interrupted and not rebuilt (follow-up 1)", () => {
+    saveChat(LAB, [{ id: 1, you: "pay both bills", ucId: "UC3", text: "One approved.", outcome: "PERMIT",
+      steps: [{ n: 1, kind: "tool-held", verdict: "held" }, { n: 2, kind: "tool-call", verdict: "held" }, { n: 3, kind: "hitl-receipt", verdict: "ok" }] }]);
+    expect(loadChat(LAB)[0]).toMatchObject({ ucId: "UC3", interrupted: true });
+    expect(loadChat(LAB)[0].answeredHold).toBeUndefined();
+    const rebuild = vi.fn();
+    render(<ResumeLab mode="mock" rebuild={rebuild} />);
+    expect(rebuild).not.toHaveBeenCalled();
+  });
+  test("an ERROR outcome with status done, or a last step with verdict error, is stored as interrupted and not re-run (follow-up 2)", () => {
+    for (const t of [{ id: 1, you: "pay the bill", ucId: "UC3", status: "done", outcome: "ERROR", text: "Failed." },
+      { id: 1, you: "pay the bill", ucId: "UC3", text: "Failed.", steps: [{ n: 1, kind: "gateway-check", verdict: "ok" }, { n: 2, kind: "tool-call", verdict: "error" }] }]) {
+      saveChat(LAB, [t]);
+      expect(loadChat(LAB)[0]).toMatchObject({ ucId: "UC3", status: "done", interrupted: true });
+      const rebuild = vi.fn();
+      const { unmount } = render(<ResumeLab mode="mock" rebuild={rebuild} />);
+      expect(rebuild).not.toHaveBeenCalled();
+      unmount();
+      sessionStorage.clear();
+    }
+  });
+  test("a JWT that straddles the length cap never leaves its header and part of its payload in storage (follow-up 3)", () => {
+    const head = JWT.split(".")[0];
+    const keep = `${head}.eyJ`;   // the cut would keep the header, the dot and three payload characters: too short for the JWT pattern
+    saveChat(LAB, [{ id: 1, you: `${"a".repeat(400 - keep.length)}${JWT}`, ucId: "UC3", text: `${"b".repeat(1200 - keep.length)}${JWT}` }]);
+    const raw = sessionStorage.getItem(labKey("chat", LAB));
+    expect(raw).not.toContain(head);
+    expect(raw).not.toMatch(/eyJ/);
+    const back = loadChat(LAB)[0];
+    expect(back.said.length).toBeLessThanOrEqual(400);
+    expect(back.text.length).toBeLessThanOrEqual(1200);
+  });
   test("a hand-off or a note is not rebuilt", () => {
     saveChat(LAB, [{ id: 1, you: "open the partner app", ucId: "UC47", status: "handoff" }]);
     const rebuild = vi.fn();

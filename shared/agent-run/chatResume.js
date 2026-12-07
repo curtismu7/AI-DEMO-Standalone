@@ -4,7 +4,7 @@ import { labKey } from "./agentPlacement";
 // Stored per turn: what was said, the reply text already shown, the status word, the outcome word and the use-case id. Nothing else, ever:
 // never a run, a hop, a token, a header or a request. Each field is checked on the way in and on the way out; anything shaped like a JWT
 // is cut out of the text. Capped at 30 turns and 32 KB (the oldest turns go first). Storage that is missing or throws is ignored.
-// A turn that was still working, pending, ended in an error, or waiting on a hold (its status or outcome says so, or any step held the call,
+// A turn that was still working, pending, ended in an error (status error, an ERROR/FAIL outcome word, or a last step with verdict error), or waiting on a hold (its status or outcome says so, or any step held the call,
 // needs approval or is a held tool with no hitl-receipt step after it, whatever follows: skip hops, a step-up's next hop) is stored as done with
 // no outcome and no reply, marked interrupted: a reload never brings back a hold or re-runs a failure, and useChatResume never re-runs it.
 // The steps are read from `steps`, or from `hops` when `steps` is missing or empty. A turn whose hold WAS answered (a hitl-receipt after it)
@@ -16,24 +16,29 @@ export const MAX_BYTES = 32 * 1024;
 const STATUS = ["done", "refused", "handoff", "nomatch", "note"];
 const STOPPED = new Set(["held", "waiting", "pending", "error"]);
 const OUTCOME = /^[A-Z][A-Z_]{1,30}$/;
-const HOLDS = /HOLD|HITL|STEP_UP|WAIT|PENDING/;
-// Walk the steps once: a held / needs-approval / held-tool step opens a hold; a later hitl-receipt step answers it.
+const HOLDS = /HOLD|HITL|STEP_UP|WAIT|PENDING|ERROR|FAIL/;   // an outcome word that means the run stopped or failed: never re-run
+// Walk the steps once: a held / needs-approval / held-tool step opens a hold; a later hitl-receipt step answers the latest one still open
+// (one receipt answers one hold: two holds and one receipt leave a hold open). A last step whose verdict is error failed the run.
 const holdState = (t) => {
   const steps = Array.isArray(t.steps) && t.steps.length ? t.steps : Array.isArray(t.hops) ? t.hops : [];
-  let open = false;
+  let open = 0;
   let answered = false;
+  let last = null;
   for (const s of steps) {
     if (!s || typeof s !== "object") continue;
-    if (s.kind === "hitl-receipt") { if (open) { open = false; answered = true; } }
-    else if (s.verdict === "held" || s.verdict === "obligation" || s.kind === "tool-held") open = true;
+    last = s;
+    if (s.kind === "hitl-receipt") { if (open > 0) { open -= 1; answered = true; } }
+    else if (s.verdict === "held" || s.verdict === "obligation" || s.kind === "tool-held") open += 1;
   }
-  return { open, answered };
+  return { open: open > 0, answered: answered && open === 0, failed: last?.verdict === "error" };
 };
 const ID = /^[A-Za-z0-9._-]{1,40}$/;
 const JWT = /eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.?[A-Za-z0-9_-]*/g;
 const keyOf = (labId) => labKey("chat", labId);
-// Cut to the cap first, so the JWT search reads at most n characters (a 180 KB run would otherwise take seconds), then cap again.
-const text = (v, n) => (typeof v === "string" ? v.slice(0, n).replace(JWT, "[token removed]").slice(0, n) : "");
+// Cut to the cap plus room for one whole token first, so the JWT search reads a bounded string (a 180 KB run would otherwise take seconds) and a
+// token that straddles the cap is still whole when it is replaced; then cap. (Cutting at n first kept a header and part of a payload.)
+const TOKEN_ROOM = 4096;
+const text = (v, n) => (typeof v === "string" ? v.slice(0, n + TOKEN_ROOM).replace(JWT, "[token removed]").slice(0, n) : "");
 
 // One live turn -> the stored fields. `textOf(turn)` lets a lab whose turn keeps its reply elsewhere say what was shown.
 export function slimTurn(t, textOf) {
@@ -41,7 +46,7 @@ export function slimTurn(t, textOf) {
   const said = text(t.said ?? t.you, 400);
   if (t.status === "note") return said ? { status: "note", said } : null;
   const hold = holdState(t);
-  const held = t.held === true || STOPPED.has(t.status) || (typeof t.outcome === "string" && HOLDS.test(t.outcome)) || hold.open;
+  const held = t.held === true || STOPPED.has(t.status) || (typeof t.outcome === "string" && HOLDS.test(t.outcome)) || hold.open || hold.failed;
   const out = { said, status: STATUS.includes(t.status) ? t.status : "done" };
   const uc = t.ucId ?? t.uc?.id;
   if (typeof uc === "string" && ID.test(uc)) out.ucId = uc;
