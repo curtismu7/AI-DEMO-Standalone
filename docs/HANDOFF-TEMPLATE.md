@@ -22,7 +22,7 @@ Written for: the building agent (Kimi Pro, GLM or a Claude agent). You work alon
 ```
 <One paragraph: which repo and branch to read this page from, where to build, what to report.>
 You cannot ask questions: write BLOCKED with the question and continue with the next step that does not depend on it.
-GitHub account curtismu7 only, no AI attribution, explicit staging, never force-push, never edit a vendored copy, Mock only unless this page says otherwise, never merge. Tests first.
+GitHub account curtismu7 only, no AI attribution, explicit staging, never force-push, never edit a vendored copy, your own runs Mock or stubbed unless this page says otherwise, never merge. Real mode is mandatory: wire and stub-test the lab's Real path (section 3). Tests first.
 ```
 
 ## 0. What "done" means
@@ -65,7 +65,7 @@ opencode does not load `~/.claude/CLAUDE.md` or Claude Code skills, and Claude s
 
 ## 3. Privilege doors and Real mode
 
-<Say one of: "N/A: this work touches no Privilege door and stays in Mock." or list the doors (by their NAMING-CONVENTION.md names) and what the agent may do with them.>
+<Say one of: "N/A: this work touches no Privilege door and no Real path." or list the doors (by their NAMING-CONVENTION.md names) and what the agent may do with them.>
 
 **Real mode is mandatory (owner rule, 2026-12-07: "new rule that Real mode is mandatory in the sweep").** Any handoff that builds or changes a lab's UI or flow wires and tests that lab's Real path too. Mock-only work is not done.
 - **Wire:** the same UI in both modes, with Real hops and redacted tokens in every view the change touches, and the mode notice and badge reading REAL.
@@ -77,7 +77,7 @@ opencode does not load `~/.claude/CLAUDE.md` or Claude Code skills, and Claude s
 
 **Check what the gateway enforces before any door test.** `~/Development/AI-DEMO2/scripts/gw-policy-check.sh <door> [...]` (read-only) prints the policy each SE gateway node (new1, pool1, pool2) holds for the door, and it exits 1 when the nodes differ. Expected: `-full` = `.*`, `-limited` = the 7 read-only tools, `-blocked` = no policy. If the output is wrong, the problem is the policy or the sync, not the lab, so write `BLOCKED: owner` with the output. If it is right and a call is still refused, look at the token, claims or app mapping. The script reads the cluster with the owner's kube context; it never prints the policy dump, which holds `TenantRootKey`. Never save that dump yourself.
 
-- **Mock-only handoff (the default):** do not run it. In your report, list every door the lab uses so the owner can run it before the first Real take.
+- **Your runs are Mock or stubbed (the default):** do not run it. In your report, list every door the lab uses so the owner can run it before the first Real take.
 - **Handoff that allows Real or door work:** run it for every door the lab uses before the first Real call, and again after any policy change (wait ~4 minutes for the sync first). Run it without rule 7's `HOME` override, which hides the kube config. Paste the output in the PR.
 
 ## 4. Checks before you say done (paste the output)
