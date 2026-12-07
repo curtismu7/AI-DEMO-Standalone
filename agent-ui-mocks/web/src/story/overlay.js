@@ -294,8 +294,10 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
 
   // The highlight and the bubble are measured when drawn; they are measured again when the page scrolls or the window is resized.
   // `follow: false` (the recorded video) draws a caption ONCE and leaves it exactly there: no re-measuring on scroll or resize, no watching the bar. Live Story follows.
-  const reflow = (scroll = false) => { if (!follow || raf !== null) return; raf = (view.requestAnimationFrame || ((f) => view.setTimeout(f, 16)))(() => { raf = null; measureEffects(); watchHeader(); if (lastCap) draw(lastCap, scroll && (view.innerWidth || 1200) < 600); }); };
-  const scrolled = (e) => { if (e.target?.classList?.contains('story-bub-action')) return; reflow(); };
+  // Ordinary scrolling redraws at the target's current geometry without
+  // recentering the viewer. Initial/resize reflows retain geometry correction.
+  const reflow = (scroll = false) => { if (!follow || raf !== null) return; raf = (view.requestAnimationFrame || ((f) => view.setTimeout(f, 16)))(() => { raf = null; measureEffects(); watchHeader(); if (lastCap) draw(lastCap, scroll === 'initial' || (scroll !== 'scroll' && (view.innerWidth || 1200) < 600)); }); };
+  const scrolled = (e) => { if (e.target?.classList?.contains('story-bub-action')) return; reflow('scroll'); };
   const listen = () => { if (!follow) return; view.addEventListener('resize', reflow); view.addEventListener('scroll', scrolled, true); };
   const unlisten = () => { view.removeEventListener('resize', reflow); view.removeEventListener('scroll', scrolled, true); };
 
@@ -345,7 +347,7 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
     measureEffects(); watchHeader(); draw(o, true);
     // The bar may mount or grow on the same React commit as this caption. On a
     // phone, its queued redraw must also scroll once that new geometry exists.
-    reflow(true); startTick();
+    reflow('initial'); startTick();
   }
 
   function zoomTo(t, o, vw, vh, vt = 0) {

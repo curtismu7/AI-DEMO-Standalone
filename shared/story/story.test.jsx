@@ -832,6 +832,75 @@ describe("createOverlay", () => {
     } finally { o.destroy(); HTMLElement.prototype.getBoundingClientRect = orig; Object.defineProperties(window, oldSize); }
   });
 
+  test("regression: a small-evidence scroll redraw preserves the viewer's chosen position", async () => {
+    document.body.innerHTML = '<p id="evidence">403 pending approval</p><div class="story-bar"></div>';
+    const evidence = document.getElementById("evidence");
+    const rect = (x) => ({ ...x, right: x.left + x.width, bottom: x.top + x.height });
+    const orig = HTMLElement.prototype.getBoundingClientRect;
+    const oldSize = Object.fromEntries(["innerWidth", "innerHeight"].map((name) => [name, Object.getOwnPropertyDescriptor(window, name)]));
+    Object.defineProperties(window, { innerWidth: { value: 390, configurable: true }, innerHeight: { value: 300, configurable: true } });
+    HTMLElement.prototype.getBoundingClientRect = function () { return this.classList.contains("story-bub") ? rect({ left: 0, top: 0, width: 366, height: 338 }) : orig.call(this); };
+    let scrollY = 0;
+    vi.spyOn(window, "scrollY", "get").mockImplementation(() => scrollY);
+    evidence.getBoundingClientRect = () => rect({ left: 17, top: 360 - scrollY, width: 356, height: 85 });
+    evidence.scrollIntoView = vi.fn(({ block }) => {
+      // Model the browser's result including the temporary Story-bar margin.
+      const bottomMargin = parseFloat(evidence.style.scrollMarginBottom) || 0;
+      const intended = block === "center" ? (300 - 85) / 2 : 251 - 85;
+      scrollY = Math.min(360 - intended, 360 - (300 - bottomMargin - 85));
+    });
+    document.querySelector(".story-bar").getBoundingClientRect = () => rect({ left: 14, top: 251, width: 362, height: 49 });
+    const o = mk({ follow: true });
+    o.proof({ cells: [{ label: "hops run", value: 1 }], top: () => 0 });
+    document.querySelector(".story-proof").getBoundingClientRect = () => rect({ left: 0, top: 0, width: 390, height: 134 });
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(({ top }) => { scrollY = Math.max(0, top); });
+    window.requestAnimationFrame = (callback) => setTimeout(() => callback(), 16);
+    try {
+      o.cap({ n: 1, total: 1, title: "Short phone", text: "Every word remains.", target: evidence });
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      const initial = 360 - (134 + (251 - 134 - 85) / 2);
+      expect(scrollY).toBe(initial);
+      // After initial placement settles, an ordinary viewer scroll retains its
+      // ten-pixel offset rather than re-centering the still-visible evidence.
+      scrollTo.mockClear(); evidence.scrollIntoView.mockClear(); scrollY = initial + 10;
+      evidence.dispatchEvent(new Event("scroll", { bubbles: false }));
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      expect(scrollY).toBe(initial + 10);
+      expect(scrollTo).not.toHaveBeenCalled();
+      expect(evidence.scrollIntoView).not.toHaveBeenCalled();
+      const ring = document.querySelector(".story-hl");
+      expect(parseFloat(ring.style.top)).toBe(evidence.getBoundingClientRect().top - 5);
+      expect(parseFloat(ring.style.top)).toBe(135);
+      expect(document.querySelector(".story-bub").textContent).toContain("Every word remains.");
+    } finally { o.destroy(); HTMLElement.prototype.getBoundingClientRect = orig; Object.defineProperties(window, oldSize); }
+  });
+
+  test("regression: a small-evidence resize redraw retains its geometry correction", async () => {
+    document.body.innerHTML = '<p id="evidence">403 pending approval</p><div class="story-bar"></div>';
+    const evidence = document.getElementById("evidence");
+    const rect = (x) => ({ ...x, right: x.left + x.width, bottom: x.top + x.height });
+    const orig = HTMLElement.prototype.getBoundingClientRect;
+    const oldSize = Object.fromEntries(["innerWidth", "innerHeight"].map((name) => [name, Object.getOwnPropertyDescriptor(window, name)]));
+    Object.defineProperties(window, { innerWidth: { value: 390, configurable: true }, innerHeight: { value: 300, configurable: true } });
+    HTMLElement.prototype.getBoundingClientRect = function () { return this.classList.contains("story-bub") ? rect({ left: 0, top: 0, width: 366, height: 338 }) : orig.call(this); };
+    evidence.getBoundingClientRect = () => rect({ left: 17, top: 125, width: 356, height: 85 });
+    document.querySelector(".story-bar").getBoundingClientRect = () => rect({ left: 14, top: 251, width: 362, height: 49 });
+    const o = mk({ follow: true });
+    o.proof({ cells: [{ label: "hops run", value: 1 }], top: () => 0 });
+    document.querySelector(".story-proof").getBoundingClientRect = () => rect({ left: 0, top: 0, width: 390, height: 134 });
+    const scrollTo = vi.spyOn(window, "scrollTo");
+    window.requestAnimationFrame = (callback) => setTimeout(() => callback(), 16);
+    try {
+      o.cap({ n: 1, total: 1, title: "Short phone", text: "Every word remains.", target: evidence });
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      scrollTo.mockClear();
+      evidence.getBoundingClientRect = () => rect({ left: 17, top: 260, width: 356, height: 85 });
+      fireEvent.resize(window);
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      expect(scrollTo).toHaveBeenCalled();
+    } finally { o.destroy(); HTMLElement.prototype.getBoundingClientRect = orig; Object.defineProperties(window, oldSize); }
+  });
+
   test("a too-small evidence band is reported by unchanged geometry, not by deducing a false clear placement", () => {
     document.body.innerHTML = '<p id="evidence">small band</p><div class="story-bar"></div>';
     const evidence = document.getElementById("evidence");

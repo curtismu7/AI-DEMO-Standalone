@@ -52,8 +52,8 @@ export function createStory({ steps, captions, overlay, host, store = null, pref
   const st = { active: false, status: 'idle', index: -1, pos: -1, n: 0, total: 0, kind: null, key: null, playing: false, paused: false,
     speed: SPEED_NAMES.includes(read(SPEED_KEY)) ? read(SPEED_KEY) : 'normal', message: '', warnings: [], isPrompt: false, promptKind: null, waitingOn: null, stalledAt: -1 };
   const subs = new Set();
-  let gen = 0; let shown = []; let marker = null; let current = null;
-  let holdTimer = null; let scrollTimer = null; let holdEndsAt = 0; let holdRemaining = 0; let holdAction = null; let holdSlide = false; let curSecs = 0; let curFloor = 0;
+  let gen = 0; let playGen = 0; let shown = []; let marker = null; let current = null;
+  let holdTimer = null; let scrollTimer = null; let holdEndsAt = 0; let holdRemaining = 0; let holdAction = null; let holdSlide = false; let curSecs = 0; let curFloor = 0; let pendingSend = null;
   let passed = new Set();   // steps the story has moved past: a prompt in here was already asked, so Play never sends it again
   let offProofRun = null; let proofPublished = false;
   const sceneAt = (index) => {
@@ -253,17 +253,30 @@ export function createStory({ steps, captions, overlay, host, store = null, pref
     clearHold();
     holdRemaining = holdMs(secs, st.speed, floorSecs); holdEndsAt = 0;
     const slide = s.type === 'slide';
-    const my = gen;
+    const my = gen; let myPlay = playGen;
     holdAction = async () => {
       holdTimer = null;
+      if (!pendingSend) myPlay = playGen;
       // Send only the first time the prompt is shown: after Back the viewer may have edited or already sent the question.
       const asked = passed.has(shown[st.pos]) || safe(() => !!(host.runStarted && host.runStarted(marker)), false);   // the viewer may already have pressed Send
-      if (s.prompt && !asked) {
-        try { await host.send(s); } catch { if (my === gen) { stopPlay('Play stopped: the question could not be sent.'); emit(); } return; }
+      if (s.prompt && pendingSend) {
+        // Do not send or navigate again while the original request is unsettled,
+        // even when the host has already recorded its run start. Its older hold
+        // cannot revive this restarted Play session when the request settles.
+        stopPlay('Play paused: the question is still being sent.');
+        emit();
+        await pendingSend.catch(() => {});
+        return;
       }
-      // Manual navigation invalidates this hold. A settled send must not move the
-      // viewer off the step they selected, nor resume a stopped or paused Play.
-      if (my !== gen || !st.playing || st.paused) return;
+      if (s.prompt && !asked) {
+        let sending;
+        sending = Promise.resolve().then(() => host.send(s)).finally(() => { if (pendingSend === sending) pendingSend = null; });
+        pendingSend = sending;
+        try { await sending; } catch { if (my === gen && myPlay === playGen) { stopPlay('Play stopped: the question could not be sent.'); emit(); } return; }
+      }
+      // Manual navigation and a paused/stopped Play session invalidate this
+      // hold. Resume reuses an unresolved send rather than submitting it twice.
+      if (my !== gen || myPlay !== playGen) return;
       await next({ fromPlay: true });
     };
     holdSlide = slide;
@@ -280,6 +293,7 @@ export function createStory({ steps, captions, overlay, host, store = null, pref
   }
 
   function stopPlay(message) {
+    playGen += 1;
     st.playing = false; st.paused = false; clearHold();
     if (message) st.message = message;
   }
@@ -291,7 +305,7 @@ export function createStory({ steps, captions, overlay, host, store = null, pref
 
   // ---- the viewer's controls
   async function start() {
-    gen += 1; clearHold(); await leave(); clearEffects(); overlay.clear();
+    gen += 1; clearHold(); pendingSend = null; await leave(); clearEffects(); overlay.clear();
     shown = []; marker = null; passed = new Set(); observeProof();
     Object.assign(st, { active: true, status: 'showing', index: -1, pos: -1, n: 0, total: 0, kind: null, key: null, playing: false, paused: false, message: '', warnings: [], isPrompt: false, promptKind: null, stalledAt: -1 });
     emit();
@@ -312,17 +326,19 @@ export function createStory({ steps, captions, overlay, host, store = null, pref
     return replayAt(cleared() ? st.pos : st.pos - 1);
   }
   async function exit() {
-    gen += 1; clearHold(); await leave(); clearEffects(); overlay.clear();
+    gen += 1; clearHold(); pendingSend = null; await leave(); clearEffects(); overlay.clear();
     Object.assign(st, { active: false, status: 'idle', playing: false, paused: false, message: '', isPrompt: false });
     emit();
   }
   function play() {
     if (!st.active || st.status === 'done') return;
+    playGen += 1;
     st.playing = true; st.paused = false; st.message = ''; emit();
     if (st.status === 'showing' && current) { prepareHold(current, curSecs, curFloor); startHold(); }
   }
   function pause() {
     if (!st.playing || st.paused) return;
+    playGen += 1;
     st.paused = true;
     if (holdTimer !== null) { holdRemaining = Math.max(0, holdEndsAt - T.now()); }
     clearHold(); emit();
@@ -343,6 +359,6 @@ export function createStory({ steps, captions, overlay, host, store = null, pref
   return {
     start, next, back, exit, play, pause, resume, setSpeed, manualInput, restart: start,
     state: snapshot, subscribe: (f) => { subs.add(f); return () => subs.delete(f); },
-    destroy: () => { gen += 1; clearHold(); clearEffects(); overlay.clear(); subs.clear(); },
+    destroy: () => { gen += 1; clearHold(); pendingSend = null; clearEffects(); overlay.clear(); subs.clear(); },
   };
 }
