@@ -13,9 +13,9 @@
 import { buildAutoStory, expandInPlace } from './autoScript.js';
 
 const val = (x) => (typeof x === 'function' ? x() : x);
-const SETTLE_MS = 60;
+const SETTLE_MS = 60;   // a view switch re-renders the page before the next target is looked for
 const HOP_MARKS = '[data-hop-index], .react-flow__edge[data-id^="h"]';
-const EVIDENCE = { css: '[data-testid="evidence-column"]' };   // a hop on a view that marks no hop points here   // a view switch re-renders the page before the next target is looked for
+const EVIDENCE = { css: '[data-testid="evidence-column"]' };   // a hop on a view that marks no hop points here
 export const RUN_TIMEOUT_REASON = 'The run did not finish in time. Press Next to carry on, or Exit.';
 
 // The page is laid out (a browser) when an element has boxes; jsdom has none, so tests pass their own isVisible.
@@ -82,6 +82,7 @@ export function createAutoHost({ api, site, prompts, overrides = null, names = {
   const q = (desc) => resolveTarget(desc, root, isVisible);
 
   const hopsMarked = () => !!root?.querySelector?.(HOP_MARKS);
+  let marksWaited = false;
   const wanted = (v) => (v === 'details' ? 'details' : consumerView);
   const sleep = (ms) => new Promise((res) => T.setTimeout(res, ms));
   // Before a step: switch to the view it needs (nothing else), then, for a step with waitMs (a hop row that may still be revealing), wait for its target.
@@ -91,6 +92,9 @@ export function createAutoHost({ api, site, prompts, overrides = null, names = {
     // a step on the consumer view that uses the assistant (its composer, a hold, the answer): open a corner panel the visitor closed (never a send)
     if (want !== 'details' && (s.prompt || s.live === 'answer') && typeof a.open === 'function') { a.open(); await sleep(SETTLE_MS); }
     // wait for a hop still being revealed, but only on a view that marks hops at all (one that marks none would cost waitMs per bubble)
+    // Once per walk, wait for the first hop mark: Flow and Topology draw their edges a moment after the view shows. After that one wait, a view
+    // that still marks no hop does not cost another waitMs per bubble.
+    if (s.waitMs && s.target?.hop !== undefined && !marksWaited && !hopsMarked()) { marksWaited = true; for (let w = 0; !hopsMarked() && w < s.waitMs; w += 100) await sleep(100); }
     for (let waited = 0; s.waitMs && s.target && !q(s.target) && hopsMarked() && waited < s.waitMs; waited += 100) await sleep(100);
     const win = root?.defaultView || root?.ownerDocument?.defaultView;
     if (s.prompt?.press && win) clearOfBar(q(s.prompt.press), root.querySelector?.('.story-bar'), (o) => win.scrollBy(o));
@@ -167,6 +171,7 @@ export function createAutoHost({ api, site, prompts, overrides = null, names = {
       const a = api();
       if (step.prompt?.hold) {
         if (modeNow() === 'mock') return Promise.resolve(a.answerHold?.(true));
+        if (!st.held) return Promise.resolve();   // Real, and the presenter already answered: nothing to wait for
         return new Promise((res) => { const off = host.onRun(() => { if (!st.held) { off(); res(); } }); });
       }
       if (Number.isInteger(step.ask)) st.asking = step.ask;

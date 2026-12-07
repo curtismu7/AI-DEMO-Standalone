@@ -12,10 +12,10 @@ const visible = (el) => !el.closest("[hidden]");
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); vi.spyOn(window, "scrollBy").mockImplementation(() => {}); });
 afterEach(() => { document.getElementById("story-style")?.remove(); document.querySelectorAll(".story-hl,.story-bub,.story-slide,.story-rail,.story-proof").forEach((e) => e.remove()); vi.restoreAllMocks(); });
 
-function Lab({ start = "site", log, modeKnown = true, mode = "mock" }) {
+function Lab({ start = "site", log, modeKnown = true, mode = "mock", noMode = false }) {
   const [view, setView] = useState(start);
   const [busy] = useState(false);
-  const api = { view, setView: (v) => { log.views.push(v); setView(v); }, sendPrompt: (t) => log.sent.push(t), answerHold: () => {}, runHops: () => [], busy, held: false, mode, modeKnown };
+  const api = { view, setView: (v) => { log.views.push(v); setView(v); }, sendPrompt: (t) => log.sent.push(t), answerHold: () => {}, runHops: () => [], busy, held: false, mode: noMode ? undefined : mode, modeKnown };
   const auto = useAutoStory({ labId: "fixture", site: SITE, prompts: PROMPTS, api, overrides: null, isVisible: visible });
   return (
     <div>
@@ -67,11 +67,23 @@ test("?story=1 starts it, and the question is filled in on the consumer view for
 test("Story never starts before the lab knows its mode (a remembered Story on a Real lab waits for /api/info)", async () => {
   window.history.replaceState(null, "", "/?story=1");
   const log = { views: [], sent: [] };
-  const { rerender } = render(<Lab log={log} modeKnown={false} mode={undefined} />);
+  const { rerender } = render(<Lab log={log} modeKnown={false} noMode />);
   await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
   expect(screen.queryByTestId("story-bar")).toBeNull();
   rerender(<Lab log={log} modeKnown mode="real" />);
   await waitFor(() => expect(screen.getByTestId("story-bar")).toBeInTheDocument());
   expect(screen.queryByTestId("story-simulated")).toBeNull();   // started in Real: no simulated slide
+  window.history.replaceState(null, "", "/");
+});
+
+test("Story refuses a mode it was never told: modeKnown with no mode (or an unknown one) does not start it", async () => {
+  window.history.replaceState(null, "", "/?story=1");
+  const log = { views: [], sent: [] };
+  for (const mode of ["none", null, "", "demo"]) {
+    const { unmount } = render(<Lab log={log} modeKnown mode={mode} noMode={mode === "none"} />);
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(screen.queryByTestId("story-bar")).toBeNull();
+    unmount();
+  }
   window.history.replaceState(null, "", "/");
 });

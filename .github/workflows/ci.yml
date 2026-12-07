@@ -180,3 +180,5 @@ jobs:
         run: node --test test/agent-standard.test.mjs
       - name: Enforced labs meet criteria 24-27
         run: node scripts/check-agent-standard.mjs --require-checkout
+      - name: hop-detail copies equal a shared version (report-only; shared/hop-detail/README.md)
+        run: bash scripts/check-hop-detail.sh

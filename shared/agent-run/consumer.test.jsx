@@ -249,6 +249,56 @@ describe("useChatResume (29.9)", () => {
     expect(again).toHaveBeenCalledOnce();
     expect(again.mock.calls[0][1]).toEqual({ noHold: true });
   });
+  // #1101 round 2, items 2-4.
+  test("a hold anywhere in the steps with no hitl-receipt after it is not rebuilt: held then skip, hold in hops with steps [], step-up held then a hop (round 2, item 2)", () => {
+    const shapes = [
+      { steps: [{ n: 1, kind: "gateway-check", verdict: "ok" }, { n: 2, kind: "tool-held", verdict: "held" }, { n: 3, kind: "tool-call", verdict: "skip" }] },
+      { steps: [], hops: [{ n: 1, kind: "gateway-check", verdict: "ok" }, { n: 2, kind: "tool-held", verdict: "held" }] },
+      { steps: [{ n: 1, kind: "step-up", verdict: "held" }, { n: 2, kind: "tool-call", verdict: "ok" }] },
+    ];
+    for (const shape of shapes) {
+      saveChat(LAB, [{ id: 1, you: "pay the bill", ucId: "UC3", text: "Waiting.", ...shape }]);
+      expect(loadChat(LAB)[0]).toMatchObject({ ucId: "UC3", interrupted: true });
+      const rebuild = vi.fn();
+      const { unmount } = render(<ResumeLab mode="mock" rebuild={rebuild} />);
+      expect(rebuild).not.toHaveBeenCalled();
+      unmount();
+      sessionStorage.clear();
+    }
+  });
+  test("saveChat reads a long run of token characters once: 180 KB in well under a second (round 2, item 3)", () => {
+    const run = "eyJ".repeat(60000);
+    const t = performance.now();
+    saveChat(LAB, [{ id: 1, you: run, ucId: "UC3", text: run }]);
+    const ms = performance.now() - t;
+    expect(ms).toBeLessThan(1000);
+    const jwt = ["eyJhbGciOiJub25lIn0", "eyJzdWIiOiJkZW1vIn0", "c2ln"].join(".");
+    saveChat(LAB, [{ id: 1, you: `token ${jwt}`, ucId: "UC3", text: `here ${jwt} done` }]);
+    const back = loadChat(LAB)[0];
+    expect(`${back.said} ${back.text}`).not.toContain(jwt);
+    expect(back.text).toBe("here [token removed] done");
+  });
+  test("an error turn is stored as interrupted and not re-run in Mock (round 2, item 4)", () => {
+    saveChat(LAB, [{ id: 1, you: "pay the bill", ucId: "UC3", status: "error", text: "The gateway did not answer." }]);
+    expect(loadChat(LAB)[0]).toMatchObject({ ucId: "UC3", status: "done", interrupted: true });
+    const rebuild = vi.fn();
+    render(<ResumeLab mode="mock" rebuild={rebuild} />);
+    expect(rebuild).not.toHaveBeenCalled();
+  });
+  test("noHold is true only for a turn whose hold was answered; a turn that never held gets noHold false (round 2, item 4)", () => {
+    saveChat(LAB, [{ id: 1, you: "show my balance", ucId: "UC1", text: "Your balance is 10.", steps: [{ n: 1, kind: "tool-call", verdict: "ok" }] }]);
+    const plain = vi.fn();
+    const { unmount } = render(<ResumeLab mode="mock" rebuild={plain} />);
+    expect(plain).toHaveBeenCalledOnce();
+    expect(plain.mock.calls[0][1]).toEqual({ noHold: false });
+    unmount();
+    sessionStorage.clear();
+    saveChat(LAB, [{ id: 1, you: "pay the bill", ucId: "UC3", text: "Paid.", steps: [{ n: 1, kind: "tool-held", verdict: "held" }, { n: 2, kind: "hitl-receipt", verdict: "ok" }, { n: 3, kind: "tool-call", verdict: "skip" }] }]);
+    expect(loadChat(LAB)[0]).toMatchObject({ answeredHold: true });
+    const answered = vi.fn();
+    render(<ResumeLab mode="mock" rebuild={answered} />);
+    expect(answered.mock.calls[0][1]).toEqual({ noHold: true });
+  });
   test("a hand-off or a note is not rebuilt", () => {
     saveChat(LAB, [{ id: 1, you: "open the partner app", ucId: "UC47", status: "handoff" }]);
     const rebuild = vi.fn();

@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { buildAutoStory, choosePrompts, runOutcome, decidingHop, chapters, expandInPlace, applyOverrides, toApi, FORMAT } from './autoScript.js';
-import { PHRASES, HOP_FIELDS, KIND_CLASS, NAMES, fieldsIn, phraseFor, nameOf, systemOf } from './storyPhrases.js';
+import { PHRASES, HOP_FIELDS, KIND_CLASS, NAMES, OUTCOME_VERDICT, fieldsIn, phraseFor, nameOf, systemOf } from './storyPhrases.js';
 import { createAutoHost, resolveTarget, firstSentence, clearOfBar } from './autoHost.js';
 import { parseOverrides, CaptionsError } from './captions.js';
 import { unreadable } from './hold.js';
@@ -253,9 +253,9 @@ test('autoHost: a hold is answered for the viewer in Mock Play only; Real waits 
     const p = page('details'); p.api.mode = mode;
     const made = createAutoHost({ api: () => p.api, site: SITE, prompts: [PROMPTS[2]], root: p.root, isVisible: () => true });
     const hold = made.steps.find((s) => s.key === 'hold-1');
-    const sent = made.host.send(hold);
-    if (mode === 'mock') { await sent; assert.deepEqual(p.calls.answerHold, [true]); } else {
-      p.s.held = true; made.update();
+    if (mode === 'mock') { await made.host.send(hold); assert.deepEqual(p.calls.answerHold, [true]); } else {
+      p.s.held = true; made.update();   // the hold is on screen (Play presses a hold step only once the run reached it)
+      const sent = made.host.send(hold);
       let done = false; sent.then(() => { done = true; }); await settle();
       assert.equal(done, false, 'Real: Play never approves, it waits');
       p.s.held = false; made.update(); await settle();
@@ -399,16 +399,24 @@ test('hop targets: a Flow or Topology edge (React Flow data-id="h<n>") is the ho
   assert.equal(resolveTarget({ hop: 4 }, root, () => true)?.name, '.react-flow__edge[data-id="h4"]');
 });
 
-test('a hop step on an evidence view that marks no hop does not wait 8 s: it points at the evidence column at once', async () => {
-  const p = evidencePage(['[data-testid="evidence-column"]']);
-  const made = createAutoHost({ api: () => p.api, site: SITE, prompts: PROMPTS.slice(0, 1), root: p.root, isVisible: () => true });
+test('hop marks: the walk waits once for the first hop mark (Flow draws its edges a moment later), then never again on a view that marks none', async () => {
+  const fast = { setTimeout: (f, ms) => setTimeout(f, Math.ceil(ms / 100)), clearTimeout: (id) => clearTimeout(id) };   // 100x: an 8 s wait is 80 ms
+  const present = ['[data-testid="evidence-column"]'];
+  const p = evidencePage(present);
+  const made = createAutoHost({ api: () => p.api, site: SITE, prompts: PROMPTS.slice(0, 1), root: p.root, isVisible: () => true, timers: fast });
   made.attach({ exit() {}, state: () => ({ index: 0 }) });
   p.api.busy = true; made.update(); made.host.prefill(made.steps.find((s) => s.key === 'ask-1')); p.api.busy = false; made.update();
-  const hop = made.steps.find((s) => s.key.startsWith('hop-'));
-  assert.ok(hop, 'hop steps were inserted');
-  const t0 = Date.now(); await hop.before(); const took = Date.now() - t0;
-  assert.ok(took < 1000, `waited ${took} ms`);
-  assert.equal(hop.target()?.name, '[data-testid="evidence-column"]');
+  const hops = made.steps.filter((s) => s.key.startsWith('hop-'));
+  assert.ok(hops.length > 1, 'hop steps were inserted');
+  // Flow: the first edge is drawn after a moment; the first bubble waits for it and points at the hop, not the column
+  setTimeout(() => present.push(`.react-flow__edge[data-id="h${hops[0].target ? UC1_RUN[0].n : 1}"]`, '.react-flow__edge[data-id^="h"]'), 30);
+  await hops[0].before();
+  assert.equal(hops[0].target()?.name, `.react-flow__edge[data-id="h${UC1_RUN[0].n}"]`, 'waited for the mark, then found the hop');
+  // a view that marks no hop at all: the one wait is spent, so a later bubble does not wait again and points at the column
+  present.splice(1);
+  const t0 = Date.now(); await hops[1].before(); const took = Date.now() - t0;
+  assert.ok(took < 40, `second bubble waited ${took} ms (scaled)`);
+  assert.equal(hops[1].target()?.name, '[data-testid="evidence-column"]');
 });
 
 test('a closed corner panel is opened (view interface open()) before a composer step, so ask-1 has its target', async () => {
@@ -431,4 +439,25 @@ test('story.css lifts the kit panel by its own token, never a copy of consumer.c
   const rule = css.split('\n').filter((l) => l.includes('.site-panel'));
   assert.ok(rule.some((l) => l.includes('calc(var(--ca-panel-h) - var(--story-bar-room))')), 'height from --ca-panel-h');
   assert.ok(!rule.some((l) => /680px|104px/.test(l)), 'no panel literal');
+});
+
+test('an allowed run that met a 401 challenge: the verdict says "The run went through.", and the gateway that passed it decides, not the challenge', () => {
+  assert.equal(OUTCOME_VERDICT.allowed, 'The run went through.');
+  const run = [
+    { n: 1, kind: 'gateway-check', from: 'bff', to: 'gateway', verdict: 'ok', response: { status: 200 } },
+    { n: 2, kind: 'tools-call-challenge', from: 'agent', to: 'gateway', verdict: 'ok', response: { status: 401 } },
+    { n: 3, kind: 'agent-reply', from: 'agent', to: 'browser', verdict: 'ok' },
+  ];
+  assert.equal(decidingHop(run).n, 1, 'challenge ranks below gateway and check');
+  assert.equal(decidingHop(run.slice(1)).n, 2, 'with no gateway or check hop, the challenge is still above any hop');
+});
+
+test('Real: Play on a hold the presenter already approved resolves at once (nothing held), it never waits forever', async () => {
+  const p = page('details'); p.api.mode = 'real';
+  const made = createAutoHost({ api: () => p.api, site: SITE, prompts: [PROMPTS[2]], root: p.root, isVisible: () => true });
+  const hold = made.steps.find((s) => s.key === 'hold-1');
+  p.s.held = false; made.update();
+  let done = false; made.host.send(hold).then(() => { done = true; }); await settle();
+  assert.equal(done, true, 'already answered: Play moves on');
+  assert.deepEqual(p.calls.answerHold, [], 'and never approves in Real');
 });
