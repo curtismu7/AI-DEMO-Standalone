@@ -76,7 +76,7 @@ export default function ConsumerViews({ labId, site = {}, user, prompts = [], bu
   const slot = <AgentSlot />;
   // Auto Story drives these views through this interface only: a view switch is setView, never a re-run (criterion 29.1).
   const auto = useAutoStory({ labId, site, prompts, enabled: !!story, overrides: story?.overrides,
-    api: { view, setView: go, sendPrompt: ask, answerHold: story?.answerHold, runHops: story?.runHops, busy, held: story?.held, mode: story?.mode ?? shellBar.mode?.value, modeKnown: story?.modeKnown } });
+    api: { view, setView: go, sendPrompt: ask, answerHold: story?.answerHold, runHops: story?.runHops, busy, held: story?.held, mode: story?.mode ?? shellBar.mode?.value, modeKnown: story?.modeKnown, open: () => setOpen(true) } });
 
   let page;
   if (view === "site") {

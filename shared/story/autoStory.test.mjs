@@ -410,3 +410,18 @@ test('a hop step on an evidence view that marks no hop does not wait 8 s: it poi
   assert.ok(took < 1000, `waited ${took} ms`);
   assert.equal(hop.target()?.name, '[data-testid="evidence-column"]');
 });
+
+test('a closed corner panel is opened (view interface open()) before a composer step, so ask-1 has its target', async () => {
+  const p = page('site');
+  let open = false;
+  const one = p.root.querySelectorAll;
+  p.root.querySelectorAll = (css) => (!open && /composer|site-panel|turn-answer/.test(css) ? [] : one(css));
+  p.api.open = () => { open = true; };
+  const made = createAutoHost({ api: () => p.api, site: SITE, prompts: PROMPTS.slice(0, 1), root: p.root, isVisible: () => true });
+  const ask = made.steps.find((s) => s.key === 'ask-1');
+  await ask.before?.();
+  assert.equal(open, true, 'open() was called');
+  assert.equal(ask.target()?.name, 'composer');
+  assert.deepEqual(p.calls.setView, [], 'no view switch, nothing sent');
+  assert.deepEqual(p.calls.sendPrompt, []);
+});

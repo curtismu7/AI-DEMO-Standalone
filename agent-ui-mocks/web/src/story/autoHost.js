@@ -6,7 +6,8 @@
 // The view interface (read through a getter, so Story always sees the latest render):
 //   { view: 'site' | 'full' | 'details', setView(v), sendPrompt(text), answerHold(approve), runHops() -> hops,
 //     busy: boolean (a run is pending or still being revealed), held: boolean (the run waits at a hold), mode: 'mock' | 'real' (anything but 'mock' is Real),
-//     modeKnown: boolean (the lab has read its mode; useAutoStory never starts before it is true) }
+//     modeKnown: boolean (the lab has read its mode; useAutoStory never starts before it is true), open() (opens the consumer view's corner
+//     panel if the visitor closed it; called before a step that uses the assistant) }
 // busy, held and mode may also be functions. The kit calls update() on every render; a run starts when busy turns on and lands when it turns off (or
 // when it reaches a hold). Story never re-runs anything when it switches views: a view switch is setView() and nothing else (criterion 29.1).
 import { buildAutoStory, expandInPlace } from './autoScript.js';
@@ -87,6 +88,8 @@ export function createAutoHost({ api, site, prompts, overrides = null, names = {
   const prepare = (s) => async () => {
     const a = api(); const now = val(a.view); const want = wanted(s.view);
     if (s.view && (now === 'details') !== (want === 'details')) { a.setView(want); await sleep(SETTLE_MS); }
+    // a step on the consumer view that uses the assistant (its composer, a hold, the answer): open a corner panel the visitor closed (never a send)
+    if (want !== 'details' && (s.prompt || s.live === 'answer') && typeof a.open === 'function') { a.open(); await sleep(SETTLE_MS); }
     // wait for a hop still being revealed, but only on a view that marks hops at all (one that marks none would cost waitMs per bubble)
     for (let waited = 0; s.waitMs && s.target && !q(s.target) && hopsMarked() && waited < s.waitMs; waited += 100) await sleep(100);
     const win = root?.defaultView || root?.ownerDocument?.defaultView;
@@ -103,7 +106,7 @@ export function createAutoHost({ api, site, prompts, overrides = null, names = {
   const toEngine = (s) => ({
     ...s,
     target: !s.target ? undefined : s.target.hop !== undefined ? () => q(s.target) || (hopsMarked() ? null : q(EVIDENCE)) : s.trigger === 'run-done' && Number.isInteger(s.ask) ? () => (landedFor(s.ask) ? q(s.target) : null) : () => q(s.target),
-    before: s.view || s.waitMs || s.prompt?.press ? prepare(s) : undefined,
+    before: s.view || s.waitMs || s.prompt ? prepare(s) : undefined,
     live: s.live === 'answer' ? answerText : undefined,
   });
   const steps = built.steps.map(toEngine);

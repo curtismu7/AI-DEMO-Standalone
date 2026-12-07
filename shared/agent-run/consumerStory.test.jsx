@@ -90,3 +90,18 @@ test("Story from T2: consumer view first, details for the hops, back on the site
   expect(screen.getByTestId("story-toggle-demo")).toHaveAttribute("aria-pressed", "true");
   expect(run).toHaveBeenCalledTimes(1);
 });
+
+test("a corner panel the visitor closed is opened again for the question, nothing is sent", async () => {
+  const run = vi.fn();
+  render(<StoryLab onRun={run} />);
+  await act(async () => { fireEvent.click(screen.getByTestId("site-close")); });
+  expect(screen.getByTestId("site-panel")).not.toBeVisible();
+  await act(async () => { fireEvent.click(screen.getByTestId("story-toggle-story")); });
+  await waitFor(() => expect(key()).toBe("simulated"));
+  await next("opening");
+  await next("assistant");
+  await next("ask-1");
+  expect(screen.getByTestId("site-panel")).toBeVisible();
+  expect(screen.getByTestId("composer-input")).toHaveValue("show my upcoming trips");
+  expect(run).not.toHaveBeenCalled();
+});
