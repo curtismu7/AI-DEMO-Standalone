@@ -94,7 +94,7 @@ export function classifyBlob(labBlob, sharedBlob, versions) {
 }
 
 /** Tracked files of one package from a shared tree (Map path -> blob). */
-function trackedFiles(sharedTree, name, def) {
+export function trackedFiles(sharedTree, name, def) {
   const files = [];
   if (def.single) {
     const rel = `shared/${def.single}`;
