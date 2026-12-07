@@ -8,7 +8,7 @@ Mock replays a scrubbed, committed recording of a Real run when one matches the 
 
 | File | Where in the lab | Does |
 |---|---|---|
-| `scrub.mjs` | `server/src/recordings/` | Turns raw hops into a recording. It fails closed. It imports `../hop-detail/hopDetail.mjs`, so also vendor `shared/hop-detail/hopDetail.mjs` to `server/src/hop-detail/`. |
+| `scrub.mjs` | `server/src/recordings/` | Turns raw hops into a recording. It fails closed. It imports `../hop-detail/hopDetail.mjs`, so also vendor `shared/hop-detail/hopDetail.mjs` to `server/src/hop-detail/`. It needs this version (`WRITE_ONLY`, `TOKEN_KEYS` exports), so `recordings.sha256` pins it as `../hop-detail/hopDetail.mjs`: re-vendor the two together. |
 | `capture.mjs` | `server/src/recordings/` | Holds the last Real run in memory only. Handles `POST /api/recordings/capture { useCase }`. |
 | `replay.mjs` | `server/src/recordings/` | Loads `recordings/*.json` at start and gives Mock the recorded run, or `null`. |
 | `check-recordings.mjs` | run from the meta checkout | The CI scan. It runs in meta CI and in `lab-standards.yml`, so labs need no copy. |

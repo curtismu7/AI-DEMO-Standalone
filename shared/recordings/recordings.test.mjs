@@ -713,3 +713,9 @@ test('U6 three thousand names are swapped in well under the old 7.7 s (one pass 
   assert.ok(ms < 2000, `scrubRun with 3000 names took ${Math.round(ms)} ms`);
   assert.ok(!rec.reply.includes('Zq'), rec.reply.slice(0, 80));
 });
+
+test('U7 recordings.sha256 pins the hopDetail.mjs that scrub.mjs needs', () => {
+  const pin = fs.readFileSync(path.join(HERE, 'recordings.sha256'), 'utf8');
+  const sha = createHash('sha256').update(fs.readFileSync(path.join(HERE, '../hop-detail/hopDetail.mjs'))).digest('hex');
+  assert.match(pin, new RegExp(`^${sha}  \\.\\./hop-detail/hopDetail\\.mjs$`, 'm'));
+});
