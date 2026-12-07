@@ -6,11 +6,12 @@ Written for: the building agents (Kimi Pro in opencode, GLM, or a Claude agent).
 
 **Tier 2.** Colleagues demo these labs. Tests come first, each PR carries the lab's full test output, an independent review of the diff, and nothing merges until the owner says "merge N".
 
-**The contract:** this page, plus the reference build in curtismu7/pingair-agent-governance-LAB **PR #101** (draft, branch `mock/clean-first`). Where the page and the reference disagree, the page wins, and you write `BLOCKED` with the difference.
+**The contract:** the standard, `docs/specs/2026-12-07-consumer-first-standard.md` (criterion 29), then this page, plus the reference build in curtismu7/pingair-agent-governance-LAB **PR #101** (draft, branch `mock/clean-first`). Where the page and the reference disagree, the page wins, and you write `BLOCKED` with the difference.
 
 ## The prompt the owner pastes
 
 ```
+Before you start, read /Users/cmuir/Development/AI-DEMO-Standalone/docs/HANDOFF-TEMPLATE.md (on main) and follow its section 1 (rules that never bend), 1a (opencode notes) and 3 (Privilege doors and the gateway policy check) as standing rules, on top of the handoff you are given; where they conflict, the handoff wins, and you write the conflict in your report.
 Read docs/HANDOFF-2026-12-07-consumer-agent-ui.md on AI-DEMO-Standalone main. Check section 0's gates first: if a gate is not OPEN, report "BLOCKED: gate closed" and change nothing.
 Phase A (shared kit + standard) is one Claude agent's job. Phase B is one PR per lab, all labs in parallel, each in its own worktree, after Phase A has merged.
 Take the lab named in your claim row in ~/Development/AGENT-UI-SWEEP-TRACKER.md section 4c. Report the PR link, test counts, the checks' output, screenshot paths and every BLOCKED item.
@@ -25,11 +26,11 @@ GitHub account curtismu7 only, no AI attribution, explicit staging, never force-
 | Gate | What | Status |
 |---|---|---|
 | G0 | The owner's rollout hold (2026-12-07, `~/Development/BUILD-PLAN-agent-evidence-2026-12-07.md` P0: "a light UI update lands in `shared/` first, or is ruled out"). The owner answered D4 in the Evidence session on 2026-12-07: this consumer UI **is** that update, and the hold lifts when Phase A merges | answered; lifts with G3 |
-| G1 | Owner approves the look in PR #101 (https://local.ping-devops.com:8447/ while it runs; screenshots in the PR) | OPEN when the owner says so |
-| G2 | Owner answers section 0a (D1 to D3) | OPEN when answered |
-| G3 | Phase A merged: the standard (A1) and kit round 5 (A2) on AI-DEMO-Standalone `main` | OPEN when both merge |
+| G1 | Owner approves the look in PR #101 (and the standard file) (https://local.ping-devops.com:8447/ while it runs; screenshots in the PR) | OPEN when the owner says so |
+| G2 | Owner answers section 0a (D1 to D5) | **OPEN** (all answered 2026-12-07) |
+| G3 | Phase A merged: the standard (A1) and kit round 6 (A2) on AI-DEMO-Standalone `main` | OPEN when both merge |
 
-**Done for Phase A:** two PRs on AI-DEMO-Standalone (A1 standard text, A2 kit round 5), each with tests and an independent review, not merged.
+**Done for Phase A:** two PRs on AI-DEMO-Standalone (A1 standard text, A2 kit round 6), each with tests and an independent review, not merged.
 
 **Done for Phase B, per lab:**
 1. One draft PR from branch `feat/consumer-agent` against the lab's `main`, marked ready when items 2 to 6 hold.
@@ -43,11 +44,11 @@ GitHub account curtismu7 only, no AI attribution, explicit staging, never force-
 
 ### 0a. Owner decisions needed before G2 (recommendation first)
 
-- **D1, which labs move in Phase B.** Recommended: the **three labs that finished the Agent + Evidence sweep** (they carry the criteria 24 to 26 kit: Show each step, Start over, float): `poppy-demo-LAB`, `hitl-mfa-lab-LAB`, `pingair-agent-governance-LAB`. The five sweep labs still blocked (`agent-session-guard-LAB`, `cedar-in-privilege-LAB`, `jit-lab-LAB`, `mcp-elicitation-LAB`, `verify-transactions-LAB`) take the consumer UI inside their own sweep PR, from the A2 commit, instead of the older kit. Alternative: hold the wave until those five are through.
-- **D2, a site for every lab.** Recommended: yes. Each lab gets a small home page for its brand and vertical (section 2, B3), filled only with prompts from its own What to type list. Alternative: labs with no natural "site" open on the full-page chat (the site step is skipped).
+- **D1, which labs move in Phase B.** **Answered** (owner, 2026-12-07): as recommended: the **three labs that finished the Agent + Evidence sweep** (they carry the criteria 24 to 26 kit: Show each step, Start over, float): `poppy-demo-LAB`, `hitl-mfa-lab-LAB`, `pingair-agent-governance-LAB`. The five sweep labs still blocked (`agent-session-guard-LAB`, `cedar-in-privilege-LAB`, `jit-lab-LAB`, `mcp-elicitation-LAB`, `verify-transactions-LAB`) take the consumer UI inside their own sweep PR, from the A2 commit, instead of the older kit.
+- **D2, a site for every lab.** **Answered** (owner, 2026-12-07): yes, every lab gets a site. Each lab gets a small home page for its brand and vertical (section 2, B3), filled only with prompts from its own What to type list.
 - **D4, is this the "light UI update" the build plan waits for (P0)?** **Answered yes** (owner, 2026-12-07, in the Evidence session). Phase A is P0; the three finished labs move in Phase B; every wave lab in the build plan (waves 1 to 5) re-vendors the kit from the A2 commit in its own wave PR, so it gets the consumer UI with no extra step. Then "all apps at once" means: one shared change, one re-vendor in every open PR.
 - **D5, the corner panel and the planned control-panel slot (build plan P5, owner Q2).** **Answered** (owner, 2026-12-07, after the Evidence session's two-placement mock; relayed by that session): option 1. The P5 control panel sits in the agent column's dock, **above the suggestion chips and the composer**, so it moves with the chat into the corner panel, the full page and the pop-out. Start over never resets it; it clears only the chat and its history. A2 leaves that slot in the dock and builds no controls; P5 fills it.
-- **D3, PR #101.** Recommended: it stays a draft as the reference and is closed when pingair-agent-governance's Phase B PR lands (that PR re-vendors the kit and replaces the lab-local copies #101 added).
+- **D3, PR #101.** **Answered** (owner, 2026-12-07): it stays a draft as the reference and is closed when pingair-agent-governance's Phase B PR lands (that PR re-vendors the kit and replaces the lab-local copies #101 added).
 
 ## 1. Rules that never bend
 
@@ -103,7 +104,7 @@ The UI may change tomorrow. Build it so that a change to any part of the consume
 |---|---|---|
 | The header on every view (brand, nav, Mode, View menu, Sign in) | `shared/top-menu` `ShellBar` + `TopMenu` (criterion 28) | the reference's `ConsumerBar` |
 | Light / dark (one setting for every view) | `TopMenu`'s **View** menu, "the one theme control" (criterion 28) | the reference's `ThemeSwitch` |
-| Show details / Consumer view | `TopMenu`'s one allowlisted **extra** (`{ node, sheet }` so it stays reachable below 600px) | a lab button styled `tbtn ca-back` |
+| Show details / Consumer view | `TopMenu`'s one allowlisted **extra** (`{ node, sheet }` so it stays reachable below 600px), neutral, never red (criterion 28) | a lab button styled `tbtn ca-back` |
 | Site nav (My trips, Flight status, …) | `ShellBar`'s `nav` (items from the lab's `site.nav`) | a lab `<nav>` |
 | The agent, its turns, Start over, Show each step, float, Now line, smart scroll | `shared/agent-run` `AgentColumn` + `AgentRunLayout` | any second agent component |
 | Is the run still being revealed? | `useRevealedHops` (`live.playing`, `live.held`) | a lab timer |
@@ -148,23 +149,14 @@ curtismu7/pingair-agent-governance-LAB PR #101, branch `mock/clean-first`. Its l
 
 **A0. Tokens first (the "one file" rule fails without it).** The readiness audit (`~/Development/LIGHT-UPDATE-READINESS-2026-12-07.md`) found that a shared **colour** change reaches 16 of 19 converted labs, but a **type size, radius or spacing** change reaches none: `shared/standalone-ui.css` hard-codes 22 font sizes and 14 radii, and the kit CSS has about 150 literal values. Convert the shared sheet and the kit sheets (`agent-run.css`, `ping-spinner.css`, `top-menu.css`, the evidence and story sheets) to `--fs-*`, `--r-*` and `--s-*`, values unchanged, with a test that compares computed styles before and after. Add the audit's "token reach" rule to `scripts/check-ui-patterns.mjs`, advisory first, with a count per lab. The lab-side codemod (exact token values to `var(...)`) belongs to each lab's Phase B PR.
 
-**A1. The standard text (docs PR).** In `docs/specs/2026-11-29-final-ui-standard.md`, add **criterion 29, "Consumer first, one agent"**: the paragraph above as the rule, plus these checkable lines:
-- the page opens on the site (or, per D2, the full-page chat), never on the details page, unless `VITE_START_VIEW=details` is set for that lab;
-- one `AgentColumn` element serves every view, and switching views never re-runs, re-mounts the run state or loses the conversation;
-- Show each step starts off everywhere (it replaces criterion 25's "on where there is no evidence column"); Story and takes still turn it on while they run;
-- with the steps off, a turn shows only the dancing Ping mark and "Working on it…" until the run has been revealed, then the answer; no outcome tag, Now/Done line, narrowed tag or hidden-steps note in the consumer views (the details page keeps them);
-- the agent's avatar is the official Ping mark (`branding/ping-logo.png`), and it dances only while that turn works (still under reduced motion);
-- every site button sends a prompt that exists in the lab's What to type list, and a missing prompt hides its button;
-- the details header has **Consumer view** in the accent colour; the site, the full page and the details page share one light/dark setting;
-- a reload keeps the conversation as shown text only (never a run, a token or a request); Mock rebuilds the last run in place; Real never re-runs a turn and never reopens a hold.
-Add a change-log line at the top, a §5 pointer to the reference PR, and update `docs/final-ui-standard/BUILD-MAP.md`. Spec only: no lab is held to 29 until A2 merges.
+**A1. The standard text: written.** `docs/specs/2026-12-07-consumer-first-standard.md` holds the rules (29.1 to 29.11), the reuse table and the one-change-one-file table. Criterion 29 in `docs/specs/2026-11-29-final-ui-standard.md` points at it, and criterion 25's old default is marked superseded. Both land in this handoff's PR. A Phase A agent only updates `docs/final-ui-standard/BUILD-MAP.md` and adds a §5 pointer to #101.
 
-**A2. Kit round 5 (code PR, `shared/agent-run/`; follow 2a).** The consumer pieces live **in `shared/agent-run`** (one folder, one pin file, one re-vendor; the agent and its consumer look change together), unless the Evidence session's answer recorded in the tracker says a separate `shared/consumer` folder. Build these, each with tests beside them, then re-pin `agent-run.sha256` (every line, not `tail -n +2`):
+**A2. Kit round 6 (code PR, `shared/agent-run/`; follow 2a).** The consumer pieces live **in `shared/agent-run`** (one folder, one pin file, one re-vendor; the agent and its consumer look change together), unless the Evidence session's answer recorded in the tracker says a separate `shared/consumer` folder. Build these, each with tests beside them, then re-pin `agent-run.sha256` (every line, not `tail -n +2`):
 1. `ConsumerStarter.jsx`: `ConsumerStarter({ user, prompts, onPick, busy, greeting? })`, the greeting and three suggestions (the words live here; `greeting` is the one override).
 2. `SiteHome.jsx`: `SiteHome({ site, user, prompts, busy, onAsk, onExpand, open, onOpen, children })`: the hero, cards and trips strip **below** the lab's `ShellBar`, plus the corner panel and the launcher. It draws no header and no theme control (2a). The page-scroll gesture (criterion 27) keeps working over the panel and the launcher: trap no wheel or pointer events there. Its content is the lab's `site` data; the layout is shared (rule 2a.2). It shows nothing a lab does not pass, and it hides any button whose prompt is not in `prompts`. The panel keeps clear of the header (`height: min(680px, 100dvh - 104px)`), goes full screen below 600px, and there is a launcher when it is closed.
 3. `consumer.css`: the only stylesheet for the consumer look (the tokens come from `shared/standalone-ui.css`, vendored byte for byte; ui-patterns V1 fails a lab whose copy differs): the `.ca` skin scoped to `[data-view="clean" | "panel" | "details"]`, the `.site*` rules and the panel. Tokens only, in both themes; the avatar's dance reuses `ping-spinner.css`'s keyframes.
 4. `AgentColumn.jsx`: Show each step defaults to **false** everywhere. The avatar in the header and on every turn is the Ping mark (`PingSpinner`'s image: still when idle, dancing via `ping-spinner.css` while the turn works). `DefaultTurn` **already** shows the mark and "Working on it…" for `working: true` (criterion 21, #1048/#1049): keep that code. Extend it so that with the steps off `TurnSteps` is not drawn and the reply waits until the reveal ends, using the `useRevealedHops` state the kit already exposes (never a lab timer). `renderTurn(t, { showSteps })` and the turn `extra` stay, so a lab-owned reply card (build plan Q4: hostile-a2a, hostile-mcp, no-tool-no-promise, jev-lab) still works, in the consumer views too.
-4b. `shared/top-menu` (its own small PR, same wave): `TopMenu` accepts the consumer view switch as its allowlisted extra (`{ node, sheet }`), labelled "Show details" on the consumer views and "Consumer view" on the details page, in the accent style; no new header.
+4b. `shared/top-menu` (its own small PR, same wave): `TopMenu` accepts the consumer view switch as its allowlisted extra (`{ node, sheet }`), labelled "Show details" on the consumer views and "Consumer view" on the details page, a **neutral** control (criterion 28 bans red in the bar); no new header.
 5. `useStartView.js`: `useStartView(labId)` returns `[view, setView]` for `"site" | "full" | "details"`. `?details=1` opens details and `?full=1` the full page; otherwise it uses the tab's memory (`labKey("view", labId)` in sessionStorage), then `import.meta.env.VITE_START_VIEW`, then `"site"`.
 6. `chatResume.js`: `saveChat(labId, turns)` / `loadChat(labId)` / `clearChat(labId)` store only `said`, the reply **text** already shown, status, outcome word and use-case id, field by field, capped (30 turns, 32 KB). Never a run, hop, token or header (test with a JWT-shaped string). The lab passes `rebuild(turn)` for Mock; the kit never calls it in Real or for a held outcome. **Start over calls `clearChat`** (criterion 25: it already clears the server-side history), and a load never restores a docked hold or a `working: true` turn (stored as done, without an outcome).
 7. README: a "Consumer first (criterion 29)" section with the wiring below and section 2a's change table.
