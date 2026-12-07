@@ -30,7 +30,7 @@ GitHub account curtismu7 only, no AI attribution, explicit staging, never force-
 | G2 | Owner answers section 0a (D1 to D5) | **OPEN** (all answered 2026-12-07) |
 | G3 | Phase A merged: the standard (A1) and kit round 6 (A2) on AI-DEMO-Standalone `main` | OPEN when both merge |
 
-**Done for Phase A:** two PRs on AI-DEMO-Standalone (A1 standard text, A2 kit round 6), each with tests and an independent review, not merged.
+**Done for Phase A:** draft PRs on AI-DEMO-Standalone for A0 (tokens), A2 (kit round 6), 4b (top menu) and A3 (`shared/recordings`), each with tests and an independent review, not merged. (A1, the standard text, merged in #1067.)
 
 **Done for Phase B, per lab:**
 1. One draft PR from branch `feat/consumer-agent` against the lab's `main`, marked ready when items 2 to 6 hold.
@@ -148,7 +148,7 @@ curtismu7/pingair-agent-governance-LAB PR #101, branch `mock/clean-first`. Its l
 | App.jsx `clean` / `look` / `panelOpen` state, `aag-view` memory, `VITE_START_VIEW` | `useStartView.js` |
 | App.jsx's three-view composition (the `look`/`clean` branches, `data-view` wrappers, the panel, the view-switch button) | `ConsumerViews.jsx` |
 
-### Phase A (one Claude agent; AI-DEMO-Standalone; three PRs, in this order)
+### Phase A (one Claude agent; AI-DEMO-Standalone; four code PRs, in this order: A0, A2, 4b, A3)
 
 **A0. Tokens first (the "one file" rule fails without it).** The readiness audit (`~/Development/LIGHT-UPDATE-READINESS-2026-12-07.md`) found that a shared **colour** change reaches 16 of 19 converted labs, but a **type size, radius or spacing** change reaches none: `shared/standalone-ui.css` hard-codes 22 font sizes and 14 radii, and the kit CSS has about 150 literal values. Convert the shared sheet and the kit sheets (`agent-run.css`, `ping-spinner.css`, `top-menu.css`, the evidence and story sheets) to `--fs-*`, `--r-*` and `--s-*`, values unchanged, with a test that compares computed styles before and after. Add the audit's "token reach" rule to `scripts/check-ui-patterns.mjs`, advisory first, with a count per lab. The lab-side codemod (exact token values to `var(...)`) belongs to each lab's Phase B PR.
 
@@ -173,6 +173,17 @@ Criterion 26's text is being updated to Q1 in draft meta PR #1068 (docs only); w
 
 Close these known gaps from the reference while you are in the kit: the pop-out agent window does not carry the `.ca` skin; once, a new tab showed Show each step on while its stored value was off (find the cause, or prove the default write happens before the column reads it); the mode notice opens over the first Show details of each session (keep it, since it is the lab's safety notice, but it must not hide the Consumer view button).
 
+**A3. Recorded Real runs (`shared/recordings/`, its own PR after A2; spec `docs/specs/2026-12-07-recorded-real-runs.md`, merged in #1072, owner decisions 1 to 6 binding).** Mock replays a scrubbed, committed recording of a Real run when one matches the use case and its parameters, and otherwise keeps its made-up data. Build, tests first, the shared folder the spec's Design table lists, vendored byte for byte with `recordings.sha256`:
+1. `scrub.mjs`: the allow-list scrubber. It re-issues each JWT (allow-listed claims, `kid: recorded`, signature `recorded-not-valid`), maps emails and names to the cast persona, UUIDs to `00000000-0000-4000-8000-00000000000N`, and hosts, IPs and session ids to placeholders, with one stable fake per value. It stores times relative to the run's start, and runs `redact` (`shared/hop-detail`) on the rest. It **fails closed** on any leftover `eyJ`, non-placeholder UUID, email outside the cast, Real host or forbidden string.
+2. `capture.mjs`: holds the last Real run's raw hops **in memory only** (never on disk, never logged; cleared by Start over and on restart), and the handler for `POST /api/recordings/capture { useCase }`. It returns the scrubbed file as a download and writes nothing; in Mock and hosted it returns 404.
+3. `replay.mjs`: loads and validates `recordings/*.json` (`format: "recording/1"`) and gives Mock the recorded run for an exact `(useCase, params)` match, else `null`. It ignores a recording whose `labVersion` differs **or whose `recordedAt` is more than 90 days old**, and gives the doctor the reason. From day 76 it warns "expires in N days" (a warning, never a CI failure). `MOCK_RECORDINGS=off` turns it off.
+4. `check-recordings.mjs`: the CI scan (the same fail-closed rules plus the age warning), added to meta CI and to the lab CI template.
+5. `RecordingBadge.jsx` + CSS (tokens only): "Recorded from Real, <date>" on the details page's evidence and step detail. It never appears in the consumer views (29.6). Recorded hops carry `source: "recorded"` and `recordedAt`.
+6. The Mock line in `shared/mode-modal` becomes "Nothing on this page reaches a real system. Some runs replay a scrubbed recording of a real one." Flag the wording for the owner in the PR.
+7. Tests: the spec's acceptance criteria 1, 2 and 4, plus the age rule with an injected clock (89 days replays, 91 days falls back with the reason, 80 days replays with the warning).
+
+A3 records nothing itself: no Real run, no tenant call, no committed recording. The first recordings come from the owner's live capture (spec criterion 6), after the owner's go.
+
 ### Phase B (every lab at once; one PR per lab)
 
 Claim your row in tracker section 4c (create it in Phase A with one row per D1 lab). Clash check first: if the lab has an open PR touching `web/src/App.jsx`, `web/src/agent-run/` or its header, write `BLOCKED: in flight, PR #N` and stop.
@@ -195,6 +206,8 @@ Claim your row in tracker section 4c (create it in Phase A with one row per D1 l
 - a reload restores the chat (text only, with no JWT-shaped string in storage); Mock rebuilds once; **Real posts nothing**;
 - every view renders the one `ShellBar` and no second header or theme control;
 - a "typed text stays inert" check looks for the injected element (`img[src="x"]`), not any `img` (the avatar is an `img`).
+
+**B7. Recorded runs (A3), wiring only.** Vendor `shared/recordings/` with the rest. The lab's Mock server asks `replay.mjs` first and falls back to its own made-up run; its Real server feeds `capture.mjs`. Mount the capture route, add `recordings/` (empty, with a `.gitkeep`), and put Save as recording (Real only) beside Save run on the details page. In the test config set `MOCK_RECORDINGS=off`, so goldens stay stable. Add one test with a fixture recording made **by the scrubber from a made-up raw run**, never a real one: the recorded hops show with the badge, and the outcome equals the made-up run's. Committing a real recording is a separate PR, after the owner's live capture, approved by any reviewer but its author (spec decision 5); never in this PR.
 
 ## 3. Privilege doors and Real mode
 
