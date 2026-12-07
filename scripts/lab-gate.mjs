@@ -379,7 +379,7 @@ function checkH(ctx) {
       if (k && !after.has(k)) warns.push(`${c.from || c.path}:${x.i} (pin line removed)`);
     }
   }
-  if (unver.length && verified) fails.push(...unver);
+  fails.push(...unver);
   if (fails.length) return check('H', T, 'FAIL', `${fails.length} pin line(s) do not verify (${verified} verify)`, [...fails, ...warns]);
   if (warns.length) return check('H', T, 'WARN', `${warns.length} pin line(s) removed against base (${verified} verify)`, warns);
   return check('H', T, unver.length && !verified ? 'NOTE' : 'PASS', `${verified} pin line(s) verify${unver.length ? `, ${unver.length} bare hash(es) with no file to check` : ''}`, unver);

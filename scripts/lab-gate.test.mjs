@@ -313,6 +313,8 @@ test('G: BEHIND at the floor and untouched NOTE; current PASS; below floor, touc
 
 test('H: pins verify PASS, a wrong hash FAILs, a removed pin line WARNs', async () => {
   assert.equal(await status(CLEAN, 'H'), 'PASS');
+  const oldPins = scenario({ from: BASE, files: {}, remove: ['web/src/agent-run/agent-run.sha256', 'web/src/extra/extra.sha256'] });
+  assert.equal(await status(scenario({ from: oldPins, files: { 'web/src/example/example.sha256': `${sha('unresolved\n')}\n` } }), 'H', { base: oldPins }), 'FAIL');
   const bad = (await gate(scenario({ files: { 'web/src/extra/extra.sha256': `${sha('nope')}  a.js\n${sha('b\n')}  b.js\n` } }))).by('H');
   assert.equal(bad.status, 'FAIL'); assert.deepEqual(bad.locations, ['web/src/extra/extra.sha256:1 (hash does not match the file)']);
   assert.equal(await status(scenario({ files: { 'web/src/extra/extra.sha256': `${sha('a\n')}  a.js\n` } }), 'H'), 'WARN');
