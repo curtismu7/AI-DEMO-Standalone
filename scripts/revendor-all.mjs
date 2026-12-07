@@ -26,6 +26,7 @@
  *     .md, Dockerfile, an unrecognised *.sha256 line, ...) -> BLOCKED: NOTHING is written for that lab (a new copy with
  *     a stale reference would break it). Reported, not guessed.
  * To roll a change out to every lab (branch, commit, push, PR, merge, pin), use scripts/rollout-palette.mjs, which runs this.
+ * A new copy whose relative imports name a file the lab lacks BLOCKS the lab (it would not build).
  * It never adds a file a lab does not already carry, skips labs that are not checked out or have uncommitted tracked
  * changes, and never commits or pushes. Exit 1 if anything was BLOCKED, 2 on a usage error.
  */
@@ -143,6 +144,121 @@ function planPins(lab, item, read) {
   return { edits, blocked, notes };
 }
 
+const JS_EXT = new Set(['.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx']);
+// What Vite tries for an extensionless import (its default resolve.extensions), and the same list for index files.
+const VITE_EXT = ['.mjs', '.js', '.mts', '.ts', '.jsx', '.tsx', '.json'];
+// After these keywords a "/" starts a regular expression, not a division.
+const EXPR_KEYWORDS = new Set(['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await']);
+
+/**
+ * The module specifiers a JS/TS/JSX source imports: `import ... from "x"`, `export ... from "x"`, `import "x"` and `import("x")`.
+ * One pass over the text that skips comments, strings, template literals (with ${} nested to any depth) and, as a best effort,
+ * regular expression literals, so a "/*" inside a string or a "//" comment cannot hide a real import and an import written in a
+ * comment is never counted. A quote that does not close on its line (an apostrophe in JSX text) is read as punctuation.
+ */
+export function importSpecifiers(src) {
+  const toks = []; // { t: 'id' | 'num' | 'str' | 'tpl' | 're' | 'p', v }
+  const holes = []; // one entry per open ${ ... }: the depth of { } inside it
+  const n = src.length;
+  let i = 0;
+  const readTemplate = () => { // from just inside a ` (or just after a ${...}'s closing }): true when the template ended
+    while (i < n) {
+      if (src[i] === '\\') { i += 2; continue; }
+      if (src[i] === '`') { i += 1; return true; }
+      if (src[i] === '$' && src[i + 1] === '{') { i += 2; holes.push(0); return false; }
+      i += 1;
+    }
+    return true;
+  };
+  const regexAllowed = () => {
+    const p = toks[toks.length - 1];
+    if (!p) return true;
+    if (p.t === 'id') return EXPR_KEYWORDS.has(p.v);
+    if (p.t === 'p') return p.v !== ')' && p.v !== ']' && p.v !== '<'; // after < it is a JSX closing tag (</p>), not a regex
+    return false; // after a number, string, template or regex
+  };
+  while (i < n) {
+    const c = src[i];
+    if (c === '/' && src[i + 1] === '/') { while (i < n && src[i] !== '\n') i += 1; continue; }
+    if (c === '/' && src[i + 1] === '*') { const e = src.indexOf('*/', i + 2); i = e < 0 ? n : e + 2; continue; }
+    if (c === '"' || c === "'") {
+      let j = i + 1;
+      let v = '';
+      while (j < n && src[j] !== c && src[j] !== '\n') { if (src[j] === '\\') { v += src[j + 1] ?? ''; j += 2; } else { v += src[j]; j += 1; } }
+      if (src[j] === c) { toks.push({ t: 'str', v }); i = j + 1; } else { toks.push({ t: 'p', v: c }); i += 1; }
+      continue;
+    }
+    if (c === '`') {
+      const at = i + 1;
+      i += 1;
+      const ended = readTemplate();
+      const raw = src.slice(at, i - 1);
+      toks.push(ended && !raw.includes('${') ? { t: 'str', v: raw } : { t: 'tpl' });
+      continue;
+    }
+    if (c === '{') { if (holes.length) holes[holes.length - 1] += 1; toks.push({ t: 'p', v: c }); i += 1; continue; }
+    if (c === '}') {
+      if (holes.length && holes[holes.length - 1] === 0) { holes.pop(); i += 1; readTemplate(); continue; } // back inside the template
+      if (holes.length) holes[holes.length - 1] -= 1;
+      toks.push({ t: 'p', v: c }); i += 1; continue;
+    }
+    if (c === '/' && regexAllowed()) {
+      let j = i + 1;
+      let cls = false;
+      while (j < n && src[j] !== '\n') {
+        if (src[j] === '\\') { j += 2; continue; }
+        if (src[j] === '[') cls = true;
+        else if (src[j] === ']') cls = false;
+        else if (src[j] === '/' && !cls) break;
+        j += 1;
+      }
+      if (src[j] === '/') { j += 1; while (j < n && /[\w$]/.test(src[j])) j += 1; toks.push({ t: 're' }); i = j; continue; }
+      // no closing / on this line: not a regex after all, read it as a division
+    }
+    if (/[A-Za-z_$\u0080-\uffff]/.test(c)) { let j = i + 1; while (j < n && /[\w$\u0080-\uffff]/.test(src[j])) j += 1; toks.push({ t: 'id', v: src.slice(i, j) }); i = j; continue; }
+    if (/[0-9]/.test(c)) { let j = i + 1; while (j < n && /[\w.]/.test(src[j])) j += 1; toks.push({ t: 'num' }); i = j; continue; }
+    if (/\s/.test(c)) { i += 1; continue; }
+    toks.push({ t: 'p', v: c }); i += 1;
+  }
+  const specs = [];
+  toks.forEach((k, x) => {
+    if (k.t !== 'id' || toks[x - 1]?.v === '.') return; // obj.import / obj.from are not keywords
+    const a = toks[x + 1];
+    if ((k.v === 'from' || k.v === 'import') && a?.t === 'str') specs.push(a.v); // import/export ... from "x", import "x"
+    else if (k.v === 'import' && a?.v === '(' && toks[x + 2]?.t === 'str') specs.push(toks[x + 2].v); // import("x")
+  });
+  return specs;
+}
+
+/** True when `p` is a file whose every path segment below `root` has exactly that letter case (macOS ignores case, Linux CI does not). */
+function isExactFile(root, p) {
+  if (!fs.existsSync(p) || !fs.statSync(p).isFile()) return false;
+  const rel = path.relative(root, p);
+  const parts = rel.startsWith('..') || path.isAbsolute(rel) ? [path.basename(p)] : rel.split(path.sep);
+  let dir = rel.startsWith('..') || path.isAbsolute(rel) ? path.dirname(p) : root;
+  for (const part of parts) {
+    if (!fs.readdirSync(dir).includes(part)) return false;
+    dir = path.join(dir, part);
+  }
+  return true;
+}
+
+/**
+ * Relative imports in a new shared copy that this lab does not carry. A copy that imports a file the lab lacks would break
+ * its build (TopMenu.jsx -> ./pageScroll.js, agent-run/rightDragScroll.js -> ../top-menu/pageScroll), and this tool never adds
+ * files, so such a lab is BLOCKED: vendor the new file with the lab's sweep PR first. A specifier resolves the way Vite does:
+ * as written, then with each of VITE_EXT, then as a folder's index file; a ?query (./x.svg?raw) is dropped first.
+ */
+function missingImports(lab, f, cur) {
+  if (!JS_EXT.has(path.extname(f))) return [];
+  const specs = importSpecifiers(cur.toString('utf8')).filter((s) => /^\.{1,2}\//.test(s));
+  const base = path.dirname(path.join(lab, f));
+  return [...new Set(specs)].filter((spec) => {
+    const p = path.resolve(base, spec.replace(/\?.*$/, ''));
+    return ![p, ...VITE_EXT.map((e) => p + e), ...VITE_EXT.map((e) => path.join(p, 'index' + e))].some((c) => isExactFile(lab, c));
+  });
+}
+
 function processLab(name, lab, changed, opts) {
   const res = { lab: name, status: 'ok', updates: [], inSync: 0, diverged: [], blocked: [], notes: [], pins: [] };
   if (!fs.existsSync(path.join(lab, '.git'))) return { ...res, status: 'skipped: not checked out' };
@@ -164,6 +280,8 @@ function processLab(name, lab, changed, opts) {
     const plan = planPins(lab, item, (pf) => (typeof writes.get(pf) === 'string' ? writes.get(pf) : fs.readFileSync(path.join(lab, pf), 'utf8')));
     res.notes.push(...plan.notes);
     if (plan.blocked.length) { res.blocked.push(...plan.blocked.map((b) => `${f} (${b})`)); continue; }
+    const missing = missingImports(lab, f, item.cur);
+    if (missing.length) { res.blocked.push(`${f} (the new copy imports ${missing.join(', ')}, which this lab does not carry: vendor it first)`); continue; }
     writes.set(f, item.cur);
     res.updates.push({ file: f, kind: path.extname(f).slice(1) || 'file', from: item.old.slice(0, 8), to: item.now.slice(0, 8) });
     for (const [pf, text] of plan.edits) {
@@ -211,4 +329,5 @@ function main() {
   process.exitCode = total.blocked ? 1 : 0;
 }
 
-main();
+// Run only as a command, so the tests can import importSpecifiers without starting a sweep.
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) main();

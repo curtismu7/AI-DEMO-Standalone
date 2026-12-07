@@ -12,15 +12,59 @@ Kubernetes labels `ping.demo/gateway`, `ping.demo/where`, `ping.demo/role` and a
 | Name | Where | Role | What it does | Helm release / deployment | Public host | HAProxy backend today | Image |
 |---|---|---|---|---|---|---|---|
 | `mcpgw-lb` | ct | lb | HAProxy front door for `mcpgw.ai-demo…`; used by AI-DEMO2 and the labs on that host | `mcpgw-lb` (part of release `agentless-mcpgw`) | `mcpgw.ai-demo.ping-devops.com` | n/a | haproxy 3.2 |
-| `mcpgw-cm-pool1` | cm | pool | Takes traffic; primary for AI-DEMO2 and `privilege-gateway-client-LAB` | `agentless-mcpgw-pingid` | `mcpgw-pingid.ai-demo…` | `mcpgw-cm-pool1` | v1.261127 |
-| `mcpgw-ct-pool2` | ct | pool | Takes traffic; used by `spiffe-issuer-LAB` | `agentless-mcpgw-pingid` | `mcpgw-pingid3.ai-demo…` | `mcpgw-ct-pool2` | v1.261127 |
-| `mcpgw-ct-new1` | ct | pool | Takes traffic; the node behind `mcpgw.ai-demo…` directly. Its Deployment still carries the old label `mcpgw-ct-retired1` / role `retired` (label drift, harmless; fix with the next chart change) | `agentless-mcpgw` / deploy `agentless-mcpgw` (1 replica; the same release also owns `mcpgw-lb` and its ConfigMap) | `mcpgw.ai-demo…` | `mcpgw-ct-new1` | v1.261127 |
-| `mcpgw-cm-spare1` | cm | spare | Parked out of the pool, kept for migration; no lab uses its host. Still on the old tenant `4cb38c18` | `agentless-mcpgw-pingid2` | `mcpgw-pingid2.ai-demo…` | `mcpgw-cm-spare1` (disabled) | v1.261127 (2026-11-28, Helm rev 5) |
-| `mcpgw-cm-nyl` | cm | dev | NYL demo build, outside the pool | `agentless-mcpgw2` / deploy `agentless-mcpgw` | `mcpgw2.ai-demo…` | none | v1.261127 (2026-11-28, Helm rev 40; live patch below) |
-| `mcpgw-local-dev` | local | dev | **Dropped 2026-11-23.** Local Docker gateway; the hosted shared gateways are used instead. Its node was removed (volumes and backups kept) | compose in `~/Development/pingid-gateway` (stack stopped) | `pingid-gw.local.ping-devops.com:8723` (redirect removed from the shared OIDC app) | none | digest of v1.261120 when stopped |
-| `mcpgw-ct-retired2` | ct | retired | Old-tenant gateway 3, scaled to 0, enrolment kept | `agentless-mcpgw3` | none | none | v1.261112-NYLb |
+| `mcpgw-cm-pool1` | cm | pool | Takes traffic; primary for AI-DEMO2 and `privilege-gateway-client-LAB` | `agentless-mcpgw-pingid` | `mcpgw-pingid.ai-demo…` | `mcpgw-cm-pool1` | v1.261204 (Helm rev 18) |
+| `mcpgw-ct-pool2` | ct | pool | Takes traffic; used by `spiffe-issuer-LAB` | `agentless-mcpgw-pingid` | `mcpgw-pingid3.ai-demo…` | `mcpgw-ct-pool2` | v1.261204 (Helm rev 10) |
+| `mcpgw-ct-new1` | ct | pool | Takes traffic; the node behind `mcpgw.ai-demo…` directly. Its Deployment still carries the old label `mcpgw-ct-retired1` / role `retired` (label drift, harmless; fix with the next chart change) | `agentless-mcpgw` / deploy `agentless-mcpgw` (1 replica; the same release also owns `mcpgw-lb` and its ConfigMap) | `mcpgw.ai-demo…` | `mcpgw-ct-new1` | v1.261204 (Helm rev 115) |
+| `mcpgw-cm-spare1` | cm | deleted | **Deleted 2026-12-05** (owner: not needed). Was the parked spare on the old tenant `4cb38c18`. Release uninstalled, TLS secret removed; its HAProxy line was dropped the same day by upgrading release `agentless-mcpgw` to revision 116 with the overlay from AI-DEMO2 #3742 (load balancer pods restarted only; gateway 1 pod unchanged; backup `gw-new1-drop-spare1-20261205-095039`) | `agentless-mcpgw-pingid2` (uninstalled) | `mcpgw-pingid2.ai-demo…` (gone) | — (removed) | was v1.261204 |
+| `mcpgw-cm-nyl` | cm | deleted | **Deleted 2026-12-05** (owner: not needed). Was the NYL build on the old tenant `4cb38c18`, outside the pool. Release uninstalled with its home page, ingresses and TLS secret | `agentless-mcpgw2` (uninstalled) | `mcpgw2.ai-demo…` (gone) | none | was v1.261204 |
+| `mcpgw-local-dev` | local | dev | **Dropped 2026-11-23.** Local Docker gateway; the hosted shared gateways are used instead. Its node was removed (volumes and backups kept) | compose in `~/Development/pingid-gateway` (found running 2026-12-05, still enrolled to the deleted `ea040334` and logging mesh-controller errors; whole stack (gateway, nginx, hitl-mcp) stopped again the same day) | `pingid-gw.local.ping-devops.com:8723` (redirect removed from the shared OIDC app) | none | digest of v1.261204 (2026-12-05) |
+| `mcpgw-ct-retired2` | ct | retired | Old-tenant gateway 3, scaled to 0, enrolment kept | `agentless-mcpgw3` | none | none | v1.261120 |
 
-**New-tenant nodes (`5bfb4e12`): three, `mcpgw-cm-pool1`, `mcpgw-ct-pool2` and `mcpgw-ct-new1`** (all in the HAProxy pool, all v1.261127). `mcpgw-cm-spare1`, `mcpgw-cm-nyl` and `mcpgw-local-dev` are not moved to the new tenant. The retired `mcpgw-ct-retired1` of the first version of this table is the same Deployment that now runs as `mcpgw-ct-new1`.
+**New-tenant nodes (`5bfb4e12`): three, `mcpgw-cm-pool1`, `mcpgw-ct-pool2` and `mcpgw-ct-new1`** (all in the HAProxy pool, all v1.261204). `mcpgw-cm-spare1` and `mcpgw-cm-nyl` were deleted 2026-12-05; `mcpgw-local-dev` is stopped. The retired `mcpgw-ct-retired1` of the first version of this table is the same Deployment that now runs as `mcpgw-ct-new1`.
+
+## spare1 and nyl deleted (2026-12-05), and the OpenSearch data loss it caused
+
+Both releases were uninstalled on the owner's instruction. Backups (mode 600): `~/.config/demo-kit/backups/gw-spare1-delete-20261205-080120` and `gw-nyl-delete-20261205-080120` (Helm values, manifest, history and every live object).
+
+**Lesson, never repeat:** release `agentless-mcpgw2` (nyl) also owned the `opensearch` Deployment, Service and 10Gi PVC `opensearch-data` in `ping-devops-cmuir`, the store behind `opensearch-mcp-server` and `opensearch-mcp-noget` (doors `lab-opensearch-hosted`, `pftoken`, `opensearch-hitl`). A live `helm.sh/resource-policy: keep` annotation added just before `helm uninstall` did **not** keep them: Helm reads that policy from the release's stored manifest, not the live object, and `helm uninstall --dry-run` does not show what it will delete. The PVC, its PV (reclaim policy Delete) and so the EBS volume were deleted. To keep an object out of an uninstall, take it out of the release first (a `helm upgrade` that stops rendering it, after adding the keep policy through the chart), or move it to its own release.
+
+**Recovery:** the three objects were recreated the same minute from the backup as plain objects (no Helm owner), with an empty 10Gi PVC; `opensearchproject/opensearch:2` came up as 2.19.6 and `opensearch-mcp-server` reaches it. The `gateway-events` index was recreated empty; pool1's log-tailer posts to it again as traffic arrives. Lost: the earlier `gateway-events` history (log lines shipped by the cmuir gateways) and any other index on that volume. No AWS access was available to look for an EBS snapshot.
+
+## v1.261204 roll (2026-12-05): all five running gateways
+
+Same recipe, image tag only (`helm upgrade --reuse-values --set image.tag=v1.261204`), in the order spare1, nyl, pool2, pool1, new1. Before each apply: server dry-run, rendered diff against the live manifest exactly one image line, server-side dry run as field manager `helm` with no conflict, and every ghcr sidecar readable (200) with the pod's own pull secret. Each node then promoted in both `mcpgw-lb` pods. Backups: `~/.config/demo-kit/backups/gw-mcpgw-<node>-upgrade-20261205-07*`. AI-DEMO2 #3739 raises the two overlay pins and the stopped `ai-demo-ping-mcpgw` compose digest.
+
+| Node | Checked after the upgrade (`scripts/step14_verify.py --host <node host>`) |
+|---|---|
+| `mcpgw-ct-pool2`, `mcpgw-cm-pool1` | All pass: full door 18 tools, limited door 7, blocked door 403, bad key 401 |
+| `mcpgw-ct-new1` | All pass, through a port-forward to its own Service (Host and SNI kept as `mcpgw.ai-demo…`), then again through the shared host |
+| `mcpgw-cm-spare1`, `mcpgw-cm-nyl` | Same as the baseline taken just before: keys of `5bfb4e12` refused with 401 (neither node is on that tenant), bad key 401 |
+
+New in this build: about five `Error finding next node {RefKind:BackendCluster|ControllerService …}` lines in the first second after start-up, then none; seen on every node, no effect on the checks. The held (human-in-the-loop) call was not re-tested on this build.
+
+## v1.261203 roll (2026-12-03): all five running gateways
+
+Rolled one node at a time with the recipe below, passing only the changed values. Backups: `~/.config/demo-kit/backups/gw-<node>-*-20261203-*`. `latest` is still not used.
+
+| Node | Checked after the upgrade |
+|---|---|
+| `mcpgw-ct-pool2` | Door checks, and the held (human-in-the-loop) call: held with 403 `pending_approval`, still 403 on a retry without approval |
+| `mcpgw-cm-pool1` | Door checks |
+| `mcpgw-ct-new1` | Door checks from inside its pod (full door 18 tools, limited door 7, blocked door 403, bad key 401) |
+| `mcpgw-cm-spare1`, `mcpgw-cm-nyl` | Up, and refuse a missing or bad key; no door checks |
+
+**Approve path (2026-12-04), through the shared host:** held 403 `pending_approval` (`ins_3801139f…`), approved by an approver in the console, retry with the approval id 200, second call without it 403. An earlier hold left unanswered expired after 5 minutes and its id was refused. The test script crashed polling the local console (TLS handshake timeout), so the retry and second call were sent by hand with the same call body.
+
+**Console sign-in (2026-12-05):** the owner signed in to the console as `demouser` and it worked. This did not exercise a gateway: `<tenant>.privilege.pingone.com` and `<tenant>.saml.privilege.pingone.com` resolve to Ping's hosted service (`privilege.idaas.pingone.com`), and the logs of pool1, pool2 and new1 show no request for either host since 2026-12-04 20:00 UTC. The gateway still logs `Unsopported reference kind: ControllerService` at start-up for those two apps (first noticed on this build); we have seen no effect, and a SAML sign-in was not tested on its own.
+
+**Settings added the same day** (AI-DEMO2 #3732 for the chart option and the two overlays):
+
+- `meshPort: 8690` on all five, so each Service publishes the mesh port. This stopped the `:8690` timeouts between nodes.
+- `gatewayHostname`: each node advertises its in-cluster Service name; new1 had been advertising the public host.
+- `hostPathSuffix: -<namespace>` on new1, pool2 and nyl, so two releases on one Kubernetes node no longer write to one log and recordings folder. pool1 and spare1 have no suffix.
+- pool1, pool2 and spare1 have no overlay file in AI-DEMO2, so their `meshPort` (and pool2's suffix) exist only in the live Helm values.
+
+**`scripts/se-gateways.sh`** (upgrades new1 and nyl only): the two blockers are cleared, but **`upgrade --apply` has not been run**; treat it as a planned change. AI-DEMO2 #3735 (merged 2026-12-04) fixed the missing pull secret (403 on four sidecar images) and kept nyl's home page; run the script only from a `main` that has it. The same day the `kubectl-patch` ownership record left by the 2026-11-28 hand patch was removed from nyl's Deployment (metadata only, no pod restart; every field it listed was also owned by `helm`), after which a server-side dry run showed no conflict on either gateway. Backup: `~/.config/demo-kit/backups/gw-nyl-managedfields-20261204-154049`. An apply restarts both gateways (strategy Recreate, so each is briefly down) and moves their sidecars to the `ghcr.io/curtismu7/ai-demo2-mcp-*` images, using both `ghcr-pull-secret` and `ghcr-pull-curtismu7` (copied into `ping-devops-curtismuir` on 2026-12-03). Those builds have not been compared with the `cmuir_pingcorp` ones running now.
 
 ## Upgrading the gateway image (staged roll, done 2026-11-27 on pool2, pool1, new1 and 2026-11-28 on spare1, nyl: v1.261120 → v1.261127)
 Newest tag on `public.ecr.aws/s7q1z8z4/privilege-aigw` was v1.261127; `latest` matched none of the v1.2611xx tags, so **pin the version, never `latest`**. One node at a time, in this order (least traffic first), checking before the next:

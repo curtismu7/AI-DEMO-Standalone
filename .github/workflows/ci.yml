@@ -36,6 +36,9 @@ jobs:
       - name: Component behavior tests
         working-directory: agent-ui-mocks/web
         run: npm test
+      - name: Shared chat-agent dependencies
+        working-directory: shared/chat-agent
+        run: npm ci --no-audit --no-fund
       - name: Shared Node tests
         run: node --test shared/*/*.test.mjs
       - name: Production build
@@ -127,3 +130,47 @@ jobs:
         run: node --test test/ui-patterns.test.mjs test/ui-patterns-mutation.test.mjs test/ui-patterns-weak-spots.test.mjs test/ui-patterns-conditional-primary.test.mjs
       - name: Enforced pages pass
         run: node scripts/check-ui-patterns.mjs --require-checkout
+
+  chat-agents:
+    # Chat-agent format guard (rules 21 + 31): every lab chat is the family's chat — the
+    # shared agent-run kit or the shared ChatPanel; a hand-rolled composer fails unless its
+    # lab is on scripts/chat-agent-allowlist.txt (seeded from docs/CHAT-DRIVER-SWEEP.md).
+    # Enforced labs (scripts/chat-agent-enforced.txt) must be present and kit-driven.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+      - name: Check out the labs whose chats are enforced or allowlisted
+        run: |
+          for app in $(sed 's/#.*//' scripts/chat-agent-enforced.txt; sed 's/#.*//' scripts/chat-agent-allowlist.txt | awk '{ print $1 }'); do
+            [ -n "$app" ] && git submodule update --init --depth 1 "standalone/$app" || true
+          done
+      - name: Guard tests (each rule catches what it claims)
+        run: node --test test/chat-agents.test.mjs
+      - name: Every chat is the family chat
+        run: node scripts/check-chat-agents.mjs --require-checkout
+
+  agent-standard:
+    # Final UI standard criteria 24-28 (scripts/check-agent-standard.mjs; spec
+    # docs/specs/2026-12-06-standards-checks-24-27.md). Fails only when a lab on
+    # scripts/agent-standard-enforced.txt misses one; every other lab is advisory.
+    # Full history: a lab's kit copy is judged against every shared pin version since the criterion landed.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+      - name: Check out the enforced labs
+        run: |
+          for app in $(sed 's/#.*//' scripts/agent-standard-enforced.txt); do
+            git submodule update --init --depth 1 "standalone/$app"
+          done
+      - name: Checker tests (a passing and a failing lab per check)
+        run: node --test test/agent-standard.test.mjs
+      - name: Enforced labs meet criteria 24-27
+        run: node scripts/check-agent-standard.mjs --require-checkout

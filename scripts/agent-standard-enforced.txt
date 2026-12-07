@@ -1,0 +1,3 @@
+# Labs held to criteria 24-27 by scripts/check-agent-standard.mjs in the meta CI (one per line).
+# Add a lab in its meta pin PR once its sweep PR (criteria 24-27) is merged and pinned; never before.
+# Every other lab is advisory. A listed lab missing from the checkout fails the CI run.

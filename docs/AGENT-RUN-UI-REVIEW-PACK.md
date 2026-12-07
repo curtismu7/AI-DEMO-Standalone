@@ -1,5 +1,7 @@
 # Agent run UI: review pack
 
+> **Superseded in part (2026-12-02):** this document calls the approval lab (hitl-mfa-lab) a "runner". That is no longer the rule: any lab with an agent is a chat, and a hold waits inside the chat (standard criterion 21; `AGENT-RUN-ADOPTION-GUIDE.md` section 8). One Run button is only for a tester or tool with no agent.
+
 **For:** a reviewing agent (UI, accessibility, standards). **Date:** 2026-11-29. **Owner:** curtismu7.
 **Job:** read what was added for the agent-run UI, compare it with the other UI standards listed in section 1, and report conflicts, gaps and defects. Report findings with file and line; do not edit the canonical folders (they are byte-pinned copies, change them in `shared/` and re-vendor).
 

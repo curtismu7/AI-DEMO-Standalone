@@ -1,27 +1,29 @@
-# Shared SVG and observability ARIA repairs
+# Shared observability lane ARIA repair
 
-Status: review candidate. Owner: curtismu7. Tier: 2, canonical package defect repair.
+Status: rescued review candidate. Owner: curtismu7. Tier: 2, canonical package defect repair.
 
 ## What and for whom
-Make the existing diagram and run-observability packages safe for labs that consume them, without changing their public APIs or adding dependencies. `ArrowNoLabel` forwards only valid SVG presentation props to `BaseEdge`. Empty generic `.ro-marks` spans have no prohibited `aria-label`; populated event collections have `role="group"` and an event-count name. The diagram test copy in `agent-ui-mocks` matches its canonical test.
+Make the existing run-observability package accessible to labs that consume it, without changing its API or adding dependencies. Empty generic `.ro-marks` spans have no prohibited `aria-label`; populated event collections have `role="group"` and a grammatically correct event-count name.
+
+The original SVG scope is already on `main`: commit `f887b69e` introduced the explicit SVG-safe prop allowlist and its regression test. The rescue retains that current-main implementation unchanged.
 
 ## Acceptance criteria
-- Original implementations fail the new SVG/ARIA assertions; repaired implementations pass the matching complete package tests.
-- Existing labels, event glyphs, callbacks and six observability lanes remain unchanged. No lab-private override, new package, force-click, or weakened accessibility test.
-- Canonical and diagram harness copies have valid manifests. Independent reviewer receives this exact patch, not a summary.
-- Scope is only these nine source/test/manifest files and this note. Story, diagram controls, unrelated specs, submodule pins and release metadata are not changed.
-- HITL keeps its intentionally historical observability package and discloses its five findings until a coherent package upgrade is separately authorized.
+- The pre-repair current-main implementation fails the new lane-grouping assertions; the repaired implementation passes the complete package tests.
+- Existing labels, event glyphs, callbacks and six observability lanes remain unchanged. No lab-private override, new package, force-click or weakened accessibility test.
+- The canonical manifest matches every package file. An independent reviewer receives the exact patch against the rescue base, not a summary.
+- Scope is the shared RunObservability source, test, manifest and this spec. Story, diagram-kit, lab vendored copies, submodule pins and release metadata do not change.
+- A separate, owner-authorized lab conversion may re-vendor this package; this repair does not publish the canonical change into a lab.
 
 ## Unhappy paths
-- A generic empty span with `aria-label` remains an axe `aria-prohibited-attr` failure.
-- Removing the count name from populated event marks loses the collection's accessible grouping.
-- React Flow props such as `sourceHandleId`, `targetHandleId`, `animated` or `pathOptions` on an SVG path cause React warnings; real SVG style props must still pass through.
-- Incorrect test runner root/config, transient copied packages or mismatched logs are not acceptable red/green evidence.
+- A populated generic span without a group role has no accessible collection semantics; giving it only `aria-label` would instead create an axe `aria-prohibited-attr` violation.
+- An empty span must not expose a `0 events` group or a prohibited label.
+- Singular and plural counts must read `1 event` and `N events`, and the count must match the glyphs.
+- Incorrect test-runner roots, transient modified canonical files or mismatched logs are not acceptable red/green evidence.
 - No merge, release pin or fleet conversion follows without owner authorization and normal green CI/post-merge checks.
 
 ## Verification
-- Failing-first SVG: original forwarded `sourceHandleId="out"` to the SVG path (16 tests, 1 failure).
-- Failing-first observability: original failed the two new ARIA regressions (35 tests, 2 failures).
-- Repaired observability in HITL's installed Vite harness: 35/35 passed; HITL's historical package was restored and its pin reverified.
-- Repaired HITL diagram plus Story: 106/106 passed (16 diagram, 90 Story).
-- Fresh canonical harness test and independent exact-patch review remain required before merge.
+- Failing-first SVG: the 2026-12-01 implementation forwarded `sourceHandleId="out"` to the SVG path (16 tests, 1 failure). Current `main` now has an SVG-safe prop allowlist and a no-warning/DOM regression.
+- Failing-first observability: the original pre-repair branch failed two ARIA regressions (35 tests, 2 failures). Repeat against the exact rescue base after merging current `main`; record that count separately.
+- Repaired observability in HITL's installed Vite harness: 35/35 passed on 2026-12-01; HITL's historical package was restored and its pin reverified. This is historical evidence, not the current-main gate.
+- Repaired HITL diagram plus Story: 106/106 passed on 2026-12-01 (16 diagram, 90 Story).
+- Fresh current-main package tests, manifest verification, repo gate and independent exact-patch review are required before merge.

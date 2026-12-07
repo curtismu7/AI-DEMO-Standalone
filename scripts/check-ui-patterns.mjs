@@ -28,6 +28,8 @@
  *   P6  inspector layout (Tester tier): three parts when used
  *   P7  chips: text + a semantic tone from tokens, never colour alone
  *   P9  exactly ONE primary button per view state, judged where components are used (a dialog is its own state)
+ *       (a page with no primary passes when its only buttons are a notice's own one recovery button,
+ *       or when they come from the imported chat kit, whose Send is the view's primary under rule 31)
  *   P10 button colours read only the shared tokens and resolve to the fixed Ping Red gradient
  *   P11 every modal is a FloatingDialog (advisory)
  *   H1  exactly one h1 and one main landmark
@@ -66,6 +68,7 @@
  *     --app <name>        only this app (repeatable)
  *     --allowlist <file>  allowlist file (default: scripts/ui-pattern-converted.txt)
  *     --canonical <file>  canonical standalone-ui.css (default: shared/standalone-ui.css)
+ *     (env) FINAL_ENFORCE=1  also fail unconverted labs on an old shared sheet (V1) and a red selected control (P10)
  *     --strict            enforce every page
  *     --json              machine-readable report on stdout
  *     --list-advisory     advisory pages sorted by fewest DRIFT rules (the next ones to convert)
@@ -91,7 +94,7 @@ export const RULES = {
   P4: 'cards are bordered with a token top edge (accent edge optional) and are styled',
   P6: 'inspector layout (tree + form + output) is complete where used; Tester pages that probe use it',
   P7: 'chips carry text and a semantic tone class from tokens, never colour alone',
-  P9: 'exactly one primary button per view state, judged where components are used (a dialog is its own state)',
+  P9: 'exactly one primary button per view state (a dialog is its own state); notice-only buttons and buttons from the imported chat kit may be the only actions',
   P10: 'button colours read only shared tokens; the primary resolves to the fixed Ping Red gradient',
   P11: 'every modal is a FloatingDialog (advisory)',
   H1: 'exactly one h1 and one main landmark',
@@ -126,6 +129,40 @@ const ADVISORY_RULES = new Set([
   // Remove from this set (or set S1_ENFORCE / T5_ENFORCE / C2_ENFORCE) when the conformance queue is empty.
   ...(['S1', 'T5', 'C2'].filter((r) => !process.env[`${r}_ENFORCE`] || process.env[`${r}_ENFORCE`] !== '1')),
 ]);
+
+// The final UI standard reaches the family lab by lab (owner, 2026-12-03). Two of its rules need the lab's conversion (a new shared
+// header and stylesheet), so they block an enforced page only once the lab carries its conversion record; until then they are reported
+// as "advisory until converted". Narrow on purpose: V1 only when every differing copy is byte-identical to a PAST shared version (a
+// hand edit, or a page that loads no sheet, still fails),
+// P10 only when every finding is a red selected control (any other button-colour finding still fails). FINAL_ENFORCE=1 enforces all.
+export const CONVERSION_RECORD = path.join('docs', 'FINAL-UI-CONVERSION.md');
+const OLD_SHEET = 'is an older shared version';
+// The record counts only at its exact name: existsSync would accept another case on macOS and not on Linux CI.
+const hasConversionRecord = (dir) => {
+  try {
+    return fs.readdirSync(dir).includes('docs') && fs.readdirSync(path.join(dir, 'docs')).includes('FINAL-UI-CONVERSION.md');
+  } catch {
+    return false;
+  }
+};
+// Hashes of every version the shared sheet has had (scripts/ui-sheet-versions.txt; UI_SHEET_VERSIONS points tests elsewhere).
+// An unreadable list excuses nothing.
+let sheetVersions = null;
+const isPastSheet = (raw) => {
+  if (!sheetVersions) {
+    let text = '';
+    try {
+      text = fs.readFileSync(process.env.UI_SHEET_VERSIONS || path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui-sheet-versions.txt'), 'utf8');
+    } catch {
+      /* excuses nothing */
+    }
+    sheetVersions = new Set(text.split('\n').map((l) => l.split(/\s+/)[0]).filter((h) => /^[0-9a-f]{64}$/.test(h)));
+  }
+  return sheetVersions.has(crypto.createHash('sha256').update(raw).digest('hex'));
+};
+const waitsForConversion = (r) => r.status === 'DRIFT' && r.locs.length > 0 && (
+  (r.rule === 'V1' && r.locs.every((l) => l.msg === OLD_SHEET))
+  || (r.rule === 'P10' && r.locs.every((l) => l.msg.startsWith('selected control fills with the accent family'))));
 
 // ============================== text helpers ==============================
 
@@ -1064,17 +1101,51 @@ function importMap(src, fileDir, htmlRoot) {
   return map;
 }
 
-/** Evidence that component `name` is switched between as a page in the router source; returns { id, how } or null. */
+// What a condition inside a page compares, not a switch between pages: the last name segment is outcome, status, source, result,
+// decision or verdict (`entry.outcome`, `info?.source`, `stepUp.status`), or ends in one as its last camelCase/snake_case word
+// (`bookingStatus`, `reviewStatus`, `approval_status`) while no word of the whole name is a view word (`viewStatus`, `view.status` stay views).
+// `mode` is not on the list: `mode === 'story'` can switch pages (Demo|Story). An operand that is a call or index result
+// (`getEntry(id).status`, `stepUp?.status?.()`, `items[0].outcome`) cannot be read, on either side, and is never weak.
+const OPERAND_BEFORE = /(?<![\w$])(?<![)\].]\s*)([A-Za-z_$][\w$]*(?:\s*\??\.\s*[A-Za-z_$][\w$]*)*)\s*$/;
+const OPERAND_AFTER = /^\s*(?=([A-Za-z_$][\w$]*(?:\s*\??\.\s*[A-Za-z_$][\w$]*)*))\1(?!\s*(?:[\w$.([]|\?\.))/;
+const NON_VIEW_WORDS = new Set(['outcome', 'status', 'source', 'result', 'decision', 'verdict']);
+const VIEW_WORDS = new Set(['tab', 'tabs', 'view', 'views', 'page', 'pages', 'route', 'routes', 'screen', 'panel', 'nav', 'section', 'path', 'hash']);
+const isNonView = (operand) => {
+  const words = operand.split(/\s*\??\.\s*/).flatMap((seg) => seg.replace(/([a-z\d])([A-Z])/g, '$1 $2').split(/[\s_$]+/)).filter(Boolean).map((w) => w.toLowerCase());
+  return words.length > 0 && NON_VIEW_WORDS.has(words.at(-1)) && !words.some((w) => VIEW_WORDS.has(w));
+};
+/** Is every comparison in `window` (the text gating a component) on a non-view operand? Then the component is a "weak" view: more likely a
+ *  condition inside a page than a page (`entry.outcome === 'held' && <ApproveButtons/>`, `info?.source === 'mock' && <MockBanner/>`). A `case`,
+ *  `.startsWith(` or `.includes(` match, or an operand that cannot be read (`location.hash.slice(1) === 'x'`), is never weak. Only an app
+ *  whose views are ALL weak is affected (detectViews per router, discoverPages): apps with a real switch keep their misread live/mock views, because
+ *  dropping them everywhere changes 13 labs' pages (owner, 2026-12-04). */
+function weakCondition(window, matches) {
+  if (!matches.length) return false;
+  for (const m of matches) {
+    if (m[2] === undefined && m[4] === undefined) return false;
+    const operand = m[2] !== undefined ? OPERAND_BEFORE.exec(window.slice(0, m.index)) : OPERAND_AFTER.exec(window.slice(m.index + m[0].length));
+    if (!operand) return false;
+    if (!isNonView(operand[1])) return false;
+  }
+  return true;
+}
+
+/** Evidence that component `name` is switched between as a page in the router source; returns { id, how, weak? } or null (weak: only
+ *  conditions inside a page gate it, see weakCondition). */
 function viewEvidence(S, name) {
   const esc = name.replace(/\$/g, '\\$');
+  let weakEv = null;
   const CMP = /(?:===?|!==?)\s*(["'])([^"']+)\1|(["'])([^"']+)\3\s*(?:===?|!==?)|\.startsWith\(\s*(["'])([^"']+)\5|case\s+(["'])([^"']+)\7\s*:|\.includes\(\s*(["'])([^"']+)\9\s*\)/g;
   for (const m of S.matchAll(new RegExp(`<${esc}(?=[\\s/>])`, 'g'))) {
     const before = S.slice(Math.max(0, m.index - 280), m.index);
     const cut = Math.max(before.lastIndexOf(';'), before.lastIndexOf('</'), before.lastIndexOf('/>'));
     const window = before.slice(cut + 1);
-    let last = null;
-    for (const c of window.matchAll(CMP)) last = c;
-    if (last) return { id: last[2] || last[4] || last[6] || last[8] || last[10], how: 'conditional' };
+    const all = [...window.matchAll(CMP)];
+    const last = all.at(-1);
+    if (!last) continue;
+    const ev = { id: last[2] || last[4] || last[6] || last[8] || last[10], how: 'conditional', weak: weakCondition(window, all) };
+    if (!ev.weak) return ev;
+    weakEv ??= ev; // a weak use site counts only if no use site is a real switch and no route table lists the component
   }
   for (const m of S.matchAll(new RegExp(`(?<![\\w$.<])${esc}(?![\\w$])`, 'g'))) {
     const line = S.slice(S.lastIndexOf('\n', m.index) + 1, m.index);
@@ -1093,9 +1164,9 @@ function viewEvidence(S, name) {
       return { id: idm ? idm[2] : null, how: 'table' };
     }
     t = /(?:\|\||\?\?|:)\s*$/.exec(around);
-    if (t && /startsWith\(|ROUTES\b|PAGES\b|\bpath\b|\bhash\b/.test(S)) return { id: null, how: 'default' };
+    if (t && /startsWith\(|ROUTES\b|PAGES\b|\bpath\b|\bhash\b/.test(S)) return weakEv ?? { id: null, how: 'default' };
   }
-  return null;
+  return weakEv;
 }
 
 const normId = (s) => {
@@ -1117,9 +1188,11 @@ function detectViews(cache, rootDirs, entry, htmlRoot, relOf) {
       if (!sub.els.length) continue;
       const ev = viewEvidence(doc.src, name);
       const inViewDir = VIEW_DIR.test(file) && new RegExp(`(?<![\\w$])${name.replace(/\$/g, '\\$')}(?![\\w$])`).test(doc.src.replace(/^.*\bimport\b.*$/gm, ''));
-      if (ev || inViewDir) found.push({ file, name, id: ev && ev.id ? normId(ev.id) : null, how: ev ? ev.how : 'directory' });
+      if (ev || inViewDir) found.push({ file, name, id: ev && ev.id ? normId(ev.id) : null, how: ev ? ev.how : 'directory', weak: Boolean(ev?.weak) && !inViewDir });
     }
-    return found;
+    // A router whose views are all weak switches nothing: they are conditions inside its page, and it adds no views (whatever the order
+    // of the routers). A router with a real switch keeps its weak views too, as before (owner, 2026-12-04).
+    return found.every((v) => v.weak) ? [] : found;
   };
   let found = scan(entry);
   if (found.length < 2) {
@@ -1139,7 +1212,7 @@ function detectViews(cache, rootDirs, entry, htmlRoot, relOf) {
     let n = 2;
     while (ids.has(id)) id = `${id.replace(/-\d+$/, '')}-${n++}`;
     ids.add(id);
-    views.set(v.file, { id, how: v.how, name: v.name });
+    views.set(v.file, { id, how: v.how, name: v.name, weak: v.weak });
   }
   return { views, routers };
 }
@@ -1197,6 +1270,9 @@ export function discoverPages(appDir, cache = new FileCache()) {
       // A vendored component (shared/gateway-trace, ...) that a page renders behind a mode check looks like a routed view to viewEvidence():
       // it is pinned byte for byte, so it is never a page of its own.
       for (const vf of [...views.keys()]) if (isVendoredPath(appDir, vf)) views.delete(vf);
+      // No switch between pages is left, only conditions inside one (`entry.outcome === 'held' && <ApproveButtons/>`): the app is one page,
+      // "index", not a page named after the condition (muse-LAB after #60 lost its allowlisted index page that way).
+      if (views.size && [...views.values()].every((v) => v.weak)) views.clear();
       const stop = new Set(views.keys());
       const chrome = closure(cache, entry, stop, htmlRoot, rel);
       const cssLinks = doc.els.filter((e) => e.name === 'link' && /stylesheet/i.test(attrText(e, 'rel') || '')).map((e) => resolveLocal(html, attrText(e, 'href'), htmlRoot)).filter(Boolean);
@@ -1743,6 +1819,20 @@ const inChrome = (el) => ancestors(el).some((a) => /^(?:header|nav)$/i.test(a.na
 const isDialogEl = (el) => attrText(el, 'role') === 'dialog' || attrOf(el, 'aria-modal') || /^(?:dialog|FloatingDialog|Modal|Dialog|Drawer)$/.test(el.name);
 const inDialog = (el) => [el, ...ancestors(el)].some(isDialogEl);
 const dialogRoot = (el) => [el, ...ancestors(el)].find(isDialogEl) || null;
+// A notice and its own recovery button (Dismiss, Try again): the shell renders notices on every page, so P9's
+// "buttons but no primary" count leaves that one button out (2026-12-05). A notice is a non-landmark element with
+// class "notice" or role alert/status (also `role={c ? "alert" : "status"}`) that holds exactly ONE button: a
+// form, section or decision region with several buttons (Approve / Deny) is page content and still counts.
+const NOTICE_NOT = /^(?:form|section|article|main|aside|fieldset)$/;
+const noticeRole = (a) => {
+  const t = attrText(a, 'role');
+  if (!t) return false;
+  const arms = attrOf(a, 'role').type === 'expr' && t.includes('?') ? t.slice(t.indexOf('?') + 1) : t; // `c ? "alert" : "status"`: the arms, not the test
+  const lits = [...arms.matchAll(/(["'])((?:(?!\1).)*)\1/g)].map((m) => m[2]);
+  return (lits.length ? lits : [t]).every((v) => /^(?:alert|status)$/.test(v));
+};
+const isNoticeEl = (a) => !NOTICE_NOT.test(a.name) && (hasClass(a, /^notice$/) || noticeRole(a)) && descendantsOf(a).filter(isButtonEl).length === 1;
+const inNotice = (el) => ancestors(el).some(isNoticeEl);
 
 function isButtonEl(el) {
   const n = el.name;
@@ -2073,7 +2163,21 @@ function ruleP9(u) {
     }
   }
   if (!(groups.get(null) || { list: [] }).list.length) {
-    const content = own.filter((e) => isButtonEl(e) && !isTabLike(e) && !inShellChrome(e) && !inDialog(e));
+    let content = own.filter((e) => isButtonEl(e) && !isTabLike(e) && !inShellChrome(e) && !inDialog(e) && !inNotice(e));
+    // The family chat kit (rule 31: the chat is the interface): its composer buttons are the
+    // chat's own actions, judged by the kit, not a competing page-action group. The Send is the
+    // view's primary (marked by its stable data-testid — the panel is vendored byte for byte),
+    // and the starters are its suggestion chips. Only buttons actually imported from the kit are
+    // exempt: a lab button beside the chat, or one merely reusing the kit's marks, still fails.
+    const kitButtons = content.filter((e) => {
+      const source = origOf(e).doc?.file || '';
+      if (!/(?:^|\/)chat-agent\/ChatPanel\.jsx$/.test(source)) return false;
+      return attrText(e, 'data-testid') === 'chat-send' || hasClass(e, /^chat-agent__starter$/);
+    });
+    if (kitButtons.length && kitButtons.length === content.length) {
+      return PASS(R);
+    }
+    content = content.filter((e) => !kitButtons.includes(e));
     if (content.length) return mk(R, 'DRIFT', `${uniqLocs(content.map((e) => loc(e))).length} button(s) (first at ${fmt(loc(content[0]))}) but none is the primary action`, [loc(content[0], 'no primary')]);
     return mk(R, 'INFO', 'no action buttons on this page');
   }
@@ -2677,7 +2781,8 @@ function ruleV1(u, canonicalCss) {
     return mk(R, 'INFO', `canonical stylesheet not readable at ${canonicalCss}`);
   }
   const diff = vend.filter((s) => s.parsed.raw !== canon);
-  return diff.length ? mk(R, 'DRIFT', `${diff[0].file} differs from shared/standalone-ui.css (run scripts/check-drift.sh)`, [{ file: diff[0].file, line: 1, msg: 'differs from canonical' }]) : PASS(R);
+  // One finding per differing copy, saying which kind: an old shared version can wait for conversion, a hand edit cannot.
+  return diff.length ? mk(R, 'DRIFT', `${diff[0].file} differs from shared/standalone-ui.css (run scripts/check-drift.sh)`, diff.map((s) => ({ file: s.file, line: 1, msg: isPastSheet(s.parsed.raw) ? OLD_SHEET : 'differs from canonical' }))) : PASS(R);
 }
 
 // ---- C1
@@ -3059,6 +3164,7 @@ export function runCheck({ root = DEFAULT_ROOT, appDirs = [], only = [], allowli
       rec.note = found.note || 'no UI pages';
       continue;
     }
+    const converted = process.env.FINAL_ENFORCE === '1' || hasConversionRecord(app.dir);
     app.viewNames = new Set();
     for (const p of found.pages) {
       if (p.kind === 'view') {
@@ -3069,10 +3175,10 @@ export function runCheck({ root = DEFAULT_ROOT, appDirs = [], only = [], allowli
     for (const p of found.pages) {
       const key = `${app.name}/${p.id}`;
       const unit = buildUnit(app, { ...p, viewName: null }, cache);
-      const results = checkPageUnit(unit, { tier: rec.tier, canonicalCss });
+      const results = checkPageUnit(unit, { tier: rec.tier, canonicalCss }).map((r) => (!converted && waitsForConversion(r) ? { ...r, waits: true } : r));
       const drift = results.filter((r) => r.status === 'DRIFT');
       const enforced = strict || allowlist.includes(key);
-      const page = { key, app: app.name, id: p.id, kind: p.kind, how: p.how || null, file: p.file, enforced, results, drift: drift.map((r) => r.rule), clean: drift.every((r) => ADVISORY_RULES.has(r.rule)) };
+      const page = { key, app: app.name, id: p.id, kind: p.kind, how: p.how || null, file: p.file, enforced, results, drift: drift.map((r) => r.rule), clean: drift.every((r) => ADVISORY_RULES.has(r.rule) || r.waits) };
       rec.pages.push(page);
       out.pages.push(page);
     }
@@ -3107,7 +3213,8 @@ export function runCheck({ root = DEFAULT_ROOT, appDirs = [], only = [], allowli
 const pad = (s, n) => String(s).padEnd(n);
 // `enforced` is true for an ENFORCED page: there an advisory rule's DRIFT is labelled, because it does not block (non-enforced pages are all advisory).
 function printRow(r, enforced = false) {
-  const rule = enforced && r.status === 'DRIFT' && ADVISORY_RULES.has(r.rule) ? `${r.rule} (advisory)` : r.rule;
+  let rule = r.rule;
+  if (enforced && r.status === 'DRIFT') rule = r.waits ? `${r.rule} (advisory until converted)` : ADVISORY_RULES.has(r.rule) ? `${r.rule} (advisory)` : r.rule;
   console.log(`    ${pad(r.status, 5)} ${rule} ${RULES[r.rule] ? `${RULES[r.rule].split(':')[0].split(',')[0].slice(0, 44)} - ` : ''}${r.detail}`.trimEnd());
 }
 

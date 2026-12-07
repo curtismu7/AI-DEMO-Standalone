@@ -7,9 +7,11 @@ import fs from 'node:fs';
 const conf = fs.readFileSync(new URL('../shared/lab-proxy/nginx.conf', import.meta.url), 'utf8');
 const lines = conf.split('\n').filter((l) => !l.trim().startsWith('#'));
 
-test('the two cookie maps send muse to muse-local with a Host it accepts', () => {
+test('the cookie maps and the referer maps send muse to muse-local with a Host it accepts', () => {
+  // 2026-12-06: the proxy routes /api by the Referer's lab segment first, cookie second — the
+  // referer maps (lab_upstream_r / lab_host_r) mirror the cookie maps, so muse appears in each pair.
   const rows = lines.filter((l) => /^\s+muse\s+\S+;/.test(l)).map((l) => l.trim().split(/\s+/)[1]);
-  assert.deepEqual(rows, ['muse-local:5100;', 'local.ping-devops.com:5100;']);
+  assert.deepEqual(rows, ['muse-local:5100;', 'local.ping-devops.com:5100;', 'muse-local:5100;', 'local.ping-devops.com:5100;']);
 });
 
 test('both muse entry routes use the same upstream and Host, resolved at request time', () => {
