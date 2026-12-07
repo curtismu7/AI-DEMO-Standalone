@@ -108,7 +108,8 @@ delegation-lab-LAB/diagram
 delegation-lab-LAB/talk
 hitl-mfa-lab-LAB/gate
 hitl-mfa-lab-LAB/diagram
-hitl-mfa-lab-LAB/talk
+# 2026-12-06: hitl-mfa-lab-LAB/talk delisted: the Agent + Evidence sweep PR (criterion 28, top menu standard Q4) replaces the
+# Talk track tab with the bar's toggle and the shared TalkTrackDialog, so the page no longer exists after that PR merges.
 stolen-token-LAB/attack
 stolen-token-LAB/gateway
 stolen-token-LAB/token
