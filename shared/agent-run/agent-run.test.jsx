@@ -1461,8 +1461,24 @@ describe("amendment 3: the tall column (the CSS is pinned)", () => {
     expect(scroll).toMatch(/min-height: 160px/);
     expect(dock).toMatch(/flex: 0 1 auto/);
     expect(dock).toMatch(/min-height: 0/);
-    expect(dock).toMatch(/max-height: calc\(100dvh - 16rem\)/);
-    expect(dock).toMatch(/overflow-y: auto/);
+    expect(dock).not.toMatch(/max-height/);
+    expect(dock).not.toMatch(/(?:^|\s)overflow(?:-x|-y)?\s*:/);
+    expect(rule(".agentcol__jump")).toMatch(/bottom: 100%/);
+    for (const part of [".agentcol__beat", ".agentcol__panel"]) {
+      const base = rule(part) || "";  // the panel has no base rule; an absent rule must not bypass the cap check
+      expect(base).not.toMatch(/max-height/);
+      expect(base).not.toMatch(/(?:^|\s)overflow(?:-x|-y)?\s*:/);
+      const capped = [...wide.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+        .filter(([, selectors]) => selectors.split(",").some((selector) => selector.trim() === part))
+        .map(([, , declarations]) => declarations).join("\n");
+      expect(capped).toMatch(/max-height: calc\(100dvh - 16rem\)/);
+      expect(capped).toMatch(/min-height: 0/);
+      expect(capped).toMatch(/overflow-y: auto/);
+    }
+    const mediaStart = cssText.indexOf("@media (min-width: 900px)");
+    const mediaEnd = cssText.indexOf("\n}", mediaStart);
+    const capped = cssText.slice(mediaStart, mediaEnd);
+    expect(capped).toContain(".agentcol__beat, .agentcol__panel { flex: 0 1 auto; min-height: 0; max-height: calc(100dvh - 16rem); overflow-y: auto; }");
   });
   test("the composer itself is no longer the sticky piece (it could cover the chips); below 900px nothing is sticky or fixed-height", () => {
     expect(rule(".agentcol__compose")).not.toMatch(/sticky/);
