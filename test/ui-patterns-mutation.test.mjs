@@ -76,7 +76,8 @@ const CSS = 'public/app.css';
 // Y1 helper: the vendored autoScript.js that switches Y1 on, and a lab prompt list tagged with Mock outcomes.
 const Y1_AUTO = { 'web/src/story/autoScript.js': 'export {};\n', 'web/src/prompts.js': 'export const prompts = [{ text: "Book it", outcome: "allowed" }];\n' };
 // U1 helpers: the vendored ConsumerViews.jsx that switches U1 on, and the fixture's CSS without its own .shell-bar rules.
-const CV = { 'web/src/agent-run/ConsumerViews.jsx': 'export default function ConsumerViews() { return null; }\n' };
+// The real shared bytes: a kit-folder file counts as vendored only when it equals some version of the shared file.
+const CV = { 'web/src/agent-run/ConsumerViews.jsx': fs.readFileSync(path.resolve(HERE, '..', 'shared', 'agent-run', 'ConsumerViews.jsx'), 'utf8') };
 const noShellCss = (c) => c.split('\n').filter((l) => !l.startsWith('.shell-bar')).join('\n');
 const U1_KIT_SHEETS = Object.fromEntries([
   ['web/src/top-menu/top-menu.css', 'shared/top-menu/top-menu.css'],
@@ -324,30 +325,31 @@ test('T4 judges an inline <style> on a page under a directory named rail/ (path 
 const AGENT_RUN_SHARED = fs.readFileSync(path.resolve(HERE, '..', 'shared', 'agent-run', 'agent-run.css'), 'utf8');
 const importCss = (...files) => sub('import "./app.css";', `import "./app.css";\n${files.map((f) => `import "./${f}";`).join('\n')}`);
 /** U1 results for a clean-react lab on the consumer kit with `extra` files and `imports` (paths under web/src). */
-function u1With(extra, imports, sharedDir) {
+function u1With(extra, imports, sharedDir, withPages = false) {
   const prev = process.env.UI_PATTERNS_SHARED_DIR;
   if (sharedDir) process.env.UI_PATTERNS_SHARED_DIR = sharedDir;
   try {
     const { drift, pages } = check(make('clean-react', { 'web/src/app.css': noShellCss, 'web/src/main.jsx': importCss(...imports) }, { ...CV, ...extra }).app);
-    return { drift, u1: pages.map((p) => p.results.find((r) => r.rule === 'U1')) };
+    return { drift, u1: pages.map((p) => p.results.find((r) => r.rule === 'U1')), pages: withPages ? pages : undefined };
   } finally {
     if (prev === undefined) delete process.env.UI_PATTERNS_SHARED_DIR;
     else process.env.UI_PATTERNS_SHARED_DIR = prev;
   }
 }
-/** A throwaway shared/ git repo whose top-menu/top-menu.css had `old` and then `cur`, plus the current shared sheets U1 reads. */
-function sharedRepoWithHistory(old, cur) {
+/** A throwaway shared/ git repo whose `file` (default top-menu/top-menu.css) had `old` and then `cur`, plus the current shared files U1 reads. */
+function sharedRepoWithHistory(old, cur, file = path.join('top-menu', 'top-menu.css')) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uishared-git-'));
   const git = (...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...a], { stdio: 'ignore' });
   fs.mkdirSync(path.join(dir, 'top-menu'));
   fs.mkdirSync(path.join(dir, 'agent-run'));
   fs.copyFileSync(CANON, path.join(dir, 'standalone-ui.css'));
   fs.writeFileSync(path.join(dir, 'agent-run', 'agent-run.css'), AGENT_RUN_SHARED);
+  fs.writeFileSync(path.join(dir, 'agent-run', 'ConsumerViews.jsx'), CV['web/src/agent-run/ConsumerViews.jsx']);
   git('init', '-q');
-  fs.writeFileSync(path.join(dir, 'top-menu', 'top-menu.css'), old);
+  fs.writeFileSync(path.join(dir, file), old);
   git('add', '.');
   git('commit', '-q', '-m', 'old');
-  fs.writeFileSync(path.join(dir, 'top-menu', 'top-menu.css'), cur);
+  fs.writeFileSync(path.join(dir, file), cur);
   git('add', '.');
   git('commit', '-q', '-m', 'current');
   return dir;
@@ -394,6 +396,58 @@ test('U1 flags an edited vendored copy with the re-copy message, not "delete thi
     assert.match(l.msg, /edited vendored copy: re-copy the kit from shared\//);
     assert.doesNotMatch(l.msg, /delete this rule/);
   }
+});
+
+// Code files in kit-named folders are judged like CSS there: vendored only when their bytes equal some version of the same-named shared/ file.
+const sharedJsx = (f) => fs.readFileSync(path.resolve(HERE, '..', 'shared', 'agent-run', f), 'utf8');
+const locsIn = (results, suffix) => results.flatMap((r) => (r && r.locs) || []).filter((l) => l.file.endsWith(suffix));
+
+test('U1 judges a lab LabX.jsx with a <style> sheet in web/src/agent-run (a kit-named folder is not an exemption for code)', () => {
+  const { u1 } = u1With({ 'web/src/agent-run/LabX.jsx': 'export default function LabX() { return (<div><style>{`.turn { padding: 0; }`}</style><p>x</p></div>); }\n' }, ['agent-run/LabX.jsx']);
+  assert.ok(u1.some((r) => r.status === 'DRIFT'), u1.map((r) => `${r.status} ${r.detail}`).join(' | '));
+  assert.ok(locsIn(u1, 'agent-run/LabX.jsx').length > 0, 'the finding points at the lab file');
+});
+
+test('a lab JSX file in web/src/agent-run with className="turn" and an inline style is judged (H3), not skipped as vendored', () => {
+  const { pages } = u1With({ 'web/src/agent-run/LabX.jsx': 'export default function LabX() { return (<div className="turn" style={{ padding: 4, color: "#123456" }}>x</div>); }\n' }, ['agent-run/LabX.jsx'], undefined, true);
+  const h3 = pages.map((p) => p.results.find((r) => r.rule === 'H3'));
+  assert.ok(h3.some((r) => r.status === 'DRIFT'), h3.map((r) => `${r.status} ${r.detail}`).join(' | '));
+  assert.ok(locsIn(h3, 'agent-run/LabX.jsx').length > 0);
+});
+
+test('U1 exempts a byte-identical vendored shared JSX file (shared/agent-run/ConsumerViews.jsx, which itself writes data-view and SiteHome)', () => {
+  const { u1 } = u1With({}, ['agent-run/ConsumerViews.jsx']);
+  assert.ok(u1.length && u1.every((r) => r.status === 'PASS'), u1.map((r) => `${r.status} ${r.detail}`).join(' | '));
+});
+
+test('U1 exempts an older version of a shared JSX file (any version in the shared history counts)', () => {
+  const cur = sharedJsx('ConsumerViews.jsx');
+  const old = `${cur}\nexport const olderKitHelper = () => <div data-view="older" />;\n`;
+  const sharedDir = sharedRepoWithHistory(old, cur, path.join('agent-run', 'ConsumerViews.jsx'));
+  try {
+    const { u1 } = u1With({ 'web/src/agent-run/ConsumerViews.jsx': old }, ['agent-run/ConsumerViews.jsx'], sharedDir);
+    assert.ok(u1.length && u1.every((r) => r.status === 'PASS'), u1.map((r) => `${r.status} ${r.detail}`).join(' | '));
+    const never = u1With({ 'web/src/agent-run/ConsumerViews.jsx': `${cur}\nexport const neverKit = () => <div data-view="never" />;\n` }, ['agent-run/ConsumerViews.jsx'], sharedDir).u1;
+    assert.ok(never.length && never.every((r) => r.status === 'DRIFT'), 'bytes no version ever had are judged');
+  } finally {
+    fs.rmSync(sharedDir, { recursive: true, force: true });
+  }
+});
+
+test('U1 flags an edited vendored JSX file with the re-copy message, not "delete this rule"', () => {
+  const edited = `${sharedJsx('AgentColumn.jsx')}\nexport function LabTweak() { return <style>{\`.turn { padding: 0; }\`}</style>; }\n`;
+  const { u1 } = u1With({ 'web/src/agent-run/AgentColumn.jsx': edited }, ['agent-run/AgentColumn.jsx']);
+  assert.ok(u1.length && u1.every((r) => r.status === 'DRIFT'), u1.map((r) => `${r.status} ${r.detail}`).join(' | '));
+  const kitLocs = locsIn(u1, 'agent-run/AgentColumn.jsx');
+  assert.ok(kitLocs.length > 0);
+  for (const l of kitLocs) {
+    assert.match(l.msg, /edited vendored copy: re-copy the kit from shared\//);
+    assert.doesNotMatch(l.msg, /delete this rule/);
+  }
+  // An edited consumer kit file inside agent-run/ is a copy finding too, with the same message (u1Copies looks inside agent-run/).
+  const cv = u1With({ 'web/src/agent-run/ConsumerViews.jsx': `${sharedJsx('ConsumerViews.jsx')}\n// lab edit\n` }, []).u1;
+  const cvLocs = locsIn(cv, 'agent-run/ConsumerViews.jsx');
+  assert.ok(cvLocs.length > 0 && cvLocs.every((l) => /edited vendored copy: re-copy the kit from shared\//.test(l.msg)), cvLocs.map((l) => l.msg).join(' | '));
 });
 
 test('every rule id has at least one mutation test', () => {
