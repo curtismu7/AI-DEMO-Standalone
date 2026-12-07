@@ -49,6 +49,8 @@
  *   M1  Mock / Real toggle on the page, wired to /api/mode
  *   C1  token contrast: primary gradient, chips, muted text, borders, focus ring on content and on the dark shell bar
  *       (>= 4.5 text, >= 3 non-text)
+ *   U1  one change, one file (kit round 6): once a lab vendors agent-run/ConsumerViews.jsx, the consumer look is the kit's only
+ *       (no lab .ca/.site/.agentcol/.turn/.composer/.shell-bar/.top-menu rules, kit file copies, data-view or chat-store calls)
  *   K1  token reach (advisory, WARN + count): own-CSS colours, font sizes and radii read shared tokens; --token-reach
  *       prints the count per lab
  *
@@ -118,6 +120,7 @@ export const RULES = {
   S1: 'no border-left / border-right wider than 1px anywhere (final UI standard 2026-11-29: notices use a full tinted border, no side stripes)',
   T5: 'type floor 0.8125rem (13px) and rem only in shared component CSS (final UI standard 2026-11-29)',
   C2: 'every .chip[data-tone] carries visible text; an empty or icon-only tone chip is DRIFT (final UI standard 2026-11-29)',
+  U1: 'one change, one file (criterion 29, kit round 6): once a lab vendors ConsumerViews.jsx, no lab CSS rule on .ca, .site, .agentcol, .turn, .composer, .shell-bar or .top-menu, no lab copy of a consumer kit file, and no data-view, SiteHome, useStartView or saveChat/loadChat/clearChat outside the vendored agent-run folder',
   K1: 'token reach (advisory, WARN with a count): in own CSS every colour, background, border, fill, stroke, font-size and border-radius value reads a shared token through var(); a lab custom property holding a literal counts as a literal (kit round 6 A0, 2026-12-07)',
 };
 export const RULE_IDS = Object.keys(RULES);
@@ -3093,6 +3096,51 @@ function ruleC2(u) {
   return bad.length ? mk(R, 'DRIFT', first(bad), bad) : PASS(R);
 }
 
+// ---- U1 one change, one file (kit round 6, criterion 29; handoff 2a rule 6). Judged only once the lab vendors agent-run/ConsumerViews.jsx
+// (its Phase B PR), so no lab turns red before it moves. Then the consumer look lives in the kit alone: a lab rule on one of its selectors, a lab
+// copy of one of its files, or a lab that composes the views or stores the chat itself is DRIFT. The folder's sha256 pin catches an edited copy.
+const U1_SEL = /\.(?:ca|site|agentcol|turn|composer|shell-bar|top-menu)(?![A-Za-z0-9])/;
+const U1_FILES = new Set(['ConsumerViews.jsx', 'SiteHome.jsx', 'ConsumerStarter.jsx', 'consumer.css', 'useStartView.js', 'chatResume.js', 'useChatResume.js', 'consumerView.js']);
+const U1_CALLS = [[/data-view\s*=/, 'a data-view wrapper (ConsumerViews draws the views)'], [/\bSiteHome\b/, 'SiteHome used directly (ConsumerViews draws the site)'],
+  [/\buseStartView\b/, 'useStartView called directly (ConsumerViews owns the view)'], [/\b(?:saveChat|loadChat|clearChat)\b/, 'the chat store called directly (useChatResume owns it)']];
+function u1Copies(appDir) {
+  const out = [];
+  const walk = (dir, depth) => {
+    if (depth > 8) return;
+    let entries = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name) && e.name !== 'agent-run') walk(p, depth + 1); } else if (U1_FILES.has(e.name)) out.push(path.relative(appDir, p).split(path.sep).join('/'));
+    }
+  };
+  walk(appDir, 0);
+  return out;
+}
+function ruleU1(u) {
+  const R = 'U1';
+  const dir = u.app && u.app.dir;
+  if (!dir || !fs.existsSync(path.join(dir, 'web', 'src', 'agent-run', 'ConsumerViews.jsx'))) return mk(R, 'INFO', 'judged once the lab vendors agent-run/ConsumerViews.jsx (kit round 6)');
+  const bad = [];
+  for (const sh of ownSheets(u)) {
+    for (const r of sh.parsed.rules) {
+      if (/@keyframes/.test(r.selector)) continue;
+      if (selParts(r.selector).some((p) => U1_SEL.test(p))) bad.push({ file: r.file, line: r.line, msg: `${r.selector.trim().slice(0, 50)}: the consumer look is the kit's (shared/agent-run/consumer.css, agent-run.css, top-menu.css); delete this rule` });
+    }
+  }
+  if (!u.app._u1Copies) u.app._u1Copies = u1Copies(dir);
+  for (const f of u.app._u1Copies) bad.push({ file: f, line: 1, msg: `${f} is a copy of a shared consumer kit file: use the vendored agent-run/ one` });
+  for (const t of u.texts) {
+    if (t.vendored) continue;
+    const src = stripJsComments(t.text || '');
+    for (const [re, why] of U1_CALLS) {
+      const m = re.exec(src);
+      if (m) bad.push({ file: t.file, line: src.slice(0, m.index).split('\n').length, msg: why });
+    }
+  }
+  return bad.length ? mk(R, 'DRIFT', first(bad), bad) : PASS(R);
+}
+
 // ---- K1 token reach (kit round 6 A0, 2026-12-07; readiness audit ~/Development/LIGHT-UPDATE-READINESS-2026-12-07.md).
 // A change to a shared token reaches a lab only where the lab's own CSS reads that token. Advisory: a finding is a WARN with
 // a count (never DRIFT), so no lab turns red; `--token-reach` prints the count per lab. A var() of a property the lab itself
@@ -3125,7 +3173,7 @@ function ruleK1(u) {
   return hit.length ? mk(R, 'WARN', `${hit.length} literal value(s) in own CSS (token reach): ${first(hit)}`, hit) : PASS(R);
 }
 
-const RULE_FUNCS = [ruleP1, ruleP2, ruleP3, ruleP4, ruleP6, ruleP7, ruleP9, ruleP10, ruleP11, ruleH1, ruleH2, ruleH3, ruleT1, ruleT2, ruleT3, ruleT4, ruleT5, ruleS1, ruleC2, ruleA1, ruleA2, ruleA3, ruleJ1, ruleV1, ruleM1, ruleC1, ruleB1, ruleK1];
+const RULE_FUNCS = [ruleP1, ruleP2, ruleP3, ruleP4, ruleP6, ruleP7, ruleP9, ruleP10, ruleP11, ruleH1, ruleH2, ruleH3, ruleT1, ruleT2, ruleT3, ruleT4, ruleT5, ruleS1, ruleC2, ruleA1, ruleA2, ruleA3, ruleJ1, ruleV1, ruleM1, ruleC1, ruleB1, ruleK1, ruleU1];
 
 /** Apply the `ui-pattern: allow` escapes: a finding on the escape's line or the line below is let through. */
 function applyEscapes(results, u) {

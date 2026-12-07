@@ -1,0 +1,104 @@
+/* The consumer look (criterion 29; one change, one file): the only stylesheet for the site, the corner panel, the full page and the consumer skin of
+   the ONE agent column. ConsumerViews.jsx imports it. Tokens only (shared/standalone-ui.css), so light and dark follow the View menu's one theme
+   setting. Layout sizes (the panel's width and height, the launcher) are the only px values. The avatar's dance is ping-spinner.css's keyframes
+   (agent-run.css draws the mark). Scoped to .ca[data-view="panel" | "clean" | "details"], .site*, .ca-* */
+
+/* ---------- the column, in every view: bubbles and a rounded composer ---------- */
+.ca .agentcol { border-radius: var(--r-lg); }
+.ca .agentcol__head { border: 0; background: transparent; }
+.ca .agentcol__controls { border: 0; }
+.ca .agentcol__startover { border-radius: var(--r-pill); }
+.ca .turns { gap: var(--s-5); }
+.ca .turn { border: 0; background: transparent; padding: 0; }
+.ca .turn__you { display: flex; justify-content: flex-end; }
+.ca .turn__you .avatar { display: none; }
+.ca .turn__said { margin: 0; max-width: 78%; background: var(--surface-2); color: var(--text); padding: var(--s-2h) var(--s-4); border-radius: var(--r-lg) var(--r-lg) var(--r-sm) var(--r-lg); line-height: var(--lh-body); }
+.ca .turn__agent { margin-top: var(--s-3); }
+.ca .turn__agent > .avatar { width: 32px; height: 32px; }
+.ca .turn__answer { border: 0; background: transparent; padding: 0; display: grid; gap: var(--s-2); }
+.ca .turn__answer p { margin: 0; line-height: var(--lh-body); color: var(--text); }
+.ca .agentcol__dock { border: 0; background: transparent; padding: var(--s-2) var(--s-4) var(--s-3); }
+.ca .composer { flex-wrap: nowrap; align-items: center; gap: var(--s-2); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-pill); padding: var(--s-1h) var(--s-1h) var(--s-1h) var(--s-4); box-shadow: var(--shadow-1); }
+.ca .composer:focus-within { border-color: var(--focus); }
+.ca .composer input { border: 0; background: transparent; box-shadow: none; min-height: 40px; color: var(--text); }
+.ca .composer input:focus-visible { outline: none; } /* the composer's ring (:focus-within above) is the focus style */
+.ca .composer .primary { border-radius: var(--r-pill); min-height: 40px; padding: 0 var(--s-4); }
+.ca .turn-steps { margin: 0 0 var(--s-3); padding-left: var(--s-3); border-left: 1px solid var(--border); }
+.ca button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+/* the consumer views (site panel and full page): the What to type picker waits for the details page */
+.ca[data-view="panel"] .wtt__picker, .ca[data-view="clean"] .wtt__picker { display: none; }
+
+/* ---------- the greeting before the first message ---------- */
+.ca-hello { padding: var(--s-7) var(--s-2) 0; }
+.ca-hello h2 { margin: 0 0 var(--s-2); font-size: var(--fs-2xl); line-height: var(--lh-tight); color: var(--text); }
+.ca-hello p { margin: 0 0 var(--s-4); color: var(--muted); }
+.ca-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.ca-chips button { min-height: 36px; padding: var(--s-1h) var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.ca-chips button:hover:not([aria-disabled="true"]) { border-color: var(--text); }
+.ca-chips button[aria-disabled="true"] { cursor: default; color: var(--muted); }
+
+/* ---------- the full page ---------- */
+.ca-page { display: flex; flex-direction: column; align-items: center; padding: 0 var(--s-4) var(--s-4); }
+.ca-page__bar { width: 100%; max-width: 820px; display: flex; justify-content: flex-start; padding: var(--s-3) 0; }
+.ca-page .ca { width: 100%; max-width: 820px; }
+.ca-page .ca .work { display: flex; min-height: calc(100dvh - 140px); }
+.ca-page .ca .agentcol { flex: 1 1 auto; width: 100%; max-width: none; height: calc(100dvh - 140px); max-height: none; border: 0; background: transparent; }
+.ca-page .ca .agentcol__body { flex: 1 1 auto; min-height: 0; }
+.ca[data-view="clean"] .agentcol-split, .ca[data-view="clean"] .agentcol__fold, .ca[data-view="clean"] .agentcol__tools,
+.ca[data-view="panel"] .agentcol-split, .ca[data-view="panel"] .agentcol__fold, .ca[data-view="panel"] .agentcol__tools { display: none; }
+
+/* ---------- the site: hero, cards, trips strip, fine print ---------- */
+.site { color: var(--text); }
+.site button { font: inherit; cursor: pointer; }
+.site-main { max-width: 1040px; margin: 0 auto; padding: 0 var(--s-5) 120px; }
+.site-hero { margin: var(--s-5) 0 var(--s-2); padding: var(--s-7) var(--s-6); border-radius: var(--r-lg); background: var(--box-dark); color: var(--on-box); }
+.site-hero h1 { margin: 0 0 var(--s-2); font-size: var(--fs-2xl); line-height: var(--lh-tight); color: var(--on-box); }
+.site-hero p { margin: 0 0 var(--s-5); color: color-mix(in srgb, var(--on-box) 85%, transparent); }
+.site-cta, .site-card__cta { display: inline-flex; align-items: center; gap: var(--s-2); min-height: 44px; padding: 0 var(--s-5); border: 0; border-radius: var(--r-pill); background: var(--accent-gradient); color: var(--on-accent); font-weight: var(--w-bold); }
+.site-sec { margin-top: var(--s-6); }
+.site-sec h2 { margin: 0 0 var(--s-3); font-size: var(--fs-lg); }
+.site-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--s-3); }
+.site-card { display: grid; gap: var(--s-1h); align-content: start; padding: var(--s-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); }
+.site-card__title { font-size: var(--fs-lg); }
+.site-card__sub { color: var(--muted); font-size: var(--fs-sm); }
+.site-card__price { font-size: var(--fs-xl); font-weight: var(--w-bold); }
+.site-card__cta { justify-self: start; margin-top: var(--s-1h); min-height: 40px; padding: 0 var(--s-4); font-size: var(--fs-sm); }
+.site-trips { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); flex-wrap: wrap; padding: var(--s-4) var(--s-5); background: var(--surface-2); border-radius: var(--r-lg); }
+.site-trips h2 { margin: 0 0 var(--s-0h); font-size: var(--fs-md); }
+.site-trips p { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.site-pill { display: inline-flex; align-items: center; gap: var(--s-2); min-height: 36px; padding: 0 var(--s-4); border-radius: var(--r-pill); border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-sm); font-weight: var(--w-semi); cursor: pointer; }
+.site-fine { margin: var(--s-4) 0 0; color: var(--muted); font-size: var(--fs-xs); }
+.site [aria-disabled="true"] { cursor: default; opacity: 0.6; }
+.site button:focus-visible, .ca-page button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+/* ---------- the corner panel and its launcher (criterion 29.5): below the header, full screen under 600px ---------- */
+.site-panel { position: fixed; right: var(--s-5); bottom: var(--s-5); z-index: var(--z-dock); width: min(420px, calc(100vw - 32px)); height: min(680px, calc(100dvh - 104px));
+  display: flex; flex-direction: column; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-1); }
+.site-panel[hidden] { display: none; }
+/* Wide screens: the page makes room for the open panel, so nothing on it sits under the panel. */
+@media (min-width: 1000px) { .site:has(> .site-panel:not([hidden])) { padding-right: calc(min(420px, calc(100vw - 32px)) + var(--s-5)); } }
+.site-panel__bar { display: flex; align-items: center; gap: var(--s-1); padding: var(--s-2h) var(--s-2h) var(--s-2h) var(--s-4); background: var(--box-dark); color: var(--on-box); }
+.site-panel__title { flex: 1; display: grid; line-height: var(--lh-tight); }
+.site-panel__title span { font-size: var(--fs-xs); color: color-mix(in srgb, var(--on-box) 85%, transparent); }
+.site-icon { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--r-md); background: transparent; color: var(--on-box); }
+.site-icon:hover { background: color-mix(in srgb, var(--on-box) 14%, transparent); }
+.site-icon:focus-visible { outline: 3px solid var(--on-box); outline-offset: -3px; }
+.site-panel__body { flex: 1; min-height: 0; display: flex; }
+.site-launcher { position: fixed; right: var(--s-5); bottom: var(--s-5); z-index: var(--z-dock); width: 60px; height: 60px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--r-pill); background: var(--accent-gradient); color: var(--on-accent); box-shadow: var(--shadow-1); }
+@media (max-width: 599px) { .site-panel { inset: 0; width: auto; height: auto; border-radius: 0; z-index: var(--z-modal); } }
+
+/* the same agent inside the panel: fill it, compact */
+.ca[data-view="panel"] { flex: 1; min-height: 0; display: flex; }
+.ca[data-view="panel"] .ca-slot, .ca[data-view="panel"] .work { flex: 1; min-height: 0; display: flex; width: 100%; }
+.ca[data-view="panel"] .agentcol { flex: 1 1 auto; width: 100%; height: 100%; max-height: none; border: 0; border-radius: 0; background: transparent; position: static; }
+.ca[data-view="panel"] .agentcol__body { flex: 1 1 auto; min-height: 0; }
+.ca[data-view="panel"] .ca-hello { padding: var(--s-3) var(--s-1) 0; }
+.ca[data-view="panel"] .ca-hello h2 { font-size: var(--fs-xl); }
+.ca[data-view="panel"] .turn__said { max-width: 85%; }
+.ca[data-view="panel"] .agentcol__dock { padding: var(--s-1h) var(--s-2h) var(--s-2h); }
+.ca-slot { display: contents; }
+.ca[data-view="clean"] .ca-slot { display: block; }
+
+/* the view switch (Show details / Consumer view) is TopMenu's one extra: neutral, never red (criterion 28) */
+.shell-bar .tbtn.ca-switch { background: var(--control-bg, var(--surface-2)); color: var(--text); border-color: var(--border); }
