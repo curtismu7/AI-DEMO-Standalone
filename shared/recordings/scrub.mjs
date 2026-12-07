@@ -94,9 +94,14 @@ const pairOf = (v) => {
 // Key names that hold a credential (the run-observability masker's key rule), beyond hop-detail's WRITE_ONLY and TOKEN_KEYS.
 // access/agent/subscription keys: the Privilege agent key (X-Agent-Access-Key, accessKey, agentKey) and an APIM gateway key (Ocp-Apim-Subscription-Key).
 const SECRET_KEY = /(secret|token|password|passwd|authorization|api[-_]?key|private[-_]?key|access[-_]?key|agent[-_]?key|subscription[-_]?key|credential|cookie|assertion|code_verifier|session[-_]?id|jsessionid|phpsessid)/i;
-// Token types (RFC 8693) and token counts (the Tokens view, the model-gateway labs) are shown, never redacted; the token values stay secret.
-const NOT_SECRET_KEYS = new Set(['token_type', 'token_endpoint', 'token_endpoint_auth_method', 'authorization_details', 'authorization_endpoint',
-  'subject_token_type', 'actor_token_type', 'requested_token_type', 'issued_token_type', 'prompt_tokens', 'completion_tokens', 'total_tokens', 'cached_tokens', 'tokens', 'token_count', 'max_tokens', 'tokens_used', 'input_tokens', 'output_tokens']);
+const NOT_SECRET_KEYS = new Set(['token_endpoint', 'token_endpoint_auth_method', 'authorization_details', 'authorization_endpoint']);
+// Shown by key AND value (the Tokens view, the model-gateway labs need them): a *token_type that is a token-type URN or Bearer / DPoP / N_A,
+// and a token count (*_tokens, tokens, token_count) that holds only numbers. Anything else under those keys is a secret like any token field.
+const TOKEN_TYPE_KEY = /(^|_)token_type$/;
+const TOKEN_TYPE_VALUE = /^(?:urn:ietf:params:oauth:token-type:\w+|Bearer|DPoP|N_A)$/i;
+const COUNT_KEY = /(^|_)tokens(_|$)|^token_count$/;
+const allNumbers = (v, d = 0) => typeof v === 'number' || (d < 4 && v != null && typeof v === 'object' && Object.values(v).every((x) => allNumbers(x, d + 1)));
+const shownValue = (k, v) => (TOKEN_TYPE_KEY.test(k) && (v == null || (typeof v === 'string' && TOKEN_TYPE_VALUE.test(v)))) || (COUNT_KEY.test(k) && allNumbers(v));
 const PLACEHOLDERS = new Set(['', '[redacted]', '[write-only]', '[redacted-jwt]']);
 const SESSION_KEYS = new Set(['sid', 'session', 'session_id', 'sessionid', 'x_session_id', 'session_token_id', 'device_id', 'device_name', 'deviceid', 'device']);
 // Time fields of a hop: epoch ms numbers or ISO strings, stored relative to the run's start.
@@ -392,7 +397,7 @@ export function scrubRun(raw, opts = {}) {
     // The key decides first, whatever the value's type: a secret under an object, an array or a number is still a secret.
     if (WRITE_ONLY.has(k)) return value == null || value === '' ? value : '[write-only]';
     if (SESSION_KEYS.has(k) && (typeof value === 'string' || typeof value === 'number') && String(value).trim()) return fake.session(String(value));
-    if (secretKey(k)) {
+    if (secretKey(k) && !shownValue(k, value)) {
       if (value == null || value === '' || typeof value === 'boolean') return value; // a flag cannot hold a credential
       if (typeof value === 'string' && JWT_WHOLE.test(value)) { const r = tok(value); return r || '[redacted-jwt]'; }
       const bearer = typeof value === 'string' && /^(bearer|dpop)\s+(\S+)$/i.exec(value);
@@ -516,7 +521,7 @@ export function findLeaks(recording, opts = {}) {
     if (k && WRITE_ONLY.has(k) && !(v == null || v === '' || v === '[write-only]')) found.add(`${where}: a secret under a secret-named key (credential)`);
     // Strings and numbers only, as the scrubber: a session object ({ status }) or a flag (sid: true) is walked like any other value.
     else if (k && SESSION_KEYS.has(k) && (typeof v === 'string' || typeof v === 'number') && v !== '' && !/^session-\d+$/.test(String(v))) found.add(`${where}: a session id that is not a placeholder (credential)`);
-    else if (k && !SESSION_KEYS.has(k) && secretKey(k) && !scrubbedSecret(v, k)) found.add(`${where}: a secret under a secret-named key (credential)`);
+    else if (k && !SESSION_KEYS.has(k) && secretKey(k) && !shownValue(k, v) && !scrubbedSecret(v, k)) found.add(`${where}: a secret under a secret-named key (credential)`);
     if (k && ID_KEYS.has(k) && typeof v === 'string' && v.trim() && !PLACEHOLDER_UUID.test(v)) found.add(`${where}: an identifier that is not a placeholder (${k})`);
     if (typeof v === 'string') {
       if (v.length > MAX_STRING && looksJson(v.trim())) { try { visit(JSON.parse(v), where, depth + 1, k); return; } catch { /* not JSON: too long */ } }

@@ -674,3 +674,21 @@ test('U3g bare key, signature and x_amz_signature fields', () => {
     assert.ok(flagged({ response: { body: { [k]: OPAQUE } } }), `findLeaks flags ${k}`);
   }
 });
+
+test('U4a token types are kept only when they are a URN or Bearer / DPoP / N_A', () => {
+  const body = { subject_token_type: OPAQUE, token_type: `${OPAQUE}x`, actor_token_type: 'urn:ietf:params:oauth:token-type:id_token', issued_token_type: 'N_A', requested_token_type: 'urn:ietf:params:oauth:token-type:access_token' };
+  const rec = scrubRun(bareRun({ hops: [{ id: 2, kind: 'token', response: { body } }] }), OPTS);
+  const b = rec.hops[1].response.body;
+  assert.ok(!JSON.stringify(rec).includes(OPAQUE));
+  assert.equal(b.actor_token_type, body.actor_token_type);
+  assert.equal(b.issued_token_type, 'N_A');
+  assert.ok(flagged({ response: { body: { subject_token_type: OPAQUE } } }));
+});
+
+test('U4b token counts are kept only as numbers; tokens: { access } is a secret', () => {
+  const body = { tokens: { access: OPAQUE }, usage: { prompt_tokens: 12, total_tokens: 40, prompt_tokens_details: { cached_tokens: 0 } }, completion_tokens: `${OPAQUE}y` };
+  const rec = scrubRun(bareRun({ hops: [{ id: 2, kind: 'llm', response: { body } }] }), OPTS);
+  assert.ok(!JSON.stringify(rec).includes(OPAQUE));
+  assert.deepEqual(rec.hops[1].response.body.usage, body.usage);
+  assert.ok(flagged({ response: { body: { tokens: { access: OPAQUE } } } }));
+});
