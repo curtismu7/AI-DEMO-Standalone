@@ -3241,8 +3241,9 @@ let y1Shared = null;
 const y1SharedNames = () => (y1Shared ||= new Set((() => { try { return fs.readdirSync(path.join(HERE, '..', 'shared', 'story')); } catch { return []; } })()));
 const Y1_STORY_OK = (name) => y1SharedNames().has(name) || name === 'captions.md' || /\.test\.[cm]?[jt]sx?$/.test(name);
 const Y1_ROUTE = /^story[-_]?route\.[cm]?[jt]s$/i;   // a lab's GET /api/story: it serves toApi(buildAutoStory(...)), nothing hand-written
+const Y1_SERVES = /["'`][^"'`\n]*\/api\/story["'`]/;   // a server file (outside web/) that names the /api/story route registers it, whatever its name
 function y1Scan(appDir) {
-  const out = { files: [], tagged: false };
+  const out = { files: [], routes: new Set(), tagged: false };
   const walk = (dir, depth) => {
     if (depth > 8) return;
     let entries = [];
@@ -3255,9 +3256,11 @@ function y1Scan(appDir) {
         if (!SKIP_DIRS.has(e.name) && !VENDORED_DIRS.has(e.name)) walk(p, depth + 1);
         continue;
       }
-      if (Y1_FILES.has(e.name)) out.files.push(relp);
-      else if (Y1_ROUTE.test(e.name)) { let t = ''; try { t = fs.readFileSync(p, 'utf8'); } catch { /* unreadable */ } if (!/\btoApi\s*\(/.test(t)) out.files.push(relp); }
-      else if (!out.tagged && CODE_EXT.test(e.name)) { try { out.tagged = Y1_TAG.test(fs.readFileSync(p, 'utf8')); } catch { /* unreadable: not a tag */ } }
+      if (Y1_FILES.has(e.name)) { out.files.push(relp); continue; }
+      if (!CODE_EXT.test(e.name)) continue;
+      let t = ''; try { t = fs.readFileSync(p, 'utf8'); } catch { /* unreadable */ }
+      if ((Y1_ROUTE.test(e.name) || (!relp.startsWith('web/') && Y1_SERVES.test(t))) && !/\btoApi\s*\(/.test(t)) { out.files.push(relp); out.routes.add(relp); }
+      else if (!out.tagged) out.tagged = Y1_TAG.test(t);
     }
   };
   walk(appDir, 0);
@@ -3268,7 +3271,7 @@ function ruleY1(u) {
   const dir = u.app && u.app.dir;
   if (!dir || !fs.existsSync(path.join(dir, 'web', 'src', 'story', 'autoScript.js'))) return mk(R, 'INFO', 'judged once the lab vendors story/autoScript.js (auto Story)');
   if (!u.app._y1) u.app._y1 = y1Scan(dir);
-  const bad = u.app._y1.files.map((f) => ({ file: f, line: 1, msg: Y1_ROUTE.test(path.basename(f)) ? `${f}: GET /api/story serves words of its own; serve toApi(buildAutoStory(...)) with the lab's overrides (shared/story/README.md, "Auto Story")`
+  const bad = u.app._y1.files.map((f) => ({ file: f, line: 1, msg: u.app._y1.routes.has(f) ? `${f}: GET /api/story serves words of its own; serve toApi(buildAutoStory(...)) with the lab's overrides (shared/story/README.md, "Auto Story")`
     : `${f}: a hand-written Story file (or a lab file in a vendored story/ folder); auto Story builds the walk from the lab's data (shared/story/README.md, "Auto Story"): delete it` }));
   for (const sh of ownSheets(u)) {
     for (const r of sh.parsed.rules) if (selParts(r.selector).some((p) => Y1_SEL.test(p))) bad.push({ file: r.file, line: r.line, msg: `${r.selector.trim().slice(0, 50)}: Story's look is shared/story/story.css and overlay.js; delete this rule` });
