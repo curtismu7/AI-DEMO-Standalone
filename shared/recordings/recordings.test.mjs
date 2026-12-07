@@ -692,3 +692,13 @@ test('U4b token counts are kept only as numbers; tokens: { access } is a secret'
   assert.deepEqual(rec.hops[1].response.body.usage, body.usage);
   assert.ok(flagged({ response: { body: { tokens: { access: OPAQUE } } } }));
 });
+
+test('U5 two recordings with the same use case and params: replay warns and keeps one; check-recordings fails', () => {
+  const rec = scrubRun(rawRun(), OPTS);
+  const dir = labWith([rec], { 'uc8-again.json': JSON.stringify({ ...rec, reply: 'the other one' }) });
+  const rp = loadRecordings({ dir, labVersion: '1.4.0', now: () => day(1), env: {} });
+  assert.match(rp.doctorChecks().map((c) => c.detail).join('\n'), /same use case and params/);
+  assert.equal(rp.list().length, 1);
+  const files = ['uc8.json', 'uc8-again.json'].map((f) => ({ file: f, text: fs.readFileSync(path.join(dir, f), 'utf8') }));
+  assert.match(checkRecordings(files, { ...OPTS, now: day(1) }).fails.join('\n'), /same use case and params/);
+});

@@ -108,7 +108,11 @@ export function loadRecordings({ dir, labVersion, now = () => new Date(), env = 
     if (bad) { issues.push(`${file}: ${bad}, ignored`); continue; }
     const leaks = findLeaks(rec, config);
     if (leaks.length) { issues.push(`${file}: ${leaks[0]}${leaks.length > 1 ? ` (+${leaks.length - 1} more)` : ''}, ignored`); continue; }
-    recs.push({ file, rec, key: `${rec.useCase}\u0000${canonical(rec.params)}` });
+    const key = `${rec.useCase}\u0000${canonical(rec.params)}`;
+    // Two files for one (use case, params): which one replays would depend on file names. Keep the first, say so (check-recordings fails it).
+    const twin = recs.find((r) => r.key === key);
+    if (twin) { issues.push(`${file}: same use case and params as ${twin.file}, ignored (only ${twin.file} replays)`); continue; }
+    recs.push({ file, rec, key });
   }
 
   function find(useCase, params = {}) {

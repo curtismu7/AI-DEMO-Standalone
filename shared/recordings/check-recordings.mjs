@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findLeaks, hasRealHosts, NO_REAL_HOSTS } from './scrub.mjs';
-import { CONFIG_FILE, expiryWarning, shapeProblem } from './replay.mjs';
+import { CONFIG_FILE, canonical, expiryWarning, shapeProblem } from './replay.mjs';
 
 /** files: [{ file, text }]; opts: { cast, realHosts, extraClaims, forbidden, now: Date }. Returns { fails: [string], warns: [string] }. */
 export function checkRecordings(files, opts = {}) {
@@ -20,12 +20,16 @@ export function checkRecordings(files, opts = {}) {
   const now = opts.now instanceof Date ? opts.now : new Date();
   // Without the lab's own Real hosts a recording could keep one: the scan cannot pass a folder it cannot judge.
   if (files.length && !hasRealHosts(opts.realHosts)) fails.push(`${CONFIG_FILE}: ${NO_REAL_HOSTS}`);
+  const seen = new Map();
   for (const { file, text } of files) {
     let rec;
     try { rec = JSON.parse(text); } catch { fails.push(`${file}: not valid JSON`); continue; }
     const bad = shapeProblem(rec);
     if (bad) { fails.push(`${file}: ${bad}`); continue; }
     for (const l of findLeaks(rec, opts)) fails.push(`${file}: ${l}`);
+    const key = `${rec.useCase}\u0000${canonical(rec.params)}`;
+    if (seen.has(key)) fails.push(`${file}: same use case and params as ${seen.get(key)} (replay would ignore one of them)`);
+    else seen.set(key, file);
     const w = expiryWarning(rec, now);
     if (w) warns.push(`${file}: ${w}`);
   }
