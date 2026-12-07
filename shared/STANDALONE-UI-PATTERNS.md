@@ -134,6 +134,7 @@ Any lab that shows a chain of hops uses the shared evidence screens in `shared/e
 - Every box opens detail: actor tiles and lifeline boxes open the actor card; step rows and reel frames open the step detail (what happened, gateway filter chain, decision, what changed, request and response, why / what the spec requires / common failure mode).
 - Lane colours are the shared `--lane-*` tokens (browser blue, agent orange, tool and gateway green, identity amber, back-end pink). Borders and strokes only, never text colour.
 - 2026-12-06 (owner): the agent lane is yellow-orange (`#d97a00` light, `#ff9633` dark), kept away from red. In light mode the agent's outline uses the darker `--lane-agent-line` (`#a35800`), one step thicker than other lanes. Dark is unchanged.
+- 2026-12-06 (owner, kit round 4): in dark mode the identity lane `--lane-idp` is gold `#ffd23f` (was `#ffa500`, too close to the agent `#ff9633`), and its siblings `--lane-mcp-as`/`--lane-authorize` are the lighter gold `#ffe38a` (was `#ffc04d`). Light is unchanged. The dark identity lane keeps OKLab dE >= 0.10 and 25 deg of hue from the agent; in both themes the siblings are lighter than `--lane-idp` and OKLab dE >= 0.055 from it (`test/palette-contrast.test.mjs`).
 - The teaching text comes from the shared hop catalog; a lab adds catalog entries for its own hop kinds there first, then re-vendors.
 - Mock shows MOCK tokens raw; Real redacts on the server; secrets are always write-only.
 
