@@ -72,6 +72,8 @@ const dropBanner = (src) => src.replace('import ModeBanner from "./components/Mo
 const HTML = 'public/index.html';
 const CSS = 'public/app.css';
 
+// Y1 helper: the vendored autoScript.js that switches Y1 on, and a lab prompt list tagged with Mock outcomes.
+const Y1_AUTO = { 'web/src/story/autoScript.js': 'export {};\n', 'web/src/prompts.js': 'export const prompts = [{ text: "Book it", outcome: "allowed" }];\n' };
 // U1 helpers: the vendored ConsumerViews.jsx that switches U1 on, and the fixture's CSS without its own .shell-bar rules.
 const CV = { 'web/src/agent-run/ConsumerViews.jsx': 'export default function ConsumerViews() { return null; }\n' };
 const noShellCss = (c) => c.split('\n').filter((l) => !l.startsWith('.shell-bar')).join('\n');
@@ -190,6 +192,18 @@ const CASES = [
   ['P10', 'clean-react', { 'web/src/app.css': append('button { color: var(--brand-header-on); }') }, {}, 'DRIFT', 'react: button reads a brand token'],
   ['B1', 'clean-static', { [CSS]: append('.shell-brand__name { font-size: 1.4rem; }') }, {}, 'DRIFT', 'app CSS sets a font-size on .shell-brand*'],
   ['B1', 'clean-static', { [CSS]: append('.other { font-size: 1.4rem; }') }, {}, 'PASS', 'app CSS may set font-size on other selectors'],
+  // Y1 auto Story (spec 2026-12-07-auto-story, A4 item 6): judged once the lab vendors story/autoScript.js; then no hand-written Story file or CSS.
+  ['Y1', 'clean-react', {}, { ...Y1_AUTO, 'web/src/storyScript.js': 'export const steps = [];\n' }, 'DRIFT', 'a lab storyScript.js beside auto Story'],
+  ['Y1', 'clean-react', {}, { ...Y1_AUTO, 'web/src/story-ui/storyWiring.js': 'export const host = {};\n' }, 'DRIFT', 'a lab storyWiring.js in any folder'],
+  ['Y1', 'clean-react', {}, { ...Y1_AUTO, 'web/src/StoryRoot.jsx': 'export default function StoryRoot() { return null; }\n' }, 'DRIFT', 'a lab StoryRoot.jsx'],
+  ['Y1', 'clean-react', { 'web/src/app.css': append('.story-bub { padding: 0; }') }, Y1_AUTO, 'DRIFT', 'a lab rule on the Story overlay'],
+  ['Y1', 'clean-react', {}, { 'web/src/story/autoScript.js': 'export {};\n' }, 'WARN', 'auto Story with no prompt tagged with its Mock outcome'],
+  ['Y1', 'clean-react', {}, Y1_AUTO, 'PASS', 'auto Story, tagged prompts and no lab Story code'],
+  ['Y1', 'clean-react', {}, { 'web/src/storyScript.js': 'export const steps = [];\n' }, 'PASS', 'a hand-written Story is not judged before the lab vendors autoScript.js'],
+  ['Y1', 'clean-react', {}, { ...Y1_AUTO, 'web/src/story/stories.js': 'export const stories = [];\n' }, 'DRIFT', 'a lab file inside the vendored story folder'],
+  ['Y1', 'clean-react', {}, { ...Y1_AUTO, 'server/src/story/storySchema.js': 'export const schema = {};\n' }, 'DRIFT', 'a lab file inside the server story folder'],
+  ['Y1', 'clean-react', {}, { ...Y1_AUTO, 'server/src/storyRoute.js': 'export const route = (req, res) => res.json(steps);\n' }, 'DRIFT', 'a story route that serves hand-written steps'],
+  ['Y1', 'clean-react', {}, { ...Y1_AUTO, 'server/src/storyRoute.js': 'import { toApi, buildAutoStory } from "./story/autoScript.js";\nexport const route = (req, res) => res.json(toApi(buildAutoStory({})));\n', 'web/src/story/captions.md': '# Step: answer-1\n## Text\nx\n', 'web/src/story/story.css': '.story-bar { color: red; }\n' }, 'PASS', 'a story route that serves toApi, overrides and the vendored sheet'],
 ];
 
 for (const [rule, fixture, edits, extra, status, label, also = [], ignoreOther = false] of CASES) {

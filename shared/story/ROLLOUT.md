@@ -4,6 +4,8 @@
 >
 > **Videos:** rolling the new video standard (chapter rail, run receipt) out to every lab with a recorder is its own plan: `VIDEO-ROLLOUT.md`.
 
+> **Auto Story (owner, 2026-12-07; spec `docs/specs/2026-12-07-auto-story.md`):** a lab on the Agent + Evidence kit no longer gets a hand-written Story. It gets **auto Story** from its data and its run (README, "Auto Story"), in its consumer-agent wave (handoff `docs/HANDOFF-2026-12-07-consumer-agent-ui.md`, B8). The 25 hand-written labs below move to auto Story in that wave; their words survive as per-step overrides, and each lab PR lists the words it dropped for the owner. The brief and the per-lab steps below apply only to a lab outside the kit, until its wave.
+
 Story mode is a guided walk-through of a lab's live page: numbered pop-up bubbles and slides, a **Demo | Story** toggle in the shell bar, Next/Back, Play for me with a speed control, an amber "Your turn" wait prompt (no blink), and a first page that names the demo (rule 29). The shared code is in this folder; the A2A lab (`privilege-a2a-anthropic-demo-LAB`) is the complete reference, built, walked in Real and Mock, and shipped.
 
 ## Live effects adopted after the shared S1–S4 package

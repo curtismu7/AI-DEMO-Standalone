@@ -4,6 +4,32 @@
 
 **Status:** engine built and merged (PR #553); first used in the A2A lab (`privilege-a2a-anthropic-demo-LAB`, the reference implementation). Agreed 2026-11-24 (PR #552 merged) (spec: `docs/specs/2026-11-24-story-mode.md`; each lab keeps its own copy of that spec). Amended 2026-11-24: optional **Play for me** with a speed control. This file is the contract every demo follows once it adopts Story mode. Canonical copy lives here; labs vendor a byte-for-byte copy and pin it.
 
+## Auto Story: the way for every kit lab (2026-12-07)
+
+**Spec:** `docs/specs/2026-12-07-auto-story.md` (owner decisions 1-5 binding). A lab on the Agent + Evidence kit gets Story from its **data and its run**, with no lab code. **The hand-written path (a lab's `storyScript.js`, `storyWiring.js`, `StoryRoot.jsx`, Story CSS) is retired for kit labs**; ui-patterns **Y1** flags those files once a lab vendors `autoScript.js`. A lab outside the kit keeps its hand-written Story until its wave; the rest of this contract (wording file, pacing, Mock, pin) applies to both.
+
+**What a lab provides (data only):** `site.js` `story: { header, lead }` (rule 29's first-page title and its lead); each prompt tagged with its Mock `outcome` (`allowed`, `narrowed`, `held`, `refused`, `handoff`; the tag picks the prompt, the run decides the verdict: "Narrowed" only when a hop's `claimDiff` shows the scope losing values, else "Allowed"); optional overrides in `story/captions.md`.
+
+**The walk (`autoScript.js`, stable keys):** `simulated` (Mock only) and `opening` slides; the first prompt in the **consumer view**: `assistant`, `ask-1` (pre-filled, "press Send"), `hold-1` (a held prompt only), `answer-1` (the answer's first sentence, `{answer}`), `details-1` (Show details); then one bubble per hop on the **details view**, `hop-<kind>-<i>` (the i-th hop of that kind in the run, never the hop number, so an override survives a hop added in front), grouped into chapters by system for the rail; `verdict-1`; prompts 2 and 3 on details: `ask-k`, `hold-k`, `answer-k`, one bubble per system `sys-<k>-<system>`, `verdict-k`; the `close` slide, back on the site. Prompts: the first `allowed`, the first `narrowed` or `held`, the first `refused`, at most three; hand-offs skipped. A lab with no tagged prompt says "This lab has no prompts to walk yet" on its opening slide.
+
+**Words (`storyPhrases.js`):** one phrase per kind of step (and per verdict: a refusal, a hold, a failure), filled **only from fields the hop carries** (each sentence is dropped when a field it names is missing, never guessed). An unknown hop kind gets "<from> → <to>: <label>" and is listed in `unknownKinds`.
+
+**Overrides (decision 4):** `story/captions.md` in this file's format, parsed by `parseOverrides` (`captions.js`); a section keyed by an auto step key (`# Step: answer-1`, `# Slide: verdict-1`, `# Opening Slide`, `# Closing Slide` = `close`) replaces that step's **words only**, never its order, target or behaviour. A key that matches no step is returned in `unknownOverrides`. Hop and system keys exist only once a run has landed, so overrides are checked against the **Mock walk** (every tagged prompt's Mock run passed as `runs`): the lab's own test builds it and **fails** when `unknownOverrides` is not empty (`assert.deepEqual(buildAutoStory({ site, prompts, runs: mockRuns, overrides }).unknownOverrides, [])`).
+
+**Driving the page (`autoHost.js`) and the hook (`useAutoStory.js`):** the kit's `ConsumerViews` calls `useAutoStory({ labId, site, prompts, api })` with the **view interface** `{ view, setView(v), sendPrompt(text), answerHold(approve), runHops(), busy, held, mode, modeKnown, open() }` (`open()` reopens a corner panel the visitor closed, before a step that uses the assistant); it returns `demoStory` for top-menu **T2** (decision 1; `?story=1` still starts it) and the Story bar. Story switches views with `setView` only (the run is never re-run), fills the composer, answers a hold in **Mock Play only** (Real waits for the presenter), inserts a finished run's hop steps after the step on screen, and **Exit returns to the view the visitor started from**. Hop bubbles target the evidence rows by `data-hop-index` (Sequence rows, the reel strip and filmstrip, Flow's rail, Run record rows) or the hop's arrow (`.react-flow__edge[data-id="h<n>"]`, Flow and Topology). On a view that marks no hop at all the bubble points at the evidence column at once, with no wait.
+
+**`/api/story` for an auto lab:** `toApi(buildAutoStory({ site, prompts, runs: <the lab's Mock runs>, mode: 'mock', overrides }), overrides)` (format `auto-story/1`: the words, the walk's keys in order with each prompt's text and press selector, and the parsed overrides). The take tools read it (`tools/story_api.py`): `walk.py` names each step by the bar's `data-step-key` and presses Send for every `ask-*` step itself.
+
+| If the owner changes … | Edit only |
+|---|---|
+| the walk's order, its slides, how many prompts | `autoScript.js` |
+| the words for a kind of step, a verdict word, a fixed slide line | `storyPhrases.js` |
+| how bubbles, slides, rail and spotlight look | `story.css` / `overlay.js` |
+| pacing, Play for me, holds | `hold.js`, `engine.js` |
+| how Story drives the page (views, prompt fill and send, hold answer, reading the run) | `autoHost.js` |
+| how Story starts and stops, its control | `useAutoStory.js` + `shared/top-menu` T2 |
+| which view Story uses at each moment | `autoScript.js` (each step's `view`) and `shared/agent-run/ConsumerViews.jsx` (its `story` prop) |
+
 ## What it is
 A **Story** mode for any Ping demo: a guided walk-through of the live app with numbered pop-up bubbles and slides. The viewer paces it with **Next**, **Back** and **Exit** (arrow keys and Esc too). **Next/Back never use a timer.** An optional **Play for me** (below) advances on timers, only when the viewer starts it. The demo's recorded video (when it has one) uses the same overlay and the same wording, so the two cannot drift.
 
@@ -94,6 +120,8 @@ A test checks that every `# Step:` and `# Slide:` key in `captions.md` has a mat
 | `engine.js` | `web/src/story/` | the walker: steps, triggers, skip, counter, Next/Back/Exit, Play for me, speed, Pause. No DOM: the lab passes a `host` |
 | `StoryToggle.jsx`, `StoryBar.jsx`, `story.css` | `web/src/story/` | the Demo / Story control and the Story bar |
 | `story.test.jsx` | `web/src/story/` | vitest + Testing Library; runs in the lab |
+| `autoScript.js`, `storyPhrases.js` | `web/src/story/` **and** `server/src/story/` (same bytes) | auto Story: the walk (`buildAutoStory`, `choosePrompts`, `runOutcome`, `expandInPlace`, `applyOverrides`, `toApi`) and its words. Pure |
+| `autoHost.js`, `useAutoStory.js`, `autoStory.test.jsx` | `web/src/story/` | auto Story: the host over the kit's view interface, the hook the kit calls, its vitest |
 | `story.sha256`, `checkPin.mjs` | `web/src/story/story.sha256`, `scripts/story-checkPin.mjs` | the pin and its check (`node checkPin.mjs --write` here re-pins) |
 | `*.test.mjs` | not vendored | `node --test shared/story/*.test.mjs` (a glob, never a directory) |
 | `tools/walk.py`, `tools/play.py` | not vendored | the real-browser checks (walk every step as a viewer at both screen sizes; Play for me, speed, Pause). Run them, then read the screenshots. See `ADDING-TO-A-LAB.md` section 7 |
