@@ -1,0 +1,378 @@
+{
+ "lab": "poppy-demo-LAB",
+ "useCase": "sample-poppy-session",
+ "params": {},
+ "outcome": null,
+ "reply": "",
+ "hops": [
+  {
+   "kind": "prompt",
+   "from": "browser",
+   "to": "agent",
+   "verdict": "ok",
+   "label": "You asked the agent. Only your words go to it: no token, no password.",
+   "request": {
+    "body": {
+     "text": ""
+    }
+   },
+   "n": 1,
+   "source": "mock",
+   "mock": true,
+   "response": {},
+   "title": "You ask the agent",
+   "narrative": "You asked the agent. Only your words go to it: no token, no password.",
+   "spec": {
+    "none": true,
+    "why": "The browser sends only the customer's words to the agent. The session cookie says who is asking; no Authorization header leaves the page.",
+    "failure": "Sending a bearer token with the chat message. The token then sits in the page, in logs and in every proxy on the way."
+   },
+   "fact": "message only, no token"
+  },
+  {
+   "kind": "poppy-discovery",
+   "from": "agent",
+   "to": "api",
+   "verdict": "ok",
+   "label": "The agent read poppy.json and the protected-resource metadata. 5 of 5 checks passed.",
+   "request": {
+    "method": "GET",
+    "url": "https://company.example/.well-known/poppy.json",
+    "urls": [
+     "https://company.example/.well-known/poppy.json",
+     "https://company.example/.well-known/oauth-protected-resource"
+    ]
+   },
+   "response": {
+    "checks": [
+     {
+      "id": "version",
+      "ok": true,
+      "note": "protocol_version 1.0 (this tester speaks 1.0; same major version is compatible)"
+     },
+     {
+      "id": "issuer",
+      "ok": true,
+      "note": "issuer https://pf.example:9031"
+     },
+     {
+      "id": "scope_hints",
+      "ok": true,
+      "note": "every scope has a scope_hint"
+     },
+     {
+      "id": "resource",
+      "ok": true,
+      "note": "resource https://company.example must be exactly https://company.example"
+     },
+     {
+      "id": "authorization_servers",
+      "ok": true,
+      "note": "the issuer is listed as an authorization server"
+     }
+    ]
+   },
+   "n": 2,
+   "source": "mock",
+   "mock": true,
+   "title": "Read the Company's documents",
+   "narrative": "The agent read poppy.json and the protected-resource metadata. 5 of 5 checks passed.",
+   "spec": {
+    "refs": [
+     {
+      "label": "Poppy 1.0 Discovery",
+      "title": "Company discovery",
+      "url": "https://personalagentprotocol.org/docs/1.0/spec#discovery"
+     },
+     {
+      "label": "RFC 9728 §3",
+      "title": "Protected resource metadata",
+      "url": "https://www.rfc-editor.org/rfc/rfc9728#section-3"
+     },
+     {
+      "label": "RFC 8414 §3",
+      "title": "Authorization server metadata",
+      "url": "https://www.rfc-editor.org/rfc/rfc8414#section-3"
+     }
+    ],
+    "mandate": "The Company publishes poppy.json and its protected-resource metadata at well-known URLs. The agent reads them to learn the scopes, the APIs and which authorization server issues tokens for this resource.",
+    "why": "The agent signs in where the Company says, not where someone typed, and a token for this resource cannot be passed off as one for another.",
+    "failure": "Hard-coding the issuer or trusting one typed by the person. The agent can then be sent to sign in somewhere the Company never named."
+   },
+   "fact": "Company documents read"
+  },
+  {
+   "kind": "par",
+   "from": "agent",
+   "to": "idp",
+   "verdict": "ok",
+   "label": "The agent pushed the sign-in request to the issuer, signed with its own key, and got a one-time request_uri.",
+   "request": {
+    "method": "POST",
+    "url": "https://pf.example:9031/as/par.oauth2",
+    "body": "response_type=code&client_id=https%3A%2F%2Fagent.example%2Fclient.json&redirect_uri=https%3A%2F%2Fagent.example%2Fcb&scope=bookings%3Aread&state=EXAMPLE&code_challenge=EXAMPLE&code_challenge_method=S256&client_assertion_type=urn%3Aietf%3Aparams%3Aoauth%3Aclient-assertion-type%3Ajwt-bearer&client_assertion=~JWT~0eXAiOiJjbGllbnQtYXV0aGVudGljYXRpb24rand0IiwiYWxnIjoiRVMyNTYiLCJraWQiOiJ0UDR6TmVfSGxKOUJuem9wT2ZYb29KUFFrVV85NlR0MWRndVkxMWcwMlJZIn0.~JWT~pc3MiOiJodHRwczovL2FnZW50LmV4YW1wbGUvY2xpZW50Lmpzb24iLCJzdWIiOiJodHRwczovL2FnZW50LmV4YW1wbGUvY2xpZW50Lmpzb24iLCJhdWQiOiJodHRwczovL3BmLmV4YW1wbGU6OTAzMSIsImlhdCI6MTc5NjY1ODcwNiwiZXhwIjoxNzk2NjU4NzY2LCJqdGkiOiI1YzE4Mzg3Mi1mNGUyLTQ1MGEtOWY2OC0zZjlkOTQ5ZWY4NjEifQ.fq_ZfNa1tx2P3ZQ1c-C-uquQiJAU4kWv8tPFETtLsF1cxVzxp3LK-MkA0_u12QVpwZX4JyYH7ONOsqoU_NwbVg"
+   },
+   "response": {
+    "status": 201,
+    "body": {
+     "request_uri": "urn:ietf:params:oauth:request_uri:EXAMPLE",
+     "expires_in": 60
+    }
+   },
+   "n": 3,
+   "source": "mock",
+   "mock": true,
+   "title": "Send the sign-in request ahead",
+   "narrative": "The agent pushed the sign-in request to the issuer, signed with its own key, and got a one-time request_uri.",
+   "spec": {
+    "refs": [
+     {
+      "label": "RFC 9126 §2",
+      "title": "Pushed authorization request",
+      "url": "https://www.rfc-editor.org/rfc/rfc9126#section-2"
+     },
+     {
+      "label": "FAPI 2.0",
+      "title": "Security profile",
+      "url": "https://openid.net/specs/fapi-security-profile-2_0-final.html"
+     }
+    ],
+    "mandate": "The client pushes the whole authorization request to the authorization server over a back channel, authenticating itself, and gets a one-time request_uri. The browser then carries only client_id and request_uri.",
+    "why": "Scope, redirect and PKCE challenge are fixed when the agent pushes them, so nothing in the browser address can be read or changed.",
+    "failure": "Sending the full request in the browser address. Anyone on the way can change the scope or the redirect, and a Company that follows FAPI 2.0 refuses it."
+   },
+   "fact": "request pushed, request_uri back"
+  },
+  {
+   "kind": "redirect-sign-in",
+   "from": "browser",
+   "to": "idp",
+   "verdict": "ok",
+   "label": "The browser went to the issuer's own page; the person signed in there and came back with a one-time code.",
+   "request": {
+    "method": "GET",
+    "url": "https://pf.example:9031/as/authorization.oauth2?client_id=https%3A%2F%2Fagent.example%2Fclient.json&request_uri=urn%3Aietf%3Aparams%3Aoauth%3Arequest_uri%3AEXAMPLE"
+   },
+   "response": {},
+   "n": 4,
+   "source": "mock",
+   "mock": true,
+   "title": "You sign in at the issuer",
+   "narrative": "The browser went to the issuer's own page; the person signed in there and came back with a one-time code.",
+   "spec": {
+    "refs": [
+     {
+      "label": "RFC 6749 §4.1",
+      "title": "Authorization code grant",
+      "url": "https://www.rfc-editor.org/rfc/rfc6749#section-4.1"
+     },
+     {
+      "label": "RFC 7636 §4",
+      "title": "PKCE",
+      "url": "https://www.rfc-editor.org/rfc/rfc7636#section-4"
+     }
+    ],
+    "mandate": "The person's browser goes to the authorization server's own page, the person signs in there and allows the scope, and the browser returns to the agent with a one-time code.",
+    "why": "Only the authorization server collects the person's credentials, so the agent gets a code it can redeem and never the password.",
+    "failure": "Collecting the password in the agent's own page. The agent then holds a secret it should never see, and phishing looks the same as signing in."
+   },
+   "fact": "person signed in at the issuer"
+  },
+  {
+   "kind": "code-exchange",
+   "from": "agent",
+   "to": "idp",
+   "verdict": "ok",
+   "label": "The agent swapped the code for an access token with the PKCE verifier and a JWT signed by its key.",
+   "request": {
+    "method": "POST",
+    "url": "https://pf.example:9031/as/token.oauth2",
+    "body": "grant_type=authorization_code&code=EXAMPLE&client_id=https%3A%2F%2Fagent.example%2Fclient.json&code_verifier=[write-only]&client_assertion_type=urn%3Aietf%3Aparams%3Aoauth%3Aclient-assertion-type%3Ajwt-bearer&client_assertion=~JWT~0eXAiOiJjbGllbnQtYXV0aGVudGljYXRpb24rand0IiwiYWxnIjoiRVMyNTYiLCJraWQiOiJ0UDR6TmVfSGxKOUJuem9wT2ZYb29KUFFrVV85NlR0MWRndVkxMWcwMlJZIn0.~JWT~pc3MiOiJodHRwczovL2FnZW50LmV4YW1wbGUvY2xpZW50Lmpzb24iLCJzdWIiOiJodHRwczovL2FnZW50LmV4YW1wbGUvY2xpZW50Lmpzb24iLCJhdWQiOiJodHRwczovL3BmLmV4YW1wbGU6OTAzMSIsImlhdCI6MTc5NjY1ODcwNiwiZXhwIjoxNzk2NjU4NzY2LCJqdGkiOiI1YzE4Mzg3Mi1mNGUyLTQ1MGEtOWY2OC0zZjlkOTQ5ZWY4NjEifQ.fq_ZfNa1tx2P3ZQ1c-C-uquQiJAU4kWv8tPFETtLsF1cxVzxp3LK-MkA0_u12QVpwZX4JyYH7ONOsqoU_NwbVg",
+    "assertion": {
+     "header": {
+      "typ": "client-authentication+jwt",
+      "alg": "ES256",
+      "kid": "tP4zNe_HlJ9BnzopOfXooJPQkU_96Tt1dguY11g02RY"
+     },
+     "payload": {
+      "iss": "https://agent.example/client.json",
+      "sub": "https://agent.example/client.json",
+      "aud": "https://pf.example:9031",
+      "iat": 1796658706,
+      "exp": 1796658766,
+      "jti": "5c183872-f4e2-450a-9f68-3f9d949ef861"
+     }
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "access_token": "~JWT~hbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6ImV4YW1wbGUta2V5In0.~JWT~zY29wZSI6ImJvb2tpbmdzOnJlYWQiLCJjbGllbnRfaWQiOiJodHRwczovL2FnZW50LmV4YW1wbGUvY2xpZW50Lmpzb24iLCJpc3MiOiJodHRwczovL3BmLmV4YW1wbGU6OTAzMSIsImF1ZCI6ImVuZHVzZXIuZXhhbXBsZSIsImlhdCI6MTc5NjY1ODcwNiwiZXhwIjoxNzk2NjYyMzA2LCJzdWIiOiJleGFtcGxlLXBlcnNvbiIsImp0aSI6Imx4VHpNZVhuOEtESUxQa28ifQ.EXAMPLE-SIGNATURE-NOT-REAL",
+     "token_type": "Bearer",
+     "expires_in": 3600,
+     "scope": "bookings:read"
+    },
+    "claims": {
+     "scope": "bookings:read",
+     "client_id": "https://agent.example/client.json",
+     "iss": "https://pf.example:9031",
+     "aud": "enduser.example",
+     "iat": 1796658706,
+     "exp": 1796662306,
+     "sub": "example-person",
+     "jti": "lxTzMeXn8KDILPko"
+    }
+   },
+   "n": 5,
+   "source": "mock",
+   "mock": true,
+   "title": "Swap the code for a token",
+   "narrative": "The agent swapped the code for an access token with the PKCE verifier and a JWT signed by its key.",
+   "spec": {
+    "refs": [
+     {
+      "label": "RFC 6749 §4.1.3",
+      "title": "Access token request",
+      "url": "https://www.rfc-editor.org/rfc/rfc6749#section-4.1.3"
+     },
+     {
+      "label": "RFC 7636 §4.5",
+      "title": "PKCE code verifier",
+      "url": "https://www.rfc-editor.org/rfc/rfc7636#section-4.5"
+     },
+     {
+      "label": "RFC 7523 §2.2",
+      "title": "JWT client authentication",
+      "url": "https://www.rfc-editor.org/rfc/rfc7523#section-2.2"
+     },
+     {
+      "label": "OAuth CIMD",
+      "title": "Client ID metadata document",
+      "url": "https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/"
+     }
+    ],
+    "mandate": "The client redeems the one-time code at the token endpoint with the PKCE verifier and authenticates with a JWT signed by its own key (private_key_jwt). With client ID metadata, the client_id is the URL of the agent's published metadata.",
+    "why": "A stolen code is useless without the verifier, and the agent proves it holds the key its published metadata names, with no shared secret.",
+    "failure": "Redeeming the code without PKCE or with a shared client secret. A code caught on the redirect can then be swapped for a token by anyone who has it."
+   },
+   "fact": "code redeemed for a token"
+  },
+  {
+   "kind": "poppy-session-call",
+   "from": "agent",
+   "to": "api",
+   "verdict": "ok",
+   "label": "The agent called the Company with the token and a Poppy-Session signed for this one call. The Company answered.",
+   "request": {
+    "method": "GET",
+    "url": "https://company.example/poppy/api/v1/me",
+    "headers": {
+     "authorization": "Bearer ~JWT~hbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6ImV4YW1wbGUta2V5In0.~JWT~zY29wZSI6ImJvb2tpbmdzOnJlYWQiLCJjbGllbnRfaWQiOiJodHRwczovL2FnZW50LmV4YW1wbGUvY2xpZW50Lmpzb24iLCJpc3MiOiJodHRwczovL3BmLmV4YW1wbGU6OTAzMSIsImF1ZCI6ImVuZHVzZXIuZXhhbXBsZSIsImlhdCI6MTc5NjY1ODcwNiwiZXhwIjoxNzk2NjYyMzA2LCJzdWIiOiJleGFtcGxlLXBlcnNvbiIsImp0aSI6Imx4VHpNZVhuOEtESUxQa28ifQ.EXAMPLE-SIGNATURE-NOT-REAL",
+     "poppy-session": "~JWT~0eXAiOiJwb3BweS1zZXNzaW9uK2p3dCIsImFsZyI6IkVTMjU2Iiwia2lkIjoic1RPQmJwNU9PZ1p1VVZfQmxaYUR2MkwxWlZjaWlIWVh4ZEpaVEY2ekh4ZyIsInBvcHB5X2RsZyI6ImV5SjBlWEFpT2lKd2IzQndlUzFrWld4bFoyRjBhVzl1SzJwM2RDSXNJbUZzWnlJNklrVlRNalUySWl3aWEybGtJam9pZEZBMGVrNWxYMGhzU2psQ2JucHZjRTltV0c5dlNsQlJhMVZmT1RaVWRERmtaM1ZaTVRGbk1ESlNXU0o5LmV5SnBjM01pT2lKb2RIUndjem92TDJGblpXNTBMbVY0WVcxd2JHVXZZMnhwWlc1MExtcHpiMjRpTENKcFlYUWlPakUzT1RZMk5UZzNNRFlzSW1WNGNDSTZNVGM1TmpZMk1qTXdOaXdpYW5ScElqb2lNak15WW1JMk1UY3RNREJtTWkwMFpUUTJMV0l6WVRVdE1EVmtOekk1T1RKa1pXVTJJaXdpWTI1bUlqcDdJbXAzYXlJNmV5SnJkSGtpT2lKRlF5SXNJbU55ZGlJNklsQXRNalUySWl3aWVDSTZJazlDYWtkMWQwaEdlazh4YW1ONFNGcDJhVzV6YlhoS1RVMWFiWFp0WlZOZmVVdG9PVkJDZDJZMU9XOGlMQ0o1SWpvaVdqUm9TekUyUTJjM1RXcGxVVTV2YmtneVZub3laREl0UzI1RVZITkxRMjltTTNad1JuaGZObXA1UVNKOWZYMC5qZEplT2R5UGJCZGtEcURSeVBsbDBBX1FzRWQ5Vkp0RVJKeFRsLW9QSzBCaFVWWXcwa0ppa19WTktyMU1rTnlVY3VMZTdMM2tJUmQteEJyWUd1bVhqQSJ9.~JWT~pc3MiOiJodHRwczovL2FnZW50LmV4YW1wbGUvY2xpZW50Lmpzb24iLCJhdWQiOiJodHRwczovL3BmLmV4YW1wbGU6OTAzMSIsInNpZCI6InNpZC1leGFtcGxlIiwic3ViIjoidXNyLUVYQU1QTEUtcmFuZG9tLXBlci1jb21wYW55IiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9jb21wYW55LmV4YW1wbGUvcG9wcHkvYXBpL3YxL21lIiwiaWF0IjoxNzk2NjU4NzA2LCJqdGkiOiI3ZDE2ZWE0MC0wNjVmLTRiZTItOTkwNi1jYmJhNzU2OTc5MTUiLCJhdGgiOiJJLVdHU2NrSnFSQXhUYUhwV1hSR1FYV3p1NEV1bVYwSm1fS1BuQ3B1eUpjIn0.pibeOyfYzf1t6vq9FTSPI44yAsD0_UnF5IKdGi2ldTJlccaJpcIuU2MzPtnLCd4faTrSr4lqCRpYBAnnM9t3Rw",
+     "poppy-version": "1.0",
+     "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+    },
+    "session": {
+     "header": {
+      "typ": "poppy-session+jwt",
+      "alg": "ES256",
+      "kid": "sTOBbp5OOgZuUV_BlZaDv2L1ZVciiHYXxdJZTF6zHxg",
+      "poppy_dlg": "~JWT~0eXAiOiJwb3BweS1kZWxlZ2F0aW9uK2p3dCIsImFsZyI6IkVTMjU2Iiwia2lkIjoidFA0ek5lX0hsSjlCbnpvcE9mWG9vSlBRa1VfOTZUdDFkZ3VZMTFnMDJSWSJ9.~JWT~pc3MiOiJodHRwczovL2FnZW50LmV4YW1wbGUvY2xpZW50Lmpzb24iLCJpYXQiOjE3OTY2NTg3MDYsImV4cCI6MTc5NjY2MjMwNiwianRpIjoiMjMyYmI2MTctMDBmMi00ZTQ2LWIzYTUtMDVkNzI5OTJkZWU2IiwiY25mIjp7Imp3ayI6~JWT~rdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6Ik9Cakd1d0hGek8xamN4SFp2aW5zbXhKTU1abXZtZVNfeUtoOVBCd2Y1OW8iLCJ5IjoiWjRoSzE2Q2c3TWplUU5vbkgyVnoyZDItS25EVHNLQ29mM3ZwRnhfNmp5QSJ9fX0.jdJeOdyPbBdkDqDRyPll0A_QsEd9VJtERJxTl-oPK0BhUVYw0kJik_VNKr1MkNyUcuLe7L3kIRd-xBrYGumXjA"
+     },
+     "payload": {
+      "iss": "https://agent.example/client.json",
+      "aud": "https://pf.example:9031",
+      "sid": "sid-example",
+      "sub": "usr-EXAMPLE-random-per-company",
+      "htm": "GET",
+      "htu": "https://company.example/poppy/api/v1/me",
+      "iat": 1796658706,
+      "jti": "7d16ea40-065f-4be2-9906-cbba75697915",
+      "ath": "I-WGSckJqRAxTaHpWXRGQXWzu4EumV0Jm_KPnCpuyJc"
+     }
+    },
+    "delegation": {
+     "header": {
+      "typ": "poppy-delegation+jwt",
+      "alg": "ES256",
+      "kid": "tP4zNe_HlJ9BnzopOfXooJPQkU_96Tt1dguY11g02RY"
+     },
+     "payload": {
+      "iss": "https://agent.example/client.json",
+      "iat": 1796658706,
+      "exp": 1796662306,
+      "jti": "232bb617-00f2-4e46-b3a5-05d72992dee6",
+      "cnf": {
+       "jwk": {
+        "kty": "EC",
+        "crv": "P-256",
+        "x": "OBjGuwHFzO1jcxHZvinsmxJMMZmvmeS_yKh9PBwf59o",
+        "y": "Z4hK16Cg7MjeQNonH2Vz2d2-KnDTsKCof3vpFx_6jyA"
+       }
+      }
+     }
+    }
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "user_id": "example-person",
+     "session_id": "sid-example",
+     "agent_id": "https://agent.example/client.json",
+     "scopes": [
+      "bookings:read"
+     ]
+    }
+   },
+   "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+   "n": 6,
+   "source": "mock",
+   "mock": true,
+   "title": "Ask the Company, signed",
+   "narrative": "The agent called the Company with the token and a Poppy-Session signed for this one call. The Company answered.",
+   "spec": {
+    "refs": [
+     {
+      "label": "Poppy 1.0 Session",
+      "title": "Poppy-Session header",
+      "url": "https://personalagentprotocol.org/docs/1.0/spec#session-header"
+     },
+     {
+      "label": "RFC 6750 §2.1",
+      "title": "Authorization request header",
+      "url": "https://www.rfc-editor.org/rfc/rfc6750#section-2.1"
+     }
+    ],
+    "mandate": "Each call carries the access token as a Bearer and a Poppy-Session: a JWT the agent's delegated key signs for this one method and URL.",
+    "why": "The token says what the person allowed; the session says which agent is asking right now and binds the call to it, so a copied token alone is refused.",
+    "failure": "Sending the Bearer token alone. Anyone who copies it can call as the agent until it expires."
+   },
+   "fact": "API called with token and Poppy-Session"
+  },
+  {
+   "kind": "agent-reply",
+   "from": "agent",
+   "to": "browser",
+   "verdict": "ok",
+   "label": "The agent answered in the chat with what the Company returned.",
+   "response": {
+    "body": {
+     "text": ""
+    }
+   },
+   "n": 7,
+   "source": "mock",
+   "mock": true,
+   "request": {},
+   "title": "The agent answers",
+   "narrative": "The agent answered in the chat with what the Company returned.",
+   "spec": {
+    "none": true,
+    "why": "The agent turns the tool result into the reply the customer reads. The reply carries data, never a token.",
+    "failure": "Echoing raw tool output or headers into the chat. Anything sensitive in the result, a token included, then lands on the screen and in the transcript."
+   },
+   "fact": "answer shown in the chat"
+  }
+ ],
+ "howMade": "buildSample() then hopsOf(sample.steps,{source:\"mock\"}) as GET /api/sample does"
+}

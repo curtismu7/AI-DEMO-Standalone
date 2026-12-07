@@ -1,0 +1,182 @@
+{
+ "lab": "hitl-mfa-lab-LAB",
+ "useCase": "privilege-hitl-hold-approved (UC transfer 600, step_up_method=privilege)",
+ "params": {
+  "amount": 600,
+  "tool": "create_transfer",
+  "step_up_method": "privilege"
+ },
+ "outcome": "PERMIT",
+ "reply": "Transfer of 600 held for human approval (pending_approval), approved via PingID passcode, retry PERMIT.",
+ "hops": [
+  {
+   "n": 1,
+   "kind": "tool-call",
+   "label": "Agent attempts the transfer",
+   "from": "agent",
+   "to": "authorize",
+   "verdict": "ok",
+   "mock": true,
+   "traceparent": "00-f43d1ac202d4d80fb6ed561a4670dba3-c0997da1cc637606-01",
+   "request": {
+    "text": "POST https://gateway.airguard.example/mcp/tool\nAuthorization: Bearer <MOCK token>\ntraceparent: 00-f43d1ac202d4d80fb6ed561a4670dba3-c0997da1cc637606-01\ncontent-type: application/json\n\n{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"create_transfer\",\"arguments\":{\"amount\":600}}}"
+   },
+   "response": {
+    "text": "HTTP/1.1 200 (policy permits)\ntraceparent: 00-f43d1ac202d4d80fb6ed561a4670dba3-c0997da1cc637606-01"
+   },
+   "title": "Call the refund tool",
+   "narrative": "Agent attempts the transfer",
+   "spec": {
+    "refs": [
+     {
+      "label": "MCP 2025-11-25",
+      "title": "Tools: calling tools",
+      "url": "https://modelcontextprotocol.io/specification/2025-11-25/server/tools"
+     },
+     {
+      "label": "MCP 2025-11-25",
+      "title": "Authorization",
+      "url": "https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization"
+     }
+    ],
+    "mandate": "tools/call sends the tool name and its arguments over JSON-RPC in the session the client opened. A refusal comes back as an HTTP status or a JSON-RPC error; a tool that ran reports its own failure with isError.",
+    "why": "The same call can end in three different places: refused at the gateway, failed on the way, or run and answered. The status and the body say which.",
+    "failure": "Treating any non-200 as an outage. A 403 on a tool call is usually the policy working as designed."
+   },
+   "fact": "tool call answered"
+  },
+  {
+   "n": 2,
+   "kind": "policy-check",
+   "label": "Gate evaluates the amount bands + agent context",
+   "from": "authorize",
+   "to": "authorize",
+   "verdict": "ok",
+   "mock": true,
+   "traceparent": "00-f43d1ac202d4d80fb6ed561a4670dba3-f52987f99bfbed1a-01",
+   "request": {
+    "text": "evaluateAmountPolicy(amount: 600, declaredStepUp: privilege)\ntraceparent: 00-f43d1ac202d4d80fb6ed561a4670dba3-f52987f99bfbed1a-01"
+   },
+   "response": {
+    "text": "decision: PERMIT\nobligation: STEP_UP\nreason: an AI policy enforced by the AI Gateway in PingOne Privilege holds this call for human approval, confirmed with PingID (amount-independent)"
+   },
+   "title": "Ask the policy",
+   "narrative": "Gate evaluates the amount bands + agent context",
+   "spec": {
+    "refs": [
+     {
+      "label": "XACML 3.0",
+      "title": "Decision point and enforcement point vocabulary",
+      "url": "https://docs.oasis-open.org/xacml/3.0/xacml-3.0-core-spec-os-en.html"
+     },
+     {
+      "label": "RFC 6750 §3.1",
+      "title": "invalid_token and insufficient_scope",
+      "url": "https://www.rfc-editor.org/rfc/rfc6750#section-3.1"
+     }
+    ],
+    "mandate": "Before a tool is listed or run, the gateway decides from the caller's identity and the door's policy whether to allow it, refuse it (403) or hold it. The decision is made inside the gateway; a client sees only the status and the body.",
+    "why": "A client that reads the status can say what it observed and what it concludes from it. A simulation can say what it checked, because it computed the decision itself.",
+    "failure": "Presenting a conclusion drawn from a status as if the gateway had reported each check. A real gateway reports no per-check detail."
+   },
+   "fact": "policy decided"
+  },
+  {
+   "n": 3,
+   "kind": "tool-held",
+   "label": "HELD: the AI Gateway queues a human-approval request",
+   "from": "authorize",
+   "to": "hitl",
+   "verdict": "ok",
+   "mock": true,
+   "traceparent": "00-f43d1ac202d4d80fb6ed561a4670dba3-fa5b0af05ffc3cc4-01",
+   "request": {
+    "text": "policy ai-transfer-hitl:1: Require human approval (mock)\ntraceparent: 00-f43d1ac202d4d80fb6ed561a4670dba3-fa5b0af05ffc3cc4-01\naction: mcp:InvokeUnattended\namount: 600"
+   },
+   "response": {
+    "text": "HTTP 403 pending_approval (JSON-RPC -32600)\ninstruction_id: ins_000001\nreason: Agent transfers above the demo threshold need a human\nretry_header: X-Procyon-Approval-Id\nexpires_at: 2026-12-07T15:54:11.738Z"
+   },
+   "title": "The AI Gateway holds the call",
+   "narrative": "HELD: the AI Gateway queues a human-approval request",
+   "spec": {
+    "refs": [
+     {
+      "label": "XACML 3.0",
+      "title": "Decision point and enforcement point vocabulary",
+      "url": "https://docs.oasis-open.org/xacml/3.0/xacml-3.0-core-spec-os-en.html"
+     },
+     {
+      "label": "OIDC CIBA Core 1.0",
+      "title": "Client-Initiated Backchannel Authentication",
+      "url": "https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html"
+     }
+    ],
+    "mandate": "A decision can carry an obligation, such as a human approval, that must be met before the action runs.",
+    "why": "The write is held at the gateway, so nothing reaches the tool until the obligation is met. The agent can explain why it is waiting.",
+    "failure": "Treating the obligation as advice. If the caller can skip it, the hold does not exist; check that the call really stopped."
+   },
+   "fact": "write held, not sent"
+  },
+  {
+   "n": 4,
+   "kind": "hitl-receipt",
+   "label": "PingID confirms the approver",
+   "from": "hitl",
+   "to": "idp",
+   "verdict": "ok",
+   "mock": true,
+   "traceparent": "00-f43d1ac202d4d80fb6ed561a4670dba3-cea38efdd740fa67-01",
+   "request": {
+    "text": "PingID passcode (mock)\ntraceparent: 00-f43d1ac202d4d80fb6ed561a4670dba3-cea38efdd740fa67-01\npasscode entered (demo passcode)"
+   },
+   "response": {
+    "text": "approver confirmed (mock)\nrequest ins_000001: approved"
+   },
+   "title": "PingID confirms the approver",
+   "narrative": "PingID confirms the approver",
+   "spec": {
+    "none": true,
+    "why": "The gateway checks the signed approval receipt before it releases the held write, so the approval cannot be faked by the agent.",
+    "failure": "Accepting an approval the agent reports itself. The agent can then approve its own risky action."
+   },
+   "fact": "approval checked"
+  },
+  {
+   "n": 5,
+   "kind": "tool-call",
+   "label": "Receipt presented: the transfer executes",
+   "from": "authorize",
+   "to": "mcp",
+   "verdict": "ok",
+   "mock": true,
+   "traceparent": "00-f43d1ac202d4d80fb6ed561a4670dba3-487b783cfdefa918-01",
+   "request": {
+    "text": "retry with X-Procyon-Approval-Id: ins_000001\ntraceparent: 00-f43d1ac202d4d80fb6ed561a4670dba3-487b783cfdefa918-01"
+   },
+   "response": {
+    "text": "HTTP 200\ntransfer of 600 executes"
+   },
+   "title": "Retry: the refund runs",
+   "narrative": "Receipt presented: the transfer executes",
+   "spec": {
+    "refs": [
+     {
+      "label": "MCP 2025-11-25",
+      "title": "Tools: calling tools",
+      "url": "https://modelcontextprotocol.io/specification/2025-11-25/server/tools"
+     },
+     {
+      "label": "MCP 2025-11-25",
+      "title": "Authorization",
+      "url": "https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization"
+     }
+    ],
+    "mandate": "tools/call sends the tool name and its arguments over JSON-RPC in the session the client opened. A refusal comes back as an HTTP status or a JSON-RPC error; a tool that ran reports its own failure with isError.",
+    "why": "The same call can end in three different places: refused at the gateway, failed on the way, or run and answered. The status and the body say which.",
+    "failure": "Treating any non-200 as an outage. A 403 on a tool call is usually the policy working as designed."
+   },
+   "fact": "tool call answered"
+  }
+ ],
+ "howMade": "In-process createApp(): POST /api/transfer (held 403), POST /api/privilege/hitl/:id/decide (approve), retry POST /api/transfer with approval header; hops = response demoHops (hopsOf over resolvedHops)"
+}
