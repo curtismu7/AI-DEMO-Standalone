@@ -23,7 +23,8 @@ The original SVG scope is already on `main`: commit `f887b69e` introduced the ex
 
 ## Verification
 - Failing-first SVG: the 2026-12-01 implementation forwarded `sourceHandleId="out"` to the SVG path (16 tests, 1 failure). Current `main` now has an SVG-safe prop allowlist and a no-warning/DOM regression.
-- Failing-first observability: the original pre-repair branch failed two ARIA regressions (35 tests, 2 failures). Repeat against the exact rescue base after merging current `main`; record that count separately.
+- Failing-first observability on 2026-12-07: exact `origin/main` source `1bf05a34` (`b96c2348`, merged as `8b589049`) fails 2/38 tests in the isolated lockfile harness: the populated lane has no accessible group, and empty-span/group semantics fail.
+- Repaired observability source `2ee164f3` passes 38/38 tests in the same harness. Tests cover singular/plural counts, matching glyphs and no label/group on empty spans.
 - Repaired observability in HITL's installed Vite harness: 35/35 passed on 2026-12-01; HITL's historical package was restored and its pin reverified. This is historical evidence, not the current-main gate.
-- Repaired HITL diagram plus Story: 106/106 passed on 2026-12-01 (16 diagram, 90 Story).
+- Repaired HITL diagram plus Story: 106/106 passed on 2026-12-01 (16 diagram, 90 Story); current-main SVG coverage supersedes that implementation.
 - Fresh current-main package tests, manifest verification, repo gate and independent exact-patch review are required before merge.
