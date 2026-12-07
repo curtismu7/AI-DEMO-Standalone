@@ -10,7 +10,9 @@ Files:
 | `hopDetail.mjs` | `enrichHop`, `fillSpec`, `claimDiff`, `redact`, `validateHop`; also exports the key sets `WRITE_ONLY` and `TOKEN_KEYS` (shared/recordings needs them) (no dependencies) | `server/src/vendor/hopDetail.mjs` |
 | `hopDetail.test.mjs` | The tests the copy must keep passing | `server/test/hopDetail.test.mjs` |
 
-Each copy starts with a header line naming this folder and the commit it came from. Change the text here first, then re-copy. There is no pin in this folder: each lab pins its own copy (its `hop-detail.sha256`, next to the copy), so a change here means re-copy and re-pin in the lab. Until then `scripts/fleet-drift.mjs` reports the lab's copy as BEHIND (an older version of this file), not DIVERGED.
+Each copy starts with a header line naming this folder and the commit it came from. Change the text here first, then re-copy. One path for every lab: `server/src/vendor/hopDetail.mjs` (and `hop-catalog.json` beside it); shared/recordings uses the same copy.
+
+`hop-detail.sha256` in this folder pins `hopDetail.mjs` (re-pin: `shasum -a 256 hopDetail.mjs > hop-detail.sha256`). `scripts/check-hop-detail.sh` checks that every lab's `hopDetail.mjs` equals some version of this file, byte for byte: an older version is fine (`scripts/fleet-drift.mjs` reports it as BEHIND), but a copy that matches no version was edited in the lab, which could weaken `redact()`, and is reported as DIVERGED. It is REPORT-ONLY in CI (the agent-standard job) because, on 2026-12-07, four labs diverge: customer-agent-LAB, pingair-airline-LAB, pingcli-LAB and privilege-owasp-lab-LAB. Run it with `REPORT=0` to make a DIVERGED copy fail. A lab-side `hop-detail.sha256` is optional: only ai-demo-standalone-LAB, cedar-in-privilege-LAB and privilege-gateway-client-LAB have one.
 
 ## `demo-hop/1`
 
