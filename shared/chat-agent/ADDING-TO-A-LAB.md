@@ -23,7 +23,10 @@ list what a presenter would say, then map each phrase to an EXISTING action:
 
 ## 2. Vendor
 From `origin/main`, never from a branch checkout: `git show origin/main:shared/chat-agent/<file>` into
-the lab paths from README "Files" (`web/src/chat-agent/*`, `server/src/chatAgent.js`, the pin). Then:
+the lab paths from README "Files" (`web/src/chat-agent/*` including `PingSpinner.jsx`, `ping-spinner.css`
+and `branding/ping-logo.png`, `server/src/chatAgent.js`, the pin). Then:
+- copy `branding/ping-logo.png` to the lab's `web/public/branding/ping-logo.png` as well: the spinner
+  loads it from that URL and hides the image when it is missing (a busy row with no mark);
 - `shasum -a 256` the vendored files and write the pin in the lab (`chat-agent.sha256` beside them), or
   copy the canonical pin and check `shasum -c` passes in the web folder;
 - the lab's pin test: hash each vendored file, compare to the pin (`assert.deepEqual(problems, [])`);

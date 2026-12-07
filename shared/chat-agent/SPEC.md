@@ -26,7 +26,9 @@ a runnable check.
    `502 {error:'agent_model_error'}`; the model host is netguard-allowed only for the turn's duration.
 10. The web panel: the note matches the CURRENT mode (SIMULATED vs REAL), the key-missing how-to shows
     in Real, hostile text is inert (control/bidi chars escaped), the send is not a page-primary button,
-    and the panel survives a failed `/api/chat/meta`.
+    and the panel survives a failed `/api/chat/meta`. While a send waits on the agent (the model in Real,
+    the interpreter in Mock) the agent's row shows the dancing Ping mark (`PingSpinner`, "Working on it…",
+    still under reduced motion) instead of text; it goes when the reply lands, and Send stays disabled.
 
 ## Honesty
 11. A refusal reply quotes the lab's own message and carries its evidence label (docs/measured/…), or
