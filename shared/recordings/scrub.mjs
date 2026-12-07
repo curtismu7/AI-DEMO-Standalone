@@ -31,6 +31,7 @@ const JWT_WHOLE = /^eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*$/;
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
 const PLACEHOLDER_UUID = /^00000000-0000-4000-8000-\d{12}$/;
 const UUID_ONE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+const UUID_WHOLE = new RegExp(`^${UUID_ONE.source}$`, 'i');
 const IPV4 = /\b(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}\b/g;
 // Emails and hosts are found word by word (linear): the text is split on characters outside [A-Za-z0-9.@%+_-], and each word, its edges
 // trimmed, is tested with anchored patterns. A word over 253 characters (the longest host name) that holds a . or an @ cannot be judged.
@@ -545,7 +546,8 @@ function allowlistRecording(raw, opts, fake, startMs, startSec, mock) {
   // One leaf or subtree. k: the normalised key; path: where it sits in the hop (for the Mock value); mh: the Mock hop (or Mock params).
   function value(v, k, path, depth = 0, mh = null) {
     if (depth > 40) return NOT_KEPT;
-    const fallback = (orig) => { const m = mh ? at(mh, path) : undefined; return sameType(m, orig) ? m : typeof orig === 'number' ? 0 : NOT_KEPT; };
+    // A Mock value borrowed as the fallback is judged too: a Mock UUID becomes a placeholder UUID, as a Real one would.
+    const fallback = (orig) => { const m = mh ? at(mh, path) : undefined; if (!sameType(m, orig)) return typeof orig === 'number' ? 0 : NOT_KEPT; return typeof m === 'string' && UUID_WHOLE.test(m.trim()) ? fakeId(m.trim()) : m; };
     if (v == null || typeof v === 'boolean') return v;
     if (v instanceof RelTime) return v;
     // A secret-named key decides first, whatever the value's type (a key under an object, an array or a number is still a secret).
@@ -615,7 +617,7 @@ function allowlistRecording(raw, opts, fake, startMs, startSec, mock) {
     if (s.length > 256) return fallback(v);
     if (castStr.has(s)) return v;
     if (k === 'traceparent') return traceparent(s);
-    if (ALLOW_ID_KEYS.has(k)) return fakeId(s);
+    if (ALLOW_ID_KEYS.has(k) || UUID_WHOLE.test(s)) return fakeId(s);
     if (mockHas(k, s)) return v;
     if (VALUE_RULES[k] && VALUE_RULES[k](s)) return v;
     if (tokenTypeOk(k, s)) return v;
