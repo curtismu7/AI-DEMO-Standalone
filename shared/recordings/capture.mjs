@@ -4,6 +4,9 @@
 // In Mock and in hosted the route does not exist (404).
 import { scrubRun, ScrubError } from './scrub.mjs';
 
+const MAX_BODY = 16384;
+const TOO_BIG = Symbol('too big');
+
 /**
  * createCapture({ mode, hosted, scrub })
  *   mode    () => 'mock' | 'real'   the lab's current mode
@@ -41,16 +44,28 @@ export function createCapture({ mode, hosted = () => false, scrub = {} } = {}) {
     }
   }
 
-  // Express or node:http: reads req.body when a JSON parser ran, else the raw body (16 KB cap).
+  // Express or node:http: reads req.body when a JSON parser ran, else the raw body (16 KB cap, 413 over it).
   async function route(req, res) {
     let body = req.body;
     if (body === undefined && req.method === 'POST') {
       body = await new Promise((resolve) => {
         let s = '';
-        req.on('data', (c) => { s += c; if (s.length > 16384) req.destroy(); });
-        req.on('end', () => { try { resolve(JSON.parse(s || '{}')); } catch { resolve({}); } });
-        req.on('error', () => resolve({}));
+        let done = false;
+        const finish = (v) => { if (!done) { done = true; resolve(v); } };
+        const onData = (c) => {
+          s += c;
+          // Over the cap: stop reading (drain the rest) and answer 413 instead of waiting for an end that never comes.
+          if (s.length > MAX_BODY) { req.removeListener('data', onData); s = ''; if (typeof req.resume === 'function') req.resume(); finish(TOO_BIG); }
+        };
+        req.on('data', onData);
+        req.on('end', () => { if (done) return; try { finish(JSON.parse(s || '{}')); } catch { finish({}); } });
+        req.on('error', () => finish({}));
       });
+    }
+    if (body === TOO_BIG) {
+      res.writeHead(413, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'request body too large' }));
+      return;
     }
     const r = await handle({ method: req.method, body });
     res.writeHead(r.status, r.headers);

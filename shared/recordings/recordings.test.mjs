@@ -379,3 +379,19 @@ test('R6 a base64 blob of UTF-8 text is decoded and scanned', () => {
   const blob = Buffer.from(`café — reçu pour ${PERSON}`, 'utf8').toString('base64');
   assert.throws(() => scrubRun(withBody({ blob }), OPTS), (e) => e instanceof ScrubError && /encoded blob/.test(e.message));
 });
+
+test('R7 a capture body over 16 KB answers 413, never hangs', async () => {
+  const cap = createCapture({ mode: () => 'real', hosted: () => false, scrub: OPTS });
+  const req = new EventEmitter();
+  req.method = 'POST';
+  req.destroy = () => {};
+  req.resume = () => {};
+  const out = {};
+  const res = { writeHead: (s, h) => { out.status = s; out.headers = h; }, end: (b) => { out.body = b; } };
+  const done = cap.route(req, res);
+  req.emit('data', Buffer.alloc(17000, 'a'));
+  req.emit('end');
+  const t = await Promise.race([done.then(() => 'answered'), new Promise((r) => setTimeout(() => r('hung'), 500))]);
+  assert.equal(t, 'answered');
+  assert.equal(out.status, 413);
+});
