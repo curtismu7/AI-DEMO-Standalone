@@ -1,0 +1,18 @@
+# Labs that vendor shared/hop-detail/hopDetail.mjs (found 2026-12-07: find standalone -name hopDetail.mjs).
+# The CI agent-standard job checks these out (shallow) and runs scripts/check-hop-detail.sh on them, report-only.
+# Add a lab here when it first vendors hop-detail.
+ai-demo-standalone-LAB
+ai-guard-demo-LAB
+cedar-in-privilege-LAB
+customer-agent-LAB
+hitl-mfa-lab-LAB
+jit-lab-LAB
+mcp-elicitation-LAB
+observability-run-LAB
+pingair-agent-governance-LAB
+pingair-airline-LAB
+pingcli-LAB
+poppy-demo-LAB
+privilege-gateway-client-LAB
+privilege-owasp-lab-LAB
+verify-transactions-LAB

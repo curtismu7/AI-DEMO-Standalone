@@ -180,5 +180,10 @@ jobs:
         run: node --test test/agent-standard.test.mjs
       - name: Enforced labs meet criteria 24-27
         run: node scripts/check-agent-standard.mjs --require-checkout
+      - name: Check out the labs that vendor hop-detail (report-only check below)
+        run: |
+          for app in $(sed 's/#.*//' scripts/hop-detail-labs.txt); do
+            git submodule update --init --depth 1 "standalone/$app" || echo "::warning::could not check out standalone/$app"
+          done
       - name: hop-detail copies equal a shared version (report-only; shared/hop-detail/README.md)
-        run: bash scripts/check-hop-detail.sh
+        run: bash scripts/check-hop-detail.sh $(sed 's/#.*//' scripts/hop-detail-labs.txt | sed '/^ *$/d; s#^#standalone/#')
