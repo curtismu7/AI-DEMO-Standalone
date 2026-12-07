@@ -32,7 +32,7 @@ const SlotAttach = createContext(null);
 export function AgentSlot() {
   const put = useContext(SlotAttach);
   const attach = useCallback((el) => { if (el && put) put(el); }, [put]);
-  return <div className="ca-slot" ref={attach} data-testid="agent-slot" />;
+  return <div className="ca-slot" ref={attach} data-testid="ca-agent-slot" />;
 }
 
 export default function ConsumerViews({ labId, site = {}, user, prompts = [], busy = false, onAsk, shellBar = {}, agent, layoutProps = {}, details, overlays = null, greeting }) {
@@ -50,8 +50,12 @@ export default function ConsumerViews({ labId, site = {}, user, prompts = [], bu
   const consumer = view !== "details";
   const known = promptSet(prompts);
   const ask = (text) => { if (busy || !onAsk) return; if (view === "site") setOpen(true); onAsk(text); };
+  // The memoised starter keeps one stable function that always calls the newest ask (and so the lab's newest onAsk, e.g. after Mock -> Real).
+  const askRef = useRef(ask);
+  askRef.current = ask;
+  const askLatest = useCallback((text) => askRef.current(text), []);
   const go = (next) => { if (next === "details" && view !== "details") back.current = view; setView(next); };
-  const starter = <ConsumerStarter user={user} prompts={prompts} busy={busy} onPick={ask} greeting={greeting} />;
+  const starter = <ConsumerStarter user={user} prompts={prompts} busy={busy} onPick={askLatest} greeting={greeting} />;
   const ctx = useMemo(() => ({ view, consumer, skin: SKIN[view], starter }), [view, consumer, user, prompts, busy, greeting]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const siteNav = (Array.isArray(site.nav) ? site.nav : []).filter((n) => n && known.has(n.prompt)).slice(0, 2);
