@@ -506,7 +506,7 @@ export function createOverlay({ scale = 1, follow = true, doc = (typeof document
         b.classList.add('story-bub-action');
         b.tabIndex = 0;
         b.setAttribute('role', 'region');
-        b.setAttribute('aria-label', `${o.title}. Scroll for the complete instruction.`);
+        b.setAttribute('aria-label', o.title ? `Story caption: ${o.title}` : 'Story caption');   // a prompt or a fact: not always an instruction
         b.style.maxHeight = `${Math.floor(available)}px`;
         b.style.overflowY = 'auto';
         b.style.overscrollBehavior = 'contain';

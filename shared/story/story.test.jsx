@@ -691,7 +691,7 @@ describe("createOverlay", () => {
       expect(p.top + parseFloat(maxHeight)).toBeLessThan(action.top);
       expect(document.querySelector(".story-bub").tabIndex).toBe(0);
       expect(document.querySelector(".story-bub").getAttribute("role")).toBe("region");
-      expect(document.querySelector(".story-bub").getAttribute("aria-label")).toContain("Scroll for the complete instruction.");
+      expect(document.querySelector(".story-bub").getAttribute("aria-label")).toBe("Story caption: Executed once, and the approval is spent");
       expect(document.querySelector(".story-bub").style.overflowY).toBe("auto");
       expect(document.querySelector(".story-bub").scrollHeight).toBe(371);
       expect([...document.querySelectorAll(".story-bub li")].map((e) => e.textContent)).toContain("receipt — single-use, amount-bound.");
@@ -777,7 +777,7 @@ describe("createOverlay", () => {
       expect(parseFloat(bubble.style.maxHeight)).toBe(box.height);
       expect(box.height).toBeLessThan(338);
       expect(bubble.tabIndex).toBe(0);
-      expect(bubble.getAttribute("aria-label")).toContain("Scroll for the complete instruction.");
+      expect(bubble.getAttribute("aria-label"), "an evidence caption is not called an instruction").toBe("Story caption: Held, not refused");
       expect(bubble.querySelector("h3").textContent).toBe("Held, not refused");
       expect(bubble.querySelector("p").textContent).toBe("Every original word remains present.");
       expect(bubble.querySelector("li").textContent).toBe("403 pending approval");
@@ -1280,7 +1280,7 @@ describe("StoryBar", () => {
   });
 
   test("a bounded action instruction keeps its own vertical scrolling and Escape, while horizontal arrows still navigate", () => {
-    document.body.innerHTML = '<div class="story-bub-action" tabindex="0" role="region" aria-label="Instruction. Scroll for the complete instruction."></div>';
+    document.body.innerHTML = '<div class="story-bub-action" tabindex="0" role="region" aria-label="Story caption: Instruction"></div>';
     const s = fakeStory(); render(<StoryBar story={s} />);
     const reader = document.querySelector(".story-bub-action"); reader.focus();
     for (const key of ["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End"]) fireEvent.keyDown(reader, { key });
