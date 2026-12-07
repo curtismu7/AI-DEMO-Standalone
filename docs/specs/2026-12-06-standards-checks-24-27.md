@@ -28,6 +28,7 @@ Per lab it prints PASS, FAIL or N/A for each criterion, with the file and line o
 | 27 | `27.kit` | `TopMenu.jsx`, `pageScroll.js` and `top-menu.css` are not one shared version since the commit that added `pageScroll.js` |
 | 27 | `27.gesture` | lab-own JS has `useTwoButtonScroll`, `canvas--grabbing` or a `buttons === 3` handler |
 | 27 | `27.cursor` | lab-own CSS has a rule for the chord (`rds-armed`, `rds-dragging`, `canvas--grab*`) |
+| 29 | `29.default` | **Report-only (a NOTE, never a FAIL; rule 32, owner 2026-12-07):** a lab file renders the kit's `<AgentColumn>` but none renders the kit's `<ConsumerViews>` (a copy of `ConsumerViews.jsx` that is never rendered, or a lab's own component of that name, does not count). PASS when it renders the kit's `ConsumerViews`; N/A with no agent |
 
 Lab-own code is everything under `web/src` except `node_modules`, `dist`, `*.test.*` files and vendored files: the kit files a kit check judges by hash, and any `web/src/<pkg>/<file>` equal byte for byte to `shared/<pkg>/<file>`. History versions count only from commits that carry the marker file (a branch started before the criterion and merged after it is not a version of it). Notes (never fail): a `viewContent` override of a shared view, a prop spread on `EvidenceColumn`.
 
