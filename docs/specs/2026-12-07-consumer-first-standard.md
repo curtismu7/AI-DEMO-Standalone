@@ -70,11 +70,13 @@ The owner may change this UI tomorrow. Every part of the consumer look lives in 
 | the site's layout | `SiteHome.jsx` (markup) and `consumer.css` (look) |
 | the greeting and the three suggestions | `ConsumerStarter.jsx` |
 | a turn while working, or with the steps off | `AgentColumn.jsx` (`DefaultTurn`) |
+| how the views fit together, the view switch | `ConsumerViews.jsx` |
 | which view opens, the view memory | `useStartView.js` |
-| what a reload keeps | `chatResume.js` |
+| what a reload keeps, the Mock rebuild | `chatResume.js`, `useChatResume.js` |
+| when a turn is working, what a custom turn is given | `AgentColumn.jsx` (`renderTurn(t, { showSteps, thinking, stepsNode, mark })`) |
 | what one lab's site says | that lab's `web/src/site.js` (the only per-lab file) |
 
-**A lab holds data only:** its `site.js`, cast, brand and prompts, plus the wiring in `App.jsx`. It has no consumer JSX or CSS, no selector starting `.ca`, `.site`, `.agentcol`, `.turn` or `.composer`, and no edited copy of a shared file. The shared ui-patterns check enforces this, and so do the folder pins. Colours, sizes and motion are tokens only; a hex value or literal size in a consumer rule is a defect. Before type, radius or spacing can change in one place, the shared sheets must use tokens for them (readiness audit 2026-12-07: about 150 literal values in the kit CSS; kit round 6 converts them first).
+**A lab holds data only:** its `site.js`, cast, brand and prompts, plus **one** `<ConsumerViews>` element in `App.jsx` that passes its agent, its details page and a Mock `rebuild` handler. It never composes the views, stores the chat, or decides when a turn is working or which steps show. It has no consumer JSX or CSS, no selector starting `.ca`, `.site`, `.agentcol`, `.turn` or `.composer`, and no edited copy of a shared file. The shared ui-patterns check enforces this (including a lab `data-view` wrapper or a direct `saveChat`, `useStartView` or `SiteHome` call outside the kit), and so do the folder pins. **Proof before rollout:** kit round 6 is accepted only when a change to `consumer.css`, `ConsumerStarter.jsx` and `ConsumerViews.jsx`, re-vendored into the three first labs, changes no lab file outside the vendored folder. Colours, sizes and motion are tokens only; a hex value or literal size in a consumer rule is a defect. Before type, radius or spacing can change in one place, the shared sheets must use tokens for them (readiness audit 2026-12-07: about 150 literal values in the kit CSS; kit round 6 converts them first).
 
 ## 4. Out of scope here
 
