@@ -24,7 +24,7 @@ GitHub account curtismu7 only, no AI attribution, explicit staging, never force-
 
 | Gate | What | Status |
 |---|---|---|
-| G0 | The owner's rollout hold (2026-12-07, `~/Development/BUILD-PLAN-agent-evidence-2026-12-07.md` P0: "a light UI update lands in `shared/` first, or is ruled out") is lifted, with this consumer UI confirmed as that update (D4) | OPEN when the owner says so |
+| G0 | The owner's rollout hold (2026-12-07, `~/Development/BUILD-PLAN-agent-evidence-2026-12-07.md` P0: "a light UI update lands in `shared/` first, or is ruled out"). The owner answered D4 in the Evidence session on 2026-12-07: this consumer UI **is** that update, and the hold lifts when Phase A merges | answered; lifts with G3 |
 | G1 | Owner approves the look in PR #101 (https://local.ping-devops.com:8447/ while it runs; screenshots in the PR) | OPEN when the owner says so |
 | G2 | Owner answers section 0a (D1 to D3) | OPEN when answered |
 | G3 | Phase A merged: the standard (A1) and kit round 5 (A2) on AI-DEMO-Standalone `main` | OPEN when both merge |
@@ -45,8 +45,8 @@ GitHub account curtismu7 only, no AI attribution, explicit staging, never force-
 
 - **D1, which labs move in Phase B.** Recommended: the **three labs that finished the Agent + Evidence sweep** (they carry the criteria 24 to 26 kit: Show each step, Start over, float): `poppy-demo-LAB`, `hitl-mfa-lab-LAB`, `pingair-agent-governance-LAB`. The five sweep labs still blocked (`agent-session-guard-LAB`, `cedar-in-privilege-LAB`, `jit-lab-LAB`, `mcp-elicitation-LAB`, `verify-transactions-LAB`) take the consumer UI inside their own sweep PR, from the A2 commit, instead of the older kit. Alternative: hold the wave until those five are through.
 - **D2, a site for every lab.** Recommended: yes. Each lab gets a small home page for its brand and vertical (section 2, B3), filled only with prompts from its own What to type list. Alternative: labs with no natural "site" open on the full-page chat (the site step is skipped).
-- **D4, is this the "light UI update" the build plan waits for (P0)?** Recommended: yes. Phase A is P0; the three finished labs move in Phase B; every wave lab in the build plan (waves 1 to 5) re-vendors the kit from the A2 commit in its own wave PR, so it gets the consumer UI with no extra step. Then "all apps at once" means: one shared change, one re-vendor in every open PR.
-- **D5, the corner panel and the planned control-panel slot (build plan P5, owner Q2).** P5 adds a shared slot for result-changing controls beside the chat; it is not built. Recommended: P5's slot sits inside the agent column's dock, above the composer, so it travels with the agent into the corner panel, the full page and the details page alike. A2 leaves room for it and builds no controls.
+- **D4, is this the "light UI update" the build plan waits for (P0)?** **Answered yes** (owner, 2026-12-07, in the Evidence session). Phase A is P0; the three finished labs move in Phase B; every wave lab in the build plan (waves 1 to 5) re-vendors the kit from the A2 commit in its own wave PR, so it gets the consumer UI with no extra step. Then "all apps at once" means: one shared change, one re-vendor in every open PR.
+- **D5, the corner panel and the planned control-panel slot (build plan P5, owner Q2).** P5 adds a shared slot for result-changing controls beside the chat; it is not built. **Open:** the owner asked the Evidence session for a mock of both placements before deciding. Until then A2 builds no controls and must not block either placement. Our recommendation: P5's slot sits inside the agent column's dock, above the composer, so it travels with the agent into the corner panel, the full page and the details page alike. A2 leaves room for it and builds no controls.
 - **D3, PR #101.** Recommended: it stays a draft as the reference and is closed when pingair-agent-governance's Phase B PR lands (that PR re-vendors the kit and replaces the lab-local copies #101 added).
 
 ## 1. Rules that never bend
@@ -144,7 +144,9 @@ curtismu7/pingair-agent-governance-LAB PR #101, branch `mock/clean-first`. Its l
 | `web/src/resume.js` (+ reply text) and App.jsx's Mock rebuild | `chatResume.js` (text-only store) + a lab `rebuild` callback |
 | App.jsx `clean` / `look` / `panelOpen` state, `aag-view` memory, `VITE_START_VIEW` | `useStartView.js` |
 
-### Phase A (one Claude agent; AI-DEMO-Standalone; two PRs)
+### Phase A (one Claude agent; AI-DEMO-Standalone; three PRs, in this order)
+
+**A0. Tokens first (the "one file" rule fails without it).** The readiness audit (`~/Development/LIGHT-UPDATE-READINESS-2026-12-07.md`) found that a shared **colour** change reaches 16 of 19 converted labs, but a **type size, radius or spacing** change reaches none: `shared/standalone-ui.css` hard-codes 22 font sizes and 14 radii, and the kit CSS has about 150 literal values. Convert the shared sheet and the kit sheets (`agent-run.css`, `ping-spinner.css`, `top-menu.css`, the evidence and story sheets) to `--fs-*`, `--r-*` and `--s-*`, values unchanged, with a test that compares computed styles before and after. Add the audit's "token reach" rule to `scripts/check-ui-patterns.mjs`, advisory first, with a count per lab. The lab-side codemod (exact token values to `var(...)`) belongs to each lab's Phase B PR.
 
 **A1. The standard text (docs PR).** In `docs/specs/2026-11-29-final-ui-standard.md`, add **criterion 29, "Consumer first, one agent"**: the paragraph above as the rule, plus these checkable lines:
 - the page opens on the site (or, per D2, the full-page chat), never on the details page, unless `VITE_START_VIEW=details` is set for that lab;
@@ -168,7 +170,7 @@ Add a change-log line at the top, a §5 pointer to the reference PR, and update 
 7. README: a "Consumer first (criterion 29)" section with the wiring below and section 2a's change table.
 8. The 2a rule-6 check in the shared ui-patterns/conformance gate, with a test that a lab-defined `.ca` rule and a lab copy of `SiteHome.jsx` both fail it.
 
-Keep criteria 20 and 26 as they are on the details page: Full screen still reaches every evidence view, and the evidence column is exactly the shared five views (owner Q1, 2026-12-07; lab extras go to a lab tab such as "Run file", `stepExtra` is gone, #1056).
+Criterion 26's text is being updated to Q1 in draft meta PR #1068 (docs only); write criterion 29 against that text. Keep criteria 20 and 26 as they are on the details page: Full screen still reaches every evidence view, and the evidence column is exactly the shared five views (owner Q1, 2026-12-07; lab extras go to a lab tab such as "Run file", `stepExtra` is gone, #1056).
 
 Close these known gaps from the reference while you are in the kit: the pop-out agent window does not carry the `.ca` skin; once, a new tab showed Show each step on while its stored value was off (find the cause, or prove the default write happens before the column reads it); the mode notice opens over the first Show details of each session (keep it, since it is the lab's safety notice, but it must not hide the Consumer view button).
 
@@ -176,7 +178,7 @@ Close these known gaps from the reference while you are in the kit: the pop-out 
 
 Claim your row in tracker section 4c (create it in Phase A with one row per D1 lab). Clash check first: if the lab has an open PR touching `web/src/App.jsx`, `web/src/agent-run/` or its header, write `BLOCKED: in flight, PR #N` and stop.
 
-**B1. Re-vendor.** Copy `shared/agent-run/` from the A2 merge commit, byte for byte, and check every pin. Copy `branding/ping-logo.png` to `web/public/branding/` if it is missing. Delete any lab CSS that styles `.agentcol`, `.turn`, `.composer` or `.ca` (the kit's sheet must win).
+**B1. Re-vendor.** Copy `shared/agent-run/` (and `top-menu`, `evidence`, `standalone-ui.css`) from the A2 merge commit, byte for byte, with `node scripts/revendor-all.mjs` from that commit, and check every pin. `revendor-all.mjs` **skips a file the lab has edited**, and the copies are far behind (agent-run 36 commits, top-menu 34). For each edited copy the audit lists (pingair-agent-governance: `AgentColumn.jsx`, `TopMenu.jsx`, `PingSpinner.jsx`; poppy-demo: `TopMenu.jsx`; hitl-mfa-lab: `RunObservability.jsx`), diff it against its pinned original: a change the lab needs goes into `shared/` through its own PR first (`BLOCKED: kit` until it merges), anything else is dropped. Then copy. Never leave an edited copy (2a). Copy `branding/ping-logo.png` to `web/public/branding/` if it is missing. Delete any lab CSS that styles `.agentcol`, `.turn`, `.composer` or `.ca` (the kit's sheet must win).
 
 **B2. One agent, three views, one header.** In `App.jsx`, build the agent element **once** (`const agentEl = <AgentColumn … />`), the layout props once, and the `ShellBar` once (its brand, Mode, View menu and the view switch as the extra; `nav` = `site.nav` on the consumer views, the lab's own nav on details). Then:
 - `view === "site"`: `<ShellBar …/><SiteHome …><div className="ca" data-view="panel"><AgentRunLayout {...layoutProps} agent={agentEl} evidence={null} /></div></SiteHome>`
@@ -250,4 +252,6 @@ Do not merge, create repos, shelf entries, proxy routes, submodule bumps or rele
 - **Behind a proxy other than the shelf** the lab refuses writes: it needs `LAB_ALLOWED_HOSTS=<host>`, a `Host $http_host` header (with the port), and `SHELF_URL=<that proxy's origin>`. Otherwise you get "writes must be same-origin" or "Mock sign-in refused behind a proxy".
 - **A refused turn kept by resume** looks like a bug after the env is fixed: use Start over.
 - **Test ports 7831 to 7833** are taken on the owner's Mac by `agent-identity-academy` and `pingair-airline` (section 4).
+- **Edited vendored copies are skipped silently** by `revendor-all.mjs`; check `node scripts/fleet-drift.mjs --json` after every re-vendor: a lab that still reports an edited or old copy is not done.
+- **Type, radius and spacing are not tokens yet** (audit, 2026-12-07). Until A0 merges, a "one file" change to them is a promise the kit cannot keep.
 - **The brand is PingAir**, from `shared/brand`. Another session's "Ping Air" site (orange and navy, `PA101`, raw `**` in replies) is not the standard.
