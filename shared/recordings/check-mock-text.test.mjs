@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { checkMockText } from './check-mock-text.mjs';
+import { checkMockText, printedPath } from './check-mock-text.mjs';
 import { allowlistRun, scrubRun, isPlaceholderUuid, ScrubError } from './scrub.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -45,10 +45,10 @@ test('X1 check-mock-text lists each Mock string findLeaks refuses, with its path
   assert.deepEqual(rows['pingair-agent-governance'].map((r) => [r.where, r.rule]), [
     ['recording.hops[0].label', 'a secret-named value (credential)'],
     ['recording.hops[0].title', 'a secret-named value (credential)'],
-    ['recording.hops[1].spec.refs[0].title', 'a bearer token (credential)'],
+    ['recording.hops[1].spec.[key][0].title', 'a bearer token (credential)'], // a key the Mock run chose (refs) prints as [key]
   ]);
   assert.ok(Object.values(rows).flat().every((r) => !('text' in r)), 'no part of a value is returned, only the path and rule');
-  assert.deepEqual(rows['poppy-demo'].map((r) => [r.where, r.rule]), [['recording.hops[0].spec.mandate', 'a secret-named value (credential)']]);
+  assert.deepEqual(rows['poppy-demo'].map((r) => [r.where, r.rule]), [['recording.hops[0].spec.[key]', 'a secret-named value (credential)']]);
   assert.deepEqual(rows['hitl-mfa-lab'].map((r) => [r.where, r.rule]), [['recording.hops[0].request.text', 'a credential header (credential)']]);
   for (const lab of LABS) assert.deepEqual(checkMockText([shaped(lab, true)], CONFIG), [], `${lab} reworded`);
 });
@@ -106,7 +106,7 @@ test('Y1 check-mock-text prints path and rule only; a planted value never reache
   for (const s of [plant, email, host, madeUuid(5)]) assert.ok(!a.all.includes(s), `never printed: ${s.slice(0, 3)}...`);
   assert.match(a.all, /^leaky {2}recording\.hops\[0\]\.label {2}\[a secret-named value \(credential\)\]$/m, 'Mock prose: path and rule only');
   assert.match(a.all, /hops\[0\]\.request\.url {2}\[a Real host\]\n/, 'a host: path and rule only');
-  assert.match(a.all, /hops\[0\]\.response\.body\.owner {2}\[an email outside the cast\]\n/, 'an email: path and rule only');
+  assert.match(a.all, /hops\[0\]\.response\.body\.\[key\] {2}\[an email outside the cast\]\n/, 'an email: path and rule only (owner is a Mock key: [key])');
   const b = cli('broken.mjs');
   assert.equal(b.code, 2);
   assert.ok(!b.all.includes(plant), 'an error from the lab module is not echoed');
@@ -156,4 +156,63 @@ test('Y5 no part of any value is printed: prose mixing a credential with an emai
   assert.match(all, /^run 3 {2}recording {2}\[Error\]$/m, 'a throwing getter: its error kind only');
   assert.match(all, /^uc4 {2}recording {2}\[TypeError\]$/m);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// ---------- Follow-ups 3 (#1118 round 2): a Mock key or an error name the lab chose is never printed ----------
+const cliDir = (runsSrc, cfg = {}) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mocktext-'));
+  fs.mkdirSync(path.join(dir, 'recordings'));
+  fs.writeFileSync(path.join(dir, 'recordings', 'recordings.config.json'), JSON.stringify({ ...CONFIG, mockRuns: 'runs.mjs', ...cfg }));
+  fs.writeFileSync(path.join(dir, 'runs.mjs'), runsSrc);
+  const r = spawnSync(process.execPath, [path.join(HERE, 'check-mock-text.mjs'), dir], { encoding: 'utf8' });
+  fs.rmSync(dir, { recursive: true, force: true });
+  return { code: r.status, out: r.stdout, all: `${r.stdout}\n${r.stderr}` };
+};
+// Letters only, built at run time: a key shaped like an API key, a person's name, and an error name that reads as a value.
+const SECRET_KEY = ['sk', 'live', ['Qv', 'Tn', 'Ws', 'Ry', 'Lm', 'Px'].join('')].join('_');
+const PERSON_KEY = ['Dana', 'Whitfield'].join('');
+const ERR_NAME = ['Dana', 'Whitfield', 'Secret', 'Value'].join('');
+
+test('Y6 a Mock key shaped like an identifier prints as [key]; fixed keys, indexes and field-N still print (L1)', () => {
+  const email = ['dana', 'w'].join('.') + '@' + ['corp', 'real'].join('-') + '.example';
+  const run = { useCase: 'uc-keys', params: {}, startedAt: 0, outcome: 'PERMIT', reply: 'ok', hops: [
+    { n: 1, kind: 'api-call', from: 'agent', to: 'api', verdict: 'ok',
+      request: { method: 'POST', url: 'https://api.example/x', body: { [SECRET_KEY]: 'set', [PERSON_KEY]: { user: email } } } },
+  ] };
+  const r = cliDir(`export const mockRuns = [${JSON.stringify(run)}];\n`);
+  assert.equal(r.code, 1, r.all);
+  for (const s of [SECRET_KEY, PERSON_KEY, 'Dana', 'Whitfield', email]) assert.ok(!r.all.includes(s), `never printed: ${s.slice(0, 3)}...`);
+  assert.match(r.out, /^uc-keys {2}recording\.hops\[0\]\.request\.body\.\[key\] \(key\) {2}\[an API key \(credential\)\]$/m, 'the key itself: [key]');
+  assert.match(r.out, /^uc-keys {2}recording\.hops\[0\]\.request\.body\.\[key\]\.user {2}\[an email outside the cast\]$/m, 'under a person-name key: [key], then the fixed key');
+  assert.equal(printedPath('recording.hops[2].request.body.field-3[1].scope (key)'), 'recording.hops[2].request.body.field-3[1].scope (key)');
+  assert.equal(printedPath(`token payload.sub.${PERSON_KEY}`), 'token payload.sub.[key]');
+  assert.equal(printedPath(`recording.hops[0].${PERSON_KEY} odd`), 'recording.hops[0].[key].[key]', 'a path it cannot read ends in [key]');
+  assert.equal(printedPath(`${PERSON_KEY}.label`), 'recording', 'an unknown prefix: recording only');
+});
+
+test('Y7 an error name prints only when it is a standard one; a lab-chosen name prints "error" (L2, the name cap)', () => {
+  const long = 'E'.repeat(41);
+  const getter = (name) => `{ useCase: 'uc-${name.length}', get hops() { const e = new Error('x'); e.name = ${JSON.stringify(name)}; throw e; } }`;
+  const r = cliDir(`export const mockRuns = [${getter(ERR_NAME)}, ${getter(long)}, { useCase: 'uc-range', get hops() { throw new RangeError('x'); } }];\n`);
+  assert.equal(r.code, 1, r.all);
+  assert.ok(!r.all.includes(ERR_NAME) && !r.all.includes('Whitfield') && !r.all.includes(long), 'a lab-chosen error name is never printed');
+  assert.match(r.out, new RegExp(`^uc-${ERR_NAME.length} {2}recording {2}\\[error\\]$`, 'm'));
+  assert.match(r.out, /^uc-41 {2}recording {2}\[error\]$/m, 'over the cap: error');
+  assert.match(r.out, /^uc-range {2}recording {2}\[RangeError\]$/m, 'a standard name still prints');
+  const load = cliDir(`const e = new Error('x'); e.name = ${JSON.stringify(ERR_NAME)}; throw e;\n`);
+  assert.equal(load.code, 2, load.all);
+  assert.ok(!load.all.includes(ERR_NAME), 'a module that throws a custom name: not printed');
+  assert.match(load.all, /could not load the Mock runs \(error\)/);
+});
+
+test('Y8 an error that escapes main is caught at the top: exit 2, its kind only (L3)', () => {
+  const runs = (name) => `const e = new Error('boom'); e.name = ${JSON.stringify(name)};
+export const mockRuns = new Proxy([1], { get(t, k) { if (k === 'length') throw e; return Reflect.get(t, k); } });\n`;
+  const custom = cliDir(runs(ERR_NAME));
+  assert.equal(custom.code, 2, custom.all);
+  assert.ok(!custom.all.includes(ERR_NAME) && !custom.all.includes('boom'));
+  assert.match(custom.all, /check-mock-text: stopped \(error\)/);
+  const std = cliDir(runs('TypeError'));
+  assert.equal(std.code, 2, std.all);
+  assert.match(std.all, /check-mock-text: stopped \(TypeError\)/);
 });

@@ -415,6 +415,8 @@ const FIXED_KEYS = new Set([...Object.keys(VALUE_RULES), ...URL_KEYS, ...ALLOW_I
   'prompt_tokens_details', 'completion_tokens_details', ...RAW_HEADER_KEYS]);
 // The same keys with _ and - removed, so passWord, accessKey and X-Agent-Access-Key match their listed form.
 const FIXED_COMPACT = new Set([...FIXED_KEYS].map((k) => k.replace(/[_-]/g, '')));
+// A key this file knows by name (as keyAllowed matches it, without a Mock run): check-mock-text prints only these in a path.
+export const isFixedKey = (k) => typeof k === 'string' && (FIXED_KEYS.has(norm(k)) || FIXED_COMPACT.has(compact(norm(k))));
 // Hop fields kept as they are, by rule; text fields come from the Mock run's hop of the same kind (else the kind's words, or nothing).
 const HOP_TEXT = ['label', 'title', 'narrative', 'fact', 'note', 'answered_by'];
 const secretPlaceholder = (k) => (TOKEN_KEY_SET.has(k) || /token|cookie|session|assertion|sid/.test(k) ? '[redacted]' : '[write-only]');
