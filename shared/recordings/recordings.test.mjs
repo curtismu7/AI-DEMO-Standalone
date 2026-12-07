@@ -1,0 +1,294 @@
+// Recorded Real runs (spec docs/specs/2026-12-07-recorded-real-runs.md): acceptance criteria 1, 2, 3 (replay side) and 4.
+// Every token, id and address below is built at run time from made-up parts, so no secret scanner reads a literal.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { scrubRun, findLeaks, ScrubError, RECORDED_KID, BAD_SIGNATURE, isPlaceholderUuid } from './scrub.mjs';
+import { checkRecordings } from './check-recordings.mjs';
+import { loadRecordings } from './replay.mjs';
+import { createCapture } from './capture.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const jwt = (payload, header = { alg: 'RS256', typ: 'JWT', kid: 'k-live-7' }) => [b64(header), b64(payload), Buffer.from('a-real-looking-signature-bytes').toString('base64url')].join('.');
+const decode = (t) => { const [h, p, s] = t.split('.'); return { h: JSON.parse(Buffer.from(h, 'base64url')), p: JSON.parse(Buffer.from(p, 'base64url')), s }; };
+const JWT_RE = /eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g;
+
+const ENV_ID = ['3f1c2a9e', '7b4d', '4e21', '9a6c', '5d8e2f1b3c4a'].join('-');
+const USER_ID = ['a91b7c3d', '2e4f', '4a5b', '8c6d', '7e8f9a0b1c2d'].join('-');
+const PERSON = ['dana', 'whitfield'].join('.') + '@' + ['corp', 'example-real', 'com'].join('.');
+const AUTH_HOST = `auth.pingone.com`;
+const START = Date.UTC(2026, 11, 7, 15, 0, 0);
+const CAST = [{ name: 'Emma Hartley', email: 'emma.hartley@pingair.example' }, { name: 'Sam Okafor', email: 'sam.okafor@pingair.example' }];
+const OPTS = { cast: CAST, realHosts: ['gw.se-cluster.internal-real.net'], now: () => new Date(START + 60_000) };
+
+function rawRun() {
+  const sec = Math.floor(START / 1000);
+  const access = jwt({ iss: `https://${AUTH_HOST}/${ENV_ID}/as`, aud: ['https://mcp.example'], sub: USER_ID, scope: 'flights:book', client_id: ENV_ID,
+    act: { sub: 'agent-client-9', act: { sub: USER_ID, secret_note: 'drop me' } }, email: PERSON, given_name: 'Dana', env: ENV_ID, exp: sec + 3600, iat: sec, auth_time: sec - 30, custom_unknown: 'x' });
+  const idToken = jwt({ iss: `https://${AUTH_HOST}/${ENV_ID}/as`, sub: USER_ID, aud: 'web', iat: sec, exp: sec + 300, name: 'Dana Whitfield' });
+  return {
+    useCase: 'UC8', params: { flight: 'PGA214', cabin: 'business' }, startedAt: START, labVersion: '1.4.0', outcome: 'PERMIT',
+    reply: 'Done, Dana Whitfield: booked on PGA214. A receipt went to ' + PERSON + '.',
+    hops: [
+      { id: 1, kind: 'token', at: START + 120, request: { method: 'POST', url: `https://${AUTH_HOST}/${ENV_ID}/as/token`, headers: [['Content-Type', 'application/x-www-form-urlencoded']],
+        body: `grant_type=client_credentials&client_id=${ENV_ID}&client_secret=s3cr3t-value-9` }, response: { status: 200, body: { access_token: access, id_token: idToken, token_type: 'Bearer', refresh_token: 'opaque-refresh-123', session_id: 'sess-4471' } } },
+      { id: 2, kind: 'gateway', at: new Date(START + 450).toISOString(), request: { method: 'POST', url: 'https://gw.se-cluster.internal-real.net/mcp', headers: { Authorization: `Bearer ${access}`, 'X-Forwarded-For': '10.42.7.19' } },
+        response: { status: 200, body: JSON.stringify({ decision: 'PERMIT', user: { name: 'Dana Whitfield', email: PERSON, id: USER_ID } }) } },
+    ],
+  };
+}
+
+// ---------- Criterion 1: the scrubber ----------
+test('AC1 a real-shaped run comes out re-issued, faked and write-only, with stable fakes', () => {
+  const rec = scrubRun(rawRun(), OPTS);
+  const text = JSON.stringify(rec);
+  assert.equal(rec.format, 'recording/1');
+  assert.equal(rec.useCase, 'UC8');
+  assert.deepEqual(rec.params, { flight: 'PGA214', cabin: 'business' });
+  assert.equal(rec.recordedAt, '2026-12-07');
+  assert.equal(rec.labVersion, '1.4.0');
+  assert.equal(rec.outcome, 'PERMIT');
+  assert.deepEqual(findLeaks(rec, OPTS), []);
+  // every token is re-issued: kid recorded, the invalid signature, allow-listed claims only
+  const tokens = text.match(JWT_RE);
+  assert.ok(tokens.length >= 3, 'access token in the body and the header, the id token');
+  for (const t of tokens) {
+    const { h, p, s } = decode(t);
+    assert.equal(h.kid, RECORDED_KID);
+    assert.equal(h.alg, 'RS256');
+    assert.equal(s, BAD_SIGNATURE);
+    assert.equal(Buffer.from(s, 'base64url').toString(), 'recorded-not-valid');
+    for (const k of Object.keys(p)) assert.ok(['iss', 'aud', 'scope', 'scp', 'act', 'may_act', 'client_id', 'azp', 'sub', 'exp', 'iat', 'nbf', 'auth_time', 'amr', 'acr', 'cnf', 'authorization_details', 'token_type'].includes(k), `claim ${k} kept`);
+  }
+  const access = decode(rec.hops[0].response.body.access_token).p;
+  assert.equal(access.custom_unknown, undefined, 'an unknown claim is dropped');
+  assert.equal(access.email, undefined);
+  assert.equal(access.act.act.secret_note, undefined, 'act is allow-listed recursively');
+  assert.equal(access.scope, 'flights:book');
+  assert.ok(isPlaceholderUuid(access.sub));
+  assert.equal(access.act.act.sub, access.sub, 'the same sub keeps the same fake');
+  assert.equal(access.client_id, '00000000-0000-4000-8000-000000000001', 'the first id seen (the environment) is fake 1');
+  assert.equal(access.iss, 'https://auth.pingone.example/00000000-0000-4000-8000-000000000001/as');
+  // times relative to the run's start
+  assert.equal(access.iat, 0);
+  assert.equal(access.exp, 3600);
+  assert.equal(access.auth_time, -30);
+  assert.equal(rec.hops[0].at, 120);
+  assert.equal(rec.hops[1].at, '+450ms');
+  assert.equal(rec.times, 'relative');
+  // the header copy of the token is the same re-issued token
+  assert.equal(rec.hops[1].request.headers.Authorization, `Bearer ${rec.hops[0].response.body.access_token}`);
+  // secrets write-only, opaque tokens hidden, ids and addresses faked
+  assert.match(rec.hops[0].request.body, /client_secret=\[write-only\]/);
+  assert.equal(rec.hops[0].response.body.refresh_token, '[redacted]');
+  assert.match(rec.hops[0].response.body.session_id, /^session-\d+$/);
+  assert.equal(rec.hops[1].request.headers['X-Forwarded-For'], '192.0.2.1');
+  assert.equal(rec.hops[1].request.url, 'https://gateway.example/mcp');
+  const body = JSON.parse(rec.hops[1].response.body);
+  assert.equal(body.user.email, 'emma.hartley@pingair.example', 'the first email becomes the first cast persona');
+  assert.equal(body.user.name, 'Emma Hartley');
+  assert.equal(body.user.id, access.sub);
+  assert.equal(rec.reply, 'Done, Emma Hartley: booked on PGA214. A receipt went to emma.hartley@pingair.example.');
+  for (const real of [ENV_ID, USER_ID, PERSON, 'Dana', AUTH_HOST, 'internal-real', '10.42.7.19', 's3cr3t', 'k-live-7', 'sess-4471']) assert.ok(!text.includes(real), `${real} is gone`);
+});
+
+test('AC1 an input the scrubber cannot clean makes it refuse: a token inside a base64 blob', () => {
+  const raw = rawRun();
+  raw.hops[1].response.body = { blob: Buffer.from(`state=${jwt({ sub: 'x', iat: 1 })}`).toString('base64') };
+  assert.throws(() => scrubRun(raw, OPTS), (e) => e instanceof ScrubError && /encoded blob/.test(e.message));
+  const raw2 = rawRun();
+  raw2.hops[0].response.body.weird = 'eyJ-not-a-token-but-starts-like-one';
+  assert.throws(() => scrubRun(raw2, OPTS), (e) => e instanceof ScrubError && /eyJ/.test(e.message));
+});
+
+test('AC1 a forbidden string left after scrubbing refuses without printing it', () => {
+  const raw = rawRun();
+  raw.reply += ' (agent ZZTOPSECRET-ORG)';
+  assert.throws(() => scrubRun(raw, { ...OPTS, forbidden: ['ZZTOPSECRET-ORG'] }), (e) => e instanceof ScrubError && /forbidden string/.test(e.message) && !e.message.includes('ZZTOPSECRET'));
+});
+
+test('AC1 extra claims per lab are kept; a run still in flight cannot be recorded', () => {
+  const raw = rawRun();
+  raw.hops[0].response.body.access_token = jwt({ sub: USER_ID, iat: Math.floor(START / 1000), tenant_tier: 'gold' });
+  const rec = scrubRun(raw, { ...OPTS, extraClaims: ['tenant_tier'] });
+  assert.equal(decode(rec.hops[0].response.body.access_token).p.tenant_tier, 'gold');
+  assert.throws(() => scrubRun({ ...rawRun(), inFlight: true }, OPTS), /in flight/);
+});
+
+// ---------- Criterion 2: the CI scan ----------
+const writeRec = (dir, name, obj) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name), typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2)); };
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'recordings-'));
+
+test('AC2 check-recordings passes the scrubber output and fails each planted leak', () => {
+  const good = scrubRun(rawRun(), OPTS);
+  const now = new Date(START + 86400000);
+  assert.deepEqual(checkRecordings([{ file: 'uc8.json', text: JSON.stringify(good) }], { ...OPTS, now }).fails, []);
+  const plant = (fn) => { const r = structuredClone(good); fn(r); return checkRecordings([{ file: 'uc8.json', text: JSON.stringify(r) }], { ...OPTS, now }).fails; };
+  assert.match(plant((r) => { r.reply += ` ${USER_ID}`; }).join(), /UUID/);
+  assert.match(plant((r) => { r.reply += ` ${PERSON}`; }).join(), /email/);
+  assert.match(plant((r) => { r.hops[0].response.body.extra = jwt({ sub: 'x' }); }).join(), /not re-issued/);
+  assert.match(plant((r) => { r.hops[1].request.url = `https://${AUTH_HOST}/x`; }).join(), /Real host/);
+  assert.match(plant((r) => { r.hops[1].request.url = 'https://gw.se-cluster.internal-real.net/x'; }).join(), /Real host/);
+  assert.match(checkRecordings([{ file: 'bad.json', text: '{ nope' }], OPTS).fails.join(), /not valid JSON/);
+});
+
+test('AC2 the CLI: exit 1 on a leak, 0 on clean files and on no folder; the age warning never fails', () => {
+  const cli = path.join(HERE, 'check-recordings.mjs');
+  const run = (args, env = {}) => { try { return { code: 0, out: execFileSync(process.execPath, [cli, ...args], { encoding: 'utf8', env: { ...process.env, ...env } }) }; } catch (e) { return { code: e.status, out: `${e.stdout}${e.stderr}` }; } };
+  const lab = tmp();
+  assert.equal(run([path.join(lab, 'recordings')]).code, 0, 'no recordings folder passes');
+  const dir = path.join(lab, 'recordings');
+  writeRec(dir, 'recordings.config.json', { cast: CAST, realHosts: OPTS.realHosts });
+  const rec = scrubRun(rawRun(), OPTS);
+  writeRec(dir, 'uc8.json', rec);
+  const clean = run([dir, '--now', '2026-12-08']);
+  assert.equal(clean.code, 0, clean.out);
+  const old = run([dir, '--now', '2027-02-25']); // 80 days later
+  assert.equal(old.code, 0, old.out);
+  assert.match(old.out, /expires in 10 days/);
+  writeRec(dir, 'uc9.json', { ...rec, useCase: 'UC9', reply: `${rec.reply} ${USER_ID}` });
+  const leak = run([dir, '--now', '2026-12-08']);
+  assert.equal(leak.code, 1);
+  assert.match(leak.out, /uc9\.json/);
+  // forbidden strings come from the environment, and the hit is never printed
+  fs.rmSync(path.join(dir, 'uc9.json'));
+  writeRec(dir, 'uc10.json', { ...rec, useCase: 'UC10', reply: 'note QQ-HIDDEN-NAME' });
+  const fb = run([dir, '--now', '2026-12-08'], { FORBIDDEN_STRINGS: 'QQ-HIDDEN-NAME\n' });
+  assert.equal(fb.code, 1);
+  assert.ok(!fb.out.includes('QQ-HIDDEN-NAME'));
+});
+
+// ---------- Criterion 3 (replay side) and the 90-day rule ----------
+function labWith(recs, files = {}) {
+  const dir = path.join(tmp(), 'recordings');
+  writeRec(dir, 'recordings.config.json', { cast: CAST, realHosts: OPTS.realHosts });
+  for (const r of recs) writeRec(dir, `${r.useCase.toLowerCase()}.json`, r);
+  for (const [n, t] of Object.entries(files)) writeRec(dir, n, t);
+  return dir;
+}
+const day = (n) => new Date(START + n * 86400000 + 3600000);
+
+test('AC3 an exact (useCase, params) match replays the recorded hops, labelled; anything else is the made-up run', () => {
+  const rec = scrubRun(rawRun(), OPTS);
+  const dir = labWith([rec], { 'uc5.json': '{ corrupt' });
+  const rp = loadRecordings({ dir, labVersion: '1.4.0', now: () => day(1), env: {} });
+  const run = rp.find('UC8', { cabin: 'business', flight: 'PGA214' });
+  assert.ok(run, 'key order does not matter');
+  assert.equal(run.source, 'recorded');
+  assert.equal(run.outcome, 'PERMIT');
+  assert.equal(run.recordedAt, '2026-12-07');
+  for (const h of run.hops) { assert.equal(h.source, 'recorded'); assert.equal(h.recordedAt, '2026-12-07'); }
+  // times shifted to now: an exp reads as valid again
+  const nowSec = Math.floor(day(1).getTime() / 1000);
+  const p = decode(run.hops[0].response.body.access_token).p;
+  assert.equal(p.iat, nowSec);
+  assert.equal(p.exp, nowSec + 3600);
+  assert.equal(decode(run.hops[0].response.body.access_token).s, BAD_SIGNATURE);
+  assert.equal(run.hops[0].at, day(1).getTime() + 120);
+  assert.equal(run.hops[1].at, new Date(day(1).getTime() + 450).toISOString());
+  assert.equal(rp.find('UC8', { flight: 'PGA214', cabin: 'economy' }), null);
+  assert.equal(rp.find('UC7', {}), null);
+  assert.equal(rp.find('UC5', {}), null);
+  assert.ok(rp.doctorChecks().some((c) => c.level === 'info' && /uc5\.json/.test(c.detail) && /not valid JSON/.test(c.detail)), 'the corrupt file is reported, never fatal');
+  assert.ok(rp.doctorChecks().every((c) => c.level !== 'fail'));
+  const off = loadRecordings({ dir, labVersion: '1.4.0', now: () => day(1), env: { MOCK_RECORDINGS: 'off' } });
+  assert.equal(off.find('UC8', rec.params), null);
+  assert.match(off.doctorChecks().map((c) => c.detail).join(), /MOCK_RECORDINGS=off/);
+});
+
+test('AC3 stale: a lab version change or more than 90 days gives the made-up run and the doctor says why; day 76+ warns', () => {
+  const rec = scrubRun(rawRun(), OPTS);
+  const dir = labWith([rec]);
+  const at = (n, labVersion = '1.4.0') => loadRecordings({ dir, labVersion, now: () => day(n), env: {} });
+  assert.ok(at(89).find('UC8', rec.params), '89 days replays');
+  const d91 = at(91);
+  assert.equal(d91.find('UC8', rec.params), null, '91 days falls back');
+  assert.match(d91.doctorChecks().map((c) => c.detail).join('\n'), /re-record UC8: older than 90 days \(91 days\)/);
+  const d80 = at(80);
+  assert.ok(d80.find('UC8', rec.params), '80 days replays');
+  assert.match(d80.doctorChecks().map((c) => c.detail).join('\n'), /UC8 recording expires in 10 days/);
+  assert.equal(at(75).doctorChecks().filter((c) => /expires/.test(c.detail)).length, 0, 'no warning before day 76');
+  const v = at(1, '1.5.0');
+  assert.equal(v.find('UC8', rec.params), null);
+  assert.match(v.doctorChecks().map((c) => c.detail).join('\n'), /re-record UC8: recorded on lab version 1\.4\.0, the lab is 1\.5\.0/);
+});
+
+test('AC3 a recording that would leak is not replayed', () => {
+  const rec = scrubRun(rawRun(), OPTS);
+  const dir = labWith([{ ...rec, reply: `${rec.reply} ${PERSON}` }]);
+  const rp = loadRecordings({ dir, labVersion: '1.4.0', now: () => day(1), env: {} });
+  assert.equal(rp.find('UC8', rec.params), null);
+  assert.match(rp.doctorChecks().map((c) => c.detail).join(), /email/);
+});
+
+// ---------- Criterion 4: capture ----------
+function spyFs() {
+  const calls = [];
+  const names = ['writeFileSync', 'writeFile', 'appendFileSync', 'appendFile', 'createWriteStream', 'mkdirSync', 'renameSync', 'copyFileSync'];
+  const saved = names.map((n) => [n, fs[n]]);
+  for (const n of names) fs[n] = (...a) => { calls.push(n); throw new Error(`fs.${n} called`); };
+  const savedP = { writeFile: fs.promises.writeFile, appendFile: fs.promises.appendFile };
+  fs.promises.writeFile = async () => { calls.push('promises.writeFile'); throw new Error('write'); };
+  fs.promises.appendFile = async () => { calls.push('promises.appendFile'); throw new Error('append'); };
+  return { calls, restore: () => { for (const [n, f] of saved) fs[n] = f; Object.assign(fs.promises, savedP); } };
+}
+
+test('AC4 the capture route is 404 in Mock and in hosted', async () => {
+  for (const [mode, hosted] of [['mock', false], ['real', true], ['mock', true]]) {
+    const cap = createCapture({ mode: () => mode, hosted: () => hosted, scrub: OPTS });
+    cap.hold('UC8', rawRun());
+    const r = await cap.handle({ method: 'POST', body: { useCase: 'UC8' } });
+    assert.equal(r.status, 404, `${mode} hosted=${hosted}`);
+    assert.ok(!JSON.stringify(r.body).includes('eyJ'));
+  }
+});
+
+test('AC4 in Real it returns the scrubbed file as a download and writes nothing to disk', async () => {
+  const cap = createCapture({ mode: () => 'real', hosted: () => false, scrub: OPTS });
+  const logs = [];
+  const saved = ['log', 'info', 'warn', 'error', 'debug'].map((n) => [n, console[n]]);
+  for (const [n] of saved) console[n] = (...a) => logs.push(a.join(' '));
+  const spy = spyFs();
+  let r;
+  try {
+    cap.hold('UC8', rawRun());
+    r = await cap.handle({ method: 'POST', body: { useCase: 'UC8' } });
+  } finally { spy.restore(); for (const [n, f] of saved) console[n] = f; }
+  assert.deepEqual(spy.calls, [], 'no file system write');
+  assert.equal(r.status, 200);
+  assert.equal(r.headers['Content-Type'], 'application/json; charset=utf-8');
+  assert.equal(r.headers['Content-Disposition'], 'attachment; filename="uc8.json"');
+  assert.equal(r.headers['Cache-Control'], 'no-store');
+  const rec = JSON.parse(r.body);
+  assert.equal(rec.format, 'recording/1');
+  assert.deepEqual(findLeaks(rec, OPTS), []);
+  assert.ok(!logs.join('\n').includes('eyJ') && !logs.join('\n').includes(USER_ID), 'nothing raw is logged');
+});
+
+test('AC4 the raw run is gone after Start over or a restart; a run in flight, an unknown use case or a scrub miss give no file', async () => {
+  const mk = () => createCapture({ mode: () => 'real', hosted: () => false, scrub: OPTS });
+  const cap = mk();
+  cap.hold('UC8', rawRun());
+  assert.equal(cap.has('UC8'), true);
+  cap.clear();
+  assert.equal(cap.has('UC8'), false);
+  assert.equal((await cap.handle({ method: 'POST', body: { useCase: 'UC8' } })).status, 404);
+  cap.hold('UC8', rawRun());
+  assert.equal(mk().has('UC8'), false, 'a new process (restart) holds nothing');
+  cap.hold('UC9', { ...rawRun(), useCase: 'UC9', inFlight: true });
+  assert.equal((await cap.handle({ method: 'POST', body: { useCase: 'UC9' } })).status, 409);
+  assert.equal((await cap.handle({ method: 'POST', body: {} })).status, 400);
+  assert.equal((await cap.handle({ method: 'GET', body: { useCase: 'UC8' } })).status, 405);
+  const bad = rawRun();
+  bad.hops[1].response.body = { blob: Buffer.from(`x=${jwt({ sub: 'y' })}`).toString('base64') };
+  cap.hold('UC8', bad);
+  const r = await cap.handle({ method: 'POST', body: { useCase: 'UC8' } });
+  assert.equal(r.status, 422);
+  assert.match(r.body.error, /refused/);
+  assert.equal(r.headers['Content-Disposition'], undefined, 'no download');
+});

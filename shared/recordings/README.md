@@ -1,0 +1,69 @@
+# recordings: recorded Real runs in Mock (criterion 30)
+
+Spec: `docs/specs/2026-12-07-recorded-real-runs.md` (owner decisions 1 to 6 are binding).
+
+Mock replays a scrubbed, committed recording of a Real run when one matches the use case and its parameters exactly. Otherwise it keeps its made-up data.
+
+## Vendor (byte for byte, pinned by `recordings.sha256`)
+
+| File | Where in the lab | Does |
+|---|---|---|
+| `scrub.mjs` | `server/src/recordings/` | Turns raw hops into a recording. It fails closed. It imports `../hop-detail/hopDetail.mjs`, so also vendor `shared/hop-detail/hopDetail.mjs` to `server/src/hop-detail/`. |
+| `capture.mjs` | `server/src/recordings/` | Holds the last Real run in memory only. Handles `POST /api/recordings/capture { useCase }`. |
+| `replay.mjs` | `server/src/recordings/` | Loads `recordings/*.json` at start and gives Mock the recorded run, or `null`. |
+| `check-recordings.mjs` | run from the meta checkout | The CI scan. It runs in meta CI and in `lab-standards.yml`, so labs need no copy. |
+| `RecordingBadge.jsx`, `recording-badge.css` | `web/src/recordings/` | The "Recorded from Real, 7 Dec 2026" label. |
+
+## Wire it into a lab server
+
+```js
+import { createCapture } from "./recordings/capture.mjs";
+import { loadRecordings } from "./recordings/replay.mjs";
+import config from "../../recordings/recordings.config.json" with { type: "json" };
+
+const capture = createCapture({ mode: () => state.mode, hosted: () => HOSTED, scrub: config });
+const recordings = loadRecordings({ dir: path.join(ROOT, "recordings"), labVersion: pkg.version });
+
+app.post("/api/recordings/capture", capture.route);                          // 404 in Mock and hosted
+// after each Real run:  capture.hold(useCase, { params, hops: rawHops, reply, outcome, startedAt, labVersion: pkg.version });
+// on Start over:        capture.clear();
+// a Mock run:           const rec = recordings.find(useCase, params); if (rec) return rec; else run the made-up data
+// the doctor:           checks.push(...recordings.doctorChecks());
+```
+
+`recordings/recordings.config.json` is committed in the lab:
+
+```json
+{ "cast": [{ "name": "Emma Hartley", "email": "emma.hartley@pingair.example" }], "realHosts": ["<the lab's gateway and API hosts>"], "extraClaims": [] }
+```
+
+- `cast` is the lab's personas (`shared/brand`). Each real email and name maps to a persona.
+- `realHosts` lists the hosts that must never appear. PingOne and Ping Identity domains are always included.
+- `extraClaims` lists claims the lab needs kept beyond the allow-list.
+
+## Rules the code keeps
+
+- **Re-issued tokens**:
+  - Allow-listed claims only (`ALLOW_CLAIMS` plus `extraClaims`; `act` and `may_act` are filtered recursively).
+  - `kid: "recorded"` and the signature `base64url("recorded-not-valid")`.
+  - Time claims are stored relative to the run's start. Replay shifts them to now.
+- **Stable fakes**:
+  - UUIDs become `00000000-0000-4000-8000-00000000000N`.
+  - Emails and names become the cast.
+  - PingOne hosts become `auth.pingone.example`; other Real hosts become `gateway.example`.
+  - IPv4 addresses become `192.0.2.N`; session and device ids become `session-N`.
+- **Secrets** stay `[write-only]`. Opaque tokens become `[redacted]` (`redact`, `tokens: 'redact'`).
+- **Fail closed.** If any of these is left, capture refuses with the reason (never the value):
+  - an `eyJ` that was not re-issued;
+  - a UUID that is not a placeholder;
+  - an email outside the cast;
+  - a Real host or a non-placeholder IP;
+  - an encoded blob holding any of these;
+  - a forbidden string.
+- **Stale.** A recording is ignored, and the doctor says why ("re-record UC8: ..."), when:
+  - its `labVersion` differs from the lab's;
+  - it is more than 90 days old.
+
+  From day 76 the doctor and `check-recordings` warn "expires in N days". The warning never fails CI.
+- **`MOCK_RECORDINGS=off`** turns replay off. Use it for goldens and for takes that must not change.
+- **Labels.** Every recorded hop carries `source: "recorded"` and `recordedAt`. The badge shows on the details page, never in the consumer views (criterion 29.6).

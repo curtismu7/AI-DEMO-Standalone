@@ -19,7 +19,8 @@ const markSeen = (prefix, mode) => {
 };
 
 export const DEFAULT_LINES = {
-  mock: "Everything on this page is simulated. Nothing here is real.",
+  // Criterion 30 (recorded Real runs): Mock may replay a scrubbed recording. Owner wording check pending (A3 PR).
+  mock: "Nothing on this page reaches a real system. Some runs replay a scrubbed recording of a real one.",
   real: "This page runs against your real tenant.",
 };
 

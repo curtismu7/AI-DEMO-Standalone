@@ -152,4 +152,7 @@ describe("ModeModal keyboard, unknown mode and focus", () => {
     render(<ModeModal mode="mock" storageKey="clear-a" />);
     expect(screen.getByTestId("mode-modal")).toBeTruthy();
   });
+  test("the Mock line says some runs replay a scrubbed recording (criterion 30)", () => {
+    expect(DEFAULT_LINES.mock).toBe("Nothing on this page reaches a real system. Some runs replay a scrubbed recording of a real one.");
+  });
 });

@@ -99,6 +99,12 @@ jobs:
           echo "history hits: $hist"
           echo "tree files with hits: $tree_count"
           test "$hist" = "0" && test "$tree_count" = "0"
+      - name: Recorded Real runs (criterion 30; forbidden hits counted, never printed)
+        env:
+          FORBIDDEN_STRINGS: ${{ secrets.FORBIDDEN_STRINGS }}
+        run: |
+          dirs=$(git ls-files -- '*recordings/*.json' 'recordings/*.json' | grep -v '^shared/recordings/' | xargs -r -n1 dirname | sort -u)
+          node shared/recordings/check-recordings.mjs ${dirs:-recordings}
       - name: No AI attribution
         run: bash scripts/check-no-ai-attribution.sh
       - name: Token-decode guard (Rule 24b, enforced)

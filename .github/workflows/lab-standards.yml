@@ -15,6 +15,8 @@ name: Lab standards
 #                                                  diagram-kit, top-menu equal a shared version since each criterion)
 #   - scripts/check-ui-patterns.mjs                the lab's pages (enforced ones per scripts/ui-pattern-converted.txt)
 #   - scripts/check-chat-agents.mjs                the chat is the family chat (rules 21 + 31)
+#   - shared/recordings/check-recordings.mjs       committed recordings of Real runs are scrubbed (criterion 30; the lab's own
+#                                                  forbidden-strings job covers the secret list; passes with no recordings/ folder)
 
 on:
   workflow_call:
@@ -55,3 +57,5 @@ jobs:
         run: node meta/scripts/check-ui-patterns.mjs --root labs --app "$LAB"
       - name: The chat is the family chat
         run: node meta/scripts/check-chat-agents.mjs --root labs --lab "$LAB"
+      - name: Recorded Real runs are scrubbed (criterion 30)
+        run: node meta/shared/recordings/check-recordings.mjs "labs/$LAB/recordings"
