@@ -253,7 +253,7 @@
 	url = https://github.com/curtismu7/mcp-scanner-lab-lab.git
 [submodule "standalone/aeroguard-agent-governance-LAB"]
 	path = standalone/aeroguard-agent-governance-LAB
-	url = https://github.com/curtismu7/aeroguard-agent-governance-lab
+	url = https://github.com/curtismu7/pingair-agent-governance-LAB.git
 [submodule "standalone/mfa-admin-mcp-lab"]
 	path = standalone/mfa-admin-mcp-lab
 	url = https://github.com/curtismu7/mfa-admin-mcp-lab.git
@@ -311,7 +311,7 @@
 	url = https://github.com/curtismu7/agent-identity-academy-LAB.git
 [submodule "standalone/airguard-LAB"]
 	path = standalone/airguard-LAB
-	url = https://github.com/curtismu7/airguard-LAB.git
+	url = https://github.com/curtismu7/pingair-airline-LAB.git
 [submodule "standalone/ciba-approval-sequence-LAB"]
 	path = standalone/ciba-approval-sequence-LAB
 	url = https://github.com/curtismu7/ciba-approval-sequence-LAB.git
