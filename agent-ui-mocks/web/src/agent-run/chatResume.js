@@ -16,9 +16,14 @@ export const MAX_BYTES = 32 * 1024;
 const STATUS = ["done", "refused", "handoff", "nomatch", "note"];
 const STOPPED = new Set(["held", "waiting", "pending", "error"]);
 const OUTCOME = /^[A-Z][A-Z_]{1,30}$/;
-const HOLDS = /HOLD|HITL|STEP_UP|WAIT|PENDING|ERROR|FAIL/;   // an outcome word that means the run stopped or failed: never re-run
-// Walk the steps once: a held / needs-approval / held-tool step opens a hold; a later hitl-receipt step answers the latest one still open
-// (one receipt answers one hold: two holds and one receipt leave a hold open). A last step whose verdict is error failed the run.
+// An outcome word that means the run stopped or failed: never re-run. Whole words only, split on _ or - (FAILOVER_OK, AWAITING_NOTHING and NO_ERRORS
+// are not holds; FAILED, HITL_REQUIRED and PENDING_APPROVAL are).
+const HOLDS = /(?:^|[_-])(?:HOLD|HELD|HITL|STEP_UP|WAIT|WAITING|PENDING|ERROR|FAIL|FAILED|FAILURE)(?=[_-]|$)/;
+// Walk the steps once: a held / needs-approval (obligation) / held-tool step opens a hold; a later hitl-receipt step with verdict ok answers the latest
+// one still open (one receipt answers one hold: two holds and one receipt leave a hold open). A receipt that is itself held or an obligation is a
+// pending approval (customer-agent and pingair-airline flow.js emit one): it opens a hold and answers nothing. A last step whose verdict is error
+// failed the run. An obligation hop with no ok receipt stays an open hold even when the outcome word says PERMIT: governance.js reads an obligation
+// as HOLD and the step records no proof the obligation was met, so the turn is kept as interrupted text rather than rebuilt (safe default).
 const holdState = (t) => {
   const steps = Array.isArray(t.steps) && t.steps.length ? t.steps : Array.isArray(t.hops) ? t.hops : [];
   let open = 0;
@@ -27,7 +32,8 @@ const holdState = (t) => {
   for (const s of steps) {
     if (!s || typeof s !== "object") continue;
     last = s;
-    if (s.kind === "hitl-receipt") { if (open > 0) { open -= 1; answered = true; } }
+    if (s.kind === "hitl-receipt" && s.verdict === "ok") { if (open > 0) { open -= 1; answered = true; } }
+    else if (s.kind === "hitl-receipt" && s.verdict !== "held" && s.verdict !== "obligation") continue;
     else if (s.verdict === "held" || s.verdict === "obligation" || s.kind === "tool-held") open += 1;
   }
   return { open: open > 0, answered: answered && open === 0, failed: last?.verdict === "error" };
