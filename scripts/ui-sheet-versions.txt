@@ -1,6 +1,9 @@
 # sha256 of every version shared/standalone-ui.css has had, oldest first: "<hash>  <date> <commit>".
 # check-ui-patterns uses it to tell an OLD copy in a lab (excused until the lab converts) from a hand-edited one (never excused).
 # Changing the shared sheet: append the new hash here in the same change (test/ui-patterns.test.mjs fails otherwise).
+# Grace window (owner, 2026-12-07): for 14 days from the date on the CURRENT (last) line, a converted lab may still carry the
+# version on the line before it (reported as "V1 (grace: re-copy by <date>)"); after that it fails. So put the day the change
+# MERGES on its line (correct it in the merge PR if it slips), and re-copy the fleet within the window.
 4d87bf5c854da3a4b4e2b3b49b3c5916b316cdd913bf3f1b19192d5550cebdec  2026-10-31 84f73f9ef
 71ddbcea5944554f74fcfb6da6176da40072e8eec961494a7f79d0ebb256583a  2026-10-31 0e190961d
 bc1a83f10fc111510f61caf03af680ecbb6606a8e66b820f7ebbdb60eb71f41e  2026-10-31 9d9b8693d
