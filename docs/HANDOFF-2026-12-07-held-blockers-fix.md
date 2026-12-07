@@ -182,7 +182,14 @@ Do not merge, pin, or open new PRs. Report one table:
 | Lab | PR | new head | tests (pass/total) | ui-patterns | Real line | BLOCKED items | screenshots |
 |---|---|---|---|---|---|---|---|
 
-Then: the sheet commit `$S`, every `BLOCKED` item with its question, any credential queued, and the doors the owner should check with `gw-policy-check.sh`.
+Then: the sheet commit `$S`, every `BLOCKED` item with its question, any credential queued, and per lab the two literal lines `Doors for the owner: <door names, or none>` and `Real: wired and stub-tested (<n> Real tests) | BLOCKED: <what>`.
+
+**Before `gh pr ready`, check these five yourself** (the reviewer checks the same five, and a missing one sends the PR back):
+1. Each Real test fails if the Real branch is removed (try it once, then restore).
+2. You created no tenant object, door, key or credential; a missing one is a `BLOCKED: owner` line.
+3. The PR's Real check section is filled in (doors, `.env` names, prompts, expected outcomes).
+4. The report has the `Doors for the owner:` and `Real:` lines.
+5. You do not call a lab done: it is done only after the owner's live Real check (including `gw-policy-check.sh`) passes or the owner waives it.
 
 ## 7. Traps already hit in this family
 
