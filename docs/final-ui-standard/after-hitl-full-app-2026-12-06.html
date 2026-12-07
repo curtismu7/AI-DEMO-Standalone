@@ -770,17 +770,29 @@ function packetRun(h, t) {
   return new Promise(r => { (function f() { const n = performance.now(); if (t !== S.tok || S.view !== "flow") { packet.style.opacity = 0; p.style.strokeDasharray = p.style.strokeDashoffset = ""; return r(); } if (!S.paused) el += (n - last) * S.speed; last = n; const k = Math.min(1, el / 520), e = k < .5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k), q = p.getPointAtLength(L * e); packet.style.transform = `translate(${q.x - 8}px, ${q.y - 8}px)`; if (!wait) p.style.strokeDashoffset = L * (1 - e); if (k >= 1) { packet.style.opacity = 0; p.style.strokeDasharray = p.style.strokeDashoffset = ""; const nd = nodeEl[h.to]; nd.dataset.pulse = ""; setTimeout(() => nd.removeAttribute("data-pulse"), 430); return r(); } setTimeout(f, 16); })(); });
 }
 function well(t, m, hl, tone) { const lines = [...m.head, ...(m.body ? JSON.stringify(m.body, null, 2).split("\n") : [])]; let hit = false; return `<div><span class="section-label">${t}</span><div class="well" tabindex="0" role="region" aria-label="${t}"><code class="code">${lines.map(l => { const on = hl && !hit && l.includes(hl); if (on) hit = true; return `<span class="ln${on ? " hl" : ""}" ${on ? `data-tone="${tone}"` : ""}>${esc(l)}</span>`; }).join("")}</code></div></div>`; }
+/* Kit round 5 (owner 2026-12-07, option A): the step's key facts, only those the step carries. Answered by: the sender of an answer, or the
+   receiver of a call whose answer is in; Decided by: the recorded "by". Each token is decoded right under the raw value that carries it. */
+function factsOf(h) {
+  const c = callOf(S.hops.indexOf(h)), b = h.req.body || {}, by = typeof b.by === "string" && b.by.trim() ? b.by.trim() : typeof b.decision === "string" && b.decision.trim() ? NODES[h.from].name() : null; // a decision step names its sender as the decider (owner 2026-12-07)
+  const ans = h.answers ? NODES[h.from].name() : c && c.own && (c.ans >= 0 || stLine(h.res)) ? NODES[h.to].name() : null;
+  return ans || by ? `<dl class="kv" aria-label="Key facts of this step" data-wn="26f">${ans ? `<dt>Answered by:</dt><dd>${esc(ans)}</dd>` : ""}${by ? `<dt>Decided by:</dt><dd>${esc(by)}</dd>` : ""}</dl>` : "";
+}
+function decodedOf(m) {
+  const toks = [...new Set([...m.head, JSON.stringify(m.body || "")].join("\n").match(/eyJ[\w-]+\.[\w-]+\.[\w-]*/g) || [])];
+  return toks.map(t => { const p = unb64u(t.split(".")[1]); return p ? well("Decoded token (claims)", J([], p), '"act"', "ok") : ""; }).join("");
+}
+const wellDec = (t, m, hl, tone) => { const dec = decodedOf(m); return dec ? `<div style="display:grid;gap:8px;align-content:start">${well(t, m, hl, tone)}${dec}</div>` : well(t, m, hl, tone); };
 /* A step that sent a call: its request, and its answer once there is one. A step that answers a call: that call, then this answer. A step with no call: what was decided. */
 function wellsOf(h) {
   const inReq = JSON.stringify(h.req).includes(h.hl.replaceAll('"', ""));
-  if (reqLine(h)) { const c = callOf(S.hops.indexOf(h)), a = c.ans >= 0 ? S.hops[c.ans].req : stLine(h.res) ? h.res : null; return well("Request", h.req, inReq ? h.hl : null, h.tone) + (a ? well("Response", a, inReq ? null : h.hl, h.tone) : `<div><span class="section-label">Response</span><p class="muted">No answer yet. The AI Gateway is holding the call.</p></div>`); }
-  if (h.answers) return well(`Request (call ${S.hops.indexOf(h.answers) + 1})`, h.answers.req, null, h.tone) + well("Response", h.req, h.hl, h.tone);
+  if (reqLine(h)) { const c = callOf(S.hops.indexOf(h)), a = c.ans >= 0 ? S.hops[c.ans].req : stLine(h.res) ? h.res : null; return wellDec("Request", h.req, inReq ? h.hl : null, h.tone) + (a ? wellDec("Response", a, inReq ? null : h.hl, h.tone) : `<div><span class="section-label">Response</span><p class="muted">No answer yet. The AI Gateway is holding the call.</p></div>`); }
+  if (h.answers) return wellDec(`Request (call ${S.hops.indexOf(h.answers) + 1})`, h.answers.req, null, h.tone) + wellDec("Response", h.req, h.hl, h.tone);
   return well(h.short === "Ask policy" ? "Asked" : "Decided", h.req, h.hl, h.tone);
 }
 function paintCall() { const b = $("#callbar"), h = S.hops[S.cur - 1]; b.hidden = !S.reached || !h; if (b.hidden) return; b.innerHTML = callLine(callOf(S.cur - 1), h.why) + `<span class="chip" data-tone="neutral">Simulated</span>`; }
 function paintDetail() {
   $$("[data-dm]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.dm === S.dm))); const d = $("#d-body"), h = S.hops[S.cur - 1];
-  if (S.dm === "hop") { $("#d-t").textContent = h ? `Step ${S.cur}: ${h.title}` : "Step detail"; d.innerHTML = h ? `<p>${fmt(h.say)}</p><dl class="kv"><dt>From</dt><dd>${esc(NODES[h.from].name())}</dd><dt>To</dt><dd>${esc(NODES[h.to].name())}</dd></dl>${callLine(callOf(S.cur - 1), h.why)}<div class="wells">${wellsOf(h)}</div>` : empty("No steps yet", "Pick a prompt. Each hop's request and response shows here, with the line that decided it marked."); }
+  if (S.dm === "hop") { $("#d-t").textContent = h ? `Step ${S.cur}: ${h.title}` : "Step detail"; d.innerHTML = h ? `<p>${fmt(h.say)}</p><dl class="kv"><dt>From</dt><dd>${esc(NODES[h.from].name())}</dd><dt>To</dt><dd>${esc(NODES[h.to].name())}</dd></dl>${callLine(callOf(S.cur - 1), h.why)}${factsOf(h)}<div class="wells">${wellsOf(h)}</div>` : empty("No steps yet", "Pick a prompt. Each hop's request and response shows here, with the line that decided it marked."); }
   else { const k = S.box; $("#d-t").textContent = k ? NODES[k].name() : "Box detail"; const hs = S.hops.slice(0, S.reached).map((x, i) => [i + 1, x]).filter(([, x]) => x.from === k || x.to === k); d.innerHTML = k ? `<p>${esc(NODES[k].role())}</p>${hs.length ? `<div class="chiprow">${hs.map(([n, x]) => `<button type="button" data-hop="${n}">${n}. ${esc(x.title)}</button>`).join("")}</div>` : `<p class="muted">No hop has reached it in this run.</p>`}` : empty("No box picked", "Click a box in the flow to see what it does and which hops it took part in."); }
 }
 function paintRec() { $("#rr").innerHTML = S.reached ? `<div class="tblwrap"><table><thead><tr><th>Hop</th><th>Who</th><th>What</th><th>API call</th><th>Outcome</th></tr></thead><tbody>${S.hops.slice(0, S.reached).map((h, i) => `<tr><td class="num">${i + 1}</td><td>${esc(NODES[h.from].name())} to ${esc(NODES[h.to].name())}</td><td>${esc(h.title)}</td><td><span class="callcell">${esc(shortCall(i))}</span></td><td><span class="chip" data-tone="${h.tone}">${{ ok: "Allowed", deny: "Refused", wait: "Held", info: "Sent" }[h.tone]}</span></td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">Each hop adds a line here.</p>`; }
@@ -1342,6 +1354,7 @@ const WN = [
   { id: "26t", n: "26", kind: "new", date: "2026-12-06", text: "Topology draws the run as it happens, left to right; boxes not reached yet are dashed.", view: "topology", run: true },
   { id: "26k", n: "26", kind: "new", date: "2026-12-06", text: "Tokens: Run's tokens | Try a change; Encoded | Decoded per token; how they tie together.", view: "tokens", run: true },
   { id: "20", n: "20", kind: "new", date: "2026-12-06", text: "Full screen sits in the view's own bar, never on a row by itself." },
+  { id: "26f", n: "26", kind: "new", date: "2026-12-07", text: "Step detail: Answered by and Decided by facts, and each token decoded right under its raw value (owner option A).", run: true },
   { id: "26r", n: "26", kind: "new", date: "2026-12-06", text: "Run record is a toggle in the evidence header, off by default." },
   { id: "26h", n: "26", kind: "new", date: "2026-12-06", text: "The page holds still during a run; the chat scrolls inside its column." },
   { id: "27", n: "27", kind: "new", date: "2026-12-06", text: "Hold left, then right: drag or wheel scrolls the page, even over a diagram. A right click alone keeps the menu.", view: "topology", run: true },
