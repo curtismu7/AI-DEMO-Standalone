@@ -59,7 +59,10 @@ app.post("/api/recordings/capture", capture.route);                          // 
   - an encoded blob holding any of these;
   - a person name the run held;
   - a forbidden string.
-- What the allowlist cannot see: a value the views need and a rule keeps, but that the lab chose to make identifying (a tool name, a scope name, an identifier-shaped key). Free prose with no rule is never kept. That limit is why a person reviews every recording PR (criterion 30, decision 5).
+- Pass the lab's Mock run as `scrub.mock`: a tool name, a scope beyond `openid profile email address phone offline_access`, a non-catalog hop kind, a path segment off `ROUTE_WORDS`, an extra claim's value or any key off `FIXED_KEYS` is kept only when the Mock run shows the same value at the same key (spec §2a lists the fixed lists with their lines). Without it, those become `[not kept]`, `field-N`, `:id` or `0`.
+- What the allowlist cannot see: a Real value equal to one the Mock run or a fixed list shows, and the value-free keys of `FIXED_KEYS`. Free prose is never kept; a string over 256 characters takes the Mock value or the placeholder. Those limits are why a person reviews every recording PR (criterion 30, decision 5).
+- `findLeaks` reads Mock text too: a lab whose Mock labels read like credentials to the denylist ("no token: the gateway ...") gets its capture refused until that wording or the denylist is adjusted.
+- The use case must be an id (`[A-Za-z0-9._-]`, at most 48 characters); anything else refuses the capture.
 - One file per (use case, params): with two, replay keeps the first by file name and the doctor says which it ignored; `check-recordings` fails the folder.
 - Limits: the capture route answers 413 to a body over 16 KB. A raw run over 256 KB is not recorded, and a single text over 32 KB in it is dropped (`[omitted: N KB of text]`). Replay ignores a recording file over 256 KB, and the scan fails a string over 32 KB or a dotted word over 253 characters (the doctor or CI says which). The scans run in linear time: emails and hosts are judged word by word.
 - `extraClaims` lists claims the lab needs kept beyond the allow-list.

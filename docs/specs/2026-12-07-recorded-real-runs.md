@@ -42,43 +42,65 @@ The browser never holds a Real token (the server redacts it: `shared/hop-detail/
 - **Times.** They are stored relative to the run's start. Replay shifts them to "now", so an `exp` reads as valid, as it did live.
 - **Fail closed.** If, after scrubbing, the output still holds an `eyJ` token that was not re-issued, a UUID that is not a placeholder, an email outside the cast, a hostname on the lab's Real-host list, or any `forbidden-strings` hit, capture refuses with the reason, and nothing is downloaded.
 
-**2a. Scrub model: allowlist (owner decision, 2026-12-07; replaces the denylist rounds).** A recording shows the **shape** of a Real run, not its raw values. The scrubber (`scrub.mjs` `allowlistRun`) keeps a field only when a fixed rule for its key allows it. Every other value takes the made-up (Mock) run's value at the same place, when the lab passes its Mock run for the use case (`scrub.mock`), or else a placeholder (`[not kept]`, `0` for a number). After that, `findLeaks`, the old denylist rules, checks the result as a second layer. If anything real-looking is left, capture refuses, and CI fails a committed file.
+**2a. Scrub model: allowlist (owner decision, 2026-12-07; replaces the denylist rounds; bounded in round 6).** A recording shows the **shape** of a Real run, not its raw values. The scrubber (`shared/recordings/scrub.mjs` `allowlistRun`, :720) keeps a value only when one of two sources vouches for it:
+- **a fixed list** in `scrub.mjs` (below), or
+- **the lab's Mock run** for the same use case (`scrub.mock`, a run or `(useCase, params) => run`). `indexMock` (:424) collects the Mock run's keys, the values under each key (also inside its tokens, JSON strings, form bodies and URL query names), its tools, scopes, hop kinds and actors. A Real value is kept when the Mock run shows the same value under the same key.
 
-What is kept, and the view that renders it. Paths are under `shared/`; hop-detail's `enrichHop` passes every hop field through (`hop-detail/hopDetail.mjs`).
+Every other value takes the Mock run's value at the same place, or else a placeholder (`[not kept]`, `0` for a number, `field-N` for an object key, `field` for a header or form name, `:id` for a path segment). A string longer than 256 characters takes that fallback before any value rule (:615; tokens, JSON and form bodies are parsed first). After that, `findLeaks` (:767), the old denylist rules, checks the result as a second layer: if anything real-looking is left, capture refuses (`scrubRun`, :707), and CI fails a committed file.
+
+**Fixed lists** (`scrub.mjs`; anything not on a list needs the Mock run):
+
+| List | Line | Contents |
+|---|---|---|
+| `VERDICT_SET` | :326 | ok, deny, held, obligation, skip, error |
+| `OUTCOMES` | :340 | PERMIT, DENY, ALLOW, CONSTRAINED, HOLD, STEP_UP, ... (`decision`, `outcome`, upper-cased) |
+| `STATUS_WORDS` | :341 | ok, pending_approval, approved, denied, active, expired, ... plus `OUTCOMES` (lower-cased) |
+| `OAUTH_ERRORS` | :342 | the RFC 6749/6750/8693/9449/9396 error codes, plus unauthorized, forbidden, policy_denied, rate_limited |
+| `CONTENT_TYPES`, `MIMES` | :343-344 | MCP content types (`type`); the MIME types for `Content-Type` and `Accept` |
+| `AMR` | :346 | RFC 8176 values |
+| `JSONRPC_METHODS` | :347 | MCP and A2A methods (`tools/call`, `message/send`, ...) |
+| `GRANTS`, `TOKEN_TYPES` | :348-349 | OAuth grant types and token-type URNs; Bearer, DPoP, N_A |
+| `FIXED_SCOPES` | :350 | openid profile email address phone offline_access (any other scope needs the Mock run) |
+| `ROUTE_WORDS` | :352 | URL path words: as, authorize, token, introspect, revoke, userinfo, jwks, par, ciba, .well-known, mcp, api, v1-v3, oauth2, decision, tools, users, environments, flows, chat, completions, ... |
+| `CATALOG_KINDS` | :359 | the 58 hop kinds of `shared/hop-detail/hop-catalog.json` (a test checks the copy) |
+| `ACTOR_SET` | :366 | the actors of `shared/evidence/lanes.js` |
+| `VALUE_RULES` | :368 | the key-to-list map for the rows above, plus `alg`, `typ`, `htm`, `method`, `jsonrpc` |
+| `numberOk` | :395 | `status`/`status_code`/`code`: integers 100-599; `n`, `answers`: integers 0-999; token counts, `expires_in`, `retry_after`, `max_age`, `interval`: as they are; times: relative; any other number: the Mock value or 0 |
+| `FIXED_KEYS` | :404 | the object keys kept without a Mock run (protocol, header and view keys) |
+
+What is kept, and where the views render it (`shared/` paths; hop-detail's `enrichHop`, `hop-detail/hopDetail.mjs:154`, passes every hop field through):
 
 | Kept | Rule | Rendered by |
 |---|---|---|
-| `n`, `answers` | integers | every view's keys and selection (`evidence/SequenceView.jsx`, `evidence/MovieReel.jsx`, `evidence/RunRecord.jsx`, `agent-run/TopologyView.jsx`); `evidence/calls.js` (answers) |
-| `kind` | `[a-z0-9-]` word, else `step` | `agent-run/governance.js` (check and tool sets), `agent-run/TurnSteps.jsx`, `agent-run/nowLine.js`; catalog kinds in `hop-detail/hop-catalog.json` |
-| `from`, `to` | actor id word, else the Mock hop's, else `unknown` | `evidence/lanes.js` (lanes, `actorOf`) |
-| `verdict` | ok, deny, held, obligation, skip, error | `evidence/lanes.js`, `evidence/RunRecord.jsx`, `agent-run/flowSteps.js`, `agent-run/useRevealedHops.js` |
-| `mock`, `basis` (`inferred`), any boolean | as is | `evidence/StepDetailPanel.jsx`, `agent-run/governance.js` |
-| `tool`, JSON-RPC `params.name`, `result.tool`, `action` | snake_case with `_`, or a tool the run or Mock names | `evidence/CallLine.jsx`, `evidence/MovieReel.jsx`, `agent-run/governance.js` |
-| `stages[].result` | pass, fail, skip (names and notes come from the Mock hop, else `Stage N`) | `evidence/StepDetailPanel.jsx` |
-| `decision.outcome`, `outcome`, body `decision` | an upper-case word (PERMIT, CONSTRAINED) or permit/deny | `evidence/StepDetailPanel.jsx`, `agent-run/AgentColumn.jsx`, `agent-run/EvidenceColumn.jsx` |
-| `request.method`, `jsonrpc`, JSON-RPC `method` | HTTP method; `2.0`; `tools/call`-style | `evidence/calls.js`, `evidence/MovieReel.jsx`, `agent-run/tokenChain.js` (htm binding) |
-| `request.url` and every URL-named field (`url`, `iss`, `aud`, `htu`, `*_uri`, ...) | scheme kept; host: `.example` hosts kept, any other is a placeholder host; path segments kept only when route words (`as`, `token`, `v1`), a UUID becomes a placeholder UUID, anything else `:id`; query names kept, every value `[redacted]` | `evidence/calls.js` (call lines), `agent-run/TokensView.jsx` (aud) |
-| `response.status`, `status`, `status_code`, `code` | number; a status word (`pending_approval`) | `evidence/calls.js`, `evidence/RunRecord.jsx`, `evidence/MovieReel.jsx` |
-| header names; `Content-Type`/`Accept` values | header-name shape; a MIME type | `evidence/calls.js`, `evidence/CallLine.jsx` |
-| `traceparent` | a placeholder trace id | `evidence/StepDetailPanel.jsx` |
-| times (`at`, `t`, `ts`, ...), `*_ms`, `duration`, `latency` | relative to the run's start | replay shifts them (`replay.mjs`) |
-| tokens (`eyJ...`, also after `Bearer`/`DPoP`) | re-issued: header `alg`/`typ`, `kid: recorded`, invalid signature; payload: allow-listed claim **names** only (`ALLOW_CLAIMS`, `VIEW_CLAIMS`, a lab's `extraClaims`) | `agent-run/tokenChain.js`, `agent-run/TokensView.jsx`, `json/JsonPane.jsx` (`DecodedTokens`) |
-| claim values | `iss`/`aud`/`htu`: URL rule; `sub`, `client_id`, `azp`, `act.sub`: stable placeholder UUIDs; `scope`/`scp`: scope names; `exp`/`iat`/`nbf`/`auth_time`: relative; `amr`: short words; `token_type`: URN or Bearer/DPoP/N_A; `cnf`: `recorded`; `jti`, `ath`, `nonce`: placeholders; `sid`: `session-N`; `authorization_details`: `type`, `actions`, URL `locations` only; `extraClaims`: a flag, a number or a short code word | `agent-run/TokensView.jsx` (glossary, act chain, highlighted aud/scope/act/cnf/ath/htu) |
-| `claimDiff.before/after/changed` | the claim rules | `evidence/StepDetailPanel.jsx`, `agent-run/TokensView.jsx` |
-| `kv` | identifier keys; values by the same rules (else the Mock hop's kv value) | `evidence/StepDetailPanel.jsx` |
-| `grant_type`, `*token_type`, `error` | grant URN or word; token-type URN or Bearer/DPoP/N_A; an OAuth error code | the request and response JSON in `evidence/StepDetailPanel.jsx` |
-| token counts (`*_tokens`, `token_count`), `expires_in` | numbers only | the response JSON; the model-gateway labs |
-| cast values | exactly a name or email of the lab's cast (`recordings.config.json`) | anywhere |
-| `label`, `title`, `narrative`, `fact`, `note`, `spec`, `answeredBy`, stage names, decision `by`/`reasons` | the Mock hop's text for the same kind; else `label` is the kind in words and the rest is left out | `evidence/*`, `agent-run/TurnSteps.jsx` |
-| `params` | each value only when it equals the Mock run's params (so replay still matches the Mock chips) or is a cast value | `replay.mjs` match key |
-| `reply` | never the Real prose: the Mock reply for the use case, else a placeholder sentence | `agent-run/AgentColumn.jsx` |
+| `n`, `answers` | `numberOk`, else the hop's position | `evidence/MovieReel.jsx:155`, `evidence/calls.js:126` |
+| `kind` | `CATALOG_KINDS` or a Mock kind, else `step` | `agent-run/governance.js:24,33` |
+| `from`, `to` | `ACTOR_SET` or a Mock actor, else the Mock hop's, else `unknown` | `evidence/lanes.js:38`, `agent-run/TopologyView.jsx:136`, `agent-run/TurnSteps.jsx:21` |
+| `verdict` | `VERDICT_SET` | `evidence/lanes.js:73-74`, `evidence/MovieReel.jsx:75`, `evidence/StepDetailPanel.jsx:141`, `agent-run/flowSteps.js:6` |
+| `tool`, JSON-RPC `params.name`, `action` | a tool the Mock run names (no fixed list) | `evidence/CallLine.jsx:7,18`, `agent-run/governance.js:14,33` |
+| `stages[].result` | pass, fail, skip; names and notes from the Mock hop, else `Stage N` | `evidence/StepDetailPanel.jsx:119-120` |
+| `decision.outcome`, `outcome` | `OUTCOMES`, or the Mock outcome | `evidence/StepDetailPanel.jsx:185`, `evidence/RunRecord.jsx:9` |
+| `request.method`, `jsonrpc`, JSON-RPC `method` | HTTP method; `2.0`; `JSONRPC_METHODS` | `evidence/calls.js:106` |
+| `request.url`, `iss`, `aud`, `htu`, `*_uri`, `authorization_details.locations` | scheme kept; `.example` hosts kept, any other is a placeholder host; a path segment is kept only when it is in `ROUTE_WORDS` or equals the Mock hop's segment at that position (:502), a UUID becomes a placeholder UUID, anything else `:id`; a query name only when a key is allowed, every value `[redacted]` | `evidence/calls.js:18`, `agent-run/TokensView.jsx:315` |
+| `response.status`, `status`, `code` | `numberOk`; `STATUS_WORDS` | `evidence/calls.js:91-92` |
+| header names | in `FIXED_KEYS` or the Mock run; a 2-element `[name, value]` pair keeps its name only under a header-ish key and when it has a header-name shape (:573), else `field` | `evidence/CallLine.jsx:18` |
+| `traceparent` | a placeholder trace id | `evidence/StepDetailPanel.jsx:213` |
+| times | relative to the run's start; epoch seconds within a year of it | replay shifts them (`replay.mjs`) |
+| tokens (`eyJ...`, also after `Bearer`/`DPoP`) | re-issued: header `alg`/`typ`, `kid: recorded`, invalid signature; payload: allow-listed claim **names** only (`ALLOW_CLAIMS`, `VIEW_CLAIMS`, a lab's `extraClaims`) | `agent-run/tokenChain.js:23,120`, `agent-run/TokensView.jsx:315`, `json/JsonPane.jsx:392` |
+| claim values | `iss`/`aud`/`htu`: URL rule; `sub`, `client_id`, `azp`, `act.sub`: stable placeholder UUIDs; `scope`: `FIXED_SCOPES` or a Mock scope; `amr`: `AMR`; `token_type`: `TOKEN_TYPES`; `jti`, `ath`, `nonce`: placeholders; `sid`: `session-N`; `authorization_details`: `type`/`actions` the Mock run shows, URL `locations`; `extraClaims`: a boolean or a value the Mock run shows | `agent-run/TokensView.jsx:315` |
+| `claimDiff`, `kv` | the claim and value rules; a kv key only when allowed, else `field` | `evidence/StepDetailPanel.jsx:121-123` |
+| `label`, `title`, `narrative`, `fact`, `note`, `spec`, `answeredBy`, decision `by`/`reasons` | the Mock hop's text for the same kind; else `label` is the kind in words and `title` is the label | `evidence/MovieReel.jsx:158`, `agent-run/TopologyView.jsx:230` |
+| `params` | a key when allowed; each value only when it equals the Mock run's params or is a cast value | `replay.mjs:49` match key |
+| cast values | exactly a name or email of the lab's cast (`opts.cast`) | anywhere |
+| `reply` | never the Real prose: the Mock reply, else a placeholder sentence | `agent-run/AgentColumn.jsx:27` |
 | secret-named keys | `[write-only]` / `[redacted]` (a token is re-issued) | the request and response JSON |
+| `useCase` | an id (`[A-Za-z0-9._-]`, at most 48), else capture refuses | `replay.mjs` match key |
 
-**Not kept, ever.** Free text (reply prose, tool-result text, error descriptions, notes), names, emails, phone numbers, IBANs, addresses, opaque ids, base64 and other encoded blobs, PEM blocks and cloud keys, header values (other than MIME types and re-issued tokens), query values, unknown claims, object keys that are not identifiers (a UUID, an email, a token or a long digit run as a key becomes `key-N`), and any number that is not a status, count or time. Form bodies (`a=1&b=2`) are read pair by pair, with the same rules.
+**Not kept, ever.** Free text (reply prose, tool-result text, error descriptions, notes), names, emails, phone numbers, IBANs, addresses, opaque ids, base64 and other encoded blobs, PEM blocks and cloud keys, header values (other than MIME types and re-issued tokens), query values, unknown claims, unknown object keys (renamed `field-N`), a tool, scope, kind, actor or status the fixed lists and the Mock run do not show, and any number outside its range. Form bodies (`a=1&b=2`) are read pair by pair, with the same rules.
 
 **Remaining limits (why the reviewer approval of criterion 30 stays).**
-- A value the views need and the rules keep could still be identifying when the lab chose it. Examples: a snake_case tool name, a scope name, or an identifier-shaped object key.
-- `findLeaks` runs on the result, not on the Real input. A shape it does not know is caught only because the allowlist never keeps it.
+- A Real value equal to a value the Mock run or a fixed list shows is kept. A lab that puts a real value in its Mock run vouches for it.
+- An object key in `FIXED_KEYS` is kept whatever the run; only its value is judged.
+- `findLeaks` runs on the result. With a lab's Mock run, Mock text the denylist reads as a credential (a label such as "tools/list with no token: ...") makes capture refuse; such a lab needs its Mock wording or the denylist adjusted before its first capture.
 
 **3. Replay (Mock, automatic).** At start, the lab's Mock server loads `recordings/*.json` through `replay.mjs`. A recording file is `{ format: "recording/1", useCase, params, recordedAt, labVersion, outcome, hops, reply }`. For a Mock run of `(useCase, params)`:
 - an exact match on use case **and** parameters (for example the same flight and cabin) gives the recorded hops, with the outcome and reply of the recording;
