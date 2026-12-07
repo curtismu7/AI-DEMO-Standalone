@@ -253,7 +253,7 @@
 	url = https://github.com/curtismu7/mcp-scanner-lab-lab.git
 [submodule "standalone/pingair-agent-governance-LAB"]
 	path = standalone/pingair-agent-governance-LAB
-	url = https://github.com/curtismu7/pingair-agent-governance-LAB
+	url = https://github.com/curtismu7/pingair-agent-governance-LAB.git
 [submodule "standalone/mfa-admin-mcp-lab"]
 	path = standalone/mfa-admin-mcp-lab
 	url = https://github.com/curtismu7/mfa-admin-mcp-lab.git
