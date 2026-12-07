@@ -1,5 +1,7 @@
 # Agent-run pilot: customer-agent-LAB (chat) and hitl-mfa-lab (runner) spec
 
+> **Superseded in part (2026-12-02):** this document calls the approval lab (hitl-mfa-lab) a "runner". That is no longer the rule: any lab with an agent is a chat, and a hold waits inside the chat (standard criterion 21; `AGENT-RUN-ADOPTION-GUIDE.md` section 8). One Run button is only for a tester or tool with no agent.
+
 **Status:** agreed on decisions 1–3 (owner answered 2026-11-28: shared first then replace; reuse hitl controls; push PR #724); building   **Owner:** curtismu7   **Tier:** 2 (colleagues and the SE cluster use these labs; spec, tests, independent review, owner go before any merge or deploy)
 
 Inputs: `docs/ui-audit-2026-11-27/UI-STANDARD.md` (updated 2026-11-28), `AGENT-TAB-ROLLOUT-PLAN.md`, `shared/agent-run/README.md`, the approved mocks (`agent-ui-mocks/web`, `#1` chat, `#2` runner).
