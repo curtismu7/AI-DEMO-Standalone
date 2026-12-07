@@ -176,6 +176,8 @@ export const NO_REAL_HOSTS = 'realHosts is empty: list the hosts this lab calls 
 // A hop time the scrubber rebased to the run's start. In a JSON body it is written as its number; elsewhere settle() writes the number and
 // lists its JSON pointer in recording.relTimes, so replay shifts exactly those (never a small offset or epoch seconds it left alone).
 class RelTime { constructor(ms) { this.ms = ms; } toJSON() { return this.ms; } }
+// A JSON-string body, walked: settle() writes it back as a string and lists its times as <pointer to the string>#<pointer inside it>.
+class JsonText { constructor(v) { this.v = v; } toJSON() { return JSON.stringify(this.v); } }
 const ptrKey = (k) => String(k).replace(/~/g, '~0').replace(/\//g, '~1');
 export { ptrKey };
 
@@ -433,7 +435,7 @@ export function scrubRun(raw, opts = {}) {
     if (auth && JWT_WHOLE.test(auth[2])) { const r = tok(auth[2]); return r ? `${auth[1]} ${r}` : `${auth[1]} [redacted-jwt]`; }
     const s = value.trim();
     if ((s.startsWith('{') && s.endsWith('}')) || (s.startsWith('[') && s.endsWith(']'))) {
-      try { return JSON.stringify(walk(JSON.parse(s), key, depth + 1, ctx)); } catch { /* not JSON: treat as text */ }
+      try { return new JsonText(walk(JSON.parse(s), key, depth + 1, ctx)); } catch { /* not JSON: treat as text */ }
     }
     // Free text: re-issue embedded tokens (kept aside so redact does not hide them), fake identifiers, then redact the rest.
     const kept = [];
@@ -457,12 +459,14 @@ export function scrubRun(raw, opts = {}) {
   };
   const settle = (v, ptr) => {
     if (v instanceof RelTime) { recording.relTimes.push(ptr); return v.ms; }
+    if (v instanceof JsonText) return JSON.stringify(settle(v.v, `${ptr}#`));
     if (Array.isArray(v)) return v.map((x, i) => settle(x, `${ptr}/${i}`));
     if (v && typeof v === 'object') { for (const kk of Object.keys(v)) v[kk] = settle(v[kk], `${ptr}/${ptrKey(kk)}`); return v; }
     return v;
   };
   recording.hops = settle(recording.hops, '/hops');
   recording.params = settle(recording.params, '/params');
+  recording.reply = settle(recording.reply, '/reply');
   // Fail closed on names too: a real name the scrubber collected must not survive anywhere (cast names and their parts are not real).
   const castParts = new Set(castOf(opts).flatMap((c) => (typeof c.name === 'string' ? [c.name.trim(), ...c.name.trim().split(/\s+/)] : [])));
   const survivors = [...names].filter((n) => n.length >= 3 && !castParts.has(n));

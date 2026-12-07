@@ -63,8 +63,12 @@ function shift(value, nowMs, key = '', depth = 0, ptr = '', rel = new Set()) {
   const k = norm(key);
   if (typeof value === 'number') return rel.has(ptr) ? nowMs + value : value;
   if (typeof value === 'string') {
-    const rel = /^\+(-?\d+)ms$/.exec(value);
-    if (TIME_KEYS.has(k) && rel) return new Date(nowMs + Number(rel[1])).toISOString();
+    // A JSON-string body with rebased times inside (relTimes entries <ptr>#/...): parse, shift, write back.
+    if (rel.size && [...rel].some((r) => r.startsWith(`${ptr}#`))) {
+      try { return JSON.stringify(shift(JSON.parse(value), nowMs, key, depth + 1, `${ptr}#`, rel)); } catch { /* not JSON after all: as text */ }
+    }
+    const relMs = /^\+(-?\d+)ms$/.exec(value);
+    if (TIME_KEYS.has(k) && relMs) return new Date(nowMs + Number(relMs[1])).toISOString();
     return value.replace(JWT_IN_TEXT, (t) => {
       const d = decodeJwt(t);
       if (!d) return t;

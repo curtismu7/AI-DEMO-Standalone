@@ -51,7 +51,7 @@ app.post("/api/recordings/capture", capture.route);                          // 
 - **Re-issued tokens**:
   - Allow-listed claims only (`ALLOW_CLAIMS` plus `extraClaims`; `act` and `may_act` are filtered recursively).
   - `kid: "recorded"` and the signature `base64url("recorded-not-valid")`.
-  - Time claims and hop times (epoch ms) are stored relative to the run's start; `relTimes` lists the JSON pointer of each rebased hop number. Replay shifts exactly those to now: a small offset (`t: 350`) or epoch seconds stay as recorded.
+  - Time claims and hop times (epoch ms) are stored relative to the run's start; `relTimes` lists the JSON pointer of each rebased hop number (inside a JSON-string body: `<pointer to the string>#<pointer inside it>`). Replay shifts exactly those to now: a small offset (`t: 350`) or epoch seconds stay as recorded.
 - **Stable fakes**:
   - UUIDs become `00000000-0000-4000-8000-00000000000N`.
   - Emails and names become the cast.

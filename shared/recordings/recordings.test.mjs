@@ -719,3 +719,13 @@ test('U7 recordings.sha256 pins the hopDetail.mjs that scrub.mjs needs', () => {
   const sha = createHash('sha256').update(fs.readFileSync(path.join(HERE, '../hop-detail/hopDetail.mjs'))).digest('hex');
   assert.match(pin, new RegExp(`^${sha}  \\.\\./hop-detail/hopDetail\\.mjs$`, 'm'));
 });
+
+test('U8 a time inside a JSON-string body is listed in relTimes and shifted on replay', () => {
+  const raw = rawRun();
+  raw.hops.push({ id: 3, kind: 'note', response: { body: JSON.stringify({ ts: START + 700, small: 5 }) } });
+  const rec = scrubRun(raw, OPTS);
+  assert.ok(rec.relTimes.some((p) => p.includes('#')), JSON.stringify(rec.relTimes));
+  const rp = loadRecordings({ dir: labWith([rec]), labVersion: '1.4.0', now: () => day(1), env: {} });
+  const body = JSON.parse(rp.find('UC8', rec.params).hops[2].response.body);
+  assert.deepEqual(body, { ts: day(1).getTime() + 700, small: 5 });
+});
