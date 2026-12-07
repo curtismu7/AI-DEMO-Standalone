@@ -1,6 +1,6 @@
 # Purpose and intent on the lab agent keys and doors spec
 
-**Status:** purpose verified and Active; intent loads on `lab-banking-limited` (2026-12-07), signals not yet observed   **Owner:** Curtis (decides; gives the go for every tenant write)
+**Status:** purpose Active on lab-banking-full; purpose + intent rolled out to the lab MCP keys and lab-* doors (2026-12-07)   **Owner:** Curtis (decides; gives the go for every tenant write)
 
 ## Goal
 The Privilege console shows "declares no purpose" and "carries no intent selection" on most lab agent keys. Give the lab keys a declared purpose and the lab doors an intent selection. Add one Cedar rule that refuses a call outside a key's declared purpose, so a purpose refusal can be shown live, and later wired into `intent-purpose-behaviour-LAB` Real mode (it simulates all three signals today and never touches the tenant).
@@ -87,6 +87,13 @@ The `-full`/`-limited`/`-blocked` meaning (`NAMING-CONVENTION.md`); the HITL hol
 - The gateway warns: (1) "Intent is advisory — require structural corroboration before denying, and prefer review over blocking": a selection alone refuses nothing; (2) the 12-Acting-only key (D3) has "nowhere for a lookalike request to be routed … expect a high false-positive rate".
 - A read carrying `pg_dump` in an argument was served, and no per-request intent result appears in the log. Seeing the signal needs a Cedar policy that reads `context.intents.data_exfiltration` (Candidate first). Not done: it needs a name in the convention and the owner's go.
 - Still on the unreachable `local.ping-devops.com:8597` URL: the other 3 pilot doors, the other 4 pilot keys, the 4 older doors and the 9 older keys.
+
+## Rollout, steps 1-3 (2026-12-07, owner go)
+1. **Encoder repoint:** every intent config on the dead `local.ping-devops.com:8597/v2` (7 doors incl. core `opensearch`, 11 keys) now uses the semantic-cache encoder (TimeoutMS 5000, FailClosed false); 0 left. No AI policy reads `context.intents`, so this changes no allow/deny. Backups `*before-encoder-repoint*`.
+2. **Latency** (`get_investment_accounts`, 20 calls, pool1): `lab-banking-full` median 237 ms with intent off, 236 / 248 / 244 ms with intent on (p90 249-286 ms). The encoder served 65 `/embed` in 4 min, about one per call, all 200. One replica, shared with the semantic cache: watch it if traffic grows.
+3. **`step22_purpose_intent_rollout.py --apply`:** purpose (Apps = the key's key-bound grant apps, Targets/Methods empty) on `lab-opensearch-hitl-key`, `lab-obo-pf-key`, `lab-pftoken-key`, `lab-spiffe-issuer-key`, `lab-a2a-main-key`, `lab-a2a-worker-key`, `lab-agent`, `agg-delegate`, `agg-guest`; 25 intents on those keys (`lab-agent` keeps its own 9) and on `lab-agg-{full,limited,blocked}`, `lab-obo-pf`, `lab-pftoken-{full,limited}`. A re-run changes nothing; `gw-policy-check.sh` on the 6 doors: all nodes agree.
+- Measured before step 3: with no gate, a purpose's `Apps` restricts nothing (limited key with Apps = another door was still served on its own door, 3 tries over 45 s).
+- **Pre-existing, not caused here:** `lab-agent` → `lab-agg-full`/`-limited`, `banking-mcp__get_investment_accounts` returns -32603 "banking-mcp: … Unauthorized". An A/B with `lab-agent` and `lab-agg-full` put back to their pre-today state gave the same error. The aggregate's banking-mcp member fails its upstream auth; not fixed here.
 
 ## Verification plan
 - **V1 Script:** `docs/privilege-env-rebuild/scripts/step21_purpose_intent.py`, dry run by default, `--apply`, backups mode 600, read-back of every object; key values never printed.
