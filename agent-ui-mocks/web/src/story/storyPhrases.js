@@ -85,7 +85,7 @@ export const OUTCOME_WORDS = Object.freeze({ allowed: 'Allowed', narrowed: 'Narr
 // The opening slide's line per chosen prompt (what the visitor will try), and the verdict slide's last line per outcome.
 export const OUTCOME_ASK = Object.freeze({ allowed: 'One request the agent may carry out', narrowed: 'One it may carry out only in part', held: 'One a person must approve first', refused: 'One it must refuse' });
 export const OUTCOME_VERDICT = Object.freeze({
-  allowed: 'Every step that ran let it through.',
+  allowed: 'The run went through.',   // not "every step let it through": an allowed run may include a 401 challenge
   narrowed: 'It went through with less than was asked.',
   held: 'Nothing happens until a person answers.',
   refused: 'The refusal is the control working.',

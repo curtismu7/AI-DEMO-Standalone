@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { buildAutoStory, choosePrompts, runOutcome, decidingHop, chapters, expandInPlace, applyOverrides, toApi, FORMAT } from './autoScript.js';
-import { PHRASES, HOP_FIELDS, KIND_CLASS, NAMES, fieldsIn, phraseFor, nameOf, systemOf } from './storyPhrases.js';
+import { PHRASES, HOP_FIELDS, KIND_CLASS, NAMES, OUTCOME_VERDICT, fieldsIn, phraseFor, nameOf, systemOf } from './storyPhrases.js';
 import { createAutoHost, resolveTarget, firstSentence, clearOfBar } from './autoHost.js';
 import { parseOverrides, CaptionsError } from './captions.js';
 import { unreadable } from './hold.js';
@@ -431,4 +431,15 @@ test('story.css lifts the kit panel by its own token, never a copy of consumer.c
   const rule = css.split('\n').filter((l) => l.includes('.site-panel'));
   assert.ok(rule.some((l) => l.includes('calc(var(--ca-panel-h) - var(--story-bar-room))')), 'height from --ca-panel-h');
   assert.ok(!rule.some((l) => /680px|104px/.test(l)), 'no panel literal');
+});
+
+test('an allowed run that met a 401 challenge: the verdict says "The run went through.", and the gateway that passed it decides, not the challenge', () => {
+  assert.equal(OUTCOME_VERDICT.allowed, 'The run went through.');
+  const run = [
+    { n: 1, kind: 'gateway-check', from: 'bff', to: 'gateway', verdict: 'ok', response: { status: 200 } },
+    { n: 2, kind: 'tools-call-challenge', from: 'agent', to: 'gateway', verdict: 'ok', response: { status: 401 } },
+    { n: 3, kind: 'agent-reply', from: 'agent', to: 'browser', verdict: 'ok' },
+  ];
+  assert.equal(decidingHop(run).n, 1, 'challenge ranks below gateway and check');
+  assert.equal(decidingHop(run.slice(1)).n, 2, 'with no gateway or check hop, the challenge is still above any hop');
 });
