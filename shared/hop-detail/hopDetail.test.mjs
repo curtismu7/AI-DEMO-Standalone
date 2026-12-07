@@ -248,3 +248,41 @@ test('catalog text uses placeholders, not a fixed actor, for the hop\'s sender a
     }
   }
 });
+
+// Kit fixes from review (#1084 split): each failed before its fix.
+test('redact reads a long run of token characters once: 180 KB of eyJ... in well under a second (no quadratic restart)', () => {
+  const run = 'eyJ'.repeat(60000);
+  const t = performance.now();
+  assert.equal(redact(`note ${run}`, 'note'), `note ${run}`);
+  assert.ok(performance.now() - t < 1000, `redact took ${Math.round(performance.now() - t)} ms`);
+  assert.equal(redact(`Bearer ${jwt}`, 'note').includes(jwt), false, 'a JWT in text is still redacted');
+});
+
+test('WRITE_ONLY and TOKEN_KEYS are exported for shared/recordings, which judges a key before the value type', async () => {
+  const m = await import('./hopDetail.mjs');
+  assert.ok(m.WRITE_ONLY instanceof Set && m.WRITE_ONLY.has('client_secret'));
+  assert.ok(m.TOKEN_KEYS instanceof Set && m.TOKEN_KEYS.has('access_token'));
+});
+
+// #1101 round 2, item 1: a JWT glued to a token character (URL-encoded or a prefix) is still redacted, as on main, and still read once.
+test('redact hides a JWT after %20, %3D, _ and - prefixes (main redacted these; the start-of-run lookbehind did not)', () => {
+  for (const p of ['Bearer%20', '/cb?q=%3Fid_token%3D', 'session_', 'x-']) {
+    const out = redact(`see ${p}${jwt} end`, 'note');
+    assert.equal(out.includes(jwt), false, `${p}: ${out}`);
+    assert.ok(out.includes(`${p}[redacted-jwt]`), `${p} keeps its prefix: ${out}`);
+  }
+});
+
+test('validateHop still reports a leftover JWT glued to a %20 prefix', () => {
+  const hop = { verdict: 'ok', spec: { none: true, why: 'w', failure: 'f' }, request: { note: `Bearer%20${jwt}` }, response: {} };
+  assert.ok(validateHop(hop, null).includes('request or response still contains a JWT'));
+});
+
+test('redact stays linear on long dotted runs of token characters: 180 KB in well under a second', () => {
+  for (const run of ['eyJ'.repeat(60000), `x${'eyJab.'.repeat(30000)}`, `${'a'.repeat(90000)}.${'eyJ'.repeat(30000)}`]) {
+    const t = performance.now();
+    redact(`note ${run}`, 'note');
+    const ms = performance.now() - t;
+    assert.ok(ms < 1000, `redact took ${Math.round(ms)} ms on a ${run.length}-char run`);
+  }
+});

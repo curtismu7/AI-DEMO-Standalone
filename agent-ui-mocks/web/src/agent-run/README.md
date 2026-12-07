@@ -86,7 +86,10 @@ import ConsumerViews from "./agent-run/ConsumerViews.jsx";
 import useChatResume from "./agent-run/useChatResume.js";
 import { site } from "./site.js";
 
-useChatResume({ labId: LAB_ID, turns, setTurns, mode, modeKnown: infoLoaded, rebuild: (turn) => rerunInPlace(turn) }); // modeKnown once /api/info answered; Mock only; Real never re-runs
+useChatResume({ labId: LAB_ID, turns, setTurns, mode, modeKnown: infoLoaded, rebuild: (turn, { noHold }) => rerunInPlace(turn, { noHold }) }); // modeKnown once /api/info answered; Mock only; Real never re-runs
+// rebuild is never handed a turn that was on hold (any held step with no hitl-receipt after it), pending, in error or still working. noHold is
+// true only for a turn whose hold was answered: rebuild it from its final result (its steps and reply after approval), never by running up to
+// the hold again. noHold false means the turn never held, so a plain re-run is right.
 const agentEl = <AgentColumn agent={...} turns={turns} live={live} composer={...} /* starter, picker, renderTurn as today */ />;
 return (
   <ConsumerViews labId={LAB_ID} site={site} user={userId} prompts={prompts} busy={busy} onAsk={(text) => say(text)}
