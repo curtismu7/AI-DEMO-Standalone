@@ -14,8 +14,8 @@ keep the old one as fallback).
   `POLARIS_LLM_MODEL`, else `anthropic.Polaris.Model.Smart.Medium`. Otherwise **Anthropic**, unchanged
   (`<PREFIX>_ANTHROPIC_API_KEY`, `<PREFIX>_AGENT_MODEL`). It returns `{ configured, model, provider,
   origin, reason? }`, never a key. `origin` is the one host the lab's netguard must allow for the turn.
-- `turn()` runs the same loop, limits and step shape for both. The Polaris leg uses `fetch` (injectable
-  `fetchImpl`, so the lab passes its netguard fetch) to `POST <base>/chat/completions`, bearer = the agent
+- `turn()` runs the same loop, limits and step shape for both. The Polaris leg uses the lab's netguard fetch
+  (`fetchImpl`, required: without it the call is refused with `500 agent_misconfigured`, never sent by global fetch) to `POST <base>/chat/completions`, bearer = the agent
   key, the lab's one tool as an OpenAI function, tool results as `role:"tool"` messages (a refused run is
   sent as text starting `ERROR:`; OpenAI has no `is_error`). 30 s timeout per call, one retry on a network
   error or 5xx, as the SDK path does. No new dependency.
@@ -30,7 +30,7 @@ keep the old one as fallback).
    text answer; one tool call -> lab tool runs -> result fed back as `role:"tool"` -> final text; unknown tool
    and lab refusal become `ERROR:` tool messages; tool-call limit; HTTP 403/500 -> `502 agent_model_error`
    whose message carries the gateway's error text and never the key; bad JSON in `arguments` -> tool error,
-   no crash.
+   no crash; no `fetchImpl` -> 500 `agent_misconfigured`; a body that times out while being read -> 502.
 2. `agentConfig`: Polaris wins when both variables are set; missing either -> Anthropic as today; `ftp:` or
    non-loopback `http:` -> `configured:false`; no returned field contains either key.
 3. Each of the five labs re-vendors byte-for-byte; its pin test passes; its own suite passes.

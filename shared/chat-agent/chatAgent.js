@@ -84,7 +84,7 @@ export function clipHistory(history, { historyMessages = AGENT_LIMITS.historyMes
 // runs the lab's own flow. The model sees only the schema; the args it passes are validated by the
 // lab's run (a lab throws AgentError(400,'bad_tool_args',…) for a shape it refuses).
 // -> { reply, steps: [{ kind:'tool', args, run }], stopped? }
-// fetchImpl: the lab's netguard fetch, used by the Polaris leg (the Anthropic leg gets it via `sdk`).
+// fetchImpl: the lab's netguard fetch, REQUIRED by the Polaris leg (the Anthropic leg gets it via `sdk`).
 export async function turn({ message, history } = {}, { env = {}, envPrefix = 'TI', runTool, system, modelCallCounter, defaultModel, sdk = Anthropic, fetchImpl } = {}) {
   const cfg = agentConfig(env, { envPrefix, defaultModel });
   if (!cfg.configured) throw new AgentError(503, 'agent_not_configured', cfg.reason);
@@ -140,14 +140,14 @@ async function polarisCall(cfg, env, body, fetchImpl) {
   const headers = { 'content-type': 'application/json', authorization: `Bearer ${String(env.POLARIS_LLM_VIRTUAL_KEY).trim()}` };
   let last;
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    let res;
+    let res, raw;
     try {
-      res = await (fetchImpl ?? fetch)(url, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(AGENT_LIMITS.timeoutMs) });
+      res = await fetchImpl(url, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(AGENT_LIMITS.timeoutMs) });
+      raw = await res.text(); // the timeout also covers reading the body
     } catch (e) {
-      last = e?.name === 'TimeoutError' ? `no answer within ${AGENT_LIMITS.timeoutMs / 1000} s` : (e?.message ?? 'network error');
+      last = ['TimeoutError', 'AbortError'].includes(e?.name) ? `no answer within ${AGENT_LIMITS.timeoutMs / 1000} s` : (e?.message ?? 'network error');
       continue;
     }
-    const raw = await res.text();
     let j; try { j = JSON.parse(raw); } catch { j = null; }
     if (res.ok && j) return j;
     last = `HTTP ${res.status}: ${String(j?.error?.message ?? j?.message ?? raw).slice(0, 300)}`;
@@ -157,6 +157,8 @@ async function polarisCall(cfg, env, body, fetchImpl) {
 }
 
 async function polarisTurn({ message, history }, { env, cfg, runTool, system, modelCallCounter, fetchImpl }) {
+  // The lab's netguard fetch is required: global fetch would leave the machine outside the netguard.
+  if (typeof fetchImpl !== 'function') throw new AgentError(500, 'agent_misconfigured', 'The lab did not pass its netguard fetch (fetchImpl) to the agent loop, so the Polaris call is refused.');
   const messages = [
     ...(system ? [{ role: 'system', content: String(system) }] : []),
     ...clipHistory(history).map(m => ({ role: m.role, content: m.content[0].text })),

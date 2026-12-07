@@ -129,3 +129,19 @@ test('turn (Polaris): a 5xx or a network error is retried once, then 502', async
     (e) => e.status === 502 && e.code === 'agent_model_error' && !e.message.includes(KEY));
   assert.equal(g.calls.length, 2);
 });
+
+test('turn (Polaris): without the lab netguard fetch it refuses rather than use global fetch', async () => {
+  await assert.rejects(() => turn({ message: 'hi' }, { env: POL, runTool: TOOL }),
+    (e) => e instanceof AgentError && e.status === 500 && e.code === 'agent_misconfigured');
+});
+
+test('turn (Polaris): a body that fails while being read is a 502 (retried once), never a raw error', async () => {
+  let n = 0;
+  const slowBody = async () => {
+    n += 1;
+    return { ok: true, status: 200, text: async () => { const e = new Error('The operation was aborted due to timeout'); e.name = 'TimeoutError'; throw e; } };
+  };
+  await assert.rejects(() => turn({ message: 'hi' }, { env: POL, runTool: TOOL, fetchImpl: slowBody }),
+    (e) => e instanceof AgentError && e.status === 502 && e.code === 'agent_model_error' && /no answer within/.test(e.message));
+  assert.equal(n, 2);
+});
