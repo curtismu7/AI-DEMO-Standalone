@@ -16,7 +16,7 @@ Read docs/HANDOFF-2026-12-07-consumer-agent-ui.md on AI-DEMO-Standalone main. Ch
 Phase A (shared kit + standard) is one Claude agent's job. Phase B is one PR per lab, all labs in parallel, each in its own worktree, after Phase A has merged.
 Take the lab named in your claim row in ~/Development/AGENT-UI-SWEEP-TRACKER.md section 4c. Report the PR link, test counts, the checks' output, screenshot paths, every BLOCKED item and the line "Doors for the owner: <names, or none>".
 You cannot ask questions: write BLOCKED with the question and continue with the next step that does not depend on it.
-GitHub account curtismu7 only, no AI attribution, explicit staging, never force-push, never edit a vendored copy, Mock only, never merge. Tests first.
+GitHub account curtismu7 only, no AI attribution, explicit staging, never force-push, never edit a vendored copy, your own runs Mock or stubbed, never merge. Real mode is mandatory: wire and stub-test the lab's Real path in every view (section 3). Tests first.
 ```
 
 ## 0. Gates and what "done" means
@@ -38,6 +38,7 @@ GitHub account curtismu7 only, no AI attribution, explicit staging, never force-
 3. The lab opens on its **site** with the agent docked in a corner panel; **Expand** gives the full-page chat; **Show details** gives today's agent + evidence page on the same run; **Consumer view** returns.
 4. Full test suite green, counts pasted in the PR; e2e green; ui-patterns, gitleaks and forbidden-strings green.
 5. Section 5's browser checklist done in Mock, light and dark, 1600px and 375px; screenshots read by you.
+5a. **Real wired and stub-tested** in every view (section 3), with the PR's Real check section filled in; done only when the owner's live Real check passes or is waived.
 6. The lab's row updated in `~/Development/UI-STANDARD-STATUS.md` and in the tracker. Not merged.
 
 **All at once (owner):** every Phase B PR is opened in the same wave, from the same A2 commit, so the fleet changes in one step. The owner merges them; then one meta PR bumps every submodule pin together (Claude, after the last lab merges).
@@ -60,7 +61,7 @@ Repeat these to any subagent you start.
 4. **Stage files by name.** Never `git add -A` or `git add .`.
 5. **Never** force-push, `git stash`, `pkill -f`, or kill a process by port. Stop only a process you started, by the PID you wrote down. `git fetch` and re-read the PR head right before every push.
 6. **No AI attribution anywhere:** no `Co-Authored-By` trailer and no "Generated with ..." line, in commits, PR bodies, comments or files.
-7. **Mock only, isolated.** Every test run, server and browser run: `T=$(mktemp -d); HOME=$T STANDALONE_ENV=$T/none.env <command>`. Read `GET /api/info` first from a server you started; it must say `source: mock`. Never switch a lab to Real and never call a tenant.
+7. **Your own runs are Mock or stubbed, isolated** (Real is still mandatory to wire and test with stubs: section 3). Every test run, server and browser run: `T=$(mktemp -d); HOME=$T STANDALONE_ENV=$T/none.env <command>`. Read `GET /api/info` first from a server you started; it must say `source: mock`. Never run a lab live in Real and never call a tenant (Real-mode tests with every upstream stubbed are required: section 3).
 8. **Heavy work goes to the MacBook Air:** `air-test <worktree> -- <command>`. It syncs only tracked files, so `git add` new files first. On exit 3, run locally one heavy command at a time and say so in the PR.
 9. **Never rebuild, restart or stop a container you did not start.** Docker is OrbStack only. Rebuilding a lab after merge is the owner's step, through the Demo Shelf.
 10. **Never merge.** Never touch a worktree, branch or uncommitted file you did not create.
@@ -223,7 +224,28 @@ Claim your row in tracker section 4c (create it in Phase A with one row per D1 l
 
 ## 3. Privilege doors and Real mode
 
-N/A: this work touches no Privilege door and stays in Mock. In your report, add the line `Doors for the owner: <names, or none>` (the sweep handoff's §2.5 wording, #1071), so the owner can run `~/Development/AI-DEMO2/scripts/gw-policy-check.sh <door>` before the first Real take. Do not run it yourself.
+**Real mode is mandatory (owner, 2026-12-07: "Make sure we are wiring real mode on the sweep as well. Its mandatory").** Every lab PR wires and tests its **Real** path through the new UI, not Mock only. Mock-only work is not done.
+1. **Same UI, both modes.** In Real, the run shows in every view the PR touches (the site panel, the full page and the details page with the five evidence views), with Real hops, tokens redacted as the server already does (`hop-detail` `redact`), and the mode notice and badge reading REAL. Show details shows the same Real run; nothing re-runs.
+2. **The Real-only rules hold:**
+   - a reload never re-runs a Real turn, and a held or working turn is never restored (29.9);
+   - Start over denies a held call first, with the product's own deny (criterion 25);
+   - the recordings capture route exists only in Real (B7);
+   - Story's Play for me never approves a hold in Real (B8);
+   - the netguard allows only the lab's own Real hosts, and only during a Real run.
+3. **Tested with stubs, never live by you.** Add Real-mode tests that drive the lab server with its upstreams stubbed (the lab's existing fake `fetch` or Real test harness; build one if the lab has none). Cover, where the lab has them:
+   - an allowed, a refused and a held use case, each with the right outcome and Real hops whose tokens are redacted;
+   - no unexpected host contacted;
+   - one web render per view with `/api/info` stubbed to `source: real`.
+   A test that passes in Mock and Real alike is not a Real test: it must fail if the Real branch is removed.
+4. **Broken or missing Real is in scope.** If the lab's Real path does not work today, wire it. If it needs a tenant object, a door, a key or a credential that does not exist, do not create one: write `BLOCKED: owner, Real needs <object>` with the name it should have under `AI-DEMO2/privilege/NAMING-CONVENTION.md`, and finish the rest.
+5. **The owner's live check closes it.** You never run live Real (no tenant, no MFA tap). In the PR, add a **Real check** section:
+   - the doors (`Doors for the owner: ...`);
+   - the `.env` variable **names** Real needs (never values);
+   - the exact prompts to type;
+   - the outcome each must give.
+   The owner runs `~/Development/AI-DEMO2/scripts/gw-policy-check.sh <door>` and those prompts. The PR is not done until the owner reports the Real check passed, or waives it in the PR.
+
+Privilege doors: you never call one. In your report, add the line `Doors for the owner: <names, or none>` (the sweep handoff's §2.5 wording, #1071), so the owner can run `~/Development/AI-DEMO2/scripts/gw-policy-check.sh <door>` before the first Real take. Do not run it yourself.
 
 Out of scope here: **Polaris writing the agent's reply in Real** (owner decision 2026-12-07). It has its own spec and handoff. Do not add any LLM call in this work.
 
