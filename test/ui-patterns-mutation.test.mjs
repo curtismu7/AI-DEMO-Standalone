@@ -77,6 +77,14 @@ const Y1_AUTO = { 'web/src/story/autoScript.js': 'export {};\n', 'web/src/prompt
 // U1 helpers: the vendored ConsumerViews.jsx that switches U1 on, and the fixture's CSS without its own .shell-bar rules.
 const CV = { 'web/src/agent-run/ConsumerViews.jsx': 'export default function ConsumerViews() { return null; }\n' };
 const noShellCss = (c) => c.split('\n').filter((l) => !l.startsWith('.shell-bar')).join('\n');
+const U1_KIT_SHEETS = Object.fromEntries([
+  ['web/src/top-menu/top-menu.css', 'shared/top-menu/top-menu.css'],
+  ['web/src/components/VerifyMark.css', 'shared/verify-mark/VerifyMark.css'],
+].map(([to, from]) => [to, fs.readFileSync(path.resolve(HERE, '..', from), 'utf8')]));
+const U1_KIT_IMPORTS = {
+  'web/src/app.css': noShellCss,
+  'web/src/main.jsx': sub('import "./app.css";', 'import "./app.css";\nimport "./top-menu/top-menu.css";\nimport "./components/VerifyMark.css";'),
+};
 
 // [rule, fixture, edits, extra files, expected status, label, other rules that may legitimately drift with it]
 const CASES = [
@@ -103,10 +111,16 @@ const CASES = [
   ['T1', 'clean-static', { [CSS]: append('.x { background: hsl(280 70% 50%); }') }, {}, 'DRIFT', 'purple hsl'],
   // U1 one change, one file (kit round 6, criterion 29; handoff 2a rule 6): judged once the lab vendors ConsumerViews.jsx. A lab on the kit draws its bar
   // with ShellBar, so the fixture's own .shell-bar rules go first (noShellCss); each case then adds exactly one hit.
-  ['U1', 'clean-react', { 'web/src/app.css': (c) => `${noShellCss(c)}\n.ca .turn__said { padding: 0; }\n` }, CV, 'DRIFT', 'a lab rule on the consumer skin (.ca)', ['P1']],
-  ['U1', 'clean-react', { 'web/src/app.css': (c) => `${noShellCss(c)}\n.site-panel { width: 300px; }\n` }, CV, 'DRIFT', 'a lab rule on the site (.site-*)', ['P1']],
-  ['U1', 'clean-react', { 'web/src/app.css': noShellCss }, { ...CV, 'web/src/clean/SiteHome.jsx': 'export default function SiteHome() { return null; }\n' }, 'DRIFT', 'a lab copy of SiteHome.jsx outside the vendored folder', ['P1']],
-  ['U1', 'clean-react', { 'web/src/app.css': noShellCss, 'web/src/pages/Home.jsx': sub('<button type="button" className="primary">Run</button>', '<div data-view="clean"><button type="button" className="primary">Run</button></div>') }, CV, 'DRIFT', 'a lab data-view wrapper', ['P1']],
+  ['U1', 'clean-react', U1_KIT_IMPORTS, { ...CV, ...U1_KIT_SHEETS }, 'PASS', 'byte-identical shared top-menu and VerifyMark sheets are not lab-owned overrides', ['P1', 'T5']],
+  ['U1', 'clean-react', { ...U1_KIT_IMPORTS, 'web/src/main.jsx': (src) => sub('import "./components/VerifyMark.css";', 'import "./components/VerifyMark.css";\nimport "./top-menu/lab.css";')(U1_KIT_IMPORTS['web/src/main.jsx'](src)) }, { ...CV, ...U1_KIT_SHEETS, 'web/src/top-menu/lab.css': '.agentcol { padding: 0; }\n' }, 'DRIFT', 'an extra lab sheet inside the top-menu folder is judged', ['P1', 'T5']],
+  ['U1', 'clean-react', U1_KIT_IMPORTS, { ...CV, ...U1_KIT_SHEETS, 'web/src/top-menu/top-menu.css': `${U1_KIT_SHEETS['web/src/top-menu/top-menu.css']}\n.turn { padding: 0; }\n` }, 'DRIFT', 'a changed byte inside the pinned top-menu sheet loses the exemption', ['P1', 'T5']],
+  ['U1', 'clean-react', { ...U1_KIT_IMPORTS, 'web/src/app.css': (c) => `${noShellCss(c)}\n.composer { padding: 0; }\n` }, { ...CV, 'web/src/top-menu/lab/VerifyMark.css': U1_KIT_SHEETS['web/src/components/VerifyMark.css'] }, 'DRIFT', 'a misplaced shared VerifyMark sheet does not exempt lab CSS', ['P1', 'T5']],
+  ['U1', 'clean-react', { 'web/src/app.css': (c) => `${noShellCss(c)}\n.shell-bar { padding: 0; }\n` }, CV, 'DRIFT', 'a lab shell-bar rule outside the vendored folders', ['P1', 'T5']],
+  ['U1', 'clean-react', { 'web/src/app.css': (c) => `${noShellCss(c)}\n.top-menu { padding: 0; }\n` }, CV, 'DRIFT', 'a lab top-menu rule outside the vendored folders', ['P1', 'T5']],
+  ['U1', 'clean-react', { 'web/src/app.css': (c) => `${noShellCss(c)}\n.ca .turn__said { padding: 0; }\n` }, CV, 'DRIFT', 'a lab rule on the consumer skin (.ca)', ['P1', 'T5']],
+  ['U1', 'clean-react', { 'web/src/app.css': (c) => `${noShellCss(c)}\n.site-panel { width: 300px; }\n` }, CV, 'DRIFT', 'a lab rule on the site (.site-*)', ['P1', 'T5']],
+  ['U1', 'clean-react', { 'web/src/app.css': noShellCss }, { ...CV, 'web/src/clean/SiteHome.jsx': 'export default function SiteHome() { return null; }\n' }, 'DRIFT', 'a lab copy of SiteHome.jsx outside the vendored folder', ['P1', 'T5']],
+  ['U1', 'clean-react', { 'web/src/app.css': noShellCss, 'web/src/pages/Home.jsx': sub('<button type="button" className="primary">Run</button>', '<div data-view="clean"><button type="button" className="primary">Run</button></div>') }, CV, 'DRIFT', 'a lab data-view wrapper', ['P1', 'T5']],
   ['U1', 'clean-react', { 'web/src/app.css': append('.ca .turn__said { padding: 0; }') }, {}, 'PASS', 'not judged before the lab vendors ConsumerViews.jsx (kit round 6)'],
   ['U1', 'clean-react', { 'web/src/app.css': (c) => `${noShellCss(c)}\n.cards .sitemap .turnstile { padding: 0; }\n` }, CV, 'PASS', 'a name that only starts with the same letters is the lab own', ['P1']],
   // K1 token reach (kit round 6 A0, 2026-12-07): advisory, so a finding is a WARN with a count, never a DRIFT.
