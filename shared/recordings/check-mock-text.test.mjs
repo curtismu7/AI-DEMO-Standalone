@@ -6,10 +6,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { checkMockText } from './check-mock-text.mjs';
-import { allowlistRun, scrubRun, isPlaceholderUuid } from './scrub.mjs';
+import { allowlistRun, scrubRun, isPlaceholderUuid, ScrubError } from './scrub.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const START = Date.UTC(2026, 11, 7, 15);
@@ -47,7 +47,7 @@ test('X1 check-mock-text lists each Mock string findLeaks refuses, with its path
     ['recording.hops[0].title', 'a secret-named value (credential)'],
     ['recording.hops[1].spec.refs[0].title', 'a bearer token (credential)'],
   ]);
-  assert.equal(rows['pingair-agent-governance'][0].text, '"tools/list with no token: the gateway answers 401"', 'the Mock string is shown, to reword it');
+  assert.equal(rows['pingair-agent-governance'][0].text, '"tools/list with no token: [redacted] gateway answers 401"', 'the Mock prose is shown, the credential-shaped part hidden');
   assert.deepEqual(rows['poppy-demo'].map((r) => [r.where, r.rule]), [['recording.hops[0].spec.mandate', 'a secret-named value (credential)']]);
   assert.deepEqual(rows['hitl-mfa-lab'].map((r) => [r.where, r.rule]), [['recording.hops[0].request.text', 'a credential header (credential)']]);
   for (const lab of LABS) assert.deepEqual(checkMockText([shaped(lab, true)], CONFIG), [], `${lab} reworded`);
@@ -79,4 +79,51 @@ test('X3 the CLI reads the lab config and its mockRuns module, prints each refus
     fs.rmSync(dir, { recursive: true, force: true });
   }
   assert.throws(() => execFileSync(process.execPath, [path.join(HERE, 'check-mock-text.mjs')], { stdio: 'pipe' }), (e) => e.status === 2);
+});
+
+// ---------- Follow-ups 2 (Peer 87): no value is printed, the fallback rule is proven, the use-case message reads plainly ----------
+test('Y1 check-mock-text prints path and rule only; Mock prose is shown with credentials hidden; a planted value never reaches stdout or stderr', () => {
+  const plant = ['Pl4nted', 'Zz9', 'Qx7Wv'].join('');
+  const email = ['plant', 'ed'].join('') + '@' + ['corp', 'real', 'example-co'].join('-') + '.com';
+  const host = ['api', 'internal-real', 'net'].join('.');
+  const run = { useCase: 'leaky', params: {}, startedAt: START, outcome: 'PERMIT', reply: 'ok', hops: [
+    { n: 1, kind: 'tool-call', from: 'agent', to: 'gateway', verdict: 'ok', label: `Agent signs in with password: ${plant}A`,
+      request: { method: 'POST', url: `https://${host}/v1/x`, headers: { 'X-Api-Key': `${plant}B`, Authorization: `Bearer ${plant}C` }, note: `mail ${email}` },
+      response: { status: 200, body: { owner: email, ref: madeUuid(5) } } },
+  ] };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mocktext-'));
+  fs.mkdirSync(path.join(dir, 'recordings'));
+  fs.writeFileSync(path.join(dir, 'recordings', 'recordings.config.json'), JSON.stringify({ ...CONFIG, realHosts: [host], mockRuns: 'runs.mjs' }));
+  fs.writeFileSync(path.join(dir, 'runs.mjs'), `export const mockRuns = () => [${JSON.stringify(run)}];\n`);
+  fs.writeFileSync(path.join(dir, 'broken.mjs'), `throw new Error('cannot read ${plant}D from .env');\n`);
+  const cli = (cfg) => {
+    if (cfg) fs.writeFileSync(path.join(dir, 'recordings', 'recordings.config.json'), JSON.stringify({ ...CONFIG, realHosts: [host], mockRuns: cfg }));
+    const r = spawnSync(process.execPath, [path.join(HERE, 'check-mock-text.mjs'), dir], { encoding: 'utf8' });
+    return { code: r.status, all: `${r.stdout}\n${r.stderr}` };
+  };
+  const a = cli();
+  assert.equal(a.code, 1, a.all);
+  for (const s of [plant, email, host, madeUuid(5)]) assert.ok(!a.all.includes(s), `never printed: ${s.slice(0, 3)}...`);
+  assert.match(a.all, /hops\[0\]\.label {2}\[a secret-named value \(credential\)\] {2}"Agent signs in with password: \[redacted\]"/, 'Mock prose is shown, its credential hidden');
+  assert.match(a.all, /hops\[0\]\.request\.url {2}\[a Real host\]\n/, 'a host: path and rule only');
+  assert.match(a.all, /hops\[0\]\.response\.body\.owner {2}\[an email outside the cast\]\n/, 'an email: path and rule only');
+  const b = cli('broken.mjs');
+  assert.equal(b.code, 2);
+  assert.ok(!b.all.includes(plant), 'an error from the lab module is not echoed');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('Y2 a Mock UUID borrowed as the fallback for an opaque Real value becomes a placeholder UUID (the fallback rule, not the UUID-string rule)', () => {
+  const mock = shaped('poppy-demo', true);
+  const real = structuredClone(mock); real.hops[0].request.session.payload.jti = 'abc-opaque-1';
+  const rec = scrubRun(real, { ...CONFIG, mock, now: () => new Date(START) });
+  assert.ok(isPlaceholderUuid(rec.hops[0].request.session.payload.jti));
+  assert.ok(!JSON.stringify(rec).includes(madeUuid(7)) && !JSON.stringify(rec).includes('abc-opaque-1'));
+});
+
+test('Y4 a use case that is not an id is refused with a message a lab author can act on, without echoing it', () => {
+  const run = { ...shaped('hitl-mfa-lab', true), useCase: 'privilege-hitl-hold-approved (UC transfer 600)' };
+  assert.throws(() => allowlistRun(run, { ...CONFIG, mock: run }), (e) => e instanceof ScrubError
+    && /pass the lab's replay id as useCase \(the key Mock uses to find this run, such as UC8 or book-flight\)/.test(e.message)
+    && /1 to 48 letters, digits, dots, dashes or underscores/.test(e.message) && !e.message.includes('UC transfer'));
 });

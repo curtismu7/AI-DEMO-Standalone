@@ -154,7 +154,7 @@ const CRED_RULES = [
   ['a secret query parameter', /([?&;](?:key|sig|signature|x-amz-signature|x-goog-signature|x-amz-credential)=)([^&#\s"']+)/gi, (m, pfx, v) => (safeValue(v) ? m : `${pfx}[redacted]`)],
   ['a secret-named value', /("(?:token|pass|sid|session)"\s*:\s*)("(?:[^"\\]|\\.){0,2048}")/gi, (m, pfx, v) => (safeValue(v) ? m : `${pfx}"[redacted]"`)],
 ];
-const scrubCreds = (s) => CRED_RULES.reduce((out, [, re, r]) => out.replace(re, r), s);
+export const scrubCreds = (s) => CRED_RULES.reduce((out, [, re, r]) => out.replace(re, r), s);
 // Percent-encoded runs (login_hint=dana%40corp.example): decoded, scrubbed and re-encoded; scanned decoded too.
 // One pass over runs of URL characters (linear: a quantified %XX pattern backtracks quadratically on long text); only runs holding a %XX count.
 const PCT_RUN = /[A-Za-z0-9._~!*'()+%-]+/g;
@@ -724,7 +724,7 @@ export function allowlistRun(raw, opts = {}) {
   if (raw.inFlight) throw new ScrubError('the run is still in flight: record it when it has finished');
   if (!raw.useCase) throw new ScrubError('the run has no use case');
   // The use case is the replay key a lab's code sets (UC8, sample-poppy-session): an id, never text a person typed.
-  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$/.test(String(raw.useCase))) throw new ScrubError('capture refused: the use case is not an id (letters, digits, . _ -; at most 48)');
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$/.test(String(raw.useCase))) throw new ScrubError("capture refused: pass the lab's replay id as useCase (the key Mock uses to find this run, such as UC8 or book-flight), not a description: 1 to 48 letters, digits, dots, dashes or underscores, starting with a letter or digit");
   if (!hasRealHosts(opts.realHosts)) throw new ScrubError(`capture refused: ${NO_REAL_HOSTS}`);
   let size = 0;
   try { size = JSON.stringify({ hops: raw.hops, reply: raw.reply, params: raw.params }).length; } catch { throw new ScrubError('capture refused: the run cannot be read as JSON'); }
