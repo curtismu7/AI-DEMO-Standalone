@@ -125,6 +125,7 @@ Build order runs top to bottom. Packages in the same phase can run in parallel.
 - **D5:** `shared/evidence` has no pin file, although `test/ui-patterns-agent-run-vendored.test.mjs` says it is pinned "like agent-run". Add one in WP-C, or leave it as is.
 - **D6:** the header's brand and nav are lab-owned markup. A one-row header and a phone sheet holding nav need either a `nav` prop or slot on TopMenu, or `.shell-bar` rules. Those rules can go in `top-menu.css` (wave 4 scope), not the wave 1 sheet.
 - **D7:** the shared diagram control bar (4.10) is in the caller's wave 4 list but not in spec §6 wave 4 (header and story only). It needs the owner's go to be in scope.
+- **Kit round 6, consumer first (2026-12-07, criterion 29):** the reference build is curtismu7/pingair-agent-governance-LAB **#101** (draft, branch `mock/clean-first`; read it, do not copy it blind). Its lab-local pieces moved into `shared/agent-run/` (`ConsumerViews.jsx`, `SiteHome.jsx`, `ConsumerStarter.jsx`, `consumer.css`, `useStartView.js`, `chatResume.js`, `useChatResume.js`); its `ConsumerBar` and `ThemeSwitch` were dropped for `ShellBar` + the View menu. Spec `docs/specs/2026-12-07-consumer-first-standard.md`, handoff `docs/HANDOFF-2026-12-07-consumer-agent-ui.md`.
 
 ## 6. Pre-existing gaps noticed (not wave 2 or 4 work unless touched)
 

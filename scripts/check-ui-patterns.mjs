@@ -50,6 +50,10 @@
  *   M1  Mock / Real toggle on the page, wired to /api/mode
  *   C1  token contrast: primary gradient, chips, muted text, borders, focus ring on content and on the dark shell bar
  *       (>= 4.5 text, >= 3 non-text)
+ *   U1  one change, one file (kit round 6): once a lab vendors agent-run/ConsumerViews.jsx, the consumer look is the kit's only
+ *       (no lab .ca/.site/.agentcol/.turn/.composer/.shell-bar/.top-menu rules, kit file copies, data-view or chat-store calls)
+ *   K1  token reach (advisory, WARN + count): own-CSS colours, font sizes and radii read shared tokens; --token-reach
+ *       prints the count per lab
  *
  * ALLOWLIST (scripts/ui-pattern-converted.txt, one `<app>/<page>` per line): a DRIFT on an enforced page FAILS
  * (exit 1); every other page is advisory and only reported. Convert a page, then add its line in the same PR.
@@ -76,6 +80,7 @@
  *     --verbose           every rule row for every page
  *     --require-checkout  an allowlisted app that is not checked out fails (CI)
  *     --rules             print the rule ids and what they mean
+ *     --token-reach       per-lab count of K1 literals (own-CSS colours, font sizes, radii not read from a shared token)
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -117,6 +122,8 @@ export const RULES = {
   S1: 'no border-left / border-right wider than 1px anywhere (final UI standard 2026-11-29: notices use a full tinted border, no side stripes)',
   T5: 'type floor 0.8125rem (13px) and rem only in shared component CSS (final UI standard 2026-11-29)',
   C2: 'every .chip[data-tone] carries visible text; an empty or icon-only tone chip is DRIFT (final UI standard 2026-11-29)',
+  U1: 'one change, one file (criterion 29, kit round 6): once a lab vendors ConsumerViews.jsx, no lab CSS rule on .ca, .site, .agentcol, .turn, .composer, .shell-bar or .top-menu, no lab copy of a consumer kit file, and no data-view, SiteHome, useStartView or saveChat/loadChat/clearChat outside the vendored agent-run folder',
+  K1: 'token reach (advisory, WARN with a count): in own CSS every colour, background, border, fill, stroke, font-size and border-radius value reads a shared token through var(); a lab custom property holding a literal counts as a literal (kit round 6 A0, 2026-12-07)',
 };
 export const RULE_IDS = Object.keys(RULES);
 // Rules reported as DRIFT but NOT yet failing an enforced page (owner, 2026-11-14): J1 (JSON panes, Rule 24) lands before the labs have migrated and
@@ -149,8 +156,8 @@ const hasConversionRecord = (dir) => {
 };
 // Hashes of every version the shared sheet has had (scripts/ui-sheet-versions.txt; UI_SHEET_VERSIONS points tests elsewhere).
 // An unreadable list excuses nothing.
-let sheetVersions = null;
-const isPastSheet = (raw) => {
+let sheetVersions = null; // [{ hash, date }] in file order, oldest first
+const loadSheetVersions = () => {
   if (!sheetVersions) {
     let text = '';
     try {
@@ -158,12 +165,30 @@ const isPastSheet = (raw) => {
     } catch {
       /* excuses nothing */
     }
-    sheetVersions = new Set(text.split('\n').map((l) => l.split(/\s+/)[0]).filter((h) => /^[0-9a-f]{64}$/.test(h)));
+    sheetVersions = text.split('\n').map((l) => l.trim().split(/\s+/)).filter(([h]) => /^[0-9a-f]{64}$/.test(h)).map(([hash, date]) => ({ hash, date }));
   }
-  return sheetVersions.has(crypto.createHash('sha256').update(raw).digest('hex'));
+  return sheetVersions;
 };
+const sheetHash = (raw) => crypto.createHash('sha256').update(raw).digest('hex');
+const isPastSheet = (raw) => loadSheetVersions().some((v) => v.hash === sheetHash(raw));
+// Grace window (owner, 2026-12-07): for GRACE_DAYS after the shared sheet changes (the date on the current version's line),
+// a copy of the version just before it is excused even in a converted lab, so meta merges first and the fleet re-copies
+// in its own PR. Returns the re-copy deadline (YYYY-MM-DD) or null. An older copy, a hand edit or a bad date gets none.
+export const GRACE_DAYS = 14;
+const PREV_SHEET = 'is the previous shared version';
+const graceDeadline = (raw, canon) => {
+  const list = loadSheetVersions();
+  const i = list.findIndex((v) => v.hash === sheetHash(canon));
+  if (i < 1 || list[i - 1].hash !== sheetHash(raw) || !/^\d{4}-\d{2}-\d{2}$/.test(list[i].date || '')) return null;
+  const changed = Date.parse(`${list[i].date}T00:00:00Z`);
+  if (Number.isNaN(changed)) return null;
+  const until = new Date(changed + GRACE_DAYS * 86400000).toISOString().slice(0, 10);
+  const today = /^\d{4}-\d{2}-\d{2}$/.test(process.env.UI_SHEET_TODAY || '') ? process.env.UI_SHEET_TODAY : new Date().toISOString().slice(0, 10);
+  return today <= until ? until : null;
+};
+const inGrace = (r) => r.rule === 'V1' && r.status === 'DRIFT' && r.locs.length > 0 && r.locs.every((l) => l.msg.startsWith(PREV_SHEET));
 const waitsForConversion = (r) => r.status === 'DRIFT' && r.locs.length > 0 && (
-  (r.rule === 'V1' && r.locs.every((l) => l.msg === OLD_SHEET))
+  (r.rule === 'V1' && r.locs.every((l) => l.msg === OLD_SHEET || l.msg.startsWith(PREV_SHEET)))
   || (r.rule === 'P10' && r.locs.every((l) => l.msg.startsWith('selected control fills with the accent family'))));
 
 // ============================== text helpers ==============================
@@ -2784,7 +2809,7 @@ function ruleV1(u, canonicalCss) {
   }
   const diff = vend.filter((s) => s.parsed.raw !== canon);
   // One finding per differing copy, saying which kind: an old shared version can wait for conversion, a hand edit cannot.
-  return diff.length ? mk(R, 'DRIFT', `${diff[0].file} differs from shared/standalone-ui.css (run scripts/check-drift.sh)`, diff.map((s) => ({ file: s.file, line: 1, msg: isPastSheet(s.parsed.raw) ? OLD_SHEET : 'differs from canonical' }))) : PASS(R);
+  return diff.length ? mk(R, 'DRIFT', `${diff[0].file} differs from shared/standalone-ui.css (run scripts/check-drift.sh)`, diff.map((s) => { const until = graceDeadline(s.parsed.raw, canon); return { file: s.file, line: 1, msg: until ? `${PREV_SHEET} (re-copy by ${until})` : isPastSheet(s.parsed.raw) ? OLD_SHEET : 'differs from canonical' }; })) : PASS(R);
 }
 
 // ---- C1
@@ -3091,7 +3116,84 @@ function ruleC2(u) {
   return bad.length ? mk(R, 'DRIFT', first(bad), bad) : PASS(R);
 }
 
-const RULE_FUNCS = [ruleP1, ruleP2, ruleP3, ruleP4, ruleP6, ruleP7, ruleP9, ruleP10, ruleP11, ruleH1, ruleH2, ruleH3, ruleT1, ruleT2, ruleT3, ruleT4, ruleT5, ruleS1, ruleC2, ruleA1, ruleA2, ruleA3, ruleJ1, ruleV1, ruleM1, ruleC1, ruleB1];
+// ---- U1 one change, one file (kit round 6, criterion 29; handoff 2a rule 6). Judged only once the lab vendors agent-run/ConsumerViews.jsx
+// (its Phase B PR), so no lab turns red before it moves. Then the consumer look lives in the kit alone: a lab rule on one of its selectors, a lab
+// copy of one of its files, or a lab that composes the views or stores the chat itself is DRIFT. The folder's sha256 pin catches an edited copy.
+const U1_SEL = /\.(?:ca|site|agentcol|turn|composer|shell-bar|top-menu)(?![A-Za-z0-9])/;
+const U1_FILES = new Set(['ConsumerViews.jsx', 'SiteHome.jsx', 'ConsumerStarter.jsx', 'consumer.css', 'useStartView.js', 'chatResume.js', 'useChatResume.js', 'consumerView.js']);
+const U1_CALLS = [[/data-view\s*=/, 'a data-view wrapper (ConsumerViews draws the views)'], [/\bSiteHome\b/, 'SiteHome used directly (ConsumerViews draws the site)'],
+  [/\buseStartView\b/, 'useStartView called directly (ConsumerViews owns the view)'], [/\b(?:saveChat|loadChat|clearChat)\b/, 'the chat store called directly (useChatResume owns it)']];
+function u1Copies(appDir) {
+  const out = [];
+  const walk = (dir, depth) => {
+    if (depth > 8) return;
+    let entries = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name) && e.name !== 'agent-run') walk(p, depth + 1); } else if (U1_FILES.has(e.name)) out.push(path.relative(appDir, p).split(path.sep).join('/'));
+    }
+  };
+  walk(appDir, 0);
+  return out;
+}
+function ruleU1(u) {
+  const R = 'U1';
+  const dir = u.app && u.app.dir;
+  if (!dir || !fs.existsSync(path.join(dir, 'web', 'src', 'agent-run', 'ConsumerViews.jsx'))) return mk(R, 'INFO', 'judged once the lab vendors agent-run/ConsumerViews.jsx (kit round 6)');
+  const bad = [];
+  for (const sh of ownSheets(u)) {
+    for (const r of sh.parsed.rules) {
+      if (/@keyframes/.test(r.selector)) continue;
+      if (selParts(r.selector).some((p) => U1_SEL.test(p))) bad.push({ file: r.file, line: r.line, msg: `${r.selector.trim().slice(0, 50)}: the consumer look is the kit's (shared/agent-run/consumer.css, agent-run.css, top-menu.css); delete this rule` });
+    }
+  }
+  if (!u.app._u1Copies) u.app._u1Copies = u1Copies(dir);
+  for (const f of u.app._u1Copies) bad.push({ file: f, line: 1, msg: `${f} is a copy of a shared consumer kit file: use the vendored agent-run/ one` });
+  for (const t of u.texts) {
+    if (t.vendored) continue;
+    const src = stripJsComments(t.text || '');
+    for (const [re, why] of U1_CALLS) {
+      const m = re.exec(src);
+      if (m) bad.push({ file: t.file, line: src.slice(0, m.index).split('\n').length, msg: why });
+    }
+  }
+  return bad.length ? mk(R, 'DRIFT', first(bad), bad) : PASS(R);
+}
+
+// ---- K1 token reach (kit round 6 A0, 2026-12-07; readiness audit ~/Development/LIGHT-UPDATE-READINESS-2026-12-07.md).
+// A change to a shared token reaches a lab only where the lab's own CSS reads that token. Advisory: a finding is a WARN with
+// a count (never DRIFT), so no lab turns red; `--token-reach` prints the count per lab. A var() of a property the lab itself
+// defines is followed into that definition, so `--my-r: 8px` read by `border-radius: var(--my-r)` is a literal; a var() of a
+// shared token (or of anything the lab does not define) is a token read, whatever its fallback.
+const K1_COLOUR = /^(?:color|background(?:-color|-image)?|border(?:-(?:top|right|bottom|left|block|inline))?(?:-color)?|outline(?:-color)?|fill|stroke)$/;
+const K1_SIZE = /^(?:font-size|border(?:-(?:top|bottom)-(?:left|right))?-radius)$/;
+function k1Inline(value, own, depth = 0) {
+  if (depth > 8) return value;
+  return value.replace(/var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*(?:\([^()]*\)[^()]*)*))?\)/g, (m, name) => (own.has(name) ? k1Inline(own.get(name), own, depth + 1) : ' '));
+}
+function ruleK1(u) {
+  const R = 'K1';
+  const sheets = ownSheets(u).filter((s) => !isPinnedSheet(s));
+  const own = new Map();
+  for (const s of sheets) for (const r of s.parsed.rules) for (const d of r.decls) if (d.prop.startsWith('--')) own.set(d.prop, d.value);
+  const hit = [];
+  for (const s of sheets) {
+    for (const r of s.parsed.rules) {
+      if (/@keyframes/.test(r.selector)) continue;
+      for (const d of r.decls) {
+        const colour = K1_COLOUR.test(d.prop);
+        if (!colour && !K1_SIZE.test(d.prop)) continue;
+        const flat = k1Inline(d.value, own);
+        const literal = colour ? scanColourLiterals(flat).length > 0 : /(?:^|[^\w.-])\d*\.?\d+(?:px|rem|em|pt)\b/.test(flat);
+        if (literal) hit.push({ file: r.file, line: d.line, msg: `${d.prop}: ${d.value.trim().slice(0, 40)} does not read a shared token` });
+      }
+    }
+  }
+  return hit.length ? mk(R, 'WARN', `${hit.length} literal value(s) in own CSS (token reach): ${first(hit)}`, hit) : PASS(R);
+}
+
+const RULE_FUNCS = [ruleP1, ruleP2, ruleP3, ruleP4, ruleP6, ruleP7, ruleP9, ruleP10, ruleP11, ruleH1, ruleH2, ruleH3, ruleT1, ruleT2, ruleT3, ruleT4, ruleT5, ruleS1, ruleC2, ruleA1, ruleA2, ruleA3, ruleJ1, ruleV1, ruleM1, ruleC1, ruleB1, ruleK1, ruleU1];
 
 /** Apply the `ui-pattern: allow` escapes: a finding on the escape's line or the line below is let through. */
 function applyEscapes(results, u) {
@@ -3214,10 +3316,10 @@ export function runCheck({ root = DEFAULT_ROOT, appDirs = [], only = [], allowli
     for (const p of found.pages) {
       const key = `${app.name}/${p.id}`;
       const unit = buildUnit(app, { ...p, viewName: null }, cache);
-      const results = checkPageUnit(unit, { tier: rec.tier, canonicalCss }).map((r) => (!converted && waitsForConversion(r) ? { ...r, waits: true } : r));
+      const results = checkPageUnit(unit, { tier: rec.tier, canonicalCss }).map((r) => (!converted && waitsForConversion(r) ? { ...r, waits: true } : converted && inGrace(r) ? { ...r, grace: r.locs[0].msg.match(/re-copy by (\S+)\)/)[1] } : r));
       const drift = results.filter((r) => r.status === 'DRIFT');
       const enforced = strict || allowlist.includes(key);
-      const page = { key, app: app.name, id: p.id, kind: p.kind, how: p.how || null, file: p.file, enforced, results, drift: drift.map((r) => r.rule), clean: drift.every((r) => ADVISORY_RULES.has(r.rule) || r.waits) };
+      const page = { key, app: app.name, id: p.id, kind: p.kind, how: p.how || null, file: p.file, enforced, results, drift: drift.map((r) => r.rule), clean: drift.every((r) => ADVISORY_RULES.has(r.rule) || r.waits || r.grace) };
       rec.pages.push(page);
       out.pages.push(page);
     }
@@ -3253,7 +3355,7 @@ const pad = (s, n) => String(s).padEnd(n);
 // `enforced` is true for an ENFORCED page: there an advisory rule's DRIFT is labelled, because it does not block (non-enforced pages are all advisory).
 function printRow(r, enforced = false) {
   let rule = r.rule;
-  if (enforced && r.status === 'DRIFT') rule = r.waits ? `${r.rule} (advisory until converted)` : ADVISORY_RULES.has(r.rule) ? `${r.rule} (advisory)` : r.rule;
+  if (enforced && r.status === 'DRIFT') rule = r.waits ? `${r.rule} (advisory until converted)` : r.grace ? `${r.rule} (grace: re-copy by ${r.grace})` : ADVISORY_RULES.has(r.rule) ? `${r.rule} (advisory)` : r.rule;
   console.log(`    ${pad(r.status, 5)} ${rule} ${RULES[r.rule] ? `${RULES[r.rule].split(':')[0].split(',')[0].slice(0, 44)} - ` : ''}${r.detail}`.trimEnd());
 }
 
@@ -3266,7 +3368,7 @@ function main() {
     else if (a === '--app') opt.only.push(args[(i += 1)]);
     else if (a === '--allowlist') opt.allowlist = args[(i += 1)];
     else if (a === '--canonical') opt.canonical = args[(i += 1)];
-    else if (['--strict', '--json', '--list-advisory', '--verbose', '--require-checkout', '--rules'].includes(a)) opt[a.slice(2)] = true;
+    else if (['--strict', '--json', '--list-advisory', '--verbose', '--require-checkout', '--rules', '--token-reach'].includes(a)) opt[a.slice(2)] = true;
     else if (a.startsWith('--')) {
       console.error(`unknown option ${a}`);
       process.exit(2);
@@ -3288,6 +3390,17 @@ function main() {
   if (opt.json) {
     console.log(JSON.stringify(res, null, 2));
     process.exit(res.exit);
+  }
+  if (opt['token-reach']) {
+    // K1 per lab: each literal counted once, however many pages load its sheet.
+    const counts = res.apps.filter((a) => a.status === 'analysed').map((a) => {
+      const seen = new Set();
+      for (const p of a.pages) for (const r of p.results) if (r.rule === 'K1') for (const l of r.locs) seen.add(`${l.file}:${l.line}:${l.msg}`);
+      return [seen.size, a.name];
+    }).sort((x, y) => y[0] - x[0] || x[1].localeCompare(y[1]));
+    for (const [n, name] of counts) console.log(`${pad(n, 5)} ${name}`);
+    console.log(`${counts.length} labs: own-CSS colours, font sizes and radii that do not read a shared token (K1, advisory)`);
+    process.exit(0);
   }
   if (opt['list-advisory']) {
     const adv = res.pages.filter((p) => !p.enforced).sort((a, b) => a.drift.length - b.drift.length || a.key.localeCompare(b.key));

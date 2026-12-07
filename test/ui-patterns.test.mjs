@@ -108,6 +108,16 @@ test('--list-advisory lists advisory pages with the fewest DRIFT rules first', (
   assert.match(lines[1], /bad-LAB\/index.*P9/);
 });
 
+test('--token-reach prints a per-lab count of literal colours, type sizes and radii (K1, advisory: exit 0)', () => {
+  const w = world(['good-LAB/index']);
+  fs.appendFileSync(path.join(w.root, 'bad-LAB', 'public', 'app.css'), '\n.x { font-size: 0.875rem; border-radius: 8px; color: #123456; }\n:root { --my-r: 8px; }\n.y { border-radius: var(--my-r); }\n');
+  const r = run(w, '--token-reach');
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.stdout, /^4\s+bad-LAB\b/m, r.stdout);
+  assert.match(r.stdout, /^0\s+good-LAB\b/m, r.stdout);
+  assert.ok(r.stdout.indexOf('bad-LAB') < r.stdout.indexOf('good-LAB'), 'most literals first');
+});
+
 test('--rules prints every rule id', () => {
   const r = spawnSync('node', [CHECK, '--rules'], { encoding: 'utf8' });
   for (const id of RULE_IDS) assert.match(r.stdout, new RegExp(`^${id}\\s`, 'm'));
@@ -229,6 +239,50 @@ test('a converted lab: the same two findings fail', () => {
   assert.match(r.stdout, /ENFORCED FAIL good-LAB\/index.*V1/);
   assert.match(r.stdout, /ENFORCED FAIL good-LAB\/index.*P10/);
   assert.doesNotMatch(r.stdout, /advisory until converted/);
+});
+
+// Grace window (owner, 2026-12-07): after the shared sheet changes, a CONVERTED lab may carry the version just before it for
+// 14 days from the date on the current version's line in ui-sheet-versions.txt, so meta can merge and the fleet re-copies
+// in its own PR. An older copy, a hand edit, or the previous copy after the window still fails.
+function graceWorld({ sheet = PAST, changed = '2026-12-07' } = {}) {
+  const x = finalUiWorld({ converted: true, css: '', sheet });
+  const versions = path.join(x.w.root, 'versions-grace.txt');
+  const OLDER = `${PAST}/* older still */\n`;
+  fs.writeFileSync(versions, `# test list\n${sha256(OLDER)}  2026-11-01 a\n${sha256(PAST)}  2026-12-01 b\n${sha256(fs.readFileSync(CANON, 'utf8'))}  ${changed} c\n`);
+  return { ...x, OLDER, go: (env = {}) => x.go({ UI_SHEET_VERSIONS: versions, ...env }) };
+}
+
+test('grace: a converted lab on the previous shared sheet passes inside 14 days, with a re-copy date', () => {
+  const r = graceWorld().go({ UI_SHEET_TODAY: '2026-12-20' });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /ENFORCED PASS good-LAB\/index/);
+  assert.match(r.stdout, /V1 \(grace: re-copy by 2026-12-21\)/);
+});
+
+test('grace: the same copy fails after the window', () => {
+  const r = graceWorld().go({ UI_SHEET_TODAY: '2026-12-22' });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /ENFORCED FAIL good-LAB\/index.*V1/);
+  assert.doesNotMatch(r.stdout, /grace/);
+});
+
+test('grace: a copy older than the previous version fails a converted lab even inside the window', () => {
+  const x = graceWorld();
+  fs.writeFileSync(path.join(x.lab, 'public', 'standalone-ui.css'), x.OLDER);
+  const r = x.go({ UI_SHEET_TODAY: '2026-12-08' });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout, /grace/);
+});
+
+test('grace: a hand-edited sheet fails a converted lab inside the window', () => {
+  const r = graceWorld({ sheet: `${fs.readFileSync(CANON, 'utf8')}\nbutton { background: #7b2ff7; }\n` }).go({ UI_SHEET_TODAY: '2026-12-08' });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout, /grace/);
+});
+
+test('grace: an unreadable date gives no grace', () => {
+  const r = graceWorld({ changed: 'someday' }).go({ UI_SHEET_TODAY: '2026-12-08' });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
 });
 
 test('FINAL_ENFORCE=1 fails an unconverted lab too', () => {

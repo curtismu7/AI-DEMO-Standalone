@@ -22,7 +22,7 @@ for (const selector of [
 
 test('chips use the five data tones and carry shape as well as colour', () => {
   for (const tone of ['ok', 'deny', 'wait', 'info', 'neutral']) assert.ok(rule(`.chip[data-tone="${tone}"]`), `missing ${tone}`);
-  assert.equal(declaration('.chip[data-tone="deny"]::before', 'border-radius'), '2px');
+  assert.equal(declaration('.chip[data-tone="deny"]::before', 'border-radius'), 'var(--r-2xs)'); // 2px, a token since kit round 6 A0
   assert.match(declaration('.chip[data-tone="wait"]::before', 'border'), /currentColor/);
   assert.equal(declaration('.chip[data-tone="wait"]::before', 'background'), 'transparent');
   assert.equal(declaration('.chip[data-tone]::before', 'border-radius'), '50%');

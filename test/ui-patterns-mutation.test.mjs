@@ -74,6 +74,9 @@ const CSS = 'public/app.css';
 
 // Y1 helper: the vendored autoScript.js that switches Y1 on, and a lab prompt list tagged with Mock outcomes.
 const Y1_AUTO = { 'web/src/story/autoScript.js': 'export {};\n', 'web/src/prompts.js': 'export const prompts = [{ text: "Book it", outcome: "allowed" }];\n' };
+// U1 helpers: the vendored ConsumerViews.jsx that switches U1 on, and the fixture's CSS without its own .shell-bar rules.
+const CV = { 'web/src/agent-run/ConsumerViews.jsx': 'export default function ConsumerViews() { return null; }\n' };
+const noShellCss = (c) => c.split('\n').filter((l) => !l.startsWith('.shell-bar')).join('\n');
 
 // [rule, fixture, edits, extra files, expected status, label, other rules that may legitimately drift with it]
 const CASES = [
@@ -98,6 +101,19 @@ const CASES = [
   ['T1', 'clean-static', { [CSS]: append('.x { color: #3b82f6; }') }, {}, 'WARN', 'colour literal in own CSS'],
   ['T1', 'clean-static', { [CSS]: append('.x { color: #8000ff; }') }, {}, 'DRIFT', 'purple hex'],
   ['T1', 'clean-static', { [CSS]: append('.x { background: hsl(280 70% 50%); }') }, {}, 'DRIFT', 'purple hsl'],
+  // U1 one change, one file (kit round 6, criterion 29; handoff 2a rule 6): judged once the lab vendors ConsumerViews.jsx. A lab on the kit draws its bar
+  // with ShellBar, so the fixture's own .shell-bar rules go first (noShellCss); each case then adds exactly one hit.
+  ['U1', 'clean-react', { 'web/src/app.css': (c) => `${noShellCss(c)}\n.ca .turn__said { padding: 0; }\n` }, CV, 'DRIFT', 'a lab rule on the consumer skin (.ca)', ['P1']],
+  ['U1', 'clean-react', { 'web/src/app.css': (c) => `${noShellCss(c)}\n.site-panel { width: 300px; }\n` }, CV, 'DRIFT', 'a lab rule on the site (.site-*)', ['P1']],
+  ['U1', 'clean-react', { 'web/src/app.css': noShellCss }, { ...CV, 'web/src/clean/SiteHome.jsx': 'export default function SiteHome() { return null; }\n' }, 'DRIFT', 'a lab copy of SiteHome.jsx outside the vendored folder', ['P1']],
+  ['U1', 'clean-react', { 'web/src/app.css': noShellCss, 'web/src/pages/Home.jsx': sub('<button type="button" className="primary">Run</button>', '<div data-view="clean"><button type="button" className="primary">Run</button></div>') }, CV, 'DRIFT', 'a lab data-view wrapper', ['P1']],
+  ['U1', 'clean-react', { 'web/src/app.css': append('.ca .turn__said { padding: 0; }') }, {}, 'PASS', 'not judged before the lab vendors ConsumerViews.jsx (kit round 6)'],
+  ['U1', 'clean-react', { 'web/src/app.css': (c) => `${noShellCss(c)}\n.cards .sitemap .turnstile { padding: 0; }\n` }, CV, 'PASS', 'a name that only starts with the same letters is the lab own', ['P1']],
+  // K1 token reach (kit round 6 A0, 2026-12-07): advisory, so a finding is a WARN with a count, never a DRIFT.
+  ['K1', 'clean-static', { [CSS]: append('.x { font-size: 0.875rem; border-radius: 8px; }') }, {}, 'WARN', 'literal type size and radius in own CSS'],
+  ['K1', 'clean-static', { [CSS]: append(':root { --my-r: 8px; }\n.x { border-radius: var(--my-r); }') }, {}, 'WARN', 'a lab custom property holding a literal counts as a literal'],
+  ['K1', 'clean-static', { [CSS]: append('.x { fill: var(--my-ink, var(--text)); stroke: #123456; }') }, {}, 'WARN', 'a colour literal on stroke', [], true],
+  ['K1', 'clean-static', { [CSS]: append(':root { --my-r: var(--r-md); }\n.x { font-size: var(--fs-sm); border-radius: var(--my-r); color: var(--text); border: 1px solid var(--border); }') }, {}, 'PASS', 'sizes and colours through shared tokens (a lab alias of a token is fine)'],
   ['T4', 'clean-static', { [CSS]: append(':root { --surface: #ffffff; }') }, {}, 'DRIFT', 'a palette token given a literal colour'],
   ['T4', 'clean-static', { [CSS]: append(':root { --th-bg-page-dk: #0b1220; }') }, {}, 'DRIFT', 'a --th-bg-* dark value with a literal'],
   ['T4', 'clean-static', { [CSS]: append(':root { --card: light-dark(#ffffff, #0c2338); }') }, {}, 'DRIFT', 'a light-dark() literal on --card'],
