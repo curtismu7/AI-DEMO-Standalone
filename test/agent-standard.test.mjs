@@ -40,6 +40,7 @@ function lab(edit = () => {}, name = `fixture-${(n += 1)}-LAB`) {
   copyKit(dir, 'diagram-kit', 'shared/diagram-kit/diagram-kit.sha256');
   copyKit(dir, 'diagram-kit/animation', 'shared/diagram-kit/animation/animation.sha256');
   copyKit(dir, 'top-menu', 'shared/top-menu/top-menu.sha256', ['TopMenu.jsx', 'pageScroll.js', 'top-menu.css']);
+  copyKit(dir, 'story', null, ['useAutoStory.js']);   // the kit's ConsumerViews imports ../story/useAutoStory.js (A4): vendored together
   const w = (rel, text) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };
   w('web/src/App.jsx', APP);
   w('web/src/app.css', '.page { padding: 1rem; }\n');
@@ -54,6 +55,13 @@ const rows = (r, check) => Object.values(r.criteria).flatMap((c) => c.rows).filt
 const status = (r, check) => { const s = rows(r, check).map((x) => x.status); return s.includes('FAIL') ? 'FAIL' : s[0]; };
 
 const GOOD = res(lab());
+
+test('agent-run with ConsumerViews needs shared/story vendored beside it (ConsumerViews imports ../story/useAutoStory.js)', () => {
+  assert.equal(status(GOOD, '24.story'), 'PASS');
+  const bad = res(lab(({ rm }) => rm('web/src/story/useAutoStory.js')));
+  assert.equal(status(bad, '24.story'), 'FAIL');
+  assert.match(rows(bad, '24.story')[0].msg, /web\/src\/story\/useAutoStory\.js/);
+});
 
 test('a lab that meets 24-27 passes every criterion', () => {
   for (const c of ['24', '25', '26', '27']) assert.equal(GOOD.criteria[c].status, 'PASS', `${c}: ${JSON.stringify(GOOD.criteria[c].rows.filter((x) => x.status !== 'PASS'))}`);

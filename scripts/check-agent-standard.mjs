@@ -327,6 +327,13 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
         : { status: 'FAIL', check: '24.layout', msg: 'no lab file renders <AgentRunLayout> imported from the kit: no resize, float, own window or Put back' },
       ...cssHits('24.css', CSS_24, 'lab CSS restyles the agent placement UI')];
     if (!r24.some((r) => r.check === '24.css')) r24.push({ status: 'PASS', check: '24.css', msg: 'no lab CSS on the placement UI' });
+    // The kit's ConsumerViews imports ../story/useAutoStory.js (auto Story, A4): a lab that vendors agent-run without shared/story fails its build.
+    const cv = path.join(kitDirs['agent-run'], 'ConsumerViews.jsx');
+    if (fs.existsSync(cv) && /from\s+["']\.\.\/story\/useAutoStory(?:\.js)?["']/.test(fs.readFileSync(cv, 'utf8'))) {
+      const story = path.join(path.dirname(kitDirs['agent-run']), 'story', 'useAutoStory.js');
+      r24.push(fs.existsSync(story) ? { status: 'PASS', check: '24.story', msg: 'shared/story is vendored beside agent-run', where: rel(lab, story) }
+        : { status: 'FAIL', check: '24.story', msg: `agent-run's ConsumerViews imports ../story/useAutoStory.js but ${rel(lab, story)} is missing: vendor shared/story with agent-run` });
+    }
     criteria['24'] = { status: roll(r24), rows: r24 };
 
     const so = [...layouts, ...columns].find((t) => t.attrs.some((a) => a.name === 'onStartOver'));
