@@ -8,8 +8,10 @@ auto Story (format "auto-story/1", autoScript.js toApi: the words plus the gener
   story["send"]        {step key: the selector the viewer presses to send it}: every auto prompt step that is not a hold (a hold is the presenter's)
   story["titles"]      [(compiled title pattern, key)] for naming a step by its title when the bar gives no data-step-key (older labs)
   story["slides"]      {slide title: key}
+  load(page.evaluate(FETCH_JS)) does the same and raises StoryApiError, with a plain reason, when the lab serves no /api/story
 Tests: python3 -m unittest shared/story/tools/test_story_api.py
 """
+import json
 import re
 
 FORMAT = "auto-story/1"
@@ -34,6 +36,28 @@ def normalise(doc):
     send = {s["key"]: s["prompt"]["press"] for s in script
             if s.get("prompt") and s["prompt"].get("press") and not s["prompt"].get("hold")}
     return {"auto": auto, "keys": keys, "send": send, "titles": titles, "slides": slides, "steps": steps}
+
+
+# The page fetches /api/story and hands back what it got, never throwing: load() turns a lab without it into one clear error.
+FETCH_JS = ("fetch('/api/story').then(async (r) => ({ status: r.status, text: await r.text() }))"
+            ".catch((e) => ({ status: 0, text: String(e) }))")
+
+
+class StoryApiError(Exception):
+    """GET /api/story is missing or is not Story wording: the take tools stop here with this message."""
+
+
+def load(result):
+    """normalise() of what FETCH_JS returned; StoryApiError with a plain reason when the lab does not serve /api/story."""
+    if not isinstance(result, dict) or not result.get("status"):
+        raise StoryApiError("GET /api/story could not be fetched (%s): is the lab running at --base?" % ((result or {}).get("text") if isinstance(result, dict) else result))
+    if result["status"] != 200:
+        raise StoryApiError("GET /api/story answered %s: this lab serves no Story wording (serve parseCaptions(captions.md), or toApi(buildAutoStory(...)) for auto Story)" % result["status"])
+    try:
+        doc = json.loads(result.get("text") or "")
+    except ValueError:
+        raise StoryApiError("GET /api/story is not JSON (the lab answered with a page, likely its SPA fallback): it serves no Story wording") from None
+    return normalise(doc)
 
 
 def key_of_title(story, title):

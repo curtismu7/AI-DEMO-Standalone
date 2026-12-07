@@ -6,7 +6,7 @@ import argparse, json, sys, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from story_api import normalise   # the one reader of GET /api/story (hand-written or auto Story)
+from story_api import FETCH_JS, StoryApiError, load   # the one reader of GET /api/story (hand-written or auto Story)
 ap = argparse.ArgumentParser(); ap.add_argument("--base", required=True); ap.add_argument("--count-selector", default=""); ap.add_argument("--max-seconds", type=int, default=600)
 SETTLE_MS = 18000   # longer than the longest Normal hold (hold.js SLIDE_MAX_SECS, 15 s): a shorter wait cannot tell "frozen" from "still holding"
 a = ap.parse_args(); BAR = "[data-testid=story-bar]"; rep = {"console_errors": []}
@@ -21,6 +21,9 @@ with sync_playwright() as p:
     pg = ctx.new_page()
     pg.on("console", lambda m: rep["console_errors"].append(m.text) if m.type == "error" else None); pg.on("pageerror", lambda e: rep["console_errors"].append(str(e)))
     pg.goto(a.base + "/"); pg.wait_for_selector("[data-testid=story-toggle]")
+    try: api = load(pg.evaluate(FETCH_JS))   # first: a lab without /api/story stops here with one clear line, not a traceback after minutes
+    except StoryApiError as e: br.close(); sys.exit("play.py: %s" % e)
+    rep["auto"] = api["auto"]
     pg.click("[data-testid=story-toggle-story]"); pg.wait_for_selector(BAR)
     first = shown(pg); pg.wait_for_timeout(SETTLE_MS); rep["next_mode_stays_put"] = shown(pg) == first
     pg.select_option("[data-testid=story-speed]", "normal"); t0 = time.time(); pg.click("[data-testid=story-play]")
@@ -33,7 +36,6 @@ with sync_playwright() as p:
     rep["manual_click_stopped_play"] = pg.locator("[data-testid=story-play]").count() == 1 and "took over" in pg.inner_text("[data-testid=story-msg]")
     pg.click("[data-testid=story-exit]"); pg.wait_for_timeout(500); pg.click("[data-testid=story-toggle-story]"); pg.wait_for_selector(BAR)
     pg.select_option("[data-testid=story-speed]", "faster")
-    api = normalise(pg.evaluate("fetch('/api/story').then(r => r.json())")); rep["auto"] = api["auto"]
     seen = []   # an auto Story: every step key the unattended run shows (the bar's data-step-key), checked against the walk /api/story serves
     before = pg.locator(a.count_selector).count() if a.count_selector else 0
     pg.click("[data-testid=story-play]"); t0 = time.time()

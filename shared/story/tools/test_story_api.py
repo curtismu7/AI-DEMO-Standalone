@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from story_api import normalise, key_of_title  # noqa: E402
+from story_api import normalise, key_of_title, load, StoryApiError  # noqa: E402
 
 HAND = {"opening": {"title": "Open"}, "closing": {"title": "Close"}, "slides": {"mid": {"title": "Middle"}},
         "steps": {"answer": {"title": "The answer is {status}"}, "sample_answer": {"title": "The answer is {status}"}}}
@@ -32,6 +32,14 @@ class StoryApi(unittest.TestCase):
 
     def test_empty(self):
         self.assertEqual(normalise(None)["keys"], [])
+
+    def test_a_lab_without_api_story_fails_with_a_clear_message(self):
+        for result, why in (({"status": 404, "text": "Cannot GET /api/story"}, "404"), ({"status": 200, "text": "<!doctype html><html>"}, "not JSON"),
+                            ({"status": 0, "text": "TypeError: Failed to fetch"}, "could not be fetched"), (None, "could not be fetched")):
+            with self.assertRaises(StoryApiError) as e:
+                load(result)
+            self.assertIn("/api/story", str(e.exception)); self.assertIn(why, str(e.exception))
+        self.assertTrue(load({"status": 200, "text": '{"format": "auto-story/1", "script": []}'})["auto"])
 
 
 if __name__ == "__main__":

@@ -17,7 +17,7 @@ import argparse, json, sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from story_api import normalise, key_of_title   # the one reader of GET /api/story (hand-written or auto Story)
+from story_api import FETCH_JS, StoryApiError, key_of_title, load   # the one reader of GET /api/story (hand-written or auto Story)
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--base", required=True); ap.add_argument("--profile", choices=["monitor", "laptop"], default="monitor"); ap.add_argument("--out", required=True)
@@ -45,7 +45,8 @@ with sync_playwright() as p:
     page.on("pageerror", lambda e: report["console_errors"].append("pageerror: " + str(e)))
     page.goto(a.base + "/"); page.wait_for_selector("[data-testid=story-toggle]")
     # GET /api/story through the shared reader (story_api.py): hand-written wording or an auto Story (format auto-story/1, its generated walk)
-    story = normalise(page.evaluate("fetch('/api/story').then(r => r.json())"))
+    try: story = load(page.evaluate(FETCH_JS))
+    except StoryApiError as e: br.close(); sys.exit("walk.py: %s" % e)
     report["auto"] = story["auto"]; report["api_keys"] = story["keys"]
     for k, sel in story["send"].items(): SEND.setdefault(k, sel)   # an auto Story names what each prompt step presses; --send still wins
     by_slide = story["slides"]
