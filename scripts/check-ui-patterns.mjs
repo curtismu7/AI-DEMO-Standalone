@@ -82,6 +82,7 @@
  *     --rules             print the rule ids and what they mean
  *     --token-reach       per-lab count of K1 literals (own-CSS colours, font sizes, radii not read from a shared token)
  */
+import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -1009,6 +1010,9 @@ const VENDORED_DIRS = new Set(['floating-dialog', 'evidence', 'return-link', 'ho
 // Single vendored files (shared/json): pinned byte for byte by their sha256 files, so the rules do not judge them.
 const VENDORED_FILES = new Set(['JsonPane.jsx', 'JsonPane.css', 'Json.jsx']);
 const isVendoredPath = (appDir, p) => VENDORED_FILES.has(path.basename(p)) || path.relative(appDir, p).split(path.sep).some((s) => VENDORED_DIRS.has(s));
+// A stylesheet is vendored by its bytes, not by its folder: under a kit-named folder it is skipped only when it equals some version
+// (current or in git history) of a shared/ sheet with the same name. A lab's own or edited sheet there is judged like any lab CSS.
+const isVendoredSheet = (appDir, p) => isVendoredPath(appDir, p) && isSharedCssCopy(p);
 const CODE_EXT = /\.(?:[cm]?[jt]sx?)$/i;
 const RESOLVE_EXT = ['', '.jsx', '.js', '.tsx', '.ts', '.mjs', '/index.jsx', '/index.js', '/index.tsx', '/index.ts'];
 
@@ -1349,7 +1353,11 @@ function buildUnit(app, page, cache) {
       for (const r of sheet.rules) r.file = rel(p);
       sheet.relDone = true;
     }
-    sheets.push({ path: p, file: rel(p), parsed: sheet, vendored: isVendored(p), name: path.basename(p), importer });
+    const shared = isSharedCssCopy(p);
+    // editedKit: named like a shared sheet yet equal to no version it ever had (a hand-edited copy). A lab's own sheet with
+    // another name (agent-run/lab.css, story/StoryPanel.css) is plain lab CSS.
+    const editedKit = !shared && sharedCssEver().has(path.basename(p));
+    sheets.push({ path: p, file: rel(p), parsed: sheet, vendored: isVendoredSheet(app.dir, p), editedKit, name: path.basename(p), importer });
     for (const imp of sheet.imports) {
       const m = /@import\s+(?:url\()?\s*["']?([^"')\s;]+)/i.exec(imp);
       const r = m && resolveLocal(p, m[1], page.htmlRoot);
@@ -2555,6 +2563,60 @@ function sharedCssIndex() {
   sharedCssHashes.set(dir, idx);
   return idx;
 }
+// Every version a shared stylesheet ever had: basename -> Set of git blob ids, from the shared/ history plus the working tree.
+// A lab's copy of an older shared sheet is still the shared sheet (check-agent-standard accepts older kit versions the same way).
+// A shallow clone or a directory outside git yields only the working tree's versions.
+const gitBlobId = (buf) => crypto.createHash('sha1').update(`blob ${buf.length}\0`).update(buf).digest('hex');
+const sharedCssEverCache = new Map();
+function sharedCssEver() {
+  const dir = path.resolve(process.env.UI_PATTERNS_SHARED_DIR || path.join(REPO_ROOT, 'shared'));
+  if (sharedCssEverCache.has(dir)) return sharedCssEverCache.get(dir);
+  const idx = new Map();
+  const add = (name, id) => {
+    if (!/^[0-9a-f]{40}$/.test(id) || /^0+$/.test(id)) return;
+    if (!idx.has(name)) idx.set(name, new Set());
+    idx.get(name).add(id);
+  };
+  if (fs.existsSync(dir)) {
+    try {
+      const out = execFileSync('git', ['-C', dir, 'log', '--format=', '--raw', '--no-abbrev', '--no-renames', '-c', '--', '.'], { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 << 20 }).toString();
+      for (const line of out.split('\n')) {
+        const m = /^:+(?:\d+ )+((?:[0-9a-f]{40} )+)[A-Z]+\t(.+)$/.exec(line);
+        if (!m || !m[2].endsWith('.css')) continue;
+        for (const id of m[1].trim().split(' ')) add(path.basename(m[2]), id);
+      }
+    } catch {
+      /* not a git checkout: the working tree only */
+    }
+  }
+  const walk = (d) => {
+    let ents = [];
+    try {
+      ents = fs.readdirSync(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of ents) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) {
+        if (e.name !== 'node_modules') walk(f);
+      } else if (e.name.endsWith('.css')) add(e.name, gitBlobId(fs.readFileSync(f)));
+    }
+  };
+  walk(dir);
+  sharedCssEverCache.set(dir, idx);
+  return idx;
+}
+function isSharedCssCopy(p) {
+  const ids = sharedCssEver().get(path.basename(p));
+  if (!ids) return false;
+  try {
+    return ids.has(gitBlobId(fs.readFileSync(p)));
+  } catch {
+    return false;
+  }
+}
+const isSharedSheet = (s) => !s.inline && Boolean(s.path) && isSharedCssCopy(s.path);
 function isPinnedSheet(s) {
   if (s.inline || !s.path) return false;
   const hashes = sharedCssIndex().get(path.basename(s.path));
@@ -3143,11 +3205,15 @@ function ruleU1(u) {
   if (!dir || !fs.existsSync(path.join(dir, 'web', 'src', 'agent-run', 'ConsumerViews.jsx'))) return mk(R, 'INFO', 'judged once the lab vendors agent-run/ConsumerViews.jsx (kit round 6)');
   const bad = [];
   for (const sh of ownSheets(u).concat(u.sheets.filter((s) => s.name === 'standalone-ui.css'))) {
-    // Exempt verified shared bytes, not a kit path or a shared-looking filename: an extra or edited lab sheet is always judged.
-    if (isPinnedSheet(sh)) continue;
+    // Exempt verified shared bytes (any version shared/ ever had), not a kit path or a shared-looking filename: an extra or edited lab sheet is always judged.
+    if (isSharedSheet(sh)) continue;
     for (const r of sh.parsed.rules) {
       if (/@keyframes/.test(r.selector)) continue;
-      if (selParts(r.selector).some((p) => U1_SEL.test(p))) bad.push({ file: r.file, line: r.line, msg: `${r.selector.trim().slice(0, 50)}: the consumer look is the kit's (shared/agent-run/consumer.css, agent-run.css, top-menu.css); delete this rule` });
+      if (!selParts(r.selector).some((p) => U1_SEL.test(p))) continue;
+      const what = r.selector.trim().slice(0, 50);
+      bad.push({ file: r.file, line: r.line, msg: sh.editedKit
+        ? `${what}: edited vendored copy: re-copy the kit from shared/ (${sh.name} matches no shared version)`
+        : `${what}: the consumer look is the kit's (shared/agent-run/consumer.css, agent-run.css, top-menu.css); delete this rule` });
     }
   }
   if (!u.app._u1Copies) u.app._u1Copies = u1Copies(dir);
@@ -3198,7 +3264,8 @@ function ruleK1(u) {
   // reports a page without one).
   if (u.sheets.some((s) => s.name === 'standalone-ui.css')) {
     const defined = new Set(u.sheets.flatMap((s) => s.parsed.rules.flatMap((r) => r.decls.filter((d) => d.prop.startsWith('--')).map((d) => d.prop))));
-    for (const s of u.sheets.filter((x) => x.vendored && x.name.endsWith('.css'))) {
+    // An edited kit copy (no longer vendored, judged as lab CSS) is still a kit sheet for this check.
+    for (const s of u.sheets.filter((x) => (x.vendored || x.editedKit) && x.name.endsWith('.css'))) {
       const missing = new Map();
       for (const r of s.parsed.rules) for (const d of r.decls) {
         for (const m of d.value.matchAll(/var\(\s*(--[\w-]+)\s*\)/g)) if (!defined.has(m[1]) && !missing.has(m[1])) missing.set(m[1], d.line);

@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -317,6 +318,82 @@ test('T4 judges an inline <style> on a page under a directory named rail/ (path 
     .replace('</head>', '<style>:root { --card: #ffffff; }</style>\n</head>');
   const drift = t4With(undefined, {}, { 'public/rail/index.html': page });
   assert.ok(drift.has('T4'), `an inline style under rail/ must be judged; DRIFT=[${[...drift]}]`);
+});
+
+// U1 decides "vendored" per sheet by its bytes, not by the folder it sits in (F1), and accepts any version a shared sheet ever had (F2).
+const AGENT_RUN_SHARED = fs.readFileSync(path.resolve(HERE, '..', 'shared', 'agent-run', 'agent-run.css'), 'utf8');
+const importCss = (...files) => sub('import "./app.css";', `import "./app.css";\n${files.map((f) => `import "./${f}";`).join('\n')}`);
+/** U1 results for a clean-react lab on the consumer kit with `extra` files and `imports` (paths under web/src). */
+function u1With(extra, imports, sharedDir) {
+  const prev = process.env.UI_PATTERNS_SHARED_DIR;
+  if (sharedDir) process.env.UI_PATTERNS_SHARED_DIR = sharedDir;
+  try {
+    const { drift, pages } = check(make('clean-react', { 'web/src/app.css': noShellCss, 'web/src/main.jsx': importCss(...imports) }, { ...CV, ...extra }).app);
+    return { drift, u1: pages.map((p) => p.results.find((r) => r.rule === 'U1')) };
+  } finally {
+    if (prev === undefined) delete process.env.UI_PATTERNS_SHARED_DIR;
+    else process.env.UI_PATTERNS_SHARED_DIR = prev;
+  }
+}
+/** A throwaway shared/ git repo whose top-menu/top-menu.css had `old` and then `cur`, plus the current shared sheets U1 reads. */
+function sharedRepoWithHistory(old, cur) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uishared-git-'));
+  const git = (...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...a], { stdio: 'ignore' });
+  fs.mkdirSync(path.join(dir, 'top-menu'));
+  fs.mkdirSync(path.join(dir, 'agent-run'));
+  fs.copyFileSync(CANON, path.join(dir, 'standalone-ui.css'));
+  fs.writeFileSync(path.join(dir, 'agent-run', 'agent-run.css'), AGENT_RUN_SHARED);
+  git('init', '-q');
+  fs.writeFileSync(path.join(dir, 'top-menu', 'top-menu.css'), old);
+  git('add', '.');
+  git('commit', '-q', '-m', 'old');
+  fs.writeFileSync(path.join(dir, 'top-menu', 'top-menu.css'), cur);
+  git('add', '.');
+  git('commit', '-q', '-m', 'current');
+  return dir;
+}
+
+test('U1 judges lab CSS in web/src/agent-run/lab.css (a kit-named folder is not an exemption)', () => {
+  const { u1 } = u1With({ 'web/src/agent-run/lab.css': '.turn { padding: 0; }\n' }, ['agent-run/lab.css']);
+  assert.ok(u1.length && u1.every((r) => r.status === 'DRIFT'), u1.map((r) => `${r.status} ${r.detail}`).join(' | '));
+  assert.ok(u1.every((r) => r.locs.some((l) => l.file.endsWith('agent-run/lab.css'))));
+});
+
+test('U1 judges lab CSS in web/src/pages/agent-run/x.css (a nested kit-named folder is not an exemption)', () => {
+  const { u1 } = u1With({ 'web/src/pages/agent-run/x.css': '.composer { padding: 0; }\n' }, ['pages/agent-run/x.css']);
+  assert.ok(u1.length && u1.every((r) => r.status === 'DRIFT'), u1.map((r) => `${r.status} ${r.detail}`).join(' | '));
+  assert.ok(u1.every((r) => r.locs.some((l) => l.file.endsWith('pages/agent-run/x.css'))));
+});
+
+test('U1 exempts a byte-identical vendored sheet (shared/agent-run/agent-run.css copied into web/src/agent-run)', () => {
+  const { u1, drift } = u1With({ 'web/src/agent-run/agent-run.css': AGENT_RUN_SHARED }, ['agent-run/agent-run.css']);
+  assert.ok(u1.length && u1.every((r) => r.status === 'PASS'), u1.map((r) => `${r.status} ${r.detail}`).join(' | '));
+  assert.ok(!drift.has('P10'), 'the identical kit sheet stays out of the other rules too');
+});
+
+test('U1 exempts an older version of shared top-menu.css (any version in the shared history counts)', () => {
+  const cur = fs.readFileSync(path.resolve(HERE, '..', 'shared', 'top-menu', 'top-menu.css'), 'utf8');
+  const old = `${cur}\n.top-menu__older { padding: 1px; }\n`;
+  const sharedDir = sharedRepoWithHistory(old, cur);
+  try {
+    const { u1 } = u1With({ 'web/src/top-menu/top-menu.css': old }, ['top-menu/top-menu.css'], sharedDir);
+    assert.ok(u1.length && u1.every((r) => r.status === 'PASS'), u1.map((r) => `${r.status} ${r.detail}`).join(' | '));
+    const never = u1With({ 'web/src/top-menu/top-menu.css': `${cur}\n.top-menu__never { padding: 1px; }\n` }, ['top-menu/top-menu.css'], sharedDir).u1;
+    assert.ok(never.every((r) => r.status === 'DRIFT'), 'bytes no version ever had are still judged');
+  } finally {
+    fs.rmSync(sharedDir, { recursive: true, force: true });
+  }
+});
+
+test('U1 flags an edited vendored copy with the re-copy message, not "delete this rule"', () => {
+  const { u1 } = u1With({ 'web/src/agent-run/agent-run.css': `${AGENT_RUN_SHARED}\n.turn { padding: 0; }\n` }, ['agent-run/agent-run.css']);
+  assert.ok(u1.length && u1.every((r) => r.status === 'DRIFT'), u1.map((r) => `${r.status} ${r.detail}`).join(' | '));
+  const kitLocs = u1.flatMap((r) => r.locs).filter((l) => l.file.endsWith('agent-run/agent-run.css'));
+  assert.ok(kitLocs.length > 0);
+  for (const l of kitLocs) {
+    assert.match(l.msg, /edited vendored copy: re-copy the kit from shared\//);
+    assert.doesNotMatch(l.msg, /delete this rule/);
+  }
 });
 
 test('every rule id has at least one mutation test', () => {
