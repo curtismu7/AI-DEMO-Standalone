@@ -60,7 +60,9 @@ const RAW_HEADER_KEYS = new Set(['raw_headers', 'raw_trailers', 'headers', 'requ
 const isPair = (v) => v && typeof v === 'object' && !Array.isArray(v) && typeof v.name === 'string' && Object.hasOwn(v, 'value');
 // Key names that hold a credential (the run-observability masker's key rule), beyond hop-detail's WRITE_ONLY and TOKEN_KEYS.
 const SECRET_KEY = /(secret|token|password|passwd|authorization|api[-_]?key|private[-_]?key|credential|cookie|assertion|code_verifier|session[-_]?id|jsessionid|phpsessid)/i;
-const NOT_SECRET_KEYS = new Set(['token_type', 'token_endpoint', 'token_endpoint_auth_method', 'authorization_details', 'authorization_endpoint', 'tokens', 'token_count', 'max_tokens', 'tokens_used', 'input_tokens', 'output_tokens']);
+// Token types (RFC 8693) and token counts (the Tokens view, the model-gateway labs) are shown, never redacted; the token values stay secret.
+const NOT_SECRET_KEYS = new Set(['token_type', 'token_endpoint', 'token_endpoint_auth_method', 'authorization_details', 'authorization_endpoint',
+  'subject_token_type', 'actor_token_type', 'requested_token_type', 'issued_token_type', 'prompt_tokens', 'completion_tokens', 'total_tokens', 'cached_tokens', 'tokens', 'token_count', 'max_tokens', 'tokens_used', 'input_tokens', 'output_tokens']);
 const PLACEHOLDERS = new Set(['', '[redacted]', '[write-only]', '[redacted-jwt]']);
 const SESSION_KEYS = new Set(['sid', 'session', 'session_id', 'sessionid', 'x_session_id', 'session_token_id', 'device_id', 'device_name', 'deviceid', 'device']);
 // Time fields of a hop: epoch ms numbers or ISO strings, stored relative to the run's start.
