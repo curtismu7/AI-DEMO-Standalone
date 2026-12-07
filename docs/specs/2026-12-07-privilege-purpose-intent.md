@@ -1,6 +1,6 @@
 # Purpose and intent on the lab agent keys and doors spec
 
-**Status:** draft   **Owner:** Curtis (decides; gives the go for every tenant write)
+**Status:** agreed (decisions 2026-12-07)   **Owner:** Curtis (decides; gives the go for every tenant write)
 
 ## Goal
 The Privilege console shows "declares no purpose" and "carries no intent selection" on most lab agent keys. Give the lab keys a declared purpose and the lab doors an intent selection. Add one Cedar rule that refuses a call outside a key's declared purpose, so a purpose refusal can be shown live, and later wired into `intent-purpose-behaviour-LAB` Real mode (it simulates all three signals today and never touches the tenant).
@@ -49,10 +49,10 @@ Behaviour baselines; LLM-key purpose; the `intent-purpose-behaviour-LAB` Real wi
 ## Protected / must not break
 The `-full`/`-limited`/`-blocked` meaning (`NAMING-CONVENTION.md`); the HITL hold (`lab-banking-hitl-hold`); the labs' current Real runs; virtual keys (never printed, never rotated).
 
-## Decisions for the owner
-- **D1 Naming:** gate `lab-banking-full-purpose` (`<door>-purpose`, no tool word, because it covers every tool) and key `lab-banking-purpose-key`. Both extend `AI-DEMO2/privilege/NAMING-CONVENTION.md`: that change goes in an AI-DEMO2 PR before the objects are created.
-- **D2 A new key for the beat** (recommended) or narrow `lab-banking-full-key`'s purpose instead (breaks "full = all tools" for every lab using it).
-- **D3 Contrast key for intent:** give `lab-banking-limited-key` its own selection of the 12 Acting intents only, to show "the key's list replaces the door's"? Or keep every key equal to its door.
+## Decisions (owner, 2026-12-07)
+- **D1 Naming: yes.** Gate `lab-banking-full-purpose`, key `lab-banking-purpose-key`, grant `lab-banking-purpose-key-grant`; convention updated in AI-DEMO2 PR #3780 (to merge before `--apply`).
+- **D2 New key: yes.** `lab-banking-full-key` keeps all tools.
+- **D3 Contrast key: yes.** `lab-banking-limited-key` gets its own selection of the 12 Acting intents only; the other pilot keys get the door's 25.
 
 ## Verification plan
 - **V1 Script:** `docs/privilege-env-rebuild/scripts/step21_purpose_intent.py`, dry run by default, `--apply`, backups mode 600, read-back of every object; key values never printed.
