@@ -1,0 +1,1199 @@
+{
+ "lab": "pingair-agent-governance-LAB",
+ "useCase": "UC8",
+ "params": {
+  "vertical": "airlines",
+  "seed": "run",
+  "persona": "standard"
+ },
+ "outcome": "CONSTRAINED",
+ "reply": "Booked, but in economy instead of business: this trip is international, so the booking rule allows economy only. PGA322 from ORD to Toronto on Friday, confirmation LKR7Q2.",
+ "hops": [
+  {
+   "n": 1,
+   "kind": "website",
+   "label": "The browser loads PingAir Airlines: an HttpOnly session cookie, no token",
+   "from": "browser",
+   "to": "bff",
+   "mock": true,
+   "verdict": "ok",
+   "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-dccab7671c0b73ad-01",
+   "request": {
+    "method": "GET",
+    "url": "https://bff.pingair.example/",
+    "headers": {
+     "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-dccab7671c0b73ad-01",
+     "cookie": "cal_session=mock-16fc769bbdf5"
+    }
+   },
+   "response": {
+    "status": 200,
+    "headers": {},
+    "body": {
+     "page": "agent chat",
+     "note": "the page holds no token; the HttpOnly session cookie identifies the browser to the BFF"
+    }
+   },
+   "title": "Website",
+   "narrative": "The browser loads PingAir Airlines: an HttpOnly session cookie, no token",
+   "spec": {
+    "none": true,
+    "why": "The browser hosts the page and holds no bearer token. The user is known by an HttpOnly session cookie that page scripts cannot read (the back-end-for-front-end pattern); OpenID Connect and PKCE assume the tokens stay on the server.",
+    "failure": "Keeping access tokens in browser storage. Any script on the page, including an injected one, can then read them and replay them from elsewhere."
+   },
+   "fact": "cookie only, no token",
+   "source": "mock"
+  },
+  {
+   "n": 2,
+   "kind": "sign-in",
+   "label": "elena.novak signs in to PingAir Airlines",
+   "from": "browser",
+   "to": "idp",
+   "mock": true,
+   "verdict": "ok",
+   "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-818ee1d8d2c90a0e-01",
+   "request": {
+    "method": "POST",
+    "url": "https://idp.mock.example/as/flows/mock-signin",
+    "headers": {
+     "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-818ee1d8d2c90a0e-01",
+     "content-type": "application/json"
+    },
+    "body": {
+     "persona": "standard",
+     "signIn": "mock persona picker (pi.flow style); no password is asked or stored"
+    }
+   },
+   "response": {
+    "status": 200,
+    "headers": {},
+    "body": {
+     "status": "COMPLETED",
+     "access_token": "~JWT~hbGciOiJFUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6Im1vY2sta2V5LTEifQ.~JWT~pc3MiOiJodHRwczovL2lkcC5tb2NrLmV4YW1wbGUvYXMiLCJpYXQiOjE3NjcyMjc4MTUsIm5iZiI6MTc2NzIyNzgxNSwiZXhwIjoxNzY3MjI4MTE1LCJqdGkiOiJkMGE1YmQyOTA2NzNkM2FkIiwic3ViIjoiZWxlbmEubm92YWsiLCJhdWQiOiJjdXN0b21lci1hcHAtbW9jayIsInNjb3BlIjoib3BlbmlkIHRyaXBzOnJlYWQgZmxpZ2h0czpib29rIHRyYXZlbGxlcnM6cmVhZCByZWNvcmRzOnJlYWQiLCJncm91cHMiOltdLCJhbXIiOlsicHdkIl0sImF6cCI6ImN1c3RvbWVyLWFwcC1tb2NrIn0.dhmDQD4m5DlJk7Y80uu1KWnV7nvr36TyQZ5j9xh6NmV5c4l8X8J4TtasrOdGwtjVsctGFDMBzHlPMpFCEZisZg",
+     "token_type": "Bearer",
+     "expires_in": 300,
+     "scope": "openid trips:read flights:book travellers:read records:read"
+    }
+   },
+   "title": "Sign-in",
+   "narrative": "elena.novak signs in to PingAir Airlines",
+   "spec": {
+    "refs": [
+     {
+      "label": "RFC 6749 §4.1",
+      "title": "Authorization code grant",
+      "url": "https://www.rfc-editor.org/rfc/rfc6749#section-4.1"
+     },
+     {
+      "label": "RFC 7636 §4",
+      "title": "PKCE",
+      "url": "https://www.rfc-editor.org/rfc/rfc7636#section-4"
+     }
+    ],
+    "mandate": "OAuth issues the user token only after the user authenticates; how the credentials are collected is up to the authorization server. This lab signs in with a pi.flow: the page drives the sign-in in place, with no redirect, and the code is still redeemed with PKCE.",
+    "why": "The lab hands the user token to the page so you can follow it through every hop. A production app keeps it in the back end and gives the browser only a session cookie.",
+    "failure": "Keeping the user token in browser storage in a real app. Any script on the page can then lift the subject token, and every delegation check later in the chain proves nothing."
+   },
+   "fact": "user token issued",
+   "source": "mock"
+  },
+  {
+   "n": 3,
+   "kind": "prompt",
+   "label": "The customer types a request: only the message goes to the BFF",
+   "from": "browser",
+   "to": "bff",
+   "mock": true,
+   "verdict": "ok",
+   "note": "only the message and the session cookie; no Authorization header leaves the browser",
+   "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-84c9a1034514d5d8-01",
+   "request": {
+    "method": "POST",
+    "url": "https://bff.pingair.example/api/agent/run",
+    "headers": {
+     "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-84c9a1034514d5d8-01",
+     "content-type": "application/json",
+     "cookie": "cal_session=mock-16fc769bbdf5"
+    },
+    "body": {
+     "message": "book a business seat to Toronto for $380"
+    }
+   },
+   "response": {
+    "status": 200,
+    "headers": {},
+    "body": {
+     "accepted": true
+    }
+   },
+   "title": "Prompt",
+   "narrative": "The customer types a request: only the message goes to the BFF",
+   "spec": {
+    "none": true,
+    "why": "The browser sends only the customer's words to the BFF. The session cookie says who is asking; no Authorization header leaves the page.",
+    "failure": "Sending a bearer token with the chat message. The token then sits in the page, in logs and in every proxy on the way."
+   },
+   "fact": "message only, no token",
+   "source": "mock"
+  },
+  {
+   "n": 4,
+   "kind": "agent-receive",
+   "label": "travel-assistant receives the request and matches it to a use case",
+   "from": "bff",
+   "to": "agent",
+   "mock": true,
+   "verdict": "ok",
+   "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-8a52b508b7316451-01",
+   "request": {
+    "method": "POST",
+    "url": "https://agent.pingair.example/run",
+    "headers": {
+     "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-8a52b508b7316451-01"
+    },
+    "body": {
+     "message": "[the message on the prompt hop]"
+    }
+   },
+   "response": {
+    "status": 200,
+    "headers": {},
+    "body": {
+     "routing": "Scripted intent match",
+     "matched": "International booking, economy only"
+    }
+   },
+   "title": "Agent",
+   "narrative": "travel-assistant receives the request and matches it to a use case",
+   "spec": {
+    "none": true,
+    "why": "The BFF hands the request to the agent, which works out what the customer wants and which tool could do it. In this lab its brain is a scripted intent match, not a model.",
+    "failure": "Letting the agent act on the request before any identity is attached. Every later check then has nothing to check against."
+   },
+   "kv": [
+    [
+     "routing",
+     "Scripted intent match"
+    ],
+    [
+     "matched use case",
+     "International booking, economy only"
+    ]
+   ],
+   "fact": "request reaches the agent",
+   "source": "mock"
+  },
+  {
+   "n": 5,
+   "kind": "tools-list-challenge",
+   "label": "tools/list with no token: the gateway answers 401 and names its metadata",
+   "from": "agent",
+   "to": "gateway",
+   "mock": true,
+   "verdict": "ok",
+   "note": "a 401 is the expected answer: the caller sent no token, and the challenge says where the resource metadata is",
+   "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-fa4c6d9bc6c71f32-01",
+   "request": {
+    "method": "POST",
+    "url": "https://gateway.pingair.example/mcp",
+    "headers": {
+     "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-fa4c6d9bc6c71f32-01",
+     "content-type": "application/json"
+    },
+    "body": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "method": "tools/list"
+    }
+   },
+   "response": {
+    "status": 401,
+    "headers": {
+     "www-authenticate": "Bearer realm=\"mcp\", error=\"invalid_token\", resource_metadata=\"https://gateway.pingair.example/.well-known/oauth-protected-resource\""
+    },
+    "body": {
+     "error": "invalid_token",
+     "error_description": "no bearer token"
+    }
+   },
+   "title": "tools/list 401",
+   "narrative": "tools/list with no token: the gateway answers 401 and names its metadata",
+   "spec": {
+    "refs": [
+     {
+      "label": "RFC 6750 §3",
+      "title": "WWW-Authenticate challenge",
+      "url": "https://www.rfc-editor.org/rfc/rfc6750#section-3"
+     },
+     {
+      "label": "RFC 9728 §5.1",
+      "title": "WWW-Authenticate resource_metadata",
+      "url": "https://www.rfc-editor.org/rfc/rfc9728#section-5.1"
+     },
+     {
+      "label": "MCP 2025-11-25",
+      "title": "Authorization",
+      "url": "https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization"
+     }
+    ],
+    "mandate": "A protected resource answers a request with no token with 401 and a WWW-Authenticate challenge. RFC 9728 adds resource_metadata: the URL of a document that names the resource and the authorization servers it trusts. MCP authorization uses exactly this to tell a client where to get a token.",
+    "why": "The first tools/list carries no credential on purpose. The gateway refuses it and points at its metadata, which is how a client that holds nothing learns which authorization server to use. A 401 is the expected result here.",
+    "failure": "Answering an anonymous tools/list with the full tool catalog. Anyone who can reach the gateway then learns every tool and its arguments without signing in."
+   },
+   "kv": [
+    [
+     "resource",
+     "https://gateway.pingair.example/mcp"
+    ],
+    [
+     "authorization_servers",
+     "https://idp.mock.example/as"
+    ],
+    [
+     "scopes_supported",
+     "trips:read flights:book travellers:read records:read"
+    ]
+   ],
+   "fact": "401, challenge names the metadata",
+   "source": "mock"
+  },
+  {
+   "n": 6,
+   "kind": "tools-list",
+   "label": "tools/list with a token: the gateway returns the tools this caller may use",
+   "from": "agent",
+   "to": "gateway",
+   "mock": true,
+   "verdict": "ok",
+   "note": "the BFF attaches the user token of the session it holds; the catalog is filtered to what this caller may use",
+   "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-150f1268577a6a98-01",
+   "request": {
+    "method": "POST",
+    "url": "https://gateway.pingair.example/mcp",
+    "headers": {
+     "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-150f1268577a6a98-01",
+     "authorization": "Bearer ~JWT~hbGciOiJFUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6Im1vY2sta2V5LTEifQ.~JWT~pc3MiOiJodHRwczovL2lkcC5tb2NrLmV4YW1wbGUvYXMiLCJpYXQiOjE3NjcyMjc4MTUsIm5iZiI6MTc2NzIyNzgxNSwiZXhwIjoxNzY3MjI4MTE1LCJqdGkiOiJkMGE1YmQyOTA2NzNkM2FkIiwic3ViIjoiZWxlbmEubm92YWsiLCJhdWQiOiJjdXN0b21lci1hcHAtbW9jayIsInNjb3BlIjoib3BlbmlkIHRyaXBzOnJlYWQgZmxpZ2h0czpib29rIHRyYXZlbGxlcnM6cmVhZCByZWNvcmRzOnJlYWQiLCJncm91cHMiOltdLCJhbXIiOlsicHdkIl0sImF6cCI6ImN1c3RvbWVyLWFwcC1tb2NrIn0.dhmDQD4m5DlJk7Y80uu1KWnV7nvr36TyQZ5j9xh6NmV5c4l8X8J4TtasrOdGwtjVsctGFDMBzHlPMpFCEZisZg"
+    },
+    "body": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "method": "tools/list"
+    }
+   },
+   "response": {
+    "status": 200,
+    "headers": {},
+    "body": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "result": {
+      "tools": [
+       {
+        "name": "book_airline_flight",
+        "inputSchema": {
+         "type": "object"
+        }
+       }
+      ]
+     }
+    }
+   },
+   "title": "tools/list",
+   "narrative": "tools/list with a token: the gateway returns the tools this caller may use",
+   "spec": {
+    "refs": [
+     {
+      "label": "MCP 2025-11-25",
+      "title": "Tools: listing tools",
+      "url": "https://modelcontextprotocol.io/specification/2025-11-25/server/tools"
+     },
+     {
+      "label": "MCP 2025-11-25",
+      "title": "Lifecycle: initialize",
+      "url": "https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle"
+     },
+     {
+      "label": "RFC 9728",
+      "title": "Protected resource metadata",
+      "url": "https://www.rfc-editor.org/rfc/rfc9728"
+     }
+    ],
+    "mandate": "An MCP session starts with initialize and notifications/initialized; the client then asks tools/list for the tools it may call. Under MCP authorization the request carries a bearer token for the gateway.",
+    "why": "The second tools/list carries a token, so the catalog can be filtered to what this caller may use. The model only ever sees tools the policy would allow.",
+    "failure": "Showing the model every tool and relying on the call-time check alone. The model then plans calls that will be refused, and the full catalog leaks to every caller."
+   },
+   "kv": [
+    [
+     "MCP session",
+     "initialize -> 2025-11-25 -> notifications/initialized"
+    ],
+    [
+     "tools permitted",
+     "book_airline_flight"
+    ]
+   ],
+   "fact": "tool catalog returned",
+   "source": "mock"
+  },
+  {
+   "n": 7,
+   "kind": "llm-plan",
+   "label": "Agent: intent match and tool choice (the model proposes, policy decides)",
+   "from": "agent",
+   "to": "llm",
+   "mock": true,
+   "verdict": "ok",
+   "note": "Scripted intent match. The model proposes, policy decides; it never sees a token",
+   "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-a590b09092a53a6c-01",
+   "request": {
+    "method": "POST",
+    "url": "https://llm.mock.example/v1/chat/completions",
+    "headers": {
+     "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-a590b09092a53a6c-01"
+    },
+    "body": {
+     "model": "scripted-intent-match (mock)",
+     "messages": [
+      {
+       "role": "system",
+       "content": "You are travel-assistant, the assistant for PingAir Airlines. Help the signed-in traveller with their trips and bookings. Use only the tools you are given. You act for the traveller: when policy asks for a second factor or an approval, say so and wait."
+      },
+      {
+       "role": "user",
+       "content": "book a business seat to Toronto for $380"
+      }
+     ],
+     "tools": [
+      "book_airline_flight"
+     ]
+    }
+   },
+   "response": {
+    "status": 200,
+    "headers": {},
+    "body": {
+     "tool_calls": [
+      {
+       "name": "book_airline_flight",
+       "arguments": {
+        "flight": "PGA322",
+        "cabin": "business"
+       }
+      }
+     ]
+    }
+   },
+   "title": "Agent: intent match",
+   "narrative": "Agent: intent match and tool choice (the model proposes, policy decides)",
+   "spec": {
+    "none": true,
+    "why": "The agent's model reads the request and proposes a tool call. It never sees or holds an OAuth token: the model proposes, policy decides. In this lab the model is a scripted intent match (mock).",
+    "failure": "Treating the model's choice as permission. A prompt can steer any model, so the decision has to come from the policy and the gateway, not from the plan."
+   },
+   "kv": [
+    [
+     "brain",
+     "Scripted intent match"
+    ],
+    [
+     "instructions",
+     "default"
+    ]
+   ],
+   "fact": "model proposes a tool",
+   "source": "mock"
+  },
+  {
+   "n": 8,
+   "kind": "consent",
+   "label": "Consent: the customer lets travel-assistant act for them (may_act)",
+   "from": "browser",
+   "to": "idp",
+   "mock": true,
+   "verdict": "ok",
+   "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-32f14581a60ac40c-01",
+   "request": {
+    "method": "POST",
+    "url": "https://idp.mock.example/as/consents",
+    "headers": {
+     "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-32f14581a60ac40c-01"
+    },
+    "body": {
+     "sub": "elena.novak",
+     "actor": "travel-assistant",
+     "scopes": [
+      "flights:book"
+     ],
+     "may_act": {
+      "sub": "travel-assistant"
+     }
+    }
+   },
+   "response": {
+    "status": 200,
+    "headers": {},
+    "body": {
+     "granted": true,
+     "may_act": {
+      "sub": "travel-assistant"
+     },
+     "scopes": [
+      "flights:book"
+     ]
+    }
+   },
+   "title": "Consent",
+   "narrative": "Consent: the customer lets travel-assistant act for them (may_act)",
+   "spec": {
+    "refs": [
+     {
+      "label": "RFC 8693 §4.4",
+      "title": "may_act claim",
+      "url": "https://www.rfc-editor.org/rfc/rfc8693#section-4.4"
+     }
+    ],
+    "mandate": "RFC 8693 defines may_act: a claim on the subject token that names who is allowed to act for the subject. The authorization server checks it before it issues a delegated token.",
+    "why": "Consent is recorded as data the authorization server can enforce, not as a checkbox in the app. If the customer never consented, the exchange later in the chain is refused.",
+    "failure": "Recording consent only in the app. The authorization server then delegates to any agent that asks, and the consent screen is decoration."
+   },
+   "fact": "may_act names the agent",
+   "source": "mock"
+  },
+  {
+   "n": 9,
+   "kind": "actor-token",
+   "label": "The agent travel-assistant gets its own token (client credentials)",
+   "from": "bff",
+   "to": "idp",
+   "mock": true,
+   "verdict": "ok",
+   "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-7b93039162c5692e-01",
+   "request": {
+    "method": "POST",
+    "url": "https://idp.mock.example/as/token",
+    "headers": {
+     "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-7b93039162c5692e-01"
+    },
+    "body": {
+     "grant_type": "client_credentials",
+     "client_id": "travel-assistant",
+     "client_secret": "[write-only]"
+    }
+   },
+   "response": {
+    "status": 200,
+    "headers": {},
+    "body": {
+     "access_token": "~JWT~hbGciOiJFUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6Im1vY2sta2V5LTEifQ.~JWT~pc3MiOiJodHRwczovL2lkcC5tb2NrLmV4YW1wbGUvYXMiLCJpYXQiOjE3NjcyMjc4MjIsIm5iZiI6MTc2NzIyNzgyMiwiZXhwIjoxNzY3MjI4MTIyLCJqdGkiOiIyZDE3YzQ4ZjM4ZGRmYjM0Iiwic3ViIjoidHJhdmVsLWFzc2lzdGFudCIsImF1ZCI6Imh0dHBzOi8vaWRwLm1vY2suZXhhbXBsZS9hcyIsImNsaWVudF9pZCI6InRyYXZlbC1hc3Npc3RhbnQiLCJzY29wZSI6ImV4Y2hhbmdlIn0.TJXmnvUcJ6znGaYt1CeEfG1evUiT2sDTiJ1uS-H66fF_p4SEhpMUWT7Dz1KcZZTmAWMIXNHe4GgQ_7L64tQKxg",
+     "token_type": "Bearer",
+     "expires_in": 300
+    }
+   },
+   "title": "Agent token",
+   "narrative": "The agent travel-assistant gets its own token (client credentials)",
+   "spec": {
+    "refs": [
+     {
+      "label": "RFC 6749 §4.4",
+      "title": "Client credentials grant",
+      "url": "https://www.rfc-editor.org/rfc/rfc6749#section-4.4"
+     },
+     {
+      "label": "RFC 9068 §2.2",
+      "title": "JWT access token data",
+      "url": "https://www.rfc-editor.org/rfc/rfc9068#section-2.2"
+     }
+    ],
+    "mandate": "Client credentials issue a token for the client itself, with no user in it. The JWT access token profile names that machine principal in client_id and sub.",
+    "why": "The agent needs its own provable identity, so the next exchange has a real actor_token to present. Without it there is no evidence of who acted, only that a call arrived.",
+    "failure": "Using the user token as the agent identity. The user and the agent collapse into one party, and the act claim made next proves nothing."
+   },
+   "fact": "agent has its own identity",
+   "source": "mock"
+  },
+  {
+   "n": 10,
+   "kind": "token-exchange",
+   "label": "Token exchange (RFC 8693): user token + agent token become a delegated token with an act claim",
+   "from": "bff",
+   "to": "idp",
+   "mock": true,
+   "verdict": "ok",
+   "note": "act claim names the agent: {\"sub\":\"travel-assistant\"}",
+   "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-d5fb26c94ae0ccf6-01",
+   "request": {
+    "method": "POST",
+    "url": "https://idp.mock.example/as/token",
+    "headers": {
+     "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-d5fb26c94ae0ccf6-01"
+    },
+    "body": {
+     "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+     "subject_token": "~JWT~hbGciOiJFUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6Im1vY2sta2V5LTEifQ.~JWT~pc3MiOiJodHRwczovL2lkcC5tb2NrLmV4YW1wbGUvYXMiLCJpYXQiOjE3NjcyMjc4MTUsIm5iZiI6MTc2NzIyNzgxNSwiZXhwIjoxNzY3MjI4MTE1LCJqdGkiOiJkMGE1YmQyOTA2NzNkM2FkIiwic3ViIjoiZWxlbmEubm92YWsiLCJhdWQiOiJjdXN0b21lci1hcHAtbW9jayIsInNjb3BlIjoib3BlbmlkIHRyaXBzOnJlYWQgZmxpZ2h0czpib29rIHRyYXZlbGxlcnM6cmVhZCByZWNvcmRzOnJlYWQiLCJncm91cHMiOltdLCJhbXIiOlsicHdkIl0sImF6cCI6ImN1c3RvbWVyLWFwcC1tb2NrIn0.dhmDQD4m5DlJk7Y80uu1KWnV7nvr36TyQZ5j9xh6NmV5c4l8X8J4TtasrOdGwtjVsctGFDMBzHlPMpFCEZisZg",
+     "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+     "actor_token": "~JWT~hbGciOiJFUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6Im1vY2sta2V5LTEifQ.~JWT~pc3MiOiJodHRwczovL2lkcC5tb2NrLmV4YW1wbGUvYXMiLCJpYXQiOjE3NjcyMjc4MjIsIm5iZiI6MTc2NzIyNzgyMiwiZXhwIjoxNzY3MjI4MTIyLCJqdGkiOiIyZDE3YzQ4ZjM4ZGRmYjM0Iiwic3ViIjoidHJhdmVsLWFzc2lzdGFudCIsImF1ZCI6Imh0dHBzOi8vaWRwLm1vY2suZXhhbXBsZS9hcyIsImNsaWVudF9pZCI6InRyYXZlbC1hc3Npc3RhbnQiLCJzY29wZSI6ImV4Y2hhbmdlIn0.TJXmnvUcJ6znGaYt1CeEfG1evUiT2sDTiJ1uS-H66fF_p4SEhpMUWT7Dz1KcZZTmAWMIXNHe4GgQ_7L64tQKxg",
+     "actor_token_type": "urn:ietf:params:oauth:token-type:access_token",
+     "audience": "https://mcp.pingair.example",
+     "scope": "flights:book"
+    }
+   },
+   "response": {
+    "status": 200,
+    "headers": {},
+    "body": {
+     "access_token": "~JWT~hbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6Im1vY2sta2V5LTEifQ.~JWT~pc3MiOiJodHRwczovL2lkcC5tb2NrLmV4YW1wbGUvYXMiLCJpYXQiOjE3NjcyMjc4MjMsIm5iZiI6MTc2NzIyNzgyMywiZXhwIjoxNzY3MjI4MTIzLCJqdGkiOiIyNjczMDc0ZjM3MTJjNTUyIiwic3ViIjoiZWxlbmEubm92YWsiLCJhdWQiOiJodHRwczovL21jcC5waW5nYWlyLmV4YW1wbGUiLCJzY29wZSI6ImZsaWdodHM6Ym9vayIsImNsaWVudF9pZCI6InRyYXZlbC1hc3Npc3RhbnQiLCJhY3QiOnsic3ViIjoidHJhdmVsLWFzc2lzdGFudCJ9fQ.t46RQLgo71hDwgZaJpOzyhyiSWawiP2l45emEFTBeOpmdU8QYvL6TJSzSvSHLw6GSwx1mES2xDhyHdBfH6bNKA",
+     "issued_token_type": "urn:ietf:params:oauth:token-type:access_token",
+     "token_type": "Bearer",
+     "expires_in": 300,
+     "scope": "flights:book"
+    }
+   },
+   "title": "Exchange",
+   "narrative": "Token exchange (RFC 8693): user token + agent token become a delegated token with an act claim",
+   "spec": {
+    "refs": [
+     {
+      "label": "RFC 8693 §2.1",
+      "title": "Token exchange request",
+      "url": "https://www.rfc-editor.org/rfc/rfc8693#section-2.1"
+     },
+     {
+      "label": "RFC 8693 §4.1",
+      "title": "act claim",
+      "url": "https://www.rfc-editor.org/rfc/rfc8693#section-4.1"
+     },
+     {
+      "label": "RFC 8707 §2",
+      "title": "Resource indicators",
+      "url": "https://www.rfc-editor.org/rfc/rfc8707#section-2"
+     }
+    ],
+    "mandate": "The client posts grant_type token-exchange with subject_token (the user) and actor_token (the agent). The new token keeps sub as the user and puts the agent in act.sub. The resource parameter pins its audience.",
+    "why": "One token now carries both parties, so every later hop can see who is acted for and who is acting. Scope is cut to what the tool needs and the audience is pinned, so the token is useless anywhere else.",
+    "failure": "Asking for the same broad scope the user already has, which keeps the delegation but loses least privilege. Or leaving out resource, so any service that trusts the issuer accepts the token."
+   },
+   "claimDiff": {
+    "before": {
+     "iss": "https://idp.mock.example/as",
+     "iat": 1767227815,
+     "nbf": 1767227815,
+     "exp": 1767228115,
+     "jti": "d0a5bd290673d3ad",
+     "sub": "elena.novak",
+     "aud": "customer-app-mock",
+     "scope": "openid trips:read flights:book travellers:read records:read",
+     "groups": [],
+     "amr": [
+      "pwd"
+     ],
+     "azp": "customer-app-mock"
+    },
+    "after": {
+     "iss": "https://idp.mock.example/as",
+     "iat": 1767227823,
+     "nbf": 1767227823,
+     "exp": 1767228123,
+     "jti": "2673074f3712c552",
+     "sub": "elena.novak",
+     "aud": "https://mcp.pingair.example",
+     "scope": "flights:book",
+     "client_id": "travel-assistant",
+     "act": {
+      "sub": "travel-assistant"
+     }
+    },
+    "changed": [
+     "aud",
+     "scope",
+     "groups",
+     "amr",
+     "azp",
+     "client_id",
+     "act"
+    ]
+   },
+   "kv": [
+    [
+     "grant_type",
+     "token-exchange"
+    ],
+    [
+     "subject_token_type",
+     "access_token"
+    ],
+    [
+     "actor_token_type",
+     "access_token"
+    ]
+   ],
+   "fact": "scope narrowed 5 → 1",
+   "source": "mock"
+  },
+  {
+   "n": 11,
+   "kind": "authorize-decision",
+   "label": "Authorize decision for booking on the trip",
+   "from": "bff",
+   "to": "authorize",
+   "mock": true,
+   "verdict": "ok",
+   "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-c5a31c08461b7a48-01",
+   "request": {
+    "method": "POST",
+    "url": "https://authorize.mock.example/decision",
+    "headers": {
+     "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-c5a31c08461b7a48-01"
+    },
+    "body": {
+     "subject": "elena.novak",
+     "action": "book_airline_flight",
+     "context": {
+      "amount": 380,
+      "groups": [],
+      "act": {
+       "sub": "travel-assistant"
+      },
+      "booking": {
+       "flight": "PGA322",
+       "from": "ORD",
+       "to": "YYZ",
+       "international": true,
+       "cabin": "business",
+       "fare": 380
+      }
+     }
+    }
+   },
+   "response": {
+    "status": 200,
+    "headers": {},
+    "body": {
+     "decision": "CONSTRAINED",
+     "reason": "the trip is international (the flag alone narrows it; $380 is not over the $400 limit), so business is narrowed to economy (lab-invented limits)",
+     "constraint": {
+      "field": "cabin",
+      "asked": "business",
+      "granted": "economy",
+      "because": [
+       "international"
+      ],
+      "limit": 400
+     }
+    }
+   },
+   "title": "Authorize",
+   "narrative": "Authorize decision for booking on the trip",
+   "spec": {
+    "refs": [
+     {
+      "label": "XACML 3.0",
+      "title": "Decision point and enforcement point vocabulary",
+      "url": "https://docs.oasis-open.org/xacml/3.0/xacml-3.0-core-spec-os-en.html"
+     },
+     {
+      "label": "RFC 8693 §4.1",
+      "title": "act chain as a policy attribute",
+      "url": "https://www.rfc-editor.org/rfc/rfc8693#section-4.1"
+     }
+    ],
+    "mandate": "No RFC defines the decision itself; it is attribute-based access control. The enforcement point sends subject, actor, action, resource and context to a decision point and obeys PERMIT, DENY or a step-up. The act claim (RFC 8693 §4.1) is one of the attributes it reads.",
+    "why": "Policy runs before the tool, in one place a security team can change without redeploying the agent. Each verdict has a decision id, so it can be audited.",
+    "failure": "Assuming a DENY came from your rule. A DENY proves the engine answered, not which rule fired; check the decision id against the rule you expected."
+   },
+   "decision": {
+    "outcome": "CONSTRAINED",
+    "by": "the lab's fare rule, not a PingOne Authorize outcome",
+    "reasons": [
+     "the trip is international (the flag alone narrows it; $380 is not over the $400 limit), so business is narrowed to economy (lab-invented limits)"
+    ]
+   },
+   "fact": "policy decided",
+   "source": "mock"
+  },
+  {
+   "n": 12,
+   "kind": "tools-call-challenge",
+   "label": "tools/call with no token: the gateway answers 401, nothing runs",
+   "from": "agent",
+   "to": "gateway",
+   "mock": true,
+   "verdict": "ok",
+   "note": "a 401 is the expected answer: the caller sent no token, and the challenge says where the resource metadata is",
+   "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-f28caa7ab513f3e0-01",
+   "request": {
+    "method": "POST",
+    "url": "https://gateway.pingair.example/mcp",
+    "headers": {
+     "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-f28caa7ab513f3e0-01",
+     "content-type": "application/json"
+    },
+    "body": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "method": "tools/call",
+     "params": {
+      "name": "book_airline_flight"
+     }
+    }
+   },
+   "response": {
+    "status": 401,
+    "headers": {
+     "www-authenticate": "Bearer realm=\"mcp\", error=\"invalid_token\", resource_metadata=\"https://gateway.pingair.example/.well-known/oauth-protected-resource\""
+    },
+    "body": {
+     "error": "invalid_token",
+     "error_description": "no bearer token"
+    }
+   },
+   "title": "tools/call 401",
+   "narrative": "tools/call with no token: the gateway answers 401, nothing runs",
+   "spec": {
+    "refs": [
+     {
+      "label": "RFC 6750 §3",
+      "title": "WWW-Authenticate challenge",
+      "url": "https://www.rfc-editor.org/rfc/rfc6750#section-3"
+     },
+     {
+      "label": "RFC 9728 §5.1",
+      "title": "WWW-Authenticate resource_metadata",
+      "url": "https://www.rfc-editor.org/rfc/rfc9728#section-5.1"
+     }
+    ],
+    "mandate": "The same challenge on invocation: a tools/call with no bearer gets 401 and a WWW-Authenticate header that names the resource metadata.",
+    "why": "It shows the gateway refuses an unauthenticated invocation before anything runs. Nothing executes on this leg; the authorized call follows with the delegated token.",
+    "failure": "Running the tool and checking the token afterwards. A call with no credential then has side effects before the refusal arrives."
+   },
+   "kv": [
+    [
+     "resource",
+     "https://gateway.pingair.example/mcp"
+    ],
+    [
+     "authorization_servers",
+     "https://idp.mock.example/as"
+    ],
+    [
+     "scopes_supported",
+     "trips:read flights:book travellers:read records:read"
+    ]
+   ],
+   "fact": "401, nothing executed",
+   "source": "mock"
+  },
+  {
+   "n": 13,
+   "kind": "gateway-check",
+   "label": "Gateway check: signature, audience, expiry, act, scope and edge policy",
+   "from": "bff",
+   "to": "gateway",
+   "mock": true,
+   "verdict": "ok",
+   "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-de83ba671af38f12-01",
+   "request": {
+    "method": "POST",
+    "url": "https://gateway.pingair.example/mcp",
+    "headers": {
+     "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-de83ba671af38f12-01",
+     "authorization": "Bearer ~JWT~hbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6Im1vY2sta2V5LTEifQ.~JWT~pc3MiOiJodHRwczovL2lkcC5tb2NrLmV4YW1wbGUvYXMiLCJpYXQiOjE3NjcyMjc4MjMsIm5iZiI6MTc2NzIyNzgyMywiZXhwIjoxNzY3MjI4MTIzLCJqdGkiOiIyNjczMDc0ZjM3MTJjNTUyIiwic3ViIjoiZWxlbmEubm92YWsiLCJhdWQiOiJodHRwczovL21jcC5waW5nYWlyLmV4YW1wbGUiLCJzY29wZSI6ImZsaWdodHM6Ym9vayIsImNsaWVudF9pZCI6InRyYXZlbC1hc3Npc3RhbnQiLCJhY3QiOnsic3ViIjoidHJhdmVsLWFzc2lzdGFudCJ9fQ.t46RQLgo71hDwgZaJpOzyhyiSWawiP2l45emEFTBeOpmdU8QYvL6TJSzSvSHLw6GSwx1mES2xDhyHdBfH6bNKA"
+    },
+    "body": {
+     "jsonrpc": "2.0",
+     "method": "tools/call",
+     "params": {
+      "name": "book_airline_flight"
+     }
+    }
+   },
+   "response": {
+    "status": 200,
+    "headers": {},
+    "body": {
+     "forwarded": true,
+     "checks": [
+      {
+       "check": "signature",
+       "ok": true
+      },
+      {
+       "check": "aud",
+       "ok": true
+      },
+      {
+       "check": "act",
+       "ok": true
+      },
+      {
+       "check": "scope",
+       "ok": true
+      }
+     ]
+    }
+   },
+   "title": "Gateway",
+   "narrative": "Gateway check: signature, audience, expiry, act, scope and edge policy",
+   "spec": {
+    "refs": [
+     {
+      "label": "RFC 6750 §3",
+      "title": "WWW-Authenticate challenge",
+      "url": "https://www.rfc-editor.org/rfc/rfc6750#section-3"
+     },
+     {
+      "label": "RFC 9068 §4",
+      "title": "Validating a JWT access token",
+      "url": "https://www.rfc-editor.org/rfc/rfc9068#section-4"
+     },
+     {
+      "label": "RFC 7662 §2",
+      "title": "Token introspection",
+      "url": "https://www.rfc-editor.org/rfc/rfc7662#section-2"
+     }
+    ],
+    "mandate": "A protected resource rejects a bad token with 401 and a WWW-Authenticate challenge. A JWT access token is checked for signature, audience, expiry and scope; an opaque one is introspected.",
+    "why": "The gateway is the one place every agent call passes. It checks signature, audience, expiry, scope and the act chain, so a tool is never the only thing between a forged token and the data.",
+    "failure": "Checking the signature but not the audience. A correctly signed token minted for another service still passes, so a stolen token works anywhere."
+   },
+   "stages": [
+    {
+     "name": "Signature",
+     "result": "pass",
+     "note": "lab signing key"
+    },
+    {
+     "name": "Audience",
+     "result": "pass",
+     "note": "https://mcp.pingair.example"
+    },
+    {
+     "name": "act present",
+     "result": "pass",
+     "note": "travel-assistant"
+    },
+    {
+     "name": "Scope",
+     "result": "pass",
+     "note": "flights:book"
+    }
+   ],
+   "fact": "filter chain passed",
+   "source": "mock"
+  },
+  {
+   "n": 14,
+   "kind": "tool-dispatched",
+   "label": "Tool dispatched to the MCP server",
+   "from": "gateway",
+   "to": "mcp",
+   "mock": true,
+   "verdict": "ok",
+   "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-769433c81180b61d-01",
+   "request": {
+    "method": "POST",
+    "url": "https://mcp.pingair.example/mcp",
+    "headers": {
+     "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-769433c81180b61d-01",
+     "authorization": "Bearer ~JWT~hbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6Im1vY2sta2V5LTEifQ.~JWT~pc3MiOiJodHRwczovL2lkcC5tb2NrLmV4YW1wbGUvYXMiLCJpYXQiOjE3NjcyMjc4MjMsIm5iZiI6MTc2NzIyNzgyMywiZXhwIjoxNzY3MjI4MTIzLCJqdGkiOiIyNjczMDc0ZjM3MTJjNTUyIiwic3ViIjoiZWxlbmEubm92YWsiLCJhdWQiOiJodHRwczovL21jcC5waW5nYWlyLmV4YW1wbGUiLCJzY29wZSI6ImZsaWdodHM6Ym9vayIsImNsaWVudF9pZCI6InRyYXZlbC1hc3Npc3RhbnQiLCJhY3QiOnsic3ViIjoidHJhdmVsLWFzc2lzdGFudCJ9fQ.t46RQLgo71hDwgZaJpOzyhyiSWawiP2l45emEFTBeOpmdU8QYvL6TJSzSvSHLw6GSwx1mES2xDhyHdBfH6bNKA"
+    },
+    "body": {
+     "jsonrpc": "2.0",
+     "method": "tools/call",
+     "params": {
+      "name": "book_airline_flight",
+      "arguments": {
+       "flight": "PGA322",
+       "cabin": "economy"
+      }
+     }
+    }
+   },
+   "response": {
+    "status": 200,
+    "headers": {},
+    "body": {
+     "result": {
+      "tool": "book_airline_flight",
+      "isError": false,
+      "content": [
+       {
+        "type": "text",
+        "text": "Booked, but in economy instead of business: this trip is international, so the booking rule allows economy only. PGA322 from ORD to Toronto on Friday, confirmation LKR7Q2. (lab-invented values)"
+       }
+      ]
+     }
+    }
+   },
+   "title": "Tool",
+   "narrative": "Tool dispatched to the MCP server",
+   "spec": {
+    "refs": [
+     {
+      "label": "MCP 2025-11-25",
+      "title": "tools/call",
+      "url": "https://modelcontextprotocol.io/specification/2025-11-25/server/tools"
+     },
+     {
+      "label": "MCP 2025-11-25",
+      "title": "Authorization",
+      "url": "https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization"
+     },
+     {
+      "label": "RFC 9728",
+      "title": "Protected resource metadata",
+      "url": "https://www.rfc-editor.org/rfc/rfc9728"
+     }
+    ],
+    "mandate": "tools/call sends the tool name and schema-checked arguments over JSON-RPC. Under MCP authorization the server is an OAuth resource server and checks the bearer itself.",
+    "why": "The MCP server checks the token again instead of trusting the gateway, so a bug at the gateway does not become open data access.",
+    "failure": "Trusting a user id the gateway put in a header. Anything that can reach the MCP server directly can then pretend to be any user."
+   },
+   "kv": [
+    [
+     "constraint",
+     "cabin: business -> economy"
+    ],
+    [
+     "fare_judged",
+     "$380"
+    ]
+   ],
+   "fact": "tool ran",
+   "source": "mock"
+  },
+  {
+   "n": 15,
+   "kind": "api-call",
+   "label": "The MCP server calls the resource server with the delegated token",
+   "from": "mcp",
+   "to": "api",
+   "mock": true,
+   "verdict": "ok",
+   "note": "the MCP server calls the resource server with the delegated token; the API checks it again",
+   "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-d88adf540244cb39-01",
+   "request": {
+    "method": "POST",
+    "url": "https://api.pingair.example/v1/book-airline-flight",
+    "headers": {
+     "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-d88adf540244cb39-01",
+     "authorization": "Bearer ~JWT~hbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6Im1vY2sta2V5LTEifQ.~JWT~pc3MiOiJodHRwczovL2lkcC5tb2NrLmV4YW1wbGUvYXMiLCJpYXQiOjE3NjcyMjc4MjMsIm5iZiI6MTc2NzIyNzgyMywiZXhwIjoxNzY3MjI4MTIzLCJqdGkiOiIyNjczMDc0ZjM3MTJjNTUyIiwic3ViIjoiZWxlbmEubm92YWsiLCJhdWQiOiJodHRwczovL21jcC5waW5nYWlyLmV4YW1wbGUiLCJzY29wZSI6ImZsaWdodHM6Ym9vayIsImNsaWVudF9pZCI6InRyYXZlbC1hc3Npc3RhbnQiLCJhY3QiOnsic3ViIjoidHJhdmVsLWFzc2lzdGFudCJ9fQ.t46RQLgo71hDwgZaJpOzyhyiSWawiP2l45emEFTBeOpmdU8QYvL6TJSzSvSHLw6GSwx1mES2xDhyHdBfH6bNKA"
+    },
+    "body": {
+     "flight": "PGA322",
+     "cabin": "economy"
+    }
+   },
+   "response": {
+    "status": 200,
+    "headers": {},
+    "body": {
+     "tool": "book_airline_flight",
+     "data": "trip data (synthetic)",
+     "source": "mock"
+    }
+   },
+   "title": "Resource server",
+   "narrative": "The MCP server calls the resource server with the delegated token",
+   "spec": {
+    "refs": [
+     {
+      "label": "RFC 6750 §2.1",
+      "title": "Authorization request header",
+      "url": "https://www.rfc-editor.org/rfc/rfc6750#section-2.1"
+     },
+     {
+      "label": "RFC 6750 §3.1",
+      "title": "insufficient_scope",
+      "url": "https://www.rfc-editor.org/rfc/rfc6750#section-3.1"
+     }
+    ],
+    "mandate": "The tool reaches the back-end API with the delegated access token in the Authorization header. The API is a resource server and answers insufficient_scope when the token does not cover the request.",
+    "why": "The resource server checks the delegated token itself, so the data comes back only for the customer and scope that token names.",
+    "failure": "Calling the API with a shared service credential and passing the user id alongside. The API then cannot tell which customer really asked, and one bug exposes every account."
+   },
+   "kv": [
+    [
+     "constraint",
+     "cabin: business -> economy"
+    ],
+    [
+     "fare_judged",
+     "$380"
+    ]
+   ],
+   "fact": "API called with the delegated token",
+   "source": "mock"
+  },
+  {
+   "n": 16,
+   "kind": "agent-reply",
+   "label": "travel-assistant composes the reply shown in the chat",
+   "from": "agent",
+   "to": "browser",
+   "mock": true,
+   "verdict": "ok",
+   "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-9b6e4ae8f99765df-01",
+   "request": {
+    "method": "POST",
+    "url": "https://bff.pingair.example/api/agent/run",
+    "headers": {
+     "traceparent": "00-3807082fa9c28254c7ca88143afb97a2-9b6e4ae8f99765df-01"
+    }
+   },
+   "response": {
+    "status": 200,
+    "headers": {},
+    "body": {
+     "reply": "Booked, but in economy instead of business: this trip is international, so the booking rule allows economy only. PGA322 from ORD to Toronto on Friday, confirmation LKR7Q2."
+    }
+   },
+   "title": "Reply",
+   "narrative": "travel-assistant composes the reply shown in the chat",
+   "spec": {
+    "none": true,
+    "why": "The agent turns the tool result into the reply the customer reads. The reply carries data, never a token.",
+    "failure": "Echoing raw tool output or headers into the chat. Anything sensitive in the result, a token included, then lands on the screen and in the transcript."
+   },
+   "fact": "answer shown in the chat",
+   "source": "mock"
+  },
+  {
+   "n": 17,
+   "kind": "step-up",
+   "label": "Step-up: the customer approves again (MFA, CIBA or a person)",
+   "from": "authorize",
+   "to": "hitl",
+   "mock": true,
+   "verdict": "skip",
+   "note": "No step-up: the policy decision asked for no extra approval.",
+   "request": {},
+   "response": {},
+   "title": "Step-up",
+   "narrative": "Step-up: the customer approves again (MFA, CIBA or a person)",
+   "spec": {
+    "refs": [
+     {
+      "label": "OIDC CIBA Core 1.0",
+      "title": "Client-initiated backchannel authentication",
+      "url": "https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html"
+     },
+     {
+      "label": "RFC 8176",
+      "title": "Authentication method reference values",
+      "url": "https://www.rfc-editor.org/rfc/rfc8176"
+     }
+    ],
+    "mandate": "When policy asks for more assurance, the customer approves again: a second factor, an approval on another device (CIBA) or a person in the loop. The token then records how they authenticated (amr).",
+    "why": "A risky write waits until the human approves it. The agent cannot approve on the customer's behalf.",
+    "failure": "Accepting an \"approved\" flag sent by the client. Anything that can post that flag skips the approval entirely."
+   },
+   "fact": "not in this path",
+   "source": "not-run"
+  },
+  {
+   "n": 18,
+   "kind": "intent-binding-verified",
+   "label": "Intent binding: the call is checked against the pushed bound",
+   "from": "bff",
+   "to": "authorize",
+   "mock": true,
+   "verdict": "skip",
+   "note": "No intent binding: no authorization_details were pushed for this call.",
+   "request": {},
+   "response": {},
+   "title": "Intent check",
+   "narrative": "Intent binding: the call is checked against the pushed bound",
+   "spec": {
+    "refs": [
+     {
+      "label": "RFC 9396 §2",
+      "title": "authorization_details",
+      "url": "https://www.rfc-editor.org/rfc/rfc9396#section-2"
+     },
+     {
+      "label": "RFC 9126 §2",
+      "title": "Pushed authorization requests",
+      "url": "https://www.rfc-editor.org/rfc/rfc9126#section-2"
+     }
+    ],
+    "mandate": "RAR replaces broad scope with structured details: type, actions and limits such as a maximum amount or a target account.",
+    "why": "The call is checked against what the customer declared, not against what the agent says at call time.",
+    "failure": "Assuming the authorization server enforced the amount. If it never parsed the limit, an over-cap call sails through while the flow looks correct."
+   },
+   "fact": "not in this path",
+   "source": "not-run"
+  },
+  {
+   "n": 19,
+   "kind": "vault-key-inject",
+   "label": "Vault: the API key bound to this tool route",
+   "from": "gateway",
+   "to": "credentials",
+   "mock": true,
+   "verdict": "skip",
+   "note": "No vault key: this call used the OAuth bearer path.",
+   "request": {},
+   "response": {},
+   "title": "Vault key",
+   "narrative": "Vault: the API key bound to this tool route",
+   "spec": {
+    "none": true,
+    "why": "On the API-key path the gateway fetches the key bound to this tool route from a vault. The key stays on the server and is shown masked.",
+    "failure": "Putting the service key in the agent or the page. Whoever reads it can call the back end directly, with no user and no policy."
+   },
+   "fact": "not in this path",
+   "source": "not-run"
+  },
+  {
+   "n": 20,
+   "kind": "api-key-swap",
+   "label": "API-key path: the bearer is swapped for a service key",
+   "from": "gateway",
+   "to": "api",
+   "mock": true,
+   "verdict": "skip",
+   "note": "No API-key swap: the delegated bearer is what reached the resource server.",
+   "request": {},
+   "response": {},
+   "title": "API-key swap",
+   "narrative": "API-key path: the bearer is swapped for a service key",
+   "spec": {
+    "refs": [
+     {
+      "label": "RFC 6750 §1",
+      "title": "Bearer tokens",
+      "url": "https://www.rfc-editor.org/rfc/rfc6750#section-1"
+     }
+    ],
+    "mandate": "A bearer token is meant for its audience only. When the downstream service takes an API key instead, the gateway drops the bearer and sends the service key plus the user's subject.",
+    "why": "The user's bearer never travels past the gateway, and the back end still learns which user the call is for.",
+    "failure": "Forwarding the user's bearer to a service it was not issued for. That service can now replay it anywhere the token is accepted."
+   },
+   "fact": "not in this path",
+   "source": "not-run"
+  },
+  {
+   "n": 21,
+   "kind": "database-query",
+   "label": "Database: the back end queries its data store",
+   "from": "api",
+   "to": "database",
+   "mock": true,
+   "verdict": "skip",
+   "note": "No database hop: the tool result names no SQL data source.",
+   "request": {},
+   "response": {},
+   "title": "Database",
+   "narrative": "Database: the back end queries its data store",
+   "spec": {
+    "none": true,
+    "why": "The back-end application reads its own data store to answer the call. Only the back end talks to the database; no token reaches it.",
+    "failure": "Letting the tool or the agent query the database directly. Every access rule enforced in the API is then bypassed."
+   },
+   "fact": "not in this path",
+   "source": "not-run"
+  }
+ ],
+ "howMade": "flow.js runUseCase(UC8,{cast,vertical,seed:\"run\"}) + app.js withSource (hop.source), reply via web/src/chat.js replyOf"
+}

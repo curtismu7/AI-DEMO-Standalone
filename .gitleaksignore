@@ -17,3 +17,11 @@ d47da853475bf4ce44d5bbbc7993632e53010f11:HANDOFF-TW-SIGNIN-FLEET-2026-11-15.md:g
 # removed in cbf6679f. Not a credential; history is not rewritten (no force-push).
 6901f337a75e44d7496ac1dc7b6ae1887b303251:agent-ui-mocks/web/src/agent-run/consumer.test.jsx:jwt:18
 6901f337a75e44d7496ac1dc7b6ae1887b303251:shared/agent-run/consumer.test.jsx:jwt:18
+# Recorded Real runs (#1084): commit 47524cfe had made-up Stripe- and AWS-shaped samples in the R3 masker test (sk_live_abcdefgh…, AKIAABCD…);
+# the next commit builds them at run time. Not credentials; history is not rewritten (no force-push).
+47524cfe564e2b064ffcb14b803be7ceb6314b61:shared/recordings/recordings.test.mjs:aws-access-token:337
+47524cfe564e2b064ffcb14b803be7ceb6314b61:shared/recordings/recordings.test.mjs:stripe-access-token:337
+# Recorded Real runs (#1084): commit 6530bd26 had made-up subject/actor token values in test T7 (opaque-subject-1); the next commit builds them
+# at run time. Not credentials; history is not rewritten (no force-push).
+6530bd2656376419e1c8e922c2d3dff063e5839e:shared/recordings/recordings.test.mjs:generic-api-key:548
+7ac71b9a8d1f93e1adb55213284b9a8c111aaa3d:shared/recordings/recordings.test.mjs:aws-access-token:790
