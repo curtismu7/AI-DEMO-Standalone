@@ -117,7 +117,7 @@ function Lane({ layer, rows, coverage, reason, partial, active, onPick }) {
         {partial && coverage === "not-logged" ? "Not found (partial search)" : COVERAGE_LABEL[coverage] || "Not reported"}
       </span>
       <span className="ro-what">{layer.what}</span>
-      <span className="ro-marks">
+      <span className="ro-marks" role={own.length > 0 ? "group" : undefined} aria-label={own.length > 0 ? `${own.length} ${own.length === 1 ? "event" : "events"}` : undefined}>
         {own.map((r) => (
           <span key={r.id} className="ro-mark" data-outcome={r.outcome} title={`${timeOf(r)}: ${r.outcome}: ${r.message}`} role="img" aria-label={`${r.outcome} at ${timeOf(r)}`}>{GLYPH[r.outcome]}</span>
         ))}
