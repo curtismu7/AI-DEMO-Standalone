@@ -13,3 +13,7 @@ d47da853475bf4ce44d5bbbc7993632e53010f11:HANDOFF-TW-SIGNIN-FLEET-2026-11-15.md:g
 # (false positive, not a credential). The line was rewritten in the next commit so labs that vendor the file do not trip.
 503eb1368beed693d5fb140b1d8f962bf5304c36:shared/agent-run/tokenAct.test.jsx:generic-api-key:47
 503eb1368beed693d5fb140b1d8f962bf5304c36:agent-ui-mocks/web/src/agent-run/tokenAct.test.jsx:generic-api-key:47
+# Kit round 6 (#1079): commit 6901f337a had a made-up test JWT ({"alg":"RS256"} / {"sub":"alex"}, fake signature) in consumer.test.jsx;
+# removed in cbf6679f. Not a credential; history is not rewritten (no force-push).
+6901f337a75e44d7496ac1dc7b6ae1887b303251:agent-ui-mocks/web/src/agent-run/consumer.test.jsx:jwt:18
+6901f337a75e44d7496ac1dc7b6ae1887b303251:shared/agent-run/consumer.test.jsx:jwt:18
