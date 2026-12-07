@@ -1,6 +1,6 @@
 # Purpose and intent on the lab agent keys and doors spec
 
-**Status:** agreed (decisions 2026-12-07)   **Owner:** Curtis (decides; gives the go for every tenant write)
+**Status:** built, gate Candidate (applied 2026-12-07; V2 next)   **Owner:** Curtis (decides; gives the go for every tenant write)
 
 ## Goal
 The Privilege console shows "declares no purpose" and "carries no intent selection" on most lab agent keys. Give the lab keys a declared purpose and the lab doors an intent selection. Add one Cedar rule that refuses a call outside a key's declared purpose, so a purpose refusal can be shown live, and later wired into `intent-purpose-behaviour-LAB` Real mode (it simulates all three signals today and never touches the tenant).
@@ -14,7 +14,8 @@ The Privilege console shows "declares no purpose" and "carries no intent selecti
 
 ## Design
 1. **The gate (one AI policy per door, pilot door only).** Cedar shape, unverified until step V2:
-   `forbid (principal, action == Action::"mcp:Invoke", resource) when { context.app == "<door>" && context.purpose.declared && !context.purpose.conforms };`
+   `forbid (principal, action == Action::"mcp:Invoke", resource is Tool) when { context.app == "<door>" && context.purpose.declared && !context.purpose.conforms };`
+   `resource is Tool` is required: without it the console compiler warns that the forbid also covers the handshake and `tools/list` (a non-conforming key could not connect). Measured 2026-12-07: with it the policy compiles `Valid`, stage `mcp:pre_guard`, no warnings, no unresolved entities, so `context.purpose.declared` / `conforms` exist.
    `context.purpose.declared` is named by the console's own notice; `conforms` comes from `AGENT-PRIVILEGE-ENFORCEMENT-GUIDE.md`. A key with no purpose is never refused by it.
 2. **Purpose per key = what its grant already allows**, so declaring it changes nothing for the labs: `Apps` = the doors in its grant, `Targets` = the grant's tool list (empty when the grant is `.*`), `Methods` empty (a Methods list might refuse `initialize` or `ping`; untested).
 3. **The demo beat: one new key whose purpose is narrower than its grant.** `lab-banking-purpose-key`: granted `lab-banking-full` (all tools), purpose `Targets` = the 7 read-only tools. A read is served; `transfer_funds` passes the grant and is refused by the gate, with the reason "outside declared purpose". This keeps `-full` meaning all tools.
@@ -53,6 +54,9 @@ The `-full`/`-limited`/`-blocked` meaning (`NAMING-CONVENTION.md`); the HITL hol
 - **D1 Naming: yes.** Gate `lab-banking-full-purpose`, key `lab-banking-purpose-key`, grant `lab-banking-purpose-key-grant`; convention updated in AI-DEMO2 PR #3780 (to merge before `--apply`).
 - **D2 New key: yes.** `lab-banking-full-key` keeps all tools.
 - **D3 Contrast key: yes.** `lab-banking-limited-key` gets its own selection of the 12 Acting intents only; the other pilot keys get the door's 25.
+
+## Applied 2026-12-07 (owner go)
+`step21_purpose_intent.py --apply`: 4 doors got 25 intents; `lab-banking-purpose-key` + `lab-banking-purpose-key-grant` created (virtual key in `~/.config/demo-kit/purpose-demo.env`, queued for Bitwarden); 5 keys got their purpose and intent selection (read-back equal, virtual keys unchanged); gate `lab-banking-full-purpose` created as Candidate, then its Cedar narrowed to `resource is Tool`. A re-run changes nothing. `gw-policy-check.sh` on the 4 doors: all 3 nodes agree, the new grant is on `lab-banking-full`. Tag schema dry run (merged script): `orphan 0`, the two new objects already tagged. Backups: `~/.config/demo-kit/backups/*.before-step21.*.json`.
 
 ## Verification plan
 - **V1 Script:** `docs/privilege-env-rebuild/scripts/step21_purpose_intent.py`, dry run by default, `--apply`, backups mode 600, read-back of every object; key values never printed.

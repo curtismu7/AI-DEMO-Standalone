@@ -49,7 +49,7 @@ KEYS = {  # name: (purpose, own intent selection)
 NEW_KEY, NEW_GRANT, TPL_KEY, TPL_GRANT = "lab-banking-purpose-key", "lab-banking-purpose-key-grant", "lab-banking-full-key", "lab-banking-full-key-grant"
 GATE, GATE_DOOR = "lab-banking-full-purpose", "lab-banking-full"
 CEDAR = (f'@reason("call is outside the agent key\'s declared purpose")\n'
-         f'forbid (principal, action == Action::"mcp:Invoke", resource)\n'
+         f'forbid (principal, action == Action::"mcp:Invoke", resource is Tool)\n'
          f'when   {{ context.app == "{GATE_DOOR}" && context.purpose.declared && !context.purpose.conforms }};\n')
 
 
@@ -145,7 +145,10 @@ if not get("aipolicys", GATE):
             "Spec": {"Description": f"Purpose gate on {GATE_DOOR}: refuses a call from a key whose declared purpose does not cover it. Created by step21_purpose_intent.py.",
                      "Cedar": CEDAR, "AuthoringMode": "text", "TemplateID": "", "TemplateParams": {"Map": {}}}}
     post("aipolicys", body, "Candidate (logged, not enforced)")
-else: print(f"  ok      aipolicys/{GATE} exists (State {get('aipolicys', GATE).get('State')!r})")
+else:
+    # "resource is Tool": without it the forbid also covers the handshake and tools/list (console compiler warning, 2026-12-07)
+    g = get("aipolicys", GATE); new = copy.deepcopy(g); new["Spec"]["Cedar"] = CEDAR
+    put("aipolicys", g, new, f"Cedar text (State stays {g.get('State')!r})")
 
 if APPLY:
     k = get("agentaccesskeys", NEW_KEY); vk = (k or {}).get("Spec", {}).get("VirtualKey")
