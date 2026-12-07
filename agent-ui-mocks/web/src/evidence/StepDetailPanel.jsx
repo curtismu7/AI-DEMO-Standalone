@@ -2,15 +2,16 @@ import { useState } from "react";
 import CallLine from "./CallLine";
 import { callOf, recordedDetail } from "./calls";
 import { Tag } from "./Tag";
-import { actorOf, readPref, STAGE_STATE, txt, verdictState, verdictWord, withSkipped, writePref } from "./lanes";
+import { actorOf, labPrefKey, readPref, STAGE_STATE, txt, verdictState, verdictWord, withSkipped, writePref, readsReal } from "./lanes";
 import { Json, DecodedTokens } from "../components/JsonPane.jsx";
 import "./evidence.css";
 
 // One hop's full detail, ported from AI-DEMO2's StepDetailPanel and ordered claim before evidence: what happened, the
 // gateway filter chain, the decision, what changed, then the raw (already redacted) request and response. The RFC
 // column (why, what the specification requires, the common failure) is behind the "RFC info" toggle, remembered.
-const RFC_KEY = "cal.ev.rfcInfo";
-const ZOOM_KEY = "cal.ev.sdp.zoom";
+// remembered per lab (criterion 26): labPrefKey adds the lab's id
+const RFC = "cal.ev.rfcInfo";
+const ZOOM = "cal.ev.sdp.zoom";
 const Z_MIN = 80, Z_MAX = 160, Z_STEP = 10, Z_DEFAULT = 120;
 const NOISE = new Set(["iat", "nbf", "exp", "jti"]);
 
@@ -71,7 +72,12 @@ function RfcColumn({ spec }) {
   );
 }
 
-export default function StepDetailPanel({ hops = [], selected = null, onSelect, onClose, hot = HOP_HOT, JsonView = Json, onFullScreen, fullScreen = false, fullScreenRef }) {
+// stepExtra (optional, kit round 4, owner 2026-12-06): (hop, { hops }) => node, the lab's own per-step content (facts such as "Answered by /
+// Decided by", HTTP in parts, a decoded block under a raw token, Pop out / Dock). It sits under the call line, before the columns; null,
+// undefined, false, "" or no function adds nothing, so a lab that does not pass it gets the panel exactly as before. It runs in render: a
+// slot that throws takes the panel down, so the lab keeps it total.
+export default function StepDetailPanel({ hops = [], selected = null, onSelect, onClose, hot = HOP_HOT, JsonView = Json, onFullScreen, fullScreen = false, fullScreenRef, labId, stepExtra }) {
+  const RFC_KEY = labPrefKey(RFC, labId), ZOOM_KEY = labPrefKey(ZOOM, labId);
   const [rfc, setRfc] = useState(() => readPref(RFC_KEY, (v) => v === "1" || v === "0", "1") === "1");
   const [zoom, setZoom] = useState(() => Number(readPref(ZOOM_KEY, (v) => { const n = Number(v); return n >= Z_MIN && n <= Z_MAX; }, Z_DEFAULT)));
   const toggleRfc = () => setRfc((on) => { writePref(RFC_KEY, on ? "0" : "1"); return !on; });
@@ -83,19 +89,23 @@ export default function StepDetailPanel({ hops = [], selected = null, onSelect, 
   const order = withSkipped(hops, h.verdict === "skip");
   const at = order.indexOf(h);
   const prev = order[at - 1], next = order[at + 1];
-  const from = actorOf(h.from), to = actorOf(h.to);
+  const real = readsReal(h, hops);
+  const from = actorOf(h.from, real), to = actorOf(h.to, real);
   const stages = Array.isArray(h.stages) ? h.stages : [];
   const stopAt = stages.findIndex((s) => s.result === "fail");
   const kv = Array.isArray(h.kv) ? h.kv : [];
   const diff = h.claimDiff && (h.claimDiff.before || h.claimDiff.after) ? h.claimDiff : null;
   const changed = Boolean(diff) || kv.length > 0;
   const d = h.decision;
+  const extra = typeof stepExtra === "function" ? stepExtra(h, { hops }) : null;
 
   return (
     <section className="ev-root sdp" aria-label={`Step ${h.n} detail`} data-testid="step-detail" style={{ "--ev-scale": zoom / 100 }}
       onKeyDown={(e) => { if (e.key === "Escape") onClose?.(); }}>
       <div className="sdp__head">
         <span className="sdp__num" aria-hidden="true">{h.n}</span>
+        {/* Full screen and close stay on the title's line (criterion 20): the other controls wrap inside .sdp__headmain */}
+        <div className="sdp__headmain">
         <div className="sdp__title">
           <h3>{txt(h.title)}</h3>
           <span className="ev-muted">{from.label} → {to.label}</span>{" "}
@@ -111,11 +121,17 @@ export default function StepDetailPanel({ hops = [], selected = null, onSelect, 
         <button type="button" aria-pressed={rfc} onClick={toggleRfc} data-testid="rfc-toggle">RFC info</button>
         <button type="button" aria-label="Previous step" disabled={!prev} onClick={() => prev && onSelect?.(prev.n)}>‹ Prev</button>
         <button type="button" aria-label="Next step" disabled={!next} onClick={() => next && onSelect?.(next.n)}>Next ›</button>
-        {onFullScreen && <button ref={fullScreenRef} type="button" data-testid="detail-fullscreen" aria-label={fullScreen ? "Exit full screen details" : "Full screen details"} onClick={onFullScreen}>{fullScreen ? "Exit full screen" : "Full screen"}</button>}
-        {onClose && <button type="button" aria-label="Close step detail" onClick={onClose}>×</button>}
+        </div>
+        {(onFullScreen || onClose) && (
+          <span className="sdp__end">
+            {onFullScreen && <button ref={fullScreenRef} type="button" data-testid="detail-fullscreen" aria-label={fullScreen ? "Exit full screen details" : "Full screen details"} onClick={onFullScreen}>{fullScreen ? "Exit full screen" : "Full screen"}</button>}
+            {onClose && <button type="button" aria-label="Close step detail" onClick={onClose}>×</button>}
+          </span>
+        )}
       </div>
 
       <CallLine hop={h} hops={hops} testId="step-call" />
+      {extra != null && extra !== false && extra !== "" && <div className="sdp__extra" data-testid="sdp-extra">{extra}</div>}
       <div className="sdp__cols" data-rfc={rfc ? "on" : "off"}>
         <div className="sdp__col">
           <h4>What happened</h4>

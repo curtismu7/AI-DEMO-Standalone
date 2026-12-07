@@ -1,5 +1,7 @@
 # Agent-run UI: mocks (owner picked the tab, 2026-11-28; nothing in any lab has changed)
 
+> **Superseded in part (2026-12-02):** this document calls the approval lab (hitl-mfa-lab) a "runner". That is no longer the rule: any lab with an agent is a chat, and a hold waits inside the chat (standard criterion 21; `AGENT-RUN-ADOPTION-GUIDE.md` section 8). One Run button is only for a tester or tool with no agent.
+
 **Owner decisions, this session:** Mock 2's tab pattern is THE pattern; **"Agent run" is the first and default tab on every lab that gets it**; existing tabs stay after it; evidence views are **Sequence, Movie reel, Topology, Tokens**; the reel, toolbar and chips are toned down like the sequence diagram. Mock 1 is now the same tab pattern for a chat lab (chat composer); Mock 2 for a runner lab (Run button, approval hold). The "Needs your decision" list at the bottom is partly answered; what is left is marked.
 
 **Gate change to note:** the rollout plan's gate "default route unchanged" no longer holds by decision. Each lab's PR must update tests that assumed the old default tab and add one that every old tab still opens.

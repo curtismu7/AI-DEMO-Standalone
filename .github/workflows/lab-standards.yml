@@ -1,0 +1,57 @@
+name: Lab standards
+
+# Reusable standards job for a lab's own CI (owner 2026-12-06: nobody pushes, opens a PR or merges a lab
+# that misses the final UI standard). Spec: docs/specs/2026-12-06-standards-checks-24-27.md.
+# A lab adopts it with one job in its .github/workflows/ci.yml:
+#
+#   standards:
+#     uses: curtismu7/AI-DEMO-Standalone/.github/workflows/lab-standards.yml@main
+#     permissions:
+#       contents: read
+#
+# Add `with: { lab: <folder> }` only when the lab's folder in standalone/ differs from its repo name.
+# It runs, against the calling lab's checkout, with this repo's checkers at main:
+#   - scripts/check-agent-standard.mjs --enforce   criteria 24-28, including the kit pins (agent-run, evidence,
+#                                                  diagram-kit, top-menu equal a shared version since each criterion)
+#   - scripts/check-ui-patterns.mjs                the lab's pages (enforced ones per scripts/ui-pattern-converted.txt)
+#   - scripts/check-chat-agents.mjs                the chat is the family chat (rules 21 + 31)
+
+on:
+  workflow_call:
+    inputs:
+      lab:
+        description: "The lab's folder name in AI-DEMO-Standalone/standalone/ (default: the repo name)"
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  standards:
+    runs-on: ubuntu-latest
+    env:
+      LAB: ${{ inputs.lab || github.event.repository.name }}
+    steps:
+      - name: Check out the lab
+        uses: actions/checkout@v5
+        with:
+          path: labs/${{ inputs.lab || github.event.repository.name }}
+      - name: Check out AI-DEMO-Standalone at main (checkers and shared kits)
+        uses: actions/checkout@v5
+        with:
+          repository: curtismu7/AI-DEMO-Standalone
+          ref: main
+          path: meta
+          # Full history: a kit copy is judged against every shared pin version since its criterion landed.
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+      - name: Criteria 24-27 (agent column, chat controls, evidence five ways, page scroll)
+        run: node meta/scripts/check-agent-standard.mjs --enforce --root labs --lab "$LAB"
+      - name: UI patterns for the lab's pages
+        run: node meta/scripts/check-ui-patterns.mjs --root labs --app "$LAB"
+      - name: The chat is the family chat
+        run: node meta/scripts/check-chat-agents.mjs --root labs --lab "$LAB"

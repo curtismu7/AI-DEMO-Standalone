@@ -1,6 +1,6 @@
 // RunObservability tests (vitest + Testing Library + jsdom). Run where the folder is vendored
 // (web/src/run-observability/, next to web/src/components/JsonPane.jsx).
-import { render, screen, within, fireEvent } from "@testing-library/react";
+import { render, screen, within, fireEvent, act } from "@testing-library/react";
 import { beforeEach, describe, expect, test } from "vitest";
 import RunObservability from "./RunObservability";
 import { setJsonView } from "../components/JsonPane";
@@ -18,7 +18,7 @@ describe("RunObservability", () => {
     render(<RunObservability record={mockRecord} source="mock" />);
     const marks = [...document.querySelectorAll(".ro-marks")];
     expect(marks).toHaveLength(6);
-    marks.forEach((mark) => mark.children.length ? expect(mark).toHaveAccessibleName(`${mark.children.length} events`) : expect(mark).not.toHaveAttribute("aria-label"));
+    marks.forEach((mark) => expect(mark).not.toHaveAttribute("aria-label"));
     const count = Number(document.querySelector('[data-testid="ro-lane-person"] .ro-marks').children.length);
     expect(screen.getByTestId("ro-lane-person").querySelector(".ro-marks").children).toHaveLength(count);
     const glyphs = within(screen.getByTestId("ro-lane-person")).getAllByRole("img");
@@ -178,18 +178,6 @@ describe("RunObservability", () => {
     expect(screen.getAllByTestId(/^ro-row-.*-line$/)).toHaveLength(6);
   });
 
-  test("empty lanes have no prohibited generic aria-label; populated lanes group their event glyphs with a count", () => {
-    const { unmount } = render(<RunObservability record={emptyRecord} source="real" />);
-    expect(screen.queryByRole("group", { name: "0 events" })).not.toBeInTheDocument();
-    for (const lane of document.querySelectorAll(".ro-lane")) expect(lane.querySelector(".ro-marks")).toBeEmptyDOMElement();
-    unmount();
-    render(<RunObservability record={mockRecord} source="mock" />);
-    const groups = screen.getAllByRole("group", { name: /^\d+ events$/ });
-    expect(groups.length).toBeGreaterThan(0);
-    for (const group of groups) expect(group.querySelectorAll(".ro-mark")).toHaveLength(Number(group.getAttribute("aria-label").split(" ")[0]));
-    expect(screen.getAllByRole("group", { name: "1 events" })[0].querySelector(".ro-mark")).toHaveAttribute("role", "img");
-  });
-
   test("aria-controls only points at a row that exists (none while collapsed)", () => {
     render(<RunObservability record={realRecord} source="real" />);
     const btn = within(screen.getByTestId("ro-row-r1-line")).getByRole("button");
@@ -208,6 +196,7 @@ describe("RunObservability", () => {
     window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
     try {
       render(<RunObservability record={realRecord} source="real" />);
+      expect(screen.getByTestId("run-observability")).toHaveAttribute("data-narrow", "true");
       const table = screen.getByTestId("ro-table");
       expect(table).toHaveAttribute("role", "table");
       expect(table.querySelectorAll('[role="rowgroup"]')).toHaveLength(2);
@@ -215,6 +204,62 @@ describe("RunObservability", () => {
       expect(table.querySelectorAll('tr:not([role="row"])')).toHaveLength(0);
       expect(table.querySelectorAll('td:not([role="cell"])')).toHaveLength(0);
     } finally { window.matchMedia = original; }
+  });
+
+  test("a narrow panel on a wide screen stacks and gets table roles: narrow follows the panel's own width (at most 900px), not only the screen", () => {
+    const original = globalThis.ResizeObserver;
+    let width = 538;
+    globalThis.ResizeObserver = class { constructor(cb) { this.cb = cb; } observe(el) { this.cb([{ target: el, contentRect: { width } }]); } disconnect() {} };
+    try {
+      for (const [w, narrow] of [[538, true], [794, true], [900, true], [901, false], [1200, false]]) {
+        width = w;
+        const { unmount } = render(<RunObservability record={realRecord} source="real" />);
+        expect(screen.getByTestId("run-observability")).toHaveAttribute("data-narrow", String(narrow));
+        const table = screen.getByTestId("ro-table");
+        if (narrow) {
+          expect(table).toHaveAttribute("role", "table");
+          expect(table.querySelectorAll('td:not([role="cell"])')).toHaveLength(0);
+        } else {
+          expect(table).not.toHaveAttribute("role");
+          expect(table.querySelectorAll("[role]")).toHaveLength(0);
+        }
+        unmount();
+      }
+    } finally { globalThis.ResizeObserver = original; }
+  });
+
+  test("the panel measures itself before the first paint: a side column starts stacked even with no ResizeObserver", () => {
+    const originalRO = globalThis.ResizeObserver;
+    const originalRect = HTMLElement.prototype.getBoundingClientRect;
+    delete globalThis.ResizeObserver;
+    HTMLElement.prototype.getBoundingClientRect = function () { return this.dataset?.testid === "run-observability" ? { width: 538, height: 400 } : originalRect.call(this); };
+    try {
+      render(<RunObservability record={realRecord} source="real" />);
+      expect(screen.getByTestId("run-observability")).toHaveAttribute("data-narrow", "true");
+      expect(screen.getByTestId("ro-table")).toHaveAttribute("role", "table");
+    } finally { HTMLElement.prototype.getBoundingClientRect = originalRect; globalThis.ResizeObserver = originalRO; }
+  });
+
+  test("the panel follows a resize after mount and stops observing when it unmounts", () => {
+    const original = globalThis.ResizeObserver;
+    const made = [];
+    globalThis.ResizeObserver = class { constructor(cb) { this.cb = cb; this.off = false; made.push(this); } observe() {} disconnect() { this.off = true; } };
+    try {
+      const { unmount } = render(<RunObservability record={realRecord} source="real" />);
+      const panel = screen.getByTestId("run-observability");
+      expect(panel).toHaveAttribute("data-narrow", "false");
+      const ro = made[made.length - 1];
+      act(() => ro.cb([{ contentRect: { width: 538 } }]));
+      expect(panel).toHaveAttribute("data-narrow", "true");
+      expect(screen.getByTestId("ro-table")).toHaveAttribute("role", "table");
+      act(() => ro.cb([{ contentRect: { width: 1200 } }]));
+      expect(panel).toHaveAttribute("data-narrow", "false");
+      expect(screen.getByTestId("ro-table")).not.toHaveAttribute("role");
+      act(() => ro.cb());
+      expect(panel).toHaveAttribute("data-narrow", "false");
+      unmount();
+      expect(made.every((r) => r.off)).toBe(true);
+    } finally { globalThis.ResizeObserver = original; }
   });
 
   test("the panel is keyed by the run id: a new run resets, the same run keeps its open rows; a repeated row id cannot collide", () => {

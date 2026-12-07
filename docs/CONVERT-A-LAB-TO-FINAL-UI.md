@@ -79,7 +79,7 @@ Where a command below runs matters. The **meta checkout** is `~/Development/AI-D
 
 ### Step 1. Classify the lab
 Decide from the files, not from the name. Write it down; the rest depends on it.
-- **Agent run:** `web/src/agent-run/EvidenceColumn.jsx` or an `AgentRunTab` means yes. Chat pattern, runner pattern, or none (`AGENT-RUN-ADOPTION-GUIDE.md` section 2).
+- **Agent run:** `web/src/agent-run/EvidenceColumn.jsx` or an `AgentRunTab` means yes. Whether it gets the tab (`AGENT-RUN-ADOPTION-GUIDE.md` section 2), then chat (sections 7 and 8) or, for a tester or tool with no agent, one Run button. Any lab with an agent is a chat, even if it was built as a runner: the runner pattern is only for a tester or tool with no agent (standard criterion 21, owner 2026-12-02).
 - **Business story:** vertical packs (`cast.js`, `DEFAULT_VERTICAL`) or story text about a business. If yes, step 8 applies. Protocol, token, diagram, tool and launcher labs have none.
 - **Story mode:** `web/src/story/` and `GET /api/story`.
 - **Video recorder:** `video/take.py`.
@@ -94,7 +94,7 @@ Read the baseline from step 0 only to learn where to look: it reads `origin/main
 **2b. Copy.** `cp` each BEHIND file and each MISSING file over from `shared/`, byte for byte.
 - A MISSING file is copied only for a package the lab already vendors (for example `proof.js`, `fill.js`, `checkPin.mjs`, `StoryPanel.jsx` for `story`).
 - Do **not** use `scripts/revendor-all.mjs` to find what is stale: it moves only files changed since its `--since` ref (the default is `origin/main`, so with no `--since` it does nothing), requires your worktree to sit at `<labs root>/<lab>` with a clean tracked tree, and never adds a file the lab lacks. It is fine for a fleet pass; here use the loop above.
-- **DIVERGED.** Before you stop, `git diff --no-index` the lab file against the shared one. A one-line re-export shim (hitl's `web/src/components/Json.jsx` is one) is lab-owned and not a divergence. A real edit to a vendored file is `BLOCKED: DIVERGED <file>`: do not overwrite it. (ai-guard-demo-LAB hand-vendored its stylesheet and is a known case.)
+- **DIVERGED.** Before you stop, `git diff --no-index` the lab file against the shared one. A one-line re-export shim (a2a's `web/src/components/Json.jsx`, on the lab's current `main`) is lab-owned and not a divergence. A real edit to a vendored file is `BLOCKED: DIVERGED <file>`: do not overwrite it. (ai-guard-demo-LAB hand-vendored its stylesheet and is a known case.) Before calling a file DIVERGED, search that copy's blob across all canonical versions with `git log --all --find-object=<blob sha> -- shared/<package>/<file>`; record the matching commit and classify a legitimate older shared version as BEHIND, including a side branch before a squash merge (standard §6b item 2).
 
 **2c. Regenerate the pins.** Each package has its own pin format and command. Use the package's own instructions, never hand-edited hashes, and run the lab's own pin test and paste its pass:
 
@@ -111,11 +111,15 @@ Read the baseline from step 0 only to learn where to look: it reads `origin/main
 
 **2f. The look rules.** Selection is the neutral pattern. Red fills only the primary button and a deny. No side stripe wider than 1px (S1). Text never below 13px, and rem only in shared components (T5). A toned chip always carries a word (C2). No all-caps or tracked labels.
 
+**2g. Audit the finished page, not just its shared packages.** Inspect computed text/fill pairs on lab-filled diagram boxes in both themes and re-run axe on the entire composed page, including host ARIA roles/landmarks (standard §11.19 and §11.20). Repair lab-owned CSS only; a shared defect gets its own canonical fix. Leave tests requiring the supported semantics and keep the browser/keyboard evidence.
+
 **Check:** the `cmp` loop all equal; the pin tests pass; `check-css.sh`, `check-ui-standard.sh` and the lab's tests pass or are no worse than the baseline; `check-ui-patterns` has no more DRIFT than the baseline. Do not edit `scripts/ui-pattern-converted.txt`; list the pages you believe are ready for it in the PR.
 
 ### Step 3. Header
+- **Criterion 28 (2026-12-06) replaces this step once `ShellBar.jsx` is on main.** Then follow the sweep handoff's step b10 (`docs/HANDOFF-2026-12-06-agent-evidence-sweep.md`): draw the bar with `ShellBar`, pass tabs as `nav` (not `children`), pass `shelfUrl` or `shelf` (no `<ShelfLink/>` child), and delete the lab's bar CSS. Until then, the lines below apply.
 - The shared `top-menu` with the lab's tabs passed as `children` (the nav slot): one row from 900px up, a neutral Mock | Real switch, "Present", one View menu (theme and text size), and a phone menu sheet below 600px (see standard §5 for what the phone bar shows; verify it in the browser and report what you see).
 - Remove any second theme or text-size control in the lab. The header View menu is the only one.
+- **The Shelf link stays** (owner, 2026-12-03; it went missing in privilege-semantic-cache-LAB #13). Keep a lab's existing `<ShelfLink/>` child or `shelfUrl`; otherwise pass `shelf` to TopMenu (`shelf={{ headers: () => ({ ... }) }}` when the lab's tests require its headers on every request), never both. The server must answer `GET /api/shelf`: vendor `shared/shelf-link-server/shelfLink.js` and call `mountShelfRoute(router)` where it is missing, and set `SHELF_URL: ${SHELF_URL:-https://local.ping-devops.com:8443/demo-shelf}` in the compose file (a container cannot read `~/Development/.env`). **Check:** `node scripts/check-shelf-link.mjs --root <labs root> --app <lab>` prints `OK`, and the browser shows Shelf in the bar (an icon from 600 to 1199px, in the phone menu below 600px).
 - **Test ids changed.** The bare `mode-select`, `theme-select`, `font-select` and `font-stepper` are gone. The new ones are `mode-seg`, `mode-mock`, `mode-real`, `view-menu`, `view-pop`, `menu-button`, `menu-sheet`, and, inside the View menu, `<prefix>-theme-<value>`, `<prefix>-font-<size>` and `<prefix>-font-stepper`. Grep the lab's tests, e2e and `video/take.py` for the old bare ids (`git grep -nE 'mode-select|theme-select|font-select|font-stepper'`) and move every hit. A selector that is guarded by `.count()` fails silently, so check by running it, not by reading it. There are no compatibility ids.
 - **Check:** the lab's e2e passes; the browser check in step 11.
 
@@ -131,8 +135,12 @@ Read the baseline from step 0 only to learn where to look: it reads `origin/main
   - Every view draws from the revealed slice, one hop per tick; the header reads "n of N hops" while drawing.
   - A retry after a hold joins the same run (same `runKey`) and never restarts at hop 1; the approve controls appear when the held hop is drawn.
   - The verdict banner comes from the call's HTTP status and error: a 4xx is never ALLOWED. A run is labelled REAL only when its hops came from a real call.
+  - A lab with an agent is a chat (criterion 21): greeting, type box with Send, Try one chips and All prompts that send, the visitor's words as the turn; no Run button. Tests: `AGENT-RUN-ADOPTION-GUIDE.md` section 11.
+  - Every step title is plain English (criterion 22): never `tools/call`, a function name, a path or `snake_case`; the method stays on the call line. Test that every hop the engine emits has such a title.
+  - Every tool call passes through the gateway lane (criterion 23): agent → gateway, then gateway → tool or gateway → agent, never one agent → tool arrow; the header keeps the default "n of N hops". Test it on an allowed and a refused use case.
   - Human beats dock in the chat (the beat slot), never over the flow. The beat slot is a wave 2 component: until it is on `main`, park that item (`PARKED: waits for the beat slot`). Once shared, D1 replaces amendment 3's tall column: at 900px and wider the column is sticky with `max-height: calc(100dvh - 2 * var(--s-4))`; only the transcript scrolls and Beat/Now/composer remain in its dock.
 - Wave 4 diagrams use the shared D7 package in `web/src/diagram-kit/controls/`: `useRunStepper(hops, verdictId, onReset)` plus `StepperBar`. Reset stops the walk, and the single `onReset` callback cancels a running draw and restores the initial box positions. Vendor its stylesheet and regenerate `controls.sha256` using its header. It is independent of Motion, React Flow and the optional animation package.
+- **A lab without animation does not add Motion.** Check actual `motion`, `motion/react` and `framer-motion` imports; TopologyView alone does not imply the optional `diagram-kit/animation/` package. Do not remove a real runtime dependency or add Motion just to satisfy a check. The current error in `check-motion-version.mjs` for a proven non-user is an **OPEN** checker defect: record it with the main baseline, not as full green, and fix the checker separately (standard §4.6 and §11.18).
 - **The Flow view stays off** unless the owner named this lab and said to turn it on (so far: `hitl-mfa-lab-LAB`). The lab keeps Sequence as its default.
 - Lab-specific items in `BUILD-MAP.md` (for example hitl's stranded-receipt server bug) are wave 3 work and need the owner's go. Do not fix them unless you were told to.
 - **Check:** the guide's section 12 browser walk and section 14 definition of done, pasted in the PR, plus a test for each rule in the list above.
@@ -149,6 +157,7 @@ Read the baseline from step 0 only to learn where to look: it reads `origin/main
 - **Labels that come from the vendored `shared/evidence/lanes.js`** ("Mock IdP", "Gateway", "Authorize", "Privilege gateway" and the rest) **wait for the owner's decision on §9.4 question 2** (a per-lab label override is not built). Do not edit the vendored file and do not invent an override. List each as `PARKED: owner decision 9.4-2`.
 - A glossary row marked **owner must confirm** is not applied; list it.
 - **No release label names a feature** (standard §9.5): no "H2 2026" or "release tab" anywhere a visitor can see. Use the real names in its table; a citation keeps its deck, slide and release date. Ids such as `#h2` stay.
+- **Postman and MCP visitors count too.** Rename those visitor-facing names as well as JSX, then regenerate and run the Postman collection check (standard §9.5). For cimd, set the spec's source folder name to `MCP gateway simulation`, keep its `mockOnly: true` (the generator adds the suffix) and use `MCP gateway simulation (MOCK ONLY)` for the companion MCP tool title.
 - **Check:** a test, or a recorded grep over the lab-owned rendered text, that the retired words ("broker", and a lone "Gateway" where the lab shows the AI Gateway) are gone from the default run.
 
 ### Step 8. Airline default (business-story labs only)
@@ -167,7 +176,7 @@ Read the baseline from step 0 only to learn where to look: it reads `origin/main
 
 ### Step 11. Verify
 Paste in the PR body:
-1. the lab's tests (command and counts); `check-css.sh`, `check-pins.sh` and `check-ui-patterns` from the meta checkout; `check-ui-standard.sh` with the variable from step 0; the `cmp` loop from step 2 (all equal);
+1. the lab's tests (command and counts); `check-css.sh`, `check-pins.sh`, `check-ui-patterns` and `check-shelf-link.mjs --app <lab>` from the meta checkout; `check-ui-standard.sh` with the variable from step 0; the `cmp` loop from step 2 (all equal);
 2. the browser walk. Run `node scripts/ui-walk.mjs <url> --width 1600x950|375x812 --theme light|dark --json <scratch>/walk.json` from a scratch folder where you ran `npm i playwright axe-core` (never add them to a repo), and the Story walk (`shared/story/tools/walk.py`). Cover light and dark, 1600 and 375, the empty state and a long name. **Read the screenshots yourself.** If you cannot view images, write "visual check NOT DONE" in the PR and the report: the DOM checks do not replace it. Give the owner URLs in the lab-proxy form (`https://local.ping-devops.com:8443/<lab>/`), never `127.0.0.1`;
 3. the rehearsal for a lab with a take (step 9);
 4. the expected red (V1 and similar) next to the lab's `main` baseline, if the lab's CI downloads the canonical sheet.
@@ -255,11 +264,11 @@ Copy this into the PR body with evidence beside each line. Also commit it as `do
 ```
 # Final UI conversion: <lab>
 Date: <yyyy-mm-dd>   Standard: docs/specs/2026-11-29-final-ui-standard.md @ <meta commit>   PR: <url>
-Classification: agent run <chat|runner|none> · business story <yes|no> · Story <yes|no> · take <yes|no>
+Classification: agent run <chat|runner (no agent only)|none> · business story <yes|no> · Story <yes|no> · take <yes|no>
 State at the end: <complete | NOT COMPLETE: parked items below>
 
 - [ ] 2 Palette and shared packages: cmp loop all equal, pins regenerated, pin tests pass, no DIVERGED   evidence:
-- [ ] 3 Header: shared top-menu, one View menu, test ids moved                    evidence:
+- [ ] 3 Header: shared top-menu, one View menu, test ids moved, Shelf link (check-shelf-link OK)   evidence:
 - [ ] 4 Mode modal with honest lines                                              evidence:
 - [ ] 5 Agent run per the guide and the standard's rules                          evidence:   (or N/A: reason)
 - [ ] 6 Story: current overlay, wiring, effects                                   evidence:   (or N/A: reason)
@@ -317,6 +326,7 @@ This runbook points at documents instead of copying them, so most changes land i
 - **zsh does not word-split variables,** and `git show "$c:path"` breaks in zsh; write `"${c}:path"` and use arrays. `sed -i` and `\b` differ on macOS; use Python or perl.
 - **Another agent may move `main` or push to your branch.** `git fetch` and re-read the PR head right before every push.
 - **A passing grep is not a passing page.** Read the screenshots.
+- **The Shelf link disappears without a red check** (privilege-semantic-cache-LAB #13, 2026-12-03): TopMenu shows it only when the lab passes `shelf`, `shelfUrl` or a `<ShelfLink/>` child, and nothing failed when it went. A grep for `ShelfLink` matches the vendored TopMenu's own comment, so use `check-shelf-link.mjs`, which skips comments and vendored copies.
 - **From the first conversion (a2a-lab-LAB #41, 2026-11-30):**
   - A lab class named like a shared one is restyled by it: `.seg` used for a row of buttons became a grey box. Rename the lab's class.
   - The lab's `app.css` loads after the shared sheet, so a lab `.shell-nav { display: flex }` beats the shared rule that hides the tabs on a phone. Put the lab's layout under `@container shell`.

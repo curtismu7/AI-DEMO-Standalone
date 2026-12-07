@@ -1,7 +1,7 @@
 // Story overlay, toggle and bar (vitest + Testing Library + jsdom). Run where the folder is vendored (web/src/story/).
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import StoryToggle, { readView, storyKey } from "./StoryToggle";
+import StoryToggle, { readView, storyKey, useStoryView } from "./StoryToggle";
 import StoryBar from "./StoryBar";
 import { createOverlay } from "./overlay";
 
@@ -1072,6 +1072,26 @@ describe("StoryToggle", () => {
   test("?story=1 turns Story on; per-lab prefixes do not share a choice", () => {
     expect(readView("t", "?story=1")).toBe("story"); expect(readView("t", "")).toBe("demo");
     localStorage.setItem(storyKey("a"), "story"); expect(readView("a", "")).toBe("story"); expect(readView("b", "")).toBe("demo");
+  });
+
+  test("its group is named Demo or Story, not View (the View menu owns that name; criterion 28)", () => {
+    render(<StoryToggle prefix="t" />);
+    expect(screen.getByRole("group", { name: "Demo or Story" })).toHaveAttribute("data-testid", "story-toggle");
+    expect(screen.queryByRole("group", { name: "View" })).toBeNull();
+  });
+
+  test("useStoryView drives a controlled Demo | Story (TopMenu's demoStory): remembered and announced", () => {
+    const seen = [];
+    const onView = (e) => seen.push(e.detail.on);
+    window.addEventListener("story:view", onView);
+    function Probe() { const [view, choose] = useStoryView("u"); return <button type="button" data-testid="probe" onClick={() => choose(view === "story" ? "demo" : "story")}>{view}</button>; }
+    render(<Probe />);
+    expect(screen.getByTestId("probe")).toHaveTextContent("demo");
+    fireEvent.click(screen.getByTestId("probe"));
+    expect(screen.getByTestId("probe")).toHaveTextContent("story");
+    expect(localStorage.getItem(storyKey("u"))).toBe("story");
+    expect(seen).toEqual([true]);
+    window.removeEventListener("story:view", onView);
   });
 
   test("blocked storage does not break the toggle", () => {

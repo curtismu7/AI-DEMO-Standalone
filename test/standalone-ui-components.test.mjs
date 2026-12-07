@@ -80,3 +80,21 @@ test('content wraps without overlap between slots or long strings', () => {
   }
   assert.equal(declaration('.beat__head', 'flex-wrap'), 'wrap');
 });
+
+// A card stretched to its row's height must keep its rows at the top: the grid default (stretch) spreads the
+// rows apart and grows buttons. Six labs patched this with their own `.card--pick { align-content: start; }`.
+test('a card taller than its content keeps its rows at the top', () => {
+  assert.equal(declaration('.card', 'display'), 'grid');
+  assert.equal(declaration('.card', 'align-content'), 'start');
+});
+
+// Page-coloured button rules (the general button[aria-disabled] one, and top-menu.css's `.top-menu button` where it
+// loads after this sheet) put a light surface under the dark bar's near-white text: 1.08:1 in the light theme, so
+// the word on an unpressed Mode segment disappeared (privilege-semantic-cache-LAB, 2026-12-03).
+test('an unpressed segment in the header row keeps the bar surface, locked or not, without reaching the menu panels', () => {
+  const unpressed = '.shell-bar .top-menu__row .seg button:not([aria-pressed="true"])';
+  const locked = '.shell-bar .top-menu__row .seg button[aria-disabled="true"]:not([aria-pressed="true"])';
+  assert.equal(declaration(unpressed, 'background'), 'transparent');
+  assert.equal(declaration(locked, 'color'), 'var(--on-box)');
+  assert.deepEqual(rules.filter((r) => /\.seg button\[aria-disabled="true"\]/.test(r.selector)).map((r) => r.selector), [locked], 'nothing reaches the page-coloured View popover or phone sheet');
+});
