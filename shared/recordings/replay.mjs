@@ -85,6 +85,9 @@ function shift(value, nowMs, key = '', depth = 0) {
  *   env         process.env by default; MOCK_RECORDINGS=off turns replay off
  * Returns { find(useCase, params) -> run | null, doctorChecks() -> [{ id, level, detail }], list() }.
  */
+// A recording is a few hops: a file over 2 MB is not one, and scanning it would stall the lab's start.
+export const MAX_FILE_BYTES = 2 * 1024 * 1024;
+
 export function loadRecordings({ dir, labVersion, now = () => new Date(), env = process.env } = {}) {
   const off = String(env.MOCK_RECORDINGS || '').toLowerCase() === 'off';
   const config = dir ? readConfig(dir) : {};
@@ -94,6 +97,9 @@ export function loadRecordings({ dir, labVersion, now = () => new Date(), env = 
   try { names = dir ? fs.readdirSync(dir).filter((f) => f.endsWith('.json') && f !== CONFIG_FILE).sort() : []; } catch { names = []; }
   for (const file of names) {
     let rec;
+    let size = 0;
+    try { size = fs.statSync(path.join(dir, file)).size; } catch { /* read below reports it */ }
+    if (size > MAX_FILE_BYTES) { issues.push(`${file}: too large (${size} bytes, max 2 MB), ignored`); continue; }
     try { rec = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')); } catch { issues.push(`${file}: not valid JSON, ignored`); continue; }
     const bad = shapeProblem(rec);
     if (bad) { issues.push(`${file}: ${bad}, ignored`); continue; }

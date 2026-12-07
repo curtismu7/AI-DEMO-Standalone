@@ -395,3 +395,12 @@ test('R7 a capture body over 16 KB answers 413, never hangs', async () => {
   assert.equal(t, 'answered');
   assert.equal(out.status, 413);
 });
+
+test('R8 replay ignores a recording file over the size cap, with the reason', () => {
+  const rec = scrubRun(rawRun(), OPTS);
+  const dir = labWith([rec], { 'uc9.json': JSON.stringify({ ...rec, useCase: 'UC9', reply: 'x'.repeat(2_200_000) }) });
+  const rp = loadRecordings({ dir, labVersion: '1.4.0', now: () => day(1), env: {} });
+  assert.equal(rp.find('UC9', rec.params), null);
+  assert.match(rp.doctorChecks().map((c) => c.detail).join('\n'), /uc9\.json: too large/);
+  assert.ok(rp.find('UC8', rec.params));
+});
