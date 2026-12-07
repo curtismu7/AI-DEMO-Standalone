@@ -45,3 +45,16 @@ test('the shared hop-detail pin matches the shared files', () => {
   const r = spawnSync('shasum', ['-a', '256', '-c', '--quiet', 'hop-detail.sha256'], { cwd: path.dirname(pin), encoding: 'utf8' });
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
+
+test('CI checks real labs: the agent-standard job checks out every lab on scripts/hop-detail-labs.txt and runs the check on them (#1101 follow-up 4)', () => {
+  const list = path.join(META, 'scripts', 'hop-detail-labs.txt');
+  assert.ok(fs.existsSync(list), 'scripts/hop-detail-labs.txt lists the labs that vendor hopDetail.mjs');
+  const labs = fs.readFileSync(list, 'utf8').split('\n').map((l) => l.replace(/#.*/, '').trim()).filter(Boolean);
+  assert.ok(labs.length >= 5, 'the five that diverged on 2026-12-07 at least');
+  const modules = fs.readFileSync(path.join(META, '.gitmodules'), 'utf8');
+  for (const l of labs) assert.match(modules, new RegExp(`path = standalone/${l}\\n`), `${l} is a submodule`);
+  const ci = fs.readFileSync(path.join(META, '.github', 'workflows', 'ci.yml'), 'utf8');
+  const job = ci.slice(ci.indexOf('\n  agent-standard:'), ci.indexOf('\n  ', ci.indexOf('check-hop-detail.sh')) + 1 || undefined);
+  assert.match(job, /scripts\/hop-detail-labs\.txt[\s\S]*git submodule update --init --depth 1/, 'the job checks out the listed labs');
+  assert.match(job, /check-hop-detail\.sh[^\n]*hop-detail-labs/, 'and checks those labs, not an empty standalone/');
+});
