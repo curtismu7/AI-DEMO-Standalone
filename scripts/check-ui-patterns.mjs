@@ -3142,7 +3142,9 @@ function ruleU1(u) {
   const dir = u.app && u.app.dir;
   if (!dir || !fs.existsSync(path.join(dir, 'web', 'src', 'agent-run', 'ConsumerViews.jsx'))) return mk(R, 'INFO', 'judged once the lab vendors agent-run/ConsumerViews.jsx (kit round 6)');
   const bad = [];
-  for (const sh of ownSheets(u)) {
+  for (const sh of ownSheets(u).concat(u.sheets.filter((s) => s.name === 'standalone-ui.css'))) {
+    // Exempt verified shared bytes, not a kit path or a shared-looking filename: an extra or edited lab sheet is always judged.
+    if (isPinnedSheet(sh)) continue;
     for (const r of sh.parsed.rules) {
       if (/@keyframes/.test(r.selector)) continue;
       if (selParts(r.selector).some((p) => U1_SEL.test(p))) bad.push({ file: r.file, line: r.line, msg: `${r.selector.trim().slice(0, 50)}: the consumer look is the kit's (shared/agent-run/consumer.css, agent-run.css, top-menu.css); delete this rule` });
