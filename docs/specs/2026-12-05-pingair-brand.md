@@ -32,7 +32,7 @@ The family's fictional airline becomes **PingAir Airlines** (short name **PingAi
 - A story names a tool the pack does not define: the lab's undefined-token test fails.
 
 ## Out of scope / protected
-- Names that are not brand text: repo, folder, image, container and lab-proxy path names (`airguard-LAB`, `/airguard/`, `aeroguard-agent-governance-LAB`), the shelf ids and ports. Renaming any of them is a separate owner decision.
+- Names that are not brand text: repo, folder, image, container and lab-proxy path names (`airguard-LAB`, `/airguard/`, `aeroguard-agent-governance-LAB`), the shelf ids and ports. Renaming any of them is a separate owner decision. **Update 2026-12-07:** the owner renamed two of them: `aeroguard-agent-governance-LAB` is now `pingair-agent-governance-LAB` (`/pingair-agent-governance/`) and `airguard-LAB` is now `pingair-airline-LAB` (`/pingair-airline/`, was `/meridian-air/`); see `docs/specs/2026-12-07-pingair-lab-rename.md`. Every other lab name stays.
 - Privilege objects and everything under `AI-DEMO2/privilege/NAMING-CONVENTION.md`; PingOne tenant objects; protocol names and scopes.
 - Released videos (no re-recording), SE cluster images, the muse hosted Secret `MUSE_CONNECTOR_AIRLINE`, Learning Hub packs (rebuilt after the labs merge), AI-DEMO2.
 - muse flight ids `SH101..` stay (AI-DEMO2 gateway data is keyed by them).
@@ -40,7 +40,7 @@ The family's fictional airline becomes **PingAir Airlines** (short name **PingAi
 ## Answered (owner, 2026-12-05)
 1. Flight prefix **`PGA`**.
 2. The canonical `castMoney` becomes **"PingAir Miles account"** (`AIRLINE.loyaltyProgram`); "SkyMiles" is a real airline's programme and is now a retired name.
-3. Lab and repo names (`airguard-LAB`, `aeroguard-agent-governance-LAB`) stay; renaming them is a separate owner decision, not part of this change.
+3. Lab and repo names (`airguard-LAB`, `aeroguard-agent-governance-LAB`) stay; renaming them is a separate owner decision, not part of this change. (2026-12-07: both were renamed, to `pingair-airline-LAB` and `pingair-agent-governance-LAB`, by spec 2026-12-07-pingair-lab-rename; the lowercase old names remain allowed by `findRetiredNames`.)
 
 ## Rollout (Tier 2: one PR per lab, own worktree, `curtismu7`, no AI attribution, independent review, merge on the owner's "merge N")
 | Step | Labs |

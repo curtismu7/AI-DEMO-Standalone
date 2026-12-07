@@ -5,7 +5,7 @@ privilege-model-armor-LAB
 agent-session-guard-LAB
 cedar-in-privilege-LAB
 hitl-mfa-lab-LAB
-aeroguard-agent-governance-LAB
+pingair-agent-governance-LAB
 coding-agents-LAB
 customer-agent-LAB
 observability-run-LAB
