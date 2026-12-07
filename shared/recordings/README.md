@@ -21,6 +21,7 @@ Every other value takes the made-up run's value at the same place, or a placehol
 | `capture.mjs` | `server/src/recordings/` | Holds the last Real run in memory only. Handles `POST /api/recordings/capture { useCase }`. |
 | `replay.mjs` | `server/src/recordings/` | Loads `recordings/*.json` at start and gives Mock the recorded run, or `null`. |
 | `check-recordings.mjs` | run from the meta checkout | The CI scan. It runs in meta CI and in `lab-standards.yml`, so labs need no copy. |
+| `check-mock-text.mjs` | run from the meta checkout | `node shared/recordings/check-mock-text.mjs <lab dir>`: runs `findLeaks` over the lab's own Mock runs (the `mockRuns` module named in `recordings.config.json`) and lists every Mock string it refuses, with its path and rule. Exits 1 on any. |
 | `RecordingBadge.jsx`, `recording-badge.css` | `web/src/recordings/` | The "Recorded from Real, 7 Dec 2026" label. |
 
 A lab that ships recordings also passes the Mock line that says so to its mode modal: `<ModeModal ... lines={{ mock: MOCK_LINE_WITH_RECORDINGS }} />` (exported by `shared/mode-modal/ModeModal.jsx`). Labs without recordings keep the default line.
@@ -46,8 +47,10 @@ app.post("/api/recordings/capture", capture.route);                          // 
 `recordings/recordings.config.json` is committed in the lab:
 
 ```json
-{ "cast": [{ "name": "Emma Hartley", "email": "emma.hartley@pingair.example" }], "realHosts": ["<the lab's gateway and API hosts>"], "extraClaims": [] }
+{ "cast": [{ "name": "Emma Hartley", "email": "emma.hartley@pingair.example" }], "realHosts": ["<the lab's gateway and API hosts>"], "extraClaims": [], "mockRuns": "server/src/mock/runs.mjs" }
 ```
+
+`mockRuns` (for check-mock-text) names a module whose `mockRuns` export, or default export, is the lab's Mock runs: an array, or a function returning one.
 
 - `cast` is the lab's personas (`shared/brand`). Each real email and name maps to a persona; a cast name found in the run stays itself.
 - `realHosts` lists the hosts that must never appear, and it is required: with none, the capture route refuses (422), replay ignores every recording (the doctor says why) and `check-recordings` fails the folder. PingOne, Ping Identity, `ping-eng.com`, `*.ping-devops.com` and `procyon.ai` are always included.
@@ -61,7 +64,7 @@ app.post("/api/recordings/capture", capture.route);                          // 
   - a forbidden string.
 - Pass the lab's Mock run as `scrub.mock`: a tool name, a scope beyond `openid profile email address phone offline_access`, a non-catalog hop kind, a path segment off `ROUTE_WORDS`, an extra claim's value or any key off `FIXED_KEYS` is kept only when the Mock run shows the same value at the same key (spec §2a lists the fixed lists with their lines). Without it, those become `[not kept]`, `field-N`, `:id` or `0`.
 - What the allowlist cannot see: a Real value equal to one the Mock run or a fixed list shows, and the value-free keys of `FIXED_KEYS`. Free prose is never kept; a string over 256 characters takes the Mock value or the placeholder. Those limits are why a person reviews every recording PR (criterion 30, decision 5).
-- `findLeaks` reads Mock text too: a lab whose Mock labels read like credentials to the denylist ("no token: the gateway ...") gets its capture refused until that wording or the denylist is adjusted.
+- **Before a lab captures, its Mock text must pass check-mock-text. Reword any flagged label; never loosen findLeaks** (owner, 2026-12-07). A recording borrows the Mock run's words, so a Mock label the denylist reads as a credential ("with no token: the gateway ...", "Bearer tokens", "Authorization: Bearer <MOCK token>") refuses every capture. A Mock UUID borrowed as a fallback becomes a placeholder UUID.
 - The use case must be an id (`[A-Za-z0-9._-]`, at most 48 characters); anything else refuses the capture.
 - One file per (use case, params): with two, replay keeps the first by file name and the doctor says which it ignored; `check-recordings` fails the folder.
 - Limits: the capture route answers 413 to a body over 16 KB. A raw run over 256 KB is not recorded, and a single text over 32 KB in it is dropped (`[omitted: N KB of text]`). Replay ignores a recording file over 256 KB, and the scan fails a string over 32 KB or a dotted word over 253 characters (the doctor or CI says which). The scans run in linear time: emails and hosts are judged word by word.
