@@ -19,10 +19,11 @@ const markSeen = (prefix, mode) => {
 };
 
 export const DEFAULT_LINES = {
-  // Criterion 30 (recorded Real runs): Mock may replay a scrubbed recording. Owner wording check pending (A3 PR).
-  mock: "Nothing on this page reaches a real system. Some runs replay a scrubbed recording of a real one.",
+  mock: "Everything on this page is simulated. Nothing here is real.",
   real: "This page runs against your real tenant.",
 };
+// Criterion 30 (recorded Real runs): only a lab that ships recordings passes this, as lines={{ mock: MOCK_LINE_WITH_RECORDINGS }}. Owner wording check pending (A3 PR).
+export const MOCK_LINE_WITH_RECORDINGS = "Nothing on this page reaches a real system. Some runs replay a scrubbed recording of a real one.";
 
 export default function ModeModal({ mode, lines, suppress = false, storageKey = "mode-modal" }) {
   const m = mode === "real" ? "real" : "mock";

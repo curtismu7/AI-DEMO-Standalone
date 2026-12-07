@@ -1,7 +1,7 @@
 // ModeModal tests (vitest + Testing Library + jsdom).
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import ModeModal, { DEFAULT_LINES } from "./ModeModal";
+import ModeModal, { DEFAULT_LINES, MOCK_LINE_WITH_RECORDINGS } from "./ModeModal";
 
 beforeEach(() => sessionStorage.clear());
 afterEach(() => cleanup());
@@ -152,7 +152,10 @@ describe("ModeModal keyboard, unknown mode and focus", () => {
     render(<ModeModal mode="mock" storageKey="clear-a" />);
     expect(screen.getByTestId("mode-modal")).toBeTruthy();
   });
-  test("the Mock line says some runs replay a scrubbed recording (criterion 30)", () => {
-    expect(DEFAULT_LINES.mock).toBe("Nothing on this page reaches a real system. Some runs replay a scrubbed recording of a real one.");
+  test("the default Mock line is unchanged; only a lab with recordings passes the recording line (criterion 30; review)", () => {
+    expect(DEFAULT_LINES.mock).toBe("Everything on this page is simulated. Nothing here is real.");
+    expect(MOCK_LINE_WITH_RECORDINGS).toBe("Nothing on this page reaches a real system. Some runs replay a scrubbed recording of a real one.");
+    render(<ModeModal mode="mock" storageKey="rec-a" lines={{ mock: MOCK_LINE_WITH_RECORDINGS }} />);
+    expect(screen.getByTestId("mode-modal").textContent).toContain(MOCK_LINE_WITH_RECORDINGS);
   });
 });

@@ -6,7 +6,7 @@
 
 1. Copy `ModeModal.jsx` and `mode-modal.css` byte for byte into `web/src/mode-modal/`, plus the pin file `mode-modal.sha256`. Never edit the copy; change this folder first.
 2. Add `{ dir: "web/src/mode-modal", pin: "mode-modal.sha256" }` to the lab's vendored-component pin list (in `scripts/repo-checks.mjs` or its equivalent).
-3. Render `<ModeModal mode={source} lines={{ mock: "...", real: "..." }} suppress={storyOn} />` once, near the root of the app. `mode` is the lab's own Mock/Real state (`"mock"` or `"real"`; `undefined` or anything else reads as MOCK). **Pass `mode={null}` while the lab does not know yet** (its `/api/info` is still in flight or failed): nothing is shown, so a Real lab never flashes MOCK and no "Got it" is spent on a wrong label.
+3. Render `<ModeModal mode={source} lines={{ mock: "...", real: "..." }} suppress={storyOn} />` once, near the root of the app. A lab that ships recorded Real runs (`shared/recordings`) passes `lines={{ mock: MOCK_LINE_WITH_RECORDINGS }}`; every other lab keeps the default Mock line. `mode` is the lab's own Mock/Real state (`"mock"` or `"real"`; `undefined` or anything else reads as MOCK). **Pass `mode={null}` while the lab does not know yet** (its `/api/info` is still in flight or failed): nothing is shown, so a Real lab never flashes MOCK and no "Got it" is spent on a wrong label.
 4. Delete the old banner element and component; nothing else should still say "banner".
 
 ## Props
