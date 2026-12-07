@@ -366,10 +366,33 @@ describe("round 2 (mock v2 acceptance)", () => {
     // leftward: ends just left of the sender's lifeline, text aligned to it
     expect(Number(fo[1].getAttribute("x")) + Number(fo[1].getAttribute("width"))).toBeLessThan(gw);
     expect(fo[1].querySelector(".sq-call").dataset.dir).toBe("left");
-    // below the arrowhead (9 px tall, centred on the arrow)
+    // below the arrowhead (centred on the arrow)
     const arrowY = Number(container.querySelector('[data-testid="row-1"] .sq-msg').getAttribute("y1"));
     expect(Number(fo[0].getAttribute("y"))).toBeGreaterThanOrEqual(arrowY + 5);
     expect(flat()).toMatch(/\.sq-call \.ev-call--compact \{[^}]*background: var\(--surface\)/);
+  });
+
+  test("11: the arrowhead never touches its label box or its call line (owner 2026-12-07: arrows crammed against the box)", () => {
+    const hops = [H(1, { from: "agent", to: "gateway", request: { method: "POST", url: "https://gw.example/a" } }), H(2, { from: "gateway", to: "agent", answers: 1, response: { status: 200 } }), H(3, { from: "agent", to: "gateway", request: { method: "GET", url: "https://gw.example/b" } })];
+    const { container } = render(<SequenceView hops={hops} selected={2} onSelect={() => {}} />);
+    // arrowheads are sized in pixels, not by line width (a 9-unit head on a 2.5 px line drew 22 px tall, 36 px when selected)
+    const marks = [...container.querySelectorAll("marker")];
+    expect(marks.length).toBeGreaterThan(0);
+    for (const m of marks) {
+      expect(m.getAttribute("markerUnits")).toBe("userSpaceOnUse");
+      expect(Number(m.getAttribute("markerHeight"))).toBeLessThanOrEqual(12);
+    }
+    const half = Math.max(...marks.map((m) => Number(m.getAttribute("markerHeight")))) / 2;
+    const rows = [1, 2, 3].map((n) => {
+      const g = container.querySelector(`[data-testid="row-${n}"]`);
+      const box = g.querySelector(".sq-albox"), fo = g.querySelector("foreignObject");
+      return { y: Number(g.querySelector(".sq-msg").getAttribute("y1")), boxTop: Number(box.getAttribute("y")), boxBottom: Number(box.getAttribute("y")) + Number(box.getAttribute("height")), callTop: Number(fo.getAttribute("y")), callBottom: Number(fo.getAttribute("y")) + Number(fo.getAttribute("height")) };
+    });
+    for (const r of rows) {
+      expect(r.y - r.boxBottom).toBeGreaterThanOrEqual(half + 4); // at least 4 px of air between the label box and the arrowhead
+      expect(r.callTop - r.y).toBeGreaterThanOrEqual(half + 2); // the call line starts below the arrowhead
+    }
+    for (let i = 1; i < rows.length; i++) expect(rows[i].boxTop).toBeGreaterThanOrEqual(rows[i - 1].callBottom); // a row's label never overlaps the call line above it
   });
 
   test("11: one wording everywhere for a step that is no API call (a chat message), and its answer is a reply to that step", () => {
