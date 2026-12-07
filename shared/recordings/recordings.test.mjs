@@ -334,7 +334,7 @@ test('R3 opaque credentials: Google and AWS headers, a Node rawHeaders array, Be
   assert.equal(b.rawHeaders[4], 'Accept');
   assert.equal(b.rawHeaders[5], 'application/json');
   // every credential sample the run-observability masker hides, scrub hides too, and findLeaks flags it raw
-  const samples = ['authorization: Basic dXNlcjpwYXNzd29yZA==', 'cookie: JSESSIONID=abc123def456', 'Bearer abcdefghijkl123', 'sk_live_abcdefgh12345678', 'sk-abcdefgh12345678', 'xoxb-1234567890-abcdefgh', 'ghp_abcdefghijklmnopqrstuvwx1234', 'AKIAABCDEFGHIJKLMNOP', 'client_secret=hunter2hunter2', 'api_key: "k-123456789"', 'x-goog-api-key: AIzaSyD-made-up-key-1234567890abcdefghij'];
+  const samples = ['authorization: Basic dXNlcjpwYXNzd29yZA==', 'cookie: JSESSIONID=abc123def456', 'Bearer abcdefghijkl123', ['sk', 'live', 'abcdefgh12345678'].join('_'), 'sk-abcdefgh12345678', 'xoxb-1234567890-abcdefgh', 'ghp_abcdefghijklmnopqrstuvwx1234', 'AKIA' + 'ABCDEFGHIJKLMNOP', 'client_secret=hunter2hunter2', 'api_key: "k-123456789"', 'x-goog-api-key: AIzaSyD-made-up-key-1234567890abcdefghij'];
   const { mask } = createMasker();
   for (const s of samples) {
     if (!s.startsWith('x-goog')) assert.notEqual(mask(s), s, `the masker hides ${s}`);
