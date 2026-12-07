@@ -49,21 +49,24 @@ describe("EvidenceColumn final UI wiring", () => {
   });
 });
 
-describe("EvidenceColumn step detail slot (kit round 4)", () => {
-  const extra = (hop) => <span>Answered by step {hop.n}</span>;
-  it("passes stepExtra to the step detail under a view", () => {
-    render(<EvidenceColumn {...base} selected={1} views={["sequence"]} stepExtra={extra} />);
-    expect(screen.getByTestId("sdp-extra")).toHaveTextContent("Answered by step 1");
-  });
-  it("passes stepExtra to Flow's own step detail", () => {
-    render(<EvidenceColumn {...base} defaultView="flow" views={["flow"]} flowControls={false} runKey="one" stepExtra={extra} />);
+describe("EvidenceColumn step detail facts (kit round 5: shared, no lab slot)", () => {
+  const answered = [{ n: 1, from: "agent", to: "gateway", title: "Check request", kind: "gateway-check", verdict: "ok", mock: true, request: { method: "POST", url: "https://gw.example/mcp" }, response: { status: 200 }, decision: { outcome: "PERMIT", by: "authorize policy" } }];
+  const props = { ...base, hops: answered, shown: answered };
+  it("shows Answered by and Decided by under a view and in Flow's own step detail", () => {
+    render(<EvidenceColumn {...props} selected={1} views={["sequence"]} />);
+    expect(screen.getByTestId("sdp-fact-answered")).toHaveTextContent("Gateway");
+    expect(screen.getByTestId("sdp-fact-decided")).toHaveTextContent("authorize policy");
+    cleanup();
+    render(<EvidenceColumn {...props} defaultView="flow" views={["flow"]} flowControls={false} runKey="one" />);
     fireEvent.click(screen.getByTestId("frame-1"));
-    expect(screen.getByTestId("sdp-extra")).toHaveTextContent("Answered by step 1");
+    expect(screen.getByTestId("sdp-fact-answered")).toHaveTextContent("Gateway");
   });
-  it("adds nothing without it", () => {
-    render(<EvidenceColumn {...base} selected={1} views={["sequence"]} />);
+  it("no longer takes a lab slot (stepExtra)", () => {
+    const extra = vi.fn(() => <span>lab extra</span>);
+    render(<EvidenceColumn {...props} selected={1} views={["sequence"]} stepExtra={extra} />);
     expect(screen.getByTestId("step-detail")).toBeTruthy();
     expect(screen.queryByTestId("sdp-extra")).toBeNull();
+    expect(extra).not.toHaveBeenCalled();
   });
 });
 
