@@ -248,3 +248,18 @@ test('catalog text uses placeholders, not a fixed actor, for the hop\'s sender a
     }
   }
 });
+
+// Kit fixes from review (#1084 split): each failed before its fix.
+test('redact reads a long run of token characters once: 180 KB of eyJ... in well under a second (no quadratic restart)', () => {
+  const run = 'eyJ'.repeat(60000);
+  const t = performance.now();
+  assert.equal(redact(`note ${run}`, 'note'), `note ${run}`);
+  assert.ok(performance.now() - t < 1000, `redact took ${Math.round(performance.now() - t)} ms`);
+  assert.equal(redact(`Bearer ${jwt}`, 'note').includes(jwt), false, 'a JWT in text is still redacted');
+});
+
+test('WRITE_ONLY and TOKEN_KEYS are exported for shared/recordings, which judges a key before the value type', async () => {
+  const m = await import('./hopDetail.mjs');
+  assert.ok(m.WRITE_ONLY instanceof Set && m.WRITE_ONLY.has('client_secret'));
+  assert.ok(m.TOKEN_KEYS instanceof Set && m.TOKEN_KEYS.has('access_token'));
+});
