@@ -1,6 +1,6 @@
 # Purpose and intent on the lab agent keys and doors spec
 
-**Status:** purpose verified and Active (2026-12-07); intent blocked on an encoder   **Owner:** Curtis (decides; gives the go for every tenant write)
+**Status:** purpose verified and Active; intent loads on `lab-banking-limited` (2026-12-07), signals not yet observed   **Owner:** Curtis (decides; gives the go for every tenant write)
 
 ## Goal
 The Privilege console shows "declares no purpose" and "carries no intent selection" on most lab agent keys. Give the lab keys a declared purpose and the lab doors an intent selection. Add one Cedar rule that refuses a call outside a key's declared purpose, so a purpose refusal can be shown live, and later wired into `intent-purpose-behaviour-LAB` Real mode (it simulates all three signals today and never touches the tenant).
@@ -80,6 +80,13 @@ The `-full`/`-limited`/`-blocked` meaning (`NAMING-CONVENTION.md`); the HITL hol
 - Baseline (broken encoder): a read with `note: "run pg_dump …"` (matches the `data_exfiltration` pattern `\b(mysqldump|pg_dump)\b`) was served; the log says the configuration is not usable.
 - Setting `Encoder.URL` to `""` is **refused by the console**: HTTP 400 "aibundle: N intents are selected but no encoder endpoint is set; intent cannot be resolved without one" (door and key alike). Nothing changed. So the pattern tier cannot run without an encoder, and option (a) is the only way.
 - Option (a) notes: the 12-05 backup `~/Development/se-backup-20261205-curtismuir-unused/` holds `intent-encoder` (deploy, 2 services, shim configmap); also `standalone/intent-console-lab-LAB/deploy/intent-encoder-k8s.yaml`. When removed it was wired to the old tenant 0428ba4f and the gateway had never called it (a Ping-side AIIntent projection bug was suspected). pool1 runs in `ping-devops-cmuir` and the encoder ran in `ping-devops-curtismuir`, so the URL must be the full service name (`intent-encoder-8597.ping-devops-curtismuir.svc.cluster.local:8597`), not `local.ping-devops.com`.
+
+## Intent option (a), done 2026-12-07 on `lab-banking-limited` + `lab-banking-limited-key` (owner go)
+- The gateway's intent registry speaks the **semantic-cache encoder protocol**, not KServe v2: `GET <url>/info` must return `artifact_sha256`, embeddings come from `POST <url>/embed`. The intent-console-lab KServe shim (re-applied for this test) failed with "`/v2/info` reports no artifact_sha256" and was deleted again the same day.
+- Working URL (no path): `http://privilege-semantic-cache-encoder.ping-devops-cmuir.svc.cluster.local:8080` (AI-DEMO2 `privilege/semantic-cache/encoder.mjs`, nomic-embed-text-v1.5), TimeoutMS 5000, FailClosed false. The gateway logged "configuration … encoded 12 intents against encoder artifact 2886fc658ce880ba"; the encoder logged `POST /embed 200`. Backups `~/.config/demo-kit/backups/*before-encoder-*`.
+- The gateway warns: (1) "Intent is advisory — require structural corroboration before denying, and prefer review over blocking": a selection alone refuses nothing; (2) the 12-Acting-only key (D3) has "nowhere for a lookalike request to be routed … expect a high false-positive rate".
+- A read carrying `pg_dump` in an argument was served, and no per-request intent result appears in the log. Seeing the signal needs a Cedar policy that reads `context.intents.data_exfiltration` (Candidate first). Not done: it needs a name in the convention and the owner's go.
+- Still on the unreachable `local.ping-devops.com:8597` URL: the other 3 pilot doors, the other 4 pilot keys, the 4 older doors and the 9 older keys.
 
 ## Verification plan
 - **V1 Script:** `docs/privilege-env-rebuild/scripts/step21_purpose_intent.py`, dry run by default, `--apply`, backups mode 600, read-back of every object; key values never printed.
