@@ -1,6 +1,6 @@
 # Purpose and intent on the lab agent keys and doors spec
 
-**Status:** built, gate Candidate (applied 2026-12-07; V2 next)   **Owner:** Curtis (decides; gives the go for every tenant write)
+**Status:** built, V2 passed for purpose, intent blocked (gate still Candidate)   **Owner:** Curtis (decides; gives the go for every tenant write)
 
 ## Goal
 The Privilege console shows "declares no purpose" and "carries no intent selection" on most lab agent keys. Give the lab keys a declared purpose and the lab doors an intent selection. Add one Cedar rule that refuses a call outside a key's declared purpose, so a purpose refusal can be shown live, and later wired into `intent-purpose-behaviour-LAB` Real mode (it simulates all three signals today and never touches the tenant).
@@ -18,7 +18,7 @@ The Privilege console shows "declares no purpose" and "carries no intent selecti
    `resource is Tool` is required: without it the console compiler warns that the forbid also covers the handshake and `tools/list` (a non-conforming key could not connect). Measured 2026-12-07: with it the policy compiles `Valid`, stage `mcp:pre_guard`, no warnings, no unresolved entities, so `context.purpose.declared` / `conforms` exist.
    `context.purpose.declared` is named by the console's own notice; `conforms` comes from `AGENT-PRIVILEGE-ENFORCEMENT-GUIDE.md`. A key with no purpose is never refused by it.
 2. **Purpose per key = what its grant already allows**, so declaring it changes nothing for the labs: `Apps` = the doors in its grant, `Targets` = the grant's tool list (empty when the grant is `.*`), `Methods` empty (a Methods list might refuse `initialize` or `ping`; untested).
-3. **The demo beat: one new key whose purpose is narrower than its grant.** `lab-banking-purpose-key`: granted `lab-banking-full` (all tools), purpose `Targets` = the 7 read-only tools. A read is served; `transfer_funds` passes the grant and is refused by the gate, with the reason "outside declared purpose". This keeps `-full` meaning all tools.
+3. **The demo beat: one new key whose purpose is narrower than its grant.** `lab-banking-purpose-key`: granted `lab-banking-full` (all tools), purpose `Targets` = the 7 read-only tools. A read is served; an out-of-purpose tool such as `sensitive_holdings` passes the grant and is refused by the gate (`transfer_funds` is NOT on `lab-banking-full`'s backend, `meridian-access-tools`, 18 tools: measured 2026-12-07), with the reason "outside declared purpose". This keeps `-full` meaning all tools.
 4. **Intent on doors:** pilot doors get the full 25. **Intent on keys (owner: both):** each pilot key gets its own selection equal to its door's, except one contrast key (see D3). Note for the talk track: a key's own selection replaces the door's completely, so a later change to the door does not reach that key.
 
 ## Pilot, then rollout
@@ -30,7 +30,7 @@ The Privilege console shows "declares no purpose" and "carries no intent selecti
 1. `GET agentaccesskeys/default/<pilot key>` shows a non-null `PurposeProfile` matching the Design 2 table; each key's virtual key hash is unchanged.
 2. `GET applications/default/<pilot door>` shows `McpAppConfig.AIIntentConfig.IntentIDs` with 25 ids.
 3. `lab-banking-full-purpose` exists and is `Active` only after V2 passes.
-4. Through the gateway with `lab-banking-purpose-key`: `get_investment_accounts` → served; `transfer_funds` → refused, and the refusal names the purpose gate (not the grant).
+4. Through the gateway with `lab-banking-purpose-key`: `get_investment_accounts` → served; `sensitive_holdings` → refused, and the refusal names the purpose gate (not the grant).
 5. With `lab-banking-full-key`, `-limited-key`, `-hitl-key`: every tool each lab calls today is still served (purpose matches the grant).
 6. `scripts/gw-policy-check.sh lab-banking-full lab-banking-limited lab-banking-blocked lab-banking-hitl` exits 0 on all three nodes after every step.
 7. The console no longer shows the two notices on the pilot keys.
@@ -57,6 +57,19 @@ The `-full`/`-limited`/`-blocked` meaning (`NAMING-CONVENTION.md`); the HITL hol
 
 ## Applied 2026-12-07 (owner go)
 `step21_purpose_intent.py --apply`: 4 doors got 25 intents; `lab-banking-purpose-key` + `lab-banking-purpose-key-grant` created (virtual key in `~/.config/demo-kit/purpose-demo.env`, queued for Bitwarden); 5 keys got their purpose and intent selection (read-back equal, virtual keys unchanged); gate `lab-banking-full-purpose` created as Candidate, then its Cedar narrowed to `resource is Tool`. A re-run changes nothing. `gw-policy-check.sh` on the 4 doors: all 3 nodes agree, the new grant is on `lab-banking-full`. Tag schema dry run (merged script): `orphan 0`, the two new objects already tagged. Backups: `~/.config/demo-kit/backups/*.before-step21.*.json`.
+
+## V2 results (2026-12-07, Real, SE gateway mcpgw-pingid, all calls landed on pool1; gate Candidate)
+| Key → door | Call | Result | Candidate log |
+|---|---|---|---|
+| purpose-key → full | initialize, tools/list (18) | 200 | none |
+| purpose-key → full | `get_investment_accounts` (in purpose) | 200, data | none |
+| purpose-key → full | `sensitive_holdings` (outside purpose) | 200, data | `shadow-deny`, `lab-banking-full-purpose:1`: "would have returned deny … for sensitive_holdings" |
+| purpose-key → full | `transfer_funds` (not on this backend) | 200, upstream "tool not found" | `shadow-deny` for transfer_funds |
+| full-key → full | `get_investment_accounts`, `sensitive_holdings`, `transfer_funds` | as above | **none**: empty `Targets` conforms for every tool (criterion 5 measured) |
+| limited-key → limited | tools/list (7), `get_investment_accounts` | 200 | none (no gate on that door) |
+| hitl-key → hitl | `transfer_funds` | 403 "action requires human approval" (the hold) | none |
+
+**Intent is NOT working on the SE gateway.** Every intent configuration logs `aiintent: configuration … is not usable, intent signals stay unavailable: probing http://local.ping-devops.com:8597/v2: … lookup local.ping-devops.com … no such host`. The encoder URL (copied from the existing configs, which have the same fault) does not resolve inside the cluster, and the in-cluster intent encoder was removed 2026-12-05. So no intent selection (door or key) classifies or refuses anything today, and the `payment_initiation`-vs-HITL risk could not be tested. Owner decision: deploy an encoder the nodes can reach and repoint `Encoder.URL`, or measure whether an empty `Encoder.URL` leaves the deterministic (pattern) tier usable.
 
 ## Verification plan
 - **V1 Script:** `docs/privilege-env-rebuild/scripts/step21_purpose_intent.py`, dry run by default, `--apply`, backups mode 600, read-back of every object; key values never printed.
