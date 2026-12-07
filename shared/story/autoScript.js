@@ -62,12 +62,13 @@ function narrowsScope(h) {
   const before = scopes(d.before?.scope); const after = scopes(d.after?.scope);
   return before.size > 0 && after.size < before.size && [...after].every((x) => before.has(x));
 }
-// The hop that decided the run: the last refusal, failure or hold; else the last hop with a decision; else the last gateway or policy hop; else the last hop.
+// The hop that decided the run: the last refusal, failure or hold; else the last hop with a decision; else the last gateway or policy hop; else the last
+// 401 challenge; else the last hop.
 export function decidingHop(hops) {
   const r = ran(hops);
   const last = (f) => [...r].reverse().find(f);
   return last((h) => ['deny', 'error', 'held', 'obligation'].includes(h.verdict)) || last((h) => h.decision && typeof h.decision === 'object')
-    || last((h) => ['gateway', 'check', 'challenge', 'decision'].includes(classOf(h))) || r[r.length - 1] || null;
+    || last((h) => ['gateway', 'check', 'decision'].includes(classOf(h))) || last((h) => classOf(h) === 'challenge') || r[r.length - 1] || null;   // a challenge ranks below the hop that passed the call
 }
 // Consecutive hops of one system form one chapter (the rail).
 export function chapters(hops) {

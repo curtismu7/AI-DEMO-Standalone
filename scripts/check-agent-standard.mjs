@@ -330,9 +330,19 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
     // The kit's ConsumerViews imports ../story/useAutoStory.js (auto Story, A4): a lab that vendors agent-run without shared/story fails its build.
     const cv = path.join(kitDirs['agent-run'], 'ConsumerViews.jsx');
     if (fs.existsSync(cv) && /from\s+["']\.\.\/story\/useAutoStory(?:\.js)?["']/.test(fs.readFileSync(cv, 'utf8'))) {
-      const story = path.join(path.dirname(kitDirs['agent-run']), 'story', 'useAutoStory.js');
-      r24.push(fs.existsSync(story) ? { status: 'PASS', check: '24.story', msg: 'shared/story is vendored beside agent-run', where: rel(lab, story) }
-        : { status: 'FAIL', check: '24.story', msg: `agent-run's ConsumerViews imports ../story/useAutoStory.js but ${rel(lab, story)} is missing: vendor shared/story with agent-run` });
+      // Every web file story.sha256 pins must be there, byte for byte: an old hand-written story/ folder with only the new hook breaks the build too.
+      const storyDir = path.join(path.dirname(kitDirs['agent-run']), 'story');
+      let pinned = [];
+      try { pinned = fs.readFileSync(path.join(meta, 'shared', 'story', 'story.sha256'), 'utf8').split('\n').map((l) => l.trim().split(/\s+/)).filter(([h, f]) => h && f && f.startsWith('web/src/story/')); } catch { /* no pin: nothing to compare */ }
+      const off = [];
+      for (const [hash, f] of pinned) {
+        const file = path.join(storyDir, f.slice('web/src/story/'.length));
+        if (!fs.existsSync(file)) off.push(`${rel(lab, file)} is missing`);
+        else if (sha(file) !== hash) off.push(`${rel(lab, file)} differs from shared/story`);
+      }
+      if (!pinned.length && !fs.existsSync(path.join(storyDir, 'useAutoStory.js'))) off.push(`${rel(lab, path.join(storyDir, 'useAutoStory.js'))} is missing`);
+      r24.push(!off.length ? { status: 'PASS', check: '24.story', msg: 'shared/story is vendored beside agent-run, every pinned file current', where: rel(lab, storyDir) }
+        : { status: 'FAIL', check: '24.story', msg: `agent-run's ConsumerViews imports ../story/useAutoStory.js: vendor shared/story with agent-run, byte for byte (${off.slice(0, 4).join('; ')}${off.length > 4 ? `; ${off.length - 4} more` : ''})` });
     }
     criteria['24'] = { status: roll(r24), rows: r24 };
 
