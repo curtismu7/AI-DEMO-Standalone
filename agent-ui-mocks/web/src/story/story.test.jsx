@@ -691,7 +691,7 @@ describe("createOverlay", () => {
       expect(p.top + parseFloat(maxHeight)).toBeLessThan(action.top);
       expect(document.querySelector(".story-bub").tabIndex).toBe(0);
       expect(document.querySelector(".story-bub").getAttribute("role")).toBe("region");
-      expect(document.querySelector(".story-bub").getAttribute("aria-label")).toContain("Scroll for the complete instruction.");
+      expect(document.querySelector(".story-bub").getAttribute("aria-label")).toBe("Story caption: Executed once, and the approval is spent");
       expect(document.querySelector(".story-bub").style.overflowY).toBe("auto");
       expect(document.querySelector(".story-bub").scrollHeight).toBe(371);
       expect([...document.querySelectorAll(".story-bub li")].map((e) => e.textContent)).toContain("receipt — single-use, amount-bound.");
@@ -777,7 +777,7 @@ describe("createOverlay", () => {
       expect(parseFloat(bubble.style.maxHeight)).toBe(box.height);
       expect(box.height).toBeLessThan(338);
       expect(bubble.tabIndex).toBe(0);
-      expect(bubble.getAttribute("aria-label")).toContain("Scroll for the complete instruction.");
+      expect(bubble.getAttribute("aria-label"), "an evidence caption is not called an instruction").toBe("Story caption: Held, not refused");
       expect(bubble.querySelector("h3").textContent).toBe("Held, not refused");
       expect(bubble.querySelector("p").textContent).toBe("Every original word remains present.");
       expect(bubble.querySelector("li").textContent).toBe("403 pending approval");
@@ -829,6 +829,75 @@ describe("createOverlay", () => {
       expect(evidence.getBoundingClientRect().top).toBe(150);
       expect(parseFloat(ring.style.top)).toBe(145);
       expect(evidence.getBoundingClientRect().bottom).toBeLessThanOrEqual(251);
+    } finally { o.destroy(); HTMLElement.prototype.getBoundingClientRect = orig; Object.defineProperties(window, oldSize); }
+  });
+
+  test("regression: a small-evidence scroll redraw preserves the viewer's chosen position", async () => {
+    document.body.innerHTML = '<p id="evidence">403 pending approval</p><div class="story-bar"></div>';
+    const evidence = document.getElementById("evidence");
+    const rect = (x) => ({ ...x, right: x.left + x.width, bottom: x.top + x.height });
+    const orig = HTMLElement.prototype.getBoundingClientRect;
+    const oldSize = Object.fromEntries(["innerWidth", "innerHeight"].map((name) => [name, Object.getOwnPropertyDescriptor(window, name)]));
+    Object.defineProperties(window, { innerWidth: { value: 390, configurable: true }, innerHeight: { value: 300, configurable: true } });
+    HTMLElement.prototype.getBoundingClientRect = function () { return this.classList.contains("story-bub") ? rect({ left: 0, top: 0, width: 366, height: 338 }) : orig.call(this); };
+    let scrollY = 0;
+    vi.spyOn(window, "scrollY", "get").mockImplementation(() => scrollY);
+    evidence.getBoundingClientRect = () => rect({ left: 17, top: 360 - scrollY, width: 356, height: 85 });
+    evidence.scrollIntoView = vi.fn(({ block }) => {
+      // Model the browser's result including the temporary Story-bar margin.
+      const bottomMargin = parseFloat(evidence.style.scrollMarginBottom) || 0;
+      const intended = block === "center" ? (300 - 85) / 2 : 251 - 85;
+      scrollY = Math.min(360 - intended, 360 - (300 - bottomMargin - 85));
+    });
+    document.querySelector(".story-bar").getBoundingClientRect = () => rect({ left: 14, top: 251, width: 362, height: 49 });
+    const o = mk({ follow: true });
+    o.proof({ cells: [{ label: "hops run", value: 1 }], top: () => 0 });
+    document.querySelector(".story-proof").getBoundingClientRect = () => rect({ left: 0, top: 0, width: 390, height: 134 });
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(({ top }) => { scrollY = Math.max(0, top); });
+    window.requestAnimationFrame = (callback) => setTimeout(() => callback(), 16);
+    try {
+      o.cap({ n: 1, total: 1, title: "Short phone", text: "Every word remains.", target: evidence });
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      const initial = 360 - (134 + (251 - 134 - 85) / 2);
+      expect(scrollY).toBe(initial);
+      // After initial placement settles, an ordinary viewer scroll retains its
+      // ten-pixel offset rather than re-centering the still-visible evidence.
+      scrollTo.mockClear(); evidence.scrollIntoView.mockClear(); scrollY = initial + 10;
+      evidence.dispatchEvent(new Event("scroll", { bubbles: false }));
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      expect(scrollY).toBe(initial + 10);
+      expect(scrollTo).not.toHaveBeenCalled();
+      expect(evidence.scrollIntoView).not.toHaveBeenCalled();
+      const ring = document.querySelector(".story-hl");
+      expect(parseFloat(ring.style.top)).toBe(evidence.getBoundingClientRect().top - 5);
+      expect(parseFloat(ring.style.top)).toBe(135);
+      expect(document.querySelector(".story-bub").textContent).toContain("Every word remains.");
+    } finally { o.destroy(); HTMLElement.prototype.getBoundingClientRect = orig; Object.defineProperties(window, oldSize); }
+  });
+
+  test("regression: a small-evidence resize redraw retains its geometry correction", async () => {
+    document.body.innerHTML = '<p id="evidence">403 pending approval</p><div class="story-bar"></div>';
+    const evidence = document.getElementById("evidence");
+    const rect = (x) => ({ ...x, right: x.left + x.width, bottom: x.top + x.height });
+    const orig = HTMLElement.prototype.getBoundingClientRect;
+    const oldSize = Object.fromEntries(["innerWidth", "innerHeight"].map((name) => [name, Object.getOwnPropertyDescriptor(window, name)]));
+    Object.defineProperties(window, { innerWidth: { value: 390, configurable: true }, innerHeight: { value: 300, configurable: true } });
+    HTMLElement.prototype.getBoundingClientRect = function () { return this.classList.contains("story-bub") ? rect({ left: 0, top: 0, width: 366, height: 338 }) : orig.call(this); };
+    evidence.getBoundingClientRect = () => rect({ left: 17, top: 125, width: 356, height: 85 });
+    document.querySelector(".story-bar").getBoundingClientRect = () => rect({ left: 14, top: 251, width: 362, height: 49 });
+    const o = mk({ follow: true });
+    o.proof({ cells: [{ label: "hops run", value: 1 }], top: () => 0 });
+    document.querySelector(".story-proof").getBoundingClientRect = () => rect({ left: 0, top: 0, width: 390, height: 134 });
+    const scrollTo = vi.spyOn(window, "scrollTo");
+    window.requestAnimationFrame = (callback) => setTimeout(() => callback(), 16);
+    try {
+      o.cap({ n: 1, total: 1, title: "Short phone", text: "Every word remains.", target: evidence });
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      scrollTo.mockClear();
+      evidence.getBoundingClientRect = () => rect({ left: 17, top: 260, width: 356, height: 85 });
+      fireEvent.resize(window);
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      expect(scrollTo).toHaveBeenCalled();
     } finally { o.destroy(); HTMLElement.prototype.getBoundingClientRect = orig; Object.defineProperties(window, oldSize); }
   });
 
@@ -1211,7 +1280,7 @@ describe("StoryBar", () => {
   });
 
   test("a bounded action instruction keeps its own vertical scrolling and Escape, while horizontal arrows still navigate", () => {
-    document.body.innerHTML = '<div class="story-bub-action" tabindex="0" role="region" aria-label="Instruction. Scroll for the complete instruction."></div>';
+    document.body.innerHTML = '<div class="story-bub-action" tabindex="0" role="region" aria-label="Story caption: Instruction"></div>';
     const s = fakeStory(); render(<StoryBar story={s} />);
     const reader = document.querySelector(".story-bub-action"); reader.focus();
     for (const key of ["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End"]) fireEvent.keyDown(reader, { key });
