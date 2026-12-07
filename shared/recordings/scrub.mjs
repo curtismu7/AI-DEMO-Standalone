@@ -130,6 +130,12 @@ const secretKey = (k) => WRITE_ONLY.has(k) || TOKEN_KEYS.has(k) || (!NOT_SECRET_
 export const hasRealHosts = (hosts) => Array.isArray(hosts) && hosts.some((h) => String(h).trim());
 export const NO_REAL_HOSTS = 'realHosts is empty: list the hosts this lab calls in Real (its gateway and API hosts) in recordings.config.json';
 
+// A hop time the scrubber rebased to the run's start. In a JSON body it is written as its number; elsewhere settle() writes the number and
+// lists its JSON pointer in recording.relTimes, so replay shifts exactly those (never a small offset or epoch seconds it left alone).
+class RelTime { constructor(ms) { this.ms = ms; } toJSON() { return this.ms; } }
+const ptrKey = (k) => String(k).replace(/~/g, '~0').replace(/\//g, '~1');
+export { ptrKey };
+
 export class ScrubError extends Error {
   constructor(message) { super(message); this.name = 'ScrubError'; }
 }
@@ -316,7 +322,7 @@ export function scrubRun(raw, opts = {}) {
     if (RAW_HEADER_KEYS.has(k) && Array.isArray(value) && value.length % 2 === 0 && value.every((x) => typeof x === 'string')) {
       return value.map((v, i) => (i % 2 === 0 ? v : walk(v, value[i - 1], depth + 1)));
     }
-    if (typeof value === 'number') return TIME_KEYS.has(k) && value > 1e11 ? value - startMs : value;
+    if (typeof value === 'number') return TIME_KEYS.has(k) && value > 1e11 ? new RelTime(value - startMs) : value;
     if (typeof value !== 'string') {
       if (Array.isArray(value)) return value.map((v) => (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' ? [v[0], walk(v[1], v[0], depth + 1)] : walk(v, v && typeof v === 'object' ? key : '', depth + 1, ctx)));
       if (value && typeof value === 'object') {
@@ -355,9 +361,18 @@ export function scrubRun(raw, opts = {}) {
     labVersion: String(raw.labVersion ?? ''),
     outcome: raw.outcome ?? null,
     times: 'relative',
+    relTimes: [],
     hops: (raw.hops || []).map((h) => walk(h)),
     reply: typeof raw.reply === 'string' ? walk(raw.reply, 'reply') : raw.reply ?? null,
   };
+  const settle = (v, ptr) => {
+    if (v instanceof RelTime) { recording.relTimes.push(ptr); return v.ms; }
+    if (Array.isArray(v)) return v.map((x, i) => settle(x, `${ptr}/${i}`));
+    if (v && typeof v === 'object') { for (const kk of Object.keys(v)) v[kk] = settle(v[kk], `${ptr}/${ptrKey(kk)}`); return v; }
+    return v;
+  };
+  recording.hops = settle(recording.hops, '/hops');
+  recording.params = settle(recording.params, '/params');
   const leaks = findLeaks(recording, opts);
   if (leaks.length) throw new ScrubError(`capture refused: ${leaks.join('; ')}`);
   return recording;

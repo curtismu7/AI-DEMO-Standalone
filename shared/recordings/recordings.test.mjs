@@ -515,3 +515,14 @@ test('T1 a session or device field that holds an object or a boolean does not re
   const bad = structuredClone(rec); bad.hops[1].response.body.session = 'sess-4471';
   assert.ok(findLeaks(bad, OPTS).some((l) => /session/.test(l)), 'a real session id string is still a leak');
 });
+
+test('T2 replay shifts only the times the scrubber rebased: small offsets and epoch seconds stay as recorded', () => {
+  const sec = Math.floor(START / 1000);
+  const raw = rawRun();
+  raw.hops.push({ id: 3, kind: 'note', at: START + 500, t: 350, start: 0, end: 42, ts: sec });
+  const rec = scrubRun(raw, OPTS);
+  const rp = loadRecordings({ dir: labWith([rec]), labVersion: '1.4.0', now: () => day(1), env: {} });
+  const hop = rp.find('UC8', rec.params).hops[2];
+  assert.equal(hop.at, day(1).getTime() + 500);
+  assert.deepEqual([hop.t, hop.start, hop.end, hop.ts], [350, 0, 42, sec]);
+});

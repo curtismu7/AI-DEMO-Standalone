@@ -3,7 +3,7 @@
 // Replay is a file read at start: Mock still makes no network call. Nothing here is fatal: a bad file is reported to the doctor and ignored.
 import fs from 'node:fs';
 import path from 'node:path';
-import { FORMAT, decodeJwt, encodeJwt, findLeaks, hasRealHosts, NO_REAL_HOSTS } from './scrub.mjs';
+import { FORMAT, decodeJwt, encodeJwt, findLeaks, hasRealHosts, NO_REAL_HOSTS, ptrKey } from './scrub.mjs';
 
 export const MAX_AGE_DAYS = 90;
 export const WARN_FROM_DAY = 76;
@@ -56,11 +56,12 @@ export function readConfig(dir) {
   try { return JSON.parse(fs.readFileSync(path.join(dir, CONFIG_FILE), 'utf8')) || {}; } catch { return {}; }
 }
 
-// Shift a recording's relative times to "now": hop times back to epoch ms or ISO, token time claims back to epoch seconds.
-function shift(value, nowMs, key = '', depth = 0) {
+// Shift a recording's relative times to "now": hop times back to epoch ms or ISO, token time claims back to epoch seconds. A number moves only
+// when the scrubber rebased it (its JSON pointer is in rec.relTimes): a small offset (t: 350) or epoch seconds stay as recorded.
+function shift(value, nowMs, key = '', depth = 0, ptr = '', rel = new Set()) {
   if (depth > 60) return value;
   const k = norm(key);
-  if (typeof value === 'number') return TIME_KEYS.has(k) ? nowMs + value : value;
+  if (typeof value === 'number') return rel.has(ptr) ? nowMs + value : value;
   if (typeof value === 'string') {
     const rel = /^\+(-?\d+)ms$/.exec(value);
     if (TIME_KEYS.has(k) && rel) return new Date(nowMs + Number(rel[1])).toISOString();
@@ -72,8 +73,8 @@ function shift(value, nowMs, key = '', depth = 0) {
       return encodeJwt(d.header, fix(d.payload));
     });
   }
-  if (Array.isArray(value)) return value.map((v) => (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' ? [v[0], shift(v[1], nowMs, v[0], depth + 1)] : shift(v, nowMs, '', depth + 1)));
-  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([kk, v]) => [kk, shift(v, nowMs, kk, depth + 1)]));
+  if (Array.isArray(value)) return value.map((v, i) => (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' ? [v[0], shift(v[1], nowMs, v[0], depth + 1, `${ptr}/${i}/1`, rel)] : shift(v, nowMs, '', depth + 1, `${ptr}/${i}`, rel)));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([kk, v]) => [kk, shift(v, nowMs, kk, depth + 1, `${ptr}/${ptrKey(kk)}`, rel)]));
   return value;
 }
 
@@ -117,6 +118,7 @@ export function loadRecordings({ dir, labVersion, now = () => new Date(), env = 
     if (!hit || staleReason(hit.rec, { labVersion, now: now() })) return null;
     const { rec } = hit;
     const nowMs = now().getTime();
+    const rel = new Set(Array.isArray(rec.relTimes) ? rec.relTimes : []);
     const label = { source: 'recorded', recordedAt: rec.recordedAt };
     return {
       ...label,
@@ -124,7 +126,7 @@ export function loadRecordings({ dir, labVersion, now = () => new Date(), env = 
       params: rec.params,
       outcome: rec.outcome,
       reply: rec.reply,
-      hops: rec.hops.map((h) => ({ ...shift(h, nowMs), ...label })),
+      hops: rec.hops.map((h, i) => ({ ...shift(h, nowMs, '', 0, `/hops/${i}`, rel), ...label })),
     };
   }
 
