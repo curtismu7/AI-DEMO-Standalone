@@ -99,6 +99,8 @@ const CASES = [
   ['K1', 'clean-static', { [CSS]: append('.x { font-size: 0.875rem; border-radius: 8px; }') }, {}, 'WARN', 'literal type size and radius in own CSS'],
   ['K1', 'clean-static', { [CSS]: append(':root { --my-r: 8px; }\n.x { border-radius: var(--my-r); }') }, {}, 'WARN', 'a lab custom property holding a literal counts as a literal'],
   ['K1', 'clean-static', { [CSS]: append('.x { fill: var(--my-ink, var(--text)); stroke: #123456; }') }, {}, 'WARN', 'a colour literal on stroke', [], true],
+  ['K1', 'clean-react', { 'web/src/main.jsx': sub('import "./app.css";', 'import "./app.css";\nimport "./agent-run/agent-run.css";') }, { 'web/src/agent-run/agent-run.css': '.agentcol { padding: var(--s-0h) var(--zz-new-token); }\n' }, 'WARN', 'a vendored kit sheet reads a token the page\'s standalone-ui.css lacks: re-vendor the two together (A0 review item 14)'],
+  ['K1', 'clean-react', { 'web/src/main.jsx': sub('import "./app.css";', 'import "./app.css";\nimport "./agent-run/agent-run.css";') }, { 'web/src/agent-run/agent-run.css': '.agentcol { padding: var(--s-0h) var(--zz-new-token, 4px); }\n' }, 'PASS', 'a vendored kit sheet whose tokens the sheet defines (or that carry a fallback) passes'],
   ['K1', 'clean-static', { [CSS]: append(':root { --my-r: var(--r-md); }\n.x { font-size: var(--fs-sm); border-radius: var(--my-r); color: var(--text); border: 1px solid var(--border); }') }, {}, 'PASS', 'sizes and colours through shared tokens (a lab alias of a token is fine)'],
   ['T4', 'clean-static', { [CSS]: append(':root { --surface: #ffffff; }') }, {}, 'DRIFT', 'a palette token given a literal colour'],
   ['T4', 'clean-static', { [CSS]: append(':root { --th-bg-page-dk: #0b1220; }') }, {}, 'DRIFT', 'a --th-bg-* dark value with a literal'],

@@ -3140,7 +3140,21 @@ function ruleK1(u) {
       }
     }
   }
-  return hit.length ? mk(R, 'WARN', `${hit.length} literal value(s) in own CSS (token reach): ${first(hit)}`, hit) : PASS(R);
+  // A vendored kit sheet (agent-run.css, evidence.css, ...) reads shared tokens with no fallback. Since A0 (2026-12-07) it reads
+  // --s-0h, --s-1h, --s-2h, --r-2xs, --r-xs and --r-smd, which only the new standalone-ui.css defines: a lab that re-vendors the
+  // kit without the sheet gets unset sizes. Warn per token the page's stylesheets do not define (only when it loads the sheet; V1
+  // reports a page without one).
+  if (u.sheets.some((s) => s.name === 'standalone-ui.css')) {
+    const defined = new Set(u.sheets.flatMap((s) => s.parsed.rules.flatMap((r) => r.decls.filter((d) => d.prop.startsWith('--')).map((d) => d.prop))));
+    for (const s of u.sheets.filter((x) => x.vendored && x.name.endsWith('.css'))) {
+      const missing = new Map();
+      for (const r of s.parsed.rules) for (const d of r.decls) {
+        for (const m of d.value.matchAll(/var\(\s*(--[\w-]+)\s*\)/g)) if (!defined.has(m[1]) && !missing.has(m[1])) missing.set(m[1], d.line);
+      }
+      for (const [tok, line] of missing) hit.push({ file: s.file, line, msg: `${s.name} reads ${tok}, which this page's standalone-ui.css does not define: re-vendor standalone-ui.css with the kit` });
+    }
+  }
+  return hit.length ? mk(R, 'WARN', `${hit.length} literal value(s) or missing shared token(s) (token reach): ${first(hit)}`, hit) : PASS(R);
 }
 
 const RULE_FUNCS = [ruleP1, ruleP2, ruleP3, ruleP4, ruleP6, ruleP7, ruleP9, ruleP10, ruleP11, ruleH1, ruleH2, ruleH3, ruleT1, ruleT2, ruleT3, ruleT4, ruleT5, ruleS1, ruleC2, ruleA1, ruleA2, ruleA3, ruleJ1, ruleV1, ruleM1, ruleC1, ruleB1, ruleK1];
