@@ -423,3 +423,17 @@ test('S1 a tool name and a header name are not people: params.name and {name,val
   // a person's name under a user object (and in an id token) still becomes the persona
   assert.ok(!JSON.stringify(rec).includes('Whitfield'));
 });
+
+test('S2 pwd, passphrase, passWord, otp, pin and mfa_code are secret keys; spinner and opinion are not', () => {
+  const body = { pwd: 'hunter2-x', passphrase: 'correct horse', passWord: 'p4ss-x', otp: '123456', pin: '4321', mfa_code: '998877', spinner: 'on', opinion: 'fine' };
+  const rec = scrubRun(withBody(body), OPTS);
+  const b = rec.hops[1].response.body;
+  for (const k of ['pwd', 'passphrase', 'passWord', 'otp', 'pin', 'mfa_code']) assert.equal(b[k], '[write-only]', k);
+  assert.equal(b.spinner, 'on');
+  assert.equal(b.opinion, 'fine');
+  for (const [k, v] of Object.entries(body).slice(0, 6)) {
+    const bad = structuredClone(rec); bad.hops[1].response.body[k] = v;
+    assert.ok(findLeaks(bad, OPTS).some((l) => /credential/.test(l)), `findLeaks flags ${k}`);
+    assert.ok(checkRecordings([{ file: 'uc8.json', text: JSON.stringify(bad) }], OPTS).fails.length > 0, `check-recordings fails ${k}`);
+  }
+});

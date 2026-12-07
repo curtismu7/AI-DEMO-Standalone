@@ -57,7 +57,16 @@ const norm = (k) => String(k).replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase
 const CRED_WORDS = '(?:token|expired|invalid|missing|required|authentication|authorization|authenticate|credentials?|scheme|realm|failed|error|denied|refused)';
 const VALUE = '\\[(?:redacted|redacted-jwt|write-only)\\]|"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'|[^\\s,;&"\'}\\]]+';
 const SEP = '(["\')\\]]*\\s*[:=]\\s*)';
-const STRONG = '(?:client_secret|client_assertion|secret_key|private_key|api[_-]?key|password|passwd|passphrase|pwd|secret|assertion|code_verifier|session_id|sessionid|jsessionid|phpsessid|connect\\.sid|x-amz-security-token|x-goog-api-key|(?:access|refresh|id|subject|actor|auth|bearer|csrf)[_-]token)';
+// One word list for secret-named keys (secretKey) and secret-named values in text (STRONG).
+const SECRET_WORDS = ['client_secret', 'client_assertion', 'secret_key', 'private_key', 'api_key', 'password', 'passwd', 'passphrase', 'passcode', 'pwd', 'secret', 'assertion',
+  'code_verifier', 'session_id', 'sessionid', 'jsessionid', 'phpsessid', 'x_amz_security_token', 'x_goog_api_key', 'access_token', 'refresh_token', 'id_token', 'subject_token',
+  'actor_token', 'auth_token', 'bearer_token', 'csrf_token', 'mfa_code', 'otp_code', 'otp', 'totp', 'pin'];
+const STRONG = `(?:${SECRET_WORDS.map((w) => w.replace(/_/g, '[_-]?')).join('|')}|connect\\.sid)`;
+// A key is secret when, with _ and - removed, it holds a long word (passWord -> pass_word -> password), or when one of its _ segments is a short word
+// (pwd, otp, pin: whole segments only, so spinner and opinion are not secrets).
+const compact = (k) => k.replace(/[_-]/g, '');
+const SECRET_LONG = SECRET_WORDS.map(compact).filter((w) => w.length >= 6);
+const SECRET_SHORT = new Set(SECRET_WORDS.filter((w) => compact(w).length < 6));
 const WEAK = '(?:token|pass|sid|session)';
 const MARK = /^\u0000RT\d+\u0000$/;
 const unq = (v) => String(v).replace(/^["']|["']$/g, '').trim();
@@ -86,7 +95,8 @@ const pctDecode = (m) => { if (!PCT.test(m)) return m; try { return decodeURICom
 // Base64 blobs that decode to UTF-8 text (any script, no control characters) are scanned too.
 const UTF8 = new TextDecoder('utf-8', { fatal: true });
 const blobText = (blob) => { try { const t = UTF8.decode(Buffer.from(blob.replace(/-/g, '+').replace(/_/g, '/'), 'base64')); return /^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f�]{8,}$/u.test(t) ? t : ''; } catch { return ''; } };
-const secretKey = (k) => WRITE_ONLY.has(k) || TOKEN_KEYS.has(k) || (SECRET_KEY.test(k) && !NOT_SECRET_KEYS.has(k));
+const secretKey = (k) => WRITE_ONLY.has(k) || TOKEN_KEYS.has(k) || (!NOT_SECRET_KEYS.has(k)
+  && (SECRET_KEY.test(k) || SECRET_LONG.some((w) => compact(k).includes(w)) || k.split('_').some((seg) => SECRET_SHORT.has(seg))));
 
 export class ScrubError extends Error {
   constructor(message) { super(message); this.name = 'ScrubError'; }
