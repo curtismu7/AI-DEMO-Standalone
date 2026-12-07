@@ -25,7 +25,17 @@ const AUTH_HOST = `auth.pingone.com`;
 const START = Date.UTC(2026, 11, 7, 15, 0, 0);
 const CAST = [{ name: 'Emma Hartley', email: 'emma.hartley@pingair.example' }, { name: 'Sam Okafor', email: 'sam.okafor@pingair.example' }];
 // mock: the lab's made-up run for the same use case; its params are what the allowlist keeps (so replay still matches the Mock chips).
-const OPTS = { cast: CAST, realHosts: ['gw.se-cluster.internal-real.net'], now: () => new Date(START + 60_000), mock: { params: { flight: 'PGA214', cabin: 'business' } } };
+// The Mock run vouches for the values it shows itself (round 6): the scope, the lab's tier claim and the tool it calls.
+const MOCK_UC8 = {
+  params: { flight: 'PGA214', cabin: 'business' }, outcome: 'PERMIT', reply: 'Booked on PGA214.',
+  hops: [
+    { kind: 'token', response: { status: 200, body: { access_token: jwt({ scope: 'flights:book', tenant_tier: 'gold' }), token_type: 'Bearer' } } },
+    { kind: 'gateway', tool: 'book_flight', request: { method: 'POST', url: 'https://gw.example/mcp', body: { method: 'tools/call', params: { name: 'book_flight' } } }, response: { status: 200, body: { decision: 'PERMIT' } } },
+  ],
+};
+// A Mock run whose tool name holds a forbidden string: the allowlist keeps it, the second layer must refuse.
+const MOCK_FORBIDDEN_TOOL = { ...MOCK_UC8, hops: [...MOCK_UC8.hops, { kind: 'mcp', tool: 'zztopsecret_org_tool' }] };
+const OPTS = { cast: CAST, realHosts: ['gw.se-cluster.internal-real.net'], now: () => new Date(START + 60_000), mock: MOCK_UC8 };
 
 function rawRun() {
   const sec = Math.floor(START / 1000);
@@ -91,12 +101,13 @@ test('AC1 a real-shaped run comes out re-issued, faked and write-only, with stab
   assert.equal(rec.hops[1].request.headers['X-Forwarded-For'], NOT_KEPT, 'an address is not on the allowlist');
   assert.equal(rec.hops[1].request.url, 'https://gateway.example/mcp');
   const body = JSON.parse(rec.hops[1].response.body);
-  // allowlist (owner, 2026-12-07): an email, a name and an opaque id are not kept; with no Mock reply the reply is the placeholder sentence
-  assert.equal(body.user.email, NOT_KEPT);
+  // allowlist (owner, 2026-12-07): an email, a name and an opaque id are not kept; the reply is the Mock run's reply
+  assert.deepEqual(Object.values(body.user), [NOT_KEPT, NOT_KEPT, NOT_KEPT], 'a name, an email (its key is not on the fixed list either) and an opaque id');
   assert.equal(body.user.name, NOT_KEPT);
   assert.equal(body.user.id, NOT_KEPT);
   assert.equal(body.decision, 'PERMIT');
-  assert.equal(rec.reply, REPLY_PLACEHOLDER);
+  assert.equal(rec.reply, MOCK_UC8.reply);
+  assert.equal(scrubRun(rawRun(), { ...OPTS, mock: { ...MOCK_UC8, reply: undefined } }).reply, REPLY_PLACEHOLDER, 'with no Mock reply, the placeholder sentence');
   for (const real of [ENV_ID, USER_ID, PERSON, 'Dana', AUTH_HOST, 'internal-real', '10.42.7.19', 's3cr3t', 'k-live-7', 'sess-4471']) assert.ok(!text.includes(real), `${real} is gone`);
 });
 
@@ -104,20 +115,21 @@ test('AC1 an input the scrubber cannot judge never reaches the recording: a toke
   const raw = rawRun();
   const blob = Buffer.from(`state=${jwt({ sub: 'x', iat: 1 })}`).toString('base64');
   raw.hops[1].response.body = { blob };
-  assert.equal(scrubRun(raw, OPTS).hops[1].response.body.blob, NOT_KEPT, 'the allowlist drops the blob whole');
+  assert.deepEqual(Object.values(scrubRun(raw, OPTS).hops[1].response.body), [NOT_KEPT], 'the allowlist drops the blob whole, key and value');
   const raw2 = rawRun();
   raw2.hops[0].response.body.weird = 'eyJ-not-a-token-but-starts-like-one';
-  assert.equal(scrubRun(raw2, OPTS).hops[0].response.body.weird, NOT_KEPT);
+  const rec2 = scrubRun(raw2, OPTS);
+  assert.ok(!JSON.stringify(rec2).includes('eyJ-not-a-token') && Object.values(rec2.hops[0].response.body).includes(NOT_KEPT), 'an unknown key and its value both go');
   const planted = scrubRun(rawRun(), OPTS);
   planted.hops[1].response.body = { blob };
   assert.ok(findLeaks(planted, OPTS).some((l) => /encoded blob/.test(l)), 'the second layer still flags it');
 });
 
 test('AC1 a forbidden string left after scrubbing refuses without printing it', () => {
-  // The allowlist keeps tool names, so a forbidden one is a field it keeps: the second layer refuses the capture.
+  // The allowlist keeps a tool name the Mock run vouches for, so a forbidden one can survive it: the second layer refuses the capture.
   const raw = rawRun();
   raw.hops[1].tool = 'zztopsecret_org_tool';
-  assert.throws(() => scrubRun(raw, { ...OPTS, forbidden: ['zztopsecret_org'] }), (e) => e instanceof ScrubError && /forbidden string/.test(e.message) && !e.message.includes('zztopsecret'));
+  assert.throws(() => scrubRun(raw, { ...OPTS, mock: MOCK_FORBIDDEN_TOOL, forbidden: ['zztopsecret_org'] }), (e) => e instanceof ScrubError && /forbidden string/.test(e.message) && !e.message.includes('zztopsecret'));
 });
 
 test('AC1 extra claims per lab are kept; a run still in flight cannot be recorded', () => {
@@ -294,7 +306,7 @@ test('AC4 the raw run is gone after Start over or a restart; a run in flight, an
   assert.equal((await cap.handle({ method: 'GET', body: { useCase: 'UC8' } })).status, 405);
   const bad = rawRun();
   bad.hops[1].tool = 'zztopsecret_org_tool';
-  const capF = createCapture({ mode: () => 'real', hosted: () => false, scrub: { ...OPTS, forbidden: ['zztopsecret_org'] } });
+  const capF = createCapture({ mode: () => 'real', hosted: () => false, scrub: { ...OPTS, mock: MOCK_FORBIDDEN_TOOL, forbidden: ['zztopsecret_org'] } });
   capF.hold('UC8', bad);
   const r = await capF.handle({ method: 'POST', body: { useCase: 'UC8' } });
   assert.equal(r.status, 422);
@@ -373,7 +385,9 @@ test('R5 non-UUID identifiers get stable fakes: sub, act.sub, client_id, azp; a 
   const raw = rawRun();
   raw.hops[0].response.body.access_token = jwt({ sub: 'cmuir', client_id: 'ai-demo-client', azp: 'ai-demo-client', act: { sub: 'agent-bot-7' }, iat: sec, authorization_details: [{ type: 'booking', user: 'Dana Whitfield' }] });
   raw.reply = 'Done for cmuir via ai-demo-client.';
-  const rec = scrubRun(raw, OPTS);
+  // the RAR type is kept because the Mock run's token carries it
+  const mock = { ...MOCK_UC8, hops: [{ kind: 'token', response: { body: { access_token: jwt({ authorization_details: [{ type: 'booking' }] }) } } }, ...MOCK_UC8.hops] };
+  const rec = scrubRun(raw, { ...OPTS, mock });
   const p = decode(rec.hops[0].response.body.access_token).p;
   for (const k of ['sub', 'client_id', 'azp']) assert.ok(isPlaceholderUuid(p[k]), `${k}=${p[k]}`);
   assert.equal(p.client_id, p.azp, 'the same value keeps the same fake');
@@ -387,7 +401,7 @@ test('R5 non-UUID identifiers get stable fakes: sub, act.sub, client_id, azp; a 
 
 test('R6 a base64 blob of UTF-8 text is decoded and scanned', () => {
   const blob = Buffer.from(`café — reçu pour ${PERSON}`, 'utf8').toString('base64');
-  assert.equal(scrubRun(withBody({ blob }), OPTS).hops[1].response.body.blob, NOT_KEPT, 'the allowlist drops it whole');
+  assert.deepEqual(Object.values(scrubRun(withBody({ blob }), OPTS).hops[1].response.body), [NOT_KEPT], 'the allowlist drops it whole');
   const planted = scrubRun(rawRun(), OPTS);
   planted.hops[1].response.body = { blob };
   assert.ok(findLeaks(planted, OPTS).some((l) => /encoded blob/.test(l)), 'the second layer decodes and scans it');
@@ -427,7 +441,9 @@ test('S1 a tool name and a header name are not people: params.name and {name,val
   raw.hops[1].request.body = { jsonrpc: '2.0', method: 'tools/call', params: { name: 'get_balance', arguments: { account: 'checking' } } };
   raw.hops[1].request.headers = [{ name: 'x-api-key', value: key }, { name: 'Accept', value: 'application/json' }];
   raw.reply = 'Tool: get_balance. I used get_balance for Dana Whitfield.';
-  const rec = scrubRun(raw, OPTS);
+  // the tool name is kept because the Mock run calls the same tool; this Mock run has no reply
+  const mock = { params: MOCK_UC8.params, hops: [MOCK_UC8.hops[0], { kind: 'gateway', tool: 'get_balance' }] };
+  const rec = scrubRun(raw, { ...OPTS, mock });
   assert.equal(rec.hops[1].request.body.params.name, 'get_balance');
   assert.equal(rec.hops[1].request.headers[0].name, 'x-api-key');
   assert.equal(rec.hops[1].request.headers[1].name, 'Accept');
@@ -442,8 +458,9 @@ test('S2 pwd, passphrase, passWord, otp, pin and mfa_code are secret keys; spinn
   const rec = scrubRun(withBody(body), OPTS);
   const b = rec.hops[1].response.body;
   for (const k of ['pwd', 'passphrase', 'passWord', 'otp', 'pin', 'mfa_code']) assert.equal(b[k], '[write-only]', k);
-  assert.equal(b.spinner, NOT_KEPT, 'not a secret, but not on the allowlist either');
-  assert.equal(b.opinion, NOT_KEPT);
+  // round 6: not a secret, but not on the allowlist either: the key is renamed and the value is not kept
+  assert.ok(!Object.hasOwn(b, 'spinner') && !Object.hasOwn(b, 'opinion'), 'unknown keys are renamed');
+  assert.deepEqual(Object.values(b).filter((v) => v !== '[write-only]'), [NOT_KEPT, NOT_KEPT]);
   for (const [k, v] of Object.entries(body).slice(0, 6)) {
     const bad = structuredClone(rec); bad.hops[1].response.body[k] = v;
     assert.ok(findLeaks(bad, OPTS).some((l) => /credential/.test(l)), `findLeaks flags ${k}`);
@@ -523,7 +540,9 @@ test('S6 crafted input cannot stall the scan: linear time, a 32 KB string cap, a
 // ---------- Third review (2026-12-07, code review at 44a2d1fb): each case failed before its fix ----------
 test('T1 a session or device field that holds an object or a boolean does not refuse the capture', () => {
   const rec = scrubRun(withBody({ session: { status: 'active', expires_in: 300 }, device: { type: 'phone' }, sid: true }), OPTS);
-  assert.deepEqual(rec.hops[1].response.body.device, { type: 'phone' });
+  // round 6: a type off the fixed list that the Mock run does not show is not kept
+  assert.deepEqual(rec.hops[1].response.body.device, { type: NOT_KEPT });
+  assert.deepEqual(rec.hops[1].response.body.session, { status: 'active', expires_in: 300 });
   assert.equal(rec.hops[1].response.body.sid, true);
   const bad = structuredClone(rec); bad.hops[1].response.body.session = 'sess-4471';
   assert.ok(findLeaks(bad, OPTS).some((l) => /session/.test(l)), 'a real session id string is still a leak');
@@ -545,10 +564,12 @@ test('T3 a cast name in the run stays itself, so the recorded params still match
   raw.params = { flight: 'PGA214', cabin: 'business', passenger: 'Emma Hartley' };
   raw.reply += ' Passenger: Emma Hartley.';
   raw.hops.push({ id: 3, kind: 'booking', response: { status: 200, body: { passenger: { name: 'Emma Hartley' }, booker: { given_name: 'Dana' } } } });
-  const rec = scrubRun(raw, OPTS);
+  // the Mock run for the same params shows the passenger key; 'booker' it does not show
+  const mock = { ...MOCK_UC8, params: { ...MOCK_UC8.params, passenger: 'Emma Hartley' }, hops: [...MOCK_UC8.hops, { kind: 'booking', response: { body: { passenger: { name: 'Emma Hartley' } } } }] };
+  const rec = scrubRun(raw, { ...OPTS, mock });
   assert.deepEqual(rec.hops[2].response.body.passenger, { name: 'Emma Hartley' });
   assert.equal(rec.params.passenger, 'Emma Hartley');
-  assert.equal(rec.hops[2].response.body.booker.given_name, NOT_KEPT);
+  assert.ok(!JSON.stringify(rec.hops[2]).includes('Dana') && !Object.hasOwn(rec.hops[2].response.body, 'booker'));
   assert.ok(!JSON.stringify(rec).includes('Whitfield'));
   const rp = loadRecordings({ dir: labWith([rec]), labVersion: '1.4.0', now: () => day(1), env: {} });
   assert.ok(rp.find('UC8', { flight: 'PGA214', cabin: 'business', passenger: 'Emma Hartley' }));
@@ -816,7 +837,8 @@ test('V2 the allowlist keeps what the views render: verdicts, kinds, status code
       request: { method: 'POST', url: 'https://gw.internal-real.net/mcp/tools?agentKey=zz', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${access}` },
         body: { jsonrpc: '2.0', method: 'tools/call', params: { name: 'book_airline_flight', arguments: { flight: 'PGA9', passenger: 'Emma Hartley' } } } },
       response: { status: 403, body: { error: 'access_denied', decision: 'DENY', usage: { input_tokens: 12, output_tokens: 3 }, issued_token_type: 'urn:ietf:params:oauth:token-type:access_token', isError: true } } }] };
-  const mock = { params: { flight: 'PGA214', cabin: 'business' }, reply: 'The Mock reply for UC8.', hops: [{ kind: 'tool-dispatched', label: 'Tool dispatched', stages: [{ name: 'Policy', result: 'pass' }], decision: { by: 'policy', reasons: ['Mock reason'] } }] };
+  const mock = { params: { flight: 'PGA214', cabin: 'business' }, reply: 'The Mock reply for UC8.', hops: [{ kind: 'tool-dispatched', tool: 'book_airline_flight', request: { body: { params: { arguments: { flight: 'PGA214', passenger: 'Sam Okafor' } } } }, label: 'Tool dispatched', stages: [{ name: 'Policy', result: 'pass' }], decision: { by: 'policy', reasons: ['Mock reason'] } },
+    { kind: 'token', response: { body: { scope: 'openid flights:book' } } }] };
   const rec = allowlistRun(raw, { cast: CAST, realHosts: ['gw.internal-real.net'], mock });
   const h = rec.hops[0];
   assert.deepEqual([h.kind, h.from, h.to, h.verdict, h.tool, h.label], ['tool-dispatched', 'agent', 'mcp', 'ok', 'book_airline_flight', 'Tool dispatched']);
@@ -826,7 +848,8 @@ test('V2 the allowlist keeps what the views render: verdicts, kinds, status code
   assert.equal(h.request.method, 'POST');
   assert.equal(h.request.url, 'https://gateway.example/mcp/tools?agentKey=[redacted]');
   assert.equal(h.request.headers['Content-Type'], 'application/json');
-  assert.deepEqual(h.request.body.params, { name: 'book_airline_flight', arguments: { flight: NOT_KEPT, passenger: 'Emma Hartley' } });
+  // a value the Mock run does not vouch for becomes the Mock value at the same place (PGA9 -> PGA214); a cast value stays
+  assert.deepEqual(h.request.body.params, { name: 'book_airline_flight', arguments: { flight: 'PGA214', passenger: 'Emma Hartley' } });
   assert.equal(h.request.body.method, 'tools/call');
   assert.deepEqual(h.response.body, { error: 'access_denied', decision: 'DENY', usage: { input_tokens: 12, output_tokens: 3 }, issued_token_type: 'urn:ietf:params:oauth:token-type:access_token', isError: true });
   assert.equal(h.response.status, 403);
@@ -840,4 +863,105 @@ test('V2 the allowlist keeps what the views render: verdicts, kinds, status code
   assert.equal(rec.reply, 'The Mock reply for UC8.', 'the Mock reply for the same use case replaces the Real prose');
   assert.equal(rec.outcome, 'CONSTRAINED');
   assert.deepEqual(findLeaks(rec, { cast: CAST, realHosts: ['gw.internal-real.net'] }), []);
+});
+
+// ---------- Round 6 (Peer 87 review of a9720f1e): a value is kept only when a fixed list or the Mock run vouches for it ----------
+const R6 = (() => {
+  const KL = ['Zq', 'Lm', 'Xw', 'Pv', 'Rt', 'Hy', 'Ab', 'Cd'].join('');
+  const K = ['Zq9', 'Lm4', 'Xw7', 'Pv2', 'Rt', 'Hy'].join('');
+  const PHONE = Number(['415', '555', '0199'].join(''));
+  const OTP = Number(['482', '913'].join(''));
+  const opts = { cast: CAST, realHosts: ['gw.internal-real.net'], extraClaims: ['tier'] };
+  const run = (hop, extra = {}) => ({ useCase: 'uc', params: {}, startedAt: START, labVersion: '1.0.0', outcome: 'PERMIT', hops: [{ n: 1, kind: 'api-call', from: 'agent', to: 'api', at: START, ...hop }], reply: 'done', ...extra });
+  const body = (b) => ({ response: { status: 200, body: b } });
+  const deep = (rec) => { let s = JSON.stringify(rec); for (const t of s.match(JWT_RE) || []) s += JSON.stringify(decode(t).p); return s; };
+  return { KL, K, PHONE, OTP, opts, run, body, deep };
+})();
+
+test('W1 B-1: a 2-element array keeps its first entry only as a header name under a header-ish key (tuples, also inside a JSON string)', () => {
+  const { K, opts, run, body, deep } = R6;
+  for (const [label, b, needle] of [
+    ['name tuple', { passengers: [['Whitfield', 'Dana']] }, /whitfield/i],
+    ['key tuple', { creds: [[K, 'primary']] }, K],
+    ['ids tuple', { rows: [['dana_whitfield', 3]] }, /whitfield/i],
+    ['JSON string of tuples', JSON.stringify({ rows: [[K, 1]] }), K],
+  ]) {
+    const out = deep(allowlistRun(run(body(b)), opts));
+    assert.ok(typeof needle === 'string' ? !out.includes(needle) : !needle.test(out), `${label}: ${out}`);
+  }
+  const kept = allowlistRun(run({ request: { headers: [['Content-Type', 'application/json'], ['X-Agent-Access-Key', K]] } }), opts).hops[0].request.headers;
+  assert.deepEqual(kept, [['Content-Type', 'application/json'], ['X-Agent-Access-Key', '[write-only]']], 'header tuples keep their names');
+});
+
+test('W2 B-2: a URL path segment is kept only from a fixed route-word list or when the Mock hop has it at that place (url, iss/aud/htu, authorization_details.locations)', () => {
+  const { KL, opts, run, body, deep } = R6;
+  const tok = (p) => jwt({ sub: 'u1', ...p });
+  for (const [label, hop] of [
+    ['url path name', { request: { method: 'GET', url: 'https://gw.example/users/dana.whitfield/profile' } }],
+    ['url path capital name', { request: { url: 'https://gw.example/users/Whitfield' } }],
+    ['url path letters key', { request: { url: `https://gw.example/keys/${KL}` } }],
+    ['iss path', body({ access_token: tok({ iss: 'https://idp.example/users/whitfield' }) })],
+    ['aud path', body({ access_token: tok({ aud: `https://api.example/keys/${KL}` }) })],
+    ['htu path', body({ access_token: tok({ htu: 'https://api.example/users/whitfield' }) })],
+    ['authorization_details.locations', body({ access_token: tok({ authorization_details: [{ type: 'x', locations: ['https://bank.example/acct/whitfield'] }] }) })],
+  ]) {
+    const out = deep(allowlistRun(run(hop), opts));
+    assert.ok(!/whitfield/i.test(out) && !out.includes(KL), `${label}: ${out}`);
+  }
+  const fixed = allowlistRun(run({ request: { url: 'https://idp.example/as/token' } }), opts).hops[0].request.url;
+  assert.equal(fixed, 'https://idp.example/as/token', 'fixed route words stay');
+  const mock = { hops: [{ kind: 'api-call', request: { url: 'https://gw.example/trips/upcoming' } }] };
+  assert.equal(allowlistRun(run({ request: { url: 'https://gw.example/trips/upcoming' } }), { ...opts, mock }).hops[0].request.url, 'https://gw.example/trips/upcoming', 'the Mock hop vouches for its own segments');
+  assert.equal(allowlistRun(run({ request: { url: 'https://gw.example/trips/upcoming' } }), opts).hops[0].request.url, 'https://gw.example/:id/:id', 'without a Mock run only the fixed list applies');
+});
+
+test('W3 shape rules are bounded: status, error, type, decision, outcome, action, name, method, scope, amr, content_type, kind, from/to and keys need a fixed list or the Mock run', () => {
+  const { KL, opts, run, body, deep } = R6;
+  const tok = (p) => jwt({ sub: 'u1', ...p });
+  const cases = [
+    ['status snake', body({ status: 'dana_whitfield' })], ['error word', body({ error: 'whitfield' })], ['type letters', body({ type: KL })],
+    ['type dotted', body({ type: 'Dana.Whitfield' })], ['decision upper', body({ decision: 'WHITFIELD' })], ['name snake', body({ user: { name: 'dana_whitfield' } })],
+    ['action snake', body({ action: 'dana_whitfield' })], ['hop.tool word', { tool: 'Whitfield', ...body({ owner: { name: 'Whitfield' } }) }],
+    ['method dotted', body({ method: 'dana.whitfield' })], ['scope name', body({ scope: 'openid dana.whitfield' })], ['scope letters', body({ scope: KL })],
+    ['kv key', { kv: [['Dana_Whitfield', 'x']] }], ['form field name', { request: { body: 'Dana_Whitfield=1&x=2' } }],
+    ['header pair name', { request: { headers: [{ name: 'Whitfield', value: 'x' }] } }], ['header object key', { request: { headers: { 'X-User-Whitfield': 'v' } } }],
+    ['object key person', body({ accounts: { DanaWhitfield: { balance: 1 } } })], ['object key letters', body({ keys: { [KL]: true } })],
+    ['query name', { request: { url: 'https://gw.example/x?dana_whitfield=1' } }],
+    ['amr word', body({ id_token: tok({ amr: ['whitfield'] }) })], ['extraClaims word', body({ id_token: tok({ tier: 'Whitfield' }) })],
+    ['from/to word', { from: 'whitfield', to: 'agent' }], ['kind word', { kind: 'dana-whitfield' }],
+    ['authorization_details actions', body({ access_token: tok({ authorization_details: [{ type: 'x', actions: ['dana_whitfield'] }] }) })],
+    ['authorization_details type', body({ access_token: tok({ authorization_details: [{ type: KL }] }) })],
+    ['content_type', body({ content_type: 'text/dana.whitfield' })],
+    ['params key', {}, { params: { dana_whitfield: 'x' } }], ['useCase prose', {}, { useCase: 'book for Dana Whitfield' }],
+    ['labVersion prose', {}, { labVersion: 'Dana Whitfield' }], ['outcome upper', {}, { outcome: 'WHITFIELD' }],
+  ];
+  for (const [label, hop, extra] of cases) {
+    let out;
+    try { out = deep(allowlistRun(run(hop, extra), opts)); } catch (e) { assert.ok(e instanceof ScrubError, `${label}: ${e.message}`); continue; }
+    assert.ok(!/whitfield/i.test(out) && !out.includes(KL), `${label}: ${out.slice(0, 300)}`);
+  }
+  // The same words are kept when the Mock run uses them under the same key (they are the Mock's made-up values, not Real ones).
+  const mock = { hops: [{ kind: 'api-call', tool: 'lookup_trip', response: { body: { status: 'checked_in', type: 'itinerary', fare_class: 'flex' } } }] };
+  const r = allowlistRun(run({ tool: 'lookup_trip', ...body({ status: 'checked_in', type: 'itinerary', fare_class: 'flex' }) }), { ...opts, mock }).hops[0];
+  assert.deepEqual([r.tool, r.response.body.status, r.response.body.type, r.response.body.fare_class], ['lookup_trip', 'checked_in', 'itinerary', 'flex']);
+  const fixed = allowlistRun(run(body({ status: 'pending_approval', error: 'access_denied', decision: 'PERMIT', content_type: 'application/json', scope: 'openid profile' })), opts).hops[0].response.body;
+  assert.deepEqual(fixed, { status: 'pending_approval', error: 'access_denied', decision: 'PERMIT', content_type: 'application/json', scope: 'openid profile' }, 'fixed lists stay');
+});
+
+test('W4 numbers have ranges: status and code 100-599, n and answers small, counts and expires_in as they are, anything else the Mock value or 0', () => {
+  const { PHONE, OTP, opts, run, body } = R6;
+  const out = allowlistRun(run({ answers: PHONE, ...body({ code: OTP, status_code: PHONE, value: PHONE, expires_in: 300, usage: { input_tokens: 12 } }) }, {}), opts);
+  const h = out.hops[0];
+  assert.equal(h.answers, undefined);
+  assert.deepEqual(h.response.body, { code: 0, status_code: 0, value: 0, expires_in: 300, usage: { input_tokens: 12 } });
+  assert.equal(h.response.status, 200);
+  assert.equal(allowlistRun(run({ n: PHONE }), opts).hops[0].n, 1, 'a huge n becomes the position');
+  const mock = { hops: [{ kind: 'api-call', response: { body: { seats: 2 } } }] };
+  assert.equal(allowlistRun(run(body({ seats: 9 })), { ...opts, mock }).hops[0].response.body.seats, 2, 'the Mock value stands in');
+});
+
+test('W5 a long value is cut off before any value rule: a 300-character status or snake name is not kept', () => {
+  const { opts, run, body } = R6;
+  const b = allowlistRun(run(body({ status: 'a'.repeat(300), name: `a_${'b'.repeat(300)}` })), opts).hops[0].response.body;
+  assert.deepEqual(b, { status: NOT_KEPT, name: NOT_KEPT });
 });

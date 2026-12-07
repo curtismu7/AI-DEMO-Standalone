@@ -334,48 +334,153 @@ const keyOk = (k) => typeof k === 'string' && k.length <= 64 && /^[A-Za-z_$@][A-
 const headerName = (k) => typeof k === 'string' && k.length <= 64 && /^[A-Za-z]+(?:-[A-Za-z0-9]+)*$/.test(k) && digits(k) <= 2;
 // A tool name: snake_case with at least one underscore (book_airline_flight), or one the run or the Mock run names as a tool.
 const SNAKE = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/;
-const ROUTE_WORD = /^(?:[A-Za-z]+(?:[-_.][A-Za-z]+)*|v\d{1,2}|\.well-known)$/;
-const SCOPE_WORD = /^[A-Za-z][A-Za-z_.:-]*(?:\/[A-Za-z_.:-]+)*$/;
-const ENUM_UPPER = /^[A-Z][A-Z_]{1,30}$/;
-const ENUM_SNAKE = /^[a-z]+(?:_[a-z]+){0,5}$/;
-const GRANT = /^(?:urn:ietf:params:oauth:grant-type:[a-z_-]+|urn:openid:params:grant-type:ciba|authorization_code|client_credentials|refresh_token|password|implicit|device_code)$/;
-const JSONRPC_METHOD = /^[a-z]+(?:[/._][A-Za-z]+){0,3}$/;
-const MIME = /^[a-z]+\/[a-z0-9.+-]+(?:\s*;\s*charset=[A-Za-z0-9-]+)?$/i;
 const FORM = /^[A-Za-z_][A-Za-z0-9_.-]{0,63}=[^&\s]*(?:&[A-Za-z_][A-Za-z0-9_.-]{0,63}=[^&\s]*)+$/;
-const TYPE_WORD = /^[A-Za-z][A-Za-z_.:+/-]{0,63}$/;
-// Keys whose string value is judged by a fixed rule (normalised: lower case, camelCase and - folded to _).
+// ---------- Fixed lists (round 6: no open shape rule keeps a value; a value is kept when a fixed list or the Mock run vouches for it) ----------
+const lower = (xs) => new Set(xs.map((x) => x.toLowerCase()));
+const OUTCOMES = new Set(['PERMIT', 'DENY', 'ALLOW', 'INDETERMINATE', 'NOT_APPLICABLE', 'CONSTRAINED', 'HOLD', 'HELD', 'HITL_HOLD', 'STEP_UP', 'OBLIGATION', 'ERROR', 'REFUSED', 'PENDING', 'APPROVED', 'DENIED', 'NOMATCH', 'HANDOFF']);
+const STATUS_WORDS = lower(['ok', 'error', 'success', 'failed', 'failure', 'pending', 'pending_approval', 'approved', 'denied', 'held', 'waiting', 'completed', 'complete', 'running', 'active', 'inactive', 'expired', 'revoked', 'cancelled', 'canceled', 'accepted', 'rejected', 'created', 'granted', 'refused', 'blocked', 'allowed', 'timeout', 'unknown', 'done', ...OUTCOMES]);
+const OAUTH_ERRORS = new Set(['invalid_request', 'invalid_client', 'invalid_grant', 'unauthorized_client', 'unsupported_grant_type', 'invalid_scope', 'access_denied', 'unsupported_response_type', 'server_error', 'temporarily_unavailable', 'invalid_token', 'insufficient_scope', 'invalid_dpop_proof', 'use_dpop_nonce', 'authorization_pending', 'slow_down', 'expired_token', 'interaction_required', 'login_required', 'consent_required', 'invalid_target', 'insufficient_user_authentication', 'invalid_authorization_details', 'unauthorized', 'forbidden', 'not_found', 'policy_denied', 'rate_limited', 'too_many_requests', 'step_up_required', 'pending_approval']);
+const CONTENT_TYPES = new Set(['text', 'image', 'audio', 'resource', 'resource_link', 'json', 'object', 'string', 'number', 'boolean', 'array', 'tool_use', 'tool_result', 'message']);
+const MIMES = new Set(['application/json', 'application/x-www-form-urlencoded', 'text/plain', 'text/html', 'text/event-stream', 'application/jwt', 'application/problem+json', 'application/octet-stream', 'application/xml', 'application/dpop+jwt', '*/*']);
+const mimeOk = (v) => { const [base, ...rest] = v.split(';').map((x) => x.trim()); return MIMES.has(base.toLowerCase()) && rest.every((r) => /^charset=utf-8$/i.test(r)); };
+const AMR = new Set(['face', 'fpt', 'geo', 'hwk', 'iris', 'kba', 'mca', 'mfa', 'otp', 'pin', 'pop', 'pwd', 'rba', 'retina', 'sc', 'sms', 'swk', 'tel', 'user', 'vbm', 'wia']);
+const JSONRPC_METHODS = new Set(['initialize', 'ping', 'tools/list', 'tools/call', 'resources/list', 'resources/read', 'resources/templates/list', 'prompts/list', 'prompts/get', 'completion/complete', 'logging/setLevel', 'sampling/createMessage', 'elicitation/create', 'roots/list', 'notifications/initialized', 'notifications/cancelled', 'notifications/progress', 'message/send', 'message/stream', 'tasks/get']);
+const GRANTS = new Set(['authorization_code', 'client_credentials', 'refresh_token', 'password', 'implicit', 'device_code', 'urn:ietf:params:oauth:grant-type:token-exchange', 'urn:ietf:params:oauth:grant-type:jwt-bearer', 'urn:ietf:params:oauth:grant-type:device_code', 'urn:ietf:params:oauth:grant-type:saml2-bearer', 'urn:openid:params:grant-type:ciba']);
+const TOKEN_TYPES = new Set(['urn:ietf:params:oauth:token-type:access_token', 'urn:ietf:params:oauth:token-type:refresh_token', 'urn:ietf:params:oauth:token-type:id_token', 'urn:ietf:params:oauth:token-type:jwt', 'urn:ietf:params:oauth:token-type:saml1', 'urn:ietf:params:oauth:token-type:saml2', 'urn:ietf:params:oauth:token-type:id-jag', 'bearer', 'dpop', 'n_a']);
+const FIXED_SCOPES = new Set(['openid', 'profile', 'email', 'address', 'phone', 'offline_access']);
+// URL path words kept without a Mock run (spec 2a): OAuth, OIDC, MCP, A2A and gateway routes.
+export const ROUTE_WORDS = Object.freeze(['as', 'authorize', 'token', 'introspect', 'revoke', 'userinfo', 'jwks', 'jwks.json', 'par', 'ciba', 'bc-authorize', 'device_authorization', 'device',
+  '.well-known', 'openid-configuration', 'oauth-authorization-server', 'oauth-protected-resource', 'agent-card.json', 'agent.json', 'mcp', 'sse', 'messages', 'message', 'api', 'v1', 'v2', 'v3',
+  'oauth', 'oauth2', 'connect', 'decision', 'decisions', 'evaluate', 'health', 'tools', 'call', 'signin', 'sign-in', 'login', 'logout', 'callback', 'cb', 'consent', 'approve', 'approvals',
+  'hitl', 'privilege', 'gateway', 'agents', 'agent', 'a2a', 'environments', 'users', 'applications', 'policies', 'sessions', 'flows', 'chat', 'completions', 'responses', 'models', 'invoke']);
+const ROUTE_SET = new Set(ROUTE_WORDS);
+// Hop kinds and actors known without a Mock run: the hop catalog's kinds (shared/hop-detail/hop-catalog.json; a test checks this copy covers it)
+// and the evidence lanes' actors (shared/evidence/lanes.js ACTORS).
+export const CATALOG_KINDS = Object.freeze(['sign-in', 'consent', 'actor-token', 'token-exchange', 'a2a-exchange-1', 'a2a-exchange-2', 'gateway-check', 'authorize-decision', 'tool-dispatched',
+  'tool-held', 'tool-refused', 'a2a-mismatch-probe', 'a2a-protocol-bearer', 'a2a-agent-card', 'a2a-protocol-message', 'ciba-authorize', 'ciba-poll', 'hitl-receipt', 'sim-rar-armed',
+  'intent-binding-verified', 'exchange-skipped', 'privilege-gateway-leg', 'credential-swap', 'enterprise-managed-mode', 'id-jag-issued', 'id-jag-redeemed', 'verified-trust-issuance',
+  'personal-agent-lookup', 'guided', 'live-discovery', 'live-actor-token', 'pingcli-run-request', 'pingcli-spawn', 'pingcli-auth-login', 'pingcli-management-api', 'website', 'prompt',
+  'agent-receive', 'tools-list-challenge', 'tools-list', 'llm-plan', 'tools-call-challenge', 'api-call', 'agent-reply', 'step-up', 'vault-key-inject', 'api-key-swap', 'database-query',
+  'door-picked', 'discover', 'policy-check', 'tool-call', 'verdict', 'poppy-discovery', 'par', 'redirect-sign-in', 'code-exchange', 'poppy-session-call']);
+const KIND_SET = new Set(CATALOG_KINDS);
+const ACTOR_SET = new Set(['browser', 'page', 'agent', 'bff', 'idp', 'gateway', 'authorize', 'mcp', 'a2a', 'hitl', 'privilege', 'registry', 'credentials', 'lab', 'pingcli', 'llm', 'api', 'database']);
+// Value rules by key: a fixed list each.
 const VALUE_RULES = {
   verdict: (v) => VERDICT_SET.has(v),
   result: (v) => STAGE_SET.has(v) || VERDICT_SET.has(v),
   jsonrpc: (v) => v === '2.0',
-  grant_type: (v) => GRANT.test(v),
-  decision: (v) => ENUM_UPPER.test(v) || /^(?:permit|deny|allow|indeterminate|not_applicable)$/i.test(v),
-  outcome: (v) => ENUM_UPPER.test(v) || /^(?:permit|deny|allow|indeterminate|not_applicable)$/i.test(v),
-  status: (v) => ENUM_UPPER.test(v) || ENUM_SNAKE.test(v),
-  error: (v) => ENUM_SNAKE.test(v),
-  type: (v) => TYPE_WORD.test(v) && digits(v) <= 2,
-  content_type: (v) => MIME.test(v),
-  accept: (v) => MIME.test(v),
-  amr: (v) => /^[a-z]{2,12}$/.test(v),
+  grant_type: (v) => GRANTS.has(v),
+  decision: (v) => OUTCOMES.has(v.toUpperCase()),
+  outcome: (v) => OUTCOMES.has(v.toUpperCase()),
+  status: (v) => STATUS_WORDS.has(v.toLowerCase()),
+  error: (v) => OAUTH_ERRORS.has(v),
+  type: (v) => CONTENT_TYPES.has(v),
+  content_type: mimeOk,
+  accept: mimeOk,
+  amr: (v) => AMR.has(v),
   alg: (v) => JWT_ALG.test(v),
   typ: (v) => JWT_TYP.test(v),
   htm: (v) => HTTP_METHODS.has(v),
+  method: (v) => HTTP_METHODS.has(v) || JSONRPC_METHODS.has(v),
+  token_type: (v) => TOKEN_TYPES.has(v.toLowerCase()),
 };
+const tokenTypeOk = (k, v) => (TOKEN_TYPE_KEY.test(k) || k === 'token_type') && TOKEN_TYPES.has(v.toLowerCase());
 const TOOL_KEYS = new Set(['tool', 'tool_name', 'name', 'action', 'actions', 'function']);
 const SCOPE_KEYS = new Set(['scope', 'scp', 'scopes']);
 const URL_KEYS = new Set(['url', 'uri', 'href', 'iss', 'aud', 'audience', 'resource', 'htu', 'location', 'locations', 'redirect_uri', 'endpoint', 'issuer']);
 const urlKey = (k) => URL_KEYS.has(k) || /_(?:uri|url|endpoint)$/.test(k);
 const ALLOW_ID_KEYS = new Set([...ID_KEYS, 'subject']);
-// Numbers kept as they are: status codes, token counts, timings and step numbers. Every other number takes the Mock value, else 0.
-const NUMBER_KEY = (k) => ['n', 'answers', 'status', 'status_code', 'code', 'expires_in', 'refresh_expires_in', 'retry_after', 'max_age', 'interval', 'jsonrpc'].includes(k)
-  || COUNT_KEY.test(k) || TIME_KEYS.has(k) || /(?:^|_)(?:ms|duration|latency|elapsed)(?:_|$)/.test(k);
+// Numbers: each key has a range; any other number is the Mock value or 0.
+const COUNT_LIKE = new Set(['expires_in', 'refresh_expires_in', 'retry_after', 'max_age', 'interval']);
+const numberOk = (k, v) => {
+  if (!Number.isFinite(v)) return false;
+  if (k === 'n' || k === 'answers') return Number.isInteger(v) && v >= 0 && v <= 999;
+  if (k === 'status' || k === 'status_code' || k === 'code') return Number.isInteger(v) && v >= 100 && v <= 599;
+  if (COUNT_KEY.test(k) || COUNT_LIKE.has(k)) return true;
+  if (TIME_KEYS.has(k) || /(?:^|_)(?:ms|duration|latency|elapsed)(?:_|$)/.test(k)) return v >= 0 && v <= 1e8;
+  return false;
+};
+// Keys kept without a Mock run: every key a rule here knows, the structure of HTTP / OAuth / JSON-RPC / MCP bodies, and common headers.
+const FIXED_KEYS = new Set([...Object.keys(VALUE_RULES), ...URL_KEYS, ...ALLOW_ID_KEYS, ...TOOL_KEYS, ...SCOPE_KEYS, ...TIME_KEYS, ...SESSION_KEYS, ...COUNT_LIKE, ...ALLOW_CLAIMS,
+  ...['jti', 'ath', 'htm', 'htu', 'sid', 'nonce'], ...WRITE_ONLY_KEYS, ...TOKEN_KEY_SET, ...SECRET_WORDS,
+  'n', 'answers', 'status_code', 'code', 'request', 'response', 'body', 'headers', 'header', 'params', 'arguments', 'args', 'input', 'result', 'results', 'content', 'text', 'data',
+  'error_description', 'message', 'id', 'is_error', 'structured_content', 'usage', 'input_tokens', 'output_tokens', 'total_tokens', 'issued_token_type', 'subject_token_type',
+  'actor_token_type', 'requested_token_type', 'value', 'key', 'field', 'items', 'tools', 'description', 'reason', 'reasons', 'decision', 'context', 'constraint',
+  'content_type', 'accept', 'authorization', 'traceparent', 'tracestate', 'user_agent', 'x_forwarded_for', 'dpop', 'cookie', 'set_cookie', 'x_api_key', 'x_agent_access_key',
+  'ocp_apim_subscription_key', 'www_authenticate', 'cache_control', 'host', 'content_length', 'x_request_id', 'idempotency_key', 'mcp_session_id', 'mcp_protocol_version',
+  'accept_encoding', 'content_encoding', 'x_correlation_id', 'proxy_authorization', 'x_amz_security_token', 'x_goog_api_key', 'login_hint', 'state', 'response_type', 'client_assertion_type',
+  'code_challenge', 'code_challenge_method', 'request_uri', 'binding_message', 'auth_req_id', 'expires_at', 'cnf', 'jkt', 'act', 'may_act', 'authorization_details', 'user',
+  'tokens', 'token_count', 'prompt_tokens', 'completion_tokens', 'cached_tokens', 'reasoning_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens',
+  'prompt_tokens_details', 'completion_tokens_details', ...RAW_HEADER_KEYS]);
+// The same keys with _ and - removed, so passWord, accessKey and X-Agent-Access-Key match their listed form.
+const FIXED_COMPACT = new Set([...FIXED_KEYS].map((k) => k.replace(/[_-]/g, '')));
 // Hop fields kept as they are, by rule; text fields come from the Mock run's hop of the same kind (else the kind's words, or nothing).
 const HOP_TEXT = ['label', 'title', 'narrative', 'fact', 'note', 'answered_by'];
 const secretPlaceholder = (k) => (TOKEN_KEY_SET.has(k) || /token|cookie|session|assertion|sid/.test(k) ? '[redacted]' : '[write-only]');
-const codeWord = (v) => typeof v === 'boolean' || typeof v === 'number' || (typeof v === 'string' && /^[A-Za-z][A-Za-z_:-]{0,31}$/.test(v) && !LOOKS_PERSON.test(v));
 const humanKind = (kind) => kind.replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
-function allowlistRecording(raw, opts, fake, startMs, startSec, knownTools, mock) {
+// What the Mock run (the lab's made-up run for the same use case) vouches for: its keys, its values per key (also inside its tokens, JSON-string
+// and form bodies), its tools, scope words, hop kinds and actors. A Real value equal to one of these is the Mock's made-up value, not a Real one.
+function indexMock(mock) {
+  const I = { keys: new Set(), vals: new Map(), tools: new Set(), scopes: new Set(), kinds: new Set(), actors: new Set() };
+  if (!mock || typeof mock !== 'object') return I;
+  const addVal = (k, v) => { if (!I.vals.has(k)) I.vals.set(k, new Set()); I.vals.get(k).add(v); };
+  const walkM = (v, k, depth) => {
+    if (depth > 40 || v == null) return;
+    if (typeof v === 'number') { addVal(k, v); return; }
+    if (typeof v === 'string') {
+      const s = v.trim();
+      if (!s || s.length > MAX_STRING) return;
+      addVal(k, s);
+      if (TOOL_KEYS.has(k)) I.tools.add(s);
+      if (SCOPE_KEYS.has(k)) for (const w of s.split(/\s+/)) if (w) I.scopes.add(w);
+      const bearer = /^(?:bearer|dpop)\s+(\S+)$/i.exec(s);
+      const t = bearer ? bearer[1] : s;
+      if (JWT_WHOLE.test(t)) { const d = decodeJwt(t); if (d) walkM(d.payload, '', depth + 1); return; }
+      if (looksJson(s)) { try { walkM(JSON.parse(s), k, depth + 1); } catch { /* text */ } return; }
+      if (FORM.test(s)) {
+        for (const pair of s.split('&')) {
+          const i = pair.indexOf('=');
+          const n = norm(pair.slice(0, i));
+          let x = pair.slice(i + 1);
+          try { x = decodeURIComponent(x.replace(/\+/g, ' ')); } catch { /* as sent */ }
+          I.keys.add(n);
+          walkM(x, n, depth + 1);
+        }
+      }
+      if (urlKey(k)) { try { for (const q of new URL(s, 'http://relative.invalid').searchParams.keys()) I.keys.add(norm(q)); } catch { /* not a URL */ } }
+      return;
+    }
+    if (Array.isArray(v)) {
+      for (const x of v) {
+        if (Array.isArray(x) && x.length === 2 && typeof x[0] === 'string') { I.keys.add(norm(x[0])); walkM(x[1], norm(x[0]), depth + 1); } else walkM(x, k, depth + 1);
+      }
+      return;
+    }
+    if (typeof v === 'object') {
+      const nf = ['name', 'key', 'k', 'header', 'field'].find((f) => typeof v[f] === 'string');
+      const vf = ['value', 'val', 'v'].find((f) => Object.hasOwn(v, f));
+      if (nf && vf) I.keys.add(norm(v[nf]));
+      for (const [kk, x] of Object.entries(v)) { I.keys.add(norm(kk)); walkM(x, nf && vf && kk === vf ? norm(v[nf]) : norm(kk), depth + 1); }
+    }
+  };
+  for (const h of Array.isArray(mock.hops) ? mock.hops : []) {
+    if (!h || typeof h !== 'object') continue;
+    if (typeof h.kind === 'string') I.kinds.add(h.kind);
+    for (const f of ['from', 'to']) if (typeof h[f] === 'string') I.actors.add(h[f]);
+    if (typeof h.tool === 'string') I.tools.add(h.tool);
+    for (const part of ['request', 'response', 'kv', 'claimDiff']) walkM(h[part], '', 0);
+  }
+  walkM(mock.params, '', 0);
+  if (typeof mock.outcome === 'string') addVal('outcome', mock.outcome);
+  return I;
+}
+
+function allowlistRecording(raw, opts, fake, startMs, startSec, mock) {
+  const M = indexMock(mock);
+  // A key stays when it is an identifier that a fixed list or the Mock run knows; any other becomes key-N, field, or is dropped.
+  const keyAllowed = (x) => typeof x === 'string' && keyOk(x) && (FIXED_KEYS.has(norm(x)) || FIXED_COMPACT.has(compact(norm(x))) || M.keys.has(norm(x)));
+  const mockHas = (k, v) => M.vals.get(k)?.has(v) === true;
   const castStr = new Set(castOf(opts).flatMap((c) => [c.name, c.email]).filter((s) => typeof s === 'string' && s));
   const extraClaims = new Set(opts.extraClaims || []);
   const allowClaims = new Set([...ALLOW_CLAIMS, ...VIEW_CLAIMS, ...extraClaims]);
@@ -384,20 +489,24 @@ function allowlistRecording(raw, opts, fake, startMs, startSec, knownTools, mock
   const at = (root, path) => { let v = root; for (const p of path) { if (v == null || typeof v !== 'object') return undefined; v = v[p]; } return v; };
   const sameType = (m, v) => m !== undefined && m !== null && typeof m === typeof v && !Array.isArray(m) && typeof m !== 'object';
 
-  const url = (s) => {
+  // A URL: path segments stay only when a fixed route word, or the Mock's URL under the same key has the same segment at the same place.
+  const segsOf = (x) => { try { return new URL(x, 'http://relative.invalid').pathname.split('/'); } catch { return []; } };
+  const url = (s, k = 'url', path = [], mh = null) => {
+    const cands = [mh ? at(mh, path) : undefined, ...(M.vals.get(k) || [])].filter((x) => typeof x === 'string').map(segsOf);
     let u;
     try { u = new URL(s); } catch { if (!s.startsWith('/')) return null; try { u = new URL(s, 'http://relative.invalid'); } catch { return null; } }
     if (!/^(?:https?|wss?|urn):?$/.test(u.protocol.replace(/:$/, '')) && !/^https?:$|^wss?:$/.test(u.protocol)) return null;
     const host = u.hostname;
     const keepHost = host === 'relative.invalid' || host === 'localhost' || host.endsWith('.example') || host.endsWith('.invalid') || host === AUTH_PLACEHOLDER;
     const h = keepHost ? host : hostIsReal(host, opts.realHosts) ? fake.host(host) : fake.host(host);
-    const path = u.pathname.split('/').map((seg) => { const d = (() => { try { return decodeURIComponent(seg); } catch { return seg; } })(); if (seg === '' || (d.length <= 40 && ROUTE_WORD.test(d))) return d; return new RegExp(`^${UUID_ONE.source}$`, 'i').test(d) ? fakeId(d) : ':id'; }).join('/');
-    const q = [...u.searchParams.keys()].filter((k) => keyOk(k)).map((k) => `${k}=[redacted]`);
-    const bare = path === '/' && /^[a-z][a-z0-9+.-]*:\/\/[^/?#]*(?:[?#]|$)/i.test(s);
+    const segs = u.pathname.split('/').map((seg, i) => { const d = (() => { try { return decodeURIComponent(seg); } catch { return seg; } })(); if (seg === '' || ROUTE_SET.has(d) || cands.some((c) => c[i] === seg)) return d; return new RegExp(`^${UUID_ONE.source}$`, 'i').test(d) ? fakeId(d) : ':id'; });
+    const upath = segs.join('/');
+    const q = [...u.searchParams.keys()].filter((x) => keyAllowed(x)).map((x) => `${x}=[redacted]`);
+    const bare = upath === '/' && /^[a-z][a-z0-9+.-]*:\/\/[^/?#]*(?:[?#]|$)/i.test(s);
     const origin = host === 'relative.invalid' ? '' : `${u.protocol}//${h}${u.port && /^\d+$/.test(u.port) ? `:${u.port}` : ''}`;
-    return `${origin}${bare ? '' : path}${q.length ? `?${[...new Set(q)].join('&')}` : ''}`;
+    return `${origin}${bare ? '' : upath}${q.length ? `?${[...new Set(q)].join('&')}` : ''}`;
   };
-  const scopes = (v) => v.split(/\s+/).filter((w) => w && w.length <= 64 && SCOPE_WORD.test(w) && digits(w) <= 2 && !w.includes('@')).join(' ');
+  const scopes = (v) => v.split(/\s+/).filter((w) => w && (FIXED_SCOPES.has(w) || M.scopes.has(w))).join(' ');
   const traceparent = (v) => {
     if (!traceFake.has(v)) { traces += 1; traceFake.set(v, `00-${String(traces).padStart(32, '0')}-${String(traces).padStart(16, '0')}-01`); }
     return traceFake.get(v);
@@ -414,9 +523,9 @@ function allowlistRecording(raw, opts, fake, startMs, startSec, knownTools, mock
     if (k === 'jti') return 'jti-recorded';
     if (k === 'ath' || k === 'nonce') return 'recorded';
     if (k === 'sid') return fake.session(String(v));
-    // A lab's extraClaims: kept when the value is a flag, a number or a short code word (gold, tier_2), never free text or a name.
-    if (extraClaims.has(k)) return codeWord(v) ? v : Array.isArray(v) ? v.filter(codeWord) : NOT_KEPT;
-    return value(v, k, [], depth + 1);
+    // A lab's extraClaims: kept when the value is a flag or a value the Mock run's tokens carry under that claim.
+    if (extraClaims.has(k)) { const one = (x) => typeof x === 'boolean' || mockHas(norm(k), x); return one(v) ? v : Array.isArray(v) ? v.filter(one) : NOT_KEPT; }
+    return value(v, norm(k), [], depth + 1);
   };
   const claimsOf = (payload, depth = 0) => {
     const out = {};
@@ -450,14 +559,18 @@ function allowlistRecording(raw, opts, fake, startMs, startSec, knownTools, mock
     }
     if (typeof v === 'number') {
       if (TIME_KEYS.has(k) && v > 1e11) return new RelTime(v - startMs);
-      return NUMBER_KEY(k) && Number.isFinite(v) ? v : fallback(v);
+      // Epoch seconds under a time key are kept when they are within a year of the run (a time, not an identifier); replay leaves them as recorded.
+      if (TIME_KEYS.has(k) && Math.abs(v - startSec) < 366 * 86400) return v;
+      return numberOk(k, v) || mockHas(k, v) ? v : fallback(v);
     }
     if (Array.isArray(v)) {
       // Header lists: [name, value] tuples, or a flat name, value, name, value list under a header-ish key.
       const flat = /header|trailer/.test(k) && v.length >= 2 && v.length % 2 === 0 && v.every((x, i) => typeof x === 'string' && (i % 2 || headerName(x)));
-      if (flat) return v.map((x, i) => (i % 2 ? value(x, norm(v[i - 1]), [...path, i], depth + 1, mh) : x));
+      if (flat) return v.map((x, i) => (i % 2 ? value(x, norm(v[i - 1]), [...path, i], depth + 1, mh) : keyAllowed(x) ? x : 'field'));
+      // A [name, value] tuple keeps its name only under a header-ish key, as a known header name; anywhere else the first entry is 'field'.
+      const headerish = /header|trailer/.test(k);
       return v.map((x, i) => {
-        if (Array.isArray(x) && x.length === 2 && typeof x[0] === 'string') return [headerName(x[0]) || keyOk(x[0]) ? x[0] : 'field', value(x[1], norm(x[0]), [...path, i, 1], depth + 1, mh)];
+        if (Array.isArray(x) && x.length === 2 && typeof x[0] === 'string') return [headerish && headerName(x[0]) && keyAllowed(x[0]) ? x[0] : 'field', value(x[1], norm(x[0]), [...path, i, 1], depth + 1, mh)];
         return value(x, k, [...path, i], depth + 1, mh);
       });
     }
@@ -469,13 +582,13 @@ function allowlistRecording(raw, opts, fake, startMs, startSec, knownTools, mock
       let anon = 0;
       if (nf && vf) {
         for (const [kk, x] of Object.entries(v)) {
-          if (kk === nf) out[kk] = headerName(x) || (keyOk(x) && SNAKE.test(x)) ? x : 'field';
+          if (kk === nf) out[kk] = keyAllowed(x) ? x : 'field';
           else if (kk === vf) out[kk] = value(x, norm(v[nf]), [...path, kk], depth + 1, mh);
-          else out[keyOk(kk) ? kk : `key-${(anon += 1)}`] = value(x, norm(kk), [...path, kk], depth + 1, mh);
+          else out[keyAllowed(kk) ? kk : `field-${(anon += 1)}`] = value(x, norm(kk), [...path, kk], depth + 1, mh);
         }
         return out;
       }
-      for (const [kk, x] of Object.entries(v)) out[keyOk(kk) ? kk : `key-${(anon += 1)}`] = value(x, norm(kk), [...path, kk], depth + 1, mh);
+      for (const [kk, x] of Object.entries(v)) out[keyAllowed(kk) ? kk : `field-${(anon += 1)}`] = value(x, norm(kk), [...path, kk], depth + 1, mh);
       return out;
     }
     if (typeof v !== 'string') return NOT_KEPT;
@@ -495,22 +608,24 @@ function allowlistRecording(raw, opts, fake, startMs, startSec, knownTools, mock
         try { raw2 = decodeURIComponent(raw2.replace(/\+/g, ' ')); } catch { /* keep as sent */ }
         const out = value(raw2, norm(name), [...path, name], depth + 1, null);
         const str = typeof out === 'string' ? out : String(out);
-        return `${keyOk(name) ? name : 'field'}=${/^\[[a-z-]+\]$/.test(str) ? str : encodeURIComponent(str)}`;
+        return `${keyAllowed(name) ? name : 'field'}=${/^\[[a-z-]+\]$/.test(str) ? str : encodeURIComponent(str)}`;
       }).join('&');
     }
+    // Past this point a value is judged whole: a long one never is (cut before any rule).
+    if (s.length > 256) return fallback(v);
     if (castStr.has(s)) return v;
-    if (VALUE_RULES[k] && VALUE_RULES[k](s)) return v;
-    if ((TOKEN_TYPE_KEY.test(k) || k === 'token_type') && TOKEN_TYPE_VALUE.test(s)) return v;
-    if (TOOL_KEYS.has(k) && (SNAKE.test(s) || knownTools.has(s))) return v;
-    if (k === 'method' && (HTTP_METHODS.has(s) || JSONRPC_METHOD.test(s))) return v;
-    if (SCOPE_KEYS.has(k)) { const w = scopes(s); if (w) return w; }
     if (k === 'traceparent') return traceparent(s);
     if (ALLOW_ID_KEYS.has(k)) return fakeId(s);
-    if (urlKey(k)) { const u = url(s); if (u) return u; if (k === 'aud' || k === 'audience') return fakeId(s); }
+    if (mockHas(k, s)) return v;
+    if (VALUE_RULES[k] && VALUE_RULES[k](s)) return v;
+    if (tokenTypeOk(k, s)) return v;
+    if (TOOL_KEYS.has(k) && M.tools.has(s)) return v;
+    if (SCOPE_KEYS.has(k)) { const w = scopes(s); if (w) return w; }
+    if (urlKey(k)) { const u = url(s, k, path, mh); if (u) return u; if (k === 'aud' || k === 'audience') return fakeId(s); }
     if (TIME_KEYS.has(k) && ISO.test(s)) return `+${Date.parse(s) - startMs}ms`;
     // A request line (POST /as/token HTTP/1.1 ...): its method and path only.
     const line = /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(\S+)/.exec(s);
-    if (line && (k === '' || k === 'request' || k === 'text' || k === 'line')) { const u = url(line[2]); return `${line[1]} ${u || '/:id'}`; }
+    if (line && (k === '' || k === 'request' || k === 'text' || k === 'line')) { const u = url(line[2], 'url', path, mh); return `${line[1]} ${u || '/:id'}`; }
     return fallback(v);
   }
 
@@ -519,15 +634,15 @@ function allowlistRecording(raw, opts, fake, startMs, startSec, knownTools, mock
   const mockFor = (kind) => { const i = mockHops.findIndex((h, j) => !used.has(j) && h.kind === kind); if (i < 0) return null; used.add(i); return mockHops[i]; };
   const hop = (h, i) => {
     if (!h || typeof h !== 'object') return { n: i + 1, kind: 'step' };
-    const kind = typeof h.kind === 'string' && /^[a-z][a-z0-9-]{0,48}$/.test(h.kind) ? h.kind : 'step';
+    const kind = typeof h.kind === 'string' && (KIND_SET.has(h.kind) || M.kinds.has(h.kind)) ? h.kind : 'step';
     const mh = mockFor(kind);
-    const out = { n: Number.isInteger(h.n) ? h.n : i + 1, kind };
-    for (const f of ['from', 'to']) { const v = h[f]; out[f] = typeof v === 'string' && /^[a-z][a-z0-9_-]{0,40}$/i.test(v) && digits(v) <= 2 ? v : typeof mh?.[f] === 'string' ? mh[f] : 'unknown'; }
+    const out = { n: numberOk('n', h.n) ? h.n : i + 1, kind };
+    for (const f of ['from', 'to']) { const v = h[f]; out[f] = typeof v === 'string' && (ACTOR_SET.has(v) || M.actors.has(v)) ? v : typeof mh?.[f] === 'string' ? mh[f] : 'unknown'; }
     if (VERDICT_SET.has(h.verdict)) out.verdict = h.verdict;
     if (typeof h.mock === 'boolean') out.mock = h.mock;
     if (h.basis === 'inferred') out.basis = 'inferred';
-    if (Number.isInteger(h.answers)) out.answers = h.answers;
-    if (typeof h.tool === 'string' && (SNAKE.test(h.tool) || knownTools.has(h.tool))) out.tool = h.tool;
+    if (numberOk('answers', h.answers)) out.answers = h.answers;
+    if (typeof h.tool === 'string' && M.tools.has(h.tool)) out.tool = h.tool;
     if (typeof h.traceparent === 'string') out.traceparent = traceparent(h.traceparent);
     for (const [k, v] of Object.entries(h)) if (TIME_KEYS.has(norm(k)) && (typeof v === 'number' || (typeof v === 'string' && ISO.test(v)))) out[k] = value(v, norm(k), [k], 1);
     for (const f of HOP_TEXT) { const key = f === 'answered_by' ? 'answeredBy' : f; if (h[key] !== undefined && typeof mh?.[key] === 'string') out[key] = mh[key]; }
@@ -541,14 +656,14 @@ function allowlistRecording(raw, opts, fake, startMs, startSec, knownTools, mock
     });
     if (h.decision && typeof h.decision === 'object') {
       const d = h.decision;
-      out.decision = { outcome: typeof d.outcome === 'string' && VALUE_RULES.outcome(d.outcome) ? d.outcome : NOT_KEPT };
+      out.decision = { outcome: typeof d.outcome === 'string' && (VALUE_RULES.outcome(d.outcome) || mockHas('outcome', d.outcome)) ? d.outcome : NOT_KEPT };
       if (d.by !== undefined) out.decision.by = typeof mh?.decision?.by === 'string' ? mh.decision.by : NOT_KEPT;
       if (Array.isArray(d.reasons)) out.decision.reasons = Array.isArray(mh?.decision?.reasons) ? mh.decision.reasons.filter((r) => typeof r === 'string') : [];
     }
     if (Array.isArray(h.kv)) {
       const mkv = new Map(Array.isArray(mh?.kv) ? mh.kv.filter((r) => Array.isArray(r) && r.length === 2).map(([a, b]) => [a, b]) : []);
       out.kv = h.kv.filter((r) => Array.isArray(r) && r.length === 2).map(([a, b]) => {
-        const key = keyOk(String(a)) ? String(a) : 'field';
+        const key = keyAllowed(String(a)) ? String(a) : 'field';
         return [key, value(b, norm(key), ['__kv'], 1, { __kv: mkv.get(key) })];
       });
     }
@@ -566,7 +681,7 @@ function allowlistRecording(raw, opts, fake, startMs, startSec, knownTools, mock
   const params = {};
   if (raw.params && typeof raw.params === 'object') {
     for (const [k, v] of Object.entries(raw.params)) {
-      if (!keyOk(k)) continue;
+      if (!keyAllowed(k)) continue;
       // A param is kept only when it equals the Mock run's (so the replay match key is the Mock's) or a cast value; else a placeholder.
       params[k] = JSON.stringify(v) === JSON.stringify(mockParams[k]) || (typeof v === 'string' && castStr.has(v)) ? v : typeof v === 'number' ? 0 : NOT_KEPT;
     }
@@ -575,7 +690,7 @@ function allowlistRecording(raw, opts, fake, startMs, startSec, knownTools, mock
     hops: (raw.hops || []).map(hop),
     params,
     reply: raw.reply == null ? null : typeof mock?.reply === 'string' && mock.reply.trim() ? mock.reply : REPLY_PLACEHOLDER,
-    outcome: typeof raw.outcome === 'string' && VALUE_RULES.outcome(raw.outcome) ? raw.outcome : null,
+    outcome: typeof raw.outcome === 'string' && (VALUE_RULES.outcome(raw.outcome) || raw.outcome === mock?.outcome) ? raw.outcome : null,
   };
 }
 
@@ -604,6 +719,8 @@ export function allowlistRun(raw, opts = {}) {
   if (!raw || typeof raw !== 'object') throw new ScrubError('no run to record');
   if (raw.inFlight) throw new ScrubError('the run is still in flight: record it when it has finished');
   if (!raw.useCase) throw new ScrubError('the run has no use case');
+  // The use case is the replay key a lab's code sets (UC8, sample-poppy-session): an id, never text a person typed.
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$/.test(String(raw.useCase))) throw new ScrubError('capture refused: the use case is not an id (letters, digits, . _ -; at most 48)');
   if (!hasRealHosts(opts.realHosts)) throw new ScrubError(`capture refused: ${NO_REAL_HOSTS}`);
   let size = 0;
   try { size = JSON.stringify({ hops: raw.hops, reply: raw.reply, params: raw.params }).length; } catch { throw new ScrubError('capture refused: the run cannot be read as JSON'); }
@@ -615,14 +732,13 @@ export function allowlistRun(raw, opts = {}) {
   let mock = null;
   try { mock = typeof opts.mock === 'function' ? opts.mock(raw.useCase, raw.params) : opts.mock; } catch { mock = null; }
   if (!mock || typeof mock !== 'object') mock = null;
-  const knownTools = new Set([...(raw.hops || []), ...(mock?.hops || [])].map((h) => h && h.tool).filter((t) => typeof t === 'string' && /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(t) && digits(t) <= 2));
-  const kept = allowlistRecording(raw, opts, fake, startMs, startSec, knownTools, mock);
+  const kept = allowlistRecording(raw, opts, fake, startMs, startSec, mock);
   const recording = {
     format: FORMAT,
     useCase: String(raw.useCase),
     params: kept.params,
     recordedAt: (opts.now ? opts.now() : new Date()).toISOString().slice(0, 10),
-    labVersion: String(raw.labVersion ?? ''),
+    labVersion: /^\d+(?:\.\d+){0,3}(?:[-+][0-9A-Za-z.-]{1,32})?$/.test(String(raw.labVersion ?? '')) ? String(raw.labVersion) : '',
     outcome: kept.outcome,
     times: 'relative',
     relTimes: [],
