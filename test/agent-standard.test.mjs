@@ -31,6 +31,9 @@ export default function App({ hops, live }) {
 }
 `;
 
+// shared/story's web files, as story.sha256 lists them (web/src/story/<file>)
+const STORY_WEB = [...new Set(fs.readFileSync(path.join(META, 'shared/story/story.sha256'), 'utf8').split('\n').map((l) => l.trim().split(/\s+/)[1]).filter((f) => f && f.startsWith('web/src/story/')).map((f) => f.slice('web/src/story/'.length)))];
+
 let n = 0;
 // A lab that meets 24 to 27; `edit(lab)` then breaks one thing.
 function lab(edit = () => {}, name = `fixture-${(n += 1)}-LAB`) {
@@ -40,7 +43,7 @@ function lab(edit = () => {}, name = `fixture-${(n += 1)}-LAB`) {
   copyKit(dir, 'diagram-kit', 'shared/diagram-kit/diagram-kit.sha256');
   copyKit(dir, 'diagram-kit/animation', 'shared/diagram-kit/animation/animation.sha256');
   copyKit(dir, 'top-menu', 'shared/top-menu/top-menu.sha256', ['TopMenu.jsx', 'pageScroll.js', 'top-menu.css']);
-  copyKit(dir, 'story', null, ['useAutoStory.js']);   // the kit's ConsumerViews imports ../story/useAutoStory.js (A4): vendored together
+  copyKit(dir, 'story', null, STORY_WEB);   // the kit's ConsumerViews imports ../story/useAutoStory.js (A4): shared/story is vendored with it, every web file
   const w = (rel, text) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };
   w('web/src/App.jsx', APP);
   w('web/src/app.css', '.page { padding: 1rem; }\n');
@@ -61,6 +64,15 @@ test('agent-run with ConsumerViews needs shared/story vendored beside it (Consum
   const bad = res(lab(({ rm }) => rm('web/src/story/useAutoStory.js')));
   assert.equal(status(bad, '24.story'), 'FAIL');
   assert.match(rows(bad, '24.story')[0].msg, /web\/src\/story\/useAutoStory\.js/);
+});
+
+test('24.story: a stale story folder (an old engine.js beside the new hook) fails, and names the file', () => {
+  const stale = res(lab(({ w }) => w('web/src/story/engine.js', '// an older hand-written Story engine\nexport const createStory = () => ({});\n')));
+  assert.equal(status(stale, '24.story'), 'FAIL');
+  assert.match(rows(stale, '24.story').map((r) => r.msg).join(' '), /engine\.js/);
+  const missing = res(lab(({ rm }) => rm('web/src/story/autoHost.js')));
+  assert.equal(status(missing, '24.story'), 'FAIL');
+  assert.match(rows(missing, '24.story').map((r) => r.msg).join(' '), /autoHost\.js/);
 });
 
 test('a lab that meets 24-27 passes every criterion', () => {
