@@ -9,7 +9,7 @@ Written for: the building agent (Kimi Pro, GLM or a Claude agent). You work alon
 3. **Evidence:** the lab keeps its own trace, reel, token view and wiring diagram, restyled to the standard. Criterion 26 is a written exception for this lab.
 4. **Consumer-first** (rulebook rule 32, criterion 29) is **deferred** for this lab. The lab keeps opening on today's chat and trace page.
 5. **Header:** the shared `ShellBar` draws the one-row bar from the island. The three tabs become its `nav`.
-6. **Order:** lab PRs #97 and #94 land first (step 0).
+6. **Order:** lab PR #97 lands first (merged 2026-12-07, `5cb97db8`). The PingAir brand PR #94 was **closed** by the owner (2026-12-07), so its brand swap is done in this PR instead (step 8).
 
 **Tier 2.** Colleagues present this lab and its Real path uses the owner's live tenant. That means:
 - tests first;
@@ -141,9 +141,9 @@ opencode does not load `~/.claude/CLAUDE.md` or Claude Code skills, and Claude s
   - sizes under 13 px.
 - **More of the same:** in `injectionUi.ts` (its chat column sets dark token values locally at about line 16), `awsTab.ts` and `bedrockTab.ts`.
 
-### Step 0. Wait for #97 and #94, claim, and take a baseline
+### Step 0. Gate, claim and baseline
 
-- **Gate (owner):** start only when lab PR **#97** (run-observability re-vendor) is merged, and **#94** (PingAir brand, draft) is merged or closed. Check with `gh pr view 97 --repo curtismu7/privilege-a2a-anthropic-demo-LAB --json state` and the same for 94. If either is still open, write `BLOCKED: waits for lab #97 / #94 (owner: they land first)` and stop. Make no branch and no claim.
+- **Gate:** lab PR **#97** is merged and **#94** is closed (both 2026-12-07). Branch from `origin/main` at or after `5cb97db8`. Confirm with `gh pr view 97 --repo curtismu7/privilege-a2a-anthropic-demo-LAB --json state` (MERGED) and the same for 94 (CLOSED). If either shows otherwise, write `BLOCKED: lab #97 / #94 state changed` and stop.
 - **Clash check:**
   - `gh pr list --repo curtismu7/privilege-a2a-anthropic-demo-LAB --state open`. Any other open PR on files you will edit means `BLOCKED: in flight, PR #<n>`.
   - `gh pr list --repo curtismu7/AI-DEMO-Standalone --state open`. Any open meta PR that changes `shared/standalone-ui.css`, `shared/top-menu`, `shared/mode-modal`, `shared/story` or `shared/json` means `BLOCKED: waits for meta PR #<n>`.
@@ -166,7 +166,7 @@ opencode does not load `~/.claude/CLAUDE.md` or Claude Code skills, and Claude s
 ### Step 1. Classify (record it)
 
 - **Agent run:** chat, the lab's own (`/chat` SSE). It is already listed as own-endpoint in the meta repo's `scripts/chat-agent-allowlist.txt`; leave that file alone.
-- **Business story:** yes (PingAir Airlines after #94).
+- **Business story:** yes. It still says AirGuard Airlines on `main`; step 8 moves it to PingAir Airlines.
 - **Story:** yes (this lab is the Story reference lab).
 - **Take:** yes (`video/take.py`).
 - **Draws actors:** yes (its own trace, reel, token view and wiring diagram).
@@ -338,9 +338,27 @@ The admin API header `x-procyon-session-id` is code, not visitor text. Leave it.
 
 Labels from vendored files stay `PARKED: owner decision 9.4-2`.
 
-### Step 8. Airline default
+### Step 8. Airline default: PingAir Airlines from the shared brand file
 
-After #94, PingAir Airlines is the default. Re-check it; do not redo it. Record `done in #94`.
+#94 was closed without merging. It was branched before #96 and conflicts with main. Do its work here, **in its own commit**:
+- **Contract:** `docs/specs/2026-12-05-pingair-brand.md` (criteria 1 to 8). **Recipe:** section 1 of `docs/HANDOFF-2026-12-05-pingair-swap.md`. Both are on AI-DEMO-Standalone `main`.
+- **Copy:** copy `shared/brand/airlineBrand.js`, `airlineBrand.test.mjs` and `brand.sha256` from meta `main` byte for byte into `src/vendor/brand/`, and diff them against `git show origin/main:shared/brand/<f>`.
+- **Reference only:** `gh pr diff 94 --repo curtismu7/privilege-a2a-anthropic-demo-LAB` shows where the brand appears. Its file list was:
+  - `prompts.ts`, `ui.ts`, `awsTab.ts`;
+  - `src/aws-agent-mock/app.ts`, `src/mcp-server/data.ts`, `src/worker-agent/index.ts`;
+  - `src/vendor/cast.*`;
+  - `test/airlineDefault.test.ts`, `test/mockChat.test.ts`;
+  - README, CLAUDE.md and the driver guide.
+
+  **Do not cherry-pick it.** It predates #96, so re-apply against today's code, including the injection scenario's text and `captions.md`.
+- **Keep:**
+  - the protected MCP identifier `airguard-access-tools`;
+  - wire and payload keys;
+  - lowercase repo and path ids;
+  - dated records.
+- **Test first:** `test/airlineDefault.test.ts` must fail on today's `main` for the retired name in rendered output, and pass after.
+
+Record criteria 1 to 8 with evidence in the conversion record, step 8.
 
 ### Step 9. Take and e2e
 
