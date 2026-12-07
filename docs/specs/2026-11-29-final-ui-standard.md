@@ -1,6 +1,7 @@
 # Final UI standard: spec and implementation guide
 
 **Change log**
+- **2026-12-07 (auto Story, proposed criterion 31):** every lab on the kit gets Story built from its data and its run (`docs/specs/2026-12-07-auto-story.md`); the 25 hand-written Stories move to it with their words as per-step overrides. Criterion 31 is written here when the shared code (handoff A4) merges.
 - **2026-12-07 (consumer first, one agent):** §1 gains criterion 29: the page opens on a consumer view (the lab's site with the agent in a corner panel, or the full-page chat), and Show details opens the Agent + Evidence page unchanged on the same run. Show each step now starts off everywhere (criterion 25's default for pages with no evidence column is replaced). The rules, the reuse table and the one-change-one-file table are in `docs/specs/2026-12-07-consumer-first-standard.md`. Standard only until shared kit round 6 merges.
 - **2026-12-07 (Sequence: air around the arrowheads):** owner 2026-12-07 ("arrows are crammed against the box"): arrowheads are sized in pixels, not by line width (a 9-unit head on a 2.5 px line drew 22 px tall); the label box moves up and the request line down; `ROW` 54 to 62 and `TOP` 80 to 86, so a step label clears the call line above it and a two-line actor box. Criterion 26's Sequence sizes updated.
 - **2026-12-07 (evidence column is exactly the five views):** owner 2026-12-07, Q1: criterion 26 gains the bullet; lab evidence panels go to a "Run file" or "Step through" tab; `viewContent`, `lead` and children are no longer allowed.
