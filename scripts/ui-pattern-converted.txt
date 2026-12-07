@@ -1,5 +1,7 @@
 # Pages enforced by scripts/check-ui-patterns.mjs (one <app>/<page> per line).
 # A DRIFT finding on one of these pages fails CI. Every other page is advisory.
+# Two final-UI findings (an unedited old copy of the shared sheet, V1; a red selected control, P10) wait until the lab has
+# docs/FINAL-UI-CONVERSION.md and are reported as "advisory until converted" (owner, 2026-12-03). FINAL_ENFORCE=1 enforces them.
 # Convert a page, then add its line here in the same PR.
 # Baseline 2026-11-10: the pages that pass every rule today (8 of 323).
 # 2026-11-10: privilege-demo-LAB (all 7 pages), cimd-LAB (6) and hostile-a2a-LAB (5) converted; their pins are bumped in the same PR.
@@ -48,7 +50,7 @@ p1-third-party-exchange-LAB/wire
 agent-registry-demo-LAB/registry
 agent-registry-demo-LAB/lifecycle
 agent-registry-demo-LAB/gateway
-agent-registry-demo-LAB/start-boxes
+# 2026-12-03: agent-registry-demo-LAB/start-boxes removed: its final-UI conversion no longer has that page.
 agent-registry-demo-LAB/raw
 ai-gateway-client-LAB/flow
 ai-gateway-client-LAB/templates
@@ -106,7 +108,8 @@ delegation-lab-LAB/diagram
 delegation-lab-LAB/talk
 hitl-mfa-lab-LAB/gate
 hitl-mfa-lab-LAB/diagram
-hitl-mfa-lab-LAB/talk
+# 2026-12-06: hitl-mfa-lab-LAB/talk delisted: the Agent + Evidence sweep PR (criterion 28, top menu standard Q4) replaces the
+# Talk track tab with the bar's toggle and the shared TalkTrackDialog, so the page no longer exists after that PR merges.
 stolen-token-LAB/attack
 stolen-token-LAB/gateway
 stolen-token-LAB/token
@@ -131,7 +134,7 @@ mcp-scanner-lab-LAB/diagram
 mcp-scanner-lab-LAB/about
 mcp-scanner-lab-LAB/talk
 coding-agents-LAB/agents
-coding-agents-LAB/evaluate
+# 2026-12-03 (owner): coding-agents-LAB/evaluate delisted; the page is being removed by that lab's agent-tab rework (PR #53).
 coding-agents-LAB/gateway
 coding-agents-LAB/config
 coding-agents-LAB/diagram
@@ -210,8 +213,8 @@ agent-audit-trail-LAB/story
 # 2026-11-16: legacy header -> shell-bar, batch 9: poppy-agent-tester-LAB (renamed poppy-demo-LAB) (3 pages), saas-access-LAB (9),
 # secrets-vault-LAB (9), observability-LAB (7) converted (0 drift); pingone-mcp-inspector-LAB (8) retired 2026-11-18 (merged into mfa-admin-mcp-LAB, entries removed);
 # their pins are bumped in the same PR.
+# 2026-12-05: poppy-demo-LAB (#76, #77; ce96258) converted to the final UI: the Agent run tab is a chat (criterion 21), so the old chat page is gone.
 poppy-demo-LAB/run
-poppy-demo-LAB/chat
 poppy-demo-LAB/diagram
 saas-access-LAB/request
 saas-access-LAB/approvals
@@ -342,3 +345,14 @@ ciba-approval-sequence-LAB/talk
 # 2026-11-22: privilege-gateway-client-LAB: the lab's two checked pages are the Ready screen and the panel dock (2026-11-23: the evidence tab row replaced the dock; 2026-11-29: the Agent run tab became the default tab and the row is drawn only on the other tabs, so the checker names that page agent-evidence-tabs). Standard shell,
 # vendored JsonPane/TopMenu/FloatingDialog; the P9 primary-button escapes are the lab's documented `ui-pattern: allow P9` comments.
 privilege-gateway-client-LAB/agent-evidence-tabs
+
+# 2026-12-05: privilege-model-armor-LAB (#15, 1d1e902) and privilege-model-fallback-LAB (#14 + #15 escape removed, 3fd72a0) converted to the final UI.
+# Read-only Stories/Limits pass with no escape since #948 (a notice's own button is not a page action). The Mock-run pages
+# (armor inspector/gemini/vertex, fallback fallback) stay advisory: T5/S1 come from the shared run-observability.css (parked).
+privilege-model-armor-LAB/agent
+privilege-model-armor-LAB/diagram
+privilege-model-armor-LAB/stories
+privilege-model-armor-LAB/limits
+privilege-model-fallback-LAB/diagram
+privilege-model-fallback-LAB/stories
+privilege-model-fallback-LAB/limits

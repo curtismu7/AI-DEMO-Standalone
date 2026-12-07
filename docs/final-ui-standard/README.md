@@ -6,10 +6,12 @@ The visual reference for `docs/specs/2026-11-29-final-ui-standard.md`. Open `ind
 - `assets/icons.svg`: the one icon set (24px grid, 1.75 stroke, `currentColor`).
 - `after-agent-run.html`: the chat drives the opt-in Flow view hop by hop. Covers Allow, Refuse, and Hold with Approve or Deny.
 - `after-shell.html`: the one-row header, the mode modal, notices, the Now line, verdict banners and status chips.
+- `after-top-menu-2026-12-06.html`: the one top menu (criterion 28, agreed 2026-12-06): each control's type and order, five widths, both themes, menus and sheet open.
 - `after-dialogs.html`: human beats docked in the chat, floating help, and the destructive confirm modal.
 - `after-components.html`: palette with measured contrast, type scale, buttons and selection, chips, cards, forms and data states.
 - `after-story.html`: the seven Story and video effects (spotlight, proof counter, chapter rail, Allow | Refuse, claim chips, run receipt, three lengths) in light and dark, mirroring `shared/story/overlay.js`.
 - `after-hitl-full-app.html`: the whole HITL MFA Lab as one working app (four tabs, nine scenarios, five evidence views, Story with spotlight, proof counter and chapter rail). Approved by the owner 2026-11-30; `docs/HITL-FINAL-UI-TARGET.md` says what is normative.
+- `after-hitl-full-app-2026-12-06.html`: the same app updated with every standard added since that approval (criteria 21 to 27 of the spec, and criterion 20's "no row of its own"), with a What's new layer (on when the page opens; the header toggle shows the clean mock) that outlines and numbers each change and lists it with its date. Newer items marked; original kept unchanged. The held agent-lane colour (#993) is shown in the legend only, as pending owner decision.
 - `alt-hallmark.html`: the same agent page under Hallmark's restraint, for comparison.
 - `DESIGN-BRIEF.md`: the brief the pages were built from (direction contract, owner decisions, scenario data).
 

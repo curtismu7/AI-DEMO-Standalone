@@ -11,4 +11,4 @@ To clear the notice: empty the file (or delete everything after the marker) and 
 
 <!-- SHELF NOTICE BELOW — text after this marker is shown to users -->
 
-3.27: **coding-agents-LAB** no longer shows ALLOW or DENY for an action nobody checked (gateway down, or a reply that is not completed). This came with the 3.26 update, which also added the simulated Claude Code terminal and Cursor window. Run update if you have not since 3.26.
+3.38: path-hosted labs can supply their explicit Shelf endpoint to the shared TopMenu. Native Docker discovery remains `/api/shelf`. Run update to pick it up.

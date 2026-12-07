@@ -1,0 +1,21 @@
+# Labs whose chat the guard ENFORCES in CI (must be present and kit-driven when CI runs).
+# One lab per line. These are the labs whose submodule CI checks out for this guard; a lab
+# listed here that is missing from the checkout fails the run (--require-checkout).
+privilege-model-armor-LAB
+agent-session-guard-LAB
+cedar-in-privilege-LAB
+hitl-mfa-lab-LAB
+aeroguard-agent-governance-LAB
+coding-agents-LAB
+customer-agent-LAB
+observability-run-LAB
+ai-guard-demo-LAB
+privilege-gateway-client-LAB
+trusted-issuers-LAB
+workload-identity-LAB
+# Chat-driver sweep batch 2 (merged 2026-12-06): kit-driven chats, now enforced.
+poppy-demo-LAB
+progressive-trust-ladder-LAB
+mcp-gateway-lab-LAB
+privilege-demo-LAB
+privilege-google-secrets-LAB

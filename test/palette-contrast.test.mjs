@@ -100,6 +100,8 @@ const PAIRS = [
   ['--danger-text', '--accent-soft', 'text'],
   // the shell bar's focus ring is --on-box there (§2.4: --focus is 2.3:1 on navy, kept via .shell-bar :focus-visible)
   ['--on-box', '--box-dark', 'ui'],
+  // the agent's outline (owner 2026-12-06): --lane-agent-line marks the agent in light mode, so unlike the other lanes it must hold 3:1
+  ['--lane-agent-line', '--bg', 'ui'], ['--lane-agent-line', '--surface', 'ui'],
 ];
 const MIN = { text: 4.5, ui: 3.0 };
 const KNOWN_EXEMPT = new Set([
@@ -206,3 +208,127 @@ for (const theme of ['light', 'dark']) {
     }
   });
 }
+
+// ---- criterion 26 (2026-12-06): Sequence lane strokes keep 3:1 on the Sequence background (--surface) in both themes ----
+// shared/evidence/evidence.css mixes the pale lanes toward --text in the light theme (--sq-stroke-<lane> on .sq) and resets them to
+// `initial` in both dark blocks, so the dark theme draws the lane colour itself. Lanes are decoration (the verdict never rests on colour),
+// but a line the viewer follows must still be seen: 3:1, the non-text minimum.
+const EVIDENCE = path.join(ROOT, 'shared', 'evidence', 'evidence.css');
+const toLin = (c) => { const v = c / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+const fromLin = (v) => clamp(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055));
+function toOklab([r, g, b]) {
+  const [R, G, B] = [r, g, b].map(toLin);
+  const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B);
+  const m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B);
+  const s = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B);
+  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+}
+function fromOklab([L, a, b]) {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return [fromLin(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s), fromLin(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s), fromLin(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s)];
+}
+// The lanes llm, api and database are color-mix(in oklab, ...) in the shared sheet, and the strokes mix those again in srgb: resolve the
+// innermost mix first, in its own space, until none is left.
+const C = String.raw`(#[0-9a-f]{3,8}|rgba?\([^()]*\)|[a-z]+)`;
+const MIXES = new RegExp(String.raw`color-mix\(\s*in\s+(srgb|oklab)\s*,\s*${C}(?:\s+([0-9.]+)%)?\s*,\s*${C}(?:\s+[0-9.]+%)?\s*\)`, 'i');
+function laneColour(value, tokens) {
+  let v = resolveVars(value, tokens);
+  for (let guard = 0; guard < 12; guard += 1) {
+    const m = MIXES.exec(v);
+    if (!m) break;
+    const [A, B] = [parseColour(m[2]), parseColour(m[4])];
+    if (!A || !B) return null;
+    const w = m[3] === undefined ? 0.5 : parseFloat(m[3]) / 100;
+    const out = m[1].toLowerCase() === 'oklab'
+      ? fromOklab(toOklab(A).map((c, i) => c * w + toOklab(B)[i] * (1 - w)))
+      : mix(A.slice(0, 3), B.slice(0, 3), w);
+    v = v.slice(0, m.index) + `rgb(${out.join(',')})` + v.slice(m.index + m[0].length);
+  }
+  return parseColour(v.trim());
+}
+function strokeDecls(source) {
+  const flat = source.replace(/\/\*[\s\S]*?\*\//g, '');
+  // The same mixes apply to the Movie reel (.rl2) and its one-row strip (.rl2-strip): the current filmstrip card is outlined in its lane
+  // stroke (reel decision 1), so the pale lanes stay visible on white; and to Topology's canvas (.tp-canvas), whose lit arrow is its sender's
+  // lane stroke (mock v2 acceptance, 2026-12-06); and to Flow's canvas (.flow), whose arrows and box outlines are lane strokes too (kit round 3).
+  const LIST = String.raw`\.sq,\s*\.rl2,\s*\.rl2-strip(?:,\s*\.tp-canvas)?(?:,\s*\.flow)?`;
+  const SEL = String.raw`(?:\.sq|${LIST}|:is\(${LIST}\))`;
+  const light = [...flat.matchAll(new RegExp(String.raw`(?:^|\})\s*(${SEL})\s*\{([^}]*)\}`, 'g'))].find((m) => m[2].includes('--sq-stroke-'));
+  assert.ok(light, 'evidence.css: no .sq block with the light-theme --sq-stroke-* mixes');
+  const decls = new Map([...light[2].matchAll(/(--sq-stroke-[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+  const resets = [new RegExp(String.raw`@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root:not\(\[data-theme="light"\]\)\s*${SEL}\s*\{([^}]*)\}`), new RegExp(String.raw`:root\[data-theme="dark"\]\s*${SEL}\s*\{([^}]*)\}`)]
+    .map((re) => re.exec(flat)?.[1] ?? null);
+  return { decls, resets, selector: light[1], flat };
+}
+
+test('Sequence lane strokes hold 3:1 on --surface in both themes (criterion 26)', () => {
+  const { light, darks } = blockMap(fs.readFileSync(SHEET, 'utf8'));
+  const { decls, resets } = strokeDecls(fs.readFileSync(EVIDENCE, 'utf8'));
+  const lanes = [...light.keys()].filter((k) => k.startsWith('--lane-') && !['--lane-lab', '--lane-neutral'].includes(k));
+  assert.ok(lanes.length >= 17, `expected every evidence lane, got ${lanes.length}`);
+  for (const [i, reset] of resets.entries()) {
+    assert.ok(reset !== null, `evidence.css: dark block ${i} does not reset the Sequence strokes`);
+    for (const name of decls.keys()) assert.match(reset, new RegExp(`${name}\\s*:\\s*initial\\s*;`), `dark block ${i} must reset ${name} to initial`);
+  }
+  const themes = [['light', light, true], ['media-dark', new Map([...light, ...darks[0]]), false], ['data-theme-dark', new Map([...light, ...darks[1]]), false]];
+  for (const [label, tokens, mixed] of themes) {
+    const surface = rgbOf(tokens.get('--surface'), tokens);
+    for (const lane of lanes) {
+      const stroke = `--sq-stroke-${lane.slice('--lane-'.length)}`;
+      const value = mixed && decls.has(stroke) ? decls.get(stroke) : `var(${lane})`;
+      const rgb = laneColour(value, tokens);
+      assert.ok(rgb, `${label}: cannot resolve the Sequence stroke for ${lane} (${value})`);
+      const c = contrast(rgb, surface);
+      assert.ok(c >= 3, `${label}: the Sequence stroke for ${lane} is ${c.toFixed(2)}:1 on --surface, needs 3:1 (mix it toward --text in evidence.css)`);
+    }
+  }
+});
+
+test('the Movie reel current card uses the same 3:1 lane strokes (reel decision 1, criterion 26)', () => {
+  const { selector, flat } = strokeDecls(fs.readFileSync(EVIDENCE, 'utf8'));
+  assert.match(selector, /\.rl2\b/, 'the light-theme stroke mixes must apply under .rl2 (the reel)');
+  assert.match(selector, /\.rl2-strip\b/, 'the light-theme stroke mixes must apply under .rl2-strip (the one-row strip)');
+  const cur = [...flat.matchAll(/\.rl2-thumb\[aria-current="step"\]\s*\{([^}]*)\}/g)].map((m) => m[1]).join(';');
+  assert.match(cur, /var\(--lane-stroke/, 'the current filmstrip card is outlined in --lane-stroke, not the raw lane colour');
+  const reel = fs.readFileSync(path.join(ROOT, 'shared', 'evidence', 'MovieReel.jsx'), 'utf8');
+  // a step takes its SENDER's lane in every view (owner, 2026-12-06)
+  assert.match(reel, /"--lane-stroke": laneStroke\(h\.from\)/, "MovieReel sets --lane-stroke (the sender's) on each filmstrip card");
+});
+
+test("Topology's lit arrow uses the same 3:1 lane strokes (sender lane, mock v2 acceptance 2026-12-06)", () => {
+  const { selector } = strokeDecls(fs.readFileSync(EVIDENCE, 'utf8'));
+  assert.match(selector, /\.tp-canvas\b/, 'the light-theme stroke mixes must apply under .tp-canvas (Topology)');
+});
+
+// Kit round 3 (owner, 2026-12-06, "Fix both now"): Topology and Flow draw every arrow and every box outline in a lane stroke. Topology's canvas
+// is --surface (the Sequence pairs above); Flow's is --flow-canvas (--surface-2 in light, a darker navy in dark), so its pairs are checked too.
+test('Topology and Flow lane strokes hold 3:1 on their canvases in both themes (kit round 3)', () => {
+  const { light, darks } = blockMap(fs.readFileSync(SHEET, 'utf8'));
+  const { decls, selector } = strokeDecls(fs.readFileSync(EVIDENCE, 'utf8'));
+  assert.match(selector, /\.flow\b/, 'the light-theme stroke mixes must apply under .flow (Flow)');
+  const lanes = [...light.keys()].filter((k) => k.startsWith('--lane-') && !['--lane-lab', '--lane-neutral'].includes(k));
+  const themes = [['light', light, true], ['media-dark', new Map([...light, ...darks[0]]), false], ['data-theme-dark', new Map([...light, ...darks[1]]), false]];
+  for (const [label, tokens, mixed] of themes) {
+    for (const canvas of ['--surface', '--flow-canvas']) {
+      const bg = rgbOf(tokens.get(canvas), tokens);
+      assert.ok(bg, `${label}: cannot resolve ${canvas}`);
+      for (const lane of lanes) {
+        const stroke = `--sq-stroke-${lane.slice('--lane-'.length)}`;
+        const value = mixed && decls.has(stroke) ? decls.get(stroke) : `var(${lane})`;
+        const rgb = laneColour(value, tokens);
+        assert.ok(rgb, `${label}: cannot resolve the stroke for ${lane} (${value})`);
+        const c = contrast(rgb, bg);
+        assert.ok(c >= 3, `${label}: the stroke for ${lane} is ${c.toFixed(2)}:1 on ${canvas}, needs 3:1 (mix it toward --text in evidence.css)`);
+      }
+    }
+  }
+});
+
+test('light theme: the agent outline is the darker --lane-agent-line (#a35800 fallback), at least 5:1 on white (owner, 2026-12-06)', () => {
+  const { light } = blockMap(fs.readFileSync(SHEET, 'utf8'));
+  const { decls } = strokeDecls(fs.readFileSync(EVIDENCE, 'utf8'));
+  assert.match(decls.get('--sq-stroke-agent') || '', /^var\(--lane-agent-line,\s*#a35800\)$/);
+  const rgb = laneColour(decls.get('--sq-stroke-agent'), light);
+  assert.ok(rgb, 'cannot resolve --sq-stroke-agent');
+  assert.ok(contrast(rgb, [255, 255, 255]) >= 5, 'the light agent outline must be at least 5:1 on white');
+});

@@ -15,7 +15,7 @@
  *   MISSING   the lab vendors the package but this file is in none of its copies.
  *
  * Packages: story, agent-run, top-menu, mode-modal, evidence, json, diagram-kit, floating-dialog, th-bridge,
- * privilege-check, hop-detail and shared/standalone-ui.css. --package <name> adds any other shared/<dir>.
+ * privilege-check, hop-detail, brand and shared/standalone-ui.css. --package <name> adds any other shared/<dir>.
  * Tracked files of a package: its top-level .js .jsx .mjs .css .json files, minus tests (*.test.*). A lab "vendors" a
  * package where it has a folder named like the package holding one of its files, or any folder holding one of the
  * package's anchor files (agent-run files live in web/src/components in some labs). Every copy is judged on its own, so a
@@ -62,6 +62,7 @@ export const PACKAGES = {
   'privilege-check': { anchors: ['PrivilegeCheck.jsx'] },
   'hop-detail': { anchors: ['hopDetail.mjs'] },
   'standalone-ui': { single: 'standalone-ui.css', anchors: ['standalone-ui.css'] },
+  brand: { anchors: ['airlineBrand.js'] },
 };
 
 const GIT_ENV = { ...process.env, GIT_OPTIONAL_LOCKS: '0' };

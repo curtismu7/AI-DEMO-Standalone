@@ -225,3 +225,24 @@ test('CLI: --json output larger than a pipe buffer arrives whole (regression: pr
   assert.ok(r.stdout.length > 70000, `only ${r.stdout.length} bytes`);
   assert.equal(JSON.parse(r.stdout).records.length, 700);
 });
+
+test('brand package: lab copies in server/src/brand or web/src/brand are CURRENT, BEHIND or DIVERGED; the test file is not tracked', async () => {
+  const root = fs.mkdtempSync(path.join(TMP, 'brand-'));
+  const m = path.join(root, 'meta');
+  fs.mkdirSync(m);
+  git(m, 'init', '-q', '-b', 'main');
+  commit(m, { 'shared/brand/airlineBrand.js': 'brand v1\n', 'shared/brand/airlineBrand.test.mjs': 't\n', 'shared/brand/brand.sha256': 'x\n' }, 'b1');
+  commit(m, { 'shared/brand/airlineBrand.js': 'brand v2\n' }, 'b2');
+  git(m, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  const labs = path.join(root, 'labs');
+  fs.mkdirSync(labs);
+  for (const [n, files] of Object.entries({
+    'bcur-LAB': { 'server/src/brand/airlineBrand.js': 'brand v2\n', 'server/src/brand/airlineBrand.test.mjs': 'edited\n' },
+    'bold-LAB': { 'web/src/brand/airlineBrand.js': 'brand v1\n' },
+    'bedit-LAB': { 'server/src/brand/airlineBrand.js': 'brand v2 + my edit\n' },
+  })) { mkRepo(n, files); fs.renameSync(path.join(TMP, n), path.join(labs, n)); }
+  const res = await collect({ repo: m, root: labs, sharedRef: 'origin/main', packages: ['brand'] });
+  const st = (lab) => res.records.find((r) => r.lab === lab && r.file === 'airlineBrand.js')?.status;
+  assert.deepEqual([st('bcur-LAB'), st('bold-LAB'), st('bedit-LAB')], ['CURRENT', 'BEHIND', 'DIVERGED']);
+  assert.equal(res.records.some((r) => r.file !== 'airlineBrand.js'), false);
+});

@@ -20,6 +20,79 @@ whenever you bump VERSION; never edit an old entry.
 
 <!-- SHELF RELEASES BELOW — newest first, one "## version" heading per release -->
 
+## 3.38 (2026-12-06)
+
+**Fixed**
+
+- Shared TopMenu accepts an opt-in `shelf.apiUrl`, so an explicitly path-hosted lab asks its own `/api/shelf`. Native/default requests keep `/api/shelf`, credentials and no-link failure behavior unchanged.
+
+## 3.37 (2026-12-06)
+
+**New labs**
+
+- recognize-LAB (D156, Demo, port 7852): face approval for agent actions with PingOne Recognize. A scripted PingAir agent holds a refund over $200, a miles transfer or an email change until the signed-in person approves it with a face check. The lab's server checks the signed result (signature, person, the transaction issued for that one hold, its nonce, the call details and freshness) before the call runs once; Mock misuse buttons show each refusal. Finance, health and retail packs too. Mock is the offline default; Real (PingOne pi.flow sign-in and a live Recognize face check) is owner-run and UNVERIFIED until that run; the agent, rules and tools stay simulated. `https://local.ping-devops.com:8443/recognize/`.
+
+## 3.36 (2026-12-05)
+
+**New labs**
+
+- verify-transactions-LAB (Demo, port 7849): a chat-first verification agent walks the PingOne Verify Transactions API pattern. A workflow adds identity verification with two operations (create the transaction, then retrieve it), poll and completion callback side by side; the callback is a knock on the door, not the result, and an expired transaction fires nothing. Every hop shows its raw call. Mock is the offline default with zero outbound calls; Real is owner-run against your own PingOne environment and UNVERIFIED until that run. `https://local.ping-devops.com:8443/verify-transactions/`.
+
+## 3.35 (2026-12-05)
+
+**New labs**
+
+- agent-session-guard-LAB (Demo, D154, port 7845): a scripted AirGuard agent compares per-call authorization with a lab-illustrated, UNVERIFIED session-aware evaluator across four story packs (airlines default), then exhaustively checks the declared finite request model (2,592 feasible requests of the 6,480-tuple model). A held refund resumes with its original run identity, calls, facts and policy snapshot. Evidence: Sequence, Movie reel, Topology, step detail and run observability with honest logged / simulated / not-logged lanes. Mock is the offline default; Real is measure-only against an existing door and creates no Privilege objects. `https://local.ping-devops.com:8443/agent-session-guard/`.
+
+## 3.34 (2026-12-05)
+
+**Fixed**
+
+- coding-agents-LAB (Demo, port 7150): **Claude's replies in the desktop window now show their formatting** (merged PR #56): bold, lists, headings and code instead of raw asterisks. HTML, links and images in a reply stay plain text. The 3.33 window was then run against the real Claude API (read, approved write, reply, one follow-up: 4 of 8 paid sends) and worked.
+
+## 3.33 (2026-12-05)
+
+**Improved**
+
+- coding-agents-LAB (Demo, port 7150): **a simpler page, four tabs: Agent, How it works, Setup, Talk track** (merged PR #53). On the Agent tab you talk to the agent in its own window and the evidence of each decision (steps, hook request, decision, native answer, logs) fills in beside it; fold it away with "Hide the evidence". Nothing runs until you pick or type something. The old tabs are sections of the new ones, and old links still open the right place.
+- coding-agents-LAB: **the Claude terminal is now a drawn Claude desktop window** (merged PR #51): chat in the middle, tool and approval cards in it, the browser-held files beside it. You can reply to Claude, up to 8 paid sends per task, each with its own consent. The server signs each reply and checks the whole conversation, so a task cannot be stretched or replayed, and caps paid sends per hour at 24 per workspace (40 for the text chat) and 60 for the whole lab. Not yet run against the real Claude API for this release.
+- coding-agents-LAB: the Mock | Real switch is readable in the light theme (the 3.32 shared fix).
+
+## 3.32 (2026-12-03)
+
+**Improved**
+
+- privilege-semantic-cache-LAB (Demo, port 7847): **converted to the new UI, and Real now shows the semantic cache working.** "The same question, reworded" gives a miss, then a hit. Real needs your own gateway key with the cache switched on **and an encoder behind it**; ours is a stand-in of our own, not Ping's. The same cache can give a request the answer to its opposite (moving money one way, then the other), so use it for questions, not actions. The diagram says AI Gateway.
+- Mock | Real switch: in the light theme the unselected or locked half could be **unreadable**. Fixed in the shared header and in 26 labs (coding-agents-LAB gets it with its next update).
+- agent-governance-LAB, agent-preferences-lab, agent-registry-demo-LAB and ciba-approval-sequence-LAB now ship their **new UI**.
+- airguard-LAB: the Real claims say only what the live run showed, and a step that really ran is no longer labelled "Mock IdP". `https://local.ping-devops.com:8443/meridian-air/` answers again.
+
+## 3.31 (2026-12-03)
+
+**Improved**
+
+- coding-agents-LAB (Demo, port 7150): the Claude sandbox's **default task now finishes inside the page** (merged PR #50). With the old wording Claude asked for approval in words and stopped, and the page has no reply box. The task now tells Claude to propose the change with its write tool, where the approval card is.
+
+## 3.30 (2026-12-03)
+
+**Improved**
+
+- coding-agents-LAB (Demo, port 7150): **the Claude API sandbox and the "Run with Claude Code" guide** (merged PR #49). In the Claude terminal, `Real Claude · simulated tools` lets a real Claude model read and, with your approval, rewrite small files held only in the browser: no disk, shell or tools of your machine. Every send needs its own consent, a task takes at most three model calls, and a reply can be up to 4096 output tokens. **The key setting changed:** the lab now reads the shared `ANTHROPIC_API_KEY` and no longer reads `CODING_AGENTS_LAB_CLAUDE_API_KEY`. With no key it stays offline. Also fixed: unreadable text boxes in the Claude terminal.
+- demo-shelf-LAB: the Coding Agents LAB card no longer says it opens in Real or names a Live mode (merged PR #125).
+
+## 3.29 (2026-12-02)
+
+**Improved**
+
+- hitl-mfa-lab-LAB (Demo, port 7680): **the final UI, and the agent is a chat again** (merged PRs #97, #98, #99, #100, #101, #102). The Agent run tab greets you, offers Try one prompts and an All prompts list, and takes a typed request such as "Refund $450"; the amount you type is what the policy decides on. Each reply lists the agent's steps in plain English (for example "Ask the policy", "Wait for your approval"), with the call on one line and secrets hidden. The approval card stays in the chat. The lab name is the page's heading again for screen readers. Mock only for this release check; Real was not exercised.
+
+## 3.28 (2026-12-02)
+
+**Improved**
+
+- coding-agents-LAB (Demo, port 7150): **two modes, Mock and Real. "Live" is gone** (merged PR #48). Who answers the hook in Real follows the settings: with both AI Gateway settings, your AI Gateway decides, and a failing gateway is answered by the failure policy, never by the lab's rules; with neither, Real runs offline on the lab's rules and says so beside every run; with only one, Real does not run and names the missing setting. An action you type yourself is now judged in Mock. A saved or configured `live` opens in Mock with a note, and an API call with `mode=live` is refused. A gateway reply that is not a verdict is shown only as its status, media type and size. Settings changes need a restart. No live AI Gateway call was made for this release.
+- coding-agents-LAB: a **Real agent tab** that runs the actual Claude Code program against a scripted local model, so nothing goes to Anthropic (merged PR #41, already pinned, noted here). It works only when the lab is run directly on your machine, not in the shelf's container.
+
 ## 3.27 (2026-12-01)
 
 **Improved**
