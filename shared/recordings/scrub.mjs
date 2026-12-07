@@ -19,15 +19,29 @@ export const GATEWAY_PLACEHOLDER = 'gateway.example';
 // Hosts that are always Real: PingOne and Ping Identity domains. A lab adds its own (gateway, MCP, API hosts) with realHosts.
 const REAL_HOST_PATTERNS = [/(^|\.)pingone\.(com|eu|ca|asia|com\.au|sg)$/i, /(^|\.)pingidentity\.(com|cloud|eu)$/i, /(^|\.)ping-eng\.com$/i, /(^|\.)ping-devops\.com$/i, /(^|\.)procyon\.ai$/i];
 
-const JWT_IN_TEXT = /eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g;
+// Starts only where a run of token characters starts, so a long run (eyJeyJ...) is read once, not once per position.
+const JWT_IN_TEXT = /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g;
 const JWT_WHOLE = /^eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*$/;
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
 const PLACEHOLDER_UUID = /^00000000-0000-4000-8000-\d{12}$/;
 const UUID_ONE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
-const EMAIL = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+\b/g;
 const IPV4 = /\b(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}\b/g;
-const HOSTNAME = /\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}\b/gi;
-const B64_BLOB = /[A-Za-z0-9+/_-]{24,}={0,2}/g;
+// Emails and hosts are found word by word (linear): the text is split on characters outside [A-Za-z0-9.@%+_-], and each word, its edges
+// trimmed, is tested with anchored patterns. A word over 253 characters (the longest host name) that holds a . or an @ cannot be judged.
+const WORD = /[A-Za-z0-9.@%+_-]+/g;
+const MAX_WORD = 253;
+const EMAIL_ONE = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})+$/;
+const HOST_ONE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
+const EDGE = new Set(['.', '_', '%', '+', '-', '@']);
+const trimEdges = (w) => { let a = 0; let b = w.length; while (a < b && EDGE.has(w[a])) a += 1; while (b > a && EDGE.has(w[b - 1])) b -= 1; return [a, b]; };
+const tooLongWord = (core) => core.length > MAX_WORD && (core.includes('.') || core.includes('@'));
+// Host candidates inside a word: the word split on @ _ % +, edges trimmed.
+const hostsIn = (core) => core.split(/[@_%+]/).map((p) => { const [a, b] = trimEdges(p); return p.slice(a, b); }).filter((p) => p.includes('.') && HOST_ONE.test(p));
+// Size caps: one string over 32 KB is not scanned (a leak in a recording, dropped from a raw run); a raw run over 256 KB is not recorded.
+export const MAX_STRING = 32 * 1024;
+export const MAX_RUN_BYTES = 256 * 1024;
+const omitted = (n) => `[omitted: ${Math.ceil(n / 1024)} KB of text]`;
+const looksJson = (t) => (t.startsWith('{') && t.endsWith('}')) || (t.startsWith('[') && t.endsWith(']'));const B64_BLOB = /[A-Za-z0-9+/_-]{24,}={0,2}/g;
 const SAFE_IP = (ip) => ip === '127.0.0.1' || ip === '0.0.0.0' || ip.startsWith('192.0.2.');
 // Keys whose string value is a person's name, or a session or device identifier (compared lower case, - and camelCase folded to _).
 // Bare `name` is not here: an MCP tool, a header or a product has a name too. It is a person's name only inside an identity context (IDENTITY_KEYS).
@@ -58,7 +72,8 @@ const norm = (k) => String(k).replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase
 // credential rules; recordings.test.mjs R3 feeds each of its samples to both), plus x-goog-api-key and Google API keys. Each rule's replacement
 // leaves an already-scrubbed value alone, so findLeaks can ask "would scrubbing change this?" and the answer is the leak.
 const CRED_WORDS = '(?:token|expired|invalid|missing|required|authentication|authorization|authenticate|credentials?|scheme|realm|failed|error|denied|refused)';
-const VALUE = '\\[(?:redacted|redacted-jwt|write-only)\\]|"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'|[^\\s,;&"\'}\\]]+';
+// Quoted values are bounded (2 KB) so an unterminated quote is not read to the end of the text at every match; an unterminated one falls back to its first word.
+const VALUE = '\\[(?:redacted|redacted-jwt|write-only)\\]|"(?:[^"\\\\]|\\\\.){0,2048}"|\'(?:[^\'\\\\]|\\\\.){0,2048}\'|["\']?[^\\s,;&"\'}\\]]+';
 const SEP = '(["\')\\]]*\\s*[:=]\\s*)';
 // One word list for secret-named keys (secretKey) and secret-named values in text (STRONG).
 const SECRET_WORDS = ['client_secret', 'client_assertion', 'secret_key', 'private_key', 'api_key', 'password', 'passwd', 'passphrase', 'passcode', 'pwd', 'secret', 'assertion',
@@ -87,7 +102,7 @@ const CRED_RULES = [
   ['an API key', /\bAIza[0-9A-Za-z_-]{30,}/g, '[redacted]'],
   ['a secret-named value', new RegExp(`(["']?)(?<![A-Za-z0-9])(${STRONG})(?![A-Za-z0-9])${SEP}(${VALUE})`, 'gi'), (m, q, n, sep, v) => (safeValue(v) ? m : `${q}${n}${sep}${hide(v)}`)],
   ['a secret-named value', new RegExp(`(["']?)(?<![A-Za-z0-9])(${WEAK})(?![A-Za-z0-9])(["')\\]]*=\\s*)(${VALUE})`, 'gi'), (m, q, n, sep, v) => (safeValue(v) ? m : `${q}${n}${sep}${hide(v)}`)],
-  ['a secret-named value', /("(?:token|pass|sid|session)"\s*:\s*)("(?:[^"\\]|\\.)*")/gi, (m, pfx, v) => (safeValue(v) ? m : `${pfx}"[redacted]"`)],
+  ['a secret-named value', /("(?:token|pass|sid|session)"\s*:\s*)("(?:[^"\\]|\\.){0,2048}")/gi, (m, pfx, v) => (safeValue(v) ? m : `${pfx}"[redacted]"`)],
 ];
 const scrubCreds = (s) => CRED_RULES.reduce((out, [, re, r]) => out.replace(re, r), s);
 // Percent-encoded runs (login_hint=dana%40corp.example): decoded, scrubbed and re-encoded; scanned decoded too.
@@ -228,6 +243,9 @@ export function scrubRun(raw, opts = {}) {
   if (raw.inFlight) throw new ScrubError('the run is still in flight: record it when it has finished');
   if (!raw.useCase) throw new ScrubError('the run has no use case');
   if (!hasRealHosts(opts.realHosts)) throw new ScrubError(`capture refused: ${NO_REAL_HOSTS}`);
+  let size = 0;
+  try { size = JSON.stringify({ hops: raw.hops, reply: raw.reply, params: raw.params }).length; } catch { throw new ScrubError('capture refused: the run cannot be read as JSON'); }
+  if (size > MAX_RUN_BYTES) throw new ScrubError(`capture refused: the run is too large to record (${Math.ceil(size / 1024)} KB, max ${MAX_RUN_BYTES / 1024} KB)`);
   const fake = makeFaker(opts);
   const allow = new Set([...ALLOW_CLAIMS, ...(opts.extraClaims || [])]);
   const times = (raw.hops || []).flatMap((h) => Object.entries(h || {}).filter(([k, v]) => TIME_KEYS.has(norm(k)) && (typeof v === 'number' || ISO.test(String(v)))).map(([, v]) => (typeof v === 'number' ? v : Date.parse(v))));
@@ -243,9 +261,16 @@ export function scrubRun(raw, opts = {}) {
   // Identifiers in free text: percent-encoded runs first (decoded, scrubbed, re-encoded), then emails, UUIDs, Real hosts, IPv4 addresses,
   // known ids, known names, and credentials.
   const plain = (s) => {
-    let out = s.replace(EMAIL, (e) => (isCastEmail(e, castEmails(castOf(opts))) ? e : fake.email(e.toLowerCase())));
+    let out = s.replace(WORD, (w) => {
+      const [a, b] = trimEdges(w);
+      const core = w.slice(a, b);
+      if (tooLongWord(core)) return `${w.slice(0, a)}[omitted: a long word]${w.slice(b)}`;
+      if (core.includes('@') && EMAIL_ONE.test(core)) return isCastEmail(core, castEmails(castOf(opts))) ? w : `${w.slice(0, a)}${fake.email(core.toLowerCase())}${w.slice(b)}`;
+      let mid = core;
+      for (const h of hostsIn(core)) if (hostIsReal(h, opts.realHosts)) mid = mid.split(h).join(fake.host(h));
+      return mid === core ? w : `${w.slice(0, a)}${mid}${w.slice(b)}`;
+    });
     out = out.replace(UUID, (u) => (PLACEHOLDER_UUID.test(u) ? u : fake.uuid(u.toLowerCase())));
-    out = out.replace(HOSTNAME, (h) => (hostIsReal(h, opts.realHosts) ? fake.host(h) : h));
     out = out.replace(IPV4, (ip) => (SAFE_IP(ip) ? ip : fake.ip(ip)));
     for (const id of idList) out = out.replace(new RegExp(`(?<![A-Za-z0-9_-])${escapeRe(id)}(?![A-Za-z0-9_-])`, 'g'), () => fakeId(id));
     for (const [real, f] of nameSwaps) out = out.replace(new RegExp(`(?<![A-Za-z])${escapeRe(real)}(?![A-Za-z])`, 'g'), f);
@@ -304,6 +329,7 @@ export function scrubRun(raw, opts = {}) {
       return value;
     }
     if (TIME_KEYS.has(k) && ISO.test(value)) return `+${Date.parse(value) - startMs}ms`;
+    if (value.length > MAX_STRING && !looksJson(value.trim())) return omitted(value.length);
     if (personKey(k, ctx) && value.trim() && !value.includes('@')) return text(value);
     if (SESSION_KEYS.has(k) && value.trim()) return fake.session(value);
     if (JWT_WHOLE.test(value)) { const r = tok(value); return r || '[redacted-jwt]'; }
@@ -347,12 +373,18 @@ export function findLeaks(recording, opts = {}) {
   // A key is named in a message only when it is plainly a field name, never a value that leaked into a key.
   const safeKey = (k) => (/^[A-Za-z_][A-Za-z0-9_-]{0,39}$/.test(k) && !k.includes('eyJ') && !UUID_ONE.test(k) ? k : '[key]');
   const scanText = (s, where, depth = 0, leaks = found) => {
+    if (s.length > MAX_STRING) { leaks.add(`${where}: a value too long to scan (${Math.ceil(s.length / 1024)} KB, max ${MAX_STRING / 1024} KB)`); return; }
     for (const t of s.match(JWT_IN_TEXT) || []) if (!isReissued(t)) leaks.add(`${where}: a token that was not re-issued`);
     const bare = s.replace(JWT_IN_TEXT, '');
     if (bare.includes('eyJ')) leaks.add(`${where}: an eyJ string left after scrubbing`);
     for (const u of s.match(UUID) || []) if (!PLACEHOLDER_UUID.test(u)) leaks.add(`${where}: a UUID that is not a placeholder`);
-    for (const e of s.match(EMAIL) || []) if (!isCastEmail(e, cast)) leaks.add(`${where}: an email outside the cast`);
-    for (const h of s.match(HOSTNAME) || []) if (hostIsReal(h, opts.realHosts)) leaks.add(`${where}: a Real host`);
+    for (const w of bare.match(WORD) || []) {
+      const [a, b] = trimEdges(w);
+      const core = w.slice(a, b);
+      if (tooLongWord(core)) { leaks.add(`${where}: a word too long to scan`); continue; }
+      if (core.includes('@') && EMAIL_ONE.test(core) && !isCastEmail(core, cast)) leaks.add(`${where}: an email outside the cast`);
+      for (const h of hostsIn(core)) if (hostIsReal(h, opts.realHosts)) leaks.add(`${where}: a Real host`);
+    }
     for (const ip of s.match(IPV4) || []) if (!SAFE_IP(ip)) leaks.add(`${where}: an IP address that is not a placeholder`);
     for (const [kind, re, r] of CRED_RULES) if (bare.replace(re, r) !== bare) leaks.add(`${where}: ${kind} (credential)`);
     if (depth < 2) {
@@ -379,7 +411,11 @@ export function findLeaks(recording, opts = {}) {
     else if (k && SESSION_KEYS.has(k) && v != null && v !== '' && !/^session-\d+$/.test(String(v))) found.add(`${where}: a session id that is not a placeholder (credential)`);
     else if (k && !SESSION_KEYS.has(k) && secretKey(k) && !scrubbedSecret(v, k)) found.add(`${where}: a secret under a secret-named key (credential)`);
     if (k && ID_KEYS.has(k) && typeof v === 'string' && v.trim() && !PLACEHOLDER_UUID.test(v)) found.add(`${where}: an identifier that is not a placeholder (${k})`);
-    if (typeof v === 'string') { scanText(v, where); return; }
+    if (typeof v === 'string') {
+      if (v.length > MAX_STRING && looksJson(v.trim())) { try { visit(JSON.parse(v), where, depth + 1, k); return; } catch { /* not JSON: too long */ } }
+      scanText(v, where);
+      return;
+    }
     if (typeof v === 'number') return;
     if (Array.isArray(v)) {
       const flat = RAW_HEADER_KEYS.has(k) && v.length % 2 === 0 && v.every((x) => typeof x === 'string');

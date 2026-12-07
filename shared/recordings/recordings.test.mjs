@@ -477,3 +477,32 @@ test('S5 an empty realHosts is refused by the scrubber, the capture route and re
   assert.equal(rp.find('UC8', rec.params), null);
   assert.match(rp.doctorChecks().map((c) => c.detail).join('\n'), /realHosts/);
 });
+
+test('S6 crafted input cannot stall the scan: linear time, a 32 KB string cap, a 256 KB file cap', () => {
+  const crafted = ['a.', 'a@', '%41', 'eyJ', 'a-', 'Bearer ', 'aaaa.aaaa@', 'x'].map((p) => p.repeat(Math.ceil(8000 / p.length)).slice(0, 8000));
+  const rec = scrubRun(rawRun(), OPTS);
+  const big = structuredClone(rec);
+  big.hops.push({ id: 3, kind: 'note', notes: [...crafted, ...crafted.slice(0, 2)] }); // ten strings of 8 KB: 80 KB, each under the per-string cap
+  let t = performance.now();
+  findLeaks(big, OPTS);
+  assert.ok(performance.now() - t < 1000, `findLeaks on 80 KB of crafted text took ${Math.round(performance.now() - t)} ms`);
+  const raw = rawRun();
+  raw.hops.push({ id: 3, kind: 'note', notes: [...crafted, ...crafted.slice(0, 2)] });
+  t = performance.now();
+  try { scrubRun(raw, OPTS); } catch (e) { assert.ok(e instanceof ScrubError); }
+  assert.ok(performance.now() - t < 1000, `scrubRun on 80 KB of crafted text took ${Math.round(performance.now() - t)} ms`);
+  // runs that start a token over and over (eyJeyJ...), each just under the per-string cap: 180 KB in all
+  const rawJwtish = rawRun(); rawJwtish.hops.push({ id: 3, kind: 'note', notes: Array.from({ length: 6 }, () => 'eyJ'.repeat(10000)) });
+  t = performance.now();
+  try { scrubRun(rawJwtish, OPTS); } catch (e) { assert.ok(e instanceof ScrubError); }
+  assert.ok(performance.now() - t < 1000, `scrubRun on 180 KB of eyJ runs took ${Math.round(performance.now() - t)} ms`);
+  // one string over 32 KB is a leak in a recording and is dropped from a raw run
+  const long = structuredClone(rec); long.reply = 'word '.repeat(7000);
+  assert.ok(findLeaks(long, OPTS).some((l) => /too long to scan/.test(l)));
+  const rawLong = rawRun(); rawLong.hops[1].response.body = 'word '.repeat(7000);
+  assert.ok(!JSON.stringify(scrubRun(rawLong, OPTS)).includes('word word word'));
+  // a raw run over 256 KB is refused; replay's file cap is 256 KB
+  const rawHuge = rawRun(); rawHuge.hops.push(...Array.from({ length: 40 }, (_, i) => ({ id: 10 + i, kind: 'note', note: 'z '.repeat(4000) })));
+  assert.throws(() => scrubRun(rawHuge, OPTS), (e) => e instanceof ScrubError && /too large/.test(e.message));
+  assert.equal(MAX_FILE_BYTES, 256 * 1024);
+});

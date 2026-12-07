@@ -10,7 +10,8 @@ const WRITE_ONLY = new Set(['client_secret', 'password', 'secret', 'api_key', 'x
 export { WRITE_ONLY, TOKEN_KEYS };
 // A JWT's header always starts with base64url "{" ("eyJ"), which keeps dotted hostnames out of the match.
 const JWT = /^eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*$/;
-const JWT_IN_TEXT = /eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g;
+// Starts only where a run of token characters starts: a long run (eyJeyJ...) is read once, not once per position (quadratic).
+const JWT_IN_TEXT = /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g;
 const VERDICTS = new Set(['ok', 'deny', 'held', 'obligation', 'skip', 'error']);
 const STAGE_RESULTS = new Set(['pass', 'fail', 'skip']);
 const MAX_DEPTH = 40;
