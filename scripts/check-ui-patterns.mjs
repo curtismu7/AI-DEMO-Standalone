@@ -3236,6 +3236,11 @@ function applyEscapes(results, u) {
 const Y1_FILES = new Set(['storyScript.js', 'storyScript.jsx', 'storyWiring.js', 'storyWiring.jsx', 'StoryRoot.jsx', 'StoryRoot.js']);
 const Y1_SEL = /\.story-[A-Za-z]/;
 const Y1_TAG = /\boutcome\s*:\s*["'`](?:allowed|narrowed|held|refused)["'`]/;
+// Inside a lab's story/ folders (web/src/story, server/src/story) only shared/story's own files, the lab's overrides (captions.md) and tests belong.
+let y1Shared = null;
+const y1SharedNames = () => (y1Shared ||= new Set((() => { try { return fs.readdirSync(path.join(HERE, '..', 'shared', 'story')); } catch { return []; } })()));
+const Y1_STORY_OK = (name) => y1SharedNames().has(name) || name === 'captions.md' || /\.test\.[cm]?[jt]sx?$/.test(name);
+const Y1_ROUTE = /^story[-_]?route\.[cm]?[jt]s$/i;   // a lab's GET /api/story: it serves toApi(buildAutoStory(...)), nothing hand-written
 function y1Scan(appDir) {
   const out = { files: [], tagged: false };
   const walk = (dir, depth) => {
@@ -3244,8 +3249,14 @@ function y1Scan(appDir) {
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
     for (const e of entries) {
       const p = path.join(dir, e.name);
-      if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name) && !VENDORED_DIRS.has(e.name)) walk(p, depth + 1); continue; }
-      if (Y1_FILES.has(e.name)) out.files.push(path.relative(appDir, p).split(path.sep).join('/'));
+      const relp = path.relative(appDir, p).split(path.sep).join('/');
+      if (e.isDirectory()) {
+        if (e.name === 'story') { try { for (const f of fs.readdirSync(p, { withFileTypes: true })) if (!f.isDirectory() && !Y1_STORY_OK(f.name)) out.files.push(`${relp}/${f.name}`); } catch { /* unreadable */ } continue; }
+        if (!SKIP_DIRS.has(e.name) && !VENDORED_DIRS.has(e.name)) walk(p, depth + 1);
+        continue;
+      }
+      if (Y1_FILES.has(e.name)) out.files.push(relp);
+      else if (Y1_ROUTE.test(e.name)) { let t = ''; try { t = fs.readFileSync(p, 'utf8'); } catch { /* unreadable */ } if (!/\btoApi\s*\(/.test(t)) out.files.push(relp); }
       else if (!out.tagged && CODE_EXT.test(e.name)) { try { out.tagged = Y1_TAG.test(fs.readFileSync(p, 'utf8')); } catch { /* unreadable: not a tag */ } }
     }
   };
@@ -3257,7 +3268,8 @@ function ruleY1(u) {
   const dir = u.app && u.app.dir;
   if (!dir || !fs.existsSync(path.join(dir, 'web', 'src', 'story', 'autoScript.js'))) return mk(R, 'INFO', 'judged once the lab vendors story/autoScript.js (auto Story)');
   if (!u.app._y1) u.app._y1 = y1Scan(dir);
-  const bad = u.app._y1.files.map((f) => ({ file: f, line: 1, msg: `${f}: a hand-written Story file; auto Story builds the walk from the lab's data (shared/story/README.md, "Auto Story"): delete it` }));
+  const bad = u.app._y1.files.map((f) => ({ file: f, line: 1, msg: Y1_ROUTE.test(path.basename(f)) ? `${f}: GET /api/story serves words of its own; serve toApi(buildAutoStory(...)) with the lab's overrides (shared/story/README.md, "Auto Story")`
+    : `${f}: a hand-written Story file (or a lab file in a vendored story/ folder); auto Story builds the walk from the lab's data (shared/story/README.md, "Auto Story"): delete it` }));
   for (const sh of ownSheets(u)) {
     for (const r of sh.parsed.rules) if (selParts(r.selector).some((p) => Y1_SEL.test(p))) bad.push({ file: r.file, line: r.line, msg: `${r.selector.trim().slice(0, 50)}: Story's look is shared/story/story.css and overlay.js; delete this rule` });
   }

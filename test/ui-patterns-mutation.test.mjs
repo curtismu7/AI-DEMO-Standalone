@@ -200,6 +200,10 @@ const CASES = [
   ['Y1', 'clean-react', {}, { 'web/src/story/autoScript.js': 'export {};\n' }, 'WARN', 'auto Story with no prompt tagged with its Mock outcome'],
   ['Y1', 'clean-react', {}, Y1_AUTO, 'PASS', 'auto Story, tagged prompts and no lab Story code'],
   ['Y1', 'clean-react', {}, { 'web/src/storyScript.js': 'export const steps = [];\n' }, 'PASS', 'a hand-written Story is not judged before the lab vendors autoScript.js'],
+  ['Y1', 'clean-react', {}, { ...Y1_AUTO, 'web/src/story/stories.js': 'export const stories = [];\n' }, 'DRIFT', 'a lab file inside the vendored story folder'],
+  ['Y1', 'clean-react', {}, { ...Y1_AUTO, 'server/src/story/storySchema.js': 'export const schema = {};\n' }, 'DRIFT', 'a lab file inside the server story folder'],
+  ['Y1', 'clean-react', {}, { ...Y1_AUTO, 'server/src/storyRoute.js': 'export const route = (req, res) => res.json(steps);\n' }, 'DRIFT', 'a story route that serves hand-written steps'],
+  ['Y1', 'clean-react', {}, { ...Y1_AUTO, 'server/src/storyRoute.js': 'import { toApi, buildAutoStory } from "./story/autoScript.js";\nexport const route = (req, res) => res.json(toApi(buildAutoStory({})));\n', 'web/src/story/captions.md': '# Step: answer-1\n## Text\nx\n', 'web/src/story/story.css': '.story-bar { color: red; }\n' }, 'PASS', 'a story route that serves toApi, overrides and the vendored sheet'],
 ];
 
 for (const [rule, fixture, edits, extra, status, label, also = [], ignoreOther = false] of CASES) {
