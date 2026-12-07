@@ -49,6 +49,8 @@
  *   M1  Mock / Real toggle on the page, wired to /api/mode
  *   C1  token contrast: primary gradient, chips, muted text, borders, focus ring on content and on the dark shell bar
  *       (>= 4.5 text, >= 3 non-text)
+ *   K1  token reach (advisory, WARN + count): own-CSS colours, font sizes and radii read shared tokens; --token-reach
+ *       prints the count per lab
  *
  * ALLOWLIST (scripts/ui-pattern-converted.txt, one `<app>/<page>` per line): a DRIFT on an enforced page FAILS
  * (exit 1); every other page is advisory and only reported. Convert a page, then add its line in the same PR.
@@ -75,6 +77,7 @@
  *     --verbose           every rule row for every page
  *     --require-checkout  an allowlisted app that is not checked out fails (CI)
  *     --rules             print the rule ids and what they mean
+ *     --token-reach       per-lab count of K1 literals (own-CSS colours, font sizes, radii not read from a shared token)
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -115,6 +118,7 @@ export const RULES = {
   S1: 'no border-left / border-right wider than 1px anywhere (final UI standard 2026-11-29: notices use a full tinted border, no side stripes)',
   T5: 'type floor 0.8125rem (13px) and rem only in shared component CSS (final UI standard 2026-11-29)',
   C2: 'every .chip[data-tone] carries visible text; an empty or icon-only tone chip is DRIFT (final UI standard 2026-11-29)',
+  K1: 'token reach (advisory, WARN with a count): in own CSS every colour, background, border, fill, stroke, font-size and border-radius value reads a shared token through var(); a lab custom property holding a literal counts as a literal (kit round 6 A0, 2026-12-07)',
 };
 export const RULE_IDS = Object.keys(RULES);
 // Rules reported as DRIFT but NOT yet failing an enforced page (owner, 2026-11-14): J1 (JSON panes, Rule 24) lands before the labs have migrated and
@@ -3089,7 +3093,39 @@ function ruleC2(u) {
   return bad.length ? mk(R, 'DRIFT', first(bad), bad) : PASS(R);
 }
 
-const RULE_FUNCS = [ruleP1, ruleP2, ruleP3, ruleP4, ruleP6, ruleP7, ruleP9, ruleP10, ruleP11, ruleH1, ruleH2, ruleH3, ruleT1, ruleT2, ruleT3, ruleT4, ruleT5, ruleS1, ruleC2, ruleA1, ruleA2, ruleA3, ruleJ1, ruleV1, ruleM1, ruleC1, ruleB1];
+// ---- K1 token reach (kit round 6 A0, 2026-12-07; readiness audit ~/Development/LIGHT-UPDATE-READINESS-2026-12-07.md).
+// A change to a shared token reaches a lab only where the lab's own CSS reads that token. Advisory: a finding is a WARN with
+// a count (never DRIFT), so no lab turns red; `--token-reach` prints the count per lab. A var() of a property the lab itself
+// defines is followed into that definition, so `--my-r: 8px` read by `border-radius: var(--my-r)` is a literal; a var() of a
+// shared token (or of anything the lab does not define) is a token read, whatever its fallback.
+const K1_COLOUR = /^(?:color|background(?:-color|-image)?|border(?:-(?:top|right|bottom|left|block|inline))?(?:-color)?|outline(?:-color)?|fill|stroke)$/;
+const K1_SIZE = /^(?:font-size|border(?:-(?:top|bottom)-(?:left|right))?-radius)$/;
+function k1Inline(value, own, depth = 0) {
+  if (depth > 8) return value;
+  return value.replace(/var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*(?:\([^()]*\)[^()]*)*))?\)/g, (m, name) => (own.has(name) ? k1Inline(own.get(name), own, depth + 1) : ' '));
+}
+function ruleK1(u) {
+  const R = 'K1';
+  const sheets = ownSheets(u).filter((s) => !isPinnedSheet(s));
+  const own = new Map();
+  for (const s of sheets) for (const r of s.parsed.rules) for (const d of r.decls) if (d.prop.startsWith('--')) own.set(d.prop, d.value);
+  const hit = [];
+  for (const s of sheets) {
+    for (const r of s.parsed.rules) {
+      if (/@keyframes/.test(r.selector)) continue;
+      for (const d of r.decls) {
+        const colour = K1_COLOUR.test(d.prop);
+        if (!colour && !K1_SIZE.test(d.prop)) continue;
+        const flat = k1Inline(d.value, own);
+        const literal = colour ? scanColourLiterals(flat).length > 0 : /(?:^|[^\w.-])\d*\.?\d+(?:px|rem|em|pt)\b/.test(flat);
+        if (literal) hit.push({ file: r.file, line: d.line, msg: `${d.prop}: ${d.value.trim().slice(0, 40)} does not read a shared token` });
+      }
+    }
+  }
+  return hit.length ? mk(R, 'WARN', `${hit.length} literal value(s) in own CSS (token reach): ${first(hit)}`, hit) : PASS(R);
+}
+
+const RULE_FUNCS = [ruleP1, ruleP2, ruleP3, ruleP4, ruleP6, ruleP7, ruleP9, ruleP10, ruleP11, ruleH1, ruleH2, ruleH3, ruleT1, ruleT2, ruleT3, ruleT4, ruleT5, ruleS1, ruleC2, ruleA1, ruleA2, ruleA3, ruleJ1, ruleV1, ruleM1, ruleC1, ruleB1, ruleK1];
 
 /** Apply the `ui-pattern: allow` escapes: a finding on the escape's line or the line below is let through. */
 function applyEscapes(results, u) {
@@ -3227,7 +3263,7 @@ function main() {
     else if (a === '--app') opt.only.push(args[(i += 1)]);
     else if (a === '--allowlist') opt.allowlist = args[(i += 1)];
     else if (a === '--canonical') opt.canonical = args[(i += 1)];
-    else if (['--strict', '--json', '--list-advisory', '--verbose', '--require-checkout', '--rules'].includes(a)) opt[a.slice(2)] = true;
+    else if (['--strict', '--json', '--list-advisory', '--verbose', '--require-checkout', '--rules', '--token-reach'].includes(a)) opt[a.slice(2)] = true;
     else if (a.startsWith('--')) {
       console.error(`unknown option ${a}`);
       process.exit(2);
@@ -3249,6 +3285,17 @@ function main() {
   if (opt.json) {
     console.log(JSON.stringify(res, null, 2));
     process.exit(res.exit);
+  }
+  if (opt['token-reach']) {
+    // K1 per lab: each literal counted once, however many pages load its sheet.
+    const counts = res.apps.filter((a) => a.status === 'analysed').map((a) => {
+      const seen = new Set();
+      for (const p of a.pages) for (const r of p.results) if (r.rule === 'K1') for (const l of r.locs) seen.add(`${l.file}:${l.line}:${l.msg}`);
+      return [seen.size, a.name];
+    }).sort((x, y) => y[0] - x[0] || x[1].localeCompare(y[1]));
+    for (const [n, name] of counts) console.log(`${pad(n, 5)} ${name}`);
+    console.log(`${counts.length} labs: own-CSS colours, font sizes and radii that do not read a shared token (K1, advisory)`);
+    process.exit(0);
   }
   if (opt['list-advisory']) {
     const adv = res.pages.filter((p) => !p.enforced).sort((a, b) => a.drift.length - b.drift.length || a.key.localeCompare(b.key));

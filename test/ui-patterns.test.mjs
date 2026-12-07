@@ -108,6 +108,16 @@ test('--list-advisory lists advisory pages with the fewest DRIFT rules first', (
   assert.match(lines[1], /bad-LAB\/index.*P9/);
 });
 
+test('--token-reach prints a per-lab count of literal colours, type sizes and radii (K1, advisory: exit 0)', () => {
+  const w = world(['good-LAB/index']);
+  fs.appendFileSync(path.join(w.root, 'bad-LAB', 'public', 'app.css'), '\n.x { font-size: 0.875rem; border-radius: 8px; color: #123456; }\n:root { --my-r: 8px; }\n.y { border-radius: var(--my-r); }\n');
+  const r = run(w, '--token-reach');
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.stdout, /^4\s+bad-LAB\b/m, r.stdout);
+  assert.match(r.stdout, /^0\s+good-LAB\b/m, r.stdout);
+  assert.ok(r.stdout.indexOf('bad-LAB') < r.stdout.indexOf('good-LAB'), 'most literals first');
+});
+
 test('--rules prints every rule id', () => {
   const r = spawnSync('node', [CHECK, '--rules'], { encoding: 'utf8' });
   for (const id of RULE_IDS) assert.match(r.stdout, new RegExp(`^${id}\\s`, 'm'));

@@ -95,6 +95,11 @@ const CASES = [
   ['T1', 'clean-static', { [CSS]: append('.x { color: #3b82f6; }') }, {}, 'WARN', 'colour literal in own CSS'],
   ['T1', 'clean-static', { [CSS]: append('.x { color: #8000ff; }') }, {}, 'DRIFT', 'purple hex'],
   ['T1', 'clean-static', { [CSS]: append('.x { background: hsl(280 70% 50%); }') }, {}, 'DRIFT', 'purple hsl'],
+  // K1 token reach (kit round 6 A0, 2026-12-07): advisory, so a finding is a WARN with a count, never a DRIFT.
+  ['K1', 'clean-static', { [CSS]: append('.x { font-size: 0.875rem; border-radius: 8px; }') }, {}, 'WARN', 'literal type size and radius in own CSS'],
+  ['K1', 'clean-static', { [CSS]: append(':root { --my-r: 8px; }\n.x { border-radius: var(--my-r); }') }, {}, 'WARN', 'a lab custom property holding a literal counts as a literal'],
+  ['K1', 'clean-static', { [CSS]: append('.x { fill: var(--my-ink, var(--text)); stroke: #123456; }') }, {}, 'WARN', 'a colour literal on stroke', [], true],
+  ['K1', 'clean-static', { [CSS]: append(':root { --my-r: var(--r-md); }\n.x { font-size: var(--fs-sm); border-radius: var(--my-r); color: var(--text); border: 1px solid var(--border); }') }, {}, 'PASS', 'sizes and colours through shared tokens (a lab alias of a token is fine)'],
   ['T4', 'clean-static', { [CSS]: append(':root { --surface: #ffffff; }') }, {}, 'DRIFT', 'a palette token given a literal colour'],
   ['T4', 'clean-static', { [CSS]: append(':root { --th-bg-page-dk: #0b1220; }') }, {}, 'DRIFT', 'a --th-bg-* dark value with a literal'],
   ['T4', 'clean-static', { [CSS]: append(':root { --card: light-dark(#ffffff, #0c2338); }') }, {}, 'DRIFT', 'a light-dark() literal on --card'],
