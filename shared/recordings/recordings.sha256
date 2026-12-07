@@ -1,7 +1,7 @@
 # sha256 of the files labs copy unchanged (server/src/recordings/ + web/src/recordings/; also vendor shared/hop-detail/hopDetail.mjs to server/src/hop-detail/). Re-pin: shasum -a 256 RecordingBadge.jsx capture.mjs check-recordings.mjs recording-badge.css replay.mjs scrub.mjs
 ac56a72e793187dd5a5346aee2ff7a8e742401b4db3702e4a2db93a4b7125446  RecordingBadge.jsx
 b6db1036f733f33828f3f212460d46feb52a02a5c47420ff259ba97e7da52a8f  capture.mjs
-cdb2ab2d6b5d6b3f5b70d0427fcad9440cbb579b461246b32730fcf3a846d604  check-recordings.mjs
+1340577a87fd87d7ad53a4b4fcc2b7f32c5cfadeddc554b5dacbce22f4411f04  check-recordings.mjs
 829695b60ef2ead8643a838e149d31ffcac528a65650525715806625d1188afc  recording-badge.css
-a9842f7e3d75458c38d65f1c927afb7bbf23c91a942b02b803f06be00f939130  replay.mjs
-67920236a3c39e3d0b7d66500cf2255ab7346b88a527e58957eac92c2c957737  scrub.mjs
+71661f697ac7148b6aebdf51b3e0aa20c241af6b0607dd867fd6628bfcc25fde  replay.mjs
+a6ba677a0658ce7a3ae907476cb91cb3a61f87934f5412665f7412ce398c427f  scrub.mjs

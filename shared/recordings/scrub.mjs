@@ -111,6 +111,10 @@ const blobText = (blob) => { try { const t = UTF8.decode(Buffer.from(blob.replac
 const secretKey = (k) => WRITE_ONLY.has(k) || TOKEN_KEYS.has(k) || (!NOT_SECRET_KEYS.has(k)
   && (SECRET_KEY.test(k) || SECRET_LONG.some((w) => compact(k).includes(w)) || k.split('_').some((seg) => SECRET_SHORT.has(seg))));
 
+/** True when a lab lists at least one Real host of its own. Without one, a recording could keep the lab's gateway or API host. */
+export const hasRealHosts = (hosts) => Array.isArray(hosts) && hosts.some((h) => String(h).trim());
+export const NO_REAL_HOSTS = 'realHosts is empty: list the hosts this lab calls in Real (its gateway and API hosts) in recordings.config.json';
+
 export class ScrubError extends Error {
   constructor(message) { super(message); this.name = 'ScrubError'; }
 }
@@ -223,6 +227,7 @@ export function scrubRun(raw, opts = {}) {
   if (!raw || typeof raw !== 'object') throw new ScrubError('no run to record');
   if (raw.inFlight) throw new ScrubError('the run is still in flight: record it when it has finished');
   if (!raw.useCase) throw new ScrubError('the run has no use case');
+  if (!hasRealHosts(opts.realHosts)) throw new ScrubError(`capture refused: ${NO_REAL_HOSTS}`);
   const fake = makeFaker(opts);
   const allow = new Set([...ALLOW_CLAIMS, ...(opts.extraClaims || [])]);
   const times = (raw.hops || []).flatMap((h) => Object.entries(h || {}).filter(([k, v]) => TIME_KEYS.has(norm(k)) && (typeof v === 'number' || ISO.test(String(v)))).map(([, v]) => (typeof v === 'number' ? v : Date.parse(v))));

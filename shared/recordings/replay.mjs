@@ -3,7 +3,7 @@
 // Replay is a file read at start: Mock still makes no network call. Nothing here is fatal: a bad file is reported to the doctor and ignored.
 import fs from 'node:fs';
 import path from 'node:path';
-import { FORMAT, decodeJwt, encodeJwt, findLeaks } from './scrub.mjs';
+import { FORMAT, decodeJwt, encodeJwt, findLeaks, hasRealHosts, NO_REAL_HOSTS } from './scrub.mjs';
 
 export const MAX_AGE_DAYS = 90;
 export const WARN_FROM_DAY = 76;
@@ -95,6 +95,8 @@ export function loadRecordings({ dir, labVersion, now = () => new Date(), env = 
   const recs = [];
   let names = [];
   try { names = dir ? fs.readdirSync(dir).filter((f) => f.endsWith('.json') && f !== CONFIG_FILE).sort() : []; } catch { names = []; }
+  // Without the lab's Real hosts the leak check cannot judge a file: replay none of them.
+  if (names.length && !hasRealHosts(config.realHosts)) { issues.push(`${CONFIG_FILE}: ${NO_REAL_HOSTS}; recordings ignored`); names = []; }
   for (const file of names) {
     let rec;
     let size = 0;

@@ -460,3 +460,20 @@ test('S4 an email percent-encoded more than once is scrubbed and found', () => {
   const bad = structuredClone(rec); bad.hops[1].request.url = `https://mcp.example/cb?login_hint=${twice}`;
   assert.ok(findLeaks(bad, OPTS).some((l) => /email/.test(l)));
 });
+
+test('S5 an empty realHosts is refused by the scrubber, the capture route and replay', async () => {
+  for (const realHosts of [[], undefined, ['  ']]) {
+    assert.throws(() => scrubRun(rawRun(), { ...OPTS, realHosts }), (e) => e instanceof ScrubError && /realHosts/.test(e.message));
+  }
+  const cap = createCapture({ mode: () => 'real', hosted: () => false, scrub: { ...OPTS, realHosts: [] } });
+  cap.hold('UC8', rawRun());
+  const r = await cap.handle({ method: 'POST', body: { useCase: 'UC8' } });
+  assert.equal(r.status, 422);
+  assert.match(r.body.error, /realHosts/);
+  const rec = scrubRun(rawRun(), OPTS);
+  const dir = labWith([rec]);
+  writeRec(dir, 'recordings.config.json', { cast: CAST, realHosts: [] });
+  const rp = loadRecordings({ dir, labVersion: '1.4.0', now: () => day(1), env: {} });
+  assert.equal(rp.find('UC8', rec.params), null);
+  assert.match(rp.doctorChecks().map((c) => c.detail).join('\n'), /realHosts/);
+});
