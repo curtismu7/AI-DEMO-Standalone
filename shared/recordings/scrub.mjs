@@ -5,7 +5,7 @@
 // Allow-list, fail closed: every JWT is re-issued with allow-listed claims, kid "recorded" and an invalid signature; every identifier gets one
 // stable fake; times are stored relative to the run's start; `redact` (tokens: 'redact') runs on the rest. If anything real-looking is left,
 // scrubRun throws a ScrubError with the reason and returns nothing.
-import { redact } from '../hop-detail/hopDetail.mjs';
+import { redact, WRITE_ONLY, TOKEN_KEYS } from '../hop-detail/hopDetail.mjs';
 
 export const FORMAT = 'recording/1';
 export const RECORDED_KID = 'recorded';
@@ -17,7 +17,7 @@ export const DEFAULT_CAST = Object.freeze([{ name: 'Alex Morgan', email: 'alex.m
 export const AUTH_PLACEHOLDER = 'auth.pingone.example';
 export const GATEWAY_PLACEHOLDER = 'gateway.example';
 // Hosts that are always Real: PingOne and Ping Identity domains. A lab adds its own (gateway, MCP, API hosts) with realHosts.
-const REAL_HOST_PATTERNS = [/(^|\.)pingone\.(com|eu|ca|asia|com\.au|sg)$/i, /(^|\.)pingidentity\.(com|cloud|eu)$/i, /(^|\.)ping-eng\.com$/i];
+const REAL_HOST_PATTERNS = [/(^|\.)pingone\.(com|eu|ca|asia|com\.au|sg)$/i, /(^|\.)pingidentity\.(com|cloud|eu)$/i, /(^|\.)ping-eng\.com$/i, /(^|\.)ping-devops\.com$/i, /(^|\.)procyon\.ai$/i];
 
 const JWT_IN_TEXT = /eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g;
 const JWT_WHOLE = /^eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*$/;
@@ -30,12 +30,58 @@ const HOSTNAME = /\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}\b/gi;
 const B64_BLOB = /[A-Za-z0-9+/_-]{24,}={0,2}/g;
 const SAFE_IP = (ip) => ip === '127.0.0.1' || ip === '0.0.0.0' || ip.startsWith('192.0.2.');
 // Keys whose string value is a person's name, or a session or device identifier (compared lower case, - and camelCase folded to _).
-const NAME_KEYS = new Set(['name', 'given_name', 'family_name', 'preferred_username', 'username', 'user_name', 'display_name', 'full_name', 'nickname', 'first_name', 'last_name']);
+const NAME_KEYS = new Set(['name', 'given_name', 'family_name', 'preferred_username', 'username', 'user_name', 'display_name', 'full_name', 'nickname', 'first_name', 'last_name',
+  'user', 'owner', 'customer', 'passenger', 'traveller', 'traveler', 'holder', 'account_holder']);
+// Keys whose string value is an identifier: every non-placeholder value gets a stable placeholder UUID (one per value, in text too).
+const ID_KEYS = new Set(['sub', 'client_id', 'azp', 'user_id', 'userid', 'uid']);
+// A Node rawHeaders-style flat array: name, value, name, value.
+const RAW_HEADER_KEYS = new Set(['raw_headers', 'raw_trailers']);
+// Key names that hold a credential (the run-observability masker's key rule), beyond hop-detail's WRITE_ONLY and TOKEN_KEYS.
+const SECRET_KEY = /(secret|token|password|passwd|authorization|api[-_]?key|private[-_]?key|credential|cookie|assertion|code_verifier|session[-_]?id|jsessionid|phpsessid)/i;
+const NOT_SECRET_KEYS = new Set(['token_type', 'token_endpoint', 'token_endpoint_auth_method', 'authorization_details', 'authorization_endpoint', 'tokens', 'token_count', 'max_tokens', 'tokens_used', 'input_tokens', 'output_tokens']);
+const PLACEHOLDERS = new Set(['', '[redacted]', '[write-only]', '[redacted-jwt]']);
 const SESSION_KEYS = new Set(['sid', 'session', 'session_id', 'sessionid', 'x_session_id', 'session_token_id', 'device_id', 'device_name', 'deviceid', 'device']);
 // Time fields of a hop: epoch ms numbers or ISO strings, stored relative to the run's start.
 const TIME_KEYS = new Set(['at', 't', 'ts', 'time', 'timestamp', 'started_at', 'ended_at', 'start', 'end', 'sent_at', 'received_at']);
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 const norm = (k) => String(k).replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().replace(/-/g, '_');
+
+// Credentials in free text. The same patterns as the run-observability masker (shared/run-observability/runObservability.js MASK_RULES,
+// credential rules; recordings.test.mjs R3 feeds each of its samples to both), plus x-goog-api-key and Google API keys. Each rule's replacement
+// leaves an already-scrubbed value alone, so findLeaks can ask "would scrubbing change this?" and the answer is the leak.
+const CRED_WORDS = '(?:token|expired|invalid|missing|required|authentication|authorization|authenticate|credentials?|scheme|realm|failed|error|denied|refused)';
+const VALUE = '\\[(?:redacted|redacted-jwt|write-only)\\]|"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'|[^\\s,;&"\'}\\]]+';
+const SEP = '(["\')\\]]*\\s*[:=]\\s*)';
+const STRONG = '(?:client_secret|client_assertion|secret_key|private_key|api[_-]?key|password|passwd|passphrase|pwd|secret|assertion|code_verifier|session_id|sessionid|jsessionid|phpsessid|connect\\.sid|x-amz-security-token|x-goog-api-key|(?:access|refresh|id|subject|actor|auth|bearer|csrf)[_-]token)';
+const WEAK = '(?:token|pass|sid|session)';
+const MARK = /^\u0000RT\d+\u0000$/;
+const unq = (v) => String(v).replace(/^["']|["']$/g, '').trim();
+const safeValue = (v) => { const t = unq(v); return PLACEHOLDERS.has(t) || MARK.test(t) || /^session-\d+$/.test(t) || /^(?:Bearer|DPoP|Basic)(?:\s+(?:\[redacted(?:-jwt)?\]|\[write-only\]|\u0000RT\d+\u0000))?$/i.test(t); };
+const hide = (v) => (/^["']/.test(v) ? `${v[0]}[redacted]${v[0]}` : '[redacted]');
+const CRED_RULES = [
+  ['a credential header', /\b(authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-amz-security-token|x-auth-token|x-csrf-token|x-goog-api-key)(["']?\s*[:=]\s*["']?)([^\r\n"']*)/gi, (m, n, sep, v) => (safeValue(v) ? m : `${n}${sep}[redacted]`)],
+  ['a bearer token', new RegExp(`\\b(Bearer|DPoP|ApiKey)\\s+(?!${CRED_WORDS}\\b)[A-Za-z0-9._~+/=-]{6,}`, 'gi'), '$1 [redacted]'],
+  ['basic credentials', new RegExp(`\\bBasic\\s+(?!${CRED_WORDS}\\b)[A-Za-z0-9+/]{8,}={0,2}(?![A-Za-z0-9+/=])`, 'gi'), 'Basic [write-only]'],
+  ['an API key', /\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{8,}/g, '[redacted]'],
+  ['an API key', /\bsk-[A-Za-z0-9_-]{8,}/g, '[redacted]'],
+  ['an API key', /\bxox[abprs]-[A-Za-z0-9-]{8,}/g, '[redacted]'],
+  ['an API key', /\bgh[pousr]_[A-Za-z0-9]{20,}/g, '[redacted]'],
+  ['an API key', /\bAKIA[0-9A-Z]{16}\b/g, '[redacted]'],
+  ['an API key', /\bAIza[0-9A-Za-z_-]{30,}/g, '[redacted]'],
+  ['a secret-named value', new RegExp(`(["']?)(?<![A-Za-z0-9])(${STRONG})(?![A-Za-z0-9])${SEP}(${VALUE})`, 'gi'), (m, q, n, sep, v) => (safeValue(v) ? m : `${q}${n}${sep}${hide(v)}`)],
+  ['a secret-named value', new RegExp(`(["']?)(?<![A-Za-z0-9])(${WEAK})(?![A-Za-z0-9])(["')\\]]*=\\s*)(${VALUE})`, 'gi'), (m, q, n, sep, v) => (safeValue(v) ? m : `${q}${n}${sep}${hide(v)}`)],
+  ['a secret-named value', /("(?:token|pass|sid|session)"\s*:\s*)("(?:[^"\\]|\\.)*")/gi, (m, pfx, v) => (safeValue(v) ? m : `${pfx}"[redacted]"`)],
+];
+const scrubCreds = (s) => CRED_RULES.reduce((out, [, re, r]) => out.replace(re, r), s);
+// Percent-encoded runs (login_hint=dana%40corp.example): decoded, scrubbed and re-encoded; scanned decoded too.
+// One pass over runs of URL characters (linear: a quantified %XX pattern backtracks quadratically on long text); only runs holding a %XX count.
+const PCT_RUN = /[A-Za-z0-9._~!*'()+%-]+/g;
+const PCT = /%[0-9A-Fa-f]{2}/;
+const pctDecode = (m) => { if (!PCT.test(m)) return m; try { return decodeURIComponent(m); } catch { return m; } };
+// Base64 blobs that decode to UTF-8 text (any script, no control characters) are scanned too.
+const UTF8 = new TextDecoder('utf-8', { fatal: true });
+const blobText = (blob) => { try { const t = UTF8.decode(Buffer.from(blob.replace(/-/g, '+').replace(/_/g, '/'), 'base64')); return /^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f�]{8,}$/u.test(t) ? t : ''; } catch { return ''; } };
+const secretKey = (k) => WRITE_ONLY.has(k) || TOKEN_KEYS.has(k) || (SECRET_KEY.test(k) && !NOT_SECRET_KEYS.has(k));
 
 export class ScrubError extends Error {
   constructor(message) { super(message); this.name = 'ScrubError'; }
@@ -107,17 +153,20 @@ function makeFaker(opts) {
 }
 
 // Collect the person names a run holds (name keys and name claims, also inside tokens), so they are replaced in free text too.
-function collectNames(value, out, key = '', depth = 0) {
+// Also collect the non-UUID identifiers under id keys (sub "cmuir", client_id "ai-demo-client") for the same reason.
+function collectNames(value, out, key = '', depth = 0, ids = new Set()) {
   if (depth > 40 || value == null) return;
   if (typeof value === 'string') {
-    if (NAME_KEYS.has(norm(key)) && value.trim() && !value.includes('@')) out.add(value.trim());
-    for (const t of value.match(JWT_IN_TEXT) || []) { const d = decodeJwt(t); if (d) collectNames(d.payload, out, '', depth + 1); }
+    const k = norm(key);
+    if (NAME_KEYS.has(k) && value.trim() && !value.includes('@')) out.add(value.trim());
+    if (ID_KEYS.has(k) && value.trim().length >= 3 && !UUID_ONE.test(value) && !PLACEHOLDER_UUID.test(value)) ids.add(value.trim());
+    for (const t of value.match(JWT_IN_TEXT) || []) { const d = decodeJwt(t); if (d) collectNames(d.payload, out, '', depth + 1, ids); }
     const s = value.trim();
-    if ((s.startsWith('{') && s.endsWith('}')) || (s.startsWith('[') && s.endsWith(']'))) { try { collectNames(JSON.parse(s), out, '', depth + 1); } catch { /* text */ } }
+    if ((s.startsWith('{') && s.endsWith('}')) || (s.startsWith('[') && s.endsWith(']'))) { try { collectNames(JSON.parse(s), out, '', depth + 1, ids); } catch { /* text */ } }
     return;
   }
-  if (Array.isArray(value)) { for (const v of value) { if (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string') collectNames(v[1], out, v[0], depth + 1); else collectNames(v, out, '', depth + 1); } return; }
-  if (typeof value === 'object') for (const [k, v] of Object.entries(value)) collectNames(v, out, k, depth + 1);
+  if (Array.isArray(value)) { for (const v of value) { if (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string') collectNames(v[1], out, v[0], depth + 1, ids); else collectNames(v, out, '', depth + 1, ids); } return; }
+  if (typeof value === 'object') for (const [k, v] of Object.entries(value)) collectNames(v, out, k, depth + 1, ids);
 }
 
 // Names: full names first; each part of a full name maps to the same part of its persona, so "Dana" follows "Dana Whitfield".
@@ -152,18 +201,24 @@ export function scrubRun(raw, opts = {}) {
   const startMs = Number.isFinite(raw.startedAt) ? raw.startedAt : times.length ? Math.min(...times) : Date.now();
   const startSec = Math.floor(startMs / 1000);
   const names = new Set(opts.names || []);
-  collectNames({ hops: raw.hops, reply: raw.reply }, names);
+  const ids = new Set();
+  collectNames({ hops: raw.hops, reply: raw.reply }, names, '', 0, ids);
   const nameSwaps = nameTable(names, fake);
+  const idList = [...ids].sort((a, b) => b.length - a.length);
+  const fakeId = (v) => (PLACEHOLDER_UUID.test(v) ? v : fake.uuid(UUID_ONE.test(v) ? v.toLowerCase() : v.trim()));
 
-  // Identifiers in free text: emails, UUIDs, Real hosts, IPv4 addresses, then known names.
-  const text = (s) => {
+  // Identifiers in free text: percent-encoded runs first (decoded, scrubbed, re-encoded), then emails, UUIDs, Real hosts, IPv4 addresses,
+  // known ids, known names, and credentials.
+  const plain = (s) => {
     let out = s.replace(EMAIL, (e) => (isCastEmail(e, castEmails(castOf(opts))) ? e : fake.email(e.toLowerCase())));
     out = out.replace(UUID, (u) => (PLACEHOLDER_UUID.test(u) ? u : fake.uuid(u.toLowerCase())));
     out = out.replace(HOSTNAME, (h) => (hostIsReal(h, opts.realHosts) ? fake.host(h) : h));
     out = out.replace(IPV4, (ip) => (SAFE_IP(ip) ? ip : fake.ip(ip)));
+    for (const id of idList) out = out.replace(new RegExp(`(?<![A-Za-z0-9_-])${escapeRe(id)}(?![A-Za-z0-9_-])`, 'g'), () => fakeId(id));
     for (const [real, f] of nameSwaps) out = out.replace(new RegExp(`(?<![A-Za-z])${escapeRe(real)}(?![A-Za-z])`, 'g'), f);
-    return out;
+    return scrubCreds(out);
   };
+  const text = (s) => plain(s.replace(PCT_RUN, (m) => { const d = pctDecode(m); if (d === m) return m; const o = plain(d); return o === d ? m : encodeURIComponent(o); }));
 
   const claims = (payload, depth) => {
     const out = {};
@@ -187,6 +242,21 @@ export function scrubRun(raw, opts = {}) {
   function walk(value, key = '', depth = 0) {
     if (depth > 40) return '[too deep]';
     const k = norm(key);
+    // The key decides first, whatever the value's type: a secret under an object, an array or a number is still a secret.
+    if (WRITE_ONLY.has(k)) return value == null || value === '' ? value : '[write-only]';
+    if (SESSION_KEYS.has(k) && (typeof value === 'string' || typeof value === 'number') && String(value).trim()) return fake.session(String(value));
+    if (secretKey(k)) {
+      if (value == null || value === '') return value;
+      if (typeof value === 'string' && JWT_WHOLE.test(value)) { const r = tok(value); return r || '[redacted-jwt]'; }
+      const bearer = typeof value === 'string' && /^(bearer|dpop)\s+(\S+)$/i.exec(value);
+      if (bearer && JWT_WHOLE.test(bearer[2])) { const r = tok(bearer[2]); return r ? `${bearer[1]} ${r}` : `${bearer[1]} [redacted-jwt]`; }
+      if (k === 'authorization' || k === 'proxy_authorization') return redact(value, key, 'redact');
+      return TOKEN_KEYS.has(k) || /token|cookie|session|assertion|sid/.test(k) ? '[redacted]' : '[write-only]';
+    }
+    if (ID_KEYS.has(k) && typeof value === 'string' && value.trim() && !JWT_WHOLE.test(value)) return fakeId(value);
+    if (RAW_HEADER_KEYS.has(k) && Array.isArray(value) && value.length % 2 === 0 && value.every((x) => typeof x === 'string')) {
+      return value.map((v, i) => (i % 2 === 0 ? v : walk(v, value[i - 1], depth + 1)));
+    }
     if (typeof value === 'number') return TIME_KEYS.has(k) && value > 1e11 ? value - startMs : value;
     if (typeof value !== 'string') {
       if (Array.isArray(value)) return value.map((v) => (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' ? [v[0], walk(v[1], v[0], depth + 1)] : walk(v, '', depth + 1)));
@@ -244,11 +314,14 @@ export function findLeaks(recording, opts = {}) {
     for (const e of s.match(EMAIL) || []) if (!isCastEmail(e, cast)) leaks.add(`${where}: an email outside the cast`);
     for (const h of s.match(HOSTNAME) || []) if (hostIsReal(h, opts.realHosts)) leaks.add(`${where}: a Real host`);
     for (const ip of s.match(IPV4) || []) if (!SAFE_IP(ip)) leaks.add(`${where}: an IP address that is not a placeholder`);
+    for (const [kind, re, r] of CRED_RULES) if (bare.replace(re, r) !== bare) leaks.add(`${where}: ${kind} (credential)`);
     if (depth < 2) {
+      // Percent-encoded text is scanned decoded as well.
+      for (const m of bare.match(PCT_RUN) || []) { const d = pctDecode(m); if (d !== m) scanText(d, where, depth + 1, leaks); }
       // A base64 blob that decodes to text is scanned too: a token or an id inside it would otherwise slip through.
       for (const blob of bare.match(B64_BLOB) || []) {
-        const dec = Buffer.from(blob.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
-        if (!/^[\x09\x0a\x0d\x20-\x7e]{8,}$/.test(dec)) continue; // not text
+        const dec = blobText(blob);
+        if (!dec) continue;
         const inner = new Set();
         scanText(dec, where, depth + 1, inner);
         if (inner.size || dec.includes('eyJ')) leaks.add(`${where}: an encoded blob holds a token or an identifier`);
@@ -257,11 +330,24 @@ export function findLeaks(recording, opts = {}) {
     const hits = (opts.forbidden || []).filter((f) => f && s.includes(f)).length;
     if (hits) leaks.add(`${where}: forbidden string (${hits} hit${hits > 1 ? 's' : ''})`);
   };
-  const visit = (v, where, depth = 0) => {
+  // What a secret-named key may hold after scrubbing.
+  const scrubbedSecret = (v, k) => v == null || (typeof v === 'string' && (PLACEHOLDERS.has(v) || isReissued(v) || safeValue(v.replace(JWT_IN_TEXT, (t) => (isReissued(t) ? '\u0000RT0\u0000' : t)))
+    || (SESSION_KEYS.has(k) && /^session-\d+$/.test(v))));
+  const visit = (v, where, depth = 0, k = '') => {
     if (depth > 60) return;
+    if (k && WRITE_ONLY.has(k) && !(v == null || v === '' || v === '[write-only]')) found.add(`${where}: a secret under a secret-named key (credential)`);
+    else if (k && SESSION_KEYS.has(k) && v != null && v !== '' && !/^session-\d+$/.test(String(v))) found.add(`${where}: a session id that is not a placeholder (credential)`);
+    else if (k && !SESSION_KEYS.has(k) && secretKey(k) && !scrubbedSecret(v, k)) found.add(`${where}: a secret under a secret-named key (credential)`);
+    if (k && ID_KEYS.has(k) && typeof v === 'string' && v.trim() && !PLACEHOLDER_UUID.test(v)) found.add(`${where}: an identifier that is not a placeholder (${k})`);
     if (typeof v === 'string') { scanText(v, where); return; }
-    if (Array.isArray(v)) { v.forEach((x, i) => visit(x, `${where}[${i}]`, depth + 1)); return; }
-    if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { scanText(k, `${where}.${safeKey(k)} (key)`); visit(x, `${where}.${safeKey(k)}`, depth + 1); }
+    if (typeof v === 'number') return;
+    if (Array.isArray(v)) {
+      const flat = RAW_HEADER_KEYS.has(k) && v.length % 2 === 0 && v.every((x) => typeof x === 'string');
+      v.forEach((x, i) => visit(x, `${where}[${i}]`, depth + 1, flat && i % 2 ? norm(v[i - 1]) : Array.isArray(x) ? '' : ''));
+      if (!flat) v.forEach((x, i) => { if (Array.isArray(x) && x.length === 2 && typeof x[0] === 'string') visit(x[1], `${where}[${i}][1]`, depth + 1, norm(x[0])); });
+      return;
+    }
+    if (v && typeof v === 'object') for (const [kk, x] of Object.entries(v)) { scanText(kk, `${where}.${safeKey(kk)} (key)`); visit(x, `${where}.${safeKey(kk)}`, depth + 1, norm(kk)); }
   };
   visit(recording, 'recording');
   // Re-issued tokens: the payload must hold allow-listed claims only.

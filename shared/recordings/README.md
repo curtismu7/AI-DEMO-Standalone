@@ -38,7 +38,8 @@ app.post("/api/recordings/capture", capture.route);                          // 
 ```
 
 - `cast` is the lab's personas (`shared/brand`). Each real email and name maps to a persona.
-- `realHosts` lists the hosts that must never appear. PingOne and Ping Identity domains are always included.
+- `realHosts` lists the hosts that must never appear, and it is required: `check-recordings` fails a folder whose config lists none. PingOne, Ping Identity, `ping-eng.com`, `*.ping-devops.com` and `procyon.ai` are always included.
+- Secrets are judged by key before value: a `client_secret`, `private_key` or `password` is `[write-only]` whatever its type (string, number, object, array), and a Node `rawHeaders` array is read as name/value pairs. Opaque credentials in text (Bearer, Basic, API-key prefixes, `x-goog-api-key`, `x-amz-security-token`, `name=value` secrets) use the run-observability masker's patterns. `sub`, `act.sub`, `client_id`, `azp` and `user_id` always get placeholder UUIDs; a name under a `user`/`owner`/`customer` key becomes a cast persona. Percent-encoded text and UTF-8 base64 blobs are scrubbed and scanned decoded.
 - `extraClaims` lists claims the lab needs kept beyond the allow-list.
 
 ## Rules the code keeps

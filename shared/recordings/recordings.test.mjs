@@ -292,3 +292,90 @@ test('AC4 the raw run is gone after Start over or a restart; a run in flight, an
   assert.match(r.body.error, /refused/);
   assert.equal(r.headers['Content-Disposition'], undefined, 'no download');
 });
+
+// ---------- Review fixes (2026-12-07): each case failed before its fix ----------
+import { EventEmitter } from 'node:events';
+import { createMasker } from '../run-observability/runObservability.js';
+
+const withBody = (body) => { const r = rawRun(); r.hops[1].response.body = body; return r; };
+
+test('R1 a secret under a non-string value is write-only, and findLeaks flags it if one gets through', () => {
+  const rec = scrubRun(withBody({ private_key: { kty: 'RSA', d: 'priv-exp-AbCdEf123456' }, client_secret: ['s3cr3t-in-array'], password: 12345678, refresh_token: { value: 'opaque-r-1' } }), OPTS);
+  const b = rec.hops[1].response.body;
+  assert.equal(b.private_key, '[write-only]');
+  assert.equal(b.client_secret, '[write-only]');
+  assert.equal(b.password, '[write-only]');
+  assert.equal(b.refresh_token, '[redacted]');
+  for (const planted of [{ private_key: { kty: 'RSA', d: 'x' } }, { client_secret: ['s'] }, { password: 12345678 }, { refresh_token: { value: 'opaque' } }]) {
+    const bad = structuredClone(rec);
+    bad.hops[1].response.body = planted;
+    assert.ok(findLeaks(bad, OPTS).some((l) => /secret|credential/.test(l)), JSON.stringify(Object.keys(planted)));
+  }
+});
+
+test('R2 a percent-encoded email is scrubbed, and findLeaks finds one in a planted recording', () => {
+  const enc = encodeURIComponent(PERSON); // dana.whitfield%40corp.example-real.com
+  const raw = rawRun();
+  raw.hops[0].request.url += `?login_hint=${enc}`;
+  const rec = scrubRun(raw, OPTS);
+  assert.ok(!JSON.stringify(rec).includes(enc));
+  assert.match(rec.hops[0].request.url, /login_hint=emma\.hartley%40pingair\.example/);
+  const bad = structuredClone(rec);
+  bad.reply += ` ?login_hint=${enc}`;
+  assert.ok(findLeaks(bad, OPTS).some((l) => /email/.test(l)));
+});
+
+test('R3 opaque credentials: Google and AWS headers, a Node rawHeaders array, Bearer <opaque> in text, and each masker pattern', () => {
+  const rec = scrubRun(withBody({ headers: { 'x-goog-api-key': 'AIzaSyD-made-up-key-1234567890abcdefghij', 'x-amz-security-token': 'FwoGZXIvYXdzEMadeUp1234567890' },
+    rawHeaders: ['Cookie', 'PF=madeupcookievalue123', 'X-Api-Key', 'sk-ant-madeup-0123456789abcdef', 'Accept', 'application/json'], note: 'retry with Bearer opaqueTokenValue123456 later' }), OPTS);
+  const b = rec.hops[1].response.body;
+  const text = JSON.stringify(b);
+  for (const s of ['AIzaSy', 'FwoGZX', 'madeupcookie', 'sk-ant', 'opaqueTokenValue']) assert.ok(!text.includes(s), s);
+  assert.equal(b.rawHeaders[4], 'Accept');
+  assert.equal(b.rawHeaders[5], 'application/json');
+  // every credential sample the run-observability masker hides, scrub hides too, and findLeaks flags it raw
+  const samples = ['authorization: Basic dXNlcjpwYXNzd29yZA==', 'cookie: JSESSIONID=abc123def456', 'Bearer abcdefghijkl123', 'sk_live_abcdefgh12345678', 'sk-abcdefgh12345678', 'xoxb-1234567890-abcdefgh', 'ghp_abcdefghijklmnopqrstuvwx1234', 'AKIAABCDEFGHIJKLMNOP', 'client_secret=hunter2hunter2', 'api_key: "k-123456789"', 'x-goog-api-key: AIzaSyD-made-up-key-1234567890abcdefghij'];
+  const { mask } = createMasker();
+  for (const s of samples) {
+    if (!s.startsWith('x-goog')) assert.notEqual(mask(s), s, `the masker hides ${s}`);
+    const out = scrubRun({ ...rawRun(), reply: `see ${s} here` }, OPTS).reply;
+    assert.ok(findLeaks({ format: 'recording/1', useCase: 'X', params: {}, recordedAt: '2026-12-07', hops: [{ n: s }] }, OPTS).length > 0, `findLeaks flags ${s}`);
+    assert.deepEqual(findLeaks({ format: 'recording/1', useCase: 'X', params: {}, recordedAt: '2026-12-07', hops: [{ n: out }] }, OPTS), [], `scrubbed ${s} -> ${out}`);
+  }
+});
+
+test('R4 ping-devops.com and procyon.ai are Real hosts; check-recordings fails a folder with no realHosts', () => {
+  const raw = rawRun();
+  raw.hops[1].request.url = 'https://local.ping-devops.com:8443/x';
+  raw.reply += ' via api.procyon.ai';
+  const rec = scrubRun(raw, OPTS);
+  assert.ok(!JSON.stringify(rec).includes('ping-devops') && !JSON.stringify(rec).includes('procyon'));
+  for (const h of ['https://local.ping-devops.com/x', 'https://api.procyon.ai/x']) {
+    const bad = structuredClone(rec); bad.hops[1].request.url = h;
+    assert.ok(findLeaks(bad, OPTS).some((l) => /Real host/.test(l)), h);
+  }
+  const text = JSON.stringify(rec);
+  assert.match(checkRecordings([{ file: 'uc8.json', text }], { cast: CAST, realHosts: [] }).fails.join(), /realHosts/);
+  assert.match(checkRecordings([{ file: 'uc8.json', text }], { cast: CAST }).fails.join(), /realHosts/);
+});
+
+test('R5 non-UUID identifiers get stable fakes: sub, act.sub, client_id, azp; a name under a user key becomes the persona', () => {
+  const sec = Math.floor(START / 1000);
+  const raw = rawRun();
+  raw.hops[0].response.body.access_token = jwt({ sub: 'cmuir', client_id: 'ai-demo-client', azp: 'ai-demo-client', act: { sub: 'agent-bot-7' }, iat: sec, authorization_details: [{ type: 'booking', user: 'Dana Whitfield' }] });
+  raw.reply = 'Done for cmuir via ai-demo-client.';
+  const rec = scrubRun(raw, OPTS);
+  const p = decode(rec.hops[0].response.body.access_token).p;
+  for (const k of ['sub', 'client_id', 'azp']) assert.ok(isPlaceholderUuid(p[k]), `${k}=${p[k]}`);
+  assert.equal(p.client_id, p.azp, 'the same value keeps the same fake');
+  assert.ok(isPlaceholderUuid(p.act.sub));
+  assert.equal(p.authorization_details[0].user, 'Emma Hartley');
+  assert.ok(!JSON.stringify(rec).includes('cmuir') && !JSON.stringify(rec).includes('ai-demo-client') && !JSON.stringify(rec).includes('agent-bot-7'));
+  const bad = structuredClone(rec); bad.hops[0].response.body.extra = { sub: 'cmuir' };
+  assert.ok(findLeaks(bad, OPTS).some((l) => /identifier/.test(l)));
+});
+
+test('R6 a base64 blob of UTF-8 text is decoded and scanned', () => {
+  const blob = Buffer.from(`café — reçu pour ${PERSON}`, 'utf8').toString('base64');
+  assert.throws(() => scrubRun(withBody({ blob }), OPTS), (e) => e instanceof ScrubError && /encoded blob/.test(e.message));
+});

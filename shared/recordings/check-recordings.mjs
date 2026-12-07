@@ -18,6 +18,10 @@ export function checkRecordings(files, opts = {}) {
   const fails = [];
   const warns = [];
   const now = opts.now instanceof Date ? opts.now : new Date();
+  // Without the lab's own Real hosts a recording could keep one: the scan cannot pass a folder it cannot judge.
+  if (files.length && !(Array.isArray(opts.realHosts) && opts.realHosts.some((h) => String(h).trim()))) {
+    fails.push(`${CONFIG_FILE}: realHosts is empty: list the hosts this lab calls in Real (its gateway and API hosts) so the scan can find them`);
+  }
   for (const { file, text } of files) {
     let rec;
     try { rec = JSON.parse(text); } catch { fails.push(`${file}: not valid JSON`); continue; }
