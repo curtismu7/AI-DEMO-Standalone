@@ -7,6 +7,7 @@ import SiteHome, { promptSet } from "./SiteHome";
 import useStartView from "./useStartView";
 import ViewSwitch from "./ViewSwitch";
 import { ConsumerViewContext, SKIN } from "./consumerView";
+import useAutoStory from "../story/useAutoStory.js";
 import "./consumer.css";
 
 // How the three views fit together (criterion 29; one change, one file): the lab's site with the agent in a corner panel, the same agent on a full
@@ -25,6 +26,10 @@ import "./consumer.css";
 //     details      (slot) => the lab's details page, with `slot` where the agent + evidence layout goes (an element is also accepted when it renders
 //                  <AgentSlot /> itself)
 //     overlays     sign-in, phone, mode notice: rendered in every view
+//     story        auto Story (shared/story, spec docs/specs/2026-12-07-auto-story.md): { runHops() -> the hops of the run on screen, held (the run waits
+//                  at a hold), answerHold(approve) (Mock Play only), mode ('mock' | 'real'; anything else is Real), modeKnown (true once the lab has read
+//                  its mode: Story never starts before), overrides? }. Given, Story's Demo | Story control is top-menu
+//                  T2 and the walk drives these views (needs shared/story vendored beside agent-run); left out, no Story.
 //
 // The agent is mounted ONCE, at a fixed place in this tree, and portalled into whichever view is on screen (the AgentColumn trick), so switching views
 // never re-mounts it: the conversation, a draft, the steps choice and the run all stay. The words of the switch live here.
@@ -35,7 +40,7 @@ export function AgentSlot() {
   return <div className="ca-slot" ref={attach} data-testid="ca-agent-slot" />;
 }
 
-export default function ConsumerViews({ labId, site = {}, user, prompts = [], busy = false, onAsk, shellBar = {}, agent, layoutProps = {}, details, overlays = null, greeting }) {
+export default function ConsumerViews({ labId, site = {}, user, prompts = [], busy = false, onAsk, shellBar = {}, agent, layoutProps = {}, details, overlays = null, greeting, story = null }) {
   const [view, setView] = useStartView(labId);
   const back = useRef(view === "full" ? "full" : "site"); // the consumer look the visitor left for the details page
   const [open, setOpen] = useState(true);
@@ -69,6 +74,9 @@ export default function ConsumerViews({ labId, site = {}, user, prompts = [], bu
     sheet: <ViewSwitch details={!consumer} onSwitch={toggle} sheet />,
   };
   const slot = <AgentSlot />;
+  // Auto Story drives these views through this interface only: a view switch is setView, never a re-run (criterion 29.1).
+  const auto = useAutoStory({ labId, site, prompts, enabled: !!story, overrides: story?.overrides,
+    api: { view, setView: go, sendPrompt: ask, answerHold: story?.answerHold, runHops: story?.runHops, busy, held: story?.held, mode: story?.mode ?? shellBar.mode?.value, modeKnown: story?.modeKnown, open: () => setOpen(true) } });
 
   let page;
   if (view === "site") {
@@ -91,10 +99,11 @@ export default function ConsumerViews({ labId, site = {}, user, prompts = [], bu
   return (
     <ConsumerViewContext.Provider value={ctx}>
       <SlotAttach.Provider value={put}>
-      <ShellBar {...shellBar} nav={nav} extra={extra} />
+      <ShellBar {...shellBar} nav={nav} extra={extra} demoStory={story ? auto.demoStory : shellBar.demoStory} />
       <div className="ca-view" data-ca-view={view} key={view}>{page}</div>
       {host && createPortal(<AgentRunLayout {...layoutProps} labId={layoutProps.labId ?? labId} agent={agent} evidence={evidence} />, host)}
       {overlays}
+      {auto.bar}
       </SlotAttach.Provider>
     </ConsumerViewContext.Provider>
   );
