@@ -360,3 +360,13 @@ test('phrases: "holds the call until a person approves" only while the hop is he
     assert.match(held.text, /holds the call until a person approves/);
   }
 });
+
+test('runOutcome: "narrowed" only when a hop proves it (a scope that lost values in claimDiff); a narrowed tag alone says allowed', () => {
+  assert.equal(runOutcome(UC1_RUN, 'narrowed'), 'narrowed', 'UC1 exchanges five scopes for accounts:read');
+  const plain = UC1_RUN.map(({ claimDiff, scope, ...h }) => h);   // eslint-disable-line no-unused-vars
+  assert.equal(runOutcome(plain, 'narrowed'), 'allowed', 'no proof on the run');
+  const same = UC1_RUN.map((h) => (h.claimDiff ? { ...h, claimDiff: { ...h.claimDiff, after: { ...h.claimDiff.after, scope: h.claimDiff.before.scope } } } : h));
+  assert.equal(runOutcome(same, 'narrowed'), 'allowed', 'scope unchanged');
+  const wider = UC1_RUN.map((h) => (h.claimDiff ? { ...h, claimDiff: { ...h.claimDiff, before: { ...h.claimDiff.before, scope: 'openid' }, after: { ...h.claimDiff.after, scope: 'openid accounts:read' } } } : h));
+  assert.equal(runOutcome(wider, 'narrowed'), 'allowed', 'a wider scope is not narrowed');
+});

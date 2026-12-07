@@ -53,7 +53,14 @@ export function runOutcome(hops, tag) {
   if (r.some((h) => h.verdict === 'deny')) return 'refused';
   if (r.some((h) => h.verdict === 'error')) return 'failed';
   if (r.some((h) => h.verdict === 'held' || h.verdict === 'obligation')) return 'held';
-  return tag === 'narrowed' ? 'narrowed' : 'allowed';
+  return tag === 'narrowed' && r.some(narrowsScope) ? 'narrowed' : 'allowed';   // the tag alone never says narrowed: a hop must prove it
+}
+// A hop proves narrowing when its claimDiff's scope after the step is a strict subset of the scope before it.
+const scopes = (v) => new Set(String(v ?? '').split(/\s+/).filter(Boolean));
+function narrowsScope(h) {
+  const d = h?.claimDiff; if (!d || typeof d !== 'object') return false;
+  const before = scopes(d.before?.scope); const after = scopes(d.after?.scope);
+  return before.size > 0 && after.size < before.size && [...after].every((x) => before.has(x));
 }
 // The hop that decided the run: the last refusal, failure or hold; else the last hop with a decision; else the last gateway or policy hop; else the last hop.
 export function decidingHop(hops) {
