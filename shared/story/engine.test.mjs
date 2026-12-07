@@ -29,7 +29,7 @@ function clock() {
   };
 }
 
-function rig({ mode = 'real', present = ['#input', '#who', '#close'], store = null, steps: over = null } = {}) {
+function rig({ mode = 'real', present = ['#input', '#who', '#close'], store = null, steps: over = null, sendTimeoutMs } = {}) {
   const clk = clock();
   const calls = []; const overlay = { cap: (o) => calls.push(['cap', o]), slide: (o) => calls.push(['slide', o]), clear: () => calls.push(['clear']), scrollSlide: () => calls.push(['scroll']), proof: (o) => calls.push(['proof', o]), rail: (o) => calls.push(['rail', o]) };
   const here = new Set(present);
@@ -58,7 +58,7 @@ function rig({ mode = 'real', present = ['#input', '#who', '#close'], store = nu
     { key: 'p_mcp', type: 'bubble', trigger: 'frame', target: '#mcp', modes: ['real'] },
     { key: 'closing', type: 'slide', trigger: 'load' },
   ];
-  const story = createStory({ steps, captions, overlay, host, store, prefix: 't', timers: clk, waitTimeoutMs: 1000 });
+  const story = createStory({ steps, captions, overlay, host, store, prefix: 't', timers: clk, waitTimeoutMs: 1000, sendTimeoutMs });
   const last = (kind) => [...calls].reverse().find((c) => c[0] === kind)?.[1];
   return { story, host, clk, calls, last, here, captions };
 }
@@ -247,6 +247,139 @@ test('the speed is remembered, only valid names are accepted, and blocked storag
 test('the slide image is passed only when the host supplies one; the repo ships none', async () => {
   const r = rig(); await go(r.story.start()); assert.equal(r.last('slide').image, null);
   const r2 = rig(); r2.host.assetUrl = (n) => `/assets/${n}`; await go(r2.story.start()); assert.equal(r2.last('slide').image, '/assets/shot.jpg');
+});
+
+test('Play waits for an async press action before advancing (no covered evidence)', async () => {
+  let release; const pending = new Promise((resolve) => { release = resolve; });
+  const r = rig(); r.host.send = (s) => { r.host.sent.push(s.key); return pending; };
+  await r.story.start(); await go(r.story.next()); r.story.setSpeed('faster');
+  r.story.play(); await r.clk.advance(4500); await tick();
+  assert.equal(r.story.state().key, 'p_prompt', 'not the next caption while the press is still settling');
+  release(); await tick(); await tick();
+  assert.equal(r.story.state().key, 'p_handoff', 'the following run step begins only after the press settles');
+  assert.equal(r.story.state().status, 'waiting');
+});
+
+test('Pause, manual input, Next or Back during an awaited Play press never advances afterward', async () => {
+  for (const control of ['pause', 'manualInput', 'next', 'back']) {
+    let release; const pending = new Promise((resolve) => { release = resolve; });
+    const r = rig(); r.host.send = (s) => { r.host.sent.push(s.key); return pending; };
+    await r.story.start(); await go(r.story.next()); r.story.setSpeed('faster');
+    r.story.play(); await r.clk.advance(4500); await tick();
+    r.story[control](); await tick();
+    if (control === 'next') { r.host.finishRun(true); await tick(); }
+    const before = r.story.state();
+    const expected = { pause: 'p_prompt', manualInput: 'p_prompt', next: 'p_handoff', back: 'opening' };
+    assert.equal(before.key, expected[control]);
+    release(); await tick(); await tick();
+    assert.equal(r.story.state().key, before.key, `${control}: the late press completion does not move the viewer off this step`);
+    assert.equal(r.story.state().playing, before.playing);
+    assert.equal(r.story.state().paused, before.paused);
+  }
+});
+
+test('Pause, Resume, or manual stop then Play cannot revive an old awaited press', async () => {
+  for (const started of [false, true]) for (const control of ['pause', 'manualInput']) {
+    let release; const pending = new Promise((resolve) => { release = resolve; });
+    const r = rig(); r.host.send = (s) => { r.host.sent.push(s.key); if (started) r.host.starts += 1; return pending; };
+    await r.story.start(); await go(r.story.next()); r.story.setSpeed('faster');
+    r.story.play(); await r.clk.advance(4500); await tick();
+    r.story[control]();
+    if (control === 'pause') { await r.clk.advance(4500); await tick(); }
+    if (control === 'pause') r.story.resume(); else if (control === 'manualInput') r.story.play();
+    await r.clk.advance(4500); await tick();
+    assert.deepEqual(r.host.sent, ['p_prompt'], `${control}: a restarted hold cannot duplicate the pending press`);
+    assert.equal(r.story.state().status, 'showing', `${control}: Play cannot start the run wait before the original send settles`);
+    assert.equal(r.story.state().key, 'p_prompt', `${control}: a host-confirmed send still waits at its prompt`);
+    assert.equal(r.story.state().playing, false, `${control}: an old hold leaves the restarted session paused`);
+    release(); await tick(); await tick();
+    assert.equal(r.story.state().status, 'showing', `${control}: the original completion cannot start a late run wait`);
+    assert.equal(r.story.state().key, 'p_prompt', `${control}: the original send completion stays stale`);
+    assert.equal(r.story.state().playing, false, `${control}: the original completion cannot revive Play`);
+    if (started) { await go(r.story.next()); assert.equal(r.story.state().status, 'waiting', `${control}: normal Next starts the confirmed run wait`); }
+    assert.deepEqual(r.host.sent, ['p_prompt'], `${control}: restarting Play cannot duplicate an in-flight press`);
+  }
+});
+
+test('a Play send that never settles stops Play with a clear message after its bound; Next still recovers', async () => {
+  let release; const pending = new Promise((resolve) => { release = resolve; });
+  const r = rig({ sendTimeoutMs: 2000 }); r.host.send = (s) => { r.host.sent.push(s.key); return pending; };
+  await r.story.start(); await go(r.story.next()); r.story.setSpeed('faster');
+  r.story.play(); await r.clk.advance(4500); await tick();
+  assert.deepEqual(r.host.sent, ['p_prompt']);
+  assert.equal(r.story.state().playing, true, 'still within the bound: Play is waiting on the send');
+  await r.clk.advance(2000); await tick();
+  const s = r.story.state();
+  assert.equal(s.playing, false, 'the bound stops Play: Story never sticks on a send that never settles');
+  assert.equal(s.key, 'p_prompt'); assert.equal(s.status, 'showing');
+  assert.equal(s.message, 'Play stopped: sending the question took too long. Press Next to carry on.');
+  release(); await tick(); await tick();
+  assert.equal(r.story.state().key, 'p_prompt', 'a late completion after the bound does not move the viewer');
+  assert.equal(r.story.state().message, s.message, 'a late completion does not overwrite the message');
+  await go(r.story.next());
+  assert.equal(r.story.state().key, 'p_handoff', 'Next carries on');
+  assert.deepEqual(r.host.sent, ['p_prompt'], 'the timed-out question is never sent a second time');
+});
+
+test('a Play send that times out does not block a later Play from sending the next prompt', async () => {
+  const steps = [
+    { key: 'p_prompt', type: 'bubble', trigger: 'load', target: '#input', prompt: { text: 'one' }, fixedSecs: 4.5 },
+    { key: 'p_mcp', type: 'bubble', trigger: 'load', target: '#who', prompt: { text: 'two' }, fixedSecs: 4.5 },
+    { key: 'closing', type: 'slide', trigger: 'load' },
+  ];
+  const r = rig({ steps, sendTimeoutMs: 2000 }); let first = true;
+  r.host.send = (s) => { r.host.sent.push(s.key); if (first) { first = false; return new Promise(() => {}); } return undefined; };
+  await go(r.story.start()); r.story.setSpeed('faster');
+  r.story.play(); await r.clk.advance(4500); await r.clk.advance(2000); await tick();
+  assert.equal(r.story.state().playing, false);
+  await go(r.story.next()); assert.equal(r.story.state().key, 'p_mcp');
+  r.story.play(); await r.clk.advance(4500); await tick();
+  assert.deepEqual(r.host.sent, ['p_prompt', 'p_mcp'], 'the later prompt is sent, not held behind the abandoned one');
+  assert.equal(r.story.state().key, 'closing');
+});
+
+test('Play again on the same prompt after a send timed out does not send it a second time', async () => {
+  const r = rig({ sendTimeoutMs: 2000 }); r.host.send = (s) => { r.host.sent.push(s.key); return new Promise(() => {}); };
+  await r.story.start(); await go(r.story.next()); r.story.setSpeed('faster');
+  r.story.play(); await r.clk.advance(4500); await r.clk.advance(2000); await tick();
+  assert.equal(r.story.state().playing, false);
+  r.story.play(); await r.clk.advance(4500); await tick();
+  assert.deepEqual(r.host.sent, ['p_prompt'], 'the abandoned question is not pressed again');
+  assert.equal(r.story.state().key, 'p_handoff', 'Play carries on to the run step instead');
+});
+
+test('a send that times out after Restart does not mark the restarted story\'s prompt as asked', async () => {
+  const r = rig({ sendTimeoutMs: 2000 }); r.host.send = (s) => { r.host.sent.push(s.key); return new Promise(() => {}); };
+  await r.story.start(); await go(r.story.next()); r.story.setSpeed('faster');
+  r.story.play(); await r.clk.advance(4500); await tick();
+  await go(r.story.restart()); await go(r.story.next());
+  await r.clk.advance(2000); await tick();   // the old session's bound fires now
+  r.story.play(); await r.clk.advance(4500); await tick();
+  assert.deepEqual(r.host.sent, ['p_prompt', 'p_prompt'], 'the restarted story still presses its own question');
+});
+
+test('Pause, then the send bound passes, then Resume: no message from the old hold, and the question is not pressed again', async () => {
+  const r = rig({ sendTimeoutMs: 2000 }); r.host.send = (s) => { r.host.sent.push(s.key); return new Promise(() => {}); };
+  await r.story.start(); await go(r.story.next()); r.story.setSpeed('faster');
+  r.story.play(); await r.clk.advance(4500); await tick();
+  r.story.pause(); await r.clk.advance(2000); await tick();
+  assert.equal(r.story.state().message, '', 'the paused session gets no stale timeout message');
+  r.story.resume(); await r.clk.advance(4500); await tick();
+  assert.deepEqual(r.host.sent, ['p_prompt']);
+  assert.equal(r.story.state().key, 'p_handoff');
+});
+
+test('a late rejection of a Play send after the presenter took over leaves their message alone', async () => {
+  let reject; const pending = new Promise((_, rej) => { reject = rej; });
+  const r = rig(); r.host.send = (s) => { r.host.sent.push(s.key); return pending; };
+  await r.story.start(); await go(r.story.next()); r.story.setSpeed('faster');
+  r.story.play(); await r.clk.advance(4500); await tick();
+  r.story.manualInput(); await tick();
+  const took = r.story.state();
+  assert.equal(took.message, 'Play stopped: you took over.');
+  reject(new Error('send failed late')); await tick(); await tick();
+  assert.equal(r.story.state().message, took.message, 'the late rejection does not overwrite the take-over message');
+  assert.equal(r.story.state().playing, false); assert.equal(r.story.state().key, 'p_prompt');
 });
 
 // ---- regressions found by the independent review (each fails on the code before the fix)
