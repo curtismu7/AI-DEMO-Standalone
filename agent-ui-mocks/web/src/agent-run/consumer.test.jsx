@@ -8,6 +8,7 @@ import AgentRunLayout from "./AgentRunLayout";
 import ConsumerStarter from "./ConsumerStarter";
 import ConsumerViews from "./ConsumerViews";
 import SiteHome from "./SiteHome";
+import ViewSwitch from "./ViewSwitch";
 import useStartView, { startViewOf } from "./useStartView";
 import useChatResume from "./useChatResume";
 import { clearChat, loadChat, MAX_BYTES, MAX_TURNS, saveChat } from "./chatResume";
@@ -160,9 +161,9 @@ describe("chatResume (29.9): shown text only", () => {
   });
 });
 
-function ResumeLab({ mode, rebuild, start = [] }) {
+function ResumeLab({ mode, modeKnown = mode != null, rebuild, start = [] }) {
   const [turns, setTurns] = useState(start);
-  useChatResume({ labId: LAB, turns, setTurns, mode, rebuild });
+  useChatResume({ labId: LAB, turns, setTurns, mode, modeKnown, rebuild });
   return (
     <>
       <ol>{turns.map((t) => <li key={t.id} data-testid="t">{t.you}|{t.text || ""}</li>)}</ol>
@@ -193,6 +194,27 @@ describe("useChatResume (29.9)", () => {
       expect(rebuild).not.toHaveBeenCalled();
       unmount();
     }
+  });
+  test("a lab that starts on \"mock\" and then learns \"real\" from /api/info never rebuilds (A2 review item 11)", () => {
+    saveChat(LAB, [{ id: 1, you: "book", text: "Booked.", ucId: "UC8" }]);
+    const rebuild = vi.fn();
+    const { rerender } = render(<ResumeLab mode="mock" modeKnown={false} rebuild={rebuild} />);
+    rerender(<ResumeLab mode="mock" modeKnown={false} rebuild={rebuild} />);
+    expect(rebuild).not.toHaveBeenCalled();
+    rerender(<ResumeLab mode="real" modeKnown rebuild={rebuild} />);
+    rerender(<ResumeLab mode="mock" modeKnown rebuild={rebuild} />);
+    expect(rebuild).not.toHaveBeenCalled();
+  });
+  test("without modeKnown the hook never rebuilds, even on \"mock\" (safe by default)", () => {
+    saveChat(LAB, [{ id: 1, you: "book", text: "Booked.", ucId: "UC8" }]);
+    const rebuild = vi.fn();
+    function Bare() {
+      const [turns, setTurns] = useState([]);
+      useChatResume({ labId: LAB, turns, setTurns, mode: "mock", rebuild });
+      return null;
+    }
+    render(<Bare />);
+    expect(rebuild).not.toHaveBeenCalled();
   });
   test("a hand-off or a note is not rebuilt", () => {
     saveChat(LAB, [{ id: 1, you: "open the partner app", ucId: "UC47", status: "handoff" }]);
@@ -307,8 +329,42 @@ function ViewsLab({ details, onRun = () => {}, overlays = null }) {
   );
 }
 
+describe("ViewSwitch (4b): the bar's allowlisted extra", () => {
+  test("labelled by the view, a plain neutral bar button, row and sheet test ids", () => {
+    const go = vi.fn();
+    const { rerender } = render(<ViewSwitch details={false} onSwitch={go} />);
+    const b = screen.getByTestId("extra-view-switch");
+    expect(b).toHaveTextContent("Show details");
+    expect(b.tagName).toBe("BUTTON");
+    expect(b).toHaveAttribute("type", "button");
+    expect(b.className).toBe("tbtn");
+    fireEvent.click(b);
+    expect(go).toHaveBeenCalledTimes(1);
+    rerender(<ViewSwitch details sheet onSwitch={go} />);
+    expect(screen.getByTestId("extra-view-switch-sheet")).toHaveTextContent("Consumer view");
+  });
+});
+
 describe("ConsumerViews (29.1-29.3)", () => {
   beforeEach(() => { mounts = 0; });
+  test("the view's slot has its own test id, never AgentRunLayout's agent-slot (A2 review item 12)", () => {
+    render(<ViewsLab />);
+    expect(screen.getAllByTestId("ca-agent-slot")).toHaveLength(1);
+    for (const el of screen.queryAllByTestId("agent-slot")) expect(el).toHaveClass("agentcol-slot");
+  });
+  test("a chip calls the lab's newest onAsk, not the one from the first render (A2 review item 10: Mock/Real switch)", () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const el = (onAsk) => (
+      <ConsumerViews labId={LAB} site={site} user="alex" prompts={prompts} onAsk={onAsk} agent={<AgentColumn agent={agent} turns={[]} composer={{ kind: "chat", onSubmit() {} }} />}
+        shellBar={{ brand: { mark: "PA", name: "PingAir" } }} layoutProps={{ labId: LAB }} details={(slot) => <main>{slot}</main>} />
+    );
+    const { rerender } = render(el(first));
+    rerender(el(second));
+    fireEvent.click(screen.getAllByTestId(/^ca-chip-/)[0]);
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
   test("opens on the site under the one ShellBar, with the agent and the consumer greeting in the corner panel", () => {
     render(<ViewsLab />);
     expect(screen.getAllByTestId("shell-bar")).toHaveLength(1);

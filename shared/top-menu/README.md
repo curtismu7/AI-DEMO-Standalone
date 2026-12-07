@@ -24,6 +24,7 @@ A lab leaves out what it does not have; the rest keep their order.
 - **Mode** and **Demo | Story** are segmented controls. Wire Demo | Story with `useStoryView(prefix)` from `shared/story`.
 - **Present** and **Talk track** are toggles. **Reset** is a button; the lab asks "Reset the lab?" itself.
 - The **extra** is one allowlisted control: an icon plus a `tbtn__label`, so it still reads when labels hide.
+  On a consumer-first lab (criterion 29) it is the agent-run kit's `ViewSwitch` ("Show details" / "Consumer view", a plain neutral `tbtn`), passed by `ConsumerViews`.
 - **Help** is a menu: Help for this lab, What's new in vX.Y.Z, Download Postman collection.
 - **View** is a menu: Theme (System, Light, Dark), Text size (Small, Medium, Large) and Business (`vertical`).
   It is the one theme control.

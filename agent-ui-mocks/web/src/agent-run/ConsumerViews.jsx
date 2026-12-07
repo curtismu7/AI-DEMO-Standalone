@@ -5,6 +5,7 @@ import AgentRunLayout from "./AgentRunLayout";
 import ConsumerStarter from "./ConsumerStarter";
 import SiteHome, { promptSet } from "./SiteHome";
 import useStartView from "./useStartView";
+import ViewSwitch from "./ViewSwitch";
 import { ConsumerViewContext, SKIN } from "./consumerView";
 import useAutoStory from "../story/useAutoStory.js";
 import "./consumer.css";
@@ -35,7 +36,7 @@ const SlotAttach = createContext(null);
 export function AgentSlot() {
   const put = useContext(SlotAttach);
   const attach = useCallback((el) => { if (el && put) put(el); }, [put]);
-  return <div className="ca-slot" ref={attach} data-testid="agent-slot" />;
+  return <div className="ca-slot" ref={attach} data-testid="ca-agent-slot" />;
 }
 
 export default function ConsumerViews({ labId, site = {}, user, prompts = [], busy = false, onAsk, shellBar = {}, agent, layoutProps = {}, details, overlays = null, greeting, story = null }) {
@@ -53,20 +54,23 @@ export default function ConsumerViews({ labId, site = {}, user, prompts = [], bu
   const consumer = view !== "details";
   const known = promptSet(prompts);
   const ask = (text) => { if (busy || !onAsk) return; if (view === "site") setOpen(true); onAsk(text); };
+  // The memoised starter keeps one stable function that always calls the newest ask (and so the lab's newest onAsk, e.g. after Mock -> Real).
+  const askRef = useRef(ask);
+  askRef.current = ask;
+  const askLatest = useCallback((text) => askRef.current(text), []);
   const go = (next) => { if (next === "details" && view !== "details") back.current = view; setView(next); };
-  const starter = <ConsumerStarter user={user} prompts={prompts} busy={busy} onPick={ask} greeting={greeting} />;
+  const starter = <ConsumerStarter user={user} prompts={prompts} busy={busy} onPick={askLatest} greeting={greeting} />;
   const ctx = useMemo(() => ({ view, consumer, skin: SKIN[view], starter }), [view, consumer, user, prompts, busy, greeting]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const siteNav = (Array.isArray(site.nav) ? site.nav : []).filter((n) => n && known.has(n.prompt)).slice(0, 2);
   const nav = consumer
     ? (siteNav.length ? { items: siteNav.map((n, i) => ({ id: `site-${i}`, label: n.label })), current: null, onSelect: (id) => { const n = siteNav[Number(id.slice(5))]; if (n) ask(n.prompt); } } : undefined)
     : shellBar.nav;
-  const label = consumer ? "Show details" : "Consumer view";
   const title = consumer ? "Today's agent and evidence page, same conversation" : "Back to the consumer assistant, same conversation";
   const toggle = () => go(consumer ? "details" : back.current);
   const extra = {
-    node: <button type="button" className="tbtn ca-switch" title={title} onClick={toggle} data-testid="extra-view-switch">{label}</button>,
-    sheet: <button type="button" className="tbtn ca-switch" onClick={toggle} data-testid="extra-view-switch-sheet">{label}</button>,
+    node: <ViewSwitch details={!consumer} onSwitch={toggle} title={title} />,
+    sheet: <ViewSwitch details={!consumer} onSwitch={toggle} sheet />,
   };
   const slot = <AgentSlot />;
   // Auto Story drives these views through this interface only: a view switch is setView, never a re-run (criterion 29.1).

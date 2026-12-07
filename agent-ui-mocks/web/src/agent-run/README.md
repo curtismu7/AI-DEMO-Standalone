@@ -9,6 +9,7 @@ the evidence column has five views by default since criterion 26 (2026-12-06): S
 ## Vendor it
 Copy every file in this folder into `web/src/agent-run/`, next to `web/src/evidence/`, `web/src/json/` and `web/src/diagram-kit/` (all four
 folders are needed; they import each other by sibling path). Add `import "./agent-run/agent-run.css"`, `@xyflow/react` ^12.12, `motion` **exactly 14.14.0** and `elkjs` **exactly 0.12.2** to the lab's `web/package.json`, with the lockfile updated in the same commit. The stylesheet needs the shared `--flow-canvas`, `--flow-beam-idle`, `--flow-beam-seen`, `--flow-glow`, `--box-dark`, `--on-box` and `--node-rest` tokens (standard 4.1); `standalone-ui.css` currently leaves those tokens to the next adoption change.
+**Since kit round 6 A0 (2026-12-07) `agent-run.css` also reads `--s-0h`, `--s-1h`, `--s-2h`, `--r-2xs`, `--r-xs` and `--r-smd`, which only the A0 `standalone-ui.css` defines: re-vendor `standalone-ui.css` in the same change as this folder** (as with `evidence.css`, `top-menu.css`, `story.css` and `ping-spinner.css`). Rule K1 in `scripts/check-ui-patterns.mjs` warns when a page's vendored kit sheet reads a token its `standalone-ui.css` lacks.
 Never edit a lab's copy: change it here, re-pin using the `Re-pin:` command on the first line of `agent-run.sha256`, re-vendor.
 
 | File | What it is |
@@ -85,7 +86,7 @@ import ConsumerViews from "./agent-run/ConsumerViews.jsx";
 import useChatResume from "./agent-run/useChatResume.js";
 import { site } from "./site.js";
 
-useChatResume({ labId: LAB_ID, turns, setTurns, mode, rebuild: (turn) => rerunInPlace(turn) }); // Mock only; Real never re-runs
+useChatResume({ labId: LAB_ID, turns, setTurns, mode, modeKnown: infoLoaded, rebuild: (turn) => rerunInPlace(turn) }); // modeKnown once /api/info answered; Mock only; Real never re-runs
 const agentEl = <AgentColumn agent={...} turns={turns} live={live} composer={...} /* starter, picker, renderTurn as today */ />;
 return (
   <ConsumerViews labId={LAB_ID} site={site} user={userId} prompts={prompts} busy={busy} onAsk={(text) => say(text)}
@@ -97,7 +98,7 @@ return (
 
 - `site.js`: `{ nav: [{ label, prompt }], hero: { title, blurb }, section, cards: [{ id, title, sub, price?, cta, prompt }], trips?: { title, blurb, cta, prompt }, fine, assistant? }`.
   Every `prompt` verbatim from the lab's What to type list (a missing one hides its button); at most two nav items and three cards; "made up for this lab" in `fine` wherever a price appears.
-- The agent is mounted once and portalled into the view on screen (`AgentSlot`), so a view switch never re-mounts it or re-runs anything. The view switch is the ShellBar's one `extra`.
+- The agent is mounted once and portalled into the view on screen (`AgentSlot`), so a view switch never re-mounts it or re-runs anything. The view switch is the ShellBar's one `extra`: `ViewSwitch.jsx`, a plain neutral `tbtn` ("Show details" on the consumer views, "Consumer view" on details), allowlisted by criterion 28's check. ConsumerViews sets `extra` itself, so a `shellBar.extra` the lab passes is replaced.
 - `AgentColumn` gains `live` (the lab's `useRevealedHops` result: the newest turn works while it plays), `panel` (the P5 control-panel slot, above the chips and composer,
   never reset by Start over) and `renderTurn(t, { showSteps, thinking, stepsNode, mark })`. The avatar is the Ping mark everywhere. Start over also clears the stored chat.
 - **Auto Story (A4, spec `docs/specs/2026-12-07-auto-story.md`):** pass `story={{ runHops: () => run.hops, held, answerHold, mode }}` and the Demo | Story control appears as top-menu T2; the walk (`shared/story/useAutoStory.js`) starts on the site, moves to details after the first answer and ends back on the site; Exit returns to the starting view and nothing is re-run. Prompts carry their Mock `outcome`; `site.story = { header, lead }`. This makes `agent-run` import `../story/useAutoStory.js`: vendor `shared/story` beside it.
@@ -113,7 +114,8 @@ return (
 | how a turn looks while working, or with steps off | `AgentColumn.jsx` (`DefaultTurn`) |
 | the Ping mark or its dance | `PingSpinner.jsx` / `ping-spinner.css` |
 | the header, the theme control | `shared/top-menu/TopMenu.jsx` (re-vendor `top-menu`) |
-| how the views fit together, the view switch and its words | `ConsumerViews.jsx` |
+| how the views fit together, and when the view switch shows | `ConsumerViews.jsx` |
+| the view switch's words or look | `ViewSwitch.jsx` |
 | which view a lab opens on, the view memory | `useStartView.js` (or one lab's `VITE_START_VIEW`) |
 | what a reload keeps, when Mock rebuilds | `chatResume.js` + `useChatResume.js` |
 | when a turn counts as working, what a custom turn is given | `AgentColumn.jsx` |
