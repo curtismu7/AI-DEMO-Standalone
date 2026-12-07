@@ -154,7 +154,7 @@ const CRED_RULES = [
   ['a secret query parameter', /([?&;](?:key|sig|signature|x-amz-signature|x-goog-signature|x-amz-credential)=)([^&#\s"']+)/gi, (m, pfx, v) => (safeValue(v) ? m : `${pfx}[redacted]`)],
   ['a secret-named value', /("(?:token|pass|sid|session)"\s*:\s*)("(?:[^"\\]|\\.){0,2048}")/gi, (m, pfx, v) => (safeValue(v) ? m : `${pfx}"[redacted]"`)],
 ];
-export const scrubCreds = (s) => CRED_RULES.reduce((out, [, re, r]) => out.replace(re, r), s);
+const scrubCreds = (s) => CRED_RULES.reduce((out, [, re, r]) => out.replace(re, r), s);
 // Percent-encoded runs (login_hint=dana%40corp.example): decoded, scrubbed and re-encoded; scanned decoded too.
 // One pass over runs of URL characters (linear: a quantified %XX pattern backtracks quadratically on long text); only runs holding a %XX count.
 const PCT_RUN = /[A-Za-z0-9._~!*'()+%-]+/g;

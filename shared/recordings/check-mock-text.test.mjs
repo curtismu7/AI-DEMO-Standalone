@@ -47,7 +47,7 @@ test('X1 check-mock-text lists each Mock string findLeaks refuses, with its path
     ['recording.hops[0].title', 'a secret-named value (credential)'],
     ['recording.hops[1].spec.refs[0].title', 'a bearer token (credential)'],
   ]);
-  assert.equal(rows['pingair-agent-governance'][0].text, '"tools/list with no token: [redacted] gateway answers 401"', 'the Mock prose is shown, the credential-shaped part hidden');
+  assert.ok(Object.values(rows).flat().every((r) => !('text' in r)), 'no part of a value is returned, only the path and rule');
   assert.deepEqual(rows['poppy-demo'].map((r) => [r.where, r.rule]), [['recording.hops[0].spec.mandate', 'a secret-named value (credential)']]);
   assert.deepEqual(rows['hitl-mfa-lab'].map((r) => [r.where, r.rule]), [['recording.hops[0].request.text', 'a credential header (credential)']]);
   for (const lab of LABS) assert.deepEqual(checkMockText([shaped(lab, true)], CONFIG), [], `${lab} reworded`);
@@ -73,7 +73,7 @@ test('X3 the CLI reads the lab config and its mockRuns module, prints each refus
     try { out = execFileSync(process.execPath, [path.join(HERE, 'check-mock-text.mjs'), dir], { encoding: 'utf8' }); } catch (e) { out = e.stdout; code = e.status; }
     if (reworded) { assert.equal(code, 0, out); assert.match(out, /3 Mock run\(s\) pass/); } else {
       assert.equal(code, 1);
-      assert.match(out, /pingair-agent-governance {2}recording\.hops\[0\]\.label {2}\[a secret-named value \(credential\)\] {2}"tools\/list with no token/);
+      assert.match(out, /^pingair-agent-governance {2}recording\.hops\[0\]\.label {2}\[a secret-named value \(credential\)\]$/m);
       assert.match(out, /5 refused in 3 Mock run\(s\)/);
     }
     fs.rmSync(dir, { recursive: true, force: true });
@@ -82,7 +82,7 @@ test('X3 the CLI reads the lab config and its mockRuns module, prints each refus
 });
 
 // ---------- Follow-ups 2 (Peer 87): no value is printed, the fallback rule is proven, the use-case message reads plainly ----------
-test('Y1 check-mock-text prints path and rule only; Mock prose is shown with credentials hidden; a planted value never reaches stdout or stderr', () => {
+test('Y1 check-mock-text prints path and rule only; a planted value never reaches stdout or stderr', () => {
   const plant = ['Pl4nted', 'Zz9', 'Qx7Wv'].join('');
   const email = ['plant', 'ed'].join('') + '@' + ['corp', 'real', 'example-co'].join('-') + '.com';
   const host = ['api', 'internal-real', 'net'].join('.');
@@ -104,7 +104,7 @@ test('Y1 check-mock-text prints path and rule only; Mock prose is shown with cre
   const a = cli();
   assert.equal(a.code, 1, a.all);
   for (const s of [plant, email, host, madeUuid(5)]) assert.ok(!a.all.includes(s), `never printed: ${s.slice(0, 3)}...`);
-  assert.match(a.all, /hops\[0\]\.label {2}\[a secret-named value \(credential\)\] {2}"Agent signs in with password: \[redacted\]"/, 'Mock prose is shown, its credential hidden');
+  assert.match(a.all, /^leaky {2}recording\.hops\[0\]\.label {2}\[a secret-named value \(credential\)\]$/m, 'Mock prose: path and rule only');
   assert.match(a.all, /hops\[0\]\.request\.url {2}\[a Real host\]\n/, 'a host: path and rule only');
   assert.match(a.all, /hops\[0\]\.response\.body\.owner {2}\[an email outside the cast\]\n/, 'an email: path and rule only');
   const b = cli('broken.mjs');
@@ -126,4 +126,34 @@ test('Y4 a use case that is not an id is refused with a message a lab author can
   assert.throws(() => allowlistRun(run, { ...CONFIG, mock: run }), (e) => e instanceof ScrubError
     && /pass the lab's replay id as useCase \(the key Mock uses to find this run, such as UC8 or book-flight\)/.test(e.message)
     && /1 to 48 letters, digits, dots, dashes or underscores/.test(e.message) && !e.message.includes('UC transfer'));
+});
+
+test('Y5 no part of any value is printed: prose mixing a credential with an email, host, UUID, JWT and URL userinfo; a useCase that is not an id; a run that throws when read', () => {
+  const plant = ['Qv8', 'Tn3', 'Ws6Ry'].join('');
+  const email = ['marta', 'k'].join('.') + '@' + ['corp', 'real'].join('-') + '.example';
+  const host = ['gw', 'internal-real', 'net'].join('.');
+  const uuid = madeUuid(6);
+  const b64u = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const token = [b64u({ alg: 'RS256' }), b64u({ sub: `x${plant}` }), b64u('sig')].join('.');
+  const prose = `token: a${plant} for ${email} via https://admin:${plant}@${host}/x session ${uuid} id ${token}`;
+  const runs = `export const mockRuns = () => [
+  { useCase: 'uc1', params: {}, startedAt: 0, reply: 'ok', hops: [{ n: 1, kind: 'api-call', from: 'agent', to: 'api', verdict: 'ok', label: ${JSON.stringify(prose)} }] },
+  { useCase: ${JSON.stringify(`Dana Whitfield ${plant}`)}, params: {}, hops: [] },
+  { get useCase() { throw new Error(${JSON.stringify(`read failed ${plant}`)}); }, params: {}, hops: [] },
+  { useCase: 'uc4', get hops() { throw new TypeError(${JSON.stringify(`bad hop ${plant}`)}); } },
+];
+`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mocktext-'));
+  fs.mkdirSync(path.join(dir, 'recordings'));
+  fs.writeFileSync(path.join(dir, 'recordings', 'recordings.config.json'), JSON.stringify({ ...CONFIG, realHosts: [host], mockRuns: 'runs.mjs' }));
+  fs.writeFileSync(path.join(dir, 'runs.mjs'), runs);
+  const r = spawnSync(process.execPath, [path.join(HERE, 'check-mock-text.mjs'), dir], { encoding: 'utf8' });
+  const all = `${r.stdout}\n${r.stderr}`;
+  assert.equal(r.status, 1, all);
+  for (const s of [plant, email, host, uuid, 'eyJ', 'admin:', 'Dana', 'Whitfield', 'read failed', 'bad hop']) assert.ok(!all.includes(s), `never printed: ${s.slice(0, 4)}...`);
+  assert.match(all, /^uc1 {2}recording\.hops\[0\]\.label {2}\[[^\]]+\]$/m, 'path and rule only');
+  assert.match(all, /^run 2 {2}recording {2}\[capture refused: pass the lab's replay id/m, 'a useCase that is not an id is named by its position');
+  assert.match(all, /^run 3 {2}recording {2}\[Error\]$/m, 'a throwing getter: its error kind only');
+  assert.match(all, /^uc4 {2}recording {2}\[TypeError\]$/m);
+  fs.rmSync(dir, { recursive: true, force: true });
 });
