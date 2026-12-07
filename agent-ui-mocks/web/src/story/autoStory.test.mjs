@@ -253,9 +253,9 @@ test('autoHost: a hold is answered for the viewer in Mock Play only; Real waits 
     const p = page('details'); p.api.mode = mode;
     const made = createAutoHost({ api: () => p.api, site: SITE, prompts: [PROMPTS[2]], root: p.root, isVisible: () => true });
     const hold = made.steps.find((s) => s.key === 'hold-1');
-    const sent = made.host.send(hold);
-    if (mode === 'mock') { await sent; assert.deepEqual(p.calls.answerHold, [true]); } else {
-      p.s.held = true; made.update();
+    if (mode === 'mock') { await made.host.send(hold); assert.deepEqual(p.calls.answerHold, [true]); } else {
+      p.s.held = true; made.update();   // the hold is on screen (Play presses a hold step only once the run reached it)
+      const sent = made.host.send(hold);
       let done = false; sent.then(() => { done = true; }); await settle();
       assert.equal(done, false, 'Real: Play never approves, it waits');
       p.s.held = false; made.update(); await settle();
@@ -450,4 +450,14 @@ test('an allowed run that met a 401 challenge: the verdict says "The run went th
   ];
   assert.equal(decidingHop(run).n, 1, 'challenge ranks below gateway and check');
   assert.equal(decidingHop(run.slice(1)).n, 2, 'with no gateway or check hop, the challenge is still above any hop');
+});
+
+test('Real: Play on a hold the presenter already approved resolves at once (nothing held), it never waits forever', async () => {
+  const p = page('details'); p.api.mode = 'real';
+  const made = createAutoHost({ api: () => p.api, site: SITE, prompts: [PROMPTS[2]], root: p.root, isVisible: () => true });
+  const hold = made.steps.find((s) => s.key === 'hold-1');
+  p.s.held = false; made.update();
+  let done = false; made.host.send(hold).then(() => { done = true; }); await settle();
+  assert.equal(done, true, 'already answered: Play moves on');
+  assert.deepEqual(p.calls.answerHold, [], 'and never approves in Real');
 });

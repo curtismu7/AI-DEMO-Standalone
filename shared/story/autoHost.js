@@ -171,6 +171,7 @@ export function createAutoHost({ api, site, prompts, overrides = null, names = {
       const a = api();
       if (step.prompt?.hold) {
         if (modeNow() === 'mock') return Promise.resolve(a.answerHold?.(true));
+        if (!st.held) return Promise.resolve();   // Real, and the presenter already answered: nothing to wait for
         return new Promise((res) => { const off = host.onRun(() => { if (!st.held) { off(); res(); } }); });
       }
       if (Number.isInteger(step.ask)) st.asking = step.ask;
