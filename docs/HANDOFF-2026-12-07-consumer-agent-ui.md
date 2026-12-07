@@ -30,7 +30,7 @@ GitHub account curtismu7 only, no AI attribution, explicit staging, never force-
 | G2 | Owner answers section 0a (D1 to D5) | **OPEN** (all answered 2026-12-07) |
 | G3 | Phase A merged: the standard (A1) and kit round 6 (A2) on AI-DEMO-Standalone `main` | OPEN when both merge |
 
-**Done for Phase A:** draft PRs on AI-DEMO-Standalone for A0 (tokens), A2 (kit round 6), 4b (top menu) and A3 (`shared/recordings`), each with tests and an independent review, not merged. (A1, the standard text, merged in #1067.)
+**Done for Phase A:** draft PRs on AI-DEMO-Standalone for A0 (tokens), A2 (kit round 6), 4b (top menu), A3 (`shared/recordings`) and A4 (auto Story), each with tests and an independent review, not merged. (A1, the standard text, merged in #1067.)
 
 **Done for Phase B, per lab:**
 1. One draft PR from branch `feat/consumer-agent` against the lab's `main`, marked ready when items 2 to 6 hold.
@@ -148,7 +148,7 @@ curtismu7/pingair-agent-governance-LAB PR #101, branch `mock/clean-first`. Its l
 | App.jsx `clean` / `look` / `panelOpen` state, `aag-view` memory, `VITE_START_VIEW` | `useStartView.js` |
 | App.jsx's three-view composition (the `look`/`clean` branches, `data-view` wrappers, the panel, the view-switch button) | `ConsumerViews.jsx` |
 
-### Phase A (one Claude agent; AI-DEMO-Standalone; four code PRs, in this order: A0, A2, 4b, A3)
+### Phase A (Claude agents; AI-DEMO-Standalone; five code PRs, in this order: A0, A2, 4b, A3, A4)
 
 **A0. Tokens first (the "one file" rule fails without it).** The readiness audit (`~/Development/LIGHT-UPDATE-READINESS-2026-12-07.md`) found that a shared **colour** change reaches 16 of 19 converted labs, but a **type size, radius or spacing** change reaches none: `shared/standalone-ui.css` hard-codes 22 font sizes and 14 radii, and the kit CSS has about 150 literal values. Convert the shared sheet and the kit sheets (`agent-run.css`, `ping-spinner.css`, `top-menu.css`, the evidence and story sheets) to `--fs-*`, `--r-*` and `--s-*`, values unchanged, with a test that compares computed styles before and after. Add the audit's "token reach" rule to `scripts/check-ui-patterns.mjs`, advisory first, with a count per lab. The lab-side codemod (exact token values to `var(...)`) belongs to each lab's Phase B PR.
 
@@ -184,6 +184,16 @@ Close these known gaps from the reference while you are in the kit: the pop-out 
 
 A3 records nothing itself: no Real run, no tenant call, no committed recording. The first recordings come from the owner's live capture (spec criterion 6), after the owner's go.
 
+**A4. Auto Story (`shared/story/`, plus a `story` prop in `shared/agent-run/ConsumerViews.jsx`; its own PR after A2 and 4b; spec `docs/specs/2026-12-07-auto-story.md`, owner decisions 1 to 5 binding).** Every lab on the kit gets Story from its data and its run, with no lab code. Build, tests first:
+1. `autoScript.js`: the walk (opening slide with rule 29's header; the first prompt in the consumer view, then Show details; one bubble per hop on the details page, grouped into chapters by system; the verdict slide; prompts 2 and 3 on details, one bubble per system; the close slide), with stable step keys. Prompt choice: one `allowed`, one `narrowed`/`held`, one `refused`, in list order, hand-offs skipped.
+2. `storyPhrases.js`: the words per hop kind and verdict, filled only from fields the hop carries, with a generic phrase for an unknown kind.
+3. `autoHost.js` + `useAutoStory`: drives the page through `ConsumerViews` (view switches, prompt fill, Send, a hold's Approve/Deny in Mock Play only), reads the run through `runHops()`, restores the starting view on Exit.
+4. Overrides: `story/captions.md` sections keyed by auto step keys replace words only; an unknown key fails.
+5. The shared evidence views mark each step row with `data-hop-index` (Story's bubble targets).
+6. The ui-patterns check flags a lab `storyScript.js`, `storyWiring.js`, `StoryRoot.jsx` or Story CSS.
+7. The shared take tools read the generated script from `/api/story`.
+8. Tests: the spec's acceptance criterion 1, with `unreadable()` over the fixture walks.
+
 ### Phase B (every lab at once; one PR per lab)
 
 Claim your row in tracker section 4c (create it in Phase A with one row per D1 lab). Clash check first: if the lab has an open PR touching `web/src/App.jsx`, `web/src/agent-run/` or its header, write `BLOCKED: in flight, PR #N` and stop.
@@ -208,6 +218,8 @@ Claim your row in tracker section 4c (create it in Phase A with one row per D1 l
 - a "typed text stays inert" check looks for the injected element (`img[src="x"]`), not any `img` (the avatar is an `img`).
 
 **B7. Recorded runs (A3), wiring only.** Vendor `shared/recordings/` with the rest. The lab's Mock server asks `replay.mjs` first and falls back to its own made-up run; its Real server feeds `capture.mjs`. Mount the capture route, add `recordings/` (empty, with a `.gitkeep`), and put Save as recording (Real only) beside Save run on the details page. In the test config set `MOCK_RECORDINGS=off`, so goldens stay stable. Add one test with a fixture recording made **by the scrubber from a made-up raw run**, never a real one: the recorded hops show with the badge, and the outcome equals the made-up run's. Committing a real recording is a separate PR, after the owner's live capture, approved by any reviewer but its author (spec decision 5); never in this PR.
+
+**B8. Auto Story (A4), data only.** Vendor the new `shared/story`. Add `site.story: { header, lead }`, and tag every prompt with its Mock outcome (`allowed`, `narrowed`, `held`, `refused`, `handoff`). A lab that has a hand-written Story (the 25): re-key each `captions.md` section to the auto step it describes, list every section that fits no step under "Dropped words" in the PR for the owner, and delete `storyScript.js`, `storyWiring.js`, `StoryRoot.jsx` and any Story CSS. Keep any published video as it is; its next take reads `/api/story` (re-recording needs the owner's go). Tests: Play for me reaches the end in Mock; the chosen prompts' outcomes match their tags; no bubble is skipped on the default run; overrides all match a step; `unreadable()` is empty. Walk it with `shared/story/tools/walk.py` at 1920×1080 and 1800×1169, light and dark, and read the screenshots.
 
 ## 3. Privilege doors and Real mode
 
