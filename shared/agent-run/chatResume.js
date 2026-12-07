@@ -43,6 +43,8 @@ const JWT = /eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.?[A-Za-z0-9_-]*/g;
 const keyOf = (labId) => labKey("chat", labId);
 // Cut to the cap plus room for one whole token first, so the JWT search reads a bounded string (a 180 KB run would otherwise take seconds) and a
 // token that straddles the cap is still whole when it is replaced; then cap. (Cutting at n first kept a header and part of a payload.)
+// Accepted gap: a token whose header alone runs past n + 4096 can leave the start of that header behind. A JWT header holds only alg, kid and typ;
+// with no payload or signature the fragment cannot be used and identifies no one.
 const TOKEN_ROOM = 4096;
 const text = (v, n) => (typeof v === "string" ? v.slice(0, n + TOKEN_ROOM).replace(JWT, "[token removed]").slice(0, n) : "");
 
