@@ -12,8 +12,8 @@ import "./evidence.css";
 const COL = 220;      // lane spacing at 100% (zoomed views)
 const MIN_COL = 96;   // fit mode spreads lanes across the width down to this, keeping text full size
 const BOX_W = 140;
-const ROW = 60; // room for the label box above the arrowhead and the call line below it (owner 2026-12-07: arrows crammed against the box)
-const TOP = 80;
+const ROW = 62; // room for the label box above the arrowhead and the call line below it (owner 2026-12-07: arrows crammed against the box)
+const TOP = 86; // the first row clears a two-line top actor box (46 px + outline)
 // Owner, 2026-12-06 ("fix the label overflow"): a label is 16 px semi-bold (times the text size), about 9 px a character, not 7.
 // This estimate is only the first paint; each label's box then takes its drawn text's measured length (see `measured`).
 const CHAR_W = 9;

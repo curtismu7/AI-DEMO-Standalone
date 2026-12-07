@@ -392,7 +392,18 @@ describe("round 2 (mock v2 acceptance)", () => {
       expect(r.y - r.boxBottom).toBeGreaterThanOrEqual(half + 4); // at least 4 px of air between the label box and the arrowhead
       expect(r.callTop - r.y).toBeGreaterThanOrEqual(half + 2); // the call line starts below the arrowhead
     }
-    for (let i = 1; i < rows.length; i++) expect(rows[i].boxTop).toBeGreaterThanOrEqual(rows[i - 1].callBottom); // a row's label never overlaps the call line above it
+    for (let i = 1; i < rows.length; i++) expect(rows[i].boxTop).toBeGreaterThan(rows[i - 1].callBottom); // air between a row's label and the call line above it
+  });
+
+  test("11: the first row clears the top actor boxes, also when a name wraps onto two lines", () => {
+    const hops = [H(1, { from: "agent", to: "privilege", title: "A step with a long label", request: { method: "POST", url: "https://gw.example/a" } })];
+    const { container } = render(<SequenceView hops={hops} selected={null} onSelect={() => {}} />);
+    const bottoms = [...container.querySelectorAll('.sq-lane .sq-lbox')].filter((b) => Number(b.getAttribute("y")) < 40).map((b) => Number(b.getAttribute("y")) + Number(b.getAttribute("height")));
+    expect(Math.max(...bottoms)).toBe(50); // "Privilege gateway" wraps, so the top boxes are 46 tall
+    const g = container.querySelector('[data-testid="row-1"]');
+    const outline = Math.max(...bottoms) + 2; // half of the 4 px agent outline
+    expect(Number(g.querySelector(".sq-albox").getAttribute("y"))).toBeGreaterThan(outline);
+    expect(Number(g.querySelector(".sq-hit").getAttribute("y"))).toBeGreaterThan(outline);
   });
 
   test("11: one wording everywhere for a step that is no API call (a chat message), and its answer is a reply to that step", () => {
