@@ -437,3 +437,16 @@ test('S2 pwd, passphrase, passWord, otp, pin and mfa_code are secret keys; spinn
     assert.ok(checkRecordings([{ file: 'uc8.json', text: JSON.stringify(bad) }], OPTS).fails.length > 0, `check-recordings fails ${k}`);
   }
 });
+
+test('S3 header shapes: HAR {name, value} objects and a flat string array under headers', () => {
+  const opaque = 'FQoG' + 'dYXdzEJr-opaque-session-value-1';
+  for (const headers of [[{ name: 'x-amz-security-token', value: opaque }], ['x-amz-security-token', opaque, 'Accept', 'application/json']]) {
+    const raw = rawRun();
+    raw.hops[1].request.headers = headers;
+    const rec = scrubRun(raw, OPTS);
+    assert.ok(!JSON.stringify(rec).includes(opaque), JSON.stringify(rec.hops[1].request.headers));
+    assert.ok(JSON.stringify(rec.hops[1].request.headers).includes('x-amz-security-token'));
+    const bad = structuredClone(rec); bad.hops[1].request.headers = headers;
+    assert.ok(findLeaks(bad, OPTS).some((l) => /credential/.test(l)), `findLeaks flags ${JSON.stringify(headers).slice(0, 40)}`);
+  }
+});

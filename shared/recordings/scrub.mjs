@@ -40,7 +40,10 @@ const personKey = (k, ctx) => NAME_KEYS.has(k) || (k === 'name' && ctx);
 // Keys whose string value is an identifier: every non-placeholder value gets a stable placeholder UUID (one per value, in text too).
 const ID_KEYS = new Set(['sub', 'client_id', 'azp', 'user_id', 'userid', 'uid']);
 // A Node rawHeaders-style flat array: name, value, name, value.
-const RAW_HEADER_KEYS = new Set(['raw_headers', 'raw_trailers']);
+// Also a flat string array under any headers key (headers: ['x-api-key', '...']).
+const RAW_HEADER_KEYS = new Set(['raw_headers', 'raw_trailers', 'headers', 'request_headers', 'response_headers', 'trailers']);
+// A HAR-style pair ({ name: 'x-api-key', value: '...' }): the value is judged by the name, as if it were the key.
+const isPair = (v) => v && typeof v === 'object' && !Array.isArray(v) && typeof v.name === 'string' && Object.hasOwn(v, 'value');
 // Key names that hold a credential (the run-observability masker's key rule), beyond hop-detail's WRITE_ONLY and TOKEN_KEYS.
 const SECRET_KEY = /(secret|token|password|passwd|authorization|api[-_]?key|private[-_]?key|credential|cookie|assertion|code_verifier|session[-_]?id|jsessionid|phpsessid)/i;
 const NOT_SECRET_KEYS = new Set(['token_type', 'token_endpoint', 'token_endpoint_auth_method', 'authorization_details', 'authorization_endpoint', 'tokens', 'token_count', 'max_tokens', 'tokens_used', 'input_tokens', 'output_tokens']);
@@ -276,7 +279,13 @@ export function scrubRun(raw, opts = {}) {
     if (typeof value === 'number') return TIME_KEYS.has(k) && value > 1e11 ? value - startMs : value;
     if (typeof value !== 'string') {
       if (Array.isArray(value)) return value.map((v) => (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' ? [v[0], walk(v[1], v[0], depth + 1)] : walk(v, v && typeof v === 'object' ? key : '', depth + 1, ctx)));
-      if (value && typeof value === 'object') { const inner = IDENTITY_KEYS.has(k); const o = {}; for (const [kk, v] of Object.entries(value)) o[kk] = walk(v, kk, depth + 1, inner); return o; }
+      if (value && typeof value === 'object') {
+        const inner = IDENTITY_KEYS.has(k);
+        const o = {};
+        for (const [kk, v] of Object.entries(value)) o[kk] = walk(v, kk, depth + 1, inner);
+        if (isPair(value)) o.value = walk(value.value, value.name, depth + 1, inner);
+        return o;
+      }
       return value;
     }
     if (TIME_KEYS.has(k) && ISO.test(value)) return `+${Date.parse(value) - startMs}ms`;
@@ -363,7 +372,10 @@ export function findLeaks(recording, opts = {}) {
       if (!flat) v.forEach((x, i) => { if (Array.isArray(x) && x.length === 2 && typeof x[0] === 'string') visit(x[1], `${where}[${i}][1]`, depth + 1, norm(x[0])); });
       return;
     }
-    if (v && typeof v === 'object') for (const [kk, x] of Object.entries(v)) { scanText(kk, `${where}.${safeKey(kk)} (key)`); visit(x, `${where}.${safeKey(kk)}`, depth + 1, norm(kk)); }
+    if (v && typeof v === 'object') {
+      for (const [kk, x] of Object.entries(v)) { scanText(kk, `${where}.${safeKey(kk)} (key)`); visit(x, `${where}.${safeKey(kk)}`, depth + 1, norm(kk)); }
+      if (isPair(v)) visit(v.value, `${where}.value`, depth + 1, norm(v.name));
+    }
   };
   visit(recording, 'recording');
   // Re-issued tokens: the payload must hold allow-listed claims only.
