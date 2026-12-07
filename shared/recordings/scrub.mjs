@@ -223,8 +223,10 @@ function collectNames(value, out, key = '', depth = 0, ids = new Set(), ctx = fa
 }
 
 // Names: full names first; each part of a full name maps to the same part of its persona, so "Dana" follows "Dana Whitfield".
-function nameTable(names, fake) {
+// Cast names come first and map to themselves: a persona the lab's Mock already uses (in params, too) is never swapped for another one.
+function nameTable(names, fake, cast = []) {
   const table = new Map();
+  for (const c of cast) if (c && typeof c.name === 'string' && c.name.trim()) table.set(c.name.trim(), c.name.trim());
   const list = [...names].sort((a, b) => b.split(/\s+/).length - a.split(/\s+/).length || b.length - a.length);
   for (const n of list) {
     if (table.has(n)) continue;
@@ -260,7 +262,7 @@ export function scrubRun(raw, opts = {}) {
   const names = new Set(opts.names || []);
   const ids = new Set();
   collectNames({ hops: raw.hops, reply: raw.reply }, names, '', 0, ids);
-  const nameSwaps = nameTable(names, fake);
+  const nameSwaps = nameTable(names, fake, castOf(opts));
   const idList = [...ids].sort((a, b) => b.length - a.length);
   const fakeId = (v) => (PLACEHOLDER_UUID.test(v) ? v : fake.uuid(UUID_ONE.test(v) ? v.toLowerCase() : v.trim()));
 

@@ -526,3 +526,17 @@ test('T2 replay shifts only the times the scrubber rebased: small offsets and ep
   assert.equal(hop.at, day(1).getTime() + 500);
   assert.deepEqual([hop.t, hop.start, hop.end, hop.ts], [350, 0, 42, sec]);
 });
+
+test('T3 a cast name in the run stays itself, so the recorded params still match the Mock params', () => {
+  const raw = rawRun();
+  raw.params = { flight: 'PGA214', cabin: 'business', passenger: 'Emma Hartley' };
+  raw.reply += ' Passenger: Emma Hartley.';
+  raw.hops.push({ id: 3, kind: 'booking', response: { status: 200, body: { passenger: { name: 'Emma Hartley' }, booker: { given_name: 'Dana' } } } });
+  const rec = scrubRun(raw, OPTS);
+  assert.deepEqual(rec.hops[2].response.body.passenger, { name: 'Emma Hartley' });
+  assert.equal(rec.params.passenger, 'Emma Hartley');
+  assert.match(rec.reply, /Passenger: Emma Hartley\./);
+  assert.ok(!JSON.stringify(rec).includes('Whitfield'));
+  const rp = loadRecordings({ dir: labWith([rec]), labVersion: '1.4.0', now: () => day(1), env: {} });
+  assert.ok(rp.find('UC8', { flight: 'PGA214', cabin: 'business', passenger: 'Emma Hartley' }));
+});
