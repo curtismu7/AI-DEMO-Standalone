@@ -8,7 +8,7 @@ was too wordy to scan. A narrow panel now shows a compact table; a click on a li
 
 ## Acceptance criteria (each one a runnable check)
 1. Narrow panel (data-narrow="true"): the table has three columns, Time, Layer, Result. Time is the clock to the second (a dash for a row
-   with no time); Result holds the outcome chip and the origin chip. Test: "a narrow panel is a compact table".
+   with no time); Result holds the outcome chip, the origin chip and the honesty tags (UNVERIFIED shape, time window, multi-line entry). Test: "a narrow panel is a compact table".
 2. A click anywhere on a line opens a detail row under it (Product, Message, full timestamp, tags, then the existing Detail JSON); a second
    click closes it. The Time button is the keyboard path: Enter toggles it, `aria-expanded` and `aria-controls` follow the open state, and its
    accessible name holds the full timestamp and the layer. Tests: the compact test, "a click on the Time button opens the line once".
@@ -19,6 +19,7 @@ was too wordy to scan. A narrow panel now shows a compact table; a click on a li
 ## Unhappy paths
 - Row with no time: dash in the table, "no timestamp" in the details.
 - Long layer names ("Resource server", "Agent gateway") wrap at spaces, never mid-word; chips never overflow the panel.
+- Selecting text on a line to copy it: does not toggle the line.
 - Panel resized across 900px after mount: switches between the 3- and 6-column tables (existing resize tests, updated).
 
 ## Out of scope
