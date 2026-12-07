@@ -38,7 +38,7 @@ Repeat these to any subagent you start.
 4. **Stage files by name.** Never `git add -A` or `git add .`.
 5. **Never** force-push, `git stash`, `pkill -f`, or kill a process by port. Stop only a process you started, by the PID you wrote down. Catch up by merging `origin/main` into your branch. `git fetch` and re-read the PR head right before every push.
 6. **No AI attribution anywhere:** no `Co-Authored-By` trailer, no "Generated with ..." line, in commits, PR bodies, comments or files. Run the lab's `scripts/check-no-ai-attribution.sh` (where it has one) before you push.
-7. **Mock only, isolated.** Every test run, server and browser run: `T=$(mktemp -d); HOME=$T STANDALONE_ENV=$T/none.env <command>`. The first thing you read from a server you started is `GET /api/info`; it must say `source: mock`. Never switch a lab to Real. Never call a tenant. Never run a take, rehearsal or e2e against a server you did not start (the owner's running labs and the lab-proxy are theirs).
+7. **Your own runs are Mock or stubbed, isolated** (Real is still mandatory to wire and test with stubs: section 2.6). Every test run, server and browser run: `T=$(mktemp -d); HOME=$T STANDALONE_ENV=$T/none.env <command>`. The first thing you read from a server you started is `GET /api/info`; it must say `source: mock`. Never run a lab live in Real and never call a tenant (Real-mode tests with every upstream stubbed are required: section 2.6). Never run a take, rehearsal or e2e against a server you did not start (the owner's running labs and the lab-proxy are theirs).
 8. **Heavy work goes to the MacBook Air:** `air-test <worktree> -- <command>` (tests, builds, `npm ci`). It syncs only tracked files, so `git add` new files first. On exit 3 (Air unreachable or busy) run locally, one test file at a time with `--testTimeout=60000` for vitest, and write "tests ran locally: Air unreachable" in the PR. The Air has no `.env` and no tenant credentials, so rule 7's `HOME` override applies to local runs and servers only; do not wrap `air-test` in it. Exception to rules 7 and 8: the package install of step a runs locally without the `HOME` override (it needs your npm cache and must write the lockfile back).
 9. **Never rebuild, restart or stop a container.** Docker is OrbStack only. Rebuilding a lab after merge is the owner's step, through the Demo Shelf.
 10. **Never merge.** Never mark another agent's PR. Never touch a worktree, branch or uncommitted file you did not create.
@@ -109,7 +109,30 @@ You cannot ask. Make no change in that lab for that reason. Write `BLOCKED: <rea
 
 ### 2.5 Privilege doors (the template's section 3)
 
-This sweep is Mock only (rule 7), so you never call a door and you **do not run** `~/Development/AI-DEMO2/scripts/gw-policy-check.sh`. Instead, list in your report (section 6) every Privilege door the lab uses, by the name in its `.env.example`, code or stories (for example `lab-banking-full`, `lab-banking-limited`, `lab-banking-blocked`), or write `none`. The owner runs the check on those doors before the lab's first Real take: it prints the policy each SE gateway node holds for a door (`-full` = `.*`, `-limited` = the 7 read-only tools, `-blocked` = no policy) and exits 1 when the nodes differ. Never rename a door (rule 14).
+Your own runs are Mock or stubbed (rule 7), so you never call a door and you **do not run** `~/Development/AI-DEMO2/scripts/gw-policy-check.sh`. Instead, list in your report (section 6) every Privilege door the lab uses, by the name in its `.env.example`, code or stories (for example `lab-banking-full`, `lab-banking-limited`, `lab-banking-blocked`), or write `none`. The owner runs the check on those doors before the lab's first Real take: it prints the policy each SE gateway node holds for a door (`-full` = `.*`, `-limited` = the 7 read-only tools, `-blocked` = no policy) and exits 1 when the nodes differ. Never rename a door (rule 14).
+
+### 2.6 Real mode is mandatory
+
+**Real mode is mandatory (owner, 2026-12-07: "Make sure we are wiring real mode on the sweep as well. Its mandatory").** Every lab PR wires and tests its **Real** path through the new UI, not Mock only. Mock-only work is not done.
+1. **Same UI, both modes.** In Real, the run shows in every view the PR touches (the site panel, the full page and the details page with the five evidence views), with Real hops, tokens redacted as the server already does (`hop-detail` `redact`), and the mode notice and badge reading REAL. Show details shows the same Real run; nothing re-runs.
+2. **The Real-only rules hold:**
+   - a reload never re-runs a Real turn, and a held or working turn is never restored (29.9);
+   - Start over denies a held call first, with the product's own deny (criterion 25);
+   - the recordings capture route exists only in Real (B7);
+   - Story's Play for me never approves a hold in Real (B8);
+   - the netguard allows only the lab's own Real hosts, and only during a Real run.
+3. **Tested with stubs, never live by you.** Add Real-mode tests that drive the lab server with its upstreams stubbed (the lab's existing fake `fetch` or Real test harness; build one if the lab has none). Cover, where the lab has them:
+   - an allowed, a refused and a held use case, each with the right outcome and Real hops whose tokens are redacted;
+   - no unexpected host contacted;
+   - one web render per view with `/api/info` stubbed to `source: real`.
+   A test that passes in Mock and Real alike is not a Real test: it must fail if the Real branch is removed.
+4. **Broken or missing Real is in scope.** If the lab's Real path does not work today, wire it. If it needs a tenant object, a door, a key or a credential that does not exist, do not create one: write `BLOCKED: owner, Real needs <object>` with the name it should have under `AI-DEMO2/privilege/NAMING-CONVENTION.md`, and finish the rest.
+5. **The owner's live check closes it.** You never run live Real (no tenant, no MFA tap). In the PR, add a **Real check** section:
+   - the doors (`Doors for the owner: ...`);
+   - the `.env` variable **names** Real needs (never values);
+   - the exact prompts to type;
+   - the outcome each must give.
+   The owner runs `~/Development/AI-DEMO2/scripts/gw-policy-check.sh <door>` and those prompts. The PR is not done until the owner reports the Real check passed, or waives it in the PR.
 
 ## 3. The one-PR recipe
 
@@ -364,7 +387,7 @@ Post one row per app in your report to the owner, and the same facts in the trac
 
 Tracker Progress log line format: `- <YYYY-MM-DD HH:MM> <your agent name>: <lab> PR #N open (Agent + Evidence[ + PingAir]); tests <where> <counts>; review <done|PENDING>; <anything blocked>.`
 
-Below the table, per app: `Doors for the owner: <door names, or none>` (section 2.5).
+Below the table, per app: `Doors for the owner: <door names, or none>` (section 2.5), and `Real: wired and stub-tested (<n> Real tests) | BLOCKED: <what>` (section 2.6).
 
 Never claim an app done without its test output and its browser check.
 
