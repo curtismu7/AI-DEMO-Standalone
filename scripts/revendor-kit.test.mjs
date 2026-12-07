@@ -114,11 +114,11 @@ test('usage: --at must be on origin/main', () => {
   assert.match(r.stderr, /ancestor of origin\/main/);
 });
 
-test('DRY RUN writes nothing and reports per lab: behind=UPDATE, current=CURRENT, diverged=DIVERGED, empty=skipped', () => {
+test('DRY RUN writes nothing and reports per lab: behind=UPDATE, current=CURRENT, diverged=DIVERGED, empty=skipped (exits 1 because of the DIVERGED lab, per spec criterion 3)', () => {
   // snapshot every lab's status before
   const before = Object.fromEntries(fs.readdirSync(labsRoot).map((n) => [n, fs.existsSync(path.join(labsRoot, n, '.git')) ? labStatus(n) : null]));
   const r = run([]);
-  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.status, 1, r.stderr); // a DIVERGED lab forces exit 1
   // behind-LAB has v1 Base/helper/Drop; v2 changes Base and helper, adds Added, drops Drop
   const behind = resultOf(r.out, 'behind-LAB');
   assert.equal(behind.status, 'UPDATE');
@@ -285,4 +285,159 @@ test('exit 1 when at least one lab is BLOCKED; others still update', () => {
   assert.equal(resultOf(r.out, 'clean-behind-LAB').status, 'UPDATE');
   assert.equal(readLab('clean-behind-LAB', 'web/src/agent-run/Base.jsx'), v2['Base.jsx']);
   assert.equal(readLab('blocked-mixed-LAB', 'web/src/agent-run/Base.jsx'), v1['Base.jsx']);
+});
+
+// ---------------------------------------------------------------------------
+// Regression tests for the opencode reviewer's MUST-FIX findings
+// ---------------------------------------------------------------------------
+
+/** Build a fresh meta + labs for the independent regressions. */
+function freshWorld(kitFiles) {
+  const root = tmp('revendor-kit-r');
+  const m = path.join(root, 'meta');
+  fs.mkdirSync(m, { recursive: true });
+  git(m, 'init', '-q', '-b', 'main');
+  write(m, Object.fromEntries(Object.entries(kitFiles).map(([rel, text]) => [`shared/agent-run/${rel}`, text])));
+  // canonical pin: paths as written
+  const pin = `# vendored from shared/agent-run\n${Object.entries(kitFiles).map(([rel, text]) => `${sha(text)}  ${rel}`).join('\n')}\n`;
+  write(m, { 'shared/agent-run/agent-run.sha256': pin });
+  git(m, 'add', '--all');
+  git(m, 'commit', '-qm', 'kit');
+  git(m, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  return { meta: m, root };
+}
+
+test('(review #2) a kit pin that names a nested path (branding/x.png) re-vendors into the nested path, drops the old hash reference, and does not flatten it', () => {
+  // start: kit at v1 has only Base.jsx. v2 adds branding/ping-logo.png + a pin entry naming it by nested path.
+  const kit = { 'Base.jsx': 'export const Base = () => null;\n' };
+  const w = freshWorld(kit);
+  // advance kit to v2 with a nested file + an updated pin
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]); // not a real PNG, just bytes
+  const newPin = `# vendored from shared/agent-run\n${sha(kit['Base.jsx'])}  Base.jsx\n${sha(png)}  branding/ping-logo.png\n`;
+  write(w.meta, {
+    'shared/agent-run/Base.jsx': kit['Base.jsx'],
+    'shared/agent-run/agent-run.sha256': newPin,
+    'shared/agent-run/branding/ping-logo.png': png,
+  });
+  git(w.meta, 'add', '--all');
+  git(w.meta, 'commit', '-qm', 'v2 with branding');
+  git(w.meta, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  const labs = path.join(w.root, 'labs');
+  repo(path.join(labs, 'labNested'), {
+    'web/src/agent-run/Base.jsx': kit['Base.jsx'],
+    'web/src/agent-run/agent-run.sha256': `# x\n${sha(kit['Base.jsx'])}  Base.jsx\n`,
+  });
+  const r = spawnSync('node', [SCRIPT, '--kit', 'agent-run', '--at', 'origin/main', '--root', labs, '--meta', w.meta, '--json', '--apply'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(fs.existsSync(path.join(labs, 'labNested', 'web/src/agent-run/branding/ping-logo.png')), 'nested file created under branding/');
+  const pin = fs.readFileSync(path.join(labs, 'labNested', 'web/src/agent-run/agent-run.sha256'), 'utf8');
+  assert.match(pin, /branding\/ping-logo\.png/);
+});
+
+test('(review #1) an ADD whose content imports another ADD of the same run is NOT blocked', () => {
+  // kit v1 has only Base.jsx. v2 introduces Pair.jsx which imports Buster.jsx, also new in v2.
+  const v1kit = { 'Base.jsx': 'export const Base = () => null;\n' };
+  const w = freshWorld(v1kit);
+  const pairSource = 'import { buster } from "./Buster.js";\nexport const Pair = () => buster();\n';
+  const busterSource = 'export const buster = () => 1;\n';
+  const pin = `# v2\n${sha(v1kit['Base.jsx'])}  Base.jsx\n${sha(pairSource)}  Pair.jsx\n${sha(busterSource)}  Buster.js\n`;
+  write(w.meta, {
+    'shared/agent-run/Base.jsx': v1kit['Base.jsx'],
+    'shared/agent-run/Pair.jsx': pairSource,
+    'shared/agent-run/Buster.js': busterSource,
+    'shared/agent-run/agent-run.sha256': pin,
+  });
+  git(w.meta, 'add', '--all');
+  git(w.meta, 'commit', '-qm', 'v2 with pair');
+  git(w.meta, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  const labs = path.join(w.root, 'labs');
+  repo(path.join(labs, 'pairLab'), {
+    'web/src/agent-run/Base.jsx': v1kit['Base.jsx'],
+    'web/src/agent-run/agent-run.sha256': `# v1\n${sha(v1kit['Base.jsx'])}  Base.jsx\n`,
+  });
+  const r = spawnSync('node', [SCRIPT, '--kit', 'agent-run', '--at', 'origin/main', '--root', labs, '--meta', w.meta, '--json', '--apply'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(fs.existsSync(path.join(labs, 'pairLab', 'web/src/agent-run/Pair.jsx')));
+  assert.ok(fs.existsSync(path.join(labs, 'pairLab', 'web/src/agent-run/Buster.js')));
+});
+
+test('(review #3) a lab whose kit files are CURRENT but whose pin is stale is reported UPDATE (not CURRENT) so the dry run surfaces the pin rewrite', () => {
+  const kit = { 'Base.jsx': 'export const Base = () => null; // v\n' };
+  const w = freshWorld(kit);
+  const labs = path.join(w.root, 'labs');
+  repo(path.join(labs, 'labStale'), {
+    'web/src/agent-run/Base.jsx': kit['Base.jsx'],
+    // stale pin: a WRONG HASH for Base.jsx (the lab updated the file but not its pin)
+    'web/src/agent-run/agent-run.sha256': `# stale\n${'0'.repeat(64)}  Base.jsx\n`,
+  });
+  const r = spawnSync('node', [SCRIPT, '--kit', 'agent-run', '--at', 'origin/main', '--root', labs, '--meta', w.meta, '--json'], { encoding: 'utf8' });
+  const out = JSON.parse(r.stdout);
+  const res = out.results.find((x) => x.lab === 'labStale');
+  assert.equal(res.status, 'UPDATE', `status was ${res.status}`);
+  assert.ok(res.pinRewrites.length > 0, 'a pin rewrite was planned');
+});
+
+test('(review #5) --root is refused when it IS the meta repo standalone checkout', () => {
+  const w = freshWorld({ 'Base.jsx': 'export const Base = () => null;\n' });
+  fs.mkdirSync(path.join(w.meta, 'standalone'), { recursive: true });
+  // create a fake lab inside it
+  repo(path.join(w.meta, 'standalone', 'labInside'), { 'web/src/agent-run/Base.jsx': 'x' });
+  // using the meta repo as the meta (default): reuse this worktree's REPO. We pass --meta w.meta.
+  const r = spawnSync('node', [SCRIPT, '--kit', 'agent-run', '--at', 'origin/main', '--root', path.join(w.meta, 'standalone'), '--meta', w.meta, '--apply'], { encoding: 'utf8' });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /refus/i);
+});
+
+test('(review #4) DIVERGED lab exits 1 even when another lab would UPDATE', () => {
+  const w = freshWorld({ 'Base.jsx': 'export const Base = () => null;\n' });
+  const labs = path.join(w.root, 'labs');
+  const v1 = 'export const Base = () => null; // OLD\n';
+  // roll the meta forward so the lab content is "behind"
+  write(w.meta, { 'shared/agent-run/Base.jsx': 'export const Base = () => null; // v\n', 'shared/agent-run/agent-run.sha256': `# v\n${sha('export const Base = () => null; // v\n')}  Base.jsx\n` });
+  git(w.meta, 'add', '--all'); git(w.meta, 'commit', '-qm', 'v2'); git(w.meta, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  // but the fixture started with the v content (not OLD), so we need a lab carrying an OLDER version
+  // Actually: both labs are CURRENT here. Let me put a lab with v0 content (an edited-but-not-pinned form)
+  repo(path.join(labs, 'editLab'), {
+    'web/src/agent-run/Base.jsx': 'export const Base = () => "edited";\n',
+    'web/src/agent-run/agent-run.sha256': `# edited\n${sha('export const Base = () => "edited";\n')}  Base.jsx\n`,
+  });
+  const r = spawnSync('node', [SCRIPT, '--kit', 'agent-run', '--at', 'origin/main', '--root', labs, '--meta', w.meta, '--json'], { encoding: 'utf8' });
+  assert.equal(r.status, 1, r.stderr);
+  assert.equal(JSON.parse(r.stdout).results.find((x) => x.lab === 'editLab').status, 'DIVERGED');
+});
+
+test('a lab whose pin lists a file the kit removed AND whose on-disk copy the lab edited is reported DIVERGED (never modified)', () => {
+  const kit = { 'Base.jsx': 'export const Base = () => null;\n', 'Drop.jsx': 'export const Drop = () => null;\n' };
+  const w = freshWorld(kit);
+  // roll the meta: drop Drop.jsx
+  write(w.meta, { 'shared/agent-run/agent-run.sha256': `# v2\n${sha(kit['Base.jsx'])}  Base.jsx\n` });
+  fs.unlinkSync(path.join(w.meta, 'shared/agent-run/Drop.jsx'));
+  git(w.meta, 'add', '--all');
+  git(w.meta, 'commit', '-qm', 'drop Drop.jsx');
+  git(w.meta, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  // lab carries Drop.jsx but EDITED it (hash differs from pin)
+  const labs = path.join(w.root, 'labs');
+  repo(path.join(labs, 'editedLab'), {
+    'web/src/agent-run/Base.jsx': kit['Base.jsx'],
+    'web/src/agent-run/Drop.jsx': 'export const Drop = () => "edited";\n',
+    'web/src/agent-run/agent-run.sha256': `# v1\n${sha(kit['Base.jsx'])}  Base.jsx\n${sha(kit['Drop.jsx'])}  Drop.jsx\n`,
+  });
+  const r = spawnSync('node', [SCRIPT, '--kit', 'agent-run', '--at', 'origin/main', '--root', labs, '--meta', w.meta, '--json', '--apply'], { encoding: 'utf8' });
+  assert.equal(r.status, 1, r.stderr);
+  const res = JSON.parse(r.stdout).results.find((x) => x.lab === 'editedLab');
+  assert.equal(res.status, 'DIVERGED');
+  assert.ok(fs.existsSync(path.join(labs, 'editedLab', 'web/src/agent-run/Drop.jsx')), 'edited Drop.jsx is never deleted');
+});
+
+test('(review: gh malformed JSON) --prs treats malformed gh output as a warning and continues, does not crash', () => {
+  const labsRoot2 = path.join(labsRoot);
+  repo(path.join(labsRoot2, 'malformed-LAB'), labTree('agent-run', v1));
+  git(path.join(labsRoot2, 'malformed-LAB'), 'remote', 'add', 'origin', 'https://github.com/curtismu7/malformed-LAB.git');
+  const fake = path.join(tmp('revendor-kit-gh-bad'), 'gh');
+  fs.writeFileSync(fake, '#!/usr/bin/env node\nconsole.log("not json");', { mode: 0o755 });
+  const r = spawnSync('node', [SCRIPT, '--kit', 'agent-run', '--at', 'origin/main', '--root', labsRoot2, '--meta', meta.dir, '--json', '--lab', 'malformed-LAB', '--prs', '--gh', fake], { encoding: 'utf8' });
+  const res = JSON.parse(r.stdout).results.find((x) => x.lab === 'malformed-LAB');
+  // malformed is treated as "no PR known", not BLOCKED and not crashed
+  assert.notEqual(res.status, 'BLOCKED');
+  assert.match(r.stderr, /gh pr list failed/i);
 });

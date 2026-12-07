@@ -1,6 +1,6 @@
 # Fleet re-vendor of a whole shared kit — spec
 
-**Status:** draft (built, pending test + dry-run evidence; will move to verified in the PR)
+**Status:** verified (Tier 2: tests + dry-run + independent review clean after one round of MUST-FIX corrections; meta CI green; opencode review verdict in the PR; awaiting Claude 87 review; owner merges)
 **Owner:** curtismu7
 **Handoff:** `docs/HANDOFF-2026-12-07-fleet-revendor.md` (on `feat/lab-gate`). Tier 2: tests first, meta CI green, independent review, owner merges.
 
