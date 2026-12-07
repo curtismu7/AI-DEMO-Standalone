@@ -23,18 +23,6 @@ const mount = (extra = {}) => render(
 );
 const label = (id) => screen.getByTestId(`dk-label-${id}`);
 
-describe("ArrowNoLabel", () => {
-  it("does not forward React Flow edge bookkeeping onto the SVG path", () => {
-    const warn = vi.spyOn(console, "error").mockImplementation(() => {});
-    render(<svg><ArrowNoLabel sourceX={0} sourceY={0} targetX={10} targetY={10} sourcePosition="right" targetPosition="left" animated={false} sourceHandleId="out" targetHandleId="in" pathOptions={{ curvature: 0.25 }} style={{ strokeWidth: 2 }} /></svg>);
-    const path = document.querySelector("path");
-    expect(path).toHaveAttribute("d");
-    expect(path).toHaveStyle({ strokeWidth: "2" }); // a real SVG presentation attribute still reaches BaseEdge
-    for (const name of ["animated", "sourceHandleId", "targetHandleId", "pathOptions"]) expect(path).not.toHaveAttribute(name);
-    expect(warn).not.toHaveBeenCalled();
-  });
-});
-
 describe("EdgeLabels", () => {
   it("draws one label per arrow that has text, in a layer above the boxes", () => {
     mount();

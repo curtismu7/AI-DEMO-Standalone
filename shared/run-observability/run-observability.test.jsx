@@ -18,7 +18,7 @@ describe("RunObservability", () => {
     render(<RunObservability record={mockRecord} source="mock" />);
     const marks = [...document.querySelectorAll(".ro-marks")];
     expect(marks).toHaveLength(6);
-    marks.forEach((mark) => mark.children.length ? expect(mark).toHaveAccessibleName(`${mark.children.length} events`) : expect(mark).not.toHaveAttribute("aria-label"));
+    marks.forEach((mark) => mark.children.length ? expect(mark).toHaveAccessibleName(`${mark.children.length} ${mark.children.length === 1 ? "event" : "events"}`) : expect(mark).not.toHaveAttribute("aria-label"));
     const count = Number(document.querySelector('[data-testid="ro-lane-person"] .ro-marks').children.length);
     expect(screen.getByTestId("ro-lane-person").querySelector(".ro-marks").children).toHaveLength(count);
     const glyphs = within(screen.getByTestId("ro-lane-person")).getAllByRole("img");
@@ -184,10 +184,11 @@ describe("RunObservability", () => {
     for (const lane of document.querySelectorAll(".ro-lane")) expect(lane.querySelector(".ro-marks")).toBeEmptyDOMElement();
     unmount();
     render(<RunObservability record={mockRecord} source="mock" />);
-    const groups = screen.getAllByRole("group", { name: /^\d+ events$/ });
+    const groups = screen.getAllByRole("group", { name: /^\d+ events?$/ });
     expect(groups.length).toBeGreaterThan(0);
     for (const group of groups) expect(group.querySelectorAll(".ro-mark")).toHaveLength(Number(group.getAttribute("aria-label").split(" ")[0]));
-    expect(screen.getAllByRole("group", { name: "1 events" })[0].querySelector(".ro-mark")).toHaveAttribute("role", "img");
+    expect(screen.queryByRole("group", { name: "1 events" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("group", { name: "1 event" })[0].querySelector(".ro-mark")).toHaveAttribute("role", "img");
   });
 
   test("aria-controls only points at a row that exists (none while collapsed)", () => {
