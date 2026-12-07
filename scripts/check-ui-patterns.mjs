@@ -44,6 +44,7 @@
  *   A1  buttons, links and form controls have an accessible name
  *   A2  no outline:none without a replacement focus style
  *   A3  every img has alt
+ *   Y1  auto Story (2026-12-07): once a lab vendors story/autoScript.js, no lab Story script, wiring, root or CSS; a lab with no tagged prompt is WARN
  *   J1  JSON is shown through the shared JsonPane, never hand-rolled, and a JSON pane is never capped (no max-height / overflow scroll)
  *   V1  the page loads a standalone-ui.css identical to shared/standalone-ui.css
  *   M1  Mock / Real toggle on the page, wired to /api/mode
@@ -108,6 +109,7 @@ export const RULES = {
   A1: 'buttons, links and form controls have an accessible name',
   A2: 'no outline:none without a replacement focus style',
   A3: 'every img has alt (role=img needs a label)',
+  Y1: 'auto Story (spec 2026-12-07-auto-story): once a lab vendors web/src/story/autoScript.js, it has no storyScript.js, storyWiring.js or StoryRoot.jsx and no own CSS rule on .story-*; a lab with no prompt tagged with its Mock outcome is WARN (advisory: Story says it has no prompts to walk)',
   J1: 'JSON is shown through the shared JsonPane (Rule 24): no hand-rolled <pre>{JSON.stringify()}, and no max-height / overflow scroll on a JSON pane (full view)',
   V1: 'the page loads a standalone-ui.css identical to the canonical shared/standalone-ui.css',
   M1: 'a visible Mock / Real toggle on the page, wired to /api/mode',
@@ -3111,6 +3113,43 @@ function applyEscapes(results, u) {
     return mk(r.rule, 'PASS', 'allowed by ui-pattern escape');
   }).concat(esc.length ? [mk('ESC', 'INFO', esc.join('; '))] : []);
 }
+
+// ---- Y1 auto Story (spec docs/specs/2026-12-07-auto-story.md, A4 item 6). Judged only once the lab vendors story/autoScript.js (its wave PR, B8), so
+// no lab turns red before it moves. Then Story is the shared code's alone: a lab Story script, wiring or root file, or an own CSS rule on the Story
+// overlay (.story-*), is DRIFT. A lab whose prompts carry no Mock outcome tag gets the "no prompts to walk yet" opening slide: WARN, advisory.
+const Y1_FILES = new Set(['storyScript.js', 'storyScript.jsx', 'storyWiring.js', 'storyWiring.jsx', 'StoryRoot.jsx', 'StoryRoot.js']);
+const Y1_SEL = /\.story-[A-Za-z]/;
+const Y1_TAG = /\boutcome\s*:\s*["'`](?:allowed|narrowed|held|refused)["'`]/;
+function y1Scan(appDir) {
+  const out = { files: [], tagged: false };
+  const walk = (dir, depth) => {
+    if (depth > 8) return;
+    let entries = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name) && !VENDORED_DIRS.has(e.name)) walk(p, depth + 1); continue; }
+      if (Y1_FILES.has(e.name)) out.files.push(path.relative(appDir, p).split(path.sep).join('/'));
+      else if (!out.tagged && CODE_EXT.test(e.name)) { try { out.tagged = Y1_TAG.test(fs.readFileSync(p, 'utf8')); } catch { /* unreadable: not a tag */ } }
+    }
+  };
+  walk(appDir, 0);
+  return out;
+}
+function ruleY1(u) {
+  const R = 'Y1';
+  const dir = u.app && u.app.dir;
+  if (!dir || !fs.existsSync(path.join(dir, 'web', 'src', 'story', 'autoScript.js'))) return mk(R, 'INFO', 'judged once the lab vendors story/autoScript.js (auto Story)');
+  if (!u.app._y1) u.app._y1 = y1Scan(dir);
+  const bad = u.app._y1.files.map((f) => ({ file: f, line: 1, msg: `${f}: a hand-written Story file; auto Story builds the walk from the lab's data (shared/story/README.md, "Auto Story"): delete it` }));
+  for (const sh of ownSheets(u)) {
+    for (const r of sh.parsed.rules) if (selParts(r.selector).some((p) => Y1_SEL.test(p))) bad.push({ file: r.file, line: r.line, msg: `${r.selector.trim().slice(0, 50)}: Story's look is shared/story/story.css and overlay.js; delete this rule` });
+  }
+  if (bad.length) return mk(R, 'DRIFT', first(bad), bad);
+  if (!u.app._y1.tagged) return mk(R, 'WARN', 'no prompt carries its Mock outcome (outcome: allowed | narrowed | held | refused): Story says this lab has no prompts to walk yet', [{ file: 'web/src', line: 1, msg: 'no tagged prompt' }]);
+  return PASS(R);
+}
+RULE_FUNCS.push(ruleY1);
 
 export function checkPageUnit(u, { tier = null, canonicalCss = CANONICAL_CSS } = {}) {
   const results = RULE_FUNCS.map((fn) => fn(u, fn === ruleV1 ? canonicalCss : tier));

@@ -6,7 +6,8 @@
 
 Needs: python3, `pip install playwright` + `playwright install chromium`. The lab must serve GET /api/story and render the shared StoryToggle/StoryBar
 (their data-testids are the contract: story-toggle-story, story-bar, story-next, story-back, story-msg, story-warn).
---send maps each PROMPT step's key to the selector the viewer presses to send it (the question is already filled in by Story).
+--send maps each PROMPT step's key to the selector the viewer presses to send it (the question is already filled in by Story). An auto Story (GET /api/story
+format auto-story/1) names its own Send for every ask-* step, so it needs --send only for a hold (hold-N=<the approve button>), which is the presenter's.
 It turns Story on, then for every step records the key, the bubble or slide, its size and place, the bar text and any warning, takes a screenshot, presses
 Send when the step is a prompt, and clicks Next. It flags: a bubble off screen, a bubble covering its own target, a bubble under the Story bar, a slide
 taller than the screen, an empty screen, a run it waited 90 s for, console errors. At the end it presses Back, then Esc, and checks Story left nothing behind.
@@ -15,6 +16,8 @@ Output: <out>/NN-<key>.png, <out>/report.json, and a summary on stdout. Exit cod
 import argparse, json, sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from story_api import normalise, key_of_title   # the one reader of GET /api/story (hand-written or auto Story)
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--base", required=True); ap.add_argument("--profile", choices=["monitor", "laptop"], default="monitor"); ap.add_argument("--out", required=True)
@@ -41,15 +44,14 @@ with sync_playwright() as p:
     page.on("console", lambda m: report["console_errors"].append(m.text) if m.type == "error" else None)
     page.on("pageerror", lambda e: report["console_errors"].append("pageerror: " + str(e)))
     page.goto(a.base + "/"); page.wait_for_selector("[data-testid=story-toggle]")
-    wording = page.evaluate("fetch('/api/story').then(r => r.json())")
-    import re
-    # step key from the displayed title: titles may hold {live} placeholders (shown filled in) and a sample_* step may share its live twin's title, so build a pattern per
-    # title and prefer the non-sample key
-    title_keys = []
-    for k, v in sorted(wording["steps"].items(), key=lambda kv: kv[0].startswith("sample_")):
-        title_keys.append((re.compile("^" + re.sub(r"\\\{[a-zA-Z0-9_]+\\\}", ".+", re.escape(v["title"])) + "$"), k))
-    def key_of_title(t): return next((k for rx, k in title_keys if rx.match(t)), "?")
-    by_slide = {v["title"]: k for k, v in wording["slides"].items()}; by_slide[wording["opening"]["title"]] = "opening"; by_slide[wording["closing"]["title"]] = "closing"
+    # GET /api/story through the shared reader (story_api.py): hand-written wording or an auto Story (format auto-story/1, its generated walk)
+    story = normalise(page.evaluate("fetch('/api/story').then(r => r.json())"))
+    report["auto"] = story["auto"]; report["api_keys"] = story["keys"]
+    for k, sel in story["send"].items(): SEND.setdefault(k, sel)   # an auto Story names what each prompt step presses; --send still wins
+    by_slide = story["slides"]
+    def key_now(fallback):   # the bar names the step on screen (data-step-key); an older lab's bar does not, so its title is matched
+        k = page.get_attribute(BAR, "data-step-key")
+        return k or fallback
     page.screenshot(path=str(out / "00-demo.png"))
     report["demo_has_no_story_bar"] = page.locator(BAR).count() == 0
     page.click("[data-testid=story-toggle-story]"); page.wait_for_selector(BAR)
@@ -65,10 +67,10 @@ with sync_playwright() as p:
         info = {"n": n, "status": st}
         slide = page.locator(".story-slide h1")
         if slide.count():
-            t = slide.first.inner_text(); info.update(kind="slide", title=t, key=by_slide.get(t, "?")); card = page.locator(".story-slide .card").first.bounding_box()
+            t = slide.first.inner_text(); info.update(kind="slide", title=t, key=key_now(by_slide.get(t, "?"))); card = page.locator(".story-slide .card").first.bounding_box()
             if card and (card["y"] < 0 or card["y"] + card["height"] > SIZE[1] + 2): info["clipped"] = True
         elif page.locator(".story-bub").count():
-            bub = page.locator(".story-bub"); t = bub.locator("h3").inner_text(); info.update(kind="bubble", title=t, key=key_of_title(t), of=bub.locator(".of").inner_text())
+            bub = page.locator(".story-bub"); t = bub.locator("h3").inner_text(); info.update(kind="bubble", title=t, key=key_now(key_of_title(story, t)), of=bub.locator(".of").inner_text())
             bb = bub.first.bounding_box(); info["bubble"] = bb
             if bb and (bb["x"] < 0 or bb["y"] < 0 or bb["x"] + bb["width"] > SIZE[0] + 1 or bb["y"] + bb["height"] > SIZE[1] + 1): info["off_screen"] = True
             if overlap(bb, page.locator(BAR).first.bounding_box()) > 0: info["bubble_under_bar"] = True
