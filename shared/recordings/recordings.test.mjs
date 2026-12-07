@@ -404,3 +404,22 @@ test('R8 replay ignores a recording file over the size cap, with the reason', ()
   assert.match(rp.doctorChecks().map((c) => c.detail).join('\n'), /uc9\.json: too large/);
   assert.ok(rp.find('UC8', rec.params));
 });
+
+// ---------- Second review (2026-12-07): each case failed before its fix ----------
+import { MAX_FILE_BYTES } from './replay.mjs';
+
+test('S1 a tool name and a header name are not people: params.name and {name,value} names survive, the value is still redacted', () => {
+  const raw = rawRun();
+  const key = 'sk-' + 'abcdefgh12345678';
+  raw.hops[1].request.body = { jsonrpc: '2.0', method: 'tools/call', params: { name: 'get_balance', arguments: { account: 'checking' } } };
+  raw.hops[1].request.headers = [{ name: 'x-api-key', value: key }, { name: 'Accept', value: 'application/json' }];
+  raw.reply = 'Tool: get_balance. I used get_balance for Dana Whitfield.';
+  const rec = scrubRun(raw, OPTS);
+  assert.equal(rec.hops[1].request.body.params.name, 'get_balance');
+  assert.equal(rec.hops[1].request.headers[0].name, 'x-api-key');
+  assert.equal(rec.hops[1].request.headers[1].name, 'Accept');
+  assert.ok(!JSON.stringify(rec).includes(key), 'the header value is redacted');
+  assert.match(rec.reply, /Tool: get_balance\. I used get_balance for Emma Hartley\./);
+  // a person's name under a user object (and in an id token) still becomes the persona
+  assert.ok(!JSON.stringify(rec).includes('Whitfield'));
+});

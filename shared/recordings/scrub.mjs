@@ -30,8 +30,13 @@ const HOSTNAME = /\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}\b/gi;
 const B64_BLOB = /[A-Za-z0-9+/_-]{24,}={0,2}/g;
 const SAFE_IP = (ip) => ip === '127.0.0.1' || ip === '0.0.0.0' || ip.startsWith('192.0.2.');
 // Keys whose string value is a person's name, or a session or device identifier (compared lower case, - and camelCase folded to _).
-const NAME_KEYS = new Set(['name', 'given_name', 'family_name', 'preferred_username', 'username', 'user_name', 'display_name', 'full_name', 'nickname', 'first_name', 'last_name',
-  'user', 'owner', 'customer', 'passenger', 'traveller', 'traveler', 'holder', 'account_holder']);
+// Bare `name` is not here: an MCP tool, a header or a product has a name too. It is a person's name only inside an identity context (IDENTITY_KEYS).
+const NAME_KEYS = new Set(['given_name', 'family_name', 'preferred_username', 'username', 'user_name', 'display_name', 'full_name', 'nickname', 'first_name', 'last_name',
+  'user', 'customer', 'passenger', 'traveller', 'traveler', 'holder', 'account_holder']);
+// Objects that describe a person: their `name` is a person's name (token claims count as one too).
+const IDENTITY_KEYS = new Set(['user', 'users', 'customer', 'customers', 'profile', 'person', 'people', 'passenger', 'passengers', 'traveller', 'traveler', 'travellers', 'travelers',
+  'holder', 'account_holder', 'owner', 'member', 'members', 'contact', 'contacts', 'userinfo', 'user_info', 'identity', 'me', 'employee', 'patient', 'customer_profile']);
+const personKey = (k, ctx) => NAME_KEYS.has(k) || (k === 'name' && ctx);
 // Keys whose string value is an identifier: every non-placeholder value gets a stable placeholder UUID (one per value, in text too).
 const ID_KEYS = new Set(['sub', 'client_id', 'azp', 'user_id', 'userid', 'uid']);
 // A Node rawHeaders-style flat array: name, value, name, value.
@@ -154,19 +159,19 @@ function makeFaker(opts) {
 
 // Collect the person names a run holds (name keys and name claims, also inside tokens), so they are replaced in free text too.
 // Also collect the non-UUID identifiers under id keys (sub "cmuir", client_id "ai-demo-client") for the same reason.
-function collectNames(value, out, key = '', depth = 0, ids = new Set()) {
+function collectNames(value, out, key = '', depth = 0, ids = new Set(), ctx = false) {
   if (depth > 40 || value == null) return;
   if (typeof value === 'string') {
     const k = norm(key);
-    if (NAME_KEYS.has(k) && value.trim() && !value.includes('@')) out.add(value.trim());
+    if (personKey(k, ctx) && value.trim() && !value.includes('@')) out.add(value.trim());
     if (ID_KEYS.has(k) && value.trim().length >= 3 && !UUID_ONE.test(value) && !PLACEHOLDER_UUID.test(value)) ids.add(value.trim());
-    for (const t of value.match(JWT_IN_TEXT) || []) { const d = decodeJwt(t); if (d) collectNames(d.payload, out, '', depth + 1, ids); }
+    for (const t of value.match(JWT_IN_TEXT) || []) { const d = decodeJwt(t); if (d) collectNames(d.payload, out, '', depth + 1, ids, true); }
     const s = value.trim();
-    if ((s.startsWith('{') && s.endsWith('}')) || (s.startsWith('[') && s.endsWith(']'))) { try { collectNames(JSON.parse(s), out, '', depth + 1, ids); } catch { /* text */ } }
+    if ((s.startsWith('{') && s.endsWith('}')) || (s.startsWith('[') && s.endsWith(']'))) { try { collectNames(JSON.parse(s), out, key, depth + 1, ids, ctx); } catch { /* text */ } }
     return;
   }
-  if (Array.isArray(value)) { for (const v of value) { if (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string') collectNames(v[1], out, v[0], depth + 1, ids); else collectNames(v, out, '', depth + 1, ids); } return; }
-  if (typeof value === 'object') for (const [k, v] of Object.entries(value)) collectNames(v, out, k, depth + 1, ids);
+  if (Array.isArray(value)) { for (const v of value) { if (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string') collectNames(v[1], out, v[0], depth + 1, ids); else collectNames(v, out, v && typeof v === 'object' ? key : '', depth + 1, ids, ctx); } return; }
+  if (typeof value === 'object') { const inner = IDENTITY_KEYS.has(norm(key)); for (const [k, v] of Object.entries(value)) collectNames(v, out, k, depth + 1, ids, inner); }
 }
 
 // Names: full names first; each part of a full name maps to the same part of its persona, so "Dana" follows "Dana Whitfield".
@@ -226,7 +231,7 @@ export function scrubRun(raw, opts = {}) {
       if (!allow.has(k)) continue;
       if (RECURSE_CLAIMS.has(k) && v && typeof v === 'object' && !Array.isArray(v)) out[k] = claims(v, depth + 1);
       else if (TIME_CLAIMS.has(k) && typeof v === 'number') out[k] = v - startSec;
-      else out[k] = walk(v, k, depth + 1);
+      else out[k] = walk(v, k, depth + 1, true);
     }
     return out;
   };
@@ -239,7 +244,8 @@ export function scrubRun(raw, opts = {}) {
   const reissued = new Map();
   const tok = (t) => { if (!reissued.has(t)) reissued.set(t, reissue(t)); return reissued.get(t); };
 
-  function walk(value, key = '', depth = 0) {
+  // ctx: the value sits in an object that describes a person (a user object, token claims), so its `name` is a person's name.
+  function walk(value, key = '', depth = 0, ctx = false) {
     if (depth > 40) return '[too deep]';
     const k = norm(key);
     // The key decides first, whatever the value's type: a secret under an object, an array or a number is still a secret.
@@ -259,19 +265,19 @@ export function scrubRun(raw, opts = {}) {
     }
     if (typeof value === 'number') return TIME_KEYS.has(k) && value > 1e11 ? value - startMs : value;
     if (typeof value !== 'string') {
-      if (Array.isArray(value)) return value.map((v) => (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' ? [v[0], walk(v[1], v[0], depth + 1)] : walk(v, '', depth + 1)));
-      if (value && typeof value === 'object') { const o = {}; for (const [kk, v] of Object.entries(value)) o[kk] = walk(v, kk, depth + 1); return o; }
+      if (Array.isArray(value)) return value.map((v) => (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' ? [v[0], walk(v[1], v[0], depth + 1)] : walk(v, v && typeof v === 'object' ? key : '', depth + 1, ctx)));
+      if (value && typeof value === 'object') { const inner = IDENTITY_KEYS.has(k); const o = {}; for (const [kk, v] of Object.entries(value)) o[kk] = walk(v, kk, depth + 1, inner); return o; }
       return value;
     }
     if (TIME_KEYS.has(k) && ISO.test(value)) return `+${Date.parse(value) - startMs}ms`;
-    if (NAME_KEYS.has(k) && value.trim() && !value.includes('@')) return text(value);
+    if (personKey(k, ctx) && value.trim() && !value.includes('@')) return text(value);
     if (SESSION_KEYS.has(k) && value.trim()) return fake.session(value);
     if (JWT_WHOLE.test(value)) { const r = tok(value); return r || '[redacted-jwt]'; }
     const auth = /^(bearer|dpop)\s+(\S+)$/i.exec(value);
     if (auth && JWT_WHOLE.test(auth[2])) { const r = tok(auth[2]); return r ? `${auth[1]} ${r}` : `${auth[1]} [redacted-jwt]`; }
     const s = value.trim();
     if ((s.startsWith('{') && s.endsWith('}')) || (s.startsWith('[') && s.endsWith(']'))) {
-      try { return JSON.stringify(walk(JSON.parse(s), key, depth + 1)); } catch { /* not JSON: treat as text */ }
+      try { return JSON.stringify(walk(JSON.parse(s), key, depth + 1, ctx)); } catch { /* not JSON: treat as text */ }
     }
     // Free text: re-issue embedded tokens (kept aside so redact does not hide them), fake identifiers, then redact the rest.
     const kept = [];
