@@ -647,6 +647,8 @@ function allowlistRecording(raw, opts, fake, startMs, startSec, mock) {
     for (const [k, v] of Object.entries(h)) if (TIME_KEYS.has(norm(k)) && (typeof v === 'number' || (typeof v === 'string' && ISO.test(v)))) out[k] = value(v, norm(k), [k], 1);
     for (const f of HOP_TEXT) { const key = f === 'answered_by' ? 'answeredBy' : f; if (h[key] !== undefined && typeof mh?.[key] === 'string') out[key] = mh[key]; }
     if (!out.label && !out.title) out.label = humanKind(kind);
+    // Topology labels each edge with hop.title: a recording always carries one (the Mock title, else the label).
+    if (!out.title) out.title = out.label;
     if (h.spec !== undefined && mh?.spec && typeof mh.spec === 'object') out.spec = mh.spec;
     if (Array.isArray(h.stages)) out.stages = h.stages.filter((st) => st && typeof st === 'object').map((st, j) => {
       const ms = Array.isArray(mh?.stages) ? mh.stages[j] : null;
