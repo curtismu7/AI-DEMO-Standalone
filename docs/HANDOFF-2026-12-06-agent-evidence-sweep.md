@@ -1,5 +1,7 @@
 # Handoff: one PR per app for the Agent + Evidence standard and the PingAir brand (2026-12-06)
 
+> **Follows [`HANDOFF-TEMPLATE.md`](HANDOFF-TEMPLATE.md) (2026-12-07).** This page was written before the template, so its section numbers are its own and stay as they are: the template's sections 1 and 1a are sections 1 and 1a here, and the template's section 3 (Privilege doors and the gateway policy check) is section 2.5 here. Where this page and the template differ, this page wins for this sweep.
+
 ## 0. Who this is for, and when you may start
 
 **For:** a building agent (Kimi Pro, or a Claude agent) that updates **one lab at a time** and cannot ask the author questions. Where this page says "stop", you write the question down and change nothing in that lab (section 2.4).
@@ -104,6 +106,10 @@ git -C <lab checkout> worktree list; git -C <lab checkout> branch -a
 ### 2.4 When you would ask the owner
 
 You cannot ask. Make no change in that lab for that reason. Write `BLOCKED: <reason with file or PR>` and the exact question in the tracker row (Status `BLOCKED: owner — <question>`), in tracker section 5 if it is a conflict, and in your report. Then go to the next lab.
+
+### 2.5 Privilege doors (the template's section 3)
+
+This sweep is Mock only (rule 7), so you never call a door and you **do not run** `~/Development/AI-DEMO2/scripts/gw-policy-check.sh`. Instead, list in your report (section 6) every Privilege door the lab uses, by the name in its `.env.example`, code or stories (for example `lab-banking-full`, `lab-banking-limited`, `lab-banking-blocked`), or write `none`. The owner runs the check on those doors before the lab's first Real take: it prints the policy each SE gateway node holds for a door (`-full` = `.*`, `-limited` = the 7 read-only tools, `-blocked` = no policy) and exits 1 when the nodes differ. Never rename a door (rule 14).
 
 ## 3. The one-PR recipe
 
@@ -357,6 +363,8 @@ Post one row per app in your report to the owner, and the same facts in the trac
 | `<lab>` | `#N` (draft or ready) | `Air` or `local: Air unreachable`; server `n/n`, web `n/n` incl. kit tests, `airlineBrand.test.mjs 8/8` or N/A | PASS, or each FAIL with what you saw; "visual check NOT DONE" if you could not view images | JSON exceptions (4c) and kept strings, or none | each lowercase id kept, with reason | parked items, `BLOCKED:` questions, review PENDING with diff path |
 
 Tracker Progress log line format: `- <YYYY-MM-DD HH:MM> <your agent name>: <lab> PR #N open (Agent + Evidence[ + PingAir]); tests <where> <counts>; review <done|PENDING>; <anything blocked>.`
+
+Below the table, per app: `Doors for the owner: <door names, or none>` (section 2.5).
 
 Never claim an app done without its test output and its browser check.
 

@@ -26,7 +26,7 @@ GitHub account curtismu7 only, no AI attribution, explicit staging, never force-
 | Gate | What | Status |
 |---|---|---|
 | G0 | The owner's rollout hold (2026-12-07, `~/Development/BUILD-PLAN-agent-evidence-2026-12-07.md` P0: "a light UI update lands in `shared/` first, or is ruled out"). The owner answered D4 in the Evidence session on 2026-12-07: this consumer UI **is** that update, and the hold lifts when Phase A merges | answered; lifts with G3 |
-| G1 | Owner approves the look in PR #101 (and the standard file) (https://local.ping-devops.com:8447/ while it runs; screenshots in the PR) | OPEN when the owner says so |
+| G1 | Owner approves the look in PR #101 (and the standard file) (https://local.ping-devops.com:8447/ while it runs; screenshots in the PR) | **OPEN** (owner 2026-12-07: "merge 1067 and start Phase A") |
 | G2 | Owner answers section 0a (D1 to D5) | **OPEN** (all answered 2026-12-07) |
 | G3 | Phase A merged: the standard (A1) and kit round 6 (A2) on AI-DEMO-Standalone `main` | OPEN when both merge |
 
