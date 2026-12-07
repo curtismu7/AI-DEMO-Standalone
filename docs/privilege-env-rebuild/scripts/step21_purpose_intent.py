@@ -134,6 +134,11 @@ for name, (pp, ids) in KEYS.items():
         assert k2["Spec"].get("PurposeProfile") == pp, f"{name}: purpose read-back differs: {json.dumps(k2['Spec'].get('PurposeProfile'))}"
 
 print("gate:")
+# NAMING-CONVENTION.md section 1: a door with a purpose gate carries no per-tool gate (scope/actsub/block), so a refusal has one cause.
+c, lst = call("GET", "aipolicys?ObjectMeta.Namespace=default")
+per_tool = [p["ObjectMeta"]["Name"] for v in (lst.values() if isinstance(lst, dict) else []) if isinstance(v, list) for p in v
+            if p["ObjectMeta"]["Name"].startswith(f"{GATE_DOOR}-") and p["ObjectMeta"]["Name"].split(f"{GATE_DOOR}-", 1)[1].split("-")[0] in ("scope", "actsub", "block")]
+if per_tool: sys.exit(f"refusing: {GATE_DOOR} already has per-tool gate(s) {per_tool}; a purpose gate there would make a refusal ambiguous")
 if not get("aipolicys", GATE):
     body = {"ObjectMeta": {"Kind": "AIPolicy", "Tenant": T, "Namespace": "default", "Name": GATE, "ID": b64(f"{T}@@@default@@@{GATE}")},
             "State": "Candidate",
