@@ -425,3 +425,10 @@ test('a closed corner panel is opened (view interface open()) before a composer 
   assert.deepEqual(p.calls.setView, [], 'no view switch, nothing sent');
   assert.deepEqual(p.calls.sendPrompt, []);
 });
+
+test('story.css lifts the kit panel by its own token, never a copy of consumer.css literals', () => {
+  const css = fs.readFileSync(new URL('./story.css', import.meta.url), 'utf8');
+  const rule = css.split('\n').filter((l) => l.includes('.site-panel'));
+  assert.ok(rule.some((l) => l.includes('calc(var(--ca-panel-h) - var(--story-bar-room))')), 'height from --ca-panel-h');
+  assert.ok(!rule.some((l) => /680px|104px/.test(l)), 'no panel literal');
+});

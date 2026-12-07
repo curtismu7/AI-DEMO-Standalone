@@ -23,5 +23,5 @@
 html:has(.story-bar){--story-bar-room:72px}
 html:has(.story-bar) body{padding-bottom:var(--story-bar-room)}
 html:has(.story-bar) .site-panel,html:has(.story-bar) .site-launcher{bottom:calc(var(--s-5) + var(--story-bar-room))}
-@media (min-width:600px){html:has(.story-bar) .site-panel{height:min(680px,calc(100dvh - 104px - var(--story-bar-room)))}}
+@media (min-width:600px){html:has(.story-bar) .site-panel{height:calc(var(--ca-panel-h) - var(--story-bar-room))}}
 @media (prefers-reduced-motion:reduce){.story-hl{transition:none}.story-rail .seg i{transition:none}}
