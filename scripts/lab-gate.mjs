@@ -40,7 +40,8 @@ const SKIP_ADDED = /\b(?:it|test|describe|suite)\.(?:skip|only|todo)\b|\bx(?:it|
 const KEEP_LIST = /(keep|allow|exclu|ignore|skip|except)/i;
 const LIST_ENTRY = /^\s*['"`][^'"`]+['"`]\s*[:,\]]/;
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
-const IMPORT_ONLY = /ERR_MODULE_NOT_FOUND|cannot find module|import (?:error|fail)/i;
+const IMPORT_ONLY = /ERR_MODULE_NOT_FOUND|cannot find (?:module|package)|import (?:error|fail)/i;
+const ASSERTION_FAILURE = /\b(?:assert(?:ion|ed)?|expect(?:ed|ation)?)\b[^.\n;]*\b(?:fail(?:ed|ure)?|mismatch|differ(?:ed|ent)?)\b|\b(?:fail(?:ed|ure)?|mismatch|differ(?:ed|ent)?)\b[^.\n;]*\b(?:assert(?:ion|ed)?|expect(?:ed|ation)?)\b/i;
 
 export const JUDGEMENT = [
   'Evidence truthfulness: every view and the chat say the same thing about the same run',
@@ -52,12 +53,25 @@ export class InfraError extends Error {}
 const infra = (m) => new InfraError(m);
 
 /** The real runners. Tests pass their own. Every gh and git call of lab-gate goes through these. */
-export function makeDeps({ gh = 'gh' } = {}) {
+export function makeDeps({ gh = 'gh', nodePath = process.execPath } = {}) {
   const opts = { encoding: 'utf8', maxBuffer: 1 << 29, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' } };
   return {
     gh: (args) => execFileSync(gh, args, { ...opts, timeout: 120000 }),
     git: (cwd, ...args) => execFileSync('git', ['-c', 'core.quotePath=false', '-C', cwd, ...args], { ...opts, timeout: 600000 }),
-    node: (args, cwd) => spawnSync(process.execPath, args, { cwd, encoding: 'utf8', maxBuffer: 1 << 29, timeout: 600000 }),
+    node: (args, cwd, captureDir) => {
+      if (!captureDir) return spawnSync(nodePath, args, { cwd, encoding: 'utf8', maxBuffer: 1 << 29, timeout: 600000 });
+      // A checker may call process.exit after a large console.log; a file, unlike a pipe, receives the complete JSON.
+      const tag = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}`;
+      const stdout = path.join(captureDir, `${tag}.out`), stderr = path.join(captureDir, `${tag}.err`);
+      const out = fs.openSync(stdout, 'w'), err = fs.openSync(stderr, 'w');
+      try {
+        const r = spawnSync(nodePath, args, { cwd, stdio: ['ignore', out, err], timeout: 600000 });
+        return { ...r, stdout: fs.readFileSync(stdout, 'utf8'), stderr: fs.readFileSync(stderr, 'utf8') };
+      } finally {
+        fs.closeSync(out); fs.closeSync(err);
+        fs.rmSync(stdout, { force: true }); fs.rmSync(stderr, { force: true });
+      }
+    },
     gitBase: process.env.LAB_GATE_GIT_BASE || 'https://github.com',
   };
 }
@@ -86,13 +100,14 @@ const json = (text, what) => { try { return JSON.parse(text); } catch { throw in
 /** Parse a unified diff (git diff -M) into entries { from, to, added:[{line,text,ctx}], removed:[{line,text}] }. */
 export function parseDiff(text) {
   const entries = [];
-  let cur = null, oldLn = 0, newLn = 0, header = '', recent = [];
+  let cur = null, oldLn = 0, newLn = 0, header = '', recent = [], inHunk = false;
   for (const line of text.split('\n')) {
-    if (line.startsWith('diff --git ')) { cur = { from: null, to: null, added: [], removed: [] }; entries.push(cur); continue; }
+    if (line.startsWith('diff --git ')) { cur = { from: null, to: null, added: [], removed: [] }; entries.push(cur); inHunk = false; continue; }
     if (!cur) continue;
-    if (line.startsWith('--- ')) { cur.from = line === '--- /dev/null' ? null : line.slice(6); continue; }
-    if (line.startsWith('+++ ')) { cur.to = line === '+++ /dev/null' ? null : line.slice(6); continue; }
+    if (!inHunk && line.startsWith('--- ')) { cur.from = line === '--- /dev/null' ? null : line.slice(6); continue; }
+    if (!inHunk && line.startsWith('+++ ')) { cur.to = line === '+++ /dev/null' ? null : line.slice(6); continue; }
     const h = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@ ?(.*)$/.exec(line);
+    if (h) inHunk = true;
     if (h) { oldLn = Number(h[1]); newLn = Number(h[2]); header = h[3]; recent = []; continue; }
     if (line.startsWith('+')) { cur.added.push({ line: newLn++, text: line.slice(1), ctx: [header, ...recent].join('\n') }); recent.push(line.slice(1)); }
     else if (line.startsWith('-')) cur.removed.push({ line: oldLn++, text: line.slice(1) });
@@ -180,11 +195,21 @@ function checkA(pr, o) {
 
 function checkB(deps, o, head) {
   const T = 'Checks at head';
-  const runs = json(deps.gh(['api', `repos/${o.repo}/commits/${head}/check-runs?per_page=100`]), 'check-runs').check_runs || [];
-  const st = json(deps.gh(['api', `repos/${o.repo}/commits/${head}/status`]), 'commit status').statuses || [];
+  const runs = [], st = [];
+  for (const [suffix, target] of [['check-runs', runs], ['status', st]]) {
+    for (let page = 1; ; page++) {
+      const data = json(deps.gh(['api', `repos/${o.repo}/commits/${head}/${suffix}?per_page=100&page=${page}`]), suffix);
+      const items = (suffix === 'check-runs' ? data.check_runs : data.statuses) || [];
+      target.push(...items);
+      if (items.length < 100) break;
+    }
+  }
+  const latest = new Map();
+  // The REST API returns statuses newest first; a later success supersedes an earlier failure for the same context.
+  for (const s of st) if (!latest.has(s.context)) latest.set(s.context, { name: s.context, state: s.state === 'pending' ? 'PENDING' : s.state === 'success' ? 'SUCCESS' : 'FAILURE' });
   const all = [
     ...runs.map((r) => ({ name: r.name, state: r.status !== 'completed' ? 'PENDING' : String(r.conclusion || '').toUpperCase() })),
-    ...st.map((s) => ({ name: s.context, state: s.state === 'pending' ? 'PENDING' : s.state === 'success' ? 'SUCCESS' : 'FAILURE' })),
+    ...latest.values(),
   ];
   if (!all.length) return check('B', T, 'FAIL', 'no check ran at this head');
   const bad = all.filter((c) => c.state !== 'PENDING' && !['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(c.state));
@@ -265,29 +290,40 @@ function checkG(ctx) {
   }).filter((p) => p.files.length);
   const { records, vendors } = analyseLab(folder, labEntries, packages, metaIdx.history);
   if (!vendors.length) return check('G', T, 'NOTE', 'not applicable: no vendored kit found');
-  const changedDirs = new Set(changed.map((c) => path.posix.dirname(c.path)));
   const fails = [], notes = [];
   for (const r of records) {
     if (r.status === 'MISSING' || r.status === 'CURRENT') continue;
     const rel = `shared/${PACKAGES[r.package] && PACKAGES[r.package].single ? PACKAGES[r.package].single : `${r.package}/${r.file}`}`;
-    let c = r;
-    if (r.status === 'DIVERGED' && r.file === 'hopDetail.mjs') {
+    let matched = r;
+    if (matched.status === 'DIVERGED' && r.file === 'hopDetail.mjs') {
       // The one known exception: a "// Vendored from ... @ <sha>" first line on the hop-detail copy.
       const text = labFile(r.path);
       if (text && /^\/\/ Vendored from /.test(text.toString('utf8'))) {
         const rest = text.subarray(text.indexOf(0x0a) + 1);
         const versions = metaIdx.history.get(rel) || [];
-        c = { ...r, ...classifyBlob(gitBlobId(rest), versions[0] && versions[0].blob, versions), header: true };
+        matched = { ...r, ...classifyBlob(gitBlobId(rest), versions[0] && versions[0].blob, versions), header: true };
       }
     }
-    if (c.status === 'CURRENT') continue;
-    if (c.status === 'DIVERGED') { fails.push(`${r.path} (${r.package}: DIVERGED, matches no shared version)`); continue; }
+    if (matched.status === 'CURRENT') continue;
+    if (matched.status === 'DIVERGED') { fails.push(`${r.path} (${r.package}: DIVERGED, matches no shared version)`); continue; }
     const floor = cfg.floors && cfg.floors[r.package];
-    const below = floor && c.behind > floorIndex(ctx, metaIdx.history.get(rel), ctx.resolveFloor(floor));
-    const touched = changedDirs.has(path.posix.dirname(r.path));
-    if (below) fails.push(`${r.path} (${r.package}: BEHIND ${c.behind}, older than floor ${short(floor)})`);
-    else if (touched) fails.push(`${r.path} (${r.package}: BEHIND ${c.behind}, and the PR touches this kit)`);
-    else notes.push(`${r.path} (${r.package}: BEHIND ${c.behind}, matches ${short(c.commit)})`);
+    // Version indexes are not git generations: mixed-version kits and commits that change files in a group differ.
+    const floorCommit = floor ? ctx.resolveFloor(floor) : null;
+    const below = floorCommit && !ctx.isAncestor(floorCommit, matched.commit);
+    const touched = changed.some((file) => {
+      if (file.path === r.path) return true;
+      const dir = path.posix.dirname(r.path);
+      const paths = [file.path, file.from].filter(Boolean);
+      // In a named kit folder every changed file, including a nested asset, belongs to that package.
+      if (path.posix.basename(dir) === r.package) return paths.some((p) => p.startsWith(`${dir}/`));
+      if (!paths.some((p) => path.posix.dirname(p) === dir)) return false;
+      // Alternate kit locations (for example web/src/components) require a file belonging to that package.
+      const pkg = packages.find((p) => p.name === r.package);
+      return [file.path, file.from].filter(Boolean).some((p) => pkg.files.some((f) => f.name === path.posix.basename(p)));
+    });
+    if (below) fails.push(`${r.path} (${r.package}: BEHIND ${matched.behind}, older than floor ${short(floor)})`);
+    else if (touched) fails.push(`${r.path} (${r.package}: BEHIND ${matched.behind}, and the PR touches this kit)`);
+    else notes.push(`${r.path} (${r.package}: BEHIND ${matched.behind}, matches ${short(matched.commit)})`);
   }
   if (fails.length) return check('G', T, 'FAIL', `${fails.length} vendored file(s) stale or edited in ${vendors.length} kit(s)`, [...fails, ...notes]);
   if (notes.length) return check('G', T, 'NOTE', `${notes.length} vendored file(s) BEHIND but at or after their floor and untouched by the PR`, notes);
@@ -336,10 +372,14 @@ function checkH(ctx) {
     const was = tryGit(deps, lab, 'show', `${mb}:${c.from || c.path}`);
     if (was === null) continue;
     const now = c.status === 'D' ? '' : (labPaths.has(c.path) ? labFile(c.path).toString('utf8') : '');
-    const key = (x) => { const m = /^[0-9a-f]{64}(?:\s+(.+))?$/i.exec(x.l); return m ? (m[1] || '(bare)').trim() : null; };
-    const after = new Set(pinLines(now).map(key));
-    for (const x of pinLines(was)) { const k = key(x); if (k && !after.has(k)) warns.push(`${c.from || c.path}:${x.i} (pin line removed)`); }
+    const key = (x, index) => { const m = /^[0-9a-f]{64}(?:\s+(.+))?$/i.exec(x.l); return m ? m[2] ? `named:${m[2].trim()}` : `bare:${index}` : null; };
+    for (const [index, x] of pinLines(was).entries()) {
+      const k = key(x, index);
+      const after = new Set(pinLines(now).map(key));
+      if (k && !after.has(k)) warns.push(`${c.from || c.path}:${x.i} (pin line removed)`);
+    }
   }
+  if (unver.length && verified) fails.push(...unver);
   if (fails.length) return check('H', T, 'FAIL', `${fails.length} pin line(s) do not verify (${verified} verify)`, [...fails, ...warns]);
   if (warns.length) return check('H', T, 'WARN', `${warns.length} pin line(s) removed against base (${verified} verify)`, warns);
   return check('H', T, unver.length && !verified ? 'NOTE' : 'PASS', `${verified} pin line(s) verify${unver.length ? `, ${unver.length} bare hash(es) with no file to check` : ''}`, unver);
@@ -355,7 +395,7 @@ function checkI(ctx) {
     if (pkg) for (const v of versions) if (v.blob !== EMPTY_BLOB) blobs.set(v.blob, pkg);
   }
   const byPath = new Map(ctx.labEntries.map((e) => [e.path, e.blob]));
-  const locs = ctx.changed.filter((c) => c.status === 'A' || c.status === 'C').filter((c) => blobs.has(byPath.get(c.path))).map((c) => `${c.path} (${blobs.get(byPath.get(c.path))})`);
+  const locs = ctx.changed.filter((c) => ['A', 'C', 'R'].includes(c.status)).filter((c) => blobs.has(byPath.get(c.path))).map((c) => `${c.path} (${blobs.get(byPath.get(c.path))})`);
   return locs.length ? check('I', T, 'FAIL', `${locs.length} added file(s) are copies of a parked kit`, locs) : check('I', T, 'PASS', `no added file copies a parked kit (${parked.join(', ')})`);
 }
 
@@ -364,8 +404,13 @@ function checkJ(ctx) {
   const { deps, meta, labsRoot, folder } = ctx;
   const fails = [], notes = [];
   const run = (script, args) => {
-    const r = deps.node([path.join(meta, 'scripts', script), ...args], meta);
-    try { return JSON.parse(r.stdout); } catch { fails.push(`${script}: did not run (exit ${r.status})`); return null; }
+    const r = deps.node([path.join(meta, 'scripts', script), ...args], meta, path.dirname(labsRoot));
+    if (r.error || r.status === null || r.status === undefined) { fails.push(`${script}: did not complete (exit ${r.status ?? 'spawn error'})`); return null; }
+    try {
+      const result = JSON.parse(r.stdout);
+      if (r.status !== 0) fails.push(`${script}: exited ${r.status}; its JSON findings are reported below`);
+      return result;
+    } catch { fails.push(`${script}: no readable JSON result${r.stderr ? ' (checker diagnostics withheld)' : ''} (exit ${r.status})`); return null; }
   };
   const up = run('check-ui-patterns.mjs', ['--root', labsRoot, '--app', folder, '--json']);
   if (up) {
@@ -373,6 +418,8 @@ function checkJ(ctx) {
     const bad = pages.filter((p) => p.enforced && !p.clean);
     for (const p of bad) fails.push(`ui-patterns ENFORCED FAIL ${p.key}: ${(p.drift || []).join(',')}`);
     if (!pages.length) notes.push('ui-patterns: no page found');
+    const failures = Number(up.summary?.failing || 0) + (up.errors || []).length;
+    if (failures) fails.push(`ui-patterns: ${failures} enforced failure(s)/checker error(s) reported in its JSON result`);
   }
   const as = run('check-agent-standard.mjs', ['--meta', meta, '--enforce', '--root', labsRoot, '--lab', folder, '--json']);
   if (as) {
@@ -438,7 +485,7 @@ function checkM(ctx) {
   const T = 'Tests not weakened';
   const { changed, diff, deps, lab, mb, head } = ctx;
   const fails = [], warns = [];
-  for (const c of changed) if (c.status === 'D' && TEST_FILE.test(c.path)) fails.push(`${c.path} (test file deleted)`);
+  for (const c of changed) if ((c.status === 'D' || c.status === 'R') && TEST_FILE.test(c.from || c.path) && !(c.status === 'R' && TEST_FILE.test(c.path))) fails.push(`${c.from || c.path} (test file deleted or renamed out of the suite)`);
   const count = (t, re) => (t.match(re) || []).length;
   for (const e of diff) {
     const isTest = TEST_FILE.test(e.path);
@@ -498,11 +545,14 @@ function checkO(ctx) {
   const branch = pr.headRefName || '';
   const fails = [];
   const rules = [];
-  if (/^feat\/agent-evidence/.test(branch) || changed.some((c) => /real/i.test(path.posix.basename(c.path)))) {
+  if (/^feat\/agent-evidence/.test(branch) || changed.some((c) => /real/i.test(path.posix.basename(c.from || c.path)) || /real/i.test(path.posix.basename(c.path)))) {
     rules.push('Self-check, Doors, Real');
     const sc = selfCheck(body);
     if (!sc) fails.push('no Self-check heading');
-    else if (sc.items.length < 5) fails.push(`Self-check has ${sc.items.length} item(s), needs 5 (body line ${sc.line})`);
+    else {
+      const numbered = sc.items.every((item, index) => new RegExp(`^\\s*(?:[-*+]\\s+)?(?:\\[[ xX]\\]\\s+)?${index + 1}[.)]\\s+`).test(item.text));
+      if (sc.items.length < 5 || !numbered) fails.push(`Self-check needs items 1-5 in order (body line ${sc.line})`);
+    }
     if (!/^\s*(?:[-*]\s*)?\**\s*Doors for the owner:/im.test(body)) fails.push('no "Doors for the owner:" line');
     if (!/^\s*(?:[-*]\s*)?\**Real:\**\s*(?:wired and stub-tested \(\d+ Real tests?\)|BLOCKED: \S)/im.test(body)) fails.push('no "Real: wired and stub-tested (<n> Real tests) | BLOCKED: <what>" line');
   }
@@ -531,7 +581,7 @@ function checkP(ctx) {
   const T = 'Real mutation';
   const sc = selfCheck(ctx.pr.body || '');
   const first = sc && sc.items[0];
-  if (first && IMPORT_ONLY.test(first.text) && !/\bbranch\b/i.test(first.text)) return check('P', T, 'FAIL', `Self-check item 1 cites only an import error as proof (body line ${first.line})`);
+  if (first && IMPORT_ONLY.test(first.text) && !ASSERTION_FAILURE.test(first.text)) return check('P', T, 'FAIL', `Self-check item 1 cites only an import error as proof (body line ${first.line})`);
   return check('P', T, 'UNVERIFIED', 'not run in v1: the reviewer checks each Real test fails with its Real branch removed');
 }
 
@@ -566,9 +616,9 @@ export async function runGate(o, deps, cfgIn) {
   if (!/^[0-9a-f]{40}$/.test(pr.headRefOid || '') || !/^[0-9a-f]{40}$/.test(pr.baseRefOid || '')) throw infra('gh pr view gave no head or base sha');
   let head = pr.headRefOid;
   if (o.head) {
-    if (o.head.length === 40) head = o.head;
-    else { try { head = deps.gh(['api', `repos/${o.repo}/commits/${o.head}`, '--jq', '.sha']).trim(); } catch { throw infra(`--head ${o.head} not found in ${o.repo}`); } }
-    if (!/^[0-9a-f]{40}$/.test(head)) throw infra(`--head ${o.head} did not expand to a commit`);
+    try { head = deps.gh(['api', `repos/${o.repo}/commits/${o.head}`, '--jq', '.sha']).trim(); } catch { throw infra(`--head ${o.head} not found in ${o.repo}`); }
+    if (!/^[0-9a-f]{40}$/.test(head)) throw infra(`--head ${o.head} did not expand to a full commit sha`);
+    if (o.head.length === 40 && head !== o.head) throw infra(`--head did not resolve to the requested commit`);
   }
   const base = pr.baseRefOid;
   const tmp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'lab-gate-'));
@@ -576,6 +626,7 @@ export async function runGate(o, deps, cfgIn) {
   try {
     // meta: --meta as given, or a detached worktree of this repo at origin/main after a fetch
     let meta = o.meta;
+    if (meta && tryGit(deps, meta, 'rev-parse', '--verify', 'HEAD') === null) throw infra('invalid --meta checkout');
     if (!meta) {
       meta = path.join(tmp, 'meta');
       try { deps.git(HERE, 'fetch', '-q', 'origin', 'main'); deps.git(HERE, 'worktree', 'add', '-q', '--detach', meta, 'origin/main'); }
@@ -605,13 +656,13 @@ export async function runGate(o, deps, cfgIn) {
     const floors = new Map();
     const ctx = {
       o, deps, cfg, pr, base, head, mb, meta, lab, labsRoot, folder,
+      labFile: (rel) => { try { const target = path.resolve(lab, rel); if (target === lab || !target.startsWith(`${lab}${path.sep}`)) throw new Error('unsafe path'); return fs.readFileSync(target); } catch { return Buffer.alloc(0); } },
       attr: attributionPatterns(meta),
       metaIdx: metaIndex(deps, meta),
       findRetired: await loadRetired(meta),
       labEntries: parseTree(deps.git(lab, 'ls-tree', '-r', '-z', '--full-tree', head)),
       changed: parseNameStatus(deps.git(lab, 'diff', '--name-status', '-z', '-M', `${base}...${head}`)),
       diff: parseDiff(deps.git(lab, 'diff', '-M', '--unified=3', '--no-color', '--no-ext-diff', `${base}...${head}`)),
-      labFile: (rel) => { try { return fs.readFileSync(path.join(lab, rel)); } catch { return Buffer.alloc(0); } },
       resolveFloor: (f) => {
         if (!floors.has(f)) { const s = tryGit(deps, meta, 'rev-parse', '-q', '--verify', `${f}^{commit}`); if (!s) throw infra(`config floor ${f} is not a commit in the meta checkout`); floors.set(f, s.trim()); }
         return floors.get(f);

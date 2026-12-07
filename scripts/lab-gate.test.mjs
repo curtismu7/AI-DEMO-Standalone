@@ -7,7 +7,7 @@ import { test, after } from 'node:test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { git, write, tmp, sha } from './lib/git-fixtures.mjs';
-import { main, makeDeps, globRe, capped, CONFIG_FILE } from './lab-gate.mjs';
+import { main, makeDeps, globRe, capped, CONFIG_FILE, parseDiff } from './lab-gate.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = tmp('lab-gate-test');
@@ -39,9 +39,9 @@ write(META, {
   'shared/story/StoryBar.jsx': 'export const StoryBar = () => null; // story v1\n',
 });
 const M1 = commitAll(META, 'v1');
-write(META, { 'shared/agent-run/AgentColumn.jsx': 'ac v2\n', 'shared/brand/airlineBrand.js': BRAND('v2') });
+write(META, { 'shared/agent-run/AgentColumn.jsx': 'ac v2\n', 'shared/agent-run/EvidenceColumn.jsx': 'evidence v2\n', 'shared/brand/airlineBrand.js': BRAND('v2') });
 const M2 = commitAll(META, 'v2 floor');
-write(META, { 'shared/agent-run/AgentColumn.jsx': 'ac v3\n' });
+write(META, { 'shared/agent-run/AgentColumn.jsx': 'ac v3\n', 'shared/agent-run/EvidenceColumn.jsx': 'evidence v3\n' });
 const M3 = commitAll(META, 'v3');
 assert.ok(M1 && M3);
 
@@ -65,11 +65,10 @@ write(LAB, {
   'package.json': '{ "name": "demo", "dependencies": { "express": "^4.22.2" } }\n',
 });
 const BASE = commitAll(LAB, 'base');
-
-/** A head commit on its own branch from BASE. */
+/** A head commit on its own branch, by default from BASE. */
 let n = 0;
-function scenario({ files = {}, remove = [], email = NOREPLY, msg = 'change' } = {}) {
-  git(LAB, 'checkout', '-q', '-B', `s${n++}`, BASE);
+function scenario({ files = {}, remove = [], email = NOREPLY, msg = 'change', from = BASE } = {}) {
+  git(LAB, 'checkout', '-q', '-B', `s${n++}`, from);
   write(LAB, files);
   for (const r of remove) git(LAB, 'rm', '-q', r);
   return commitAll(LAB, msg, email);
@@ -86,20 +85,28 @@ const GOOD_BODY = [
 ].join('\n');
 
 /** A gh stand-in answering from `o`; every call is logged. */
-function ghStub(o, head, log) {
+function ghStub(o, head, log, base) {
   let views = 0;
   return (args) => {
     log.push(args);
     const a = args.join(' ');
     if (a === 'api user --jq .login') { if (o.authFail) throw new Error('not signed in'); return `${o.login || 'curtismu7'}\n`; }
+    if (args[0] === 'api' && args[1] === `repos/example/demo-LAB/commits/${head}`) return args.includes('--jq') ? `${head}\n` : JSON.stringify({ sha: head });
     if (args[0] === 'pr' && args[1] === 'view') {
       if (o.viewFail) throw new Error('no pr');
       views++;
       return JSON.stringify({ number: 7, state: o.state || 'OPEN', isDraft: Boolean(o.draft), mergedBy: o.state === 'MERGED' ? { login: 'curtismu7' } : null,
-        baseRefOid: BASE, headRefOid: o.moved && views > 1 ? '0'.repeat(40) : head, baseRefName: 'main', headRefName: o.branch || 'feat/agent-evidence-demo', body: o.body ?? GOOD_BODY });
+        baseRefOid: base, headRefOid: o.liveHead || (o.moved && views > 1 ? '0'.repeat(40) : head), baseRefName: 'main', headRefName: o.branch || 'feat/agent-evidence-demo', body: o.body ?? GOOD_BODY });
     }
-    if (args[0] === 'api' && /\/check-runs/.test(args[1])) return JSON.stringify({ check_runs: o.runs || [{ name: 'ci', status: 'completed', conclusion: 'success' }] });
-    if (args[0] === 'api' && /\/status$/.test(args[1])) return JSON.stringify({ statuses: o.statuses || [] });
+    if (args[0] === 'api' && /\/check-runs/.test(args[1])) {
+      const page = Number(/[?&]page=(\d+)/.exec(args[1])?.[1] || 1);
+      const runs = o.runs ?? [{ name: 'ci', status: 'completed', conclusion: 'success' }];
+      return JSON.stringify({ check_runs: runs.slice((page - 1) * 100, page * 100) });
+    }
+    if (args[0] === 'api' && /\/status\?/.test(args[1])) {
+      const page = Number(/[?&]page=(\d+)/.exec(args[1])?.[1] || 1);
+      return JSON.stringify({ statuses: (o.statuses || []).slice((page - 1) * 100, page * 100) });
+    }
     if (args[0] === 'api' && /\/compare\//.test(args[1])) return JSON.stringify({ behind_by: o.behind || 0 });
     if (args[0] === 'pr' && args[1] === 'list') return JSON.stringify(o.prs || []);
     throw new Error(`unexpected gh ${a}`);
@@ -111,6 +118,8 @@ function nodeStub(o) {
   return (args) => {
     const s = path.basename(args[0]);
     if (o.nodeGarbage) return { status: 1, stdout: 'Error: boom' };
+    if (s === 'check-ui-patterns.mjs' && o.nodeExitFailure) return { status: 1, stdout: JSON.stringify({ pages: [], errors: ['checker failed (synthetic)'], summary: { failing: 0 } }) };
+    if (s === 'check-agent-standard.mjs' && o.nodeExitFailure) return { status: 1, stdout: JSON.stringify(AS_OK) };
     if (s === 'check-ui-patterns.mjs') return { status: 0, stdout: JSON.stringify(o.ui || UI_OK) };
     if (s === 'check-agent-standard.mjs') return { status: 0, stdout: JSON.stringify(o.as || AS_OK) };
     throw new Error(`unexpected node ${s}`);
@@ -120,8 +129,9 @@ function nodeStub(o) {
 const GH_LOG = [];
 async function gate(head, o = {}) {
   const out = [], errs = [];
-  const deps = { ...makeDeps(), gh: ghStub(o, head, GH_LOG), node: nodeStub(o), gitBase: o.gitBase || 'file:///nonexistent' };
-  const args = o.argv || ['--repo', 'example/demo-LAB', '--pr', '7', '--meta', META, ...(o.clone ? [] : ['--lab-dir', LAB]), '--head', head, ...(o.text ? [] : ['--json']), ...(o.args || [])];
+  const base = o.base || BASE;
+  const deps = { ...makeDeps(), gh: ghStub(o, head, GH_LOG, base), node: nodeStub(o), gitBase: o.gitBase || 'file:///nonexistent' };
+  const args = o.argv || ['--repo', 'example/demo-LAB', '--pr', '7', '--meta', o.meta || META, ...(o.clone ? [] : ['--lab-dir', LAB]), ...(o.noHead ? [] : ['--head', head]), ...(o.text ? [] : ['--json']), ...(o.args || [])];
   const code = await main(args, { deps, log: (s) => out.push(s), err: (s) => errs.push(s), config: o.config || CFG });
   const text = out.join('\n');
   const r = text && !o.text ? JSON.parse(text) : null;
@@ -161,15 +171,24 @@ test('exit 1 on any FAIL, exit 2 on usage and infrastructure errors', async () =
   const wrong = await gate(CLEAN, { login: 'someone-else' });
   assert.equal(wrong.code, 2); assert.match(wrong.err, /gh auth switch --user curtismu7/);
   assert.equal((await gate(CLEAN, { viewFail: true })).code, 2);
+  assert.equal((await gate(CLEAN, { clone: true, gitBase: 'file:///nonexistent' })).code, 2);
+  assert.equal((await gate(CLEAN, { meta: path.join(ROOT, 'missing-meta') })).code, 2);
+  assert.equal((await gate(CLEAN, { args: ['--head', '0123456'], liveHead: 'f'.repeat(40) })).code, 2);
+  const notAncestor = await gate(CLEAN, { args: ['--head', 'f'.repeat(40)], liveHead: 'f'.repeat(40) });
+  assert.equal(notAncestor.code, 2);
   const moved = await gate(CLEAN, { moved: true });
   assert.equal(moved.code, 2); assert.match(moved.err, /head moved/);
   const r = spawnSync(process.execPath, [path.join(HERE, 'lab-gate.mjs'), '--nope'], { encoding: 'utf8' });
   assert.equal(r.status, 2);
 });
 
-test('temp worktrees are removed and gh is only read', async () => {
+test('temp worktrees are removed on success and failure, and gh is only read', async () => {
   await gate(CLEAN);
   assert.equal(git(LAB, 'worktree', 'list').trim().split('\n').length, 1);
+  for (const o of [{ nodeGarbage: true }, { moved: true }]) {
+    await gate(CLEAN, o);
+    assert.equal(git(LAB, 'worktree', 'list').trim().split('\n').length, 1);
+  }
   for (const a of GH_LOG) {
     assert.ok((a[0] === 'api' && !a.includes('-X') && !a.includes('--method')) || (a[0] === 'pr' && ['view', 'list'].includes(a[1])), a.join(' '));
   }
@@ -218,11 +237,19 @@ test('A: open PASS, merged FAIL, --allow-closed NOTE, draft NOTE', async () => {
 test('B: green PASS; red, none and (review) pending FAIL; pending in pre-ready WARN', async () => {
   assert.equal(await status(CLEAN, 'B'), 'PASS');
   assert.equal(await status(CLEAN, 'B', { runs: [{ name: 'ci', status: 'completed', conclusion: 'failure' }] }), 'FAIL');
+  const superResult = await gate(CLEAN, { runs: [], statuses: [{ context: 'ci-only', state: 'success' }, { context: 'ci-only', state: 'failure' }] });
+  assert.equal(superResult.by('B').status, 'PASS', `only the newest event counts; got ${JSON.stringify(superResult.by('B'))}, error ${superResult.err}`);
+  assert.equal(await status(CLEAN, 'B', { runs: [], statuses: [{ context: 'ci-only', state: 'failure' }, { context: 'ci-only', state: 'success' }] }), 'FAIL');
   assert.equal(await status(CLEAN, 'B', { runs: [], statuses: [] }), 'FAIL');
   assert.equal(await status(CLEAN, 'B', { runs: [{ name: 'ci', status: 'completed', conclusion: 'success' }], statuses: [{ context: 'x', state: 'error' }] }), 'FAIL');
   const pending = [{ name: 'ci', status: 'in_progress', conclusion: null }];
   assert.equal(await status(CLEAN, 'B', { runs: pending }), 'FAIL');
   assert.equal(await status(CLEAN, 'B', { runs: pending, args: ['--mode', 'pre-ready'] }), 'WARN');
+  const lateRun = { name: 'late-ci', status: 'completed', conclusion: 'failure' };
+  const manyRuns = [...Array.from({ length: 100 }, (_, i) => ({ name: `ok-${i}`, status: 'completed', conclusion: 'success' })), lateRun];
+  assert.equal(await status(CLEAN, 'B', { runs: manyRuns }), 'FAIL');
+  const manyStatuses = [...Array.from({ length: 100 }, (_, i) => ({ context: `ok-${i}`, state: 'success' })), { context: 'late-status', state: 'failure' }];
+  assert.equal(await status(CLEAN, 'B', { runs: [], statuses: manyStatuses }), 'FAIL');
 });
 
 test('C: up to date PASS, behind main WARN', async () => {
@@ -259,10 +286,27 @@ test('G: BEHIND at the floor and untouched NOTE; current PASS; below floor, touc
   assert.equal(await status(CLEAN, 'G'), 'NOTE');
   const cur = scenario({ files: { 'web/src/agent-run/AgentColumn.jsx': 'ac v3\n', 'web/src/agent-run/agent-run.sha256': `${sha('ac v3\n')}  AgentColumn.jsx\n` } });
   assert.equal(await status(cur, 'G'), 'PASS');
-  const old = (await gate(scenario({ files: { 'web/src/agent-run/AgentColumn.jsx': 'ac v1\n' } }))).by('G');
+  const oldHead = scenario({ files: { 'web/src/agent-run/AgentColumn.jsx': 'ac v1\n' } });
+  const old = (await gate(oldHead)).by('G');
   assert.equal(old.status, 'FAIL'); assert.match(old.locations[0], /older than floor/);
-  const touched = (await gate(scenario({ files: { 'web/src/agent-run/notes.txt': 'x\n' } }))).by('G');
+  const atOldFloor = { ...CFG, floors: { ...CFG.floors, 'agent-run': M1 } };
+  const auxiliary = (await gate(scenario({ from: oldHead, files: { 'web/src/agent-run/notes.txt': 'pr notes\n' } }), { base: oldHead, config: atOldFloor })).by('G');
+  assert.equal(auxiliary.status, 'FAIL'); assert.match(auxiliary.locations[0], /PR touches this kit/);
+  const nested = (await gate(scenario({ from: oldHead, files: { 'web/src/agent-run/branding/new-logo.svg': '<svg/>\n' } }), { base: oldHead, config: atOldFloor })).by('G');
+  assert.equal(nested.status, 'FAIL'); assert.match(nested.locations[0], /PR touches this kit/);
+  const alternateBase = scenario({ files: { 'web/src/components/AgentColumn.jsx': 'ac v2\n', 'web/src/components/OtherView.jsx': 'other view\n' } });
+  const alternate = (await gate(scenario({ from: alternateBase, files: { 'web/src/components/OtherView.jsx': 'changed view\n' } }), { base: alternateBase, config: atOldFloor })).by('G');
+  assert.equal(alternate.status, 'NOTE');
+  const touchedAlternate = (await gate(scenario({ from: alternateBase, files: { 'web/src/components/EvidenceColumn.jsx': 'new component\n' } }), { base: alternateBase, config: atOldFloor })).by('G');
+  assert.equal(touchedAlternate.status, 'FAIL'); assert.match(touchedAlternate.locations[0], /PR touches this kit/);
+  const unrelated = scenario({ from: oldHead, files: { 'README.md': '# unrelated\n' } });
+  const belowUntouched = (await gate(unrelated, { base: oldHead })).by('G');
+  assert.equal(belowUntouched.status, 'FAIL', JSON.stringify(belowUntouched));
+  assert.match(belowUntouched.locations[0], /older than floor/);
+  const touched = (await gate(oldHead, { config: atOldFloor })).by('G');
   assert.equal(touched.status, 'FAIL'); assert.match(touched.locations[0], /PR touches this kit/);
+  const atFloorUntouched = (await gate(scenario({ from: BASE, files: { 'README.md': '# later\n' } }))).by('G');
+  assert.equal(atFloorUntouched.status, 'NOTE'); assert.match(atFloorUntouched.locations[0], /matches/);
   const edited = (await gate(scenario({ files: { 'web/src/agent-run/AgentColumn.jsx': 'ac v3 + my edit\n' } }))).by('G');
   assert.equal(edited.status, 'FAIL'); assert.match(edited.locations[0], /DIVERGED/);
 });
@@ -273,12 +317,29 @@ test('H: pins verify PASS, a wrong hash FAILs, a removed pin line WARNs', async 
   assert.equal(bad.status, 'FAIL'); assert.deepEqual(bad.locations, ['web/src/extra/extra.sha256:1 (hash does not match the file)']);
   assert.equal(await status(scenario({ files: { 'web/src/extra/extra.sha256': `${sha('a\n')}  a.js\n` } }), 'H'), 'WARN');
   assert.equal(await status(scenario({ files: { 'web/src/extra/extra.sha256': `${sha('a\n')}  gone.js\n${sha('b\n')}  b.js\n` } }), 'H'), 'FAIL');
+  const mixedBare = (await gate(scenario({ files: { 'web/src/extra/extra.sha256': `${sha('a\n')}  a.js\n${sha('b\n')}  b.js\n${sha('unresolved\n')}\n` } }))).by('H');
+  assert.equal(mixedBare.status, 'FAIL');
+  assert.deepEqual(mixedBare.locations, ['web/src/extra/extra.sha256:3 (bare hash, no file found)']);
+  const bareHead = scenario({ files: { 'web/src/extra/bare': 'b\n', 'web/src/extra/bare.sha256': `${sha('a\n')}\n${sha('b\n')}\n` } });
+  assert.equal(await status(bareHead, 'H'), 'FAIL');
+  const removedHead = scenario({ from: bareHead, files: { 'web/src/extra/bare.sha256': `${sha('b\n')}\n` } });
+  const removed = (await gate(removedHead, { base: bareHead })).by('H');
+  assert.equal(removed.status, 'WARN');
+  assert.ok(!JSON.stringify(removed).includes(sha('a\n')), 'a removed bare pin was printed');
 });
 
 test('I: adding a copy of a parked kit file FAILs', async () => {
   assert.equal(await status(CLEAN, 'I'), 'PASS');
   const i = (await gate(scenario({ files: { 'web/src/story/StoryBar.jsx': 'export const StoryBar = () => null; // story v1\n' } }))).by('I');
   assert.equal(i.status, 'FAIL'); assert.deepEqual(i.locations, ['web/src/story/StoryBar.jsx (story)']);
+  const parkedBase = scenario({ files: { 'web/src/old-story.js': 'export const StoryBar = () => null; // story v1\n' } });
+  git(LAB, 'checkout', '-q', '-B', 'rename-parked-in', parkedBase);
+  git(LAB, 'mv', 'web/src/old-story.js', 'web/src/renamed-story.js');
+  const renamedParked = commitAll(LAB, 'rename parked kit file into the lab');
+  assert.match(git(LAB, 'diff', '--name-status', '-M', `${parkedBase}...${renamedParked}`), /^R100\s/);
+  const renamed = (await gate(renamedParked, { base: parkedBase })).by('I');
+  assert.equal(renamed.status, 'FAIL');
+  assert.deepEqual(renamed.locations, ['web/src/renamed-story.js (story)']);
 });
 
 // ---------------------------------------------------------------- J (meta checkers, stubbed)
@@ -289,6 +350,36 @@ test('J: an ENFORCED ui-patterns page or an agent-standard FAIL row FAILs; a che
   assert.equal(await status(CLEAN, 'J', { ui: { pages: [{ key: 'demo-folder/index', enforced: false, clean: false, drift: ['P9'] }] } }), 'PASS');
   assert.equal(await status(CLEAN, 'J', { as: { results: [{ criteria: { 26: { rows: [{ status: 'FAIL', check: '26.kit', where: 'web/src/evidence' }] } } }] } }), 'FAIL');
   assert.equal(await status(CLEAN, 'J', { nodeGarbage: true }), 'FAIL');
+  const failedProcess = await gate(CLEAN, { nodeExitFailure: true });
+  assert.equal(failedProcess.by('J').status, 'FAIL', JSON.stringify(failedProcess.by('J')));
+});
+
+test('J: real checker output is complete when a large console.log is followed by process.exit', async () => {
+  const dir = path.join(ROOT, 'large-json-runner.cjs');
+  fs.writeFileSync(dir, `#!/usr/bin/env node
+const fs = require('node:fs');
+const script = process.argv[2];
+const name = require('node:path').basename(script);
+const out = name === 'check-ui-patterns.mjs'
+  ? { pages: [{ key: 'large', enforced: true, clean: true, drift: [] }], padding: 'x'.repeat(200000) }
+  : { results: [{ lab: 'demo-folder', criteria: { 24: { status: 'PASS', rows: [] } } }], padding: 'y'.repeat(200000) };
+console.log(JSON.stringify(out));
+process.exit(0);
+`);
+  fs.chmodSync(dir, 0o700);
+  const deps = makeDeps({ nodePath: dir });
+  const capture = tmp('lab-gate-capture-test');
+  fs.mkdirSync(capture, { recursive: true });
+  for (const script of ['check-ui-patterns.mjs', 'check-agent-standard.mjs']) {
+    const r = deps.node([path.join(dir, script)], ROOT, capture);
+    assert.equal(r.status, 0, r.error && r.error.message);
+    assert.ok(JSON.parse(r.stdout).padding.length >= 200000);
+  }
+  const code = await main(['--repo', 'example/demo-LAB', '--pr', '7', '--meta', META, '--lab-dir', LAB, '--head', CLEAN, '--json'], {
+    deps: { ...deps, gh: ghStub({}, CLEAN, [], BASE), gitBase: 'file:///nonexistent' },
+    log: (s) => { assert.equal(JSON.parse(s).result, 'PASS'); }, err: (s) => assert.fail(s), config: CFG,
+  });
+  assert.equal(code, 0);
 });
 
 // ---------------------------------------------------------------- K-L (brand, retired names, protected ids)
@@ -315,6 +406,10 @@ test('L: removing a protected id FAILs unless an added line in the same file kee
 test('M: a deleted test file or an added .skip FAILs; thinner tests and new exclusions WARN', async () => {
   assert.equal(await status(CLEAN, 'M'), 'PASS');
   assert.equal(await status(scenario({ remove: ['server/test/app.test.js'] }), 'M'), 'FAIL');
+  git(LAB, 'checkout', '-q', '-B', 'rename-test-out', BASE);
+  git(LAB, 'mv', 'server/test/app.test.js', 'server/app.js');
+  const renamedOut = commitAll(LAB, 'rename test out of the suite');
+  assert.equal(await status(renamedOut, 'M'), 'FAIL');
   assert.equal(await status(scenario({ files: { 'server/test/app.test.js': "test('a', () => { assert.ok(1); assert.ok(2); });\ntest.skip('b', () => { assert.ok(3); });\n" } }), 'M'), 'FAIL');
   assert.equal(await status(scenario({ files: { 'server/test/app.test.js': "test('a', () => { assert.ok(1); });\ntest('b', () => { assert.ok(3); });\n" } }), 'M'), 'WARN');
   assert.equal(await status(scenario({ files: { 'server/test/app.test.js': "test('a', () => { assert.ok(1); assert.ok(2); });\n" } }), 'M'), 'WARN');
@@ -338,21 +433,67 @@ test('O: agent-evidence needs Self-check 1-5, Doors and Real; pingair-brand name
   assert.equal(await status(CLEAN, 'O', { body: GOOD_BODY.replace(/^- \[x\] [345]\..*$/gm, '') }), 'FAIL');
   assert.equal(await status(CLEAN, 'O', { body: GOOD_BODY.replace(/^Real: .*$/m, '') }), 'FAIL');
   assert.equal(await status(CLEAN, 'O', { body: GOOD_BODY.replace(/^Doors .*$/m, '') }), 'FAIL');
+  const repeatedNumbers = GOOD_BODY.replace(/^- \[x\] [1-5]\./gm, '- [x] 1.');
+  const repeated = (await gate(CLEAN, { body: repeatedNumbers })).by('O');
+  assert.equal(repeated.status, 'FAIL', JSON.stringify(repeated));
+  assert.ok(repeated.locations.some((x) => x.includes('items 1-5')), JSON.stringify(repeated));
   const sha = (await gate(CLEAN, { body: `${GOOD_BODY}\nfrom abc1234def0` })).by('O');
   assert.equal(sha.status, 'FAIL'); assert.match(sha.locations[0], /^body line \d+: a named sha is in neither meta nor the lab$/);
   assert.equal(await status(CLEAN, 'O', { branch: 'feat/pingair-brand', body: 'brand swap' }), 'FAIL');
   assert.equal(await status(CLEAN, 'O', { branch: 'feat/pingair-brand', body: `brand from ${M2.slice(0, 8)}` }), 'PASS');
   assert.equal(await status(CLEAN, 'O', { branch: 'fix/typo', body: 'a typo' }), 'NOTE');
   assert.equal(await status(scenario({ files: { 'server/src/real.js': 'x\n' } }), 'O', { branch: 'fix/real', body: 'no sections' }), 'FAIL');
+  const realBase = scenario({ files: { 'server/src/real.js': 'x\n' } });
+  git(LAB, 'checkout', '-q', '-B', 'rename-real-out', realBase);
+  git(LAB, 'mv', 'server/src/real.js', 'server/src/live.js');
+  const renamedReal = commitAll(LAB, 'rename real source file');
+  assert.match(git(LAB, 'diff', '--name-status', '-M', `${realBase}...${renamedReal}`), /^R100\s/);
+  assert.equal(await status(renamedReal, 'O', { base: realBase, branch: 'fix/live', body: 'no sections' }), 'FAIL');
 });
 
 test('P: UNVERIFIED in v1, FAIL when Self-check item 1 cites only an import error', async () => {
   assert.equal(await status(CLEAN, 'P'), 'UNVERIFIED');
   const body = GOOD_BODY.replace(/^- \[x\] 1\..*$/m, '- [x] 1. Deleting real.js gives ERR_MODULE_NOT_FOUND, so the tests fail.');
   assert.equal(await status(CLEAN, 'P', { body }), 'FAIL');
+  for (const item of [
+    '- [x] 1. Removed the implementation; got ERR_MODULE_NOT_FOUND.',
+    '- [x] 1. Deleted the Real branch and the test failed only with an import error.',
+    "- [x] 1. Removed the Real branch; the test failed with Cannot find package './real.js'.",
+  ]) assert.equal(await status(CLEAN, 'P', { body: GOOD_BODY.replace(/^- \[x\] 1\..*$/m, item) }), 'FAIL');
+  const tested = GOOD_BODY.replace(/^- \[x\] 1\..*$/m, '- [x] 1. After deleting the branch, the Real test failed its expected evidence assertion; the module still loaded.');
+  assert.equal(await status(CLEAN, 'P', { body: tested }), 'UNVERIFIED');
+  const control = GOOD_BODY.replace(/^- \[x\] 1\..*$/m, '- [x] 1. Removed the Real branch; the evidence assertion failed as expected. Control run: an unrelated missing module produced ERR_MODULE_NOT_FOUND, which I excluded as the passing condition.');
+  assert.equal(await status(CLEAN, 'P', { body: control }), 'UNVERIFIED');
 });
 
-// ---------------------------------------------------------------- config
+// ---------------------------------------------------------------- parsers and config
+test('parseDiff: file paths are taken from the diff header, not content-looking ---/+++ lines', () => {
+  const text = [
+    'diff --git a/safe.js b/safe.js',
+    '--- a/safe.js',
+    '+++ b/safe.js',
+    '@@ -1 +1,2 @@',
+    ' const x = 1;',
+    '+const marker = "literal";',
+    '+diff --git a/not-a-file.js b/not-a-file.js',
+    '+--- a/not-a-file.js',
+    '++++ b/not-a-file.js',
+    'diff --git a/renamed.js b/new-name.js',
+    'similarity index 100%',
+    'rename from renamed.js',
+    'rename to new-name.js',
+    '--- a/renamed.js',
+    '+++ b/new-name.js',
+    '@@ -0,0 +1 @@',
+    '+ok',
+    '',
+  ].join('\n');
+  assert.deepEqual(parseDiff(text).map((e) => e.path), ['safe.js', 'new-name.js']);
+  assert.deepEqual(parseDiff(text)[0].added.map((a) => a.text), ['const marker = "literal";', 'diff --git a/not-a-file.js b/not-a-file.js', '--- a/not-a-file.js', '+++ b/not-a-file.js']);
+  assert.equal(parseDiff(text)[0].from, 'safe.js');
+  assert.equal(parseDiff(text)[1].from, 'renamed.js');
+});
+
 test('config: glob matching of history paths', () => {
   assert.ok(globRe('**/CHANGELOG.md').test('CHANGELOG.md'));
   assert.ok(globRe('**/CHANGELOG.md').test('web/CHANGELOG.md'));
