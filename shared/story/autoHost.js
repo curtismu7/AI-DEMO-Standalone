@@ -13,7 +13,7 @@
 import { buildAutoStory, expandInPlace } from './autoScript.js';
 
 const val = (x) => (typeof x === 'function' ? x() : x);
-const SETTLE_MS = 60;
+const SETTLE_MS = 60;   // a view switch re-renders the page before the next target is looked for
 const HOP_MARKS = '[data-hop-index], .react-flow__edge[data-id^="h"]';
 const EVIDENCE = { css: '[data-testid="evidence-column"]' };   // a hop on a view that marks no hop points here   // a view switch re-renders the page before the next target is looked for
 export const RUN_TIMEOUT_REASON = 'The run did not finish in time. Press Next to carry on, or Exit.';
