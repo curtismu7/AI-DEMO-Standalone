@@ -388,14 +388,6 @@ function processLab(name, labRoot, kit, kitAtRef, opts) {
   const removals = [];
   const hashSubs = []; // [oldHash, newHash | null]
   const plannedAdditions = new Set();
-  for (const { plan } of perFolder) {
-    for (const rel of plan.add) {
-      const f = kitAtRef.files.find((x) => x.rel === rel);
-      const tgt = path.join(labRoot, folders[perFolder.indexOf(perFolder.find((p) => p.plan === plan))], rel);
-      plannedAdditions.add(tgt);
-    }
-  }
-  // Simpler: collect planned additions directly.
   for (const { folder, plan } of perFolder) for (const rel of plan.add) plannedAdditions.add(path.join(folder, rel));
   for (const { folder, plan } of perFolder) {
     for (const rel of plan.replace) {

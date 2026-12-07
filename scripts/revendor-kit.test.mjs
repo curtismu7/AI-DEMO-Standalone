@@ -388,15 +388,9 @@ test('(review #5) --root is refused when it IS the meta repo standalone checkout
   assert.match(r.stderr, /refus/i);
 });
 
-test('(review #4) DIVERGED lab exits 1 even when another lab would UPDATE', () => {
+test('(review #4) a lab whose on-disk blob matches no shared version is DIVERGED → exit 1', () => {
   const w = freshWorld({ 'Base.jsx': 'export const Base = () => null;\n' });
   const labs = path.join(w.root, 'labs');
-  const v1 = 'export const Base = () => null; // OLD\n';
-  // roll the meta forward so the lab content is "behind"
-  write(w.meta, { 'shared/agent-run/Base.jsx': 'export const Base = () => null; // v\n', 'shared/agent-run/agent-run.sha256': `# v\n${sha('export const Base = () => null; // v\n')}  Base.jsx\n` });
-  git(w.meta, 'add', '--all'); git(w.meta, 'commit', '-qm', 'v2'); git(w.meta, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
-  // but the fixture started with the v content (not OLD), so we need a lab carrying an OLDER version
-  // Actually: both labs are CURRENT here. Let me put a lab with v0 content (an edited-but-not-pinned form)
   repo(path.join(labs, 'editLab'), {
     'web/src/agent-run/Base.jsx': 'export const Base = () => "edited";\n',
     'web/src/agent-run/agent-run.sha256': `# edited\n${sha('export const Base = () => "edited";\n')}  Base.jsx\n`,
