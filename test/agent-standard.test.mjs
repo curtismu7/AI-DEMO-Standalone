@@ -316,9 +316,26 @@ test('28.bar: no ShellBar fails; rendering TopMenu directly fails', () => {
   assert.equal(status(commented, '28.extra'), 'PASS');
 });
 
+test('28.bar: a lab that draws its views with the kit ConsumerViews draws the bar through it (criterion 29, 4b)', () => {
+  const CV_APP = `import ConsumerViews from "./agent-run/ConsumerViews.jsx";
+export default function App({ s }) {
+  return <ConsumerViews labId="/x/" shellBar={{ brand: { mark: "HI", name: "HITL" }, mode: s.mode, theme: s.theme }} agent={s.agent} />;
+}
+`;
+  const kit = ({ w }) => { w('web/src/agent-run/AgentColumn.jsx', 'export default function AgentColumn() { return null; }\n'); w('web/src/agent-run/ConsumerViews.jsx', 'export default function ConsumerViews() { return null; }\n'); };
+  const viaViews = lab28((x) => { kit(x); x.app(() => CV_APP); });
+  assert.equal(status(viaViews, '28.bar'), 'PASS', JSON.stringify(rows(viaViews, '28.bar')));
+  assert.match(rows(viaViews, '28.bar')[0].msg, /ConsumerViews/);
+  // a lab's own ConsumerViews (not the kit's file) does not count
+  const own = lab28((x) => { kit(x); x.app(() => CV_APP.replace('./agent-run/ConsumerViews.jsx', './views/ConsumerViews.jsx')); x.w('web/src/views/ConsumerViews.jsx', 'export default () => null;\n'); });
+  assert.equal(status(own, '28.bar'), 'FAIL');
+});
+
 test('28.extra: an allowlisted extra passes; a banned, unlisted, select or primary extra fails; children fail', () => {
   const withExtra = (v) => lab28(({ app }) => app((a) => a.replace('theme={s.theme}', `theme={s.theme} extra={${v}}`)));
   assert.equal(status(withExtra('{ node: <WorkspaceSwitch value={s.ws} />, sheet: <WorkspaceSwitch sheet /> }'), '28.extra'), 'PASS');
+  // the consumer view switch (criterion 29, 4b) is an allowlisted extra
+  assert.equal(status(withExtra('{ node: <ViewSwitch details={s.d} onSwitch={s.go} />, sheet: <ViewSwitch sheet details={s.d} onSwitch={s.go} /> }'), '28.extra'), 'PASS');
   for (const [v, re] of [['<ShelfLink />', /ShelfLink> is banned/], ['<StoryToggle prefix="x" />', /StoryToggle> is banned/], ['<SpeedPicker />', /not an allowlisted extra/],
     ['<select value={s.v} />', /native <select>/], ['<button className="btn primary">Go</button>', /primary class/]]) {
     const r = withExtra(v);

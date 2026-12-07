@@ -97,7 +97,7 @@ return (
 
 - `site.js`: `{ nav: [{ label, prompt }], hero: { title, blurb }, section, cards: [{ id, title, sub, price?, cta, prompt }], trips?: { title, blurb, cta, prompt }, fine, assistant? }`.
   Every `prompt` verbatim from the lab's What to type list (a missing one hides its button); at most two nav items and three cards; "made up for this lab" in `fine` wherever a price appears.
-- The agent is mounted once and portalled into the view on screen (`AgentSlot`), so a view switch never re-mounts it or re-runs anything. The view switch is the ShellBar's one `extra`.
+- The agent is mounted once and portalled into the view on screen (`AgentSlot`), so a view switch never re-mounts it or re-runs anything. The view switch is the ShellBar's one `extra`: `ViewSwitch.jsx`, a plain neutral `tbtn` ("Show details" on the consumer views, "Consumer view" on details), allowlisted by criterion 28's check. ConsumerViews sets `extra` itself, so a `shellBar.extra` the lab passes is replaced.
 - `AgentColumn` gains `live` (the lab's `useRevealedHops` result: the newest turn works while it plays), `panel` (the P5 control-panel slot, above the chips and composer,
   never reset by Start over) and `renderTurn(t, { showSteps, thinking, stepsNode, mark })`. The avatar is the Ping mark everywhere. Start over also clears the stored chat.
 - The mode notice and other `overlays` render in every view, so the notice shows once on load, never over the first Show details.
@@ -112,7 +112,8 @@ return (
 | how a turn looks while working, or with steps off | `AgentColumn.jsx` (`DefaultTurn`) |
 | the Ping mark or its dance | `PingSpinner.jsx` / `ping-spinner.css` |
 | the header, the theme control | `shared/top-menu/TopMenu.jsx` (re-vendor `top-menu`) |
-| how the views fit together, the view switch and its words | `ConsumerViews.jsx` |
+| how the views fit together, and when the view switch shows | `ConsumerViews.jsx` |
+| the view switch's words or look | `ViewSwitch.jsx` |
 | which view a lab opens on, the view memory | `useStartView.js` (or one lab's `VITE_START_VIEW`) |
 | what a reload keeps, when Mock rebuilds | `chatResume.js` + `useChatResume.js` |
 | when a turn counts as working, what a custom turn is given | `AgentColumn.jsx` |

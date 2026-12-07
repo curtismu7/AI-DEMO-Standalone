@@ -377,7 +377,8 @@ Static, per lab, PASS / FAIL / N/A with file:line, held labs only (same `--enfor
   `className="…primary…"` inside ShellBar's `extra`; any children on ShellBar (use `nav`). Read from the JSX element with the
   checker's `jsxTags`. An `extra` that is not a literal element is a NOTE.
 - **One allowlisted extra:** every element in `extra` is a component on `TOPMENU_EXTRA_ALLOW` (`WorkspaceSwitch`,
-  `WorkspaceField`).
+  `WorkspaceField`, and `ViewSwitch`: the consumer view switch that the agent-run kit's `ConsumerViews` passes, criterion 29).
+  A lab that draws its views with the kit `<ConsumerViews>` draws the bar through it, so 28.bar passes without a lab `<ShellBar>`.
 - **No bar CSS:** lab CSS (not the vendored sheets) has no selector matching
   `.shell-bar`, `.shell-brand`, `.top-menu`, `.tbtn` or `.shell__menu` with any BEM suffix (`.shell-bar__nav`, `.tbtn__label`,
   `.tbtn--icon`), or exactly `.pop` or `.sheet` (pattern `CSS_28`; `.popover-card` and `.sheet-music` do not match). A
