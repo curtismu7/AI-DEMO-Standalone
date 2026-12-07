@@ -587,3 +587,43 @@ test('U1c the agent key as a text line', () => {
 });
 
 const DANA = ['Dana', 'Whitfield'].join(' ');
+test('U2a a name claim that is the only copy: the id token name is swapped in the reply', () => {
+  const sec = Math.floor(START / 1000);
+  const idToken = jwt({ iss: 'https://auth.pingone.example/as', sub: 'p-1', aud: 'web', iat: sec, exp: sec + 300, name: DANA });
+  const rec = scrubRun(bareRun({ hops: [{ id: 2, kind: 'token', response: { body: { id_token: idToken } } }], reply: `Hello ${DANA}` }), OPTS);
+  assert.ok(!JSON.stringify(rec).includes('Whitfield'), rec.reply);
+});
+
+test('U2b {id, name} with no person wrapper: a person-looking name beside an id is a person', () => {
+  const rec = scrubRun(bareRun({ hops: [{ id: 2, kind: 'api', response: { body: { id: 'u-17', name: DANA } } }], reply: `Booked for ${DANA}.` }), OPTS);
+  assert.ok(!JSON.stringify(rec).includes('Whitfield'));
+  const prod = scrubRun(bareRun({ hops: [{ id: 2, kind: 'api', response: { body: { id: 'f-1', name: 'Chicago to Denver' } } }] }), OPTS);
+  assert.equal(prod.hops[1].response.body.name, 'Chicago to Denver', 'a fare name is not a person');
+});
+
+test('U2c tools/call arguments.name is a person; the tool name is not', () => {
+  const rec = scrubRun(bareRun({ hops: [{ id: 2, kind: 'tool-call', request: { body: { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'book_flight', arguments: { name: DANA, seat: '4A' } } } } }] }), OPTS);
+  assert.equal(rec.hops[1].request.body.params.name, 'book_flight');
+  assert.ok(!JSON.stringify(rec).includes('Whitfield'));
+});
+
+test('U2d a real name in params is swapped, so it never reaches the replay match key', () => {
+  const rec = scrubRun(bareRun({ params: { flight: 'PGA214', passenger: DANA } }), OPTS);
+  assert.ok(!JSON.stringify(rec).includes('Whitfield'), JSON.stringify(rec.params));
+});
+
+test('U2e person-prefixed *_name keys and PingOne name.formatted / given / family', () => {
+  const body = { customer_name: DANA, passenger_name: 'Ravi Kapoor', name: { formatted: 'Lena Moreau', given: 'Lena', family: 'Moreau' } };
+  const rec = scrubRun(bareRun({ hops: [{ id: 2, kind: 'api', response: { body } }], reply: 'Thanks Lena, Ravi and Dana.' }), OPTS);
+  const text = JSON.stringify(rec);
+  for (const n of ['Whitfield', 'Kapoor', 'Moreau', 'Lena', 'Ravi']) assert.ok(!text.includes(n), n);
+});
+
+test('U2f findLeaks has a name check: a person key outside the cast, or a collected name that survives', () => {
+  assert.ok(findLeaks(planted({ response: { body: { given_name: 'Ravi' } } }), OPTS).some((l) => /person name/.test(l)));
+  assert.ok(findLeaks(planted({ response: { body: { user: { name: DANA } } } }), OPTS).some((l) => /person name/.test(l)));
+  assert.deepEqual(findLeaks(planted({ response: { body: { user: { name: 'Emma Hartley' }, given_name: 'Sam' } } }), OPTS), []);
+  assert.ok(findLeaks(planted({ note: `Hi ${DANA}` }), { ...OPTS, names: [DANA] }).some((l) => /person name/.test(l)));
+});
+
+const OPAQUE = made('opq', 'R7mDeUpV4lue9');

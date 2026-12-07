@@ -50,7 +50,30 @@ const NAME_KEYS = new Set(['given_name', 'family_name', 'preferred_username', 'u
 // Objects that describe a person: their `name` is a person's name (token claims count as one too).
 const IDENTITY_KEYS = new Set(['user', 'users', 'customer', 'customers', 'profile', 'person', 'people', 'passenger', 'passengers', 'traveller', 'traveler', 'travellers', 'travelers',
   'holder', 'account_holder', 'owner', 'member', 'members', 'contact', 'contacts', 'userinfo', 'user_info', 'identity', 'me', 'employee', 'patient', 'customer_profile']);
-const personKey = (k, ctx) => NAME_KEYS.has(k) || (k === 'name' && ctx);
+// When a bare `name` is a person's name (owner of the rule: round 4 review B2):
+//   1. inside a person object (IDENTITY_KEYS) or token claims;
+//   2. in an object that also has a person field (PERSON_SIBLINGS: sub, email, user_id, username, given_name, ...);
+//   3. in an object with an `id`, or under tool-call arguments (ARG_KEYS), when the value looks like a person's name (2-4 capitalised words).
+// Otherwise it is a thing's name (an MCP tool, a header, a fare) and stays. Also person names: *_name under a person prefix (customer_name,
+// passenger_name, ...) and the parts of a PingOne name object (name.formatted, name.given, name.family).
+const PERSON_PREFIX = new Set([...IDENTITY_KEYS, 'cardholder', 'card_holder', 'guest', 'buyer', 'recipient', 'beneficiary', 'payee', 'payer']);
+const PNAME_PARTS = new Set(['formatted', 'given', 'family', 'middle', 'given_name', 'family_name', 'middle_name']);
+const PERSON_SIBLINGS = new Set(['sub', 'email', 'email_address', 'user_id', 'userid', 'username', 'preferred_username', 'given_name', 'family_name', 'phone', 'phone_number']);
+const ARG_KEYS = new Set(['arguments', 'args', 'input', 'tool_input']);
+const LOOKS_PERSON = /^\p{Lu}\p{Ll}+(?:[ '\u2019-]\p{Lu}\p{Ll}+){1,3}$/u;
+const personKey = (k, ctx) => NAME_KEYS.has(k) || (k.endsWith('_name') && PERSON_PREFIX.has(k.slice(0, -5))) || (k === 'name' && ctx === true) || (ctx === 'pname' && PNAME_PARTS.has(k));
+// The context an object gives its fields: true (its `name` is a person's), 'pname' (it is a name object), or false.
+function childCtx(obj, key, ctx) {
+  const k = norm(key);
+  if (k === 'name') return 'pname';
+  if (IDENTITY_KEYS.has(k) || (ctx === true && key === '')) return true;
+  if (typeof obj.name === 'string') {
+    const ks = Object.keys(obj).map(norm);
+    if (ks.some((x) => PERSON_SIBLINGS.has(x))) return true;
+    if ((ks.includes('id') || ARG_KEYS.has(k)) && LOOKS_PERSON.test(obj.name.trim())) return true;
+  }
+  return false;
+}
 // Keys whose string value is an identifier: every non-placeholder value gets a stable placeholder UUID (one per value, in text too).
 const ID_KEYS = new Set(['sub', 'client_id', 'azp', 'user_id', 'userid', 'uid']);
 // A Node rawHeaders-style flat array: name, value, name, value.
@@ -222,7 +245,49 @@ function collectNames(value, out, key = '', depth = 0, ids = new Set(), ctx = fa
     return;
   }
   if (Array.isArray(value)) { for (const v of value) { if (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string') collectNames(v[1], out, v[0], depth + 1, ids); else collectNames(v, out, v && typeof v === 'object' ? key : '', depth + 1, ids, ctx); } return; }
-  if (typeof value === 'object') { const inner = IDENTITY_KEYS.has(norm(key)); for (const [k, v] of Object.entries(value)) collectNames(v, out, k, depth + 1, ids, inner); }
+  if (typeof value === 'object') { const inner = childCtx(value, key, ctx); for (const [k, v] of Object.entries(value)) collectNames(v, out, k, depth + 1, ids, inner); }
+}
+
+// Find (or swap) many literal strings in one pass per text, each bounded by characters outside `boundary` (linear in the text, whatever
+// the number of strings): candidates are looked up by the word they start with, longest first. findWords(list) -> (text) => true if any is present;
+// swapWords([[real, fake]]) -> (text) => text with each swapped.
+function indexWords(pairs, word) {
+  const first = new RegExp(`^${word.source}`);
+  const byFirst = new Map();
+  const odd = [];
+  for (const p of pairs) { const m = first.exec(p[0]); if (!m) { odd.push(p); continue; } if (!byFirst.has(m[0])) byFirst.set(m[0], []); byFirst.get(m[0]).push(p); }
+  for (const l of byFirst.values()) l.sort((a, b) => b[0].length - a[0].length);
+  return { byFirst, odd };
+}
+function swapWords(pairs, word, boundary) {
+  const { byFirst, odd } = indexWords(pairs, word);
+  const wordG = new RegExp(word.source, 'g');
+  return (s) => {
+    let out = '';
+    let last = 0;
+    if (byFirst.size) {
+      wordG.lastIndex = 0;
+      let m;
+      while ((m = wordG.exec(s))) {
+        const list = byFirst.get(m[0]);
+        if (!list) continue;
+        const hit = list.find(([real]) => s.startsWith(real, m.index) && !boundary.test(s[m.index + real.length] || ''));
+        if (!hit) continue;
+        out += s.slice(last, m.index) + hit[1];
+        last = m.index + hit[0].length;
+        wordG.lastIndex = last;
+      }
+    }
+    out += s.slice(last);
+    // A string that does not start with a word character (rare): one bounded pattern each.
+    for (const [real, f] of odd) out = out.replace(new RegExp(`(?<!${boundary.source})${escapeRe(real)}(?!${boundary.source})`, 'g'), f);
+    return out;
+  };
+}
+function findWords(list, word, boundary) {
+  if (!list.length) return () => false;
+  const swap = swapWords(list.map((n) => [n, '\u0000']), word, boundary);
+  return (s) => swap(s) !== s;
 }
 
 // Names: full names first; each part of a full name maps to the same part of its persona, so "Dana" follows "Dana Whitfield".
@@ -264,7 +329,7 @@ export function scrubRun(raw, opts = {}) {
   const startSec = Math.floor(startMs / 1000);
   const names = new Set(opts.names || []);
   const ids = new Set();
-  collectNames({ hops: raw.hops, reply: raw.reply }, names, '', 0, ids);
+  collectNames({ hops: raw.hops, reply: raw.reply, params: raw.params }, names, '', 0, ids);
   const nameSwaps = nameTable(names, fake, castOf(opts));
   const idList = [...ids].sort((a, b) => b.length - a.length);
   const fakeId = (v) => (PLACEHOLDER_UUID.test(v) ? v : fake.uuid(UUID_ONE.test(v) ? v.toLowerCase() : v.trim()));
@@ -331,7 +396,7 @@ export function scrubRun(raw, opts = {}) {
     if (typeof value !== 'string') {
       if (Array.isArray(value)) return value.map((v) => (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' ? [v[0], walk(v[1], v[0], depth + 1)] : walk(v, v && typeof v === 'object' ? key : '', depth + 1, ctx)));
       if (value && typeof value === 'object') {
-        const inner = IDENTITY_KEYS.has(k);
+        const inner = childCtx(value, key, ctx);
         const o = {};
         for (const [kk, v] of Object.entries(value)) o[kk] = walk(v, kk, depth + 1, inner);
         if (isPair(value)) o.value = walk(value.value, value.name, depth + 1, inner);
@@ -378,7 +443,10 @@ export function scrubRun(raw, opts = {}) {
   };
   recording.hops = settle(recording.hops, '/hops');
   recording.params = settle(recording.params, '/params');
-  const leaks = findLeaks(recording, opts);
+  // Fail closed on names too: a real name the scrubber collected must not survive anywhere (cast names and their parts are not real).
+  const castParts = new Set(castOf(opts).flatMap((c) => (typeof c.name === 'string' ? [c.name.trim(), ...c.name.trim().split(/\s+/)] : [])));
+  const survivors = [...names].filter((n) => n.length >= 3 && !castParts.has(n));
+  const leaks = findLeaks(recording, { ...opts, names: survivors });
   if (leaks.length) throw new ScrubError(`capture refused: ${leaks.join('; ')}`);
   return recording;
 }
@@ -390,6 +458,10 @@ export function scrubRun(raw, opts = {}) {
 export function findLeaks(recording, opts = {}) {
   const found = new Set();
   const cast = castEmails(castOf(opts));
+  // Names: a string under a person key must be a cast name, a part of one, or a cast email; a name in opts.names must not appear at all.
+  const castNames = new Set(castOf(opts).flatMap((c) => (typeof c.name === 'string' ? [c.name.trim(), ...c.name.trim().split(/\s+/)] : [])));
+  const castName = (v) => castNames.has(v.trim()) || isCastEmail(v.trim(), cast) || PLACEHOLDERS.has(v.trim()) || v.startsWith('[omitted');
+  const realNames = findWords((opts.names || []).filter((n) => typeof n === 'string' && n.trim().length >= 3).map((n) => n.trim()), /[A-Za-z]+/, /[A-Za-z]/);
   // A key is named in a message only when it is plainly a field name, never a value that leaked into a key.
   const safeKey = (k) => (/^[A-Za-z_][A-Za-z0-9_-]{0,39}$/.test(k) && !k.includes('eyJ') && !UUID_ONE.test(k) ? k : '[key]');
   const scanText = (s, where, depth = 0, leaks = found) => {
@@ -425,8 +497,10 @@ export function findLeaks(recording, opts = {}) {
   // What a secret-named key may hold after scrubbing.
   const scrubbedSecret = (v, k) => v == null || (typeof v === 'string' && (PLACEHOLDERS.has(v) || isReissued(v) || safeValue(v.replace(JWT_IN_TEXT, (t) => (isReissued(t) ? '\u0000RT0\u0000' : t)))
     || (SESSION_KEYS.has(k) && /^session-\d+$/.test(v))));
-  const visit = (v, where, depth = 0, k = '') => {
+  const visit = (v, where, depth = 0, k = '', ctx = false) => {
     if (depth > 60) return;
+    if (typeof v === 'string' && k && personKey(k, ctx) && !castName(v)) found.add(`${where}: a person name outside the cast`);
+    if (typeof v === 'string' && realNames(v)) found.add(`${where}: a person name the scrubber collected survives`);
     if (k && WRITE_ONLY.has(k) && !(v == null || v === '' || v === '[write-only]')) found.add(`${where}: a secret under a secret-named key (credential)`);
     // Strings and numbers only, as the scrubber: a session object ({ status }) or a flag (sid: true) is walked like any other value.
     else if (k && SESSION_KEYS.has(k) && (typeof v === 'string' || typeof v === 'number') && v !== '' && !/^session-\d+$/.test(String(v))) found.add(`${where}: a session id that is not a placeholder (credential)`);
@@ -440,12 +514,13 @@ export function findLeaks(recording, opts = {}) {
     if (typeof v === 'number') return;
     if (Array.isArray(v)) {
       const flat = RAW_HEADER_KEYS.has(k) && v.length % 2 === 0 && v.every((x) => typeof x === 'string');
-      v.forEach((x, i) => visit(x, `${where}[${i}]`, depth + 1, flat && i % 2 ? norm(v[i - 1]) : Array.isArray(x) ? '' : ''));
+      v.forEach((x, i) => visit(x, `${where}[${i}]`, depth + 1, flat && i % 2 ? norm(v[i - 1]) : x && typeof x === 'object' && !Array.isArray(x) ? k : '', ctx));
       if (!flat) v.forEach((x, i) => { if (Array.isArray(x) && x.length === 2 && typeof x[0] === 'string') visit(x[1], `${where}[${i}][1]`, depth + 1, norm(x[0])); });
       return;
     }
     if (v && typeof v === 'object') {
-      for (const [kk, x] of Object.entries(v)) { scanText(kk, `${where}.${safeKey(kk)} (key)`); visit(x, `${where}.${safeKey(kk)}`, depth + 1, norm(kk)); }
+      const inner = childCtx(v, k, ctx);
+      for (const [kk, x] of Object.entries(v)) { scanText(kk, `${where}.${safeKey(kk)} (key)`); visit(x, `${where}.${safeKey(kk)}`, depth + 1, norm(kk), inner); }
       if (isPair(v)) visit(v.value, `${where}.value`, depth + 1, norm(v.name));
     }
   };
@@ -457,7 +532,7 @@ export function findLeaks(recording, opts = {}) {
     if (!d || !isReissued(t)) continue;
     const bad = (p) => Object.keys(p).some((k) => !allow.has(k) || (RECURSE_CLAIMS.has(k) && p[k] && typeof p[k] === 'object' && bad(p[k])));
     if (bad(d.payload)) found.add('recording: a re-issued token holds a claim outside the allow-list');
-    visit(d.payload, 'token payload');
+    visit(d.payload, 'token payload', 0, '', true);
   }
   return [...found];
 }
