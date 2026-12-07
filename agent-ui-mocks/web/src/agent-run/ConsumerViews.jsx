@@ -19,7 +19,7 @@ import "./consumer.css";
 //     prompts      [{ id, text, handoff? }] the lab's What to type prompts; a site button whose prompt is not here is hidden
 //     busy         the agent is working (site buttons and suggestions wait)
 //     onAsk(text)  the lab's send: the same function its composer calls
-//     shellBar     the lab's ShellBar props (brand, nav for the details page, mode, theme, ...); the view switch is added here as its one extra
+//     shellBar     the lab's ShellBar props (brand, nav for the details page, mode, theme, ...); the view switch is added here, after the lab's own extra (kept)
 //     agent        the lab's ONE <AgentColumn> element, built once
 //     layoutProps  the lab's AgentRunLayout props (labId, onStartOver, denyHeld, heldAt, onAnswer, evidence); evidence shows on the details page only
 //     details      (slot) => the lab's details page, with `slot` where the agent + evidence layout goes (an element is also accepted when it renders
@@ -64,9 +64,13 @@ export default function ConsumerViews({ labId, site = {}, user, prompts = [], bu
     : shellBar.nav;
   const title = consumer ? "Today's agent and evidence page, same conversation" : "Back to the consumer assistant, same conversation";
   const toggle = () => go(consumer ? "details" : back.current);
+  // The lab's own extra ({ node, sheet } or a bare node) stays, before the view switch.
+  const own = shellBar.extra;
+  const ownNode = own && typeof own === "object" && "node" in own ? own.node : own;
+  const ownSheet = own && typeof own === "object" && "sheet" in own ? own.sheet : null;
   const extra = {
-    node: <ViewSwitch details={!consumer} onSwitch={toggle} title={title} />,
-    sheet: <ViewSwitch details={!consumer} onSwitch={toggle} sheet />,
+    node: <>{ownNode}<ViewSwitch details={!consumer} onSwitch={toggle} title={title} /></>,
+    sheet: <>{ownSheet}<ViewSwitch details={!consumer} onSwitch={toggle} sheet /></>,
   };
   const slot = <AgentSlot />;
 

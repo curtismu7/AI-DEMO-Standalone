@@ -4,7 +4,8 @@ import { labKey } from "./agentPlacement";
 // Stored per turn: what was said, the reply text already shown, the status word, the outcome word and the use-case id. Nothing else, ever:
 // never a run, a hop, a token, a header or a request. Each field is checked on the way in and on the way out; anything shaped like a JWT
 // is cut out of the text. Capped at 30 turns and 32 KB (the oldest turns go first). Storage that is missing or throws is ignored.
-// A turn that was still working, or waiting on a hold, is stored as done with no outcome and no reply: a reload never brings back a hold.
+// A turn that was still working, or waiting on a hold, is stored as done with no outcome and no reply, marked interrupted: a reload never brings
+// back a hold, and useChatResume never re-runs it.
 // Labs never call these: useChatResume.js does (and AgentColumn's Start over calls clearChat).
 export const MAX_TURNS = 30;
 export const MAX_BYTES = 32 * 1024;
@@ -25,7 +26,7 @@ export function slimTurn(t, textOf) {
   const out = { said, status: STATUS.includes(t.status) ? t.status : "done" };
   const uc = t.ucId ?? t.uc?.id;
   if (typeof uc === "string" && ID.test(uc)) out.ucId = uc;
-  if (t.working || held) return out.said || out.ucId ? { ...out, status: "done" } : null;
+  if (t.working || held || t.interrupted === true) return out.said || out.ucId ? { ...out, status: "done", interrupted: true } : null;
   if (typeof t.outcome === "string" && OUTCOME.test(t.outcome)) out.outcome = t.outcome;
   let reply = t.text ?? t.reply;
   if (typeof textOf === "function") { try { reply = textOf(t) ?? reply; } catch { /* keep the turn's own text */ } }
