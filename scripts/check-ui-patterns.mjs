@@ -3242,9 +3242,25 @@ const y1SharedNames = () => (y1Shared ||= new Set((() => { try { return fs.readd
 const Y1_STORY_OK = (name) => y1SharedNames().has(name) || name === 'captions.md' || /\.test\.[cm]?[jt]sx?$/.test(name);
 const Y1_ROUTE = /^story[-_]?route\.[cm]?[jt]s$/i;   // a lab's GET /api/story: it serves toApi(buildAutoStory(...)), nothing hand-written
 const Y1_SERVES = /["'`][^"'`\n]*\/api\/story["'`]/;   // a server file (outside web/) that names the /api/story route registers it, whatever its name
-const Y1_STORY_DIRS = new Set(['web/src/story', 'server/src/story']);   // the vendored folders; a story/ folder anywhere else (assets) is not judged
+const Y1_STORY_DIRS = new Set(['web/src/story', 'server/src/story']);   // the vendored folders: the "lab file inside the vendored folder" rule applies here only
+const Y1_TEST = /\.(?:test|spec)\.[cm]?[jt]sx?$/i;   // a test that fetches /api/story is not a route
+const Y1_TOAPI = /\btoApi\s*\(/;
+// A file that registers /api/story passes when it calls toApi( itself, when a local module it imports does (or is the lab's storyRoute.*: that module
+// is then judged on its own), or when any server file of the lab calls toApi( (the route is split some other way).
+function y1Delegates(file, text, codeText) {
+  for (const m of text.matchAll(/(?:from|import\s*\(|require\s*\()\s*["'](\.{1,2}\/[^"']+)["']/g)) {
+    const base = path.resolve(path.dirname(file), m[1]);
+    for (const ext of ['', '.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '/index.js', '/index.ts']) {
+      const f = base + ext;
+      if (codeText.has(f) && (Y1_ROUTE.test(path.basename(f)) || Y1_TOAPI.test(codeText.get(f)))) return true;
+    }
+  }
+  return false;
+}
 function y1Scan(appDir) {
   const out = { files: [], routes: new Set(), tagged: false };
+  const server = new Map();   // every code file outside web/ (tests excluded): path -> text
+  const serves = [];          // files outside web/ that name the /api/story route, judged once all are read
   const walk = (dir, depth) => {
     if (depth > 8) return;
     let entries = [];
@@ -3253,18 +3269,24 @@ function y1Scan(appDir) {
       const p = path.join(dir, e.name);
       const relp = path.relative(appDir, p).split(path.sep).join('/');
       if (e.isDirectory()) {
-        if (e.name === 'story') { if (!Y1_STORY_DIRS.has(relp)) continue; try { for (const f of fs.readdirSync(p, { withFileTypes: true })) if (!f.isDirectory() && !Y1_STORY_OK(f.name)) out.files.push(`${relp}/${f.name}`); } catch { /* unreadable */ } continue; }
-        if (!SKIP_DIRS.has(e.name) && !VENDORED_DIRS.has(e.name)) walk(p, depth + 1);
+        // the vendored folders: only shared/story's files, overrides and tests belong. A story/ folder anywhere else is walked like any other.
+        if (Y1_STORY_DIRS.has(relp)) { try { for (const f of fs.readdirSync(p, { withFileTypes: true })) if (!f.isDirectory() && !Y1_STORY_OK(f.name)) out.files.push(`${relp}/${f.name}`); } catch { /* unreadable */ } continue; }
+        if (!SKIP_DIRS.has(e.name) && (e.name === 'story' || !VENDORED_DIRS.has(e.name))) walk(p, depth + 1);
         continue;
       }
       if (Y1_FILES.has(e.name)) { out.files.push(relp); continue; }
       if (!CODE_EXT.test(e.name)) continue;
       let t = ''; try { t = fs.readFileSync(p, 'utf8'); } catch { /* unreadable */ }
-      if ((Y1_ROUTE.test(e.name) || (!relp.startsWith('web/') && Y1_SERVES.test(t))) && !/\btoApi\s*\(/.test(t)) { out.files.push(relp); out.routes.add(relp); }
+      const isTest = Y1_TEST.test(e.name);
+      if (!relp.startsWith('web/') && !isTest) server.set(p, t);
+      if (!isTest && Y1_ROUTE.test(e.name)) { if (!Y1_TOAPI.test(t)) { out.files.push(relp); out.routes.add(relp); } }
+      else if (!isTest && !relp.startsWith('web/') && Y1_SERVES.test(t) && !Y1_TOAPI.test(t)) serves.push({ p, relp, t });
       else if (!out.tagged) out.tagged = Y1_TAG.test(t);
     }
   };
   walk(appDir, 0);
+  const anyToApi = [...server.values()].some((t) => Y1_TOAPI.test(t));
+  for (const { p, relp, t } of serves) if (!anyToApi && !y1Delegates(p, t, server)) { out.files.push(relp); out.routes.add(relp); }
   return out;
 }
 function ruleY1(u) {
