@@ -154,8 +154,8 @@ const hasConversionRecord = (dir) => {
 };
 // Hashes of every version the shared sheet has had (scripts/ui-sheet-versions.txt; UI_SHEET_VERSIONS points tests elsewhere).
 // An unreadable list excuses nothing.
-let sheetVersions = null;
-const isPastSheet = (raw) => {
+let sheetVersions = null; // [{ hash, date }] in file order, oldest first
+const loadSheetVersions = () => {
   if (!sheetVersions) {
     let text = '';
     try {
@@ -163,12 +163,30 @@ const isPastSheet = (raw) => {
     } catch {
       /* excuses nothing */
     }
-    sheetVersions = new Set(text.split('\n').map((l) => l.split(/\s+/)[0]).filter((h) => /^[0-9a-f]{64}$/.test(h)));
+    sheetVersions = text.split('\n').map((l) => l.trim().split(/\s+/)).filter(([h]) => /^[0-9a-f]{64}$/.test(h)).map(([hash, date]) => ({ hash, date }));
   }
-  return sheetVersions.has(crypto.createHash('sha256').update(raw).digest('hex'));
+  return sheetVersions;
 };
+const sheetHash = (raw) => crypto.createHash('sha256').update(raw).digest('hex');
+const isPastSheet = (raw) => loadSheetVersions().some((v) => v.hash === sheetHash(raw));
+// Grace window (owner, 2026-12-07): for GRACE_DAYS after the shared sheet changes (the date on the current version's line),
+// a copy of the version just before it is excused even in a converted lab, so meta merges first and the fleet re-copies
+// in its own PR. Returns the re-copy deadline (YYYY-MM-DD) or null. An older copy, a hand edit or a bad date gets none.
+export const GRACE_DAYS = 14;
+const PREV_SHEET = 'is the previous shared version';
+const graceDeadline = (raw, canon) => {
+  const list = loadSheetVersions();
+  const i = list.findIndex((v) => v.hash === sheetHash(canon));
+  if (i < 1 || list[i - 1].hash !== sheetHash(raw) || !/^\d{4}-\d{2}-\d{2}$/.test(list[i].date || '')) return null;
+  const changed = Date.parse(`${list[i].date}T00:00:00Z`);
+  if (Number.isNaN(changed)) return null;
+  const until = new Date(changed + GRACE_DAYS * 86400000).toISOString().slice(0, 10);
+  const today = /^\d{4}-\d{2}-\d{2}$/.test(process.env.UI_SHEET_TODAY || '') ? process.env.UI_SHEET_TODAY : new Date().toISOString().slice(0, 10);
+  return today <= until ? until : null;
+};
+const inGrace = (r) => r.rule === 'V1' && r.status === 'DRIFT' && r.locs.length > 0 && r.locs.every((l) => l.msg.startsWith(PREV_SHEET));
 const waitsForConversion = (r) => r.status === 'DRIFT' && r.locs.length > 0 && (
-  (r.rule === 'V1' && r.locs.every((l) => l.msg === OLD_SHEET))
+  (r.rule === 'V1' && r.locs.every((l) => l.msg === OLD_SHEET || l.msg.startsWith(PREV_SHEET)))
   || (r.rule === 'P10' && r.locs.every((l) => l.msg.startsWith('selected control fills with the accent family'))));
 
 // ============================== text helpers ==============================
@@ -2789,7 +2807,7 @@ function ruleV1(u, canonicalCss) {
   }
   const diff = vend.filter((s) => s.parsed.raw !== canon);
   // One finding per differing copy, saying which kind: an old shared version can wait for conversion, a hand edit cannot.
-  return diff.length ? mk(R, 'DRIFT', `${diff[0].file} differs from shared/standalone-ui.css (run scripts/check-drift.sh)`, diff.map((s) => ({ file: s.file, line: 1, msg: isPastSheet(s.parsed.raw) ? OLD_SHEET : 'differs from canonical' }))) : PASS(R);
+  return diff.length ? mk(R, 'DRIFT', `${diff[0].file} differs from shared/standalone-ui.css (run scripts/check-drift.sh)`, diff.map((s) => { const until = graceDeadline(s.parsed.raw, canon); return { file: s.file, line: 1, msg: until ? `${PREV_SHEET} (re-copy by ${until})` : isPastSheet(s.parsed.raw) ? OLD_SHEET : 'differs from canonical' }; })) : PASS(R);
 }
 
 // ---- C1
@@ -3259,10 +3277,10 @@ export function runCheck({ root = DEFAULT_ROOT, appDirs = [], only = [], allowli
     for (const p of found.pages) {
       const key = `${app.name}/${p.id}`;
       const unit = buildUnit(app, { ...p, viewName: null }, cache);
-      const results = checkPageUnit(unit, { tier: rec.tier, canonicalCss }).map((r) => (!converted && waitsForConversion(r) ? { ...r, waits: true } : r));
+      const results = checkPageUnit(unit, { tier: rec.tier, canonicalCss }).map((r) => (!converted && waitsForConversion(r) ? { ...r, waits: true } : converted && inGrace(r) ? { ...r, grace: r.locs[0].msg.match(/re-copy by (\S+)\)/)[1] } : r));
       const drift = results.filter((r) => r.status === 'DRIFT');
       const enforced = strict || allowlist.includes(key);
-      const page = { key, app: app.name, id: p.id, kind: p.kind, how: p.how || null, file: p.file, enforced, results, drift: drift.map((r) => r.rule), clean: drift.every((r) => ADVISORY_RULES.has(r.rule) || r.waits) };
+      const page = { key, app: app.name, id: p.id, kind: p.kind, how: p.how || null, file: p.file, enforced, results, drift: drift.map((r) => r.rule), clean: drift.every((r) => ADVISORY_RULES.has(r.rule) || r.waits || r.grace) };
       rec.pages.push(page);
       out.pages.push(page);
     }
@@ -3298,7 +3316,7 @@ const pad = (s, n) => String(s).padEnd(n);
 // `enforced` is true for an ENFORCED page: there an advisory rule's DRIFT is labelled, because it does not block (non-enforced pages are all advisory).
 function printRow(r, enforced = false) {
   let rule = r.rule;
-  if (enforced && r.status === 'DRIFT') rule = r.waits ? `${r.rule} (advisory until converted)` : ADVISORY_RULES.has(r.rule) ? `${r.rule} (advisory)` : r.rule;
+  if (enforced && r.status === 'DRIFT') rule = r.waits ? `${r.rule} (advisory until converted)` : r.grace ? `${r.rule} (grace: re-copy by ${r.grace})` : ADVISORY_RULES.has(r.rule) ? `${r.rule} (advisory)` : r.rule;
   console.log(`    ${pad(r.status, 5)} ${rule} ${RULES[r.rule] ? `${RULES[r.rule].split(':')[0].split(',')[0].slice(0, 44)} - ` : ''}${r.detail}`.trimEnd());
 }
 

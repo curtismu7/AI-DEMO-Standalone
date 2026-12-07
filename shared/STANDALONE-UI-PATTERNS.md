@@ -333,7 +333,7 @@ inline styles are judged together. A status is PASS, DRIFT, WARN or INFO; only D
 | A2 | No `outline: none` without a replacement focus style |
 | A3 | Every `img` has `alt` |
 | J1 | JSON is shown through the shared JsonPane (Rule 24): no hand-rolled `<pre>{JSON.stringify()}`, no `max-height` / `overflow: auto\|scroll` on a JSON pane (full view; a `pre` cap is a WARN). Reported as DRIFT but ADVISORY for enforced pages (on an enforced page the row prints as `DRIFT J1 (advisory)`; elsewhere it stays `DRIFT J1`) until the Rule 24 sweep has merged (`J1_ENFORCE=1`, or drop J1 from `ADVISORY_RULES`, enforces it) |
-| V1 | The page loads a `standalone-ui.css` identical to `shared/standalone-ui.css` |
+| V1 | The page loads a `standalone-ui.css` identical to `shared/standalone-ui.css`. For 14 days after the shared sheet changes, a converted lab may still carry the version just before it ("grace: re-copy by <date>", owner 2026-12-07; dates in `scripts/ui-sheet-versions.txt`) |
 | M1 | A visible Mock / Real toggle wired to `/api/mode` (rule 19) |
 | C1 | Token contrast: primary gradient, chips, muted text, borders, and the focus ring on content surfaces and on the dark shell bar (4.5:1 text, 3:1 non-text) |
 | B1 | Brand font sizes come from the shared stylesheet (section 1): no `font-size` (or `font` shorthand) on `.shell-brand*` in the app's own CSS. The matcher is a substring match on any part of any selector, so BEM children like `.shell-brand-icon` are included. ENFORCED (DRIFT) since 2026-11-25 — every lab's vendored stylesheet is the canonical one, so the rule never fires on a current lab |
