@@ -385,3 +385,28 @@ test('hop keys are kind plus occurrence, not the hop number: an override survive
   const twice = buildAutoStory({ site: SITE, prompts: PROMPTS, runs: [[...UC1_RUN, { ...UC1_RUN[4], n: 99 }], ...RUNS.slice(1)] });
   assert.ok(keys(twice).includes('hop-gateway-check-2'), 'the second hop of a kind is -2');
 });
+
+// A page whose evidence shows a given set of selectors (Flow / Topology draw hops as React Flow edges, data-id="h<n>").
+function evidencePage(present) {
+  const el = (name) => ({ name, getBoundingClientRect: () => ({ bottom: 64 }) });
+  const root = { querySelectorAll: (css) => css.split(',').map((x) => x.trim()).filter((x) => present.includes(x)).map(el), querySelector: (css) => root.querySelectorAll(css)[0] || null };
+  const api = { view: 'details', setView() {}, sendPrompt() {}, answerHold() {}, runHops: () => UC1_RUN, busy: false, held: false, mode: 'mock' };
+  return { root, api };
+}
+
+test('hop targets: a Flow or Topology edge (React Flow data-id="h<n>") is the hop too', () => {
+  const { root } = evidencePage(['.react-flow__edge[data-id="h4"]']);
+  assert.equal(resolveTarget({ hop: 4 }, root, () => true)?.name, '.react-flow__edge[data-id="h4"]');
+});
+
+test('a hop step on an evidence view that marks no hop does not wait 8 s: it points at the evidence column at once', async () => {
+  const p = evidencePage(['[data-testid="evidence-column"]']);
+  const made = createAutoHost({ api: () => p.api, site: SITE, prompts: PROMPTS.slice(0, 1), root: p.root, isVisible: () => true });
+  made.attach({ exit() {}, state: () => ({ index: 0 }) });
+  p.api.busy = true; made.update(); made.host.prefill(made.steps.find((s) => s.key === 'ask-1')); p.api.busy = false; made.update();
+  const hop = made.steps.find((s) => s.key.startsWith('hop-'));
+  assert.ok(hop, 'hop steps were inserted');
+  const t0 = Date.now(); await hop.before(); const took = Date.now() - t0;
+  assert.ok(took < 1000, `waited ${took} ms`);
+  assert.equal(hop.target()?.name, '[data-testid="evidence-column"]');
+});

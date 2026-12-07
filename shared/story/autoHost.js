@@ -12,7 +12,9 @@
 import { buildAutoStory, expandInPlace } from './autoScript.js';
 
 const val = (x) => (typeof x === 'function' ? x() : x);
-const SETTLE_MS = 60;   // a view switch re-renders the page before the next target is looked for
+const SETTLE_MS = 60;
+const HOP_MARKS = '[data-hop-index], .react-flow__edge[data-id^="h"]';
+const EVIDENCE = { css: '[data-testid="evidence-column"]' };   // a hop on a view that marks no hop points here   // a view switch re-renders the page before the next target is looked for
 export const RUN_TIMEOUT_REASON = 'The run did not finish in time. Press Next to carry on, or Exit.';
 
 // The page is laid out (a browser) when an element has boxes; jsdom has none, so tests pass their own isVisible.
@@ -20,7 +22,9 @@ const laidOut = (el) => typeof el.getClientRects === 'function' && el.getClientR
 export function resolveTarget(desc, root, isVisible = laidOut) {
   if (!desc || !root) return null;
   if (typeof desc === 'string') return [...root.querySelectorAll(desc)].find(isVisible) || null;
-  const css = desc.hop !== undefined ? `[data-hop-index="${String(desc.hop).replace(/"/g, '')}"]` : desc.css;
+  // a hop: its row (Sequence, Run record, Movie reel and Flow's rail carry data-hop-index) or its arrow (Flow and Topology are React Flow: edge data-id h<n>)
+  const n = desc.hop !== undefined ? String(desc.hop).replace(/"/g, '') : null;
+  const css = n !== null ? `[data-hop-index="${n}"], .react-flow__edge[data-id="h${n}"]` : desc.css;
   if (!css) return null;
   const all = [...root.querySelectorAll(css)].filter(isVisible);
   return (desc.last ? all[all.length - 1] : all[0]) || null;
@@ -76,13 +80,15 @@ export function createAutoHost({ api, site, prompts, overrides = null, names = {
   const doc = built.doc;
   const q = (desc) => resolveTarget(desc, root, isVisible);
 
+  const hopsMarked = () => !!root?.querySelector?.(HOP_MARKS);
   const wanted = (v) => (v === 'details' ? 'details' : consumerView);
   const sleep = (ms) => new Promise((res) => T.setTimeout(res, ms));
   // Before a step: switch to the view it needs (nothing else), then, for a step with waitMs (a hop row that may still be revealing), wait for its target.
   const prepare = (s) => async () => {
     const a = api(); const now = val(a.view); const want = wanted(s.view);
     if (s.view && (now === 'details') !== (want === 'details')) { a.setView(want); await sleep(SETTLE_MS); }
-    for (let waited = 0; s.waitMs && s.target && !q(s.target) && waited < s.waitMs; waited += 100) await sleep(100);
+    // wait for a hop still being revealed, but only on a view that marks hops at all (one that marks none would cost waitMs per bubble)
+    for (let waited = 0; s.waitMs && s.target && !q(s.target) && hopsMarked() && waited < s.waitMs; waited += 100) await sleep(100);
     const win = root?.defaultView || root?.ownerDocument?.defaultView;
     if (s.prompt?.press && win) clearOfBar(q(s.prompt.press), root.querySelector?.('.story-bar'), (o) => win.scrollBy(o));
   };
@@ -96,7 +102,7 @@ export function createAutoHost({ api, site, prompts, overrides = null, names = {
   const landedFor = (i) => { const m = askedAt[i]; return !!m && (st.ends > m.ends || (st.held && !m.held)); };
   const toEngine = (s) => ({
     ...s,
-    target: !s.target ? undefined : s.trigger === 'run-done' && Number.isInteger(s.ask) ? () => (landedFor(s.ask) ? q(s.target) : null) : () => q(s.target),
+    target: !s.target ? undefined : s.target.hop !== undefined ? () => q(s.target) || (hopsMarked() ? null : q(EVIDENCE)) : s.trigger === 'run-done' && Number.isInteger(s.ask) ? () => (landedFor(s.ask) ? q(s.target) : null) : () => q(s.target),
     before: s.view || s.waitMs || s.prompt?.press ? prepare(s) : undefined,
     live: s.live === 'answer' ? answerText : undefined,
   });
