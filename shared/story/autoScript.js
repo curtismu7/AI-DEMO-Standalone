@@ -60,7 +60,7 @@ export function decidingHop(hops) {
   const r = ran(hops);
   const last = (f) => [...r].reverse().find(f);
   return last((h) => ['deny', 'error', 'held', 'obligation'].includes(h.verdict)) || last((h) => h.decision && typeof h.decision === 'object')
-    || last((h) => ['gateway', 'decision'].includes(classOf(h))) || r[r.length - 1] || null;
+    || last((h) => ['gateway', 'check', 'challenge', 'decision'].includes(classOf(h))) || r[r.length - 1] || null;
 }
 // Consecutive hops of one system form one chapter (the rail).
 export function chapters(hops) {

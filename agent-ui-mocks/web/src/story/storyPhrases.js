@@ -35,8 +35,8 @@ export const KIND_CLASS = Object.freeze({
   'actor-token': 'token', 'live-actor-token': 'token', 'token-exchange': 'token', 'a2a-exchange-1': 'token', 'a2a-exchange-2': 'token',
   'id-jag-issued': 'token', 'id-jag-redeemed': 'token', 'code-exchange': 'token', 'credential-swap': 'token', 'api-key-swap': 'token',
   'vault-key-inject': 'token', 'verified-trust-issuance': 'token', par: 'token',
-  'gateway-check': 'gateway', 'privilege-gateway-leg': 'gateway', 'a2a-protocol-bearer': 'gateway', 'tools-list-challenge': 'gateway',
-  'tools-call-challenge': 'gateway', 'intent-binding-verified': 'gateway',
+  'gateway-check': 'gateway', 'privilege-gateway-leg': 'gateway', 'a2a-protocol-bearer': 'gateway', 'tools-list-challenge': 'challenge',
+  'tools-call-challenge': 'challenge', 'intent-binding-verified': 'gateway',
   'authorize-decision': 'decision', 'policy-check': 'decision', verdict: 'decision', 'enterprise-managed-mode': 'decision',
   'tool-dispatched': 'call', 'tool-call': 'call', 'api-call': 'call', 'database-query': 'call', 'tools-list': 'call', 'a2a-protocol-message': 'call',
   'pingcli-run-request': 'call', 'pingcli-spawn': 'call', 'pingcli-auth-login': 'call', 'pingcli-management-api': 'call', 'poppy-session-call': 'call',
@@ -56,7 +56,10 @@ export const PHRASES = Object.freeze({
   signin: { title: 'Sign-in', parts: ['{From} signs in at {to}.', ' What it proved: {fact}.'] },
   consent: { title: 'Consent', parts: ['{From} records consent at {to}.', ' What it proved: {fact}.'] },
   token: { title: 'A token is issued', parts: ['{From} gets a token from {to}.', ' Its scope: {scope}.', ' What it proved: {fact}.'] },
+  // "lets it through" only when the hop's answer was 2xx (classOf); otherwise the plain check, which claims nothing about the result
   gateway: { title: 'The gateway checks the call', parts: ['{To} checks the call and lets it through.', ' {checks} checks passed.', ' What it proved: {fact}.'] },
+  check: { title: 'The gateway checks the call', parts: ['{To} checks the call.', ' {checks} checks passed.', ' Answer: status {status}.', ' What it proved: {fact}.'] },
+  challenge: { title: 'Asked for a token first', parts: ['{To} answers with a challenge: the caller must present a token first.', ' Answer: status {status}.', ' What it proved: {fact}.'] },
   decision: { title: 'A policy decides', parts: ['{To} decides: {decision}.', ' Decided by {by}.', ' Reason: {reason}.'] },
   call: { title: 'A call is made', parts: ['{From} calls {to}.', ' Tool: {tool}.', ' Answer: status {status}.'] },
   model: { title: 'The agent plans', parts: ['{From} asks {to} what to do.', ' The plan: {fact}.'] },
@@ -66,6 +69,8 @@ export const PHRASES = Object.freeze({
   // by verdict, whatever the kind (a refusal is a refusal at any hop)
   refusal: { title: 'Refused', parts: ['{At} refuses the call.', ' Decided by {by}.', ' Reason: {reason}.'] },
   hold: { title: 'Held for approval', parts: ['{At} holds the call until a person approves it.', ' Decided by {by}.', ' Reason: {reason}.'] },
+  // an approval-step kind whose hop is not held (verdict ok): it neither holds nor claims an approval
+  approval: { title: 'The approval step', parts: ['{At} handles the approval step.', ' Decided by {by}.', ' What it proved: {fact}.'] },
   failed: { title: 'The call failed', parts: ['The call to {to} failed.', ' Status {status}.'] },
   generic: { title: 'A step', parts: ['{From} → {to}: {label}.'] },
 });
@@ -124,7 +129,10 @@ export function classOf(hop) {
   if (hop?.verdict === 'deny') return 'refusal';
   if (hop?.verdict === 'held' || hop?.verdict === 'obligation') return 'hold';
   if (hop?.verdict === 'error') return 'failed';
-  return KIND_CLASS[hop?.kind] ?? 'generic';
+  const cls = KIND_CLASS[hop?.kind] ?? 'generic';
+  if (cls === 'hold') return 'approval';   // held/obligation returned above: an approval kind that went through does not "hold the call"
+  if (cls === 'gateway') { const st = hop?.response?.status; return Number.isInteger(st) && st >= 200 && st < 300 ? 'gateway' : 'check'; }
+  return cls;
 }
 export const knownKind = (kind) => own(KIND_CLASS, kind);
 

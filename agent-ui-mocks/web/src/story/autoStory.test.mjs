@@ -334,3 +334,29 @@ test('autoHost: Mock switched to Real mid-walk: Play never approves, the mode is
   made.update();
   assert.equal(exits, 1, 'once');
 });
+
+test('phrases: a 401 challenge is a challenge, never "lets it through"; a gateway lets a call through only on a 2xx answer', () => {
+  for (const kind of ['tools-list-challenge', 'tools-call-challenge']) {
+    const p = phraseFor({ n: 1, kind, from: 'agent', to: 'gateway', verdict: 'ok', response: { status: 401 } });
+    assert.equal(p.cls, 'challenge', kind);
+    assert.doesNotMatch(p.text, /lets it through/, kind);
+    assert.match(p.text, /401/, kind);
+  }
+  assert.match(phraseFor({ n: 2, kind: 'gateway-check', from: 'bff', to: 'gateway', verdict: 'ok', response: { status: 200 } }).text, /lets it through/);
+  for (const response of [undefined, { status: 302 }, { status: 403 }]) {
+    const p = phraseFor({ n: 2, kind: 'gateway-check', from: 'bff', to: 'gateway', verdict: 'ok', response });
+    assert.doesNotMatch(p.text, /lets it through/, JSON.stringify(response));
+    assert.match(p.text, /gateway checks the call\./i);
+  }
+});
+
+test('phrases: "holds the call until a person approves" only while the hop is held; an approval step that went through says so neutrally', () => {
+  for (const kind of ['ciba-poll', 'hitl-receipt', 'ciba-authorize', 'step-up']) {
+    const ok = phraseFor({ n: 3, kind, from: 'bff', to: 'hitl', verdict: 'ok' });
+    assert.notEqual(ok.cls, 'hold', kind);
+    assert.doesNotMatch(ok.text, /holds the call/, kind);
+    const held = phraseFor({ n: 3, kind, from: 'bff', to: 'hitl', verdict: 'held' });
+    assert.equal(held.cls, 'hold', kind);
+    assert.match(held.text, /holds the call until a person approves/);
+  }
+});
