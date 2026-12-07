@@ -627,3 +627,50 @@ test('U2f findLeaks has a name check: a person key outside the cast, or a collec
 });
 
 const OPAQUE = made('opq', 'R7mDeUpV4lue9');
+test('U3a Postman {key, value}: the value is judged by key; the key (a header name) stays', () => {
+  const rec = scrubRun(bareRun({ hops: [{ id: 2, kind: 'call', request: { header: [{ key: 'x-api-key', value: OPAQUE }, { key: 'Accept', value: 'application/json' }] } }] }), OPTS);
+  assert.ok(!JSON.stringify(rec).includes(OPAQUE));
+  assert.equal(rec.hops[1].request.header[0].key, 'x-api-key');
+  assert.ok(flagged({ request: { header: [{ key: 'x-api-key', value: OPAQUE }] } }));
+});
+
+test('U3b a split {type: "Bearer", value}', () => {
+  const rec = scrubRun(bareRun({ hops: [{ id: 2, kind: 'call', request: { auth: { type: 'Bearer', value: OPAQUE } } }] }), OPTS);
+  assert.ok(!JSON.stringify(rec).includes(OPAQUE));
+  assert.ok(flagged({ request: { auth: { type: 'Bearer', value: OPAQUE } } }));
+});
+
+test('U3c {name: "password", val}', () => {
+  const rec = scrubRun(bareRun({ hops: [{ id: 2, kind: 'form', request: { fields: [{ name: 'password', val: OPAQUE }] } }] }), OPTS);
+  assert.ok(!JSON.stringify(rec).includes(OPAQUE));
+  assert.ok(flagged({ request: { fields: [{ name: 'password', val: OPAQUE }] } }));
+});
+
+test('U3d ?key=<opaque> in a URL', () => {
+  const url = `https://maps.example/api?q=den&key=${OPAQUE}`;
+  const rec = scrubRun(bareRun({ hops: [{ id: 2, kind: 'call', request: { url } }] }), OPTS);
+  assert.ok(!JSON.stringify(rec).includes(OPAQUE), rec.hops[1].request.url);
+  assert.ok(flagged({ request: { url } }));
+});
+
+test('U3e X-Amz-Signature in a presigned URL', () => {
+  const sig = 'a1b2c3d4'.repeat(8);
+  const url = `https://bucket.s3.example/receipt.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=300&X-Amz-Signature=${sig}`;
+  const rec = scrubRun(bareRun({ hops: [{ id: 2, kind: 'call', request: { url } }] }), OPTS);
+  assert.ok(!JSON.stringify(rec).includes(sig), rec.hops[1].request.url);
+  assert.ok(flagged({ request: { url } }));
+});
+
+test('U3f text "token: <opaque>"', () => {
+  const rec = scrubRun(bareRun({ hops: [{ id: 2, kind: 'note', note: `got token: ${OPAQUE}` }] }), OPTS);
+  assert.ok(!JSON.stringify(rec).includes(OPAQUE));
+  assert.ok(flagged({ note: `got token: ${OPAQUE}` }));
+});
+
+test('U3g bare key, signature and x_amz_signature fields', () => {
+  for (const k of ['key', 'signature', 'x_amz_signature']) {
+    const rec = scrubRun(bareRun({ hops: [{ id: 2, kind: 'api', response: { body: { [k]: OPAQUE } } }] }), OPTS);
+    assert.ok(!JSON.stringify(rec).includes(OPAQUE), k);
+    assert.ok(flagged({ response: { body: { [k]: OPAQUE } } }), `findLeaks flags ${k}`);
+  }
+});

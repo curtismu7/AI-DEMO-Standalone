@@ -79,8 +79,18 @@ const ID_KEYS = new Set(['sub', 'client_id', 'azp', 'user_id', 'userid', 'uid'])
 // A Node rawHeaders-style flat array: name, value, name, value.
 // Also a flat string array under any headers key (headers: ['x-api-key', '...']).
 const RAW_HEADER_KEYS = new Set(['raw_headers', 'raw_trailers', 'headers', 'request_headers', 'response_headers', 'trailers']);
-// A HAR-style pair ({ name: 'x-api-key', value: '...' }): the value is judged by the name, as if it were the key.
-const isPair = (v) => v && typeof v === 'object' && !Array.isArray(v) && typeof v.name === 'string' && Object.hasOwn(v, 'value');
+// A pair: HAR { name, value }, Postman { key, value }, either with `val`, or a split credential { type: 'Bearer', value }. The value is judged by
+// the name (as if it were the key); the name field itself is a header or field name, never a secret.
+const PAIR_TYPES = /^(bearer|basic|dpop|apikey|api_key|token|oauth2|digest)$/i;
+const pairOf = (v) => {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const vf = Object.hasOwn(v, 'value') ? 'value' : Object.hasOwn(v, 'val') ? 'val' : null;
+  if (!vf) return null;
+  if (typeof v.name === 'string') return { nf: 'name', vf, as: v.name };
+  if (typeof v.key === 'string') return { nf: 'key', vf, as: v.key };
+  if (typeof v.type === 'string' && PAIR_TYPES.test(v.type)) return { nf: 'type', vf, as: 'bearer_token' };
+  return null;
+};
 // Key names that hold a credential (the run-observability masker's key rule), beyond hop-detail's WRITE_ONLY and TOKEN_KEYS.
 // access/agent/subscription keys: the Privilege agent key (X-Agent-Access-Key, accessKey, agentKey) and an APIM gateway key (Ocp-Apim-Subscription-Key).
 const SECRET_KEY = /(secret|token|password|passwd|authorization|api[-_]?key|private[-_]?key|access[-_]?key|agent[-_]?key|subscription[-_]?key|credential|cookie|assertion|code_verifier|session[-_]?id|jsessionid|phpsessid)/i;
@@ -110,11 +120,12 @@ const STRONG = `(?:${SECRET_WORDS.map((w) => w.replace(/_/g, '[_-]?')).join('|')
 // (pwd, otp, pin: whole segments only, so spinner and opinion are not secrets).
 const compact = (k) => k.replace(/[_-]/g, '');
 const SECRET_LONG = SECRET_WORDS.map(compact).filter((w) => w.length >= 6);
-const SECRET_SHORT = new Set(SECRET_WORDS.filter((w) => compact(w).length < 6));
+// key and signature (x_amz_signature, ...) are secret as a key segment only, never as a word in text: "key": "x-api-key" in a JSON body is a pair.
+const SECRET_SHORT = new Set([...SECRET_WORDS.filter((w) => compact(w).length < 6), 'key', 'signature']);
 const WEAK = '(?:token|pass|sid|session)';
 const MARK = /^\u0000RT\d+\u0000$/;
 const unq = (v) => String(v).replace(/^["']|["']$/g, '').trim();
-const safeValue = (v) => { const t = unq(v); return PLACEHOLDERS.has(t) || MARK.test(t) || /^session-\d+$/.test(t) || /^(?:Bearer|DPoP|Basic)(?:\s+(?:\[redacted(?:-jwt)?\]|\[write-only\]|\u0000RT\d+\u0000))?$/i.test(t); };
+const safeValue = (v) => { const t = pctDecode(unq(v)); return PLACEHOLDERS.has(t) || MARK.test(t) || /^session-\d+$/.test(t) || /^(?:Bearer|DPoP|Basic)(?:\s+(?:\[redacted(?:-jwt)?\]|\[write-only\]|\u0000RT\d+\u0000))?$/i.test(t); };
 const hide = (v) => (/^["']/.test(v) ? `${v[0]}[redacted]${v[0]}` : '[redacted]');
 const CRED_RULES = [
   ['a credential header', /\b(authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-amz-security-token|x-auth-token|x-csrf-token|x-goog-api-key|x-agent-access-key|x-agent-key|x-access-key|ocp-apim-subscription-key)(["']?\s*[:=]\s*["']?)([^\r\n"']*)/gi, (m, n, sep, v) => (safeValue(v) ? m : `${n}${sep}[redacted]`)],
@@ -127,7 +138,8 @@ const CRED_RULES = [
   ['an API key', /\bAKIA[0-9A-Z]{16}\b/g, '[redacted]'],
   ['an API key', /\bAIza[0-9A-Za-z_-]{30,}/g, '[redacted]'],
   ['a secret-named value', new RegExp(`(["']?)(?<![A-Za-z0-9])(${STRONG})(?![A-Za-z0-9])${SEP}(${VALUE})`, 'gi'), (m, q, n, sep, v) => (safeValue(v) ? m : `${q}${n}${sep}${hide(v)}`)],
-  ['a secret-named value', new RegExp(`(["']?)(?<![A-Za-z0-9])(${WEAK})(?![A-Za-z0-9])(["')\\]]*=\\s*)(${VALUE})`, 'gi'), (m, q, n, sep, v) => (safeValue(v) ? m : `${q}${n}${sep}${hide(v)}`)],
+  ['a secret-named value', new RegExp(`(["']?)(?<![A-Za-z0-9])(${WEAK})(?![A-Za-z0-9])${SEP}(${VALUE})`, 'gi'), (m, q, n, sep, v) => (safeValue(v) ? m : `${q}${n}${sep}${hide(v)}`)],
+  ['a secret query parameter', /([?&;](?:key|sig|signature|x-amz-signature|x-goog-signature|x-amz-credential)=)([^&#\s"']+)/gi, (m, pfx, v) => (safeValue(v) ? m : `${pfx}[redacted]`)],
   ['a secret-named value', /("(?:token|pass|sid|session)"\s*:\s*)("(?:[^"\\]|\\.){0,2048}")/gi, (m, pfx, v) => (safeValue(v) ? m : `${pfx}"[redacted]"`)],
 ];
 const scrubCreds = (s) => CRED_RULES.reduce((out, [, re, r]) => out.replace(re, r), s);
@@ -381,7 +393,7 @@ export function scrubRun(raw, opts = {}) {
     if (WRITE_ONLY.has(k)) return value == null || value === '' ? value : '[write-only]';
     if (SESSION_KEYS.has(k) && (typeof value === 'string' || typeof value === 'number') && String(value).trim()) return fake.session(String(value));
     if (secretKey(k)) {
-      if (value == null || value === '') return value;
+      if (value == null || value === '' || typeof value === 'boolean') return value; // a flag cannot hold a credential
       if (typeof value === 'string' && JWT_WHOLE.test(value)) { const r = tok(value); return r || '[redacted-jwt]'; }
       const bearer = typeof value === 'string' && /^(bearer|dpop)\s+(\S+)$/i.exec(value);
       if (bearer && JWT_WHOLE.test(bearer[2])) { const r = tok(bearer[2]); return r ? `${bearer[1]} ${r}` : `${bearer[1]} [redacted-jwt]`; }
@@ -398,8 +410,8 @@ export function scrubRun(raw, opts = {}) {
       if (value && typeof value === 'object') {
         const inner = childCtx(value, key, ctx);
         const o = {};
-        for (const [kk, v] of Object.entries(value)) o[kk] = walk(v, kk, depth + 1, inner);
-        if (isPair(value)) o.value = walk(value.value, value.name, depth + 1, inner);
+        const pair = pairOf(value);
+        for (const [kk, v] of Object.entries(value)) o[kk] = pair && kk === pair.nf ? walk(v, '', depth + 1) : pair && kk === pair.vf ? walk(v, pair.as, depth + 1, inner) : walk(v, kk, depth + 1, inner);
         return o;
       }
       return value;
@@ -495,7 +507,7 @@ export function findLeaks(recording, opts = {}) {
     if (hits) leaks.add(`${where}: forbidden string (${hits} hit${hits > 1 ? 's' : ''})`);
   };
   // What a secret-named key may hold after scrubbing.
-  const scrubbedSecret = (v, k) => v == null || (typeof v === 'string' && (PLACEHOLDERS.has(v) || isReissued(v) || safeValue(v.replace(JWT_IN_TEXT, (t) => (isReissued(t) ? '\u0000RT0\u0000' : t)))
+  const scrubbedSecret = (v, k) => v == null || typeof v === 'boolean' || (typeof v === 'string' && (PLACEHOLDERS.has(v) || isReissued(v) || safeValue(v.replace(JWT_IN_TEXT, (t) => (isReissued(t) ? '\u0000RT0\u0000' : t)))
     || (SESSION_KEYS.has(k) && /^session-\d+$/.test(v))));
   const visit = (v, where, depth = 0, k = '', ctx = false) => {
     if (depth > 60) return;
@@ -520,8 +532,11 @@ export function findLeaks(recording, opts = {}) {
     }
     if (v && typeof v === 'object') {
       const inner = childCtx(v, k, ctx);
-      for (const [kk, x] of Object.entries(v)) { scanText(kk, `${where}.${safeKey(kk)} (key)`); visit(x, `${where}.${safeKey(kk)}`, depth + 1, norm(kk), inner); }
-      if (isPair(v)) visit(v.value, `${where}.value`, depth + 1, norm(v.name));
+      const pair = pairOf(v);
+      for (const [kk, x] of Object.entries(v)) {
+        scanText(kk, `${where}.${safeKey(kk)} (key)`);
+        visit(x, `${where}.${safeKey(kk)}`, depth + 1, pair && kk === pair.nf ? '' : pair && kk === pair.vf ? norm(pair.as) : norm(kk), inner);
+      }
     }
   };
   visit(recording, 'recording');
