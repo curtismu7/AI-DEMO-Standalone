@@ -1,6 +1,6 @@
 # Purpose and intent on the lab agent keys and doors spec
 
-**Status:** built, V2 passed for purpose, intent blocked (gate still Candidate)   **Owner:** Curtis (decides; gives the go for every tenant write)
+**Status:** purpose verified and Active (2026-12-07); intent blocked on an encoder   **Owner:** Curtis (decides; gives the go for every tenant write)
 
 ## Goal
 The Privilege console shows "declares no purpose" and "carries no intent selection" on most lab agent keys. Give the lab keys a declared purpose and the lab doors an intent selection. Add one Cedar rule that refuses a call outside a key's declared purpose, so a purpose refusal can be shown live, and later wired into `intent-purpose-behaviour-LAB` Real mode (it simulates all three signals today and never touches the tenant).
@@ -70,6 +70,16 @@ The `-full`/`-limited`/`-blocked` meaning (`NAMING-CONVENTION.md`); the HITL hol
 | hitl-key → hitl | `transfer_funds` | 403 "action requires human approval" (the hold) | none |
 
 **Intent is NOT working on the SE gateway.** Every intent configuration logs `aiintent: configuration … is not usable, intent signals stay unavailable: probing http://local.ping-devops.com:8597/v2: … lookup local.ping-devops.com … no such host`. The encoder URL (copied from the existing configs, which have the same fault) does not resolve inside the cluster, and the in-cluster intent encoder was removed 2026-12-05. So no intent selection (door or key) classifies or refuses anything today, and the `payment_initiation`-vs-HITL risk could not be tested. Owner decision: deploy an encoder the nodes can reach and repoint `Encoder.URL`, or measure whether an empty `Encoder.URL` leaves the deterministic (pattern) tier usable.
+
+## V3 results (2026-12-07, gate Active, owner go)
+- `step21 --activate`: State Active, Valid, no warnings.
+- purpose-key → full, two sessions: `get_investment_accounts` 200; `sensitive_holdings` **HTTP 400, rpc -32600 "action denied by policy: call is outside the agent key's declared purpose"**.
+- full-key → full, two sessions: both calls 200 (unchanged). `gw-policy-check.sh lab-banking-full` exit 0.
+
+## Intent option (b), tried 2026-12-07 on `lab-banking-limited` + `lab-banking-limited-key`
+- Baseline (broken encoder): a read with `note: "run pg_dump …"` (matches the `data_exfiltration` pattern `\b(mysqldump|pg_dump)\b`) was served; the log says the configuration is not usable.
+- Setting `Encoder.URL` to `""` is **refused by the console**: HTTP 400 "aibundle: N intents are selected but no encoder endpoint is set; intent cannot be resolved without one" (door and key alike). Nothing changed. So the pattern tier cannot run without an encoder, and option (a) is the only way.
+- Option (a) notes: the 12-05 backup `~/Development/se-backup-20261205-curtismuir-unused/` holds `intent-encoder` (deploy, 2 services, shim configmap); also `standalone/intent-console-lab-LAB/deploy/intent-encoder-k8s.yaml`. When removed it was wired to the old tenant 0428ba4f and the gateway had never called it (a Ping-side AIIntent projection bug was suspected). pool1 runs in `ping-devops-cmuir` and the encoder ran in `ping-devops-curtismuir`, so the URL must be the full service name (`intent-encoder-8597.ping-devops-curtismuir.svc.cluster.local:8597`), not `local.ping-devops.com`.
 
 ## Verification plan
 - **V1 Script:** `docs/privilege-env-rebuild/scripts/step21_purpose_intent.py`, dry run by default, `--apply`, backups mode 600, read-back of every object; key values never printed.
