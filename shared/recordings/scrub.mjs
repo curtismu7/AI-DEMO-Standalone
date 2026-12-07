@@ -59,7 +59,8 @@ const RAW_HEADER_KEYS = new Set(['raw_headers', 'raw_trailers', 'headers', 'requ
 // A HAR-style pair ({ name: 'x-api-key', value: '...' }): the value is judged by the name, as if it were the key.
 const isPair = (v) => v && typeof v === 'object' && !Array.isArray(v) && typeof v.name === 'string' && Object.hasOwn(v, 'value');
 // Key names that hold a credential (the run-observability masker's key rule), beyond hop-detail's WRITE_ONLY and TOKEN_KEYS.
-const SECRET_KEY = /(secret|token|password|passwd|authorization|api[-_]?key|private[-_]?key|credential|cookie|assertion|code_verifier|session[-_]?id|jsessionid|phpsessid)/i;
+// access/agent/subscription keys: the Privilege agent key (X-Agent-Access-Key, accessKey, agentKey) and an APIM gateway key (Ocp-Apim-Subscription-Key).
+const SECRET_KEY = /(secret|token|password|passwd|authorization|api[-_]?key|private[-_]?key|access[-_]?key|agent[-_]?key|subscription[-_]?key|credential|cookie|assertion|code_verifier|session[-_]?id|jsessionid|phpsessid)/i;
 // Token types (RFC 8693) and token counts (the Tokens view, the model-gateway labs) are shown, never redacted; the token values stay secret.
 const NOT_SECRET_KEYS = new Set(['token_type', 'token_endpoint', 'token_endpoint_auth_method', 'authorization_details', 'authorization_endpoint',
   'subject_token_type', 'actor_token_type', 'requested_token_type', 'issued_token_type', 'prompt_tokens', 'completion_tokens', 'total_tokens', 'cached_tokens', 'tokens', 'token_count', 'max_tokens', 'tokens_used', 'input_tokens', 'output_tokens']);
@@ -79,7 +80,7 @@ const VALUE = '\\[(?:redacted|redacted-jwt|write-only)\\]|"(?:[^"\\\\]|\\\\.){0,
 const SEP = '(["\')\\]]*\\s*[:=]\\s*)';
 // One word list for secret-named keys (secretKey) and secret-named values in text (STRONG).
 const SECRET_WORDS = ['client_secret', 'client_assertion', 'secret_key', 'private_key', 'api_key', 'password', 'passwd', 'passphrase', 'passcode', 'pwd', 'secret', 'assertion',
-  'code_verifier', 'session_id', 'sessionid', 'jsessionid', 'phpsessid', 'x_amz_security_token', 'x_goog_api_key', 'access_token', 'refresh_token', 'id_token', 'subject_token',
+  'code_verifier', 'session_id', 'sessionid', 'jsessionid', 'phpsessid', 'x_amz_security_token', 'x_goog_api_key', 'access_key', 'agent_key', 'subscription_key', 'access_token', 'refresh_token', 'id_token', 'subject_token',
   'actor_token', 'auth_token', 'bearer_token', 'csrf_token', 'mfa_code', 'otp_code', 'otp', 'totp', 'pin'];
 const STRONG = `(?:${SECRET_WORDS.map((w) => w.replace(/_/g, '[_-]?')).join('|')}|connect\\.sid)`;
 // A key is secret when, with _ and - removed, it holds a long word (passWord -> pass_word -> password), or when one of its _ segments is a short word
@@ -93,7 +94,7 @@ const unq = (v) => String(v).replace(/^["']|["']$/g, '').trim();
 const safeValue = (v) => { const t = unq(v); return PLACEHOLDERS.has(t) || MARK.test(t) || /^session-\d+$/.test(t) || /^(?:Bearer|DPoP|Basic)(?:\s+(?:\[redacted(?:-jwt)?\]|\[write-only\]|\u0000RT\d+\u0000))?$/i.test(t); };
 const hide = (v) => (/^["']/.test(v) ? `${v[0]}[redacted]${v[0]}` : '[redacted]');
 const CRED_RULES = [
-  ['a credential header', /\b(authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-amz-security-token|x-auth-token|x-csrf-token|x-goog-api-key)(["']?\s*[:=]\s*["']?)([^\r\n"']*)/gi, (m, n, sep, v) => (safeValue(v) ? m : `${n}${sep}[redacted]`)],
+  ['a credential header', /\b(authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-amz-security-token|x-auth-token|x-csrf-token|x-goog-api-key|x-agent-access-key|x-agent-key|x-access-key|ocp-apim-subscription-key)(["']?\s*[:=]\s*["']?)([^\r\n"']*)/gi, (m, n, sep, v) => (safeValue(v) ? m : `${n}${sep}[redacted]`)],
   ['a bearer token', new RegExp(`\\b(Bearer|DPoP|ApiKey)\\s+(?!${CRED_WORDS}\\b)[A-Za-z0-9._~+/=-]{6,}`, 'gi'), '$1 [redacted]'],
   ['basic credentials', new RegExp(`\\bBasic\\s+(?!${CRED_WORDS}\\b)[A-Za-z0-9+/]{8,}={0,2}(?![A-Za-z0-9+/=])`, 'gi'), 'Basic [write-only]'],
   ['an API key', /\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{8,}/g, '[redacted]'],

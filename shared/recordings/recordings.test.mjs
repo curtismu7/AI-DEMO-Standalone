@@ -552,3 +552,38 @@ test('T7 token-type and token-count fields are shown, not redacted; the token va
   assert.equal(b.subject_token, '[redacted]');
   assert.equal(b.actor_token, '[redacted]');
 });
+
+// ---------- Round 4 review (2026-12-07, re-review at c861436e): each case failed before its fix; one test per shape ----------
+import { createHash } from 'node:crypto';
+
+const made = (...p) => p.join('-'); // made-up values, built at run time
+const bareRun = ({ hops = [], reply = 'Done.', params = { flight: 'PGA214' } } = {}) => ({
+  useCase: 'UC8', params, startedAt: START, labVersion: '1.4.0', outcome: 'PERMIT', reply,
+  hops: [{ id: 1, kind: 'gateway', at: START + 10, request: { method: 'POST', url: 'https://mcp.example/mcp' }, response: { status: 200, body: { ok: true } } }, ...hops],
+});
+const planted = (hop) => ({ format: 'recording/1', useCase: 'X', params: {}, recordedAt: '2026-12-07', relTimes: [], hops: [hop] });
+const flagged = (hop) => findLeaks(planted(hop), OPTS).length > 0;
+const AGENT_KEY = made('agk', 'm4deUpValue7Qx9');
+
+test('U1a the Privilege agent key as an object key: X-Agent-Access-Key, accessKey, agentKey, Ocp-Apim-Subscription-Key', () => {
+  const keys = ['X-Agent-Access-Key', 'accessKey', 'agentKey', 'Ocp-Apim-Subscription-Key'];
+  const rec = scrubRun(bareRun({ hops: [{ id: 2, kind: 'call', request: { headers: Object.fromEntries(keys.map((k, i) => [k, `${AGENT_KEY}${i}`])) } }] }), OPTS);
+  assert.ok(!JSON.stringify(rec).includes(AGENT_KEY));
+  for (const k of keys) assert.ok(flagged({ request: { headers: { [k]: AGENT_KEY } } }), `findLeaks flags ${k}`);
+});
+
+test('U1b the agent key in a flat header array', () => {
+  const rec = scrubRun(bareRun({ hops: [{ id: 2, kind: 'call', request: { headers: ['X-Agent-Access-Key', AGENT_KEY, 'Accept', 'application/json'] } }] }), OPTS);
+  assert.ok(!JSON.stringify(rec).includes(AGENT_KEY));
+  assert.ok(flagged({ request: { headers: ['X-Agent-Access-Key', AGENT_KEY] } }));
+});
+
+test('U1c the agent key as a text line', () => {
+  for (const line of [`X-Agent-Access-Key: ${AGENT_KEY}`, `Ocp-Apim-Subscription-Key: ${AGENT_KEY}`, `agentKey=${AGENT_KEY}`]) {
+    const rec = scrubRun(bareRun({ hops: [{ id: 2, kind: 'note', note: `sent ${line}` }] }), OPTS);
+    assert.ok(!JSON.stringify(rec).includes(AGENT_KEY), line);
+    assert.ok(flagged({ note: `sent ${line}` }), `findLeaks flags ${line}`);
+  }
+});
+
+const DANA = ['Dana', 'Whitfield'].join(' ');
