@@ -14,7 +14,7 @@ Written for: the building agents (Kimi Pro in opencode, GLM, or a Claude agent).
 Before you start, read /Users/cmuir/Development/AI-DEMO-Standalone/docs/HANDOFF-TEMPLATE.md (on main) and follow its section 1 (rules that never bend), 1a (opencode notes) and 3 (Privilege doors and the gateway policy check) as standing rules, on top of the handoff you are given; where they conflict, the handoff wins, and you write the conflict in your report.
 Read docs/HANDOFF-2026-12-07-consumer-agent-ui.md on AI-DEMO-Standalone main. Check section 0's gates first: if a gate is not OPEN, report "BLOCKED: gate closed" and change nothing.
 Phase A (shared kit + standard) is one Claude agent's job. Phase B is one PR per lab, all labs in parallel, each in its own worktree, after Phase A has merged.
-Take the lab named in your claim row in ~/Development/AGENT-UI-SWEEP-TRACKER.md section 4c. Report the PR link, test counts, the checks' output, screenshot paths and every BLOCKED item.
+Take the lab named in your claim row in ~/Development/AGENT-UI-SWEEP-TRACKER.md section 4c. Report the PR link, test counts, the checks' output, screenshot paths, every BLOCKED item and the line "Doors for the owner: <names, or none>".
 You cannot ask questions: write BLOCKED with the question and continue with the next step that does not depend on it.
 GitHub account curtismu7 only, no AI attribution, explicit staging, never force-push, never edit a vendored copy, Mock only, never merge. Tests first.
 ```
@@ -198,7 +198,7 @@ Claim your row in tracker section 4c (create it in Phase A with one row per D1 l
 
 ## 3. Privilege doors and Real mode
 
-N/A: this work touches no Privilege door and stays in Mock. In your report, list every door the lab uses, so the owner can run `~/Development/AI-DEMO2/scripts/gw-policy-check.sh <door>` before the first Real take. Do not run it yourself.
+N/A: this work touches no Privilege door and stays in Mock. In your report, add the line `Doors for the owner: <names, or none>` (the sweep handoff's §2.5 wording, #1071), so the owner can run `~/Development/AI-DEMO2/scripts/gw-policy-check.sh <door>` before the first Real take. Do not run it yourself.
 
 Out of scope here: **Polaris writing the agent's reply in Real** (owner decision 2026-12-07). It has its own spec and handoff. Do not add any LLM call in this work.
 
@@ -231,7 +231,7 @@ Use `https://local.ping-devops.com:8443/<lab>/` through the shared lab-proxy if 
 
 ## 6. Stop here and report
 
-Do not merge, create repos, shelf entries, proxy routes, submodule bumps or releases. Report: the PR link(s), test counts, the checks' output, screenshot paths, every `BLOCKED` and `PARKED` item, any credential queued, and the doors the owner should check with `gw-policy-check.sh`.
+Do not merge, create repos, shelf entries, proxy routes, submodule bumps or releases. Report: the PR link(s), test counts, the checks' output, screenshot paths, every `BLOCKED` and `PARKED` item, any credential queued, and the line `Doors for the owner: <names, or none>`.
 
 ## 7. Traps already hit in this family
 
