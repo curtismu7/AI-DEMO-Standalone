@@ -46,7 +46,8 @@ const TOP_MENU_FILES = ['TopMenu.jsx', 'pageScroll.js', 'top-menu.css'];
 const MARK_28 = 'shared/top-menu/ShellBar.jsx';          // criterion 28, one top menu
 const TOP_MENU_FILES_28 = ['ShellBar.jsx', 'TopMenu.jsx', 'ReleaseNotes.jsx', 'pageScroll.js', 'top-menu.css'];
 // Criterion 28 extras: the only components a lab may pass as TopMenu's `extra` (spec §3 T6).
-export const TOPMENU_EXTRA_ALLOW = ['WorkspaceSwitch', 'WorkspaceField'];
+// ViewSwitch: the consumer view switch (criterion 29, 4b), passed by the kit's ConsumerViews.
+export const TOPMENU_EXTRA_ALLOW = ['WorkspaceSwitch', 'WorkspaceField', 'ViewSwitch'];
 const BANNED_28 = ['ShelfLink', 'StoryToggle', 'VerifyMark', 'ModeToggle', 'ThemeToggle', 'ReturnLink'];
 
 const CSS_24 = /\.agentcol(?:-split|-slot|-edge|-away|-home|-window|-dragging|-resizing|--floating|--window|__tools?\b|__putback|__edge)|data-agent-(?:place|sized)/;
@@ -396,7 +397,7 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
     if (!r27.some((r) => r.check === '27.cursor')) r27.push({ status: 'PASS', check: '27.cursor', msg: 'no chord cursor of its own' });
     criteria['27'] = { status: roll(r27), rows: r27 };
   }
-  criteria['28'] = check28(lab, kitDirs['top-menu'], ownJs, ownCss, history, meta);
+  criteria['28'] = check28(lab, kitDirs['top-menu'], ownJs, ownCss, history, meta, kitDirs['agent-run']);
   return { lab: name, dir: lab, criteria };
 }
 
@@ -432,7 +433,7 @@ export function extraTags(value) {
 }
 
 // Criterion 28, one top menu (spec docs/specs/2026-12-06-top-menu-standard.md §9).
-function check28(lab, dir, ownJs, ownCss, history, meta) {
+function check28(lab, dir, ownJs, ownCss, history, meta, agentDir) {
   if (!dir || !fs.existsSync(path.join(dir, 'ShellBar.jsx'))) {
     return { status: 'N/A', rows: [{ status: 'N/A', check: '28', msg: 'no ShellBar.jsx under web/src: the lab is held to 28 from the sweep PR that moves it to ShellBar' }] };
   }
@@ -441,9 +442,15 @@ function check28(lab, dir, ownJs, ownCss, history, meta) {
   const tagsOf = (file) => code.flatMap(({ f, text }) => kitImports(f, text, path.join(dir, file))
     .flatMap((local) => jsxTags(text, local).map((t) => ({ ...t, f, text, local }))));
   const bars = tagsOf('ShellBar.jsx');
+  // A consumer-first lab (criterion 29) draws its views with the kit's ConsumerViews, which draws the one ShellBar for it.
+  const views = agentDir ? code.flatMap(({ f, text }) => kitImports(f, text, path.join(agentDir, 'ConsumerViews.jsx'))
+    .flatMap((local) => jsxTags(text, local).map((t) => ({ ...t, f, text, local })))) : [];
   const at = (t, a) => `${rel(lab, t.f)}:${a ? a.line : t.line}`;
   rows.push(bars.length ? { status: 'PASS', check: '28.bar', msg: 'draws the bar with the kit ShellBar', where: at(bars[0]) }
-    : { status: 'FAIL', check: '28.bar', msg: 'no lab file renders <ShellBar> imported from the kit' });
+    : views.length ? { status: 'PASS', check: '28.bar', msg: 'draws the bar through the kit ConsumerViews (it renders ShellBar)', where: at(views[0]) }
+    : { status: 'FAIL', check: '28.bar', msg: 'no lab file renders <ShellBar> (or <ConsumerViews>) imported from the kit' });
+  // ConsumerViews draws the one bar itself: a lab ShellBar beside it is a second bar.
+  if (views.length && bars.length) for (const t of bars) rows.push({ status: 'FAIL', check: '28.bar', msg: 'a second bar: <ConsumerViews> already draws the ShellBar; pass its props as shellBar', where: at(t) });
   for (const t of tagsOf('TopMenu.jsx')) rows.push({ status: 'FAIL', check: '28.bar', msg: 'renders TopMenu directly: draw the bar with ShellBar (brand, nav, tools)', where: at(t) });
   for (const t of bars) {
     const emptyClose = new RegExp(`^\\s*<\\/${t.local}\\s*>`).test(t.text.slice(t.end + 1));

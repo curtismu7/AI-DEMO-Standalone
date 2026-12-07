@@ -8,6 +8,7 @@ import AgentRunLayout from "./AgentRunLayout";
 import ConsumerStarter from "./ConsumerStarter";
 import ConsumerViews from "./ConsumerViews";
 import SiteHome from "./SiteHome";
+import ViewSwitch from "./ViewSwitch";
 import useStartView, { startViewOf } from "./useStartView";
 import useChatResume from "./useChatResume";
 import { clearChat, loadChat, MAX_BYTES, MAX_TURNS, saveChat } from "./chatResume";
@@ -327,6 +328,22 @@ function ViewsLab({ details, onRun = () => {}, overlays = null }) {
       details={details || ((slot) => <main data-testid="details-page"><h1>Details</h1>{slot}</main>)} overlays={overlays} />
   );
 }
+
+describe("ViewSwitch (4b): the bar's allowlisted extra", () => {
+  test("labelled by the view, a plain neutral bar button, row and sheet test ids", () => {
+    const go = vi.fn();
+    const { rerender } = render(<ViewSwitch details={false} onSwitch={go} />);
+    const b = screen.getByTestId("extra-view-switch");
+    expect(b).toHaveTextContent("Show details");
+    expect(b.tagName).toBe("BUTTON");
+    expect(b).toHaveAttribute("type", "button");
+    expect(b.className).toBe("tbtn");
+    fireEvent.click(b);
+    expect(go).toHaveBeenCalledTimes(1);
+    rerender(<ViewSwitch details sheet onSwitch={go} />);
+    expect(screen.getByTestId("extra-view-switch-sheet")).toHaveTextContent("Consumer view");
+  });
+});
 
 describe("ConsumerViews (29.1-29.3)", () => {
   beforeEach(() => { mounts = 0; });

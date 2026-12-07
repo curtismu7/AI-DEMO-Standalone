@@ -115,5 +115,3 @@
 .ca-slot { display: contents; }
 .ca[data-view="clean"] .ca-slot { display: block; }
 
-/* the view switch (Show details / Consumer view) is TopMenu's one extra: neutral, never red (criterion 28) */
-.shell-bar .tbtn.ca-switch { background: var(--control-bg, var(--surface-2)); color: var(--text); border-color: var(--border); }

@@ -5,6 +5,7 @@ import AgentRunLayout from "./AgentRunLayout";
 import ConsumerStarter from "./ConsumerStarter";
 import SiteHome, { promptSet } from "./SiteHome";
 import useStartView from "./useStartView";
+import ViewSwitch from "./ViewSwitch";
 import { ConsumerViewContext, SKIN } from "./consumerView";
 import "./consumer.css";
 
@@ -61,12 +62,11 @@ export default function ConsumerViews({ labId, site = {}, user, prompts = [], bu
   const nav = consumer
     ? (siteNav.length ? { items: siteNav.map((n, i) => ({ id: `site-${i}`, label: n.label })), current: null, onSelect: (id) => { const n = siteNav[Number(id.slice(5))]; if (n) ask(n.prompt); } } : undefined)
     : shellBar.nav;
-  const label = consumer ? "Show details" : "Consumer view";
   const title = consumer ? "Today's agent and evidence page, same conversation" : "Back to the consumer assistant, same conversation";
   const toggle = () => go(consumer ? "details" : back.current);
   const extra = {
-    node: <button type="button" className="tbtn ca-switch" title={title} onClick={toggle} data-testid="extra-view-switch">{label}</button>,
-    sheet: <button type="button" className="tbtn ca-switch" onClick={toggle} data-testid="extra-view-switch-sheet">{label}</button>,
+    node: <ViewSwitch details={!consumer} onSwitch={toggle} title={title} />,
+    sheet: <ViewSwitch details={!consumer} onSwitch={toggle} sheet />,
   };
   const slot = <AgentSlot />;
 
