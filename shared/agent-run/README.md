@@ -96,6 +96,9 @@ return (
 );
 ```
 
+**Set `infoLoaded` and `mode` in the same update** (one `setState` of the `/api/info` answer, or both inside the same handler so React batches them). If `infoLoaded` turns true one render before `mode` becomes `'real'`, `useChatResume` (and auto Story's `modeKnown`) sees the stale `'mock'` for that render and rebuilds the remembered chat in Mock.
+
+
 - `site.js`: `{ nav: [{ label, prompt }], hero: { title, blurb }, section, cards: [{ id, title, sub, price?, cta, prompt }], trips?: { title, blurb, cta, prompt }, fine, assistant? }`.
   Every `prompt` verbatim from the lab's What to type list (a missing one hides its button); at most two nav items and three cards; "made up for this lab" in `fine` wherever a price appears.
 - The agent is mounted once and portalled into the view on screen (`AgentSlot`), so a view switch never re-mounts it or re-runs anything. The view switch is the ShellBar's one `extra`: `ViewSwitch.jsx`, a plain neutral `tbtn` ("Show details" on the consumer views, "Consumer view" on details), allowlisted by criterion 28's check. ConsumerViews sets `extra` itself, so a `shellBar.extra` the lab passes is replaced.
