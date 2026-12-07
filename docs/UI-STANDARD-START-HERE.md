@@ -54,9 +54,9 @@ The parts most labs touch:
 ## 3. Checks before you say done
 
 The full list is section 4 of `docs/HANDOFF-2026-12-07-consumer-agent-ui.md` and the checks block of `docs/HANDOFF-2026-12-06-agent-evidence-sweep.md`. Paste the output of each in the PR. Point the meta checks at your worktree (`--root <worktree parent>` with `--lab` or `--app <lab>`), or they check the pinned copy in `standalone/`:
-- `scripts/check-ui-patterns.mjs` and `scripts/check-agent-standard.mjs` (criteria 24 to 29; `29.default` is report-only);
-- `check-ui-standard.sh`, `check-css.sh`, `check-pins.sh`, `check-shelf-link.mjs` and `check-hop-detail.sh`, where the lab has them;
-- `node shared/recordings/check-mock-text.mjs <lab dir>`, before any capture;
+- `scripts/check-ui-patterns.mjs` and `scripts/check-agent-standard.mjs --enforce` (criteria 24 to 29; `29.default` is report-only);
+- the lab's own `scripts/check-ui-standard.sh`; from the meta checkout, `check-css.sh <worktree>`, `check-pins.sh <worktree>` and `check-shelf-link.mjs --root <worktree parent> --app <lab>`; `check-hop-detail.sh` is report-only in CI;
+- `node shared/recordings/check-mock-text.mjs <lab dir>`, before wiring capture;
 - the lab's full tests, `npm run e2e`, build and doctor;
 - gitleaks and forbidden-strings, as CI runs them.
 
