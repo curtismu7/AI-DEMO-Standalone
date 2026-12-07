@@ -6,7 +6,7 @@
 // The walk (stable keys: an override in the lab's story/captions.md replaces the words of the step with the same key, never its order or target):
 //   simulated (Mock only), opening                                   slides, consumer view ("site")
 //   assistant, ask-1, [hold-1], answer-1, details-1                  the first prompt in the consumer view (decision 2)
-//   hop-<n>-<kind> ...                                               one bubble per hop of that run, details view, chapters by system
+//   hop-<kind>-<i> ...                                               one bubble per hop of that run (i-th hop of that kind), details view, chapters by system
 //   verdict-1                                                        slide
 //   ask-k, [hold-k], answer-k, sys-<k>-<system> ..., verdict-k       prompts 2 and 3 (details view; one bubble per system)
 //   close                                                            slide, back on the site
@@ -142,8 +142,10 @@ export function buildAutoStory({ site = {}, prompts = [], runs = [], mode = 'moc
     if (Array.isArray(hops)) {
       for (const h of ran(hops)) if (!knownKind(h.kind)) unknownKinds.add(String(h.kind));
       if (first) {
+        const nth = {};   // the key is the kind plus its occurrence in this run, never the hop number: an override survives a hop added in front
         for (const h of ran(hops)) {
-          const key = `hop-${h.n}-${slug(h.kind)}`;
+          const kind = slug(h.kind); nth[kind] = (nth[kind] || 0) + 1;
+          const key = `hop-${kind}-${nth[kind]}`;
           const w = phraseFor(h, names);
           const sys = systemOf(h);
           bubble(key, { title: w.title, text: w.text }, { waitMs: HOP_FRAME_MS, target: { hop: h.n }, view: 'details', spot: true, scene: { key: sys, label: systemLabel(sys) } });

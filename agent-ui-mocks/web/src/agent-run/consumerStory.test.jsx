@@ -75,9 +75,9 @@ test("Story from T2: consumer view first, details for the hops, back on the site
   expect(run).toHaveBeenCalledTimes(1);
   expect(screen.queryByTestId("story-warn")).toBeNull();   // {answer} was read from the page (a missing value would warn)
   await next("details-1");
-  await next("hop-1-token-exchange");
+  await next("hop-token-exchange-1");
   expect(screen.getByTestId("details-page")).toBeInTheDocument();
-  await next("hop-2-gateway-check");
+  await next("hop-gateway-check-1");
   await next("verdict-1");
   await next("close");
   expect(screen.getByTestId("site")).toBeInTheDocument();

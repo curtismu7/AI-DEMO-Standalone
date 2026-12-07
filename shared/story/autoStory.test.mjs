@@ -54,11 +54,12 @@ test('the walk with its runs: one bubble per hop for prompt 1 (chapters by syste
   const b = buildAutoStory({ site: SITE, prompts: PROMPTS, runs: RUNS, mode: 'mock' });
   const k = keys(b);
   const hopKeys = k.filter((x) => x.startsWith('hop-'));
-  assert.deepEqual(hopKeys, UC1_RUN.map((h) => `hop-${h.n}-${h.kind}`));
+  const nth = {};
+  assert.deepEqual(hopKeys, UC1_RUN.map((h) => { nth[h.kind] = (nth[h.kind] || 0) + 1; return `hop-${h.kind}-${nth[h.kind]}`; }));
   assert.ok(k.indexOf('details-1') < k.indexOf(hopKeys[0]) && k.indexOf(hopKeys.at(-1)) < k.indexOf('verdict-1'), 'hops sit between Show details and the verdict');
   assert.deepEqual(k.filter((x) => x.startsWith('sys-2-')), ['sys-2-identity', 'sys-2-gateway', 'sys-2-approval'], 'prompt 2: one bubble per consecutive system');
   assert.ok(k.filter((x) => x.startsWith('sys-3-')).length >= 2);
-  const hop5 = b.steps.find((s) => s.key === 'hop-5-gateway-check');
+  const hop5 = b.steps.find((s) => s.key === 'hop-gateway-check-1');
   assert.deepEqual(hop5.target, { hop: 5 });
   assert.deepEqual(hop5.scene, { key: 'gateway', label: 'Gateway' });
   assert.equal(hop5.trigger, 'load');
@@ -123,7 +124,7 @@ test('a hop without a reason gives the short sentence; a hop with one says it; n
 
 test('a hop kind with no phrase gets the generic one and is listed; every catalog kind has a phrase', () => {
   const b = buildAutoStory({ site: SITE, prompts: PROMPTS.slice(0, 1), runs: [[{ n: 1, kind: 'brand-new-kind', from: 'agent', to: 'gateway', label: 'something new' }]] });
-  assert.equal(b.doc.steps['hop-1-brand-new-kind'].text, 'The agent → the gateway: something new.');
+  assert.equal(b.doc.steps['hop-brand-new-kind-1'].text, 'The agent → the gateway: something new.');
   assert.deepEqual(b.unknownKinds, ['brand-new-kind']);
   const catalog = JSON.parse(fs.readFileSync(new URL('../hop-detail/hop-catalog.json', import.meta.url), 'utf8'));
   const kinds = Object.keys(catalog.kinds || catalog);
@@ -187,7 +188,7 @@ test('toApi serves the words and the walk for the take tools', () => {
   assert.equal(api.format, FORMAT);
   assert.equal(api.script[0].key, 'simulated');
   assert.deepEqual(api.script.find((s) => s.key === 'ask-1').prompt, { text: 'What is my balance?', press: '[data-testid="composer-send"]', hold: false });
-  assert.ok(api.steps['hop-5-gateway-check'] && api.opening.header && api.overrides.steps['answer-1']);
+  assert.ok(api.steps['hop-gateway-check-1'] && api.opening.header && api.overrides.steps['answer-1']);
   assert.deepEqual(JSON.parse(JSON.stringify(api)), api, 'plain JSON');
 });
 
@@ -235,7 +236,7 @@ test('autoHost walks consumer view first, moves to details for the hops, and nev
   assert.equal(log.at(-1)[1], 'What the visitor sees');
   await story.next(); assert.equal(key(), 'details-1');
   assert.deepEqual(p.calls.setView, [], 'consumer view so far');
-  await story.next(); assert.equal(key(), 'hop-1-sign-in');
+  await story.next(); assert.equal(key(), 'hop-sign-in-1');
   assert.deepEqual(p.calls.setView, ['details'], 'Story switched to details for the hops');
   for (let i = 0; i < UC1_RUN.length; i += 1) await story.next();
   assert.equal(key(), 'verdict-1');
@@ -369,4 +370,18 @@ test('runOutcome: "narrowed" only when a hop proves it (a scope that lost values
   assert.equal(runOutcome(same, 'narrowed'), 'allowed', 'scope unchanged');
   const wider = UC1_RUN.map((h) => (h.claimDiff ? { ...h, claimDiff: { ...h.claimDiff, before: { ...h.claimDiff.before, scope: 'openid' }, after: { ...h.claimDiff.after, scope: 'openid accounts:read' } } } : h));
   assert.equal(runOutcome(wider, 'narrowed'), 'allowed', 'a wider scope is not narrowed');
+});
+
+test('hop keys are kind plus occurrence, not the hop number: an override survives a run with one more hop in front', () => {
+  const ov = parseOverrides('# Step: hop-gateway-check-1\n## Title\nThe gate\n');
+  const base = buildAutoStory({ site: SITE, prompts: PROMPTS, runs: RUNS, overrides: ov });
+  assert.ok(keys(base).includes('hop-gateway-check-1'));
+  assert.ok(!keys(base).some((k) => /^hop-\d/.test(k)), 'no hop number in a key');
+  assert.deepEqual(base.unknownOverrides, []);
+  assert.equal(base.doc.steps['hop-gateway-check-1'].title, 'The gate');
+  const shifted = [{ n: 0, kind: 'note', from: 'agent', to: 'agent', verdict: 'ok', label: 'warm-up' }, ...UC1_RUN].map((h, i) => ({ ...h, n: i + 1 }));
+  const moved = buildAutoStory({ site: SITE, prompts: PROMPTS, runs: [shifted, ...RUNS.slice(1)], overrides: ov });
+  assert.equal(moved.doc.steps['hop-gateway-check-1'].title, 'The gate', 'same key, same words, though its n moved');
+  const twice = buildAutoStory({ site: SITE, prompts: PROMPTS, runs: [[...UC1_RUN, { ...UC1_RUN[4], n: 99 }], ...RUNS.slice(1)] });
+  assert.ok(keys(twice).includes('hop-gateway-check-2'), 'the second hop of a kind is -2');
 });
