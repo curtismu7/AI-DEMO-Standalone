@@ -7,10 +7,10 @@ Files:
 | File | What it is | Copy to |
 |---|---|---|
 | `hop-catalog.json` | Teaching text per hop kind: title, narrative, spec (mandate / why / failure / refs), the one-line reel fact | `server/src/vendor/hop-catalog.json` |
-| `hopDetail.mjs` | `enrichHop`, `fillSpec`, `claimDiff`, `redact`, `validateHop` (no dependencies) | `server/src/vendor/hopDetail.mjs` |
+| `hopDetail.mjs` | `enrichHop`, `fillSpec`, `claimDiff`, `redact`, `validateHop`; also exports the key sets `WRITE_ONLY` and `TOKEN_KEYS` (shared/recordings needs them) (no dependencies) | `server/src/vendor/hopDetail.mjs` |
 | `hopDetail.test.mjs` | The tests the copy must keep passing | `server/test/hopDetail.test.mjs` |
 
-Each copy starts with a header line naming this folder and the commit it came from. Change the text here first, then re-copy.
+Each copy starts with a header line naming this folder and the commit it came from. Change the text here first, then re-copy. There is no pin in this folder: each lab pins its own copy (its `hop-detail.sha256`, next to the copy), so a change here means re-copy and re-pin in the lab. Until then `scripts/fleet-drift.mjs` reports the lab's copy as BEHIND (an older version of this file), not DIVERGED.
 
 ## `demo-hop/1`
 

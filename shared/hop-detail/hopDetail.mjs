@@ -6,9 +6,12 @@ const norm = (k) => String(k).replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase
 const TOKEN_KEYS = new Set(['access_token', 'id_token', 'refresh_token', 'subject_token', 'actor_token', 'assertion', 'client_assertion', 'authorization', 'proxy_authorization', 'cookie', 'set_cookie', 'dpop', 'token', 'device_code', 'auth_req_id']);
 // Always write-only, in Mock and Real: the rulebook keeps secrets and keys write-only.
 const WRITE_ONLY = new Set(['client_secret', 'password', 'secret', 'api_key', 'x_api_key', 'apikey', 'private_key', 'privatekey', 'code_verifier']);
+// Exported for shared/recordings' scrubber, which must judge a key before it looks at the value's type.
+export { WRITE_ONLY, TOKEN_KEYS };
 // A JWT's header always starts with base64url "{" ("eyJ"), which keeps dotted hostnames out of the match.
 const JWT = /^eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*$/;
-const JWT_IN_TEXT = /eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g;
+// Starts only where a run of token characters starts: a long run (eyJeyJ...) is read once, not once per position (quadratic).
+const JWT_IN_TEXT = /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g;
 const VERDICTS = new Set(['ok', 'deny', 'held', 'obligation', 'skip', 'error']);
 const STAGE_RESULTS = new Set(['pass', 'fail', 'skip']);
 const MAX_DEPTH = 40;
