@@ -21,7 +21,7 @@ Every other value takes the made-up run's value at the same place, or a placehol
 | `capture.mjs` | `server/src/recordings/` | Holds the last Real run in memory only. Handles `POST /api/recordings/capture { useCase }`. |
 | `replay.mjs` | `server/src/recordings/` | Loads `recordings/*.json` at start and gives Mock the recorded run, or `null`. |
 | `check-recordings.mjs` | run from the meta checkout | The CI scan. It runs in meta CI and in `lab-standards.yml`, so labs need no copy. |
-| `check-mock-text.mjs` | run from the meta checkout | `node shared/recordings/check-mock-text.mjs <lab dir>`: runs `findLeaks` over the lab's own Mock runs (the `mockRuns` module named in `recordings.config.json`) and lists every Mock string it refuses, with its path and rule. Exits 1 on any. |
+| `check-mock-text.mjs` | run from the meta checkout | `node shared/recordings/check-mock-text.mjs <lab dir>`: runs `findLeaks` over the lab's own Mock runs (the `mockRuns` module named in `recordings.config.json`) and lists every refusal with its path and rule only, never any part of the value (a lab's Mock may read real values); the path, such as `hops[4].label`, finds the string in the lab's files. A run is named by its useCase only when that is an id, else `run N`; an error prints its kind only. Exits 1 on any refusal, 2 on a usage error or a module that cannot be read. |
 | `RecordingBadge.jsx`, `recording-badge.css` | `web/src/recordings/` | The "Recorded from Real, 7 Dec 2026" label. |
 
 A lab that ships recordings also passes the Mock line that says so to its mode modal: `<ModeModal ... lines={{ mock: MOCK_LINE_WITH_RECORDINGS }} />` (exported by `shared/mode-modal/ModeModal.jsx`). Labs without recordings keep the default line.
