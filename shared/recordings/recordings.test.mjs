@@ -755,6 +755,7 @@ test('V1 every round-4/5 shape is scrubbed by the allowlist alone (denylist disa
   const NAME = ['Dana', 'Whitfield'].join(' ');
   const IBAN = ['DE89', '3704', '0044', '0532', '0130', '00'].join('');
   const PHONE = ['+1', '415', '555', '0199'].join(' ');
+  const ASIA = ['AS', 'IA', 'ABCDEFGH', 'IJKLMNOP'].join('');
   const b64s = (s) => Buffer.from(s).toString('base64');
   const pem = ['-----BEGIN PRIVATE KEY-----', `MIIEv${K}AAA`, '-----END PRIVATE KEY-----'].join('\n');
   const opts = { cast: CAST, realHosts: ['gw.internal-real.net'] };
@@ -787,7 +788,7 @@ test('V1 every round-4/5 shape is scrubbed by the allowlist alone (denylist disa
     ['params.query prose', {}, 'Whitfield', { params: { query: `book for ${NAME}` } }],
     ['a Real reply', {}, 'Whitfield', { reply: `Booked for ${NAME}` }],
     ['a PEM block', { response: { body: { err: `key=${pem}` } } }, `MIIEv${K}`],
-    ['an ASIA key', { response: { body: { log: `using ASIA${'ABCDEFGHIJKLMNOP'}` } } }, 'ASIAABCDEFGHIJKLMNOP'],
+    ['an ASIA key', { response: { body: { log: `using ${ASIA}` } } }, ASIA],
     ['a bare ya29. token', { response: { body: { log: `got ya29.${K}${K}` } } }, `ya29.${K}`],
     ['github_pat_', { response: { body: { log: `github_pat_11${K}${K}${K}` } } }, `github_pat_11${K}`],
     ['?code= in a URL', { request: { url: `https://app.example/cb?code=${K}&state=s` } }, K],
