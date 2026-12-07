@@ -17,6 +17,8 @@ one server agent, so every lab that has a chat shows the same thing the same way
 | File | Vendor to | Who vendors it | What |
 |---|---|---|---|
 | `ChatPanel.jsx` | `web/src/chat-agent/ChatPanel.jsx` | every lab with a chat | the panel: the note, starters, the log, the input. Imports nothing lab-specific; `visible` is injected via `safeText` prop-import (see below) |
+| `PingSpinner.jsx`, `ping-spinner.css` | `web/src/chat-agent/` | every lab | byte-equal copies of `shared/agent-run`'s dancing Ping mark (`spinner-copy.test.mjs` keeps them equal); the panel shows it in the agent's row while a send waits on the agent |
+| `branding/ping-logo.png` | `web/src/chat-agent/branding/` (pinned) AND `web/public/branding/ping-logo.png` | every lab | the official mark the spinner loads from `branding/ping-logo.png`; without the public copy the mark is hidden |
 | `chat-agent.css` | `web/src/chat-agent/chat-agent.css` | every lab | tokens only (rule 30), light and dark, usable at 375px |
 | `chat-agent.test.jsx` | `web/src/chat-agent/chat-agent.test.jsx` | every lab | vitest + Testing Library; runs in the lab |
 | `chatAgent.js` | `server/src/chatAgent.js` | labs with Real chat | the key-optional Claude loop: `agentConfig`, `turn`, `AgentError`, `DEFAULT_AGENT_MODEL`, `CHAT_LIMITS`. The lab passes its own `runTool` (the lab's one tool: name, description, schema, `run`) |
@@ -51,11 +53,11 @@ GET  /api/chat/meta                               → { mode, agent: { configure
 (string: `'mock' | 'real'`), optionally pre-fetched meta, its own starter prompts, and (tests only) a send
 override. The panel renders: the honest note (SIMULATED vs REAL, per the current mode), the key-missing
 how-to in Real, the starters when empty, the message log with each run's chip (verdict/status, stage, the
-lab's extra line), and the input + send. All text through the lab's `visible()`/safeText; never HTML.
+lab's extra line), the dancing Ping mark in the agent's row while a send is pending, and the input + send. All text through the lab's `visible()`/safeText; never HTML.
 
 ## Adding it to a lab
 
-1. Vendor the four files byte-for-byte + the pin; add the pin test (`assert.deepEqual(checkPin(labRoot), [])`).
+1. Vendor the files byte-for-byte + the pin (copy `branding/ping-logo.png` to `web/public/branding/` too); add the pin test (`assert.deepEqual(checkPin(labRoot), [])`).
 2. Write the lab's `chatMock.js` (the interpreter over the lab's flow — the lab's own words and labels)
    and its ~40-line `chatRoutes.js` (mode split, limits, key check, netguard allowance).
 3. For Real, pass the lab's `runTool` to `chatAgent.turn` and add `<PREFIX>_ANTHROPIC_API_KEY` /
