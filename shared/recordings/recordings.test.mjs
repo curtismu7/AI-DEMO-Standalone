@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { scrubRun, findLeaks, ScrubError, RECORDED_KID, BAD_SIGNATURE, isPlaceholderUuid } from './scrub.mjs';
+import { scrubRun, allowlistRun, findLeaks, ScrubError, RECORDED_KID, BAD_SIGNATURE, isPlaceholderUuid, NOT_KEPT, REPLY_PLACEHOLDER, WRITE_ONLY_KEYS, TOKEN_KEY_SET } from './scrub.mjs';
 import { checkRecordings } from './check-recordings.mjs';
 import { loadRecordings } from './replay.mjs';
 import { createCapture } from './capture.mjs';
@@ -24,7 +24,8 @@ const PERSON = ['dana', 'whitfield'].join('.') + '@' + ['corp', 'example-real', 
 const AUTH_HOST = `auth.pingone.com`;
 const START = Date.UTC(2026, 11, 7, 15, 0, 0);
 const CAST = [{ name: 'Emma Hartley', email: 'emma.hartley@pingair.example' }, { name: 'Sam Okafor', email: 'sam.okafor@pingair.example' }];
-const OPTS = { cast: CAST, realHosts: ['gw.se-cluster.internal-real.net'], now: () => new Date(START + 60_000) };
+// mock: the lab's made-up run for the same use case; its params are what the allowlist keeps (so replay still matches the Mock chips).
+const OPTS = { cast: CAST, realHosts: ['gw.se-cluster.internal-real.net'], now: () => new Date(START + 60_000), mock: { params: { flight: 'PGA214', cabin: 'business' } } };
 
 function rawRun() {
   const sec = Math.floor(START / 1000);
@@ -87,29 +88,36 @@ test('AC1 a real-shaped run comes out re-issued, faked and write-only, with stab
   assert.match(rec.hops[0].request.body, /client_secret=\[write-only\]/);
   assert.equal(rec.hops[0].response.body.refresh_token, '[redacted]');
   assert.match(rec.hops[0].response.body.session_id, /^session-\d+$/);
-  assert.equal(rec.hops[1].request.headers['X-Forwarded-For'], '192.0.2.1');
+  assert.equal(rec.hops[1].request.headers['X-Forwarded-For'], NOT_KEPT, 'an address is not on the allowlist');
   assert.equal(rec.hops[1].request.url, 'https://gateway.example/mcp');
   const body = JSON.parse(rec.hops[1].response.body);
-  assert.equal(body.user.email, 'emma.hartley@pingair.example', 'the first email becomes the first cast persona');
-  assert.equal(body.user.name, 'Emma Hartley');
-  assert.equal(body.user.id, access.sub);
-  assert.equal(rec.reply, 'Done, Emma Hartley: booked on PGA214. A receipt went to emma.hartley@pingair.example.');
+  // allowlist (owner, 2026-12-07): an email, a name and an opaque id are not kept; with no Mock reply the reply is the placeholder sentence
+  assert.equal(body.user.email, NOT_KEPT);
+  assert.equal(body.user.name, NOT_KEPT);
+  assert.equal(body.user.id, NOT_KEPT);
+  assert.equal(body.decision, 'PERMIT');
+  assert.equal(rec.reply, REPLY_PLACEHOLDER);
   for (const real of [ENV_ID, USER_ID, PERSON, 'Dana', AUTH_HOST, 'internal-real', '10.42.7.19', 's3cr3t', 'k-live-7', 'sess-4471']) assert.ok(!text.includes(real), `${real} is gone`);
 });
 
-test('AC1 an input the scrubber cannot clean makes it refuse: a token inside a base64 blob', () => {
+test('AC1 an input the scrubber cannot judge never reaches the recording: a token inside a base64 blob; findLeaks still flags one planted', () => {
   const raw = rawRun();
-  raw.hops[1].response.body = { blob: Buffer.from(`state=${jwt({ sub: 'x', iat: 1 })}`).toString('base64') };
-  assert.throws(() => scrubRun(raw, OPTS), (e) => e instanceof ScrubError && /encoded blob/.test(e.message));
+  const blob = Buffer.from(`state=${jwt({ sub: 'x', iat: 1 })}`).toString('base64');
+  raw.hops[1].response.body = { blob };
+  assert.equal(scrubRun(raw, OPTS).hops[1].response.body.blob, NOT_KEPT, 'the allowlist drops the blob whole');
   const raw2 = rawRun();
   raw2.hops[0].response.body.weird = 'eyJ-not-a-token-but-starts-like-one';
-  assert.throws(() => scrubRun(raw2, OPTS), (e) => e instanceof ScrubError && /eyJ/.test(e.message));
+  assert.equal(scrubRun(raw2, OPTS).hops[0].response.body.weird, NOT_KEPT);
+  const planted = scrubRun(rawRun(), OPTS);
+  planted.hops[1].response.body = { blob };
+  assert.ok(findLeaks(planted, OPTS).some((l) => /encoded blob/.test(l)), 'the second layer still flags it');
 });
 
 test('AC1 a forbidden string left after scrubbing refuses without printing it', () => {
+  // The allowlist keeps tool names, so a forbidden one is a field it keeps: the second layer refuses the capture.
   const raw = rawRun();
-  raw.reply += ' (agent ZZTOPSECRET-ORG)';
-  assert.throws(() => scrubRun(raw, { ...OPTS, forbidden: ['ZZTOPSECRET-ORG'] }), (e) => e instanceof ScrubError && /forbidden string/.test(e.message) && !e.message.includes('ZZTOPSECRET'));
+  raw.hops[1].tool = 'zztopsecret_org_tool';
+  assert.throws(() => scrubRun(raw, { ...OPTS, forbidden: ['zztopsecret_org'] }), (e) => e instanceof ScrubError && /forbidden string/.test(e.message) && !e.message.includes('zztopsecret'));
 });
 
 test('AC1 extra claims per lab are kept; a run still in flight cannot be recorded', () => {
@@ -285,9 +293,10 @@ test('AC4 the raw run is gone after Start over or a restart; a run in flight, an
   assert.equal((await cap.handle({ method: 'POST', body: {} })).status, 400);
   assert.equal((await cap.handle({ method: 'GET', body: { useCase: 'UC8' } })).status, 405);
   const bad = rawRun();
-  bad.hops[1].response.body = { blob: Buffer.from(`x=${jwt({ sub: 'y' })}`).toString('base64') };
-  cap.hold('UC8', bad);
-  const r = await cap.handle({ method: 'POST', body: { useCase: 'UC8' } });
+  bad.hops[1].tool = 'zztopsecret_org_tool';
+  const capF = createCapture({ mode: () => 'real', hosted: () => false, scrub: { ...OPTS, forbidden: ['zztopsecret_org'] } });
+  capF.hold('UC8', bad);
+  const r = await capF.handle({ method: 'POST', body: { useCase: 'UC8' } });
   assert.equal(r.status, 422);
   assert.match(r.body.error, /refused/);
   assert.equal(r.headers['Content-Disposition'], undefined, 'no download');
@@ -319,7 +328,7 @@ test('R2 a percent-encoded email is scrubbed, and findLeaks finds one in a plant
   raw.hops[0].request.url += `?login_hint=${enc}`;
   const rec = scrubRun(raw, OPTS);
   assert.ok(!JSON.stringify(rec).includes(enc));
-  assert.match(rec.hops[0].request.url, /login_hint=emma\.hartley%40pingair\.example/);
+  assert.match(rec.hops[0].request.url, /login_hint=\[redacted\]$/, 'every query value goes; the name stays');
   const bad = structuredClone(rec);
   bad.reply += ` ?login_hint=${enc}`;
   assert.ok(findLeaks(bad, OPTS).some((l) => /email/.test(l)));
@@ -369,7 +378,8 @@ test('R5 non-UUID identifiers get stable fakes: sub, act.sub, client_id, azp; a 
   for (const k of ['sub', 'client_id', 'azp']) assert.ok(isPlaceholderUuid(p[k]), `${k}=${p[k]}`);
   assert.equal(p.client_id, p.azp, 'the same value keeps the same fake');
   assert.ok(isPlaceholderUuid(p.act.sub));
-  assert.equal(p.authorization_details[0].user, 'Emma Hartley');
+  assert.equal(p.authorization_details[0].user, NOT_KEPT);
+  assert.equal(p.authorization_details[0].type, 'booking');
   assert.ok(!JSON.stringify(rec).includes('cmuir') && !JSON.stringify(rec).includes('ai-demo-client') && !JSON.stringify(rec).includes('agent-bot-7'));
   const bad = structuredClone(rec); bad.hops[0].response.body.extra = { sub: 'cmuir' };
   assert.ok(findLeaks(bad, OPTS).some((l) => /identifier/.test(l)));
@@ -377,7 +387,10 @@ test('R5 non-UUID identifiers get stable fakes: sub, act.sub, client_id, azp; a 
 
 test('R6 a base64 blob of UTF-8 text is decoded and scanned', () => {
   const blob = Buffer.from(`café — reçu pour ${PERSON}`, 'utf8').toString('base64');
-  assert.throws(() => scrubRun(withBody({ blob }), OPTS), (e) => e instanceof ScrubError && /encoded blob/.test(e.message));
+  assert.equal(scrubRun(withBody({ blob }), OPTS).hops[1].response.body.blob, NOT_KEPT, 'the allowlist drops it whole');
+  const planted = scrubRun(rawRun(), OPTS);
+  planted.hops[1].response.body = { blob };
+  assert.ok(findLeaks(planted, OPTS).some((l) => /encoded blob/.test(l)), 'the second layer decodes and scans it');
 });
 
 test('R7 a capture body over 16 KB answers 413, never hangs', async () => {
@@ -419,7 +432,7 @@ test('S1 a tool name and a header name are not people: params.name and {name,val
   assert.equal(rec.hops[1].request.headers[0].name, 'x-api-key');
   assert.equal(rec.hops[1].request.headers[1].name, 'Accept');
   assert.ok(!JSON.stringify(rec).includes(key), 'the header value is redacted');
-  assert.match(rec.reply, /Tool: get_balance\. I used get_balance for Emma Hartley\./);
+  assert.equal(rec.reply, REPLY_PLACEHOLDER, 'a Real reply is never committed');
   // a person's name under a user object (and in an id token) still becomes the persona
   assert.ok(!JSON.stringify(rec).includes('Whitfield'));
 });
@@ -429,8 +442,8 @@ test('S2 pwd, passphrase, passWord, otp, pin and mfa_code are secret keys; spinn
   const rec = scrubRun(withBody(body), OPTS);
   const b = rec.hops[1].response.body;
   for (const k of ['pwd', 'passphrase', 'passWord', 'otp', 'pin', 'mfa_code']) assert.equal(b[k], '[write-only]', k);
-  assert.equal(b.spinner, 'on');
-  assert.equal(b.opinion, 'fine');
+  assert.equal(b.spinner, NOT_KEPT, 'not a secret, but not on the allowlist either');
+  assert.equal(b.opinion, NOT_KEPT);
   for (const [k, v] of Object.entries(body).slice(0, 6)) {
     const bad = structuredClone(rec); bad.hops[1].response.body[k] = v;
     assert.ok(findLeaks(bad, OPTS).some((l) => /credential/.test(l)), `findLeaks flags ${k}`);
@@ -535,7 +548,7 @@ test('T3 a cast name in the run stays itself, so the recorded params still match
   const rec = scrubRun(raw, OPTS);
   assert.deepEqual(rec.hops[2].response.body.passenger, { name: 'Emma Hartley' });
   assert.equal(rec.params.passenger, 'Emma Hartley');
-  assert.match(rec.reply, /Passenger: Emma Hartley\./);
+  assert.equal(rec.hops[2].response.body.booker.given_name, NOT_KEPT);
   assert.ok(!JSON.stringify(rec).includes('Whitfield'));
   const rp = loadRecordings({ dir: labWith([rec]), labVersion: '1.4.0', now: () => day(1), env: {} });
   assert.ok(rp.find('UC8', { flight: 'PGA214', cabin: 'business', passenger: 'Emma Hartley' }));
@@ -598,7 +611,7 @@ test('U2b {id, name} with no person wrapper: a person-looking name beside an id 
   const rec = scrubRun(bareRun({ hops: [{ id: 2, kind: 'api', response: { body: { id: 'u-17', name: DANA } } }], reply: `Booked for ${DANA}.` }), OPTS);
   assert.ok(!JSON.stringify(rec).includes('Whitfield'));
   const prod = scrubRun(bareRun({ hops: [{ id: 2, kind: 'api', response: { body: { id: 'f-1', name: 'Chicago to Denver' } } }] }), OPTS);
-  assert.equal(prod.hops[1].response.body.name, 'Chicago to Denver', 'a fare name is not a person');
+  assert.equal(prod.hops[1].response.body.name, NOT_KEPT, 'free text is not kept; it is not swapped for a persona either');
 });
 
 test('U2c tools/call arguments.name is a person; the tool name is not', () => {
@@ -714,18 +727,116 @@ test('U6 three thousand names are swapped in well under the old 7.7 s (one pass 
   assert.ok(!rec.reply.includes('Zq'), rec.reply.slice(0, 80));
 });
 
-test('U7 recordings.sha256 pins the hopDetail.mjs that scrub.mjs needs', () => {
+test('U7 scrub.mjs imports nothing from hop-detail (no vendor path to agree on); its copied key sets still cover hop-detail\'s', async () => {
+  const src = fs.readFileSync(path.join(HERE, 'scrub.mjs'), 'utf8');
+  assert.doesNotMatch(src, /^import .*hop-detail/m);
+  const hd = await import('../hop-detail/hopDetail.mjs');
+  for (const k of hd.WRITE_ONLY) assert.ok(WRITE_ONLY_KEYS.has(k), `write-only ${k}`);
+  for (const k of hd.TOKEN_KEYS) assert.ok(TOKEN_KEY_SET.has(k), `token key ${k}`);
   const pin = fs.readFileSync(path.join(HERE, 'recordings.sha256'), 'utf8');
-  const sha = createHash('sha256').update(fs.readFileSync(path.join(HERE, '../hop-detail/hopDetail.mjs'))).digest('hex');
-  assert.match(pin, new RegExp(`^${sha}  \\.\\./hop-detail/hopDetail\\.mjs$`, 'm'));
+  assert.doesNotMatch(pin, /hop-detail/, 'nothing from hop-detail is pinned here any more');
 });
 
 test('U8 a time inside a JSON-string body is listed in relTimes and shifted on replay', () => {
   const raw = rawRun();
-  raw.hops.push({ id: 3, kind: 'note', response: { body: JSON.stringify({ ts: START + 700, small: 5 }) } });
+  raw.hops.push({ id: 3, kind: 'note', response: { body: JSON.stringify({ ts: START + 700, t: 5 }) } });
   const rec = scrubRun(raw, OPTS);
   assert.ok(rec.relTimes.some((p) => p.includes('#')), JSON.stringify(rec.relTimes));
   const rp = loadRecordings({ dir: labWith([rec]), labVersion: '1.4.0', now: () => day(1), env: {} });
   const body = JSON.parse(rp.find('UC8', rec.params).hops[2].response.body);
-  assert.deepEqual(body, { ts: day(1).getTime() + 700, small: 5 });
+  assert.deepEqual(body, { ts: day(1).getTime() + 700, t: 5 });
+});
+
+// ---------- Allowlist (owner decision 2026-12-07): each shape from review rounds 4 and 5 comes out scrubbed by the allowlist ALONE ----------
+// allowlistRun is scrubRun without the second layer (findLeaks, the denylist): these pass with the denylist out of the picture.
+test('V1 every round-4/5 shape is scrubbed by the allowlist alone (denylist disabled): keys, headers, names, prose, blobs, PEM, cloud keys, IBAN, phone', async () => {
+  const util = await import('node:util');
+  const K = ['Zq9', 'Lm4', 'Xw7', 'Pv2', 'Rt8', 'Hy3'].join('');
+  const NAME = ['Dana', 'Whitfield'].join(' ');
+  const IBAN = ['DE89', '3704', '0044', '0532', '0130', '00'].join('');
+  const PHONE = ['+1', '415', '555', '0199'].join(' ');
+  const b64s = (s) => Buffer.from(s).toString('base64');
+  const pem = ['-----BEGIN PRIVATE KEY-----', `MIIEv${K}AAA`, '-----END PRIVATE KEY-----'].join('\n');
+  const opts = { cast: CAST, realHosts: ['gw.internal-real.net'] };
+  const run = (hop, extra = {}) => ({ useCase: 'uc', params: {}, startedAt: START, labVersion: '1', outcome: 'PERMIT', hops: [{ n: 1, kind: 'api-call', at: START, ...hop }], reply: 'done', ...extra });
+  const cases = [
+    ['?agentAccessKey= in a URL', { request: { url: `https://gw.example/mcp?agentAccessKey=${K}` } }, K],
+    ['AgentAccessKey= in text', { note: `sent AgentAccessKey=${K}` }, K],
+    ['util.inspect { agentAccessKey }', { response: { body: { log: util.inspect({ agentAccessKey: K }) } } }, K],
+    ['privilegeAgentKey', { response: { body: { privilegeAgentKey: K } } }, K],
+    ['a form body agentAccessKey=k&x=1', { request: { body: `agentAccessKey=${K}&x=1` } }, K],
+    ['agent key: k (a label with a space)', { response: { body: { log: `agent key: ${K}` } } }, K],
+    ['flat header array under req_headers', { request: { req_headers: ['X-Agent-Access-Key', K] } }, K],
+    ['flat header array under httpHeaders', { request: { httpHeaders: ['X-Agent-Access-Key', K] } }, K],
+    ['flat header array under header', { request: { header: ['x-agent-access-key', K] } }, K],
+    ['{k, v} pairs', { request: { headers: [{ k: 'X-Agent-Access-Key', v: K }] } }, K],
+    ['{header, value} pairs', { request: { headers: [{ header: 'X-Agent-Access-Key', value: K }] } }, K],
+    ['{field, value} pairs', { request: { fields: [{ field: 'agentKey', value: K }] } }, K],
+    ['preferred_name', { response: { body: { preferred_name: NAME } } }, 'Whitfield'],
+    ['legal_name', { response: { body: { legal_name: NAME } } }, 'Whitfield'],
+    ['surname / lastname / firstname', { response: { body: { surname: 'Whitfield', lastname: 'Whitfield', firstname: 'Dana' } } }, 'Whitfield'],
+    ['fullname', { response: { body: { fullname: NAME } } }, 'Whitfield'],
+    ['{name, tier} tool result with no id', { response: { body: { result: { name: NAME, tier: 'Gold' } } } }, 'Whitfield'],
+    ['creditorName in a re-issued JWT', { response: { body: { access_token: jwt({ sub: 'u1', authorization_details: [{ type: 'payment_initiation', creditorName: NAME, creditorAccount: { iban: IBAN } }] }) } } }, 'Whitfield'],
+    ['beneficiary.name in a re-issued JWT', { response: { body: { access_token: jwt({ sub: 'u1', authorization_details: [{ type: 'x', beneficiary: { name: NAME } }] }) } } }, 'Whitfield'],
+    ['a name in the act claim', { response: { body: { access_token: jwt({ sub: 'u1', act: { sub: 'agent', name: NAME } }) } } }, 'Whitfield'],
+    ['a name as sub', { response: { body: { access_token: jwt({ sub: NAME }) } } }, 'Whitfield'],
+    ['an upper-case name', { response: { body: { holder_label: NAME.toUpperCase() } } }, 'WHITFIELD', { reply: `Hello ${NAME.toUpperCase()}` }],
+    ['a base64 name', { response: { body: { blob: b64s(`user ${NAME} signed in ok`) } } }, 'Whitfield'],
+    ['prose "Customer name: ..."', { response: { body: { log: `Customer name: ${NAME}` } } }, 'Whitfield'],
+    ['params.query prose', {}, 'Whitfield', { params: { query: `book for ${NAME}` } }],
+    ['a Real reply', {}, 'Whitfield', { reply: `Booked for ${NAME}` }],
+    ['a PEM block', { response: { body: { err: `key=${pem}` } } }, `MIIEv${K}`],
+    ['an ASIA key', { response: { body: { log: `using ASIA${'ABCDEFGHIJKLMNOP'}` } } }, 'ASIAABCDEFGHIJKLMNOP'],
+    ['a bare ya29. token', { response: { body: { log: `got ya29.${K}${K}` } } }, `ya29.${K}`],
+    ['github_pat_', { response: { body: { log: `github_pat_11${K}${K}${K}` } } }, `github_pat_11${K}`],
+    ['?code= in a URL', { request: { url: `https://app.example/cb?code=${K}&state=s` } }, K],
+    ['pw= in text', { response: { body: { log: `pw=${K}` } } }, K],
+    ['userPassword= in text', { response: { body: { log: `userPassword=${K}` } } }, K],
+    ['an IBAN', { response: { body: { result: { iban: IBAN } } } }, IBAN],
+    ['a phone number', { response: { body: { result: { phone: PHONE } } } }, '555 0199'],
+    ['an IBAN and a phone in prose', { response: { body: { text: `Pay ${IBAN}, call ${PHONE}` } } }, '555 0199'],
+  ];
+  const deep = (rec) => { let s = JSON.stringify(rec); for (const t of s.match(JWT_RE) || []) s += JSON.stringify(decode(t).p); return s; };
+  for (const [label, hop, needle, extra] of cases) {
+    const rec = allowlistRun(run(hop, extra), opts);
+    const out = deep(rec);
+    assert.ok(!out.includes(needle), `${label}: ${needle} survives`);
+    assert.ok(!out.toLowerCase().includes('whitfield'), `${label}: a name part survives`);
+    assert.ok(!out.includes(K), `${label}: the key survives`);
+  }
+});
+
+test('V2 the allowlist keeps what the views render: verdicts, kinds, status codes, claim and scope names, token types, counts, tool names, cast values', () => {
+  const access = jwt({ iss: 'https://idp.mock.example/as', sub: 'u-1', aud: 'https://mcp.pingair.example', scope: 'openid flights:book', act: { sub: 'agent-9' }, exp: Math.floor(START / 1000) + 300, iat: Math.floor(START / 1000), token_type: 'Bearer' });
+  const raw = { useCase: 'UC8', params: { flight: 'PGA214', cabin: 'business' }, startedAt: START, labVersion: '1', outcome: 'CONSTRAINED', reply: 'real words',
+    hops: [{ n: 1, kind: 'tool-dispatched', from: 'agent', to: 'mcp', verdict: 'ok', tool: 'book_airline_flight', at: START + 5, traceparent: '00-abc-def-01',
+      stages: [{ name: 'real stage text', result: 'pass' }], decision: { outcome: 'PERMIT', by: 'a person', reasons: ['why'] },
+      request: { method: 'POST', url: 'https://gw.internal-real.net/mcp/tools?agentKey=zz', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${access}` },
+        body: { jsonrpc: '2.0', method: 'tools/call', params: { name: 'book_airline_flight', arguments: { flight: 'PGA9', passenger: 'Emma Hartley' } } } },
+      response: { status: 403, body: { error: 'access_denied', decision: 'DENY', usage: { input_tokens: 12, output_tokens: 3 }, issued_token_type: 'urn:ietf:params:oauth:token-type:access_token', isError: true } } }] };
+  const mock = { params: { flight: 'PGA214', cabin: 'business' }, reply: 'The Mock reply for UC8.', hops: [{ kind: 'tool-dispatched', label: 'Tool dispatched', stages: [{ name: 'Policy', result: 'pass' }], decision: { by: 'policy', reasons: ['Mock reason'] } }] };
+  const rec = allowlistRun(raw, { cast: CAST, realHosts: ['gw.internal-real.net'], mock });
+  const h = rec.hops[0];
+  assert.deepEqual([h.kind, h.from, h.to, h.verdict, h.tool, h.label], ['tool-dispatched', 'agent', 'mcp', 'ok', 'book_airline_flight', 'Tool dispatched']);
+  assert.equal(h.at, 5);
+  assert.deepEqual(h.stages, [{ name: 'Policy', result: 'pass' }]);
+  assert.deepEqual(h.decision, { outcome: 'PERMIT', by: 'policy', reasons: ['Mock reason'] });
+  assert.equal(h.request.method, 'POST');
+  assert.equal(h.request.url, 'https://gateway.example/mcp/tools?agentKey=[redacted]');
+  assert.equal(h.request.headers['Content-Type'], 'application/json');
+  assert.deepEqual(h.request.body.params, { name: 'book_airline_flight', arguments: { flight: NOT_KEPT, passenger: 'Emma Hartley' } });
+  assert.equal(h.request.body.method, 'tools/call');
+  assert.deepEqual(h.response.body, { error: 'access_denied', decision: 'DENY', usage: { input_tokens: 12, output_tokens: 3 }, issued_token_type: 'urn:ietf:params:oauth:token-type:access_token', isError: true });
+  assert.equal(h.response.status, 403);
+  const p = decode(h.request.headers.Authorization.split(' ')[1]).p;
+  assert.equal(p.scope, 'openid flights:book');
+  assert.equal(p.aud, 'https://mcp.pingair.example');
+  assert.equal(p.token_type, 'Bearer');
+  assert.ok(isPlaceholderUuid(p.sub) && isPlaceholderUuid(p.act.sub));
+  assert.deepEqual([p.iat, p.exp], [0, 300]);
+  assert.deepEqual(rec.params, { flight: 'PGA214', cabin: 'business' }, 'params equal to the Mock params are kept, so replay still matches');
+  assert.equal(rec.reply, 'The Mock reply for UC8.', 'the Mock reply for the same use case replaces the Real prose');
+  assert.equal(rec.outcome, 'CONSTRAINED');
+  assert.deepEqual(findLeaks(rec, { cast: CAST, realHosts: ['gw.internal-real.net'] }), []);
 });

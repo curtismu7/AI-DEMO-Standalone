@@ -1,16 +1,22 @@
 // recordings (shared, vendored byte for byte; pin recordings.sha256): turn a Real run's raw hops into a recording Mock can replay.
-// Spec: docs/specs/2026-12-07-recorded-real-runs.md (criterion 30, owner decisions 1-6). Server only; no dependencies beyond hop-detail.
-// Vendor shared/hop-detail/hopDetail.mjs beside this folder (server/src/hop-detail/), as the import below expects.
+// Spec: docs/specs/2026-12-07-recorded-real-runs.md (criterion 30, owner decisions 1-6; "Scrub model: allowlist"). Server only; no dependencies.
 //
-// Allow-list, fail closed: every JWT is re-issued with allow-listed claims, kid "recorded" and an invalid signature; every identifier gets one
-// stable fake; times are stored relative to the run's start; `redact` (tokens: 'redact') runs on the rest. If anything real-looking is left,
-// scrubRun throws a ScrubError with the reason and returns nothing.
-import { redact, WRITE_ONLY, TOKEN_KEYS } from '../hop-detail/hopDetail.mjs';
+// Allowlist, fail closed (owner, 2026-12-07): a recording shows the shape of a Real run, not its raw values. Each field is kept only when a fixed
+// rule for its key allows it (verdicts, kinds, status codes, claim and scope names, token types, counts, times, tool names, cast values); every
+// JWT is re-issued with allow-listed claims, kid "recorded" and an invalid signature; ids get stable placeholders; everything else takes the
+// made-up run's value at the same place, or a placeholder. Then findLeaks, the second layer (the old denylist rules), checks the result: if
+// anything real-looking is left, scrubRun throws a ScrubError with the reason and returns nothing.
+// hop-detail's key sets, copied (recordings.test.mjs checks they still cover hop-detail's WRITE_ONLY and TOKEN_KEYS): this folder has no import.
+const WRITE_ONLY_KEYS = new Set(['client_secret', 'password', 'secret', 'api_key', 'x_api_key', 'apikey', 'private_key', 'privatekey', 'code_verifier']);
+const TOKEN_KEY_SET = new Set(['access_token', 'id_token', 'refresh_token', 'subject_token', 'actor_token', 'assertion', 'client_assertion', 'authorization', 'proxy_authorization', 'cookie', 'set_cookie', 'dpop', 'token', 'device_code', 'auth_req_id']);
+export { WRITE_ONLY_KEYS, TOKEN_KEY_SET };
 
 export const FORMAT = 'recording/1';
 export const RECORDED_KID = 'recorded';
 export const BAD_SIGNATURE = Buffer.from('recorded-not-valid').toString('base64url');
 export const ALLOW_CLAIMS = Object.freeze(['iss', 'aud', 'scope', 'scp', 'act', 'may_act', 'client_id', 'azp', 'sub', 'exp', 'iat', 'nbf', 'auth_time', 'amr', 'acr', 'cnf', 'authorization_details', 'token_type']);
+// Also kept: the claims the Tokens view explains and binds (shared/agent-run/tokenChain.js glossary and bindings), with placeholder values.
+export const VIEW_CLAIMS = Object.freeze(['jti', 'ath', 'htm', 'htu', 'sid', 'nonce']);
 const RECURSE_CLAIMS = new Set(['act', 'may_act']);
 const TIME_CLAIMS = new Set(['exp', 'iat', 'nbf', 'auth_time']);
 export const DEFAULT_CAST = Object.freeze([{ name: 'Alex Morgan', email: 'alex.morgan@example.com' }]);
@@ -102,7 +108,7 @@ const TOKEN_TYPE_VALUE = /^(?:urn:ietf:params:oauth:token-type:\w+|Bearer|DPoP|N
 const COUNT_KEY = /(^|_)tokens(_|$)|^token_count$/;
 const allNumbers = (v, d = 0) => typeof v === 'number' || (d < 4 && v != null && typeof v === 'object' && Object.values(v).every((x) => allNumbers(x, d + 1)));
 const shownValue = (k, v) => (TOKEN_TYPE_KEY.test(k) && (v == null || (typeof v === 'string' && TOKEN_TYPE_VALUE.test(v)))) || (COUNT_KEY.test(k) && allNumbers(v));
-const PLACEHOLDERS = new Set(['', '[redacted]', '[write-only]', '[redacted-jwt]']);
+const PLACEHOLDERS = new Set(['', '[redacted]', '[write-only]', '[redacted-jwt]', '[not kept]']);
 const SESSION_KEYS = new Set(['sid', 'session', 'session_id', 'sessionid', 'x_session_id', 'session_token_id', 'device_id', 'device_name', 'deviceid', 'device']);
 // Time fields of a hop: epoch ms numbers or ISO strings, stored relative to the run's start.
 const TIME_KEYS = new Set(['at', 't', 'ts', 'time', 'timestamp', 'started_at', 'ended_at', 'start', 'end', 'sent_at', 'received_at']);
@@ -166,7 +172,7 @@ const pctDecode = (m) => {
 // Base64 blobs that decode to UTF-8 text (any script, no control characters) are scanned too.
 const UTF8 = new TextDecoder('utf-8', { fatal: true });
 const blobText = (blob) => { try { const t = UTF8.decode(Buffer.from(blob.replace(/-/g, '+').replace(/_/g, '/'), 'base64')); return /^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f�]{8,}$/u.test(t) ? t : ''; } catch { return ''; } };
-const secretKey = (k) => WRITE_ONLY.has(k) || TOKEN_KEYS.has(k) || (!NOT_SECRET_KEYS.has(k)
+const secretKey = (k) => WRITE_ONLY_KEYS.has(k) || TOKEN_KEY_SET.has(k) || (!NOT_SECRET_KEYS.has(k)
   && (SECRET_KEY.test(k) || SECRET_LONG.some((w) => compact(k).includes(w)) || k.split('_').some((seg) => SECRET_SHORT.has(seg))));
 
 /** True when a lab lists at least one Real host of its own. Without one, a recording could keep the lab's gateway or API host. */
@@ -309,31 +315,292 @@ function findWords(list, word, boundary) {
   return (s) => swap(s) !== s;
 }
 
-// Names: full names first; each part of a full name maps to the same part of its persona, so "Dana" follows "Dana Whitfield".
-// Cast names come first and map to themselves: a persona the lab's Mock already uses (in params, too) is never swapped for another one.
-function nameTable(names, fake, cast = []) {
-  const table = new Map();
-  for (const c of cast) if (c && typeof c.name === 'string' && c.name.trim()) table.set(c.name.trim(), c.name.trim());
-  const list = [...names].sort((a, b) => b.split(/\s+/).length - a.split(/\s+/).length || b.length - a.length);
-  for (const n of list) {
-    if (table.has(n)) continue;
-    const persona = fake.name(n);
-    table.set(n, persona);
-    const real = n.split(/\s+/);
-    const fakeParts = persona.split(/\s+/);
-    if (real.length > 1) real.forEach((part, i) => { if (part.length > 1 && !table.has(part)) table.set(part, fakeParts[Math.min(i, fakeParts.length - 1)]); });
-  }
-  return [...table.entries()].sort((a, b) => b[0].length - a[0].length);
-}
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// ---------- The allowlist (owner decision 2026-12-07: a recording shows the SHAPE of a Real run, not its raw values) ----------
+// Every field is judged by its key and a fixed rule; what no rule allows takes the made-up (Mock) run's value at the same place, when the lab
+// passes one (opts.mock), else a placeholder. The table, with the view that renders each kept field, is in the spec ("Scrub model: allowlist").
+export const NOT_KEPT = '[not kept]';
+export const REPLY_PLACEHOLDER = 'The agent answered here in the Real run. Its words are not kept in a recording.';
+const HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
+const VERDICT_SET = new Set(['ok', 'deny', 'held', 'obligation', 'skip', 'error']);
+const STAGE_SET = new Set(['pass', 'fail', 'skip']);
+const JWT_ALG = /^(?:none|[HRPE]S(?:256|384|512)|EdDSA)$/;
+const JWT_TYP = /^(?:JWT|JWS|at\+jwt|dpop\+jwt|id_token\+jwt|oauth-authz-req\+jwt|txn\+jwt|secevent\+jwt|logout\+jwt)$/i;
+const digits = (s) => (s.match(/\d/g) || []).length;
+// An object key or a kv key: an identifier, at most 4 digits, never a UUID, an email, a token or a long blob.
+const keyOk = (k) => typeof k === 'string' && k.length <= 64 && /^[A-Za-z_$@][A-Za-z0-9_.:$@#+-]*$/.test(k) && digits(k) <= 4 && !UUID_ONE.test(k) && !k.includes('eyJ') && !(k.includes('@') && k.includes('.'));
+// A header name: letters, digits and hyphens, words joined by hyphens (X-Agent-Access-Key, Content-Type), at most 2 digits.
+const headerName = (k) => typeof k === 'string' && k.length <= 64 && /^[A-Za-z]+(?:-[A-Za-z0-9]+)*$/.test(k) && digits(k) <= 2;
+// A tool name: snake_case with at least one underscore (book_airline_flight), or one the run or the Mock run names as a tool.
+const SNAKE = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/;
+const ROUTE_WORD = /^(?:[A-Za-z]+(?:[-_.][A-Za-z]+)*|v\d{1,2}|\.well-known)$/;
+const SCOPE_WORD = /^[A-Za-z][A-Za-z_.:-]*(?:\/[A-Za-z_.:-]+)*$/;
+const ENUM_UPPER = /^[A-Z][A-Z_]{1,30}$/;
+const ENUM_SNAKE = /^[a-z]+(?:_[a-z]+){0,5}$/;
+const GRANT = /^(?:urn:ietf:params:oauth:grant-type:[a-z_-]+|urn:openid:params:grant-type:ciba|authorization_code|client_credentials|refresh_token|password|implicit|device_code)$/;
+const JSONRPC_METHOD = /^[a-z]+(?:[/._][A-Za-z]+){0,3}$/;
+const MIME = /^[a-z]+\/[a-z0-9.+-]+(?:\s*;\s*charset=[A-Za-z0-9-]+)?$/i;
+const FORM = /^[A-Za-z_][A-Za-z0-9_.-]{0,63}=[^&\s]*(?:&[A-Za-z_][A-Za-z0-9_.-]{0,63}=[^&\s]*)+$/;
+const TYPE_WORD = /^[A-Za-z][A-Za-z_.:+/-]{0,63}$/;
+// Keys whose string value is judged by a fixed rule (normalised: lower case, camelCase and - folded to _).
+const VALUE_RULES = {
+  verdict: (v) => VERDICT_SET.has(v),
+  result: (v) => STAGE_SET.has(v) || VERDICT_SET.has(v),
+  jsonrpc: (v) => v === '2.0',
+  grant_type: (v) => GRANT.test(v),
+  decision: (v) => ENUM_UPPER.test(v) || /^(?:permit|deny|allow|indeterminate|not_applicable)$/i.test(v),
+  outcome: (v) => ENUM_UPPER.test(v) || /^(?:permit|deny|allow|indeterminate|not_applicable)$/i.test(v),
+  status: (v) => ENUM_UPPER.test(v) || ENUM_SNAKE.test(v),
+  error: (v) => ENUM_SNAKE.test(v),
+  type: (v) => TYPE_WORD.test(v) && digits(v) <= 2,
+  content_type: (v) => MIME.test(v),
+  accept: (v) => MIME.test(v),
+  amr: (v) => /^[a-z]{2,12}$/.test(v),
+  alg: (v) => JWT_ALG.test(v),
+  typ: (v) => JWT_TYP.test(v),
+  htm: (v) => HTTP_METHODS.has(v),
+};
+const TOOL_KEYS = new Set(['tool', 'tool_name', 'name', 'action', 'actions', 'function']);
+const SCOPE_KEYS = new Set(['scope', 'scp', 'scopes']);
+const URL_KEYS = new Set(['url', 'uri', 'href', 'iss', 'aud', 'audience', 'resource', 'htu', 'location', 'locations', 'redirect_uri', 'endpoint', 'issuer']);
+const urlKey = (k) => URL_KEYS.has(k) || /_(?:uri|url|endpoint)$/.test(k);
+const ALLOW_ID_KEYS = new Set([...ID_KEYS, 'subject']);
+// Numbers kept as they are: status codes, token counts, timings and step numbers. Every other number takes the Mock value, else 0.
+const NUMBER_KEY = (k) => ['n', 'answers', 'status', 'status_code', 'code', 'expires_in', 'refresh_expires_in', 'retry_after', 'max_age', 'interval', 'jsonrpc'].includes(k)
+  || COUNT_KEY.test(k) || TIME_KEYS.has(k) || /(?:^|_)(?:ms|duration|latency|elapsed)(?:_|$)/.test(k);
+// Hop fields kept as they are, by rule; text fields come from the Mock run's hop of the same kind (else the kind's words, or nothing).
+const HOP_TEXT = ['label', 'title', 'narrative', 'fact', 'note', 'answered_by'];
+const secretPlaceholder = (k) => (TOKEN_KEY_SET.has(k) || /token|cookie|session|assertion|sid/.test(k) ? '[redacted]' : '[write-only]');
+const codeWord = (v) => typeof v === 'boolean' || typeof v === 'number' || (typeof v === 'string' && /^[A-Za-z][A-Za-z_:-]{0,31}$/.test(v) && !LOOKS_PERSON.test(v));
+const humanKind = (kind) => kind.replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
+
+function allowlistRecording(raw, opts, fake, startMs, startSec, knownTools, mock) {
+  const castStr = new Set(castOf(opts).flatMap((c) => [c.name, c.email]).filter((s) => typeof s === 'string' && s));
+  const extraClaims = new Set(opts.extraClaims || []);
+  const allowClaims = new Set([...ALLOW_CLAIMS, ...VIEW_CLAIMS, ...extraClaims]);
+  let traces = 0;
+  const traceFake = new Map();
+  const at = (root, path) => { let v = root; for (const p of path) { if (v == null || typeof v !== 'object') return undefined; v = v[p]; } return v; };
+  const sameType = (m, v) => m !== undefined && m !== null && typeof m === typeof v && !Array.isArray(m) && typeof m !== 'object';
+
+  const url = (s) => {
+    let u;
+    try { u = new URL(s); } catch { if (!s.startsWith('/')) return null; try { u = new URL(s, 'http://relative.invalid'); } catch { return null; } }
+    if (!/^(?:https?|wss?|urn):?$/.test(u.protocol.replace(/:$/, '')) && !/^https?:$|^wss?:$/.test(u.protocol)) return null;
+    const host = u.hostname;
+    const keepHost = host === 'relative.invalid' || host === 'localhost' || host.endsWith('.example') || host.endsWith('.invalid') || host === AUTH_PLACEHOLDER;
+    const h = keepHost ? host : hostIsReal(host, opts.realHosts) ? fake.host(host) : fake.host(host);
+    const path = u.pathname.split('/').map((seg) => { const d = (() => { try { return decodeURIComponent(seg); } catch { return seg; } })(); if (seg === '' || (d.length <= 40 && ROUTE_WORD.test(d))) return d; return new RegExp(`^${UUID_ONE.source}$`, 'i').test(d) ? fakeId(d) : ':id'; }).join('/');
+    const q = [...u.searchParams.keys()].filter((k) => keyOk(k)).map((k) => `${k}=[redacted]`);
+    const bare = path === '/' && /^[a-z][a-z0-9+.-]*:\/\/[^/?#]*(?:[?#]|$)/i.test(s);
+    const origin = host === 'relative.invalid' ? '' : `${u.protocol}//${h}${u.port && /^\d+$/.test(u.port) ? `:${u.port}` : ''}`;
+    return `${origin}${bare ? '' : path}${q.length ? `?${[...new Set(q)].join('&')}` : ''}`;
+  };
+  const scopes = (v) => v.split(/\s+/).filter((w) => w && w.length <= 64 && SCOPE_WORD.test(w) && digits(w) <= 2 && !w.includes('@')).join(' ');
+  const traceparent = (v) => {
+    if (!traceFake.has(v)) { traces += 1; traceFake.set(v, `00-${String(traces).padStart(32, '0')}-${String(traces).padStart(16, '0')}-01`); }
+    return traceFake.get(v);
+  };
+  const fakeId = (v) => (PLACEHOLDER_UUID.test(v) ? v : fake.uuid(UUID_ONE.test(v) ? v.toLowerCase() : v.trim()));
+
+  // A JWT: header alg / typ, kid "recorded"; payload: allow-listed claim names only, each value by its claim rule.
+  const claimValue = (k, v, depth) => {
+    if (v == null || typeof v === 'boolean') return v;
+    if (RECURSE_CLAIMS.has(k) && typeof v === 'object' && !Array.isArray(v)) return claimsOf(v, depth + 1);
+    if (TIME_CLAIMS.has(k)) return typeof v === 'number' ? v - startSec : 0;
+    if (k === 'cnf') return v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).filter((x) => ['jkt', 'x5t#S256'].includes(x)).map((x) => [x, 'recorded'])) : {};
+    if (k === 'authorization_details') return Array.isArray(v) ? v.filter((d) => d && typeof d === 'object').map((d) => value(d, 'authorization_details', [], depth + 1)) : [];
+    if (k === 'jti') return 'jti-recorded';
+    if (k === 'ath' || k === 'nonce') return 'recorded';
+    if (k === 'sid') return fake.session(String(v));
+    // A lab's extraClaims: kept when the value is a flag, a number or a short code word (gold, tier_2), never free text or a name.
+    if (extraClaims.has(k)) return codeWord(v) ? v : Array.isArray(v) ? v.filter(codeWord) : NOT_KEPT;
+    return value(v, k, [], depth + 1);
+  };
+  const claimsOf = (payload, depth = 0) => {
+    const out = {};
+    if (!payload || typeof payload !== 'object' || depth > 10) return out;
+    for (const [k, v] of Object.entries(payload)) if (allowClaims.has(k)) out[k] = claimValue(k, v, depth);
+    return out;
+  };
+  const reissued = new Map();
+  const tok = (t) => {
+    if (!reissued.has(t)) {
+      const d = decodeJwt(t);
+      reissued.set(t, d ? encodeJwt({ alg: JWT_ALG.test(d.header.alg) ? d.header.alg : 'none', typ: JWT_TYP.test(String(d.header.typ)) ? d.header.typ : 'JWT', kid: RECORDED_KID }, claimsOf(d.payload)) : null);
+    }
+    return reissued.get(t);
+  };
+
+  // One leaf or subtree. k: the normalised key; path: where it sits in the hop (for the Mock value); mh: the Mock hop (or Mock params).
+  function value(v, k, path, depth = 0, mh = null) {
+    if (depth > 40) return NOT_KEPT;
+    const fallback = (orig) => { const m = mh ? at(mh, path) : undefined; return sameType(m, orig) ? m : typeof orig === 'number' ? 0 : NOT_KEPT; };
+    if (v == null || typeof v === 'boolean') return v;
+    if (v instanceof RelTime) return v;
+    // A secret-named key decides first, whatever the value's type (a key under an object, an array or a number is still a secret).
+    if (SESSION_KEYS.has(k) && (typeof v === 'string' || typeof v === 'number')) return String(v).trim() ? fake.session(String(v)) : v;
+    if (secretKey(k) && !shownValue(k, v) && !SESSION_KEYS.has(k)) {
+      if (typeof v === 'string' && JWT_WHOLE.test(v.trim())) return tok(v.trim()) || '[redacted-jwt]';
+      const bearer = typeof v === 'string' && /^(bearer|dpop)\s+(\S+)$/i.exec(v.trim());
+      if (bearer && JWT_WHOLE.test(bearer[2])) return `${bearer[1]} ${tok(bearer[2]) || '[redacted-jwt]'}`;
+      if (typeof v === 'string' && v === '') return v;
+      return secretPlaceholder(k);
+    }
+    if (typeof v === 'number') {
+      if (TIME_KEYS.has(k) && v > 1e11) return new RelTime(v - startMs);
+      return NUMBER_KEY(k) && Number.isFinite(v) ? v : fallback(v);
+    }
+    if (Array.isArray(v)) {
+      // Header lists: [name, value] tuples, or a flat name, value, name, value list under a header-ish key.
+      const flat = /header|trailer/.test(k) && v.length >= 2 && v.length % 2 === 0 && v.every((x, i) => typeof x === 'string' && (i % 2 || headerName(x)));
+      if (flat) return v.map((x, i) => (i % 2 ? value(x, norm(v[i - 1]), [...path, i], depth + 1, mh) : x));
+      return v.map((x, i) => {
+        if (Array.isArray(x) && x.length === 2 && typeof x[0] === 'string') return [headerName(x[0]) || keyOk(x[0]) ? x[0] : 'field', value(x[1], norm(x[0]), [...path, i, 1], depth + 1, mh)];
+        return value(x, k, [...path, i], depth + 1, mh);
+      });
+    }
+    if (typeof v === 'object') {
+      // A pair: { name | key | k | header | field, value | val | v }: the name stays when it is a header or field name; the value is judged by it.
+      const nf = ['name', 'key', 'k', 'header', 'field'].find((f) => typeof v[f] === 'string');
+      const vf = ['value', 'val', 'v'].find((f) => Object.hasOwn(v, f));
+      const out = {};
+      let anon = 0;
+      if (nf && vf) {
+        for (const [kk, x] of Object.entries(v)) {
+          if (kk === nf) out[kk] = headerName(x) || (keyOk(x) && SNAKE.test(x)) ? x : 'field';
+          else if (kk === vf) out[kk] = value(x, norm(v[nf]), [...path, kk], depth + 1, mh);
+          else out[keyOk(kk) ? kk : `key-${(anon += 1)}`] = value(x, norm(kk), [...path, kk], depth + 1, mh);
+        }
+        return out;
+      }
+      for (const [kk, x] of Object.entries(v)) out[keyOk(kk) ? kk : `key-${(anon += 1)}`] = value(x, norm(kk), [...path, kk], depth + 1, mh);
+      return out;
+    }
+    if (typeof v !== 'string') return NOT_KEPT;
+    const s = v.trim();
+    if (!s) return v;
+    // Tokens: re-issued (the Tokens view decodes them); any other credential is a placeholder.
+    if (JWT_WHOLE.test(s)) return tok(s) || '[redacted-jwt]';
+    const scheme = /^(Bearer|DPoP|Basic|ApiKey|SSWS|Token)\s+(\S+)$/i.exec(s);
+    if (scheme) { const r = /^(bearer|dpop)$/i.test(scheme[1]) && JWT_WHOLE.test(scheme[2]) ? tok(scheme[2]) : null; return r ? `${scheme[1]} ${r}` : `${scheme[1]} ${/^basic$/i.test(scheme[1]) ? '[write-only]' : '[redacted]'}`; }
+    if (s.length <= MAX_STRING && looksJson(s)) { try { return new JsonText(value(JSON.parse(s), k, path, depth + 1, null)); } catch { /* not JSON */ } }
+    // A form body (grant_type=...&client_id=...): each value judged by its name, the names kept.
+    if (FORM.test(s) && s.length <= MAX_STRING) {
+      return s.split('&').map((pair) => {
+        const i = pair.indexOf('=');
+        const name = pair.slice(0, i);
+        let raw2 = pair.slice(i + 1);
+        try { raw2 = decodeURIComponent(raw2.replace(/\+/g, ' ')); } catch { /* keep as sent */ }
+        const out = value(raw2, norm(name), [...path, name], depth + 1, null);
+        const str = typeof out === 'string' ? out : String(out);
+        return `${keyOk(name) ? name : 'field'}=${/^\[[a-z-]+\]$/.test(str) ? str : encodeURIComponent(str)}`;
+      }).join('&');
+    }
+    if (castStr.has(s)) return v;
+    if (VALUE_RULES[k] && VALUE_RULES[k](s)) return v;
+    if ((TOKEN_TYPE_KEY.test(k) || k === 'token_type') && TOKEN_TYPE_VALUE.test(s)) return v;
+    if (TOOL_KEYS.has(k) && (SNAKE.test(s) || knownTools.has(s))) return v;
+    if (k === 'method' && (HTTP_METHODS.has(s) || JSONRPC_METHOD.test(s))) return v;
+    if (SCOPE_KEYS.has(k)) { const w = scopes(s); if (w) return w; }
+    if (k === 'traceparent') return traceparent(s);
+    if (ALLOW_ID_KEYS.has(k)) return fakeId(s);
+    if (urlKey(k)) { const u = url(s); if (u) return u; if (k === 'aud' || k === 'audience') return fakeId(s); }
+    if (TIME_KEYS.has(k) && ISO.test(s)) return `+${Date.parse(s) - startMs}ms`;
+    // A request line (POST /as/token HTTP/1.1 ...): its method and path only.
+    const line = /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(\S+)/.exec(s);
+    if (line && (k === '' || k === 'request' || k === 'text' || k === 'line')) { const u = url(line[2]); return `${line[1]} ${u || '/:id'}`; }
+    return fallback(v);
+  }
+
+  const mockHops = Array.isArray(mock?.hops) ? mock.hops.filter((h) => h && typeof h === 'object') : [];
+  const used = new Set();
+  const mockFor = (kind) => { const i = mockHops.findIndex((h, j) => !used.has(j) && h.kind === kind); if (i < 0) return null; used.add(i); return mockHops[i]; };
+  const hop = (h, i) => {
+    if (!h || typeof h !== 'object') return { n: i + 1, kind: 'step' };
+    const kind = typeof h.kind === 'string' && /^[a-z][a-z0-9-]{0,48}$/.test(h.kind) ? h.kind : 'step';
+    const mh = mockFor(kind);
+    const out = { n: Number.isInteger(h.n) ? h.n : i + 1, kind };
+    for (const f of ['from', 'to']) { const v = h[f]; out[f] = typeof v === 'string' && /^[a-z][a-z0-9_-]{0,40}$/i.test(v) && digits(v) <= 2 ? v : typeof mh?.[f] === 'string' ? mh[f] : 'unknown'; }
+    if (VERDICT_SET.has(h.verdict)) out.verdict = h.verdict;
+    if (typeof h.mock === 'boolean') out.mock = h.mock;
+    if (h.basis === 'inferred') out.basis = 'inferred';
+    if (Number.isInteger(h.answers)) out.answers = h.answers;
+    if (typeof h.tool === 'string' && (SNAKE.test(h.tool) || knownTools.has(h.tool))) out.tool = h.tool;
+    if (typeof h.traceparent === 'string') out.traceparent = traceparent(h.traceparent);
+    for (const [k, v] of Object.entries(h)) if (TIME_KEYS.has(norm(k)) && (typeof v === 'number' || (typeof v === 'string' && ISO.test(v)))) out[k] = value(v, norm(k), [k], 1);
+    for (const f of HOP_TEXT) { const key = f === 'answered_by' ? 'answeredBy' : f; if (h[key] !== undefined && typeof mh?.[key] === 'string') out[key] = mh[key]; }
+    if (!out.label && !out.title) out.label = humanKind(kind);
+    if (h.spec !== undefined && mh?.spec && typeof mh.spec === 'object') out.spec = mh.spec;
+    if (Array.isArray(h.stages)) out.stages = h.stages.filter((st) => st && typeof st === 'object').map((st, j) => {
+      const ms = Array.isArray(mh?.stages) ? mh.stages[j] : null;
+      const o = { name: typeof ms?.name === 'string' ? ms.name : `Stage ${j + 1}`, result: STAGE_SET.has(st.result) ? st.result : 'skip' };
+      if (st.note !== undefined && typeof ms?.note === 'string') o.note = ms.note;
+      return o;
+    });
+    if (h.decision && typeof h.decision === 'object') {
+      const d = h.decision;
+      out.decision = { outcome: typeof d.outcome === 'string' && VALUE_RULES.outcome(d.outcome) ? d.outcome : NOT_KEPT };
+      if (d.by !== undefined) out.decision.by = typeof mh?.decision?.by === 'string' ? mh.decision.by : NOT_KEPT;
+      if (Array.isArray(d.reasons)) out.decision.reasons = Array.isArray(mh?.decision?.reasons) ? mh.decision.reasons.filter((r) => typeof r === 'string') : [];
+    }
+    if (Array.isArray(h.kv)) {
+      const mkv = new Map(Array.isArray(mh?.kv) ? mh.kv.filter((r) => Array.isArray(r) && r.length === 2).map(([a, b]) => [a, b]) : []);
+      out.kv = h.kv.filter((r) => Array.isArray(r) && r.length === 2).map(([a, b]) => {
+        const key = keyOk(String(a)) ? String(a) : 'field';
+        return [key, value(b, norm(key), ['__kv'], 1, { __kv: mkv.get(key) })];
+      });
+    }
+    if (h.claimDiff && typeof h.claimDiff === 'object') {
+      const cd = h.claimDiff;
+      out.claimDiff = {};
+      for (const side of ['before', 'after']) if (cd[side] && typeof cd[side] === 'object') out.claimDiff[side] = claimsOf(cd[side]);
+      if (Array.isArray(cd.changed)) out.claimDiff.changed = cd.changed.filter((c) => typeof c === 'string' && allowClaims.has(c));
+    }
+    for (const part of ['request', 'response']) if (h[part] !== undefined) out[part] = value(h[part], part === 'request' && typeof h[part] === 'string' ? 'request' : '', [part], 1, mh);
+    return out;
+  };
+
+  const mockParams = mock?.params && typeof mock.params === 'object' ? mock.params : {};
+  const params = {};
+  if (raw.params && typeof raw.params === 'object') {
+    for (const [k, v] of Object.entries(raw.params)) {
+      if (!keyOk(k)) continue;
+      // A param is kept only when it equals the Mock run's (so the replay match key is the Mock's) or a cast value; else a placeholder.
+      params[k] = JSON.stringify(v) === JSON.stringify(mockParams[k]) || (typeof v === 'string' && castStr.has(v)) ? v : typeof v === 'number' ? 0 : NOT_KEPT;
+    }
+  }
+  return {
+    hops: (raw.hops || []).map(hop),
+    params,
+    reply: raw.reply == null ? null : typeof mock?.reply === 'string' && mock.reply.trim() ? mock.reply : REPLY_PLACEHOLDER,
+    outcome: typeof raw.outcome === 'string' && VALUE_RULES.outcome(raw.outcome) ? raw.outcome : null,
+  };
+}
 
 /**
  * Scrub a raw Real run into a recording.
  * raw:  { useCase, params, hops, reply, outcome, startedAt (ms), labVersion, inFlight? }
- * opts: { cast: [{ name, email }], realHosts: [host], extraClaims: [claim], forbidden: [string], now: () => Date }
- * Returns { format, useCase, params, recordedAt, labVersion, outcome, times, hops, reply }; throws ScrubError when it cannot clean the run.
+ * opts: { cast: [{ name, email }], realHosts: [host], extraClaims: [claim], forbidden: [string], now: () => Date,
+ *         mock: the made-up run for the same use case ({ hops, reply, params }) or (useCase, params) => that run }
+ * Returns { format, useCase, params, recordedAt, labVersion, outcome, times, relTimes, hops, reply }; throws ScrubError when it cannot clean the run.
+ * The allowlist does the scrubbing (allowlistRun); findLeaks then checks the result, the second layer, and refuses on anything it finds.
  */
 export function scrubRun(raw, opts = {}) {
+  const recording = allowlistRun(raw, opts);
+  // Fail closed on names too: a real name the run held must not survive anywhere (cast names and their parts are not real).
+  const names = new Set(opts.names || []);
+  collectNames({ hops: raw.hops, reply: raw.reply, params: raw.params }, names, '', 0, new Set());
+  const castParts = new Set(castOf(opts).flatMap((c) => (typeof c.name === 'string' ? [c.name.trim(), ...c.name.trim().split(/\s+/)] : [])));
+  const survivors = [...names].filter((n) => n.length >= 3 && !castParts.has(n));
+  const leaks = findLeaks(recording, { ...opts, names: survivors });
+  if (leaks.length) throw new ScrubError(`capture refused: ${leaks.join('; ')}`);
+  return recording;
+}
+
+/** The allowlist alone (no second-layer check): the recording scrubRun would return. Exported so tests can show what it keeps. */
+export function allowlistRun(raw, opts = {}) {
   if (!raw || typeof raw !== 'object') throw new ScrubError('no run to record');
   if (raw.inFlight) throw new ScrubError('the run is still in flight: record it when it has finished');
   if (!raw.useCase) throw new ScrubError('the run has no use case');
@@ -342,120 +609,25 @@ export function scrubRun(raw, opts = {}) {
   try { size = JSON.stringify({ hops: raw.hops, reply: raw.reply, params: raw.params }).length; } catch { throw new ScrubError('capture refused: the run cannot be read as JSON'); }
   if (size > MAX_RUN_BYTES) throw new ScrubError(`capture refused: the run is too large to record (${Math.ceil(size / 1024)} KB, max ${MAX_RUN_BYTES / 1024} KB)`);
   const fake = makeFaker(opts);
-  const allow = new Set([...ALLOW_CLAIMS, ...(opts.extraClaims || [])]);
   const times = (raw.hops || []).flatMap((h) => Object.entries(h || {}).filter(([k, v]) => TIME_KEYS.has(norm(k)) && (typeof v === 'number' || ISO.test(String(v)))).map(([, v]) => (typeof v === 'number' ? v : Date.parse(v))));
   const startMs = Number.isFinite(raw.startedAt) ? raw.startedAt : times.length ? Math.min(...times) : Date.now();
   const startSec = Math.floor(startMs / 1000);
-  const names = new Set(opts.names || []);
-  const ids = new Set();
-  collectNames({ hops: raw.hops, reply: raw.reply, params: raw.params }, names, '', 0, ids);
-  const nameSwaps = nameTable(names, fake, castOf(opts));
-  const idList = [...ids].sort((a, b) => b.length - a.length);
-  const fakeId = (v) => (PLACEHOLDER_UUID.test(v) ? v : fake.uuid(UUID_ONE.test(v) ? v.toLowerCase() : v.trim()));
-  // One pass per string for all ids and all names (fakes still handed out lazily, in order of first use).
-  const swapIds = swapWords(idList.map((id) => [id, fakeId]), /[A-Za-z0-9_-]+/, /[A-Za-z0-9_-]/);
-  const swapNames = swapWords(nameSwaps, /[A-Za-z]+/, /[A-Za-z]/);
-  const castMail = castEmails(castOf(opts));
-
-  // Identifiers in free text: percent-encoded runs first (decoded, scrubbed, re-encoded), then emails, UUIDs, Real hosts, IPv4 addresses,
-  // known ids, known names, and credentials.
-  const plain = (s) => {
-    let out = s.replace(WORD, (w) => {
-      const [a, b] = trimEdges(w);
-      const core = w.slice(a, b);
-      if (tooLongWord(core)) return `${w.slice(0, a)}[omitted: a long word]${w.slice(b)}`;
-      if (core.includes('@') && EMAIL_ONE.test(core)) return isCastEmail(core, castMail) ? w : `${w.slice(0, a)}${fake.email(core.toLowerCase())}${w.slice(b)}`;
-      let mid = core;
-      for (const h of hostsIn(core)) if (hostIsReal(h, opts.realHosts)) mid = mid.split(h).join(fake.host(h));
-      return mid === core ? w : `${w.slice(0, a)}${mid}${w.slice(b)}`;
-    });
-    out = out.replace(UUID, (u) => (PLACEHOLDER_UUID.test(u) ? u : fake.uuid(u.toLowerCase())));
-    out = out.replace(IPV4, (ip) => (SAFE_IP(ip) ? ip : fake.ip(ip)));
-    out = swapNames(swapIds(out));
-    return scrubCreds(out);
-  };
-  const text = (s) => plain(s.replace(PCT_RUN, (m) => { const d = pctDecode(m); if (d === m) return m; const o = plain(d); return o === d ? m : encodeURIComponent(o); }));
-
-  const claims = (payload, depth) => {
-    const out = {};
-    for (const [k, v] of Object.entries(payload)) {
-      if (!allow.has(k)) continue;
-      if (RECURSE_CLAIMS.has(k) && v && typeof v === 'object' && !Array.isArray(v)) out[k] = claims(v, depth + 1);
-      else if (TIME_CLAIMS.has(k) && typeof v === 'number') out[k] = v - startSec;
-      else out[k] = walk(v, k, depth + 1, true);
-    }
-    return out;
-  };
-  const reissue = (token) => {
-    const d = decodeJwt(token);
-    if (!d) return null;
-    const header = { alg: d.header.alg || 'none', typ: d.header.typ || 'JWT', kid: RECORDED_KID };
-    return encodeJwt(header, claims(d.payload, 0));
-  };
-  const reissued = new Map();
-  const tok = (t) => { if (!reissued.has(t)) reissued.set(t, reissue(t)); return reissued.get(t); };
-
-  // ctx: the value sits in an object that describes a person (a user object, token claims), so its `name` is a person's name.
-  function walk(value, key = '', depth = 0, ctx = false) {
-    if (depth > 40) return '[too deep]';
-    const k = norm(key);
-    // The key decides first, whatever the value's type: a secret under an object, an array or a number is still a secret.
-    if (WRITE_ONLY.has(k)) return value == null || value === '' ? value : '[write-only]';
-    if (SESSION_KEYS.has(k) && (typeof value === 'string' || typeof value === 'number') && String(value).trim()) return fake.session(String(value));
-    if (secretKey(k) && !shownValue(k, value)) {
-      if (value == null || value === '' || typeof value === 'boolean') return value; // a flag cannot hold a credential
-      if (typeof value === 'string' && JWT_WHOLE.test(value)) { const r = tok(value); return r || '[redacted-jwt]'; }
-      const bearer = typeof value === 'string' && /^(bearer|dpop)\s+(\S+)$/i.exec(value);
-      if (bearer && JWT_WHOLE.test(bearer[2])) { const r = tok(bearer[2]); return r ? `${bearer[1]} ${r}` : `${bearer[1]} [redacted-jwt]`; }
-      if (k === 'authorization' || k === 'proxy_authorization') return redact(value, key, 'redact');
-      return TOKEN_KEYS.has(k) || /token|cookie|session|assertion|sid/.test(k) ? '[redacted]' : '[write-only]';
-    }
-    if (ID_KEYS.has(k) && typeof value === 'string' && value.trim() && !JWT_WHOLE.test(value)) return fakeId(value);
-    if (RAW_HEADER_KEYS.has(k) && Array.isArray(value) && value.length % 2 === 0 && value.every((x) => typeof x === 'string')) {
-      return value.map((v, i) => (i % 2 === 0 ? v : walk(v, value[i - 1], depth + 1)));
-    }
-    if (typeof value === 'number') return TIME_KEYS.has(k) && value > 1e11 ? new RelTime(value - startMs) : value;
-    if (typeof value !== 'string') {
-      if (Array.isArray(value)) return value.map((v) => (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' ? [v[0], walk(v[1], v[0], depth + 1)] : walk(v, v && typeof v === 'object' ? key : '', depth + 1, ctx)));
-      if (value && typeof value === 'object') {
-        const inner = childCtx(value, key, ctx);
-        const o = {};
-        const pair = pairOf(value);
-        for (const [kk, v] of Object.entries(value)) o[kk] = pair && kk === pair.nf ? walk(v, '', depth + 1) : pair && kk === pair.vf ? walk(v, pair.as, depth + 1, inner) : walk(v, kk, depth + 1, inner);
-        return o;
-      }
-      return value;
-    }
-    if (TIME_KEYS.has(k) && ISO.test(value)) return `+${Date.parse(value) - startMs}ms`;
-    if (value.length > MAX_STRING && !looksJson(value.trim())) return omitted(value.length);
-    if (personKey(k, ctx) && value.trim() && !value.includes('@')) return text(value);
-    if (SESSION_KEYS.has(k) && value.trim()) return fake.session(value);
-    if (JWT_WHOLE.test(value)) { const r = tok(value); return r || '[redacted-jwt]'; }
-    const auth = /^(bearer|dpop)\s+(\S+)$/i.exec(value);
-    if (auth && JWT_WHOLE.test(auth[2])) { const r = tok(auth[2]); return r ? `${auth[1]} ${r}` : `${auth[1]} [redacted-jwt]`; }
-    const s = value.trim();
-    if ((s.startsWith('{') && s.endsWith('}')) || (s.startsWith('[') && s.endsWith(']'))) {
-      try { return new JsonText(walk(JSON.parse(s), key, depth + 1, ctx)); } catch { /* not JSON: treat as text */ }
-    }
-    // Free text: re-issue embedded tokens (kept aside so redact does not hide them), fake identifiers, then redact the rest.
-    const kept = [];
-    let out = value.replace(JWT_IN_TEXT, (t) => { const r = tok(t); if (!r) return t; kept.push(r); return `\u0000RT${kept.length - 1}\u0000`; });
-    out = text(out);
-    out = redact(out, key, 'redact');
-    return typeof out === 'string' ? out.replace(/\u0000RT(\d+)\u0000/g, (m, i) => kept[Number(i)]) : out;
-  }
-
+  let mock = null;
+  try { mock = typeof opts.mock === 'function' ? opts.mock(raw.useCase, raw.params) : opts.mock; } catch { mock = null; }
+  if (!mock || typeof mock !== 'object') mock = null;
+  const knownTools = new Set([...(raw.hops || []), ...(mock?.hops || [])].map((h) => h && h.tool).filter((t) => typeof t === 'string' && /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(t) && digits(t) <= 2));
+  const kept = allowlistRecording(raw, opts, fake, startMs, startSec, knownTools, mock);
   const recording = {
     format: FORMAT,
     useCase: String(raw.useCase),
-    params: raw.params && typeof raw.params === 'object' ? walk(raw.params, 'params') : {},
+    params: kept.params,
     recordedAt: (opts.now ? opts.now() : new Date()).toISOString().slice(0, 10),
     labVersion: String(raw.labVersion ?? ''),
-    outcome: raw.outcome ?? null,
+    outcome: kept.outcome,
     times: 'relative',
     relTimes: [],
-    hops: (raw.hops || []).map((h) => walk(h)),
-    reply: typeof raw.reply === 'string' ? walk(raw.reply, 'reply') : raw.reply ?? null,
+    hops: kept.hops,
+    reply: kept.reply,
   };
   const settle = (v, ptr) => {
     if (v instanceof RelTime) { recording.relTimes.push(ptr); return v.ms; }
@@ -467,11 +639,6 @@ export function scrubRun(raw, opts = {}) {
   recording.hops = settle(recording.hops, '/hops');
   recording.params = settle(recording.params, '/params');
   recording.reply = settle(recording.reply, '/reply');
-  // Fail closed on names too: a real name the scrubber collected must not survive anywhere (cast names and their parts are not real).
-  const castParts = new Set(castOf(opts).flatMap((c) => (typeof c.name === 'string' ? [c.name.trim(), ...c.name.trim().split(/\s+/)] : [])));
-  const survivors = [...names].filter((n) => n.length >= 3 && !castParts.has(n));
-  const leaks = findLeaks(recording, { ...opts, names: survivors });
-  if (leaks.length) throw new ScrubError(`capture refused: ${leaks.join('; ')}`);
   return recording;
 }
 
@@ -525,7 +692,7 @@ export function findLeaks(recording, opts = {}) {
     if (depth > 60) return;
     if (typeof v === 'string' && k && personKey(k, ctx) && !castName(v)) found.add(`${where}: a person name outside the cast`);
     if (typeof v === 'string' && realNames(v)) found.add(`${where}: a person name the scrubber collected survives`);
-    if (k && WRITE_ONLY.has(k) && !(v == null || v === '' || v === '[write-only]')) found.add(`${where}: a secret under a secret-named key (credential)`);
+    if (k && WRITE_ONLY_KEYS.has(k) && !(v == null || v === '' || v === '[write-only]')) found.add(`${where}: a secret under a secret-named key (credential)`);
     // Strings and numbers only, as the scrubber: a session object ({ status }) or a flag (sid: true) is walked like any other value.
     else if (k && SESSION_KEYS.has(k) && (typeof v === 'string' || typeof v === 'number') && v !== '' && !/^session-\d+$/.test(String(v))) found.add(`${where}: a session id that is not a placeholder (credential)`);
     else if (k && !SESSION_KEYS.has(k) && secretKey(k) && !shownValue(k, v) && !scrubbedSecret(v, k)) found.add(`${where}: a secret under a secret-named key (credential)`);
@@ -553,7 +720,7 @@ export function findLeaks(recording, opts = {}) {
   };
   visit(recording, 'recording');
   // Re-issued tokens: the payload must hold allow-listed claims only.
-  const allow = new Set([...ALLOW_CLAIMS, ...(opts.extraClaims || [])]);
+  const allow = new Set([...ALLOW_CLAIMS, ...VIEW_CLAIMS, ...(opts.extraClaims || [])]);
   for (const t of JSON.stringify(recording).match(JWT_IN_TEXT) || []) {
     const d = decodeJwt(t);
     if (!d || !isReissued(t)) continue;

@@ -11,7 +11,8 @@ const TOO_BIG = Symbol('too big');
  * createCapture({ mode, hosted, scrub })
  *   mode    () => 'mock' | 'real'   the lab's current mode
  *   hosted  () => boolean           true on a hosted copy (always Mock)
- *   scrub   options for scrubRun: { cast, realHosts, extraClaims, forbidden, now }
+ *   scrub   options for scrubRun: { cast, realHosts, extraClaims, forbidden, now, mock } (mock: the made-up run for the use case,
+ *           or (useCase, params) => it; the allowlist borrows its words and values instead of keeping the Real ones)
  * Returns { hold(useCase, raw), has(useCase), clear(), handle({ method, body }) -> { status, headers, body }, route(req, res) }.
  *   hold   after each Real run: raw = { params, hops, reply, outcome, startedAt, labVersion, inFlight? } (the latest run per use case wins)
  *   clear  on Start over
