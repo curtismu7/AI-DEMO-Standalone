@@ -91,12 +91,13 @@ function ghStub(o, head, log, base) {
     log.push(args);
     const a = args.join(' ');
     if (a === 'api user --jq .login') { if (o.authFail) throw new Error('not signed in'); return `${o.login || 'curtismu7'}\n`; }
-    if (args[0] === 'api' && args[1] === `repos/example/demo-LAB/commits/${head}`) return args.includes('--jq') ? `${head}\n` : JSON.stringify({ sha: head });
+    const requested = /\/commits\/([^/]+)$/.exec(args[1] || '')?.[1]; const known = [head, base, o.liveHead, 'f'.repeat(40)].filter(Boolean);
+    if (args[0] === 'api' && requested && known.includes(requested)) return `${requested}\n`;
     if (args[0] === 'pr' && args[1] === 'view') {
       if (o.viewFail) throw new Error('no pr');
       views++;
       return JSON.stringify({ number: 7, state: o.state || 'OPEN', isDraft: Boolean(o.draft), mergedBy: o.state === 'MERGED' ? { login: 'curtismu7' } : null,
-        baseRefOid: base, headRefOid: o.liveHead || (o.moved && views > 1 ? '0'.repeat(40) : head), baseRefName: 'main', headRefName: o.branch || 'feat/agent-evidence-demo', body: o.body ?? GOOD_BODY });
+        baseRefOid: base, headRefOid: (o.moved && views > 1 ? '0'.repeat(40) : (o.liveHead || head)), baseRefName: 'main', headRefName: o.branch || 'feat/agent-evidence-demo', body: o.body ?? GOOD_BODY });
     }
     if (args[0] === 'api' && /\/check-runs/.test(args[1])) {
       const page = Number(/[?&]page=(\d+)/.exec(args[1])?.[1] || 1);
@@ -112,8 +113,9 @@ function ghStub(o, head, log, base) {
     throw new Error(`unexpected gh ${a}`);
   };
 }
-const UI_OK = { pages: [{ key: 'demo-folder/index', enforced: true, clean: true, drift: [] }] };
-const AS_OK = { results: [{ lab: 'demo-folder', criteria: { 24: { status: 'PASS', rows: [{ status: 'PASS', check: '24.kit' }] } } }] };
+const UI_OK = { apps: [{ name: 'demo-folder', status: 'analysed' }], pages: [{ key: 'demo-folder/index', enforced: true, clean: true, drift: [] }], errors: [], summary: { failing: 0 } };
+const AG_OK = { results: [{ lab: 'demo-folder', criteria: Object.fromEntries(['24', '25', '26', '27', '28', '29'].map((c) => [c, { status: 'PASS', rows: [] }])) }] };
+const AS_OK = { results: [{ lab: 'demo-folder', criteria: { ...AG_OK.results[0].criteria, 24: { status: 'PASS', rows: [{ status: 'PASS', check: '24.kit' }] } } }] };
 function nodeStub(o) {
   return (args) => {
     const s = path.basename(args[0]);
@@ -138,6 +140,26 @@ async function gate(head, o = {}) {
   return { code, r, text, err: errs.join('\n'), by: (id) => r.checks.find((c) => c.id === id) };
 }
 const status = async (head, id, o) => (await gate(head, o)).by(id).status;
+
+test('an earlier head may be checked after an open PR advances; --lab-dir fetches the missing live head locally', async () => {
+  const remote = path.join(ROOT, 'advanced-pr-remote'), review = CLEAN;
+  fs.mkdirSync(remote); git(remote, 'init', '-q', '--bare');
+  const original = spawnSync('git', ['push', '-q', remote, 'HEAD:refs/heads/main'], { cwd: LAB, encoding: 'utf8' });
+  assert.equal(original.status, 0, original.stderr);
+  const checkout = path.join(ROOT, 'review-before-advance');
+  git(ROOT, 'clone', '-q', remote, checkout);
+  write(LAB, { 'README.md': '# live PR head after the reviewed commit\n' });
+  const live = commitAll(LAB, 'advance after review');
+  const pushed = spawnSync('git', ['push', '-q', remote, 'HEAD:refs/heads/main'], { cwd: LAB, encoding: 'utf8' });
+  assert.equal(pushed.status, 0, pushed.stderr);
+  git(remote, 'update-ref', 'refs/pull/7/head', live);
+  assert.notEqual(spawnSync('git', ['cat-file', '-e', `${live}^{commit}`], { cwd: checkout }).status, 0, 'fixture must genuinely lack the advanced PR head');
+  const deps = { ...makeDeps(), gh: ghStub({ liveHead: live }, review, GH_LOG, BASE), node: nodeStub({}) };
+  write(checkout, { 'web/src/agent-run/.keep': '' });
+  const errs = [];
+  const code = await main(['--repo', 'example/demo-LAB', '--pr', '7', '--meta', META, '--lab-dir', checkout, '--head', review, '--json'], { deps, config: CFG, log() {}, err: (s) => errs.push(s) });
+  assert.equal(code, 0, errs.join('\n'));
+});
 
 const CLEAN = scenario({ files: { 'README.md': '# demo\n\nMore words.\n' } });
 
@@ -174,8 +196,20 @@ test('exit 1 on any FAIL, exit 2 on usage and infrastructure errors', async () =
   assert.equal((await gate(CLEAN, { clone: true, gitBase: 'file:///nonexistent' })).code, 2);
   assert.equal((await gate(CLEAN, { meta: path.join(ROOT, 'missing-meta') })).code, 2);
   assert.equal((await gate(CLEAN, { args: ['--head', '0123456'], liveHead: 'f'.repeat(40) })).code, 2);
-  const notAncestor = await gate(CLEAN, { args: ['--head', 'f'.repeat(40)], liveHead: 'f'.repeat(40) });
-  assert.equal(notAncestor.code, 2);
+  git(LAB, 'checkout', '-q', '--orphan', 'unrelated-main');
+  git(LAB, 'rm', '-q', '-r', '-f', '.');
+  write(LAB, { 'README.md': '# unrelated repository history\n' });
+  const otherRoot = commitAll(LAB, 'unrelated root');
+  assert.notEqual(spawnSync('git', ['merge-base', '--is-ancestor', CLEAN, otherRoot], { cwd: LAB }).status, 0);
+  const rejected = path.join(ROOT, 'unreviewed-LAB');
+  git(ROOT, 'clone', '-q', LAB, rejected);
+  git(LAB, 'update-ref', 'refs/pull/7/head', otherRoot);
+  git(rejected, 'remote', 'set-url', 'origin', LAB);
+  const unrelated = await gate(CLEAN, { liveHead: otherRoot, argv: ['--repo', 'example/demo-LAB', '--pr', '7', '--meta', META, '--lab-dir', rejected, '--head', CLEAN, '--json'] });
+  assert.equal(unrelated.code, 2); assert.match(unrelated.err, /reachable from/);
+  assert.equal((await gate(BASE, { state: 'MERGED', liveHead: CLEAN, args: ['--head', BASE, '--allow-closed'] })).code, 0);
+  const missing = await gate(CLEAN, { args: ['--head', 'f'.repeat(40)], liveHead: 'f'.repeat(40) });
+  assert.equal(missing.code, 2);
   const moved = await gate(CLEAN, { moved: true });
   assert.equal(moved.code, 2); assert.match(moved.err, /head moved/);
   const r = spawnSync(process.execPath, [path.join(HERE, 'lab-gate.mjs'), '--nope'], { encoding: 'utf8' });
@@ -347,11 +381,21 @@ test('I: adding a copy of a parked kit file FAILs', async () => {
 // ---------------------------------------------------------------- J (meta checkers, stubbed)
 test('J: an ENFORCED ui-patterns page or an agent-standard FAIL row FAILs; a checker that did not run FAILs', async () => {
   assert.equal(await status(CLEAN, 'J'), 'PASS');
-  const ui = (await gate(CLEAN, { ui: { pages: [{ key: 'demo-folder/index', enforced: true, clean: false, drift: ['P9', 'V1'] }] } })).by('J');
-  assert.equal(ui.status, 'FAIL'); assert.deepEqual(ui.locations, ['ui-patterns ENFORCED FAIL demo-folder/index: P9,V1']);
-  assert.equal(await status(CLEAN, 'J', { ui: { pages: [{ key: 'demo-folder/index', enforced: false, clean: false, drift: ['P9'] }] } }), 'PASS');
+  const ui = (await gate(CLEAN, { ui: { apps: [{ name: 'demo-folder', status: 'analysed' }], pages: [{ key: 'demo-folder/index', enforced: true, clean: false, drift: ['P9', 'V1'] }], errors: [], summary: { failing: 1 } } })).by('J');
+  assert.equal(ui.status, 'FAIL'); assert.deepEqual(ui.locations, ['ui-patterns ENFORCED FAIL demo-folder/index: P9,V1', 'ui-patterns: 1 enforced failure(s)/checker error(s) reported in its JSON result']);
+  assert.equal(await status(CLEAN, 'J', { ui: { apps: [{ name: 'demo-folder', status: 'analysed' }], pages: [{ key: 'demo-folder/index', enforced: false, clean: false, drift: ['P9'] }], errors: [], summary: { failing: 0 } } }), 'PASS');
   assert.equal(await status(CLEAN, 'J', { as: { results: [{ criteria: { 26: { rows: [{ status: 'FAIL', check: '26.kit', where: 'web/src/evidence' }] } } }] } }), 'FAIL');
   assert.equal(await status(CLEAN, 'J', { nodeGarbage: true }), 'FAIL');
+  assert.equal(await status(CLEAN, 'J', { ui: {}, as: {} }), 'FAIL');
+  assert.equal(await status(CLEAN, 'J', { ui: { ...UI_OK, pages: [] }, as: { results: [] } }), 'FAIL');
+  assert.equal(await status(CLEAN, 'J', { ui: { ...UI_OK, apps: [] } }), 'FAIL');
+  assert.equal(await status(CLEAN, 'J', { ui: { ...UI_OK, apps: [{ name: 'demo-folder', status: 'skipped' }], pages: [] } }), 'FAIL');
+  assert.equal(await status(CLEAN, 'J', { ui: { ...UI_OK, summary: { failing: '0' } } }), 'FAIL');
+  assert.equal(await status(CLEAN, 'J', { as: { results: [{ lab: 'demo-folder', criteria: {} }] } }), 'FAIL');
+  assert.equal(await status(CLEAN, 'J', { as: { results: [{ lab: 'demo-folder', skipped: 'checker crashed' }] } }), 'FAIL');
+  assert.equal(await status(CLEAN, 'J', { as: { results: [{ lab: 'demo-folder', criteria: { ...AG_OK.results[0].criteria, 24: { status: 'FAIL', rows: [] } } }] } }), 'FAIL');
+  assert.equal(await status(CLEAN, 'J', { as: { results: [{ lab: 'demo-folder', criteria: { ...AG_OK.results[0].criteria, 24: { status: 'PASS' } } }] } }), 'FAIL');
+  assert.equal(await status(CLEAN, 'J', { as: { results: [{ lab: 'demo-folder', skipped: 'no web/src (no web UI, or not checked out)' }] } }), 'PASS');
   const failedProcess = await gate(CLEAN, { nodeExitFailure: true });
   assert.equal(failedProcess.by('J').status, 'FAIL', JSON.stringify(failedProcess.by('J')));
 });
@@ -363,8 +407,8 @@ const fs = require('node:fs');
 const script = process.argv[2];
 const name = require('node:path').basename(script);
 const out = name === 'check-ui-patterns.mjs'
-  ? { pages: [{ key: 'large', enforced: true, clean: true, drift: [] }], padding: 'x'.repeat(200000) }
-  : { results: [{ lab: 'demo-folder', criteria: { 24: { status: 'PASS', rows: [] } } }], padding: 'y'.repeat(200000) };
+  ? { apps: [{ name: 'demo-folder', status: 'analysed' }], pages: [{ key: 'large', enforced: true, clean: true, drift: [] }], errors: [], summary: { failing: 0 }, padding: 'x'.repeat(200000) }
+  : { results: [{ lab: 'demo-folder', criteria: Object.fromEntries(['24', '25', '26', '27', '28', '29'].map((c) => [c, { status: 'PASS', rows: [] }])) }], padding: 'y'.repeat(200000) };
 console.log(JSON.stringify(out));
 process.exit(0);
 `);

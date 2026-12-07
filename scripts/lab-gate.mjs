@@ -413,22 +413,32 @@ function checkJ(ctx) {
     } catch { fails.push(`${script}: no readable JSON result${r.stderr ? ' (checker diagnostics withheld)' : ''} (exit ${r.status})`); return null; }
   };
   const up = run('check-ui-patterns.mjs', ['--root', labsRoot, '--app', folder, '--json']);
-  if (up) {
-    const pages = up.pages || [];
+  const upApps = up && Array.isArray(up.apps) && up.apps.filter((a) => a && a.name === folder);
+  const upComplete = up && upApps.length === 1 && upApps[0].status === 'analysed' && Array.isArray(up.pages) && Array.isArray(up.errors) && up.summary && Number.isInteger(up.summary.failing) && up.summary.failing >= 0;
+  if (up && !upComplete) fails.push('check-ui-patterns.mjs: incomplete result for the requested lab');
+  if (upComplete) {
+    const pages = up.pages;
     const bad = pages.filter((p) => p.enforced && !p.clean);
-    for (const p of bad) fails.push(`ui-patterns ENFORCED FAIL ${p.key}: ${(p.drift || []).join(',')}`);
+    for (const p of bad) fails.push(`ui-patterns ENFORCED FAIL ${typeof p.key === 'string' ? p.key : '(unknown page)'}: ${(Array.isArray(p.drift) ? p.drift : []).join(',')}`);
     if (!pages.length) notes.push('ui-patterns: no page found');
-    const failures = Number(up.summary?.failing || 0) + (up.errors || []).length;
+    const failures = up.summary.failing + up.errors.length;
     if (failures) fails.push(`ui-patterns: ${failures} enforced failure(s)/checker error(s) reported in its JSON result`);
   }
   const as = run('check-agent-standard.mjs', ['--meta', meta, '--enforce', '--root', labsRoot, '--lab', folder, '--json']);
-  if (as) {
-    for (const r of as.results || []) {
+  const requested = as && Array.isArray(as.results) && as.results.filter((r) => r && r.lab === folder);
+  const asComplete = as && Array.isArray(as.results) && requested.length === 1 && (requested[0].skipped === 'no web/src (no web UI, or not checked out)' || (requested[0].criteria && typeof requested[0].criteria === 'object' && !Array.isArray(requested[0].criteria) && ['24', '25', '26', '27', '28', '29'].every((c) => requested[0].criteria[c] && ['PASS', 'FAIL', 'N/A', 'NOTE'].includes(requested[0].criteria[c].status) && Array.isArray(requested[0].criteria[c].rows) && requested[0].criteria[c].rows.every((row) => row && ['PASS', 'FAIL', 'N/A', 'NOTE'].includes(row.status)))));
+  if (as && !asComplete) fails.push('check-agent-standard.mjs: incomplete result for the requested lab');
+  if (asComplete) {
+    for (const r of requested) {
       if (r.skipped) { notes.push('agent-standard: skipped (no web UI)'); continue; }
-      for (const [c, v] of Object.entries(r.criteria || {})) for (const row of v.rows || []) if (row.status === 'FAIL') fails.push(`agent-standard ${row.check || c}${row.where ? ` ${row.where}` : ''}`);
+      for (const [c, v] of Object.entries(r.criteria)) {
+        if (v.status === 'FAIL') fails.push(`agent-standard ${c}`);
+        for (const row of v.rows) if (row.status === 'FAIL') fails.push(`agent-standard ${row.check || c}${row.where ? ` ${row.where}` : ''}`);
+      }
     }
   }
   if (fails.length) return check('J', T, 'FAIL', `${fails.length} finding(s) from check-ui-patterns / check-agent-standard`, fails);
+  if (!up || !as) return check('J', T, 'FAIL', 'a checker did not return a result', fails);
   return check('J', T, notes.length === 2 ? 'NOTE' : 'PASS', notes.length ? `no FAIL (${notes.join('; ')})` : 'check-ui-patterns and check-agent-standard --enforce: no FAIL', []);
 }
 
@@ -641,6 +651,9 @@ export async function runGate(o, deps, cfgIn) {
     const have = (dir, sha) => tryGit(deps, dir, 'cat-file', '-e', `${sha}^{commit}`) !== null;
     if (o.labDir) {
       for (const sha of [base, head]) if (!have(o.labDir, sha)) { try { deps.git(o.labDir, 'fetch', '-q', 'origin', sha); } catch { throw infra(`fetch of ${short(sha)} into --lab-dir failed`); } }
+      if (o.head && pr.state === 'OPEN' && head !== pr.headRefOid) {
+        try { deps.git(o.labDir, 'fetch', '-q', '--no-tags', 'origin', `+refs/pull/${o.pr}/head:refs/lab-gate/pr-${o.pr}-head`); } catch { throw infra('fetch of the open PR head into --lab-dir failed'); }
+      }
       try { deps.git(o.labDir, 'worktree', 'add', '-q', '--detach', lab, head); } catch { throw infra('git worktree add of the PR head failed'); }
       cleanup.push(() => deps.git(o.labDir, 'worktree', 'remove', '--force', lab));
     } else {
@@ -651,6 +664,8 @@ export async function runGate(o, deps, cfgIn) {
         deps.git(lab, 'checkout', '-q', '--detach', head);
       } catch { throw infra(`clone or fetch of ${o.repo} failed`); }
     }
+    if (o.head && head !== pr.headRefOid && pr.state === 'OPEN' && tryGit(deps, lab, 'merge-base', '--is-ancestor', head, pr.headRefOid) !== '') throw infra('--head must be the PR head or an earlier commit reachable from it');
+    if (o.head && head !== pr.headRefOid && pr.state !== 'OPEN' && !o.allowClosed) throw infra('a historical --head on a closed PR requires --allow-closed');
     const mb = deps.git(lab, 'merge-base', base, head).trim();
     const ancestors = new Map();
     const floors = new Map();
