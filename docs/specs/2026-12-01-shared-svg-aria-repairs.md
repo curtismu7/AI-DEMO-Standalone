@@ -9,7 +9,7 @@ Make the existing diagram and run-observability packages safe for labs that cons
 - Original implementations fail the new SVG/ARIA assertions; repaired implementations pass the matching complete package tests.
 - Existing labels, event glyphs, callbacks and six observability lanes remain unchanged. No lab-private override, new package, force-click, or weakened accessibility test.
 - Canonical and diagram harness copies have valid manifests. Independent reviewer receives this exact patch, not a summary.
-- Scope is only these nine source/test/manifest files and this note. Story, diagram controls, unrelated specs, submodule pins and release metadata are not changed.
+- Scope is only these 12 source/test/manifest/config files and this note. Story, diagram controls, unrelated specs, submodule pins and release metadata are not changed.
 - HITL keeps its intentionally historical observability package and discloses its five findings until a coherent package upgrade is separately authorized.
 
 ## Unhappy paths
