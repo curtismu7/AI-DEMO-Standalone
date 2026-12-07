@@ -449,6 +449,8 @@ function check28(lab, dir, ownJs, ownCss, history, meta, agentDir) {
   rows.push(bars.length ? { status: 'PASS', check: '28.bar', msg: 'draws the bar with the kit ShellBar', where: at(bars[0]) }
     : views.length ? { status: 'PASS', check: '28.bar', msg: 'draws the bar through the kit ConsumerViews (it renders ShellBar)', where: at(views[0]) }
     : { status: 'FAIL', check: '28.bar', msg: 'no lab file renders <ShellBar> (or <ConsumerViews>) imported from the kit' });
+  // ConsumerViews draws the one bar itself: a lab ShellBar beside it is a second bar.
+  if (views.length && bars.length) for (const t of bars) rows.push({ status: 'FAIL', check: '28.bar', msg: 'a second bar: <ConsumerViews> already draws the ShellBar; pass its props as shellBar', where: at(t) });
   for (const t of tagsOf('TopMenu.jsx')) rows.push({ status: 'FAIL', check: '28.bar', msg: 'renders TopMenu directly: draw the bar with ShellBar (brand, nav, tools)', where: at(t) });
   for (const t of bars) {
     const emptyClose = new RegExp(`^\\s*<\\/${t.local}\\s*>`).test(t.text.slice(t.end + 1));

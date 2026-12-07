@@ -329,6 +329,10 @@ export default function App({ s }) {
   // a lab's own ConsumerViews (not the kit's file) does not count
   const own = lab28((x) => { kit(x); x.app(() => CV_APP.replace('./agent-run/ConsumerViews.jsx', './views/ConsumerViews.jsx')); x.w('web/src/views/ConsumerViews.jsx', 'export default () => null;\n'); });
   assert.equal(status(own, '28.bar'), 'FAIL');
+  // a lab that draws ConsumerViews AND its own ShellBar has two bars (4b review item 15)
+  const both = lab28((x) => { kit(x); x.app(() => `import ShellBar from "./top-menu/ShellBar.jsx";\n${CV_APP}export const Extra = () => <ShellBar brand={{ mark: "X", name: "X" }} />;\n`); });
+  assert.equal(status(both, '28.bar'), 'FAIL');
+  assert.match(rows(both, '28.bar').find((r) => r.status === 'FAIL').msg, /second bar|ConsumerViews already/);
 });
 
 test('28.extra: an allowlisted extra passes; a banned, unlisted, select or primary extra fails; children fail', () => {
