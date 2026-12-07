@@ -1354,8 +1354,9 @@ function buildUnit(app, page, cache) {
       sheet.relDone = true;
     }
     const shared = isSharedCssCopy(p);
-    // editedKit: in a kit folder, or named like a shared sheet, yet equal to no shared version (a hand-edited or stale-edited copy).
-    const editedKit = !shared && (isVendored(p) || sharedCssEver().has(path.basename(p)));
+    // editedKit: named like a shared sheet yet equal to no version it ever had (a hand-edited copy). A lab's own sheet with
+    // another name (agent-run/lab.css, story/StoryPanel.css) is plain lab CSS.
+    const editedKit = !shared && sharedCssEver().has(path.basename(p));
     sheets.push({ path: p, file: rel(p), parsed: sheet, vendored: isVendoredSheet(app.dir, p), editedKit, name: path.basename(p), importer });
     for (const imp of sheet.imports) {
       const m = /@import\s+(?:url\()?\s*["']?([^"')\s;]+)/i.exec(imp);
