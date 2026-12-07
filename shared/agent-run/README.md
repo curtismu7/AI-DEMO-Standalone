@@ -86,7 +86,9 @@ import ConsumerViews from "./agent-run/ConsumerViews.jsx";
 import useChatResume from "./agent-run/useChatResume.js";
 import { site } from "./site.js";
 
-useChatResume({ labId: LAB_ID, turns, setTurns, mode, modeKnown: infoLoaded, rebuild: (turn) => rerunInPlace(turn) }); // modeKnown once /api/info answered; Mock only; Real never re-runs
+useChatResume({ labId: LAB_ID, turns, setTurns, mode, modeKnown: infoLoaded, rebuild: (turn, { noHold }) => rerunInPlace(turn, { noHold }) }); // modeKnown once /api/info answered; Mock only; Real never re-runs
+// rebuild never replays a hold (noHold is always true): a turn that was on hold, pending or still working is never handed to it, and an approved,
+// finished HITL turn is rebuilt from its final result (its steps and reply after approval), not by running up to the hold again.
 const agentEl = <AgentColumn agent={...} turns={turns} live={live} composer={...} /* starter, picker, renderTurn as today */ />;
 return (
   <ConsumerViews labId={LAB_ID} site={site} user={userId} prompts={prompts} busy={busy} onAsk={(text) => say(text)}

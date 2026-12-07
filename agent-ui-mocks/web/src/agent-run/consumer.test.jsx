@@ -228,6 +228,27 @@ describe("useChatResume (29.9)", () => {
       sessionStorage.clear();
     }
   });
+  test("a pending turn is stored as interrupted and not rebuilt (round 4 review, item 5)", () => {
+    saveChat(LAB, [{ id: 1, you: "pay the bill", ucId: "UC3", status: "pending" }]);
+    expect(loadChat(LAB)[0]).toMatchObject({ ucId: "UC3", status: "done", interrupted: true });
+    const rebuild = vi.fn();
+    render(<ResumeLab mode="mock" rebuild={rebuild} />);
+    expect(rebuild).not.toHaveBeenCalled();
+  });
+  test("a turn whose steps end on an unanswered hold is not rebuilt; an answered, finished one is, told noHold (round 4 review, item 5)", () => {
+    const held = { n: 2, kind: "tool-held", verdict: "held", title: "Needs approval" };
+    saveChat(LAB, [{ id: 1, you: "pay the bill", ucId: "UC3", text: "Waiting for approval.", steps: [{ n: 1, kind: "gateway-check" }, held] }]);
+    const rebuild = vi.fn();
+    const { unmount } = render(<ResumeLab mode="mock" rebuild={rebuild} />);
+    expect(rebuild).not.toHaveBeenCalled();
+    unmount();
+    sessionStorage.clear();
+    saveChat(LAB, [{ id: 1, you: "pay the bill", ucId: "UC3", text: "Paid after approval.", outcome: "PERMIT", steps: [held, { n: 3, kind: "hitl-receipt", verdict: "ok" }, { n: 4, kind: "tool-call" }] }]);
+    const again = vi.fn();
+    render(<ResumeLab mode="mock" rebuild={again} />);
+    expect(again).toHaveBeenCalledOnce();
+    expect(again.mock.calls[0][1]).toEqual({ noHold: true });
+  });
   test("a hand-off or a note is not rebuilt", () => {
     saveChat(LAB, [{ id: 1, you: "open the partner app", ucId: "UC47", status: "handoff" }]);
     const rebuild = vi.fn();

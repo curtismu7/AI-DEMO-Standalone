@@ -4,14 +4,22 @@ import { labKey } from "./agentPlacement";
 // Stored per turn: what was said, the reply text already shown, the status word, the outcome word and the use-case id. Nothing else, ever:
 // never a run, a hop, a token, a header or a request. Each field is checked on the way in and on the way out; anything shaped like a JWT
 // is cut out of the text. Capped at 30 turns and 32 KB (the oldest turns go first). Storage that is missing or throws is ignored.
-// A turn that was still working, or waiting on a hold, is stored as done with no outcome and no reply, marked interrupted: a reload never brings
-// back a hold, and useChatResume never re-runs it.
+// A turn that was still working, pending, or waiting on a hold (its status or outcome says so, or its steps end on an unanswered hold: the last
+// step held, needs approval or is a held tool) is stored as done with no outcome and no reply, marked interrupted: a reload never brings back a
+// hold, and useChatResume never re-runs it. A lab's rebuild must never replay a hold either: an approved, finished HITL turn is rebuilt in Mock
+// from its final result, not by running up to the hold again (useChatResume passes { noHold: true } to say so).
 // Labs never call these: useChatResume.js does (and AgentColumn's Start over calls clearChat).
 export const MAX_TURNS = 30;
 export const MAX_BYTES = 32 * 1024;
 const STATUS = ["done", "refused", "handoff", "nomatch", "note"];
 const OUTCOME = /^[A-Z][A-Z_]{1,30}$/;
 const HOLDS = /HOLD|HITL|STEP_UP|WAIT|PENDING/;
+// The steps end on a hold nobody answered: the last step held the call or needs approval.
+const openHold = (t) => {
+  const steps = Array.isArray(t.steps) ? t.steps : Array.isArray(t.hops) ? t.hops : [];
+  const last = steps[steps.length - 1];
+  return Boolean(last && typeof last === "object" && (last.verdict === "held" || last.verdict === "obligation" || last.kind === "tool-held"));
+};
 const ID = /^[A-Za-z0-9._-]{1,40}$/;
 const JWT = /eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.?[A-Za-z0-9_-]*/g;
 const keyOf = (labId) => labKey("chat", labId);
@@ -22,7 +30,7 @@ export function slimTurn(t, textOf) {
   if (!t || typeof t !== "object") return null;
   const said = text(t.said ?? t.you, 400);
   if (t.status === "note") return said ? { status: "note", said } : null;
-  const held = t.held === true || t.status === "held" || t.status === "waiting" || (typeof t.outcome === "string" && HOLDS.test(t.outcome));
+  const held = t.held === true || t.status === "held" || t.status === "waiting" || t.status === "pending" || (typeof t.outcome === "string" && HOLDS.test(t.outcome)) || openHold(t);
   const out = { said, status: STATUS.includes(t.status) ? t.status : "done" };
   const uc = t.ucId ?? t.uc?.id;
   if (typeof uc === "string" && ID.test(uc)) out.ucId = uc;
