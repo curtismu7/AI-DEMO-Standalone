@@ -9,6 +9,7 @@ the evidence column has five views by default since criterion 26 (2026-12-06): S
 ## Vendor it
 Copy every file in this folder into `web/src/agent-run/`, next to `web/src/evidence/`, `web/src/json/` and `web/src/diagram-kit/` (all four
 folders are needed; they import each other by sibling path). Add `import "./agent-run/agent-run.css"`, `@xyflow/react` ^12.12, `motion` **exactly 14.14.0** and `elkjs` **exactly 0.12.2** to the lab's `web/package.json`, with the lockfile updated in the same commit. The stylesheet needs the shared `--flow-canvas`, `--flow-beam-idle`, `--flow-beam-seen`, `--flow-glow`, `--box-dark`, `--on-box` and `--node-rest` tokens (standard 4.1); `standalone-ui.css` currently leaves those tokens to the next adoption change.
+**Since kit round 6 A0 (2026-12-07) `agent-run.css` also reads `--s-0h`, `--s-1h`, `--s-2h`, `--r-2xs`, `--r-xs` and `--r-smd`, which only the A0 `standalone-ui.css` defines: re-vendor `standalone-ui.css` in the same change as this folder** (as with `evidence.css`, `top-menu.css`, `story.css` and `ping-spinner.css`). Rule K1 in `scripts/check-ui-patterns.mjs` warns when a page's vendored kit sheet reads a token its `standalone-ui.css` lacks.
 Never edit a lab's copy: change it here, re-pin using the `Re-pin:` command on the first line of `agent-run.sha256`, re-vendor.
 
 | File | What it is |
@@ -85,7 +86,7 @@ import ConsumerViews from "./agent-run/ConsumerViews.jsx";
 import useChatResume from "./agent-run/useChatResume.js";
 import { site } from "./site.js";
 
-useChatResume({ labId: LAB_ID, turns, setTurns, mode, rebuild: (turn) => rerunInPlace(turn) }); // Mock only; Real never re-runs
+useChatResume({ labId: LAB_ID, turns, setTurns, mode, modeKnown: infoLoaded, rebuild: (turn) => rerunInPlace(turn) }); // modeKnown once /api/info answered; Mock only; Real never re-runs
 const agentEl = <AgentColumn agent={...} turns={turns} live={live} composer={...} /* starter, picker, renderTurn as today */ />;
 return (
   <ConsumerViews labId={LAB_ID} site={site} user={userId} prompts={prompts} busy={busy} onAsk={(text) => say(text)}
