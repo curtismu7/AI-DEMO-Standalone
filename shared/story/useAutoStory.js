@@ -5,7 +5,8 @@
 //
 //   const auto = useAutoStory({ labId, site, prompts, api, enabled });
 //   <ShellBar ... demoStory={auto.demoStory} />  {auto.bar}
-//     api        the view interface (autoHost.js): { view, setView, sendPrompt, answerHold, runHops, busy, held, mode }, a new object each render is fine
+//     api        the view interface (autoHost.js): { view, setView, sendPrompt, answerHold, runHops, busy, held, mode, modeKnown }, a new object each render is fine.
+//                Story never starts until modeKnown is true (a Story remembered across a reload waits for the lab's /api/info); anything but mode 'mock' is Real.
 //     overrides  parsed overrides; leave it out to read them from the lab's own GET api/story (`overrides` field; none when that fails)
 //     enabled    false: no Story control and nothing runs
 import { createElement, useEffect, useRef, useState } from "react";
@@ -32,8 +33,9 @@ export default function useAutoStory({ labId = "story", site, prompts, api, over
   // Every render: a run that started, landed or reached a hold (busy / held changed).
   useEffect(() => { live.current?.made.update(); });
 
+  const modeKnown = (typeof api?.modeKnown === "function" ? api.modeKnown() : api?.modeKnown) === true;
   useEffect(() => {
-    if (!enabled || value !== "story") return undefined;
+    if (!enabled || value !== "story" || !modeKnown) return undefined;
     let cancelled = false; let made = null; let engine = null; let off = null;
     (async () => {
       const [{ createStory }, { createOverlay }, { createAutoHost }] = await Promise.all([import("./engine.js"), import("./overlay.js"), import("./autoHost.js")]);
@@ -59,12 +61,12 @@ export default function useAutoStory({ labId = "story", site, prompts, api, over
       live.current = null;
       setStory(null);
     };
-  }, [value, enabled]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [value, enabled, modeKnown]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const mode = typeof api?.mode === "function" ? api.mode() : api?.mode;
   return {
     demoStory: enabled ? { value, onChange: choose } : undefined,
     story,
-    bar: story ? createElement(StoryBar, { story, mock: mode !== "real" }) : null,
+    bar: story ? createElement(StoryBar, { story, mock: mode === "mock" }) : null,
   };
 }

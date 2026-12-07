@@ -307,3 +307,30 @@ test('headerBottom: a header scrolled off the top gives 0, not a negative offset
   p.root.querySelector('.shell-bar').getBoundingClientRect = () => ({ bottom: -43 });
   assert.equal(made.host.headerBottom(), 0);
 });
+
+test('autoHost: only an explicit "mock" is Mock; an unknown or missing mode is Real, so Play never approves a hold', async () => {
+  for (const mode of [undefined, null, '', 'Mock', 'demo']) {
+    const p = page('details'); p.api.mode = mode;
+    const made = createAutoHost({ api: () => p.api, site: SITE, prompts: [PROMPTS[2]], root: p.root, isVisible: () => true });
+    assert.equal(made.host.mode(), 'real', `mode ${JSON.stringify(mode)}`);
+    const hold = made.steps.find((s) => s.key === 'hold-1');
+    made.host.send(hold); await settle();
+    assert.deepEqual(p.calls.answerHold, [], `mode ${JSON.stringify(mode)}: no approve`);
+  }
+});
+
+test('autoHost: Mock switched to Real mid-walk: Play never approves, the mode is read live, and the Story ends', async () => {
+  const p = page('details'); p.api.mode = 'mock';
+  const made = createAutoHost({ api: () => p.api, site: SITE, prompts: [PROMPTS[2]], root: p.root, isVisible: () => true });
+  let exits = 0;
+  made.attach({ exit: () => { exits += 1; }, state: () => ({ index: 0 }) });
+  const hold = made.steps.find((s) => s.key === 'hold-1');
+  p.api.mode = 'real';
+  assert.equal(made.host.mode(), 'real');
+  made.host.send(hold); await settle();
+  assert.deepEqual(p.calls.answerHold, [], 'no approve after the switch');
+  made.update();
+  assert.equal(exits, 1, 'a mode change ends the walk');
+  made.update();
+  assert.equal(exits, 1, 'once');
+});

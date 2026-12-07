@@ -5,7 +5,8 @@
 //
 // The view interface (read through a getter, so Story always sees the latest render):
 //   { view: 'site' | 'full' | 'details', setView(v), sendPrompt(text), answerHold(approve), runHops() -> hops,
-//     busy: boolean (a run is pending or still being revealed), held: boolean (the run waits at a hold), mode: 'mock' | 'real' }
+//     busy: boolean (a run is pending or still being revealed), held: boolean (the run waits at a hold), mode: 'mock' | 'real' (anything but 'mock' is Real),
+//     modeKnown: boolean (the lab has read its mode; useAutoStory never starts before it is true) }
 // busy, held and mode may also be functions. The kit calls update() on every render; a run starts when busy turns on and lands when it turns off (or
 // when it reaches a hold). Story never re-runs anything when it switches views: a view switch is setView() and nothing else (criterion 29.1).
 import { buildAutoStory, expandInPlace } from './autoScript.js';
@@ -63,7 +64,9 @@ function typeInto(el, text) {
 export function createAutoHost({ api, site, prompts, overrides = null, names = {}, root = globalThis.document, isVisible = laidOut, timers = null } = {}) {
   const T = timers || { setTimeout: (f, ms) => globalThis.setTimeout(f, ms), clearTimeout: (id) => globalThis.clearTimeout(id) };
   const a0 = api();
-  const mode = val(a0.mode) === 'real' ? 'real' : 'mock';
+  // Real unless the page says, explicitly, 'mock' (an unknown or missing mode must never let Play approve a hold). Read live, every time.
+  const modeNow = () => (val(api().mode) === 'mock' ? 'mock' : 'real');
+  const mode = modeNow();   // the walk is built for the mode it started in; a change of mode ends it (update())
   const startView = val(a0.view) || 'site';
   const consumerView = startView === 'details' ? 'site' : startView;   // "site" in the walk means the consumer look the visitor started from
   const st = { starts: 0, ends: 0, busy: !!val(a0.busy), held: !!val(a0.held), asking: -1, runs: [] };
@@ -118,7 +121,9 @@ export function createAutoHost({ api, site, prompts, overrides = null, names = {
   };
   const notify = () => subs.forEach((f) => { try { f(); } catch { /* a listener must not stop the story */ } });
 
+  let ended = false;
   function update() {
+    if (engine && !ended && modeNow() !== mode) { ended = true; try { engine.exit(); } catch { /* the walk is over either way */ } return; }   // Mock <-> Real: end the Story, never carry on in the other mode
     const a = api(); const busy = !!val(a.busy); const held = !!val(a.held);
     let changed = false;
     if (busy && !st.busy) { st.starts += 1; changed = true; }
@@ -131,7 +136,7 @@ export function createAutoHost({ api, site, prompts, overrides = null, names = {
   }
 
   const host = {
-    mode: () => mode,
+    mode: modeNow,
     query: (sel) => q(sel),
     mark: () => ({ starts: st.starts, ends: st.ends, held: st.held }),
     runStarted: (m) => st.starts > (m?.starts ?? 0),
@@ -152,7 +157,7 @@ export function createAutoHost({ api, site, prompts, overrides = null, names = {
     send: (step) => {
       const a = api();
       if (step.prompt?.hold) {
-        if (mode === 'mock') return Promise.resolve(a.answerHold?.(true));
+        if (modeNow() === 'mock') return Promise.resolve(a.answerHold?.(true));
         return new Promise((res) => { const off = host.onRun(() => { if (!st.held) { off(); res(); } }); });
       }
       if (Number.isInteger(step.ask)) st.asking = step.ask;

@@ -27,7 +27,8 @@ import "./consumer.css";
 //                  <AgentSlot /> itself)
 //     overlays     sign-in, phone, mode notice: rendered in every view
 //     story        auto Story (shared/story, spec docs/specs/2026-12-07-auto-story.md): { runHops() -> the hops of the run on screen, held (the run waits
-//                  at a hold), answerHold(approve) (Mock Play only), mode ('mock' | 'real'), overrides? }. Given, Story's Demo | Story control is top-menu
+//                  at a hold), answerHold(approve) (Mock Play only), mode ('mock' | 'real'; anything else is Real), modeKnown (true once the lab has read
+//                  its mode: Story never starts before), overrides? }. Given, Story's Demo | Story control is top-menu
 //                  T2 and the walk drives these views (needs shared/story vendored beside agent-run); left out, no Story.
 //
 // The agent is mounted ONCE, at a fixed place in this tree, and portalled into whichever view is on screen (the AgentColumn trick), so switching views
@@ -75,7 +76,7 @@ export default function ConsumerViews({ labId, site = {}, user, prompts = [], bu
   const slot = <AgentSlot />;
   // Auto Story drives these views through this interface only: a view switch is setView, never a re-run (criterion 29.1).
   const auto = useAutoStory({ labId, site, prompts, enabled: !!story, overrides: story?.overrides,
-    api: { view, setView: go, sendPrompt: ask, answerHold: story?.answerHold, runHops: story?.runHops, busy, held: story?.held, mode: story?.mode ?? shellBar.mode?.value } });
+    api: { view, setView: go, sendPrompt: ask, answerHold: story?.answerHold, runHops: story?.runHops, busy, held: story?.held, mode: story?.mode ?? shellBar.mode?.value, modeKnown: story?.modeKnown } });
 
   let page;
   if (view === "site") {

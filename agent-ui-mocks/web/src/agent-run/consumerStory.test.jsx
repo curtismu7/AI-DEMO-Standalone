@@ -31,7 +31,7 @@ function StoryLab({ onRun, story = true }) {
       shellBar={{ brand: { mark: "PA", name: "PingAir" }, theme: { value: "light", onChange() {} }, mode: { value: "mock", onChange() {} } }}
       layoutProps={{ labId: LAB, onStartOver: () => setTurns([]), evidence }}
       details={(slot) => <main data-testid="details-page"><h1>Details</h1>{slot}</main>}
-      story={story ? { runHops: () => hops, held: false, answerHold: () => {}, mode: "mock", overrides: null } : null} />
+      story={story ? { runHops: () => hops, held: false, answerHold: () => {}, mode: "mock", modeKnown: true, overrides: null } : null} />
   );
 }
 
