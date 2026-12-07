@@ -399,16 +399,24 @@ test('hop targets: a Flow or Topology edge (React Flow data-id="h<n>") is the ho
   assert.equal(resolveTarget({ hop: 4 }, root, () => true)?.name, '.react-flow__edge[data-id="h4"]');
 });
 
-test('a hop step on an evidence view that marks no hop does not wait 8 s: it points at the evidence column at once', async () => {
-  const p = evidencePage(['[data-testid="evidence-column"]']);
-  const made = createAutoHost({ api: () => p.api, site: SITE, prompts: PROMPTS.slice(0, 1), root: p.root, isVisible: () => true });
+test('hop marks: the walk waits once for the first hop mark (Flow draws its edges a moment later), then never again on a view that marks none', async () => {
+  const fast = { setTimeout: (f, ms) => setTimeout(f, Math.ceil(ms / 100)), clearTimeout: (id) => clearTimeout(id) };   // 100x: an 8 s wait is 80 ms
+  const present = ['[data-testid="evidence-column"]'];
+  const p = evidencePage(present);
+  const made = createAutoHost({ api: () => p.api, site: SITE, prompts: PROMPTS.slice(0, 1), root: p.root, isVisible: () => true, timers: fast });
   made.attach({ exit() {}, state: () => ({ index: 0 }) });
   p.api.busy = true; made.update(); made.host.prefill(made.steps.find((s) => s.key === 'ask-1')); p.api.busy = false; made.update();
-  const hop = made.steps.find((s) => s.key.startsWith('hop-'));
-  assert.ok(hop, 'hop steps were inserted');
-  const t0 = Date.now(); await hop.before(); const took = Date.now() - t0;
-  assert.ok(took < 1000, `waited ${took} ms`);
-  assert.equal(hop.target()?.name, '[data-testid="evidence-column"]');
+  const hops = made.steps.filter((s) => s.key.startsWith('hop-'));
+  assert.ok(hops.length > 1, 'hop steps were inserted');
+  // Flow: the first edge is drawn after a moment; the first bubble waits for it and points at the hop, not the column
+  setTimeout(() => present.push(`.react-flow__edge[data-id="h${hops[0].target ? UC1_RUN[0].n : 1}"]`, '.react-flow__edge[data-id^="h"]'), 30);
+  await hops[0].before();
+  assert.equal(hops[0].target()?.name, `.react-flow__edge[data-id="h${UC1_RUN[0].n}"]`, 'waited for the mark, then found the hop');
+  // a view that marks no hop at all: the one wait is spent, so a later bubble does not wait again and points at the column
+  present.splice(1);
+  const t0 = Date.now(); await hops[1].before(); const took = Date.now() - t0;
+  assert.ok(took < 40, `second bubble waited ${took} ms (scaled)`);
+  assert.equal(hops[1].target()?.name, '[data-testid="evidence-column"]');
 });
 
 test('a closed corner panel is opened (view interface open()) before a composer step, so ask-1 has its target', async () => {
