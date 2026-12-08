@@ -48,6 +48,7 @@ test('scanFleet: fleet chips migrations are advisory; a targeted lab enforces th
   assert.equal(by['chips-LAB'].finding, null);
   assert.equal(by['picker-LAB'].finding, null);
   assert.equal(r.summary.findings, 0);
+  assert.equal(r.summary.chipsMigrations, 1);
 
   const targeted = scanFleet({ root, allowlistFile: path.join(root, 'none.txt'), labs: ['chips-LAB'] });
   assert.match(targeted.records[0].finding, /retired chips=/);
@@ -60,6 +61,16 @@ test('scanFleet: fleet chips migrations are advisory; a targeted lab enforces th
   assert.ok(out.some((l) => /ok\s+chips-LAB.*migration: retired chips=/.test(l)));
   assert.equal(targetedCode, 1);
   assert.ok(out.some((l) => /FAIL chips-LAB.*retired chips=/.test(l)));
+
+  const waiver = path.join(root, 'allow.txt');
+  fs.writeFileSync(waiver, 'chips-LAB separate hand-rolled-chat waiver\n');
+  const waived = scanFleet({ root, allowlistFile: waiver, labs: ['chips-LAB'] });
+  assert.match(waived.records[0].finding, /retired chips=/);
+  const out2 = []; console.log = (l) => out2.push(l);
+  const waivedCode = main(['--root', root, '--allowlist', waiver, '--lab', 'chips-LAB']);
+  console.log = orig;
+  assert.equal(waivedCode, 1);
+  assert.ok(out2.some((l) => /FAIL chips-LAB.*retired chips=.*allowlisted/.test(l)));
 });
 
 test('classifyFile: importing the kit or the panel clears the finding', () => {
