@@ -8,7 +8,7 @@ import { runProgress } from "./ConsoleFlow";
 import { AgentSlot } from "./AgentSlot";
 import AgentColumn from "./AgentColumn";
 import AgentRunLayout from "./AgentRunLayout";
-import TopologyView, { compactConsoleLayout, compactRouteClear, consoleLegend, consoleRoute, fitConsoleRoutes, phoneLabelAt, topologyForConsole, ConsoleRouteFit } from "./TopologyView";
+import TopologyView, { compactConsoleLayout, compactRouteClear, consoleLegend, consoleRoute, diagramCaption, fitConsoleRoutes, phoneLabelAt, topologyForConsole, ConsoleRouteFit } from "./TopologyView";
 import { tokensOf } from "./tokenChain";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -441,6 +441,41 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(within(legend).getByText("Revealed / completed")).toHaveAttribute("data-kind", "complete");
     expect(within(legend).getByText("Refused")).toHaveAttribute("data-kind", "refused");
     expect(within(legend).queryByText("Approval / waiting")).toBeNull();
+  });
+
+  test("generic compact runs keep short labels and distinct measured request/response corridors", () => {
+    const steps = [
+      { n: 1, kind: "request", from: "agent", to: "mcp", title: "MCP client sends MCP server an MCP message", label: "initialize" },
+      { n: 2, kind: "response", from: "mcp", to: "agent", title: "MCP server answers MCP client", label: "Response" },
+      { n: 3, kind: "request", from: "agent", to: "mcp", title: "MCP client sends MCP server an MCP message", label: "tools/list" },
+      { n: 4, kind: "response", from: "mcp", to: "agent", title: "MCP server answers MCP client", label: "Response" },
+      { n: 5, kind: "request", from: "agent", to: "mcp", title: "MCP client sends MCP server an MCP message", label: "tools/call" },
+      { n: 6, kind: "response", from: "mcp", to: "agent", title: "MCP server answers MCP client", label: "Response" },
+    ];
+    expect(steps.map((hop) => diagramCaption(hop, true))).toEqual(["initialize", "Response", "tools/list", "Response", "tools/call", "Response"]);
+    expect(diagramCaption({ kind: "sign-in", title: "Consent", label: "alex.morgan lets concierge-agent act for them" })).toBe("Consent");
+    expect(diagramCaption({ kind: "request", title: "A meaningful fallback" })).toBe("A meaningful fallback");
+    expect(diagramCaption({ kind: "prompt", title: "A long prompt title", label: "Not used" })).toBe("Ask");
+    const drawnBeforeSixth = steps.slice(0, 5);
+    const routes = steps.map((hop) => consoleRoute(hop, true, steps.slice(0, hop.n)));
+    expect(new Set(routes.map((route) => `${route.s}>${route.t}:${route.sag}`)).size).toBe(steps.length);
+    // Cloned hops never depend on object identity; an unrevealed seventh hop cannot alter geometry.
+    steps.forEach((hop, i) => expect(consoleRoute({ ...hop }, true, [...drawnBeforeSixth, hop])).toEqual(routes[i]));
+    expect(consoleRoute(steps[4], true, drawnBeforeSixth)).toEqual(routes[4]);
+    const poppy = { n: 1, kind: "poppy-session-call", from: "agent", to: "api", title: "Signed call" };
+    expect(consoleRoute(poppy, true, [poppy])).toEqual({ s: "r", t: "r", sag: 60 });
+    for (const route of routes) {
+      expect(route.straight).not.toBe(true);
+      expect(compactRouteClear(route, { x: 0, y: 0 }, { x: 200, y: 0 }, { width: 150, height: 58.25 }, [{ x: 0, y: 0 }, { x: 200, y: 0 }])).toBe(true);
+    }
+    expect(consoleRoute({ kind: "request", from: "agent", to: "api" }, true, [])).toBeNull();
+    expect(consoleRoute({ kind: "prompt", from: "browser", to: "agent" }, true, [])).toEqual({ s: "r", t: "l", straight: true });
+    fixture({ graph: {
+      nodes: [{ id: "agent", label: "Acme agent" }, { id: "mcp", label: "Domain server" }],
+      edges: [{ source: "agent", target: "mcp", id: "h1" }],
+    }, run: fixtureRun({ hops: [steps[0]], shown: [steps[0]] }) });
+    expect(screen.getByTestId("dk-label-h1")).toHaveTextContent("MCP client sends MCP server an MCP message");
+    expect(screen.getByTestId("dk-label-h1")).not.toHaveTextContent("initialize");
   });
 
   test("a phone reflows Poppy's four actors into two aligned rows with bounded call corridors", () => {
