@@ -55,10 +55,10 @@ Your prompt names your lab. Do only your part.
 2. Poppy: its own worktree `/Users/cmuir/Development/poppy-demo-LAB-wt/console-view` from `origin/main` (consumer view merged in #87). Vendor the kit from your kit branch commit and say that SHA in the PR; re-pin after the kit merges. Console default, Show details unchanged, Classic = today's site and full page. Draft PR.
 3. In your report, give the kit PR number, head SHA and how a lab wires `ConsoleViews` (props and an example).
 
-### B. pingair, hitl, jit, ai-policies sessions: prepare now, wire when the kit is announced
+### B. pingair, hitl, jit, ai-policies, ai-control sessions: prepare now, wire when the kit is announced
 
 Your parked consumer branch is not merged and is not the target any more. Keep the PR open as a draft and keep working on that branch.
-1. Now: remove the consumer-view wiring (`ConsumerViews`, `site.js`, the vendored consumer files) while keeping every fix that is not consumer-specific; prepare the lab's data for Console (hops, categorised prompts, tokens and trace from the run record) with tests. These labs have no Classic view: today's page on `main` is Details.
+1. Now: remove the consumer-view wiring (`ConsumerViews`, `site.js`, the vendored consumer files) while keeping every fix that is not consumer-specific; prepare the lab's data for Console (hops, categorised prompts, tokens and trace from the run record) with tests. These labs have no Classic view: today's page on `main` is Details. ai-control-LAB (added 2026-12-07, owner) is built on a local branch with no `main` yet; its Agent + Evidence page is Details.
 2. Then, only if `/Users/cmuir/Development/AI-DEMO-Standalone-wt/console-kit` already has a committed `ConsoleViews` that your coordinator named to you: wire it. Otherwise report `BLOCKED: kit, ConsoleViews not published` and stop. Never hand-build a Console.
 
 ## 3. Privilege doors and Real mode

@@ -59,6 +59,6 @@ A shared `ConsoleViews` in `shared/agent-run/` (pinned with the folder) draws Co
 
 1. Kit plus poppy-demo-LAB.
 2. The owner looks at Poppy and says go.
-3. Labs already in work (pingair, hitl, jit, ai-policies), then a new sweep of every lab with an agent.
+3. Labs already in work (pingair, hitl, jit, ai-policies, ai-control), then a new sweep of every lab with an agent.
 
 gateway-suite-LAB is building a lab-local Console now (its own spec) and moves to the shared one later.
