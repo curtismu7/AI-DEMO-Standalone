@@ -53,7 +53,7 @@ GitHub account curtismu7 only, no AI attribution, own worktree per lab, explicit
 1. Its own worktree from the lab's `origin/main`, branch `chat/agent-driver` (or inside `final-ui/convert`, see decision 3). Check the in-flight column first; check `git branch -a` and `git worktree list` for someone's chat branch.
 2. Write the failing tests first (section 5).
 3. Give the agent a persona from the table: a name, who it acts for, a greeting (`starter`) that says what it can do and that the policy decides.
-4. Turn every use case into a prompt in the visitor's words (`promptOf`). Short list as Try one `chips`; the full list as the All prompts `picker`, grouped. Both send at once.
+4. Turn every use case into a prompt in the visitor's words (`promptOf`). Every prompt lives in the All prompts `picker`, grouped; a pick fills the type box and Send sends it; the reply shows the result asked for — owner 2026-12-08: the Try one chip section is dropped fleet-wide; the drop-down is the only chooser.
 5. Map typed text to a use case, amount or argument the engine decides (`caseFor`). Text the lab cannot act on gets a question from the agent and runs nothing. Never fall back to the first use case.
 6. The reply comes only from the run. In Real, an LLM may only choose the use case or argument (as in airguard-LAB and aeroguard-agent-governance-LAB); it never writes the verdict. Real only for a real call (criterion 17).
 7. Make the agent tab the default tab. The old scenario list, forms and tool panels may stay as secondary tabs or in the evidence column; they are not the landing view.
@@ -65,7 +65,7 @@ GitHub account curtismu7 only, no AI attribution, own worktree per lab, explicit
 
 - [ ] The lab opens on the agent chat (test: the default tab is the agent).
 - [ ] A greeting before the first turn; a type box with Send; no Run button on the agent view.
-- [ ] Try one chips and the All prompts list each send at once, in the visitor's words.
+- [ ] An All prompts pick fills the type box, in the visitor's words, and sends nothing until Send; each prompt's reply shows its result (owner 2026-12-08: the only chooser; no chip section).
 - [ ] A typed request runs the mapped use case; text with nothing to act on gets a question and sends nothing (tests).
 - [ ] Every hop title is plain English (the criterion 22 test).
 - [ ] Mock/Real toggle intact; Real shows only real calls.
