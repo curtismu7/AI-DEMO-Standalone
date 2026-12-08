@@ -215,6 +215,7 @@ function Composer({ composer, turns, inputRef, beatOpen = false, blockedReason =
         {composer.multiLine ? <textarea id={inputId} ref={input} value={text} maxLength={composer.maxLength} rows={3} data-testid="composer-input"
           onChange={(e) => { setPos(null); setText(e.target.value); }} onKeyDown={keys} placeholder={composer.placeholder} /> : <input id={inputId} ref={input} type="text" value={text} maxLength={composer.maxLength} autoComplete="off" data-testid="composer-input"
           onChange={(e) => { setPos(null); setText(e.target.value); }} onKeyDown={keys} placeholder={composer.placeholder} />}
+        {composer.step && <button type="button" className="composer__step" aria-disabled={composer.step.disabled ? "true" : undefined} title={composer.step.title} onClick={(event) => { if (!composer.step.disabled) composer.step.onStep(event); }} data-testid="composer-step">Step</button>}
         <button type="submit" className="primary" aria-disabled={blocked ? "true" : undefined} aria-describedby={blocked ? hintId : undefined} data-testid="composer-send">
           {busyOf(composer, turns) ? "Running…" : beatOpen ? "Approval required" : "Send"}
         </button>
@@ -321,6 +322,7 @@ const DOCK_IC = <><rect x="3" y="4" width="18" height="16" rx="1.5" /><path d="M
 const START_OVER_IC = <><path d="M4 12a8 8 0 1 0 2.4-5.7" /><path d="M4 4v4h4" /><path d="M12 8v4l2.5 1.5" /></>;
 const EDGES = ["e", "w", "s", "se", "sw"];
 const STORY_WHY = "Not while Story runs. The agent stays in the page until it ends.";
+// ConsoleViews supplies its destination through AgentRunLayout placement.
 
 export default function AgentColumn({ agent, status = "ready", now: nowProp, beat, starter: labStarter, turns = [], renderTurn, scrollKey, chips, picker, foot, composer,
   folded: controlledFold, onFold, onAnswer, answerRequest: answerProp = 0, onStartOver: ownStartOver, denyHeld: ownDenyHeld, heldAt: ownHeldAt, live, panel }) {
@@ -556,6 +558,7 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
   const [takeOn, setTakeOn] = useState(false);
   const stepsForced = storyOn || takeOn;
   const showSteps = stepsForced || ownSteps;
+  const stepsControl = pl?.view !== "console";
   const toggleSteps = () => { if (stepsForced) return; const next = !ownSteps; setOwnSteps(next); writeJSON(stepsKey(labId), next); };
   const startOverFn = foldContext.onStartOver !== undefined ? foldContext.onStartOver : ownStartOver;
   const denyHeldFn = foldContext.denyHeld !== undefined ? foldContext.denyHeld : ownDenyHeld;
@@ -637,8 +640,8 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
         onDoubleClick={floating ? (e) => { if (!e.target.closest?.("button, a, input, select, label")) pl.dock(); } : undefined}>
         <Mark working={busyOf(composer, turns) || Boolean(live?.playing)} />
         <p className="agentcol__who"><b>{agent.name || "agent"}</b>{agent.actingFor ? <> acting for {agent.actingFor}</> : null}</p>
-        {!consumer && <Tag state={state} testId="agent-status">{label}</Tag>}
-        {pl && place === "dock" && pl.wide && (
+        {!consumer && pl?.view !== "console" && <Tag state={state} testId="agent-status">{label}</Tag>}
+        {pl && pl.detailsView && place === "dock" && pl.wide && (
           <span className="agentcol__tools" role="group" aria-label="Where the agent sits">
             {tool("agent-float", "Float the agent over the page", FLOAT_IC, () => pl.float())}
             {tool("agent-popout", "Open the agent in its own window", POP_IC, () => pl.popOut())}
@@ -656,11 +659,11 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
             every wired chat (criterion 25). The Start over handler (above) still serves the
             bridge event; soHint only stays as the sr-only explanation of that path. */}
         <span id={soHint} className="sr-only">{soWhy}</span>
-        <label className="agentcol__switch">
+        {stepsControl && <label className="agentcol__switch">
           <input type="checkbox" role="switch" checked={showSteps} onChange={toggleSteps} aria-disabled={stepsForced ? "true" : undefined} data-testid="steps-switch" />
           <span className="agentcol__track" aria-hidden="true" />
           <span>Show each step</span>
-        </label>
+        </label>}
       </div>
       <span className="sr-only" role="status" data-testid="start-over-announce">{soSaid}</span>
       {soNote && <p className="agentcol__note notice" data-tone="warn" role="status" data-testid="start-over-note"><span className="notice__body">{soNote}</span></p>}
