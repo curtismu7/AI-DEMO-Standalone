@@ -87,7 +87,10 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
   test("Console uses A2A's light Ping Identity shell; Details keeps the standard brand", () => {
     fixture();
     expect(screen.getByTestId("shell-bar")).toHaveClass("shell-bar--console");
-    expect(screen.getByRole("img", { name: "Ping Identity" })).toHaveAttribute("src", "/branding/ping-identity.svg");
+    const logo = screen.getByRole("img", { name: "Ping Identity" });
+    expect(logo.getAttribute("src")).toBe("./branding/ping-identity.svg");
+    expect(logo.src).toBe("http://localhost:3000/console-test/branding/ping-identity.svg");
+    expect(logo.src).not.toBe("http://localhost:3000/branding/ping-identity.svg");
     const shellCss = readFileSync(join(process.cwd(), "src/top-menu/top-menu.css"), "utf8");
     // This stays light under dark themes and fixes --on-box locally: the shared dark header cannot leak through.
     expect(shellCss).toMatch(/--on-box: var\(--console-shell-text\);/);
@@ -114,6 +117,14 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     sessionStorage.setItem("agentRun.console:/console-test/", "details");
     expect(startConsoleViewOf("/other-lab/", undefined, "")).toBe("console");
     expect(startConsoleViewOf("/console-test/", undefined, "")).toBe("details");
+    for (const env of ["classic", "full", "consumer", "site"]) {
+      expect(startConsoleViewOf(`/query-${env}/`, env, "?details")).toBe("details");
+      expect(startConsoleViewOf(`/story-${env}/`, env, "?story=1")).toBe("details");
+      expect(startConsoleViewOf(`/console-${env}/`, "details", `?${env}`)).toBe("console");
+      sessionStorage.setItem(`agentRun.console:/saved-${env}/`, "details");
+      expect(startConsoleViewOf(`/saved-${env}/`, env, "")).toBe("details");
+    }
+    sessionStorage.clear();
     expect(startConsoleViewOf("/console-test/", "classic", "")).toBe("console");
     sessionStorage.setItem("agentRun.console:/console-test/", "classic");
     expect(startConsoleViewOf("/console-test/", undefined, "")).toBe("console");
@@ -269,10 +280,57 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     fireEvent.click(screen.getByRole("button", { name: "Console view" }));
     expect(screen.getByTestId("agent-column")).toBe(agent);
     expect(agent).not.toHaveAttribute("hidden");
+    expect(screen.getByTestId("composer-input")).toBeInTheDocument();
+    expect(localStorage.getItem("agent-run.folded:/console-test/")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Show details" }));
     expect(screen.getByRole("button", { name: /Show the agent — Recovery agent/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Show the agent — Recovery agent/ }));
     expect(agent).not.toHaveAttribute("hidden");
+  });
+});
+
+describe("Console optional props, held runs and neutral actors", () => {
+  test("omitted prompt, shell and layout props render a usable empty Console", () => {
+    const ask = vi.fn();
+    expect(() => render(<ConsoleViews labId="optional-console" onAsk={ask} agent={<Agent turns={[]} />} run={{ hops: [], shown: [] }} details={<main />} />)).not.toThrow();
+    expect(screen.getByTestId("console-no-prompts")).toHaveTextContent("Type a message in Chat instead.");
+    expect(screen.getByTestId("one-agent")).toBeInTheDocument();
+  });
+  test("a held approval blocks a new preset even when the lab is not busy; answering resumes presets", () => {
+    const held = { ...hops[1], n: 2, verdict: "held", title: "Approval needed" };
+    const alreadyRecorded = [hops[0]];
+    const f = fixture({ busy: false, run: { hops: [...alreadyRecorded, held], shown: [...alreadyRecorded, held], live: { shown: [...alreadyRecorded, held], done: false, playing: false, held: true }, mode: "mock", runKey: "held-run" } });
+    const preset = screen.getByTestId("console-prompt-order");
+    expect(preset).toHaveAttribute("aria-disabled", "true");
+    expect(preset).toHaveAttribute("title", "Answer the pending approval before starting another run");
+    fireEvent.click(preset);
+    expect(f.onAsk).not.toHaveBeenCalled();
+    f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, live: { ...f.run.live, done: true, held: false } }} />);
+    fireEvent.click(preset);
+    expect(f.onAsk).toHaveBeenCalledOnce();
+  });
+  test("generic actors use the registry and a supplied graph keeps its domain wording", () => {
+    fixture();
+    expect(screen.getByRole("button", { name: "Agent: show details" })).toBeInTheDocument();
+    expect(within(screen.getByTestId("tp-node-agent")).getByRole("button")).toHaveTextContent("Agent");
+    expect(screen.getByTestId("tp-node-agent").getAttribute("data-role")).toBe("The AI agent. It plans the call and asks the back end to run a tool for the customer.");
+    expect(screen.queryByRole("button", { name: "Personal agent: show details" })).toBeNull();
+    fixture({ run: { hops: [...hops, { n: 3, from: "agent", to: "api", kind: "poppy-session-call", verdict: "ok", title: "Call" }], shown: [], live: { shown: [], done: true, playing: false }, mode: "mock" }, graph: { nodes: [{ id: "browser" }, { id: "agent" }, { id: "api" }], edges: [] } });
+    expect(screen.getByRole("button", { name: "Resource server: show details" })).toBeInTheDocument();
+    cleanup();
+    fixture({ graph: { nodes: [{ id: "browser", label: "Customer" }, { id: "agent", label: "Refund specialist", sub: "Acting for the customer" }, { id: "idp", label: "Sign-in service" }, { id: "api", label: "Orders service" }], edges: [] } });
+    expect(screen.getByRole("button", { name: "Customer: show details" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Refund specialist: show details" })).toBeInTheDocument();
+    expect(within(screen.getByTestId("tp-node-agent")).getByText("Acting for the customer")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Orders service: show details" })).toBeInTheDocument();
+  });
+  test("the token pop-out forwards the run's expected actor", () => {
+    const tokenHops = [{ ...hops[0], response: { body: { access_token: TOKEN } } }];
+    const expectAct = vi.fn(() => true);
+    fixture({ run: { hops: tokenHops, shown: tokenHops, live: { shown: tokenHops, done: true, playing: false }, selected: null, onSelect: vi.fn(), JsonView: Json, expectAct, mode: "real" } });
+    fireEvent.click(screen.getByRole("button", { name: "Pop out token 1" }));
+    expect(within(screen.getByRole("dialog")).getByTestId("tokens-detail-act")).toHaveTextContent("No act claim: this token should name the agent acting for the user, and it does not.");
+    expect(expectAct).toHaveBeenCalledWith(expect.objectContaining({ id: expect.any(String), raw: TOKEN }));
   });
 });
 
@@ -355,6 +413,7 @@ describe("Console flow, details and adjustable working widths", () => {
     const actor = screen.getByTestId("tp-node-agent");
     fireEvent.click(within(actor).getByRole("button", { name: "Agent: show details" }));
     expect(actor).toHaveClass("dk-open");
+    expect(actor.getAttribute("data-role")).toBe("The AI agent. It plans the call and asks the back end to run a tool for the customer.");
     expect(actor).toContainElement(screen.getByTestId("node-passport"));
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
     const selector = ".console-diagram .tp-node[data-console=\"true\"].dk-open";
