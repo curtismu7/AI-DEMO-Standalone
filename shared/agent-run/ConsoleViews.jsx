@@ -18,7 +18,6 @@ import "./console.css";
 
 export const consoleViewKey = (labId) => `agentRun.console:${labId}`;
 export function startConsoleViewOf(labId, env, search = globalThis.location?.search || "") {
-  if (["classic", "full", "consumer", "site"].includes(env)) return "console";
   try {
     const q = new URLSearchParams(search);
     if (q.has("details") || q.get("story") === "1") return "details";
@@ -29,7 +28,7 @@ export function startConsoleViewOf(labId, env, search = globalThis.location?.sea
     const kept = ["console", "details"].includes(stored) ? stored : JSON.parse(stored || "null");
     if (["console", "details"].includes(kept)) return kept;
   } catch { /* no storage, or an older plain-text value */ }
-  return ["console", "details"].includes(env) ? env : "console";
+  return ["classic", "full", "consumer", "site"].includes(env) ? "console" : ["console", "details"].includes(env) ? env : "console";
 }
 function useConsoleView(labId) {
   const [view, setView] = useState(() => {
@@ -121,7 +120,7 @@ function ConsoleIntro({ intro }) {
 function Console({ prompts = [], busy = false, onFill, onAsk, agent, labId, run, graph, intro, usedPrompts = [] }) {
   const hops = run?.hops || [];
   const firePreset = (text) => {
-    if (busy) return;
+    if (busy || held) return;
     // onAsk is the lab's existing deduped compose callback: it commits this draft and dispatches once.
     if (onFill) flushSync(() => onFill(text));
     onAsk?.(text);
@@ -139,6 +138,7 @@ function Console({ prompts = [], busy = false, onFill, onAsk, agent, labId, run,
   const [traceExpanded, setTraceExpanded] = useState(null);
   const [expanded, setExpanded] = useState(null); // { kind, id }
   const shown = run?.shown ?? run?.live?.shown ?? hops;
+  const held = run?.live?.held ?? (shown.filter(Boolean).at(-1)?.verdict === "held");
   const shownIds = new Set(shown.filter(Boolean).map((h) => h.n));
   const shownKey = [...shownIds].join(",");
   // Only the diagram sees the full run, for its grey future-edge geometry. Evidence can never outrun the reveal.
@@ -168,6 +168,7 @@ function Console({ prompts = [], busy = false, onFill, onAsk, agent, labId, run,
   // Step is an optional lab wiring on the real composer (composer.step), beside Send.
   // The kit does not own a second reveal controller or render a second chat implementation.
   const categories = [...new Set(prompts.map((p) => p.category).filter(Boolean))];
+  const promptBlocked = Boolean(busy || held);
   const [selectedCategory, setSelectedCategory] = useState(categories[0] || "");
   const category = categories.includes(selectedCategory) ? selectedCategory : categories[0] || "";
   // No invented category: unlabelled prompts stay in their own neutral, always-visible group.
@@ -203,7 +204,7 @@ function Console({ prompts = [], busy = false, onFill, onAsk, agent, labId, run,
                 {heading && <h3 className="sr-only">{heading}</h3>}
                 {items.map((p) => {
                   const tried = used.has(norm(p.text));
-                  return <button type="button" className={`console-prompt${tried ? " console-prompt--used" : ""}`} key={p.id} aria-pressed={tried} aria-label={`${p.text}${tried ? " (used)" : ""}`} title={busy ? "Wait for this run to finish" : tried ? "Already used — run again" : undefined} aria-disabled={busy ? "true" : undefined} onClick={() => firePreset(p.text)} data-testid={`console-prompt-${p.id}`}>{p.text}</button>;
+                  return <button type="button" className={`console-prompt${tried ? " console-prompt--used" : ""}`} key={p.id} aria-pressed={tried} aria-label={`${p.text}${tried ? " (used)" : ""}`} aria-disabled={promptBlocked ? "true" : undefined} title={busy && !held ? "Wait for this run to finish" : held ? "Answer the pending approval before starting another run" : tried ? "Already used — run again" : undefined} onClick={() => firePreset(p.text)} data-testid={`console-prompt-${p.id}`}>{p.text}</button>;
                 })}
               </div>
             )) : <p className="console-empty" data-testid="console-no-prompts">This lab supplies no preset prompts. Type a message in Chat instead.</p>}
@@ -272,7 +273,7 @@ function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, onFill, onAsk, s
   // Console is the working surface, not an outer-Story controller. Details keeps the lab's
   // existing Demo | Story and lifecycle behavior in the same shared ShellBar.
   const brandedShell = view === "console"
-    ? { ...shellBar, brand: { ...shellBar.brand, logo: { src: "/branding/ping-identity.svg", alt: "Ping Identity", width: 138, height: 24 } }, demoStory: undefined }
+    ? { ...shellBar, brand: { ...shellBar.brand, logo: { src: "./branding/ping-identity.svg", alt: "Ping Identity", width: 138, height: 24 } }, demoStory: undefined }
     : shellBar;
   const own = shellBar.extra;
   const ownNode = own && typeof own === "object" && "node" in own ? own.node : own;
