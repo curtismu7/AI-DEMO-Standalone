@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import AgentColumn from "./AgentColumn";
@@ -1410,6 +1411,36 @@ describe("amendment 2: What to type is a drop-down (the prompt picker)", () => {
     fireEvent.change(sel, { target: { value: "UC1" } });
     vi.useRealTimers();
     expect(run).toHaveBeenCalledTimes(2);
+  });
+  test("fillInput puts the prompt in the composer without sending; Enter selects after keyboard browsing", () => {
+    const { picker, run } = mk({ fillInput: true });
+    const send = vi.fn();
+    function Chat({ controlled = false }) {
+      const [value, setValue] = useState("");
+      return <AgentColumn agent={agent} picker={picker} composer={{ kind: "chat", onSubmit: send, ...(controlled ? { value, onChange: setValue } : {}) }} />;
+    }
+    const { rerender } = render(<Chat />);
+    const input = screen.getByTestId("composer-input");
+    const sel = screen.getByTestId("wtt-select");
+    fireEvent.change(sel, { target: { value: "UC1" } });
+    expect(input).toHaveValue("Check my balance");
+    expect(input).toHaveFocus();
+    expect(send).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+    expect(sel.value).toBe("");
+    fireEvent.change(sel, { target: { value: "UC9" } });
+    expect(input).toHaveValue("Open a joint account");
+    fireEvent.keyDown(sel, { key: "ArrowDown" });
+    fireEvent.change(sel, { target: { value: "UC1" } });
+    expect(run).not.toHaveBeenCalled();
+    expect(screen.getByTestId("wtt-hint")).toHaveTextContent('Press Enter to choose "Check my balance", Escape to cancel.');
+    fireEvent.keyDown(sel, { key: "Enter" });
+    expect(input).toHaveValue("Check my balance");
+    expect(send).not.toHaveBeenCalled();
+    rerender(<Chat controlled />);
+    fireEvent.change(sel, { target: { value: "UC9" } });
+    expect(input).toHaveValue("Open a joint account");
+    expect(send).not.toHaveBeenCalled();
   });
   test("a prompt already used reads 'tried'", () => {
     const { picker } = mk();
