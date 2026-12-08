@@ -352,7 +352,8 @@ export default function TopMenu({
           </button>
         )}
         {onReset && (
-          <button type="button" className="tbtn tbtn--squeeze hide-sm" data-testid="reset" data-cat="T5" onClick={onReset} aria-label="Reset the lab" title="Reset the lab"><Icon d={ICONS.reset} /><span className="tbtn__label">Reset</span></button>
+          <button type="button" className="tbtn tbtn--squeeze hide-sm" data-testid="reset" data-cat="T5" onClick={() => { onReset(); // Criterion 25: a Top Menu Reset also starts over in the agent chat when one is wired; the kit hears this event and runs its full Start over (held deny, generation bump, UI + server conversation clears).
+            try { window.dispatchEvent(new CustomEvent("lab:top-menu-reset")); } catch { /* a headless test DOM may not dispatch */ } }} aria-label="Reset the lab" title="Reset the lab"><Icon d={ICONS.reset} /><span className="tbtn__label">Reset</span></button>
         )}
         {extraNode && <span className="top-menu__extra tbtn--lp hide-sm" data-cat="T6">{extraNode}</span>}
         {hasHelpMenu && (
@@ -440,6 +441,22 @@ export default function TopMenu({
               </div>
             )
             : children}
+          {mode && (
+            <div className="pop__row">
+              <span className="section-label" id="sheet-mode">Mode</span>
+              <div className="seg" role="group" aria-labelledby="sheet-mode" data-testid="sheet-mode-seg">
+                <button type="button" aria-pressed={mode.value === "mock"} data-testid="sheet-mode-mock" onClick={() => mode.value !== "mock" && mode.onChange("mock")}>Mock</button>
+                <button
+                  type="button"
+                  aria-pressed={mode.value === "real"}
+                  aria-disabled={mode.realAvailable === false}
+                  data-testid="sheet-mode-real"
+                  title={mode.realAvailable === false ? (mode.realHint || "Real is not configured. Mock keeps working.") : (mode.realHintAlways ? (mode.realHint || undefined) : undefined)}
+                  onClick={() => { if (mode.realAvailable !== false && mode.value !== "real") mode.onChange("real"); }}
+                >Real{mode.realAvailable === false && <Icon d={ICONS.lock} />}</button>
+              </div>
+            </div>
+          )}
           {demoStory && (
             <div className="pop__row">
               <span className="section-label" id="sheet-story">Demo or Story</span>

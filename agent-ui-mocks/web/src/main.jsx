@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import ChatMock from "./mocks/ChatMock";
+import ConsoleMock from "./mocks/ConsoleMock";
 import TabMock from "./mocks/TabMock";
 import FlowMock from "./mocks/FlowMock";
 import BeatMock from "./mocks/BeatMock";
@@ -19,6 +20,6 @@ import "./mocks/mocks.css";
 function Root() {
   const [h, setH] = useState(location.hash);
   useEffect(() => { const f = () => { setH(location.hash); location.reload(); }; window.addEventListener("hashchange", f); return () => window.removeEventListener("hashchange", f); }, []);
-  return h === "#2" ? <TabMock /> : h === "#e" ? <App /> : h === "#flow" ? <FlowMock /> : h === "#beat" ? <BeatMock /> : h === "#diagram" ? <DiagramMock /> : h === "#story" ? <StoryMock /> : <ChatMock />;
+  return h === "#console" ? <ConsoleMock /> : h === "#2" ? <TabMock /> : h === "#e" ? <App /> : h === "#flow" ? <FlowMock /> : h === "#beat" ? <BeatMock /> : h === "#diagram" ? <DiagramMock /> : h === "#story" ? <StoryMock /> : <ChatMock />;
 }
 createRoot(document.getElementById("root")).render(<Root />);
