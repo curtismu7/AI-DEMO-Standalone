@@ -1,5 +1,5 @@
 // Console first (criterion 29, docs/specs/2026-12-07-console-first-standard.md), written before ConsoleViews.
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import ConsoleViews, { nextConsoleStep, startConsoleViewOf } from "./ConsoleViews";
 import ConsumerViews, { AgentSlot } from "./ConsumerViews";
@@ -122,8 +122,10 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     expect(screen.queryByTestId("details-evidence")).toBeNull();
   });
 
-  test("an element that already owns a whole layout is refused instead of nesting placement controllers", () => {
-    const invalid = <AgentRunLayout agent={<AgentSlot />} />;
+  test.each([
+    ["at the root", <AgentRunLayout agent={<AgentSlot />} />],
+    ["inside a wrapper", <main><AgentRunLayout agent={<AgentSlot />} /></main>],
+  ])("an element that already owns a whole layout %s is refused instead of nesting placement controllers", (_where, invalid) => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect(() => fixture({ details: invalid })).toThrow(/must wrap <AgentSlot/);
   });
@@ -147,6 +149,18 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     expect(screen.queryByText("Standard starter")).toBeNull();
     expect(screen.queryByTestId("now-line")).toBeNull();
     expect(document.querySelector('.ca[data-view="panel"] [data-testid="agent-column"]')).toBeTruthy();
+  });
+
+  test("Console keeps Start over and the recovery controls of a real persistent AgentColumn", () => {
+    fixture({ agent: <AgentColumn agent={{ name: "Recovery agent" }} composer={{ kind: "chat", onSubmit: vi.fn() }} /> });
+    expect(screen.getByTestId("start-over")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Fold the agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show details" }));
+    fireEvent.click(screen.getByRole("button", { name: "Console view" }));
+    const restore = screen.getByRole("button", { name: /Show the agent — Recovery agent/ });
+    expect(getComputedStyle(restore.closest('[data-testid="agent-fold"]')).display).not.toBe("none");
+    fireEvent.click(restore);
+    expect(screen.getByTestId("agent-column")).toBeVisible();
   });
 
   test("Classic keeps its site/full-page navigation without losing the agent across views", () => {
@@ -250,8 +264,30 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(screen.getByRole("dialog", { name: /Active token 1/ })).toBeTruthy();
   });
 
+  test("a token pop-out follows the selected step instead of retaining its original token", async () => {
+    const second = [b64({ alg: "HS256", typ: "JWT" }), b64({ iss: "https://second.example", aud: "delegated-orders", sub: "delegated-casey" }), "second-signature"].join(".");
+    const withSecond = [...hops, { ...hops[1], n: 3, kind: "token-exchange", from: "agent", to: "orders", title: "Call orders", request: { body: { grant_type: "client_credentials" } }, response: { body: { access_token: second } } }];
+    const f = fixture({ run: fixtureRun({ hops: withSecond, shown: withSecond, selected: 3 }) });
+    fireEvent.click(screen.getByRole("button", { name: "Pop out token 1" }));
+    let dialog = screen.getByRole("dialog", { name: "Active token 1: Access token" });
+    expect(within(dialog).getByTestId("tokens-detail")).toHaveTextContent("casey");
+    await waitFor(() => expect(within(dialog).getByTestId("tokens-detail")).not.toHaveTextContent('"sub":"delegated-casey"'));
+    fireEvent.click(within(dialog).getByTestId("token-card-2"));
+    expect(f.run.onSelect).toHaveBeenCalledWith(3);
+    dialog = screen.getByRole("dialog", { name: `Active token 2: ${tokensOf(withSecond)[1].role}` });
+    await waitFor(() => expect(within(dialog).getByTestId("tokens-detail")).toHaveTextContent('"sub":"delegated-casey"'));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Step 3: returned as access_token" }));
+    expect(within(dialog).getByTestId("tokens-detail")).toHaveTextContent("delegated-casey");
+    expect(within(dialog).getByRole("cell", { name: "Subject: who the token is about." })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("cell", { name: /^casey$/ })).toBeNull();
+  });
+
   test("Step advances the supplied reveal exactly once and never calls the send handler", () => {
     expect(nextConsoleStep({ hops, live: { done: false, playing: false, paused: true, index: 0, shown: [hops[0]], stepForward: () => {} } })).toBe(true);
+    expect(nextConsoleStep({ hops: [...hops, { ...hops[0], n: 3, verdict: "skip" }, { ...hops[1], n: 4, verdict: "ok" }], live: { done: false, playing: false, shown: [...hops, { n: 3, verdict: "skip" }], stepForward: () => {} } })).toBe(true);
+    // A paused adapter may hide some of the hook's entries, but its revealed cursor must describe that same partial view.
+    expect(nextConsoleStep({ hops: [...hops, { ...hops[0], n: 3 }], live: { done: false, playing: false, revealed: 1, shown: [hops[0]], stepForward: () => {} } })).toBe(true);
+    expect(nextConsoleStep({ hops, live: { done: false, playing: false, revealed: 2, shown: [hops[0]], stepForward: () => {} } })).toBe(false);
     expect(nextConsoleStep({ hops, live: { done: true, playing: false, shown: hops, stepForward: () => {} } })).toBe(false);
     expect(nextConsoleStep({ hops, live: { done: false, playing: false, held: true, shown: [hops[0]], stepForward: () => {} } })).toBe(false);
     const f = fixture({ run: { ...fixtureRun(), live: { shown: [hops[0]], done: false, playing: false, paused: true, index: 0, stepForward: vi.fn() } } });

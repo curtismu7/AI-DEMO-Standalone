@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { Children, isValidElement, useCallback, useEffect, useRef, useState } from "react";
 import ShellBar from "../top-menu/ShellBar.jsx";
 import StepDetailPanel from "../evidence/StepDetailPanel.jsx";
 import ConsumerViews, { AgentSlotProvider } from "./ConsumerViews";
@@ -52,7 +52,7 @@ export function refusalOf(hops = []) {
 
 // Step is an action on the lab's existing reveal controller. No fetch, ask, replay, local hop index or other cursor.
 export const nextConsoleStep = ({ hops = [], live = {} } = {}) =>
-  !live.done && !live.playing && !live.held && (live.shown?.length || 0) < hops.filter((h) => h && h.verdict !== "skip").length && typeof live.stepForward === "function";
+  !live.done && !live.playing && !live.held && (live.revealed ?? live.shown?.length ?? 0) < (live.total ?? hops.length) && typeof live.stepForward === "function";
 
 function ConsolidatedToken({ token, mode, JsonView, onPop }) {
   return (
@@ -95,12 +95,24 @@ function Console({ prompts, busy, onAsk, agent, labId, run, graph }) {
   const evidenceHops = hops.filter((h) => shownIds.has(h.n));
   const refusal = refusalOf(evidenceHops);
   const selectedHop = expanded?.kind === "trace" ? evidenceHops.find((h) => h.n === expanded.id) : null;
-  const selectedToken = expanded?.kind === "token" ? tokensOf(evidenceHops).find((t) => t.id === expanded.id) : null;
+  const selectedToken = expanded?.kind === "token" ? tokensOf(evidenceHops).find((t) => t.idx === expanded.idx) : null;
+  const tokenTokens = tokensOf(evidenceHops);
+  const selectTokenId = (id) => {
+    const token = tokenTokens.find((t) => t.id === id);
+    if (!token) return;
+    setExpanded({ kind: "token", idx: token.idx });
+    select(token.seen[0]?.n);
+  };
+  const selectTokenStep = (n) => {
+    select(n);
+    const next = tokenTokens.find((t) => t.seen.some((s) => s.n === n));
+    if (next) setExpanded({ kind: "token", idx: next.idx });
+  };
   useEffect(() => { setTraceExpanded(null); setExpanded(null); }, [run?.runKey]);
   useEffect(() => {
     if (traceExpanded != null && !shownIds.has(traceExpanded)) setTraceExpanded(null);
     if (expanded?.kind === "trace" && !shownIds.has(expanded.id)) setExpanded(null);
-    if (expanded?.kind === "token" && !tokensOf(evidenceHops).some((t) => t.id === expanded.id)) setExpanded(null);
+    if (expanded?.kind === "token" && !tokensOf(evidenceHops).some((t) => t.idx === expanded.idx)) setExpanded(null);
   }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps -- reset stale overlays when an in-place reveal changes
   const select = (n) => run?.onSelect?.(n);
   const step = nextConsoleStep({ hops, live: run?.live });
@@ -111,7 +123,7 @@ function Console({ prompts, busy, onAsk, agent, labId, run, graph }) {
   const promptGroups = categories.length ? [{ category, items: prompts.filter((p) => p.category === category) }]
     : uncategorised.length ? [{ category: "", items: uncategorised }] : [];
   const tokenCount = tokensOf(evidenceHops).length;
-  const popToken = selectedToken && <TokensView shown={evidenceHops.filter((h) => selectedToken.seen.some((s) => s.n === h.n))} selected={selectedToken.seen[0]?.n} onSelect={select} JsonView={run?.JsonView} />;
+  const popToken = selectedToken && <TokensView shown={evidenceHops} selectedTokenId={selectedToken.id} onSelectToken={selectTokenId} selected={selectedToken.seen[0]?.n} onSelect={selectTokenStep} JsonView={run?.JsonView} />;
   return (
     <main className="console-view" id="main" data-testid="console-view">
       <h1 className="console-title">Agent Console</h1>
@@ -151,7 +163,7 @@ function Console({ prompts, busy, onAsk, agent, labId, run, graph }) {
           <h2 className="console-label">Active Tokens <span className="console-count" aria-label={`${tokenCount} active tokens`}>{tokenCount}</span>{run?.mode === "mock" && <span>MOCK</span>}</h2>
           <div className="console-panel-body">
             {!tokenCount ? <p className="console-empty" data-testid="tokens-empty">{hops.length ? "This run carries no tokens." : "No token has been carried yet. Nothing is fabricated for an empty run."}</p> : (
-              <ol className="console-token__list">{tokensOf(evidenceHops).map((token) => <ConsolidatedToken key={token.id} token={token} mode={run?.mode} JsonView={run?.JsonView} onPop={() => setExpanded({ kind: "token", id: token.id })} />)}</ol>
+              <ol className="console-token__list">{tokensOf(evidenceHops).map((token) => <ConsolidatedToken key={token.id} token={token} mode={run?.mode} JsonView={run?.JsonView} onPop={() => selectTokenId(token.id)} />)}</ol>
             )}
           </div>
         </section>
@@ -162,23 +174,38 @@ function Console({ prompts, busy, onAsk, agent, labId, run, graph }) {
   );
 }
 
+function ownsLayout(root) {
+  return Children.toArray(root).some((child) => isValidElement(child) && (child.type === AgentRunLayout || ownsLayout(child.props?.children)));
+}
+
 // One lab element, one ShellBar, one agent host. All views move that same host; no view owns an AgentColumn.
 // run: { hops (all reported), shown (revealed), live (the lab's useRevealedHops), selected, onSelect,
 //        runKey, JsonView, expectAct, mode: "mock" | "real" }. Everything is derived from the existing run.
 // classic: { site, prompts, user, greeting, story } reuses ConsumerViews unchanged, for a lab that already has it.
 export default function ConsoleViews({ labId, prompts = [], busy = false, onAsk, shellBar = {}, agent, layoutProps = {}, details, overlays = null, run = {}, graph, classic = null }) {
-  if (details && typeof details !== "function" && details.type === AgentRunLayout) throw new Error("ConsoleViews element details must wrap <AgentSlot />, not own an AgentRunLayout");
+  if (details && typeof details !== "function" && ownsLayout(details)) throw new Error("ConsoleViews element details must wrap <AgentSlot />, not own an AgentRunLayout");
   const [view, go] = useConsoleView(labId);
   const [rememberedClassic, setClassicView] = useStartView(labId);
   const classicView = rememberedClassic === "full" ? "full" : "site";
+  const manualStoryView = useRef(null);
   const classicAsk = (text) => { if (!busy) onAsk?.(text); };
   const story = classic?.story;
   // The retained Classic Story is one persistent controller across all three outer views. Only its consumer/full-page target changes.
-  const storyView = (next) => { go(next === "site" || next === "full" ? "classic" : next); if (next === "site" || next === "full") setClassicView(next); };
+  const storyView = (next) => {
+    if (next !== "classic") go(next === "site" || next === "full" ? "classic" : next);
+    if (next === "site" || next === "full") setClassicView(next);
+  };
+  const [openClassic, setOpenClassic] = useState(null);
+  // React treats a bare function passed to a state setter as an updater. Store the opener as a value instead; calling it here would set
+  // Classic's `open` state during this component's layout effect and repeatedly tear down/rebuild the outer Story controller.
+  const registerClassicOpen = useCallback((opener) => setOpenClassic(opener ? () => opener : null), []);
   const auto = useAutoStory({ labId, site: classic?.site, prompts: classic?.prompts, enabled: !!story, overrides: story?.overrides,
-    api: { view: view === "classic" ? classicView : view === "details" ? "details" : "site", setView: storyView, sendPrompt: classicAsk, answerHold: story?.answerHold,
-      runHops: story?.runHops, busy, held: story?.held, mode: story?.mode, modeKnown: story?.modeKnown, open: () => {} } });
+    api: { view: view === "classic" ? classicView : view === "console" ? "console" : view === "details" ? "details" : "site", returnView: manualStoryView.current, setView: storyView, sendPrompt: classicAsk, answerHold: story?.answerHold,
+      runHops: story?.runHops, busy, held: story?.held, mode: story?.mode, modeKnown: story?.modeKnown, open: () => openClassic?.() } });
+  const storyRequested = auto.demoStory?.value === "story";
   const [host, setHost] = useState(null);
+  // Reset on the request, before lazy Story creation: Exit must never inherit a view chosen before this walk.
+  useEffect(() => { if (storyRequested) manualStoryView.current = null; }, [storyRequested]);
   const attach = useCallback((el) => { if (el && host && host.parentNode !== el) el.appendChild(host); }, [host]);
   const slot = <div className="ca-slot" ref={attach} data-testid="ca-agent-slot" />;
   // One stable surface class changes with the view, without changing the agent's React owner.
@@ -187,17 +214,22 @@ export default function ConsoleViews({ labId, prompts = [], busy = false, onAsk,
   const own = shellBar.extra;
   const ownNode = own && typeof own === "object" && "node" in own ? own.node : own;
   const ownSheet = own && typeof own === "object" && "sheet" in own ? own.sheet : null;
+  const visit = (next) => {
+    // Automatic Story movement calls storyView, not this control. Preserve only the visitor's choice for Story Exit.
+    if (storyRequested) manualStoryView.current = next === "classic" ? classicView : next;
+    go(next);
+  };
   const switches = (sheet = false) => <>
-    {view !== "console" && <ViewSwitch sheet={sheet} label="Console view" onSwitch={() => go("console")} title="Back to the Console, same conversation" />}
-    {view !== "details" && <ViewSwitch sheet={sheet} label="Show details" onSwitch={() => go("details")} title="Today’s agent and evidence page, same conversation" />}
-    {classic && view !== "classic" && <ViewSwitch sheet={sheet} label="Classic view" onSwitch={() => go("classic")} title="The lab’s previous assistant, same conversation" />}
+    {view !== "console" && <ViewSwitch sheet={sheet} label="Console view" onSwitch={() => visit("console")} title="Back to the Console, same conversation" />}
+    {view !== "details" && <ViewSwitch sheet={sheet} label="Show details" onSwitch={() => visit("details")} title="Today’s agent and evidence page, same conversation" />}
+    {classic && view !== "classic" && <ViewSwitch sheet={sheet} label="Classic view" onSwitch={() => visit("classic")} title="The lab’s previous assistant, same conversation" />}
   </>;
   const extra = { node: <>{ownNode}{switches()}</>, sheet: <>{ownSheet}{switches(true)}</> };
   const layout = <AgentRunLayout {...layoutProps} labId={layoutProps.labId ?? labId} evidence={view === "details" ? layoutProps.evidence : null}
     agent={placedAgent} />;
   // One provider/layout tree persists across every view. ConsumerViews changes only the supplied page; AgentColumn keeps its consumer context and draft.
-  return <AgentSlotProvider value={host}><ConsumerViews {...classic} onSlotHost={setHost} consumerView={view === "classic" ? classicView : "site"} labId={classic?.labId ?? labId} shellBar={shellBar} agentSlot={slot}
-    onShowDetails={() => go("details")} onClassicView={setClassicView} autoStory={auto} showChrome={false} shellSwitch={extra} busy={busy} onAsk={onAsk} overlays={overlays}
+  return <AgentSlotProvider value={host}><ConsumerViews {...classic} onSlotHost={setHost} onClassicOpen={registerClassicOpen} consumerView={view === "classic" ? classicView : "site"} labId={classic?.labId ?? labId} shellBar={shellBar} agentSlot={slot}
+    onShowDetails={() => go("details")} onClassicView={(next) => { if (storyRequested) manualStoryView.current = next; setClassicView(next); }} autoStory={auto} showChrome={false} shellSwitch={extra} busy={busy} onAsk={onAsk} overlays={overlays}
     externalLayout={layout} externalPage={view === "classic" ? null : <>
       {view === "console" ? <Console prompts={prompts} busy={busy} onAsk={onAsk} labId={labId} agent={slot} run={run} graph={graph} />
         : (typeof details === "function" ? details(slot) : details)}

@@ -215,6 +215,29 @@ describe("the phone sheet holds every tool the bar hides, in the bar's order", (
     expect(want.map((id) => ids.indexOf(id))).toEqual([...want.map((id) => ids.indexOf(id))].sort((a, b) => a - b));
     expect(within(sheet).getByRole("link", { name: "Agent run" })).toHaveAttribute("aria-current", "page");
   });
+
+  it("falls back to the desktop node when a compound extra has an explicit sheet", () => {
+    const onSwitch = vi.fn();
+    const controls = (sheet) => <><button type="button" className="tbtn">Own</button><button type="button" className="tbtn" onClick={onSwitch} data-testid={sheet ? "sheet-view-switch" : "view-switch"}>Show details</button></>;
+    render(<ShellBar brand={{ mark: "P", name: "Poppy demo" }} extra={{ node: controls(false), sheet: controls(true) }} />);
+    fireEvent.click(screen.getByTestId("menu-button"));
+    fireEvent.click(within(screen.getByTestId("menu-sheet")).getByRole("button", { name: "Show details" }));
+    expect(onSwitch).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("menu-sheet")).toBeNull();
+  });
+
+  it("closes on the native activation click with detail 0, as keyboard activation produces it", () => {
+    const onSwitch = vi.fn();
+    const controls = (sheet) => <button type="button" onClick={onSwitch} data-testid={sheet ? "sheet-keyboard-extra" : "keyboard-extra"}>Show details</button>;
+    render(<ShellBar brand={{ mark: "P", name: "Poppy demo" }} extra={{ node: controls(false), sheet: controls(true) }} />);
+    for (const detail of [0, 1]) {
+      fireEvent.click(screen.getByTestId("menu-button"));
+      fireEvent.click(screen.getByTestId("sheet-keyboard-extra"), { detail });
+      expect(onSwitch).toHaveBeenCalledTimes(1);
+      expect(screen.queryByTestId("menu-sheet")).toBeNull();
+      onSwitch.mockClear();
+    }
+  });
 });
 
 describe("legacy TopMenu without ShellBar keeps working", () => {

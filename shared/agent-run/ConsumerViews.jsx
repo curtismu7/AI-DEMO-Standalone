@@ -42,13 +42,19 @@ export function AgentSlot() {
   return <div className="ca-slot" ref={attach} data-testid="ca-agent-slot" />;
 }
 
-export default function ConsumerViews({ labId, site = {}, user, prompts = [], busy = false, onAsk, shellBar = {}, agent, layoutProps = {}, details, overlays = null, greeting, story = null, consumerView: retainedView = null, agentSlot: externalSlot = null, shellSwitch = null, onShowDetails = null, showChrome = true, autoStory = null, onClassicView = null, externalLayout = null, externalPage = null, onSlotHost = null }) {
+export default function ConsumerViews({ labId, site = {}, user, prompts = [], busy = false, onAsk, shellBar = {}, agent, layoutProps = {}, details, overlays = null, greeting, story = null, consumerView: retainedView = null, agentSlot: externalSlot = null, shellSwitch = null, onShowDetails = null, showChrome = true, autoStory = null, onClassicView = null, externalLayout = null, externalPage = null, onSlotHost = null, onClassicOpen = null }) {
   const [ownView, rememberView] = useStartView(labId);
   const setView = onClassicView ? (next) => { if (next === "site" || next === "full") onClassicView(next); } : rememberView;
   // Console supplies Classic's site/full state from its persistent outer controller.
   const view = retainedView || ownView;
   const back = useRef(view === "full" ? "full" : "site"); // the consumer look the visitor left for the details page
   const [open, setOpen] = useState(true);
+  const openClassic = useCallback(() => setOpen(true), []);
+  useLayoutEffect(() => {
+    if (!onClassicOpen) return undefined;
+    onClassicOpen(openClassic);
+    return () => onClassicOpen(null);
+  }, [onClassicOpen, openClassic]);
   const [host] = useState(() => {
     if (typeof document === "undefined") return null;
     const el = document.createElement("div");
