@@ -1,3 +1,5 @@
+> **SUPERSEDED IN PART (owner, 2026-12-08):** what this page says about a Console view, an Agent + Decision panel or a consumer view no longer applies. Labs open on Agent + Evidence: `docs/UI-STANDARD-START-HERE.md`.
+
 # Auto Story: every lab's Story built from its run (criterion 31, proposed)
 
 **Status:** agreed 2026-12-07 (owner answered the five questions below). Build after kit round 6 (A2) and the top-menu change (4b); criterion 31 is added to the final UI standard when the shared code merges.   **Owner:** curtismu7   **Tier:** 2 (colleagues present with Story; 25 labs' walk-throughs change)

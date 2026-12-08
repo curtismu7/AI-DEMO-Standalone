@@ -1,6 +1,8 @@
 # The lab UI standard: start here
 
 > **The layout (owner, 2026-12-08): Agent + Evidence.** Every lab with an agent opens on the **Agent + Evidence** page: the intro line and mode badge, `AgentColumn` docked left, `EvidenceColumn` right (the Decision is in the step detail), and the explainer card below. Do not build a Console view, an Agent + Decision panel or a consumer view. Older Console and consumer-view pages are superseded.
+>
+> **Confirmed (owner, 2026-12-08):** shown Agent + Evidence and Agent + Decision side by side, the owner chose Agent + Evidence, as on Poppy's **Show details** page. A job still building another layout stops and moves to this one. `shared/` kit READMEs that describe `ConsumerViews` are history: this page wins.
 
 ## What it looks like
 
