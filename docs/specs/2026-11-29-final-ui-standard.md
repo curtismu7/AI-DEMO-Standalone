@@ -1,6 +1,7 @@
 # Final UI standard: spec and implementation guide
 
 **Change log**
+- **2026-12-08 (every page explains the subject at the top):** owner, "an explanation of the subject at the top of the page": criterion 31. A short subject line above every console page says what the lab demos and that it is a fixture-backed model, never what the call produced (never fake results). Full page width, in shared CSS.
 - **2026-12-08 (a pick fills and sends):** owner 2026-12-08: criterion 21, a picked prompt lands in the type box and is sent at once, in Agent + Evidence as in the Console. Replaces the fill-only line below.
 - **2026-12-08 (Console first, then Agent + Evidence):** owner: "console is first and then when they hit 'Show details' they see Agent + Evidence. so all apps need both". Criterion 29 follows `docs/specs/2026-12-08-console-then-details.md`. The same day's "Agent + Evidence only" wording was wrong. The consumer view and the Agent + Decision panel stay superseded, and the old `29.default` check stays removed.
 - **2026-12-08 (every new agent uses the dancing Ping waiting mark):** owner: "make sure all new agents using dancing Ping icon while waiting on LLM in agent chat. Add to our standard". Criterion 21's existing waiting rule is now explicit in `docs/HANDOFF-TEMPLATE.md` rule 18, `docs/UI-STANDARD-START-HERE.md`, both shared kits' adoption docs and a canonical conformance test. New or forked agents vendor the complete kit and official logo; existing labs get it through their ordinary re-vendor/conversion, not a fleet-wide rewrite. Contract: `docs/specs/2026-12-08-agent-waiting-ping-standard.md`.
@@ -248,6 +249,14 @@ Every lab tells one run as a story a room can follow: the chat asks, the flow sh
     - **How it is checked.** Statically by criterion 28 in `scripts/check-agent-standard.mjs` (the kit version, banned components, the extra allowlist, lab bar CSS, a second theme control). In the browser at 1600, 1100, 900, 600 and 375 in both themes: order, types, height, one row, no red control.
 
 29. **Console first, Show details opens Agent + Evidence** (owner, 2026-12-08). Every lab with an agent opens on the Console; Show details opens the Agent + Evidence page (criteria 24 to 26) on the same run. Both come from the shared kit, never by hand. Rules: `docs/specs/2026-12-08-console-then-details.md`.
+
+31. **Every page explains its subject at the top** (owner, 2026-12-08). Above any page's content sits a short, explicit **what the subject is** line, not a marketing tagline: the reader knows what Model Armor is before reading a run. The shared pattern is a single line above the page intro:
+    - **Subject line:** one short sentence naming what this lab demos (e.g. `Model Armor: a content inspector for prompts and responses.`).
+    - **One follow-on clause** explaining what it does for this lab (reports findings such as prompt injection, sensitive data, harmful content or a malicious URL; the key's policy decides). Mark what is simulated explicitly (e.g. this lab models the behavior with fixed rules and UNVERIFIED detection, not Google Cloud Model Armor).
+    - **Full width of the page.** The subject + intro share the `.page-head` grid with `width: 100%` (never capped to the chat column), so reading them explains the subject to a new visitor without scrolling or clicking anything.
+    - **Not a fake result preview.** No fabricated "Model Armor said X" claims; the subject line describes what the lab is, not the outcome of a call.
+    - Implementation: a `SUBJECT` const in the lab's App that renders in plain text above the page intro on the Console and Agent + Evidence pages (criterion 29), with the lab's own cast subject where applicable. Honour all themes, widths and readout rules already in this spec.
+
 
 ### Unhappy paths (each needs a test or a recorded browser check)
 - **Zero hops** (before the first run): the Flow view shows its starter line ("The flow draws here, hop by hop, when the agent runs"), with no canvas errors.
