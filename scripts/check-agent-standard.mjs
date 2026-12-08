@@ -328,9 +328,13 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
     const kit24 = kitVersionRow('24.kit', history, lab, kitDirs['agent-run'], 'agent-run', MARK_24);
     const layouts = tags('AgentRunLayout');
     const columns = tags('AgentColumn');
+    // ConsumerViews is the criterion-29 view adapter: it renders the kit's one AgentRunLayout around the agent and evidence.
+    // Accept that composition instead of making a lab mount a second, disconnected layout to satisfy this static check.
+    const consumerViews = tags('ConsumerViews');
     const r24 = [kit24,
       layouts.length ? { status: 'PASS', check: '24.layout', msg: 'renders the kit AgentRunLayout', where: `${rel(lab, layouts[0].f)}:${layouts[0].line}` }
-        : { status: 'FAIL', check: '24.layout', msg: 'no lab file renders <AgentRunLayout> imported from the kit: no resize, float, own window or Put back' },
+        : consumerViews.length ? { status: 'PASS', check: '24.layout', msg: 'renders the kit AgentRunLayout through ConsumerViews', where: `${rel(lab, consumerViews[0].f)}:${consumerViews[0].line}` }
+          : { status: 'FAIL', check: '24.layout', msg: 'no lab file renders <AgentRunLayout> or <ConsumerViews> imported from the kit: no resize, float, own window or Put back' },
       ...cssHits('24.css', CSS_24, 'lab CSS restyles the agent placement UI')];
     if (!r24.some((r) => r.check === '24.css')) r24.push({ status: 'PASS', check: '24.css', msg: 'no lab CSS on the placement UI' });
     // The kit's ConsumerViews imports ../story/useAutoStory.js (auto Story, A4): a lab that vendors agent-run without shared/story fails its build.

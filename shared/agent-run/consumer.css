@@ -15,6 +15,8 @@
   --ca-page-chrome: 140px;     /* header + back bar above the full-page chat */
   --ca-panel-w: min(420px, calc(100vw - var(--s-6)));
   --ca-panel-h: min(680px, calc(100dvh - 104px));  /* stays below the header (104px = bar + gap) */
+  --ca-shell-bottom: 104px;    /* ConsumerViews replaces this with the measured shell bottom for the phone panel */
+  --ca-panel-inset: var(--s-5); /* the corner panel's viewport inset */
 }
 
 
@@ -88,7 +90,7 @@
 .site button:focus-visible, .ca-page button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 /* ---------- the corner panel and its launcher (criterion 29.5): below the header, full screen under 600px ---------- */
-.site-panel { position: fixed; right: var(--s-5); bottom: var(--s-5); z-index: var(--z-dock); width: var(--ca-panel-w); height: var(--ca-panel-h);
+.site-panel { position: fixed; right: var(--ca-panel-inset); bottom: var(--ca-panel-inset); z-index: var(--z-dock); width: var(--ca-panel-w); height: var(--ca-panel-h);
   display: flex; flex-direction: column; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-1); }
 .site-panel[hidden] { display: none; }
 /* Wide screens: the page makes room for the open panel, so nothing on it sits under the panel. */
@@ -100,8 +102,10 @@
 .site-icon:hover { background: color-mix(in srgb, var(--on-box) 14%, transparent); }
 .site-icon:focus-visible { outline: 3px solid var(--on-box); outline-offset: -3px; }
 .site-panel__body { flex: 1; min-height: 0; display: flex; }
-.site-launcher { position: fixed; right: var(--s-5); bottom: var(--s-5); z-index: var(--z-dock); width: var(--ca-launcher); height: var(--ca-launcher); display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--r-pill); background: var(--accent-gradient); color: var(--on-accent); box-shadow: var(--shadow-1); }
-@media (max-width: 599px) { .site-panel { inset: 0; width: auto; height: auto; border-radius: 0; z-index: var(--z-modal); } }
+.site-launcher { position: fixed; right: var(--ca-panel-inset); bottom: var(--ca-panel-inset); z-index: var(--z-dock); width: var(--ca-launcher); height: var(--ca-launcher); display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--r-pill); background: var(--accent-gradient); color: var(--on-accent); box-shadow: var(--shadow-1); }
+@media (max-width: 599px) { .site-panel { top: var(--ca-shell-bottom); right: 0; bottom: 0; left: 0; width: auto; height: auto; border-radius: 0; z-index: var(--z-dock); } }
+/* The ShellBar and its phone sheet sit above the page's docked assistant. Only ConsumerViews has this adjacent bar. */
+.shell-bar:has(+ .ca-view) { z-index: var(--z-modal); }
 
 /* the same agent inside the panel: fill it, compact */
 .ca[data-view="panel"] { flex: 1; min-height: 0; display: flex; }
@@ -113,5 +117,6 @@
 .ca[data-view="panel"] .turn__said { max-width: 85%; }
 .ca[data-view="panel"] .agentcol__dock { padding: var(--s-1h) var(--s-2h) var(--s-2h); }
 .ca-slot { display: contents; }
+.ca-view { overflow-anchor: none; } /* moving the one agent between views must not adjust window scroll */
 .ca[data-view="clean"] .ca-slot { display: block; }
 

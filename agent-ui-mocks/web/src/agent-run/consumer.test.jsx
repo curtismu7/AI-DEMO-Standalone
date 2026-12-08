@@ -14,6 +14,8 @@ import useChatResume from "./useChatResume";
 import { clearChat, loadChat, MAX_BYTES, MAX_TURNS, saveChat } from "./chatResume";
 import { labKey, stepsKey } from "./agentPlacement";
 import { ConsumerViewContext } from "./consumerView";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 
 const LAB = "/test-lab/";
 const JWT = ["eyJhbGciOiJSUzI1NiJ9", "eyJzdWIiOiJhbGV4In0", "c2lnbmF0dXJl"].join("."); // built from parts so no secret scanner reads a literal token (labs run gitleaks on commit)
@@ -99,6 +101,21 @@ describe("SiteHome (29.4, 29.5)", () => {
     fireEvent.click(screen.getByTestId("site-launcher"));
     expect(screen.getByTestId("site-panel")).toBeVisible();
     expect(screen.queryByTestId("site-launcher")).toBeNull();
+  });
+  test("the phone panel leaves the ShellBar reachable, observing its height rather than covering it", () => {
+    const css = readFileSync(path.join(process.cwd(), "src/agent-run/consumer.css"), "utf8");
+    expect(css).not.toMatch(/@media \(max-width: 599px\) \{ \.site-panel \{ inset: 0/);
+    expect(css).toMatch(/\.site-panel \{ top: var\(--ca-shell-bottom\); right: 0; bottom: 0;.*z-index: var\(--z-dock\)/);
+    expect(css).toMatch(/\.shell-bar:has\(\+ \.ca-view\) \{ z-index: var\(--z-modal\); \}/);
+    expect(css).toMatch(/\.ca-view \{ overflow-anchor: none; \}/);
+    expect(css).not.toMatch(/\.ca-page__bar \{ padding-top: var\(--ca-shell-bottom/);
+    globalThis.ResizeObserver = class { constructor(fn) { this.fn = fn; } observe() {} disconnect() {} };
+    render(<ViewsLab />);
+    const observed = document.querySelector(".shell-bar");
+    observed.getBoundingClientRect = () => ({ top: 0, height: 64 });
+    vi.spyOn(document.documentElement.style, "setProperty");
+    window.dispatchEvent(new Event("resize"));
+    expect(document.documentElement.style.setProperty).toHaveBeenCalledWith("--ca-shell-bottom", "64px");
   });
   test("a busy agent: site buttons send nothing", () => {
     const ask = vi.fn();
@@ -432,6 +449,14 @@ describe("AgentColumn, kit round 6", () => {
     fireEvent.click(screen.getByTestId("start-over"));
     expect(sessionStorage.getItem(labKey("chat", LAB))).toBeNull();
   });
+  test("the full-page phone geometry follows the observed header, including an expanded Menu", () => {
+    render(<ViewsLab />);
+    fireEvent.click(screen.getByTestId("site-expand"));
+    expect(screen.getByTestId("ca-back-to-site")).toBeInTheDocument();
+    vi.spyOn(document.documentElement.style, "setProperty");
+    window.dispatchEvent(new Event("resize"));
+    expect(document.documentElement.style.setProperty).toHaveBeenCalledWith("--ca-shell-bottom", expect.stringMatching(/^\d+px$/));
+  });
   test("the control-panel slot sits in the dock above the chips and the composer (29.10)", () => {
     render(<AgentColumn agent={agent} turns={[turn]} panel={<p>controls</p>} chips={{ label: "Try", items: [{ id: 1, text: "c", onPick() {} }] }} composer={{ kind: "chat", onSubmit() {} }} />);
     const slot = screen.getByTestId("agent-panel-slot");
@@ -460,7 +485,7 @@ describe("AgentColumn, kit round 6", () => {
 // A lab in miniature on ConsumerViews: one agent element, a run counter standing in for the run POST, a mount counter for the agent.
 let mounts = 0;
 function Counted() { useEffect(() => { mounts += 1; }, []); return null; }
-function ViewsLab({ details, onRun = () => {}, overlays = null }) {
+function ViewsLab({ details, onRun = () => {}, overlays = null, ownExtra = null }) {
   const [turns, setTurns] = useState([]);
   const ask = (text) => { onRun(text); setTurns((x) => [...x, { id: x.length + 1, you: text, text: `Answer to ${text}`, outcome: "PERMIT", steps: [H(1)] }]); };
   const agentEl = (
@@ -469,7 +494,7 @@ function ViewsLab({ details, onRun = () => {}, overlays = null }) {
   );
   return (
     <ConsumerViews labId={LAB} site={site} user="alex" prompts={prompts} onAsk={ask} agent={agentEl}
-      shellBar={{ brand: { mark: "PA", name: "PingAir" }, theme: { value: "light", onChange() {} } }}
+      shellBar={{ brand: { mark: "PA", name: "PingAir" }, theme: { value: "light", onChange() {} }, extra: ownExtra }}
       layoutProps={{ labId: LAB, onStartOver: () => setTurns([]), evidence: <aside data-testid="evidence">five views</aside> }}
       details={details || ((slot) => <main data-testid="details-page"><h1>Details</h1>{slot}</main>)} overlays={overlays} />
   );
@@ -553,6 +578,29 @@ describe("ConsumerViews (29.1-29.3)", () => {
     expect(run).toHaveBeenCalledTimes(1);
     expect(mounts).toBe(1);
   });
+  test("returning from details restores the top of the consumer page instead of keeping details' scroll offset", () => {
+    const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    render(<ViewsLab />);
+    scroll.mockClear();
+    fireEvent.click(screen.getByTestId("extra-view-switch"));
+    expect(scroll).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("extra-view-switch"));
+    expect(scroll).toHaveBeenCalledWith(0, 0);
+  });
+  test("a lab opens details through navigationRef, without clicking a hidden DOM control", () => {
+    const navigationRef = { current: null };
+    render(<ConsumerViews labId={LAB} site={site} user="alex" prompts={prompts} onAsk={() => {}} navigationRef={navigationRef}
+      agent={<AgentColumn agent={agent} turns={[]} composer={{ kind: "chat", onSubmit() {} }} />}
+      shellBar={{ brand: { mark: "PA", name: "PingAir" } }} layoutProps={{ labId: LAB }} details={(slot) => <main data-testid="lab-details">{slot}</main>} />);
+    expect(navigationRef.current).toBeTypeOf("function");
+    act(() => navigationRef.current("details"));
+    expect(screen.getByTestId("lab-details")).toContainElement(screen.getByTestId("agent-column"));
+    expect(screen.getByTestId("extra-view-switch")).toHaveTextContent("Consumer view");
+    act(() => navigationRef.current("full"));
+    expect(screen.getByTestId("agent-column").closest('.ca[data-view="clean"]')).not.toBeNull();
+    act(() => navigationRef.current("not-a-view"));
+    expect(screen.getByTestId("agent-column").closest('.ca[data-view="clean"]')).not.toBeNull();
+  });
   test("a lab's own shellBar.extra is kept beside the view switch, in the row and in the sheet (review: it was dropped)", () => {
     for (const extra of [{ node: <button type="button" data-testid="lab-extra">Run log</button>, sheet: <button type="button" data-testid="lab-extra-sheet">Run log</button> }, <button type="button" data-testid="lab-extra">Run log</button>]) {
       const { unmount } = render(
@@ -567,6 +615,25 @@ describe("ConsumerViews (29.1-29.3)", () => {
       if (extra.sheet) expect(screen.getByTestId("lab-extra-sheet")).toBeInTheDocument();
       unmount();
     }
+  });
+  test("phone Menu view switches close the Menu before navigating, including the lab's own sheet extra", () => {
+    const own = vi.fn();
+    render(<ViewsLab ownExtra={{ node: <button>Approvals</button>, sheet: <button data-testid="lab-extra-sheet" onClick={own}>Approvals</button> }} />);
+    fireEvent.click(screen.getByTestId("menu-button"));
+    fireEvent.click(screen.getByTestId("lab-extra-sheet"));
+    expect(own).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("navigation", { name: "Menu" })).toBeNull();
+    fireEvent.click(screen.getByTestId("menu-button"));
+    fireEvent.click(screen.getByTestId("extra-view-switch-sheet"));
+    expect(screen.queryByRole("navigation", { name: "Menu" })).toBeNull();
+    expect(screen.getByTestId("details-page")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("extra-view-switch"));
+    fireEvent.click(screen.getByTestId("site-expand"));
+    fireEvent.click(screen.getByTestId("menu-button"));
+    fireEvent.click(screen.getByTestId("extra-view-switch-sheet"));
+    expect(screen.queryByRole("navigation", { name: "Menu" })).toBeNull();
+    fireEvent.click(screen.getByTestId("extra-view-switch"));
+    expect(screen.getByTestId("ca-back-to-site")).toBeInTheDocument();
   });
   test("the view switch is the bar's one extra, neutral, in the row and in the phone sheet", () => {
     render(<ViewsLab />);

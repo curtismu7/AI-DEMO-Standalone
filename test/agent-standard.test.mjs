@@ -363,6 +363,8 @@ export default function App({ s }) {
   const both = lab28((x) => { kit(x); x.app(() => `import ShellBar from "./top-menu/ShellBar.jsx";\n${CV_APP}export const Extra = () => <ShellBar brand={{ mark: "X", name: "X" }} />;\n`); });
   assert.equal(status(both, '28.bar'), 'FAIL');
   assert.match(rows(both, '28.bar').find((r) => r.status === 'FAIL').msg, /second bar|ConsumerViews already/);
+  // The one kit ConsumerViews renders AgentRunLayout itself (criterion 29). A lab must not mount a second layout around its details slot.
+  assert.equal(status(viaViews, '24.layout'), 'PASS', JSON.stringify(rows(viaViews, '24.layout')));
 });
 
 test('28.extra: an allowlisted extra passes; a banned, unlisted, select or primary extra fails; children fail', () => {
