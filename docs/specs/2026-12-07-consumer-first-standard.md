@@ -1,5 +1,7 @@
 # Consumer-first agent: the UI standard (criterion 29)
 
+> **SUPERSEDED 2026-12-07 by `2026-12-07-console-first-standard.md`.** Do not build from this page.
+
 **Status:** agreed 2026-12-07 (owner). Standard only: the shared kit does not have it yet (kit round 6), and no lab is held to it until that round merges and the lab re-vendors it.
 **Owner:** curtismu7. **Extends:** the final UI standard, `docs/specs/2026-11-29-final-ui-standard.md`, as its criterion 29. Criteria 1 to 28 still apply, including the Agent + Evidence conversion (24 to 26) and the one top menu (28).
 **Console amendment:** `docs/specs/2026-12-08-agent-decision-console.md` supersedes the later four-column/diagram-led Console interpretation with Agent + Decision primary and collapsed supporting evidence. It does not remove the retained Classic consumer view or change full Details.

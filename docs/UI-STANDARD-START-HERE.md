@@ -1,5 +1,7 @@
 # The lab UI standard: start here
 
+> **Changed 2026-12-07:** labs open on the **Console** view, not the consumer view. Read `docs/specs/2026-12-07-console-first-standard.md` and `docs/HANDOFF-2026-12-07-console-view.md`; they win over anything below about the consumer view.
+
 One page that points to every part of the current lab UI standard: the consumer view, the agent, the evidence views with the decision, Story and recorded runs. Hand this file to a building agent (Kimi or Claude) as the standard. A lab-specific handoff can add work, but where this page and the rules it links to disagree, the linked rule wins: this page only points.
 
 All paths are in `/Users/cmuir/Development/AI-DEMO-Standalone`, on `main`.
@@ -27,7 +29,7 @@ The parts most labs touch:
 | Part | What it is | Rule | Code (vendored) |
 |---|---|---|---|
 | **Consumer view** | The page opens on the lab's site with the agent in a corner panel. Expand gives the full-page chat; Show details gives the Agent + Evidence page on the same run. One agent, never two. | Criterion 29; `docs/specs/2026-12-07-consumer-first-standard.md` (29.1 to 29.11); rulebook rule 32; template rule 17 | `shared/agent-run` `ConsumerViews`, from current main; lab data in `web/src/site.js` |
-| **Agent column** | It is docked by default and can be resized, floated or opened in its own window. It is a chat (criterion 21). It has Show each step, off by default (29.7), and Start over, which denies a held call first. | Criteria 20, 21, 24, 25 | `shared/agent-run` `AgentColumn` |
+| **Agent column** | It is docked by default and can be resized, floated or opened in its own window. It is a chat (criterion 21): one All prompts drop-down and no chips; a pick fills the type box and Send sends it; the reply shows the result asked for (rollout: `docs/PLAN-2026-12-08-prompt-fill-rollout.md`). It has Show each step, off by default (29.7), and Start over, which denies a held call first. | Criteria 20, 21, 24, 25 | `shared/agent-run` `AgentColumn` |
 | **Evidence views** | Sequence (the default), Movie reel, Topology, Tokens and Flow, plus a Run record toggle, off by default. Each step is coloured by its sender's lane. In a lab whose agent calls tools through a gateway, every tool call passes through the gateway lane. | Criteria 13, 14, 19, 22, 23, 26; `docs/specs/2026-12-06-lane-colour-topology-flow.md` | `shared/agent-run` `EvidenceColumn`, `FlowView`; `shared/diagram-kit`; `shared/hop-detail` |
 | **Decision (step detail)** | Click a step to see its call line and the key facts, **Answered by** and **Decided by**, when the step has them. The **Decision** section gives the outcome word, who decided and the reasons. Each token is decoded under its own pane. | Criterion 26, step-detail bullet; `docs/specs/2026-12-07-step-detail-shared-facts.md` | `shared/evidence/StepDetailPanel.jsx` |
 | **Honest outcomes** | A status is a word plus a shape. Red is used only for the primary action and for a deny. A fail-open reads "Not checked". A person's decision (a hold) is never hidden. The mode shown is the mode that runs. | Criteria 3, 4, 15, 17, 18, 20, 24 | `shared/standalone-ui.css` tokens |
