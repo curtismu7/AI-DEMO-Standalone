@@ -119,7 +119,7 @@ function layout(cast, columns = null) {
 // The Console follows the owner-approved request-flow reference: spacious actor cards, secondary actors below,
 // and run-derived operation labels. The existing run remains the only source of actors and routes.
 // Diagram captions are deliberately short enough to read at a phone fit; Trace and Details retain h.title.
-const diagramCaption = (hop) => ({ prompt: "Ask", "poppy-discovery": "Discover", par: "Push", "redirect-sign-in": "Sign in", "code-exchange": "Token", "poppy-session-call": "Signed call", "agent-reply": "Answer" }[hop.kind] || hop.title);
+export const diagramCaption = (hop, allowHopLabel = false) => ({ prompt: "Ask", "poppy-discovery": "Discover", par: "Push", "redirect-sign-in": "Sign in", "code-exchange": "Token", "poppy-session-call": "Signed call", "agent-reply": "Answer" }[hop.kind] || (allowHopLabel && hop.label) || hop.title);
 const consoleActorLabel = (id, real) => actorOf(id, real).label;
 // Generic actor roles work for every lab; a supplied graph owns its domain-specific labels.
 const consoleActorRole = (id) => ({ browser: "Your browser", agent: "Your agent", api: "Resource server", idp: "Sign-in & tokens" }[id] || "Run actor");
@@ -180,6 +180,13 @@ export function consoleRoute(hop, compact, steps = [], phone = false) {
     if (pair === "agent>browser" && kind === "agent-reply") return { s: "l", t: "r", straight: true };
     if (pair === "agent>idp" && kind === "par") return { s: "l", t: "r", straight: true };
     if (pair === "agent>idp" && kind === "code-exchange") return { s: "l", t: "t", straight: true };
+    // A generic two-actor protocol can repeat a request/response pair many times. Rank by the
+    // already drawn prefix's n; unrevealed future hops cannot move an existing corridor.
+    if (new Set(steps.flatMap((step) => [step.from, step.to])).size === 2) {
+      const rank = steps.filter((step) => step.n < hop.n && [hop.from, hop.to].includes(step.from) && [hop.from, hop.to].includes(step.to)).length;
+      const side = rank % 2 === 0 ? "t" : "b";
+      return { s: side, t: side, sag: (phone ? 20 : 44) + Math.floor(rank / 2) * (phone ? 16 : 32) };
+    }
   }
   return null;
 }
@@ -257,16 +264,19 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
   const canvas = useContainerFit(fit);
   const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   const cast = useMemo(() => actorsIn(hops), [hops]);
+  const steps = useMemo(() => hops.filter((h) => h.from !== h.to && h.verdict !== "skip"), [hops]);
+  // Only generic two-actor runs use operation labels (tools/list etc.). Other labs' narrative
+  // labels belong to evidence, not multi-actor captions (delegation consent, token exchanges).
+  const shortHopLabels = !graph && new Set(steps.flatMap((h) => [h.from, h.to])).size === 2;
   const g = useMemo(() => {
     const base = graphWithRunHops(graph, hops) || {
       nodes: cast.map((id) => ({ id, label: fitRoutes ? consoleActorLabel(id, ranReal(hops, id)) : actorOf(id, ranReal(hops, id)).label, group: actorOf(id).lane })),
-      edges: hops.filter((h) => h.from !== h.to && h.verdict !== "skip").map((h) => ({ source: h.from, target: h.to, label: `${h.n}. ${fitRoutes ? diagramCaption(h) : h.title}`, hop: h })),
+      edges: hops.filter((h) => h.from !== h.to && h.verdict !== "skip").map((h) => ({ source: h.from, target: h.to, label: `${h.n}. ${fitRoutes ? diagramCaption(h, shortHopLabels) : h.title}`, hop: h })),
     };
     return base;
-  }, [graph, cast, hops, fitRoutes]);
+  }, [graph, cast, hops, fitRoutes, shortHopLabels]);
   // A future edge can describe geometry, but its request/response and labels are not evidence until its hop is shown.
   const passportGraph = futureEdges ? { ...g, edges: g.edges.map((edge) => ({ ...edge, hop: shown.some((s) => s.n === edge.hop?.n) ? edge.hop : null, label: shown.some((s) => s.n === edge.hop?.n) ? edge.label : null })) } : g;
-  const steps = useMemo(() => hops.filter((h) => h.from !== h.to && h.verdict !== "skip"), [hops]);
   const supplied = g.nodes.some((n) => n.x != null && n.y != null);
   const elkKey = `${g.nodes.map((n) => n.id).join("\0")}|${pairsOf(g.edges).map((e) => `${e.source}>${e.target}`).join(" ")}`;
   const placeAll = () => {
@@ -370,7 +380,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
       markerEnd: { type: MarkerType.ArrowClosed, color: revealed ? stroke : "var(--console-unused-edge)" },
     };
   });
-  const labels = drawn.map(({ h, i }, k) => ({ id: `h${h.n}`, text: futureEdges && !seenSet.has(h.n) ? "" : fitRoutes ? diagramCaption(h) : `${h.n}. ${h.title}`, source: h.from, target: h.to, sourceHandle: edges[k].sourceHandle, targetHandle: edges[k].targetHandle, sag: routes[k].sag, active: (!futureEdges || seenSet.has(h.n)) && nowN === h.n, dim: futureEdges && !seenSet.has(h.n), style: { "--lane": futureEdges && !seenSet.has(h.n) ? "var(--console-unused-edge)" : fitRoutes ? consoleStroke(h, compact) : stepStroke(h) }, at: phone && fitRoutes ? phoneLabelAt(h, steps, supplied) : undefined, prefer: routes[k].sag ? 0 : isReply(steps, i) ? 16 : hasReply(steps, i) ? -16 : 0 }));
+  const labels = drawn.map(({ h, i }, k) => ({ id: `h${h.n}`, text: futureEdges && !seenSet.has(h.n) ? "" : fitRoutes ? diagramCaption(h, shortHopLabels) : `${h.n}. ${h.title}`, source: h.from, target: h.to, sourceHandle: edges[k].sourceHandle, targetHandle: edges[k].targetHandle, sag: routes[k].sag, active: (!futureEdges || seenSet.has(h.n)) && nowN === h.n, dim: futureEdges && !seenSet.has(h.n), style: { "--lane": futureEdges && !seenSet.has(h.n) ? "var(--console-unused-edge)" : fitRoutes ? consoleStroke(h, compact) : stepStroke(h) }, at: phone && fitRoutes ? phoneLabelAt(h, steps, supplied) : undefined, prefer: routes[k].sag ? 0 : isReply(steps, i) ? 16 : hasReply(steps, i) ? -16 : 0 }));
   const actions = useMemo(() => ({
     open: (id) => setOpen(id), close: () => setOpen(null),
     link: (id) => { const u = new URL(window.location.href); u.searchParams.set("box", id); return u.toString(); },
