@@ -56,8 +56,11 @@ export function refusalOf(hops = []) {
 }
 
 // Step is an action on the lab's existing reveal controller. No fetch, ask, replay, local hop index or other cursor.
-export const nextConsoleStep = ({ hops = [], live = {} } = {}) =>
-  !live.done && !live.playing && !live.held && (live.revealed ?? live.shown?.length ?? 0) < (live.total ?? hops.length) && typeof live.stepForward === "function";
+export const nextConsoleStep = ({ hops = [], live = {} } = {}) => {
+  const revealed = live.revealed ?? live.shown?.length ?? 0;
+  return !live.done && !live.playing && !live.held && revealed < (live.total ?? hops.length)
+    && hops.slice(revealed).some((hop) => hop?.verdict !== "skip") && typeof live.stepForward === "function";
+};
 
 function ConsolidatedToken({ token, mode, JsonView, onPop }) {
   return (

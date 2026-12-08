@@ -74,7 +74,49 @@ Going from one agent demo to another, the agent interface is the same: same colu
 - A lab's own panels go in `EvidenceColumn` children and show only what really ran (never a skipped hop's data).
 - Mock and Real: the hops come from the engine in either mode; the Mock/Real toggle stays in the header (rules 19, 26).
 
-## Consumer first (criterion 29, kit round 6)
+## Console first, then Agent + Evidence (2026-12-08)
+
+`ConsoleViews` opens the four-panel Console first: request-flow diagram, Preset prompts, the lab's Chat, Agent activity and Active tokens. **Show details** opens the unchanged `AgentColumn` + `EvidenceColumn` UI, including all five evidence views and its Decision. `AgentSlot.jsx` and one persistent host preserve the same mounted agent, conversation, draft and run; this is a separate two-destination shell, not a new routing mode in `ConsumerViews`.
+
+Re-vendor `agent-run/`, `evidence/` and `top-menu/`, apply each manifest's re-pin command, and copy `web/public/branding/ping-identity.svg` from the mock harness. Keep `shared/story` beside `agent-run` only when the lab already uses `ConsumerViews`; Console itself does not import Story or the consumer routing.
+
+```jsx
+import ConsoleViews, { nextConsoleStep } from "./agent-run/ConsoleViews.jsx";
+import AgentColumn from "./agent-run/AgentColumn.jsx";
+import EvidenceColumn from "./agent-run/EvidenceColumn.jsx";
+
+const live = useRevealedHops({ hops, runKey });
+const ask = (text) => send(text); // the lab's existing Mock or Real engine
+const agent = <AgentColumn agent={agentInfo} turns={turns} live={live}
+  composer={{ kind: "chat", value: draft, onChange: setDraft,
+    onSubmit: () => ask(draft), running: busy, history,
+    step: {
+      disabled: !nextConsoleStep({ hops, live }),
+      onStep: () => live.stepForward(),
+      title: "Reveal one entry from the current run; sends nothing",
+    } }} />;
+return <ConsoleViews labId={LAB_ID} busy={busy}
+  prompts={prompts} usedPrompts={history}
+  onFill={setDraft} onAsk={ask} /* presets call onFill ONLY; Send calls onAsk */
+  agent={agent}
+  shellBar={{ brand, mode, onModeChange, onReset, theme, onThemeChange }}
+  run={{ hops, shown: live.shown, live, selected, onSelect: setSelected,
+    runKey, JsonView, mode }} /* mode is the actual /api/info mode, "mock" or "real" */
+  layoutProps={{ labId: LAB_ID, onStartOver, denyHeld, heldAt,
+    evidence: <EvidenceColumn hops={hops} shown={live.shown} flowControls={live}
+      selected={selected} onSelect={setSelected} JsonView={Json} /* all five views, Decision */ /> }}
+  details={(slot) => <>{/* existing page tabs / panels */}{slot}</>}
+  overlays={overlays}
+  intro={{ title, summary, steps, apis }} />; // optional, all lab-supplied
+```
+
+`nextConsoleStep({ hops, live })` from `ConsoleViews.jsx` gates Step to a paused existing run with another entry to reveal. Do not add a separate reveal controller or a second Step button: `composer.step` renders Step beside Send. The optional details element form is `<main><AgentSlot /></main>`, not a second `AgentRunLayout`; `details` must not own a layout. `shellBar.extra` may supply `{ node, sheet }` (or a node), and remains ahead of the two destination controls. `shellBar.onReset` owns Start over in the Console header, as in the existing shell. `run` and `composer` are the same objects for both destinations: do not clear or reconstruct state on a view change.
+
+**Preset behavior conflict (2026-12-08):** this branch implements the requested **fill only, then Send** contract. `docs/specs/2026-12-08-console-then-details.md` on current `main` instead says preset click auto-submits. That wording is deliberately left unchanged here; the owner must resolve which behavior becomes standard before lab adoption. The optional `onFill` callback is therefore the only callback a preset invokes.
+
+Mock fixture coverage and Real-mode rendering use recorded/stubbed hops only; the kit never invents a live hop or token. This PR does not perform a live-tenant check or adopt the shell into a lab.
+
+## Consumer first (criterion 29, kit round 6; retained API)
 
 Spec: `docs/specs/2026-12-07-consumer-first-standard.md`; build handoff: `docs/HANDOFF-2026-12-07-consumer-agent-ui.md`. The page opens on the lab's **site**
 with the ONE agent in a corner panel; **Expand** gives the full page; **Show details** gives today's Agent + Evidence page on the same conversation and run.

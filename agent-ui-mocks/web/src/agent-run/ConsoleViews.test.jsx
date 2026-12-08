@@ -1137,6 +1137,17 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(f.run.live.stepForward).toHaveBeenCalledTimes(1);
     expect(f.onAsk).not.toHaveBeenCalled();
   });
+  test("Step never invokes the lab callback while disabled, and trailing skipped entries do not enable it", () => {
+    const skipped = { ...hops[0], n: 3, verdict: "skip" };
+    expect(nextConsoleStep({ hops: [...hops, skipped], live: { done: false, playing: false, paused: true, index: 1, shown: hops, stepForward: () => {} } })).toBe(false);
+    expect(nextConsoleStep({ hops: [...hops, skipped, { ...hops[0], n: 4 }], live: { done: false, playing: false, paused: true, index: 1, shown: hops, stepForward: () => {} } })).toBe(true);
+    const f = fixture({ run: { ...fixtureRun(), live: { shown: hops, done: false, playing: true, paused: false, index: 1, stepForward: vi.fn() } }, composerStep: true });
+    const step = within(screen.getByTestId("composer-input").closest("form")).getByRole("button", { name: "Step", exact: true });
+    expect(step).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(step);
+    expect(f.run.live.stepForward).not.toHaveBeenCalled();
+    expect(f.onAsk).not.toHaveBeenCalled();
+  });
 });
 
 describe("empty, error and narrow-view contracts", () => {
