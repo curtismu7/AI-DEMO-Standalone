@@ -27,6 +27,30 @@ Reference (layout and behaviour only; copy no names, hosts or branding): `~/Deve
 - **29.8 Start over, reload, mode honesty** as before: Start over clears chat and server history; a reload keeps shown text only and re-runs nothing in Real; the mode badge is the mode that runs.
 - **29.9 Fits.** Light and dark, 1600px and 375px (columns stack), shared tokens only, red only for the primary action and a deny.
 
+## 2a. Look: same colours and style as the reference (owner, 2026-12-07: "the same color as video", "same style, but leave the decision page UI alone")
+
+Applies to the **Console view only**. Details (the decision and evidence page) and Classic keep their UI exactly as it is. For the Console this wins over rule 29.9's palette line and rulebook rule 30.
+
+Light theme, values measured from the reference. Define them once as `--console-*` tokens in `ConsoleViews`' stylesheet, scoped to the Console root so nothing leaks into Details:
+
+| Use | Value |
+|---|---|
+| main text, user bubble border, node outline | `#051727` |
+| Main agent node and user bubble fill | `#051727` / `#16232e`, white text |
+| muted text | `#5a6b7d` |
+| header, cards, columns, nodes | `#ffffff` |
+| page and column-head background | `#f3f5f6`, `#f6f8fa` |
+| borders | `#cbd4d9` |
+| primary button, brand accent | `#b3282d` (hover `#8f1f24`), soft `#fdf0f0` |
+| MCP / link / pop-out icon | `#0369a1` |
+| used edge, success | `#1a7f4b`, soft `#e8f5ee` |
+| unused edge | `#8794a2` |
+| guard block | `#9a3412`, soft `#fff3e8` |
+
+Style: flat white cards with 1px borders and about 8px radius, light page background, small uppercase section labels, four columns joined edge to edge under the diagram card, as in the screenshots. Font: DM Sans if it can be self-hosted (no web font calls; check the licence), otherwise the shared sheet's font. Dark theme: keep the shared dark tokens with the same accent and edge colours, and check contrast. The shared header (`ShellBar`) is not restyled.
+
+Test: a Details screenshot before and after is the same.
+
 ## 3. One change, one file
 
 A shared `ConsoleViews` in `shared/agent-run/` (pinned with the folder) draws Console, the switch and the three-view wiring, reusing the kit's `AgentColumn`, `TopologyView` or diagram kit, `TokensView`, pop-out and reveal hooks. A lab passes data (hops, prompts, brand) and one element in `App.jsx`. No lab-owned Console JSX or CSS. `check-agent-standard` row `29.default` reports a lab without `ConsoleViews` (report-only until converted).
