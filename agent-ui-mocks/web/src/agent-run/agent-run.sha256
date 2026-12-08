@@ -1,5 +1,5 @@
 # sha256 of the files apps copy unchanged into web/src/agent-run/. Re-pin: shasum -a 256 AgentColumn.jsx AgentRunLayout.jsx Beat.jsx ConsumerStarter.jsx ConsumerViews.jsx CopyButton.jsx EvidenceColumn.jsx FlowControls.jsx FlowView.jsx FlowView.test.jsx FullScreen.jsx PingSpinner.jsx SiteHome.jsx TokensView.jsx ToolCallLine.jsx TopologyView.jsx TurnSteps.jsx ViewSwitch.jsx agent-run.css agent-run.test.jsx agentColumnMoves.test.jsx agentPlacement.js agentPlacement.test.jsx beat.test.jsx beatHost.js branding/ping-logo.png chatControls.test.jsx chatResume.js consumer.css consumer.test.jsx consumerStory.test.jsx consumerView.js diagramsFive.test.jsx evidenceColumn.test.jsx evidenceFive.test.jsx flowSteps.js flowSteps.test.jsx foldFixes.test.jsx fullScreen.test.jsx governance.js governance.test.jsx nowLine.js ping-spinner.css rightDragScroll.js runFile.js smartScroll.js tokenAct.test.jsx tokenChain.js tokenChain.test.js tryNext.js turnSteps.test.jsx useAgentPlacement.js useChatResume.js useRevealedHops.js useRevealedHops.test.jsx useStartView.js 
-f405c2ed9943b0544807bc1c6e7d354f95790dfceb8ef8edece177f738044b05  AgentColumn.jsx
+fca3ad1c2227b1c21582e8031cb6b6b0ca175c59273e9097add97862bbb31b3f  AgentColumn.jsx
 fe5ce8c4d2cccd12f71fb65d4a0039084da4e0bc5a919629305f1d9bbf31b8d5  AgentRunLayout.jsx
 4d8a442c056d5c59b1afb84fd456623116fd080648769a00d01b8ee437923b01  Beat.jsx
 0d2526cb60ab1cea964f0e757c5a128a8165483725b02b0a6422fa031a2d9b2e  ConsumerStarter.jsx
@@ -17,15 +17,15 @@ d396e3fe4617ea9e5ac74021d842fc6d513f998aa3c212329ad3e37560743720  TokensView.jsx
 7697735e19154bdd51ef84c80df64f1bdd1ed4854e8aea8bd333c92e072abf4b  TopologyView.jsx
 5938ab6dece264b597b9cdea8277c53cc29940e43144aec632eaf378512d6162  TurnSteps.jsx
 605d7c0f24f2651604a9ff69714ceba780e998bb4deda1e7cf27da509bf4615a  ViewSwitch.jsx
-069f331b43737c3a5c918119851848e8bb57df610a658b3e53fabb8929244cdb  agent-run.css
-f54cc8138fca664c05cecd6d208a4b6327be0de477de50aa9fb08f33fdc8f562  agent-run.test.jsx
+f4c1c751b73b5c07d8bd6bb1bf4590ec1322af28143a15a9d232ca126f42684f  agent-run.css
+a8d07b861c100cf038597765a6f4988e77bc53fd1e39a59019a2cf612653c3c8  agent-run.test.jsx
 b0f4756cf83c28773555ef903b4f162a4ee82dec46e5d864e85a01560f0cdf3c  agentColumnMoves.test.jsx
 abeb3d3ff9f225becd125903fc91ee76ec5fd3c75470ecf57b29333a1b617227  agentPlacement.js
 69f3ea781e224979a27e9397c82b76ff1687af094b6c052ef9b95f2c999de92e  agentPlacement.test.jsx
 43acf1eb1f844decfc04a6ab7cde4abaf776154fbe4c7ed43fb2adeab21c0417  beat.test.jsx
 00b8c008e3f33d7d51622a9dbad7a0af1ea00d5697629e27b127cb93b6fe7505  beatHost.js
 62c0f68d596b2d26591ecfa89046be008e237eeebd40e89beab7360892eee78c  branding/ping-logo.png
-f61122428728e52ba587640e85679c7bb7f27c731e834b82b54ebbdf01eb7766  chatControls.test.jsx
+ca2ba51b92253da103114d2f8c553c1e117422f09bec564e95278c24a99c240a  chatControls.test.jsx
 68b7ced5f11ef1867130cca33aaddeb719b3b12c55156a4219b3ef00c2a2afd9  chatResume.js
 a1415330568bd1a5ca9e10a921a01c68233d1e33195c8d197cd99ea816045bfb  consumer.css
 68620a87291cb21e066c52c6f32d569c620842ec35bcf26d0674c3d6c46ed83d  consumer.test.jsx
