@@ -1,6 +1,6 @@
 # Sequence Fit width spec
 
-**Status:** proposed (inferred from the reported defect) **Owner:** curtismu7
+**Status:** agreed **Owner:** curtismu7
 
 ## Goal
 
