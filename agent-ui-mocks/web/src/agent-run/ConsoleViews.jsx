@@ -14,28 +14,29 @@ import Decision from "./Decision";
 import "./console.css";
 
 export const consoleViewKey = (labId) => `agentRun.console:${labId}`;
-export function startConsoleViewOf(labId, env, search = globalThis.location?.search || "") {
+export function startConsoleViewOf(labId, env, search = globalThis.location?.search || "", hasClassic = true) {
+  const valid = (next) => next !== "classic" || hasClassic;
   try {
     const q = new URLSearchParams(search);
     if (q.has("details")) return "details";
-    if (q.has("classic") || q.has("full") || q.has("consumer")) return "classic";
+    if (q.has("classic") || q.has("full") || q.has("consumer")) return hasClassic ? "classic" : "console";
   } catch { /* no address bar */ }
   try {
     const stored = sessionStorage.getItem(consoleViewKey(labId));
     const kept = ["console", "details", "classic"].includes(stored) ? stored : JSON.parse(stored || "null");
-    if (["console", "details", "classic"].includes(kept)) return kept;
+    if (["console", "details", "classic"].includes(kept) && valid(kept)) return kept;
   } catch { /* no storage, or an older plain-text value */ }
-  return ["console", "details", "classic"].includes(env) ? env : "console";
+  return ["console", "details", "classic"].includes(env) && valid(env) ? env : "console";
 }
-function useConsoleView(labId) {
+function useConsoleView(labId, hasClassic) {
   const [view, setView] = useState(() => {
-    try { return startConsoleViewOf(labId, import.meta.env?.VITE_START_VIEW); } catch { return startConsoleViewOf(labId); }
+    try { return startConsoleViewOf(labId, import.meta.env?.VITE_START_VIEW, globalThis.location?.search || "", hasClassic); } catch { return startConsoleViewOf(labId, undefined, "", hasClassic); }
   });
   const go = useCallback((next) => {
-    if (!["console", "details", "classic"].includes(next)) return;
+    if (!["console", "details", "classic"].includes(next) || (next === "classic" && !hasClassic)) return;
     setView(next);
     try { sessionStorage.setItem(consoleViewKey(labId), JSON.stringify(next)); } catch { /* this page only */ }
-  }, [labId]);
+  }, [labId, hasClassic]);
   return [view, go];
 }
 
@@ -192,7 +193,7 @@ function ownsLayout(root) {
 // classic: { site, prompts, user, greeting, story } reuses ConsumerViews unchanged, for a lab that already has it.
 export default function ConsoleViews({ labId, prompts = [], busy = false, onAsk, shellBar = {}, agent, layoutProps = {}, details, overlays = null, run = {}, graph, intro, classic = null }) {
   if (details && typeof details !== "function" && ownsLayout(details)) throw new Error("ConsoleViews element details must wrap <AgentSlot />, not own an AgentRunLayout");
-  const [view, go] = useConsoleView(labId);
+  const [view, go] = useConsoleView(labId, Boolean(classic));
   const [rememberedClassic, setClassicView] = useStartView(labId);
   const classicView = rememberedClassic === "full" ? "full" : "site";
   const manualStoryView = useRef(null);
