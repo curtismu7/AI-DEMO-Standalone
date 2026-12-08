@@ -15,6 +15,8 @@ The consumer view is no longer the default and is not built for a lab that does 
 
 Reference (layout and behaviour only; copy no names, hosts or branding): `~/Development/agent-control-demo-capture/` (`DEMO-NOTES.md`, `screenshots/`). Local files, never committed.
 
+**Look at this first:** `docs/console-view-mock/index.html` (open it in a browser; `?run=bob`, `?run=tkt`, `?run=inj`, `&theme=dark`). It is the visual and behaviour reference. Its code is not a pattern to copy, its header stands in for `ShellBar`, and where it and a rule differ the rule wins (for example the chat is the kit's `AgentColumn`).
+
 ## 2. Rules (each is a check; paste evidence in the PR)
 
 - **29.1 One agent.** The chat column is the shared `AgentColumn`, one conversation and run across all views. Switching never re-runs or loses it (test: no new run POST).
