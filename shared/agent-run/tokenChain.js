@@ -107,7 +107,12 @@ function found(hop) {
     }
     if (typeof v !== "object") return;
     if (v.header?.alg && v.payload && typeof v.payload === "object") { out.push({ raw: null, decoded: true, header: v.header, payload: v.payload, path }); visit(v.header, [...path, "header"], depth + 1); return; }
-    if (path.at(-1) === "claims" && v.iss) { out.push({ raw: null, decoded: true, header: null, payload: v, path }); return; }
+    // A lab may explicitly project a token's public claims without exposing its issuer or raw JWT.
+    if (path.at(-1) === "claims" && !Array.isArray(v) && Object.keys(v).length) {
+      // A projected claim set is public evidence, not a new channel for a nested raw credential.
+      const payload = JSON.parse(JSON.stringify(v, (_key, x) => typeof x === "string" ? x.replace(JWT, "<redacted>") : x));
+      out.push({ raw: null, decoded: true, header: null, payload, path });
+    }
     for (const [k, x] of Object.entries(v)) visit(x, [...path, k], depth + 1);
   };
   visit(hop.request, ["request"], 0);
@@ -132,9 +137,12 @@ export function tokensOf(hops) {
       const w = where(t.path);
       const hidden = t.masked || maskOf(t);
       if (hidden || t.unreadable) {
+        const wasHidden = t.masked || t.unreadable;
         const id = t.unreadable ? `unreadable:${t.raw}` : `masked:${t.masked ? (t.prefix ?? `${hop.n}:${w.key}:${(bare += 1)}`) : maskOf(t)}`;
         let tok = byId.get(id);
         if (!tok) { tok = { id, raw: t.unreadable ? t.raw : null, header: null, payload: null, masked: !t.unreadable, unreadable: Boolean(t.unreadable), role: null, firstHop: hop.n, seen: [] }; byId.set(id, tok); }
+        // A projected claim set can arrive before the run's masking marker. Merge its later redaction into that token.
+        if (!wasHidden) { tok.payload = null; tok.raw = null; tok.header = null; tok.masked = true; }
         tok.role = tok.role && tok.role !== "Token" ? tok.role : roleOf(w.key, null, null);
         if (!tok.seen.some((s) => s.n === hop.n && s.text === w.text)) tok.seen.push({ n: hop.n, text: w.text, raw: false, from: hop.from, to: hop.to });
         continue;

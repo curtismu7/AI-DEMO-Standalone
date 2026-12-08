@@ -310,7 +310,7 @@ export default function TokensView({ shown, selected, onSelect, JsonView, expect
             <p className="tkc-steps">
               {cur.seen.map((s) => <button key={`${s.n}${s.text}`} type="button" className="tkc-step" aria-pressed={selected === s.n ? "true" : "false"} onClick={() => onSelect(s.n)}>Step {s.n}: {s.text}</button>)}
             </p>
-            {cur.raw ? <RawToken raw={cur.raw} /> : <p className="ev-muted">The raw token is redacted in this mode; its decoded header and claims are below.</p>}
+            {cur.raw ? <RawToken raw={cur.raw} /> : <p className="ev-muted">{cur.header ? "The raw token is redacted in this mode; its decoded header and claims are below." : "The server returned these public claims; the raw token and header were not available."}</p>}
             {JsonView && (
               <div className="tk-diff__cols">
                 {cur.header && <JsonView value={cur.header} label="Header: how it is signed" testId="tokens-header" />}

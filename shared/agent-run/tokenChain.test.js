@@ -45,6 +45,35 @@ describe("finding tokens", () => {
     expect(JSON.stringify(tokens)).not.toContain(access.split(".")[1]);
   });
 
+  test("server-returned public claims without an issuer are shown without an invented issuer or signature", () => {
+    const claims = { sub: "demoUser", act: { sub: "generalist-agent" }, scope: "a2a:get_itinerary_summary", aud: "audience", exp: 400, iat: 100 };
+    const tokens = tokensOf([hop(1, { response: { claims } })]);
+    expect(tokens).toHaveLength(1);
+    expect(tokens[0]).toMatchObject({ raw: null, header: null, payload: claims });
+    expect(tokens[0].payload).not.toHaveProperty("iss");
+  });
+
+  test("a nested raw token in projected claims keeps the lab's masked-token protection", () => {
+    const access = jwt({ alg: "ES256", typ: "at+jwt" }, { iss: "https://idp.example", sub: "alice", scope: "read", jti: "nested-1" });
+    const claims = { sub: "demoUser", metadata: { access_token: access } };
+    const tokens = tokensOf([
+      hop(1, { response: { claims } }),
+      hop(2, { request: { headers: { authorization: `Bearer ${access.slice(0, 24)}…<hidden>` } } }),
+    ]);
+    const masked = tokens.filter((t) => t.masked);
+    expect(masked).toHaveLength(1);
+    expect(masked[0].seen.map((s) => s.n)).toEqual([1, 2]);
+    expect(masked[0].payload).toBeNull();
+    expect(masked[0].raw).toBeNull();
+    expect(tokens.some((t) => t.payload?.jti === "nested-1")).toBe(false);
+    expect(JSON.stringify(tokens)).not.toContain(access.split(".")[1]);
+  });
+
+  test("an empty or non-record claims container is not presented as a token", () => {
+    expect(tokensOf([hop(1, { response: { claims: [] } })])).toEqual([]);
+    expect(tokensOf([hop(1, { response: { claims: {} } })])).toEqual([]);
+  });
+
   test("a token that does not decode is listed as unreadable with its raw text, and the rest of the chain still draws", () => {
     const good = jwt({ alg: "ES256" }, { iss: "https://idp.example", jti: "g-1" });
     const bad = "eyJub3QganNvbg.eyJhbHNvIG5vdA.c2ln";
