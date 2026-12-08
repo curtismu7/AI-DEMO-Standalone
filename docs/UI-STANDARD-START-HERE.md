@@ -1,8 +1,8 @@
 # The lab UI standard: start here
 
-> **Changed 2026-12-07:** labs open on the **Console** view, not the consumer view. Read `docs/specs/2026-12-07-console-first-standard.md` and `docs/HANDOFF-2026-12-07-console-view.md`; they win over anything below about the consumer view.
+> **Changed 2026-12-08:** labs open on the **Console** view, with **Agent + Decision** as the primary hierarchy. Read `docs/specs/2026-12-08-agent-decision-console.md`, `docs/specs/2026-12-07-console-first-standard.md` and `docs/HANDOFF-2026-12-07-console-view.md`; they win over anything below about the old consumer view or four-column Console.
 
-One page that points to every part of the current lab UI standard: the consumer view, the agent, the evidence views with the decision, Story and recorded runs. Hand this file to a building agent (Kimi or Claude) as the standard. A lab-specific handoff can add work, but where this page and the rules it links to disagree, the linked rule wins: this page only points.
+One page that points to every part of the current lab UI standard: the Console with its Agent and Decision, the full evidence views with step detail, the previous consumer view where it is retained as Classic, Story and recorded runs. Hand this file to a building agent (Kimi or Claude) as the standard. A lab-specific handoff can add work, but where this page and the rules it links to disagree, the linked rule wins: this page only points.
 
 All paths are in `/Users/cmuir/Development/AI-DEMO-Standalone`, on `main`.
 
@@ -28,10 +28,11 @@ The parts most labs touch:
 
 | Part | What it is | Rule | Code (vendored) |
 |---|---|---|---|
-| **Consumer view** | The page opens on the lab's site with the agent in a corner panel. Expand gives the full-page chat; Show details gives the Agent + Evidence page on the same run. One agent, never two. | Criterion 29; `docs/specs/2026-12-07-consumer-first-standard.md` (29.1 to 29.11); rulebook rule 32; template rule 17 | `shared/agent-run` `ConsumerViews`, from current main; lab data in `web/src/site.js` |
-| **Agent column** | It is docked by default and can be resized, floated or opened in its own window. It is a chat (criterion 21). It has Show each step, off by default (29.7), and Start over, which denies a held call first. | Criteria 20, 21, 24, 25 | `shared/agent-run` `AgentColumn` |
-| **Evidence views** | Sequence (the default), Movie reel, Topology, Tokens and Flow, plus a Run record toggle, off by default. Each step is coloured by its sender's lane. In a lab whose agent calls tools through a gateway, every tool call passes through the gateway lane. | Criteria 13, 14, 19, 22, 23, 26; `docs/specs/2026-12-06-lane-colour-topology-flow.md` | `shared/agent-run` `EvidenceColumn`, `FlowView`; `shared/diagram-kit`; `shared/hop-detail` |
-| **Decision (step detail)** | Click a step to see its call line and the key facts, **Answered by** and **Decided by**, when the step has them. The **Decision** section gives the outcome word, who decided and the reasons. Each token is decoded under its own pane. | Criterion 26, step-detail bullet; `docs/specs/2026-12-07-step-detail-shared-facts.md` | `shared/evidence/StepDetailPanel.jsx` |
+| **Console: Agent + Decision** | The page opens with one shared Agent beside the shared Decision, not four equal columns or a competing request-flow diagram. Preset prompts, Agent activity, Token chain and Request flow are collapsed supporting panels that reveal only the current run's shown hops. No run means no verdict. | Criterion 29; `docs/specs/2026-12-08-agent-decision-console.md`; `docs/specs/2026-12-07-console-first-standard.md`; rulebook rule 32; template rule 17 | `shared/agent-run` `ConsoleViews.jsx`, `Decision.jsx`; lab supplies run data, prompts and intro, never its own Console |
+| **Classic (retained consumer view)** | Only a lab that already has the consumer view retains it as **Classic**, not the default. Show details gives the Agent + Evidence page on the same run. One agent, never two: switching views retains the mounted agent, draft, conversation, selected hop and reveal, and sends no new run. | Criterion 29 (29.1 to 29.3); `docs/specs/2026-12-07-console-first-standard.md` | `shared/agent-run` `ConsoleViews.jsx` and `ConsumerViews.jsx`; existing lab data only |
+| **Agent column** | It is a chat (criterion 21), with one shared instance across Console, Details and Classic. It can be resized, floated or opened in its own window in Details. Show each step defaults off everywhere (consumer-view spec 29.7), remembers the choice per lab, and is temporarily on during Story or a take without overwriting that choice. Start over denies a live held call first. | Criteria 20, 21, 24, 25, 29 | `shared/agent-run` `AgentColumn.jsx`, `AgentRunLayout.jsx`; `agentPlacement.js` (`stepsKey`) |
+| **Evidence views** | Show details opens the unchanged Agent + Evidence page: Sequence (the default), Movie reel, Topology, Tokens and Flow, plus a Run record toggle, off by default. Each step is coloured by its sender's lane. In a lab whose agent calls tools through a gateway, every tool call passes through the gateway lane. | Criteria 13, 14, 19, 22, 23, 26, 29; `docs/specs/2026-12-06-lane-colour-topology-flow.md` | `shared/agent-run` `EvidenceColumn.jsx`, `FlowView.jsx`; `shared/diagram-kit`; `shared/hop-detail` |
+| **Decision and step detail** | Console's **Decision** shows only the run's supplied decision: its outcome word and explanation, with no invented verdict before a decision exists. In Agent activity or an evidence view, expand a step to see its call line and key facts, **Answered by** and **Decided by**, when present. The step's **Decision** section gives its outcome, decision-maker and reasons; tokens are decoded under their own pane. | Criterion 26, step-detail bullet; criterion 29; `docs/specs/2026-12-08-agent-decision-console.md`; `docs/specs/2026-12-07-step-detail-shared-facts.md` | `shared/agent-run` `Decision.jsx`; `shared/evidence/StepDetailPanel.jsx` |
 | **Honest outcomes** | A status is a word plus a shape. Red is used only for the primary action and for a deny. A fail-open reads "Not checked". A person's decision (a hold) is never hidden. The mode shown is the mode that runs. | Criteria 3, 4, 15, 17, 18, 20, 24 | `shared/standalone-ui.css` tokens |
 | **Header** | One `ShellBar` and `TopMenu`, with one order and one type per control. Light and dark live in the View menu. One page-scroll gesture. | Criteria 9, 27, 28; `docs/specs/2026-12-06-top-menu-standard.md`; `docs/specs/2026-12-06-page-scroll-one-gesture.md` | `shared/top-menu` |
 | **Story** | Auto Story is data only: `site.story` plus an outcome tag on each prompt. It starts only once the lab knows its mode. Play for me never approves a hold in Real. | Criterion 16; `docs/specs/2026-12-07-auto-story.md`; consumer handoff B8 | `shared/story` (check it with `shared/story/tools/walk.py`) |
@@ -49,8 +50,8 @@ The parts most labs touch:
 
 ## 2. How to convert a lab
 
-1. **Consumer agent (Phase B):** `docs/HANDOFF-2026-12-07-consumer-agent-ui.md`, steps B1 to B8.
-2. **Agent + Evidence sweep:** `docs/HANDOFF-2026-12-06-agent-evidence-sweep.md`. Record the conversion in the lab's own `FINAL-UI-CONVERSION.md`, as `docs/CONVERT-A-LAB-TO-FINAL-UI.md` describes.
+1. **Console with Agent + Decision:** read `docs/specs/2026-12-08-agent-decision-console.md` first, then `docs/HANDOFF-2026-12-07-console-view.md`. Do not follow the superseded four-column Console layout or add a consumer view to a lab that does not already have one.
+2. **Agent + Evidence sweep:** `docs/HANDOFF-2026-12-06-agent-evidence-sweep.md`. Record the conversion in the lab's own `FINAL-UI-CONVERSION.md`, as `docs/CONVERT-A-LAB-TO-FINAL-UI.md` describes. Its older landing-view wording is superseded by the Console rules above; Details remains unchanged.
 3. Update the lab's row in `~/Development/UI-STANDARD-STATUS.md` in the same step that changes its status.
 
 ## 3. Checks before you say done
@@ -62,7 +63,7 @@ The full list is section 4 of `docs/HANDOFF-2026-12-07-consumer-agent-ui.md` and
 - the lab's full tests, `npm run e2e`, build and doctor;
 - gitleaks and forbidden-strings, as CI runs them.
 
-The browser pass goes through Site, then the corner agent, then the full chat, then Show details (all five views and the step detail), at 1600 and 375, light and dark. Walk Story at 1920×1080 and 1800×1169. Read the screenshots.
+The browser pass starts on Console: Agent and Decision lead at 1600 and stack in that order at 375, supporting panels start closed, and empty, allowed, refused and held runs stay honest. Expand Agent activity and its step detail, switch to Show details (all five views and step detail), then back; Classic where retained. The same agent, draft, conversation and reveal must survive each switch without a new run. Check light and dark at 1600 and 375, including long text and no sideways overflow. Walk Story at 1920×1080 and 1800×1169. Read the screenshots.
 
 The PR body also needs:
 - `Doors for the owner: <names, or none>`;
