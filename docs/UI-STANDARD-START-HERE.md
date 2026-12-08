@@ -1,5 +1,7 @@
 # The lab UI standard: start here
 
+> **Changed 2026-12-07:** labs open on the **Console** view, not the consumer view. Read `docs/specs/2026-12-07-console-first-standard.md` and `docs/HANDOFF-2026-12-07-console-view.md`; they win over anything below about the consumer view.
+
 One page that points to every part of the current lab UI standard: the consumer view, the agent, the evidence views with the decision, Story and recorded runs. Hand this file to a building agent (Kimi or Claude) as the standard. A lab-specific handoff can add work, but where this page and the rules it links to disagree, the linked rule wins: this page only points.
 
 All paths are in `/Users/cmuir/Development/AI-DEMO-Standalone`, on `main`.
