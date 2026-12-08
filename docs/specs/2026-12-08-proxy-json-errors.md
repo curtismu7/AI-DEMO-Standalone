@@ -1,6 +1,6 @@
 # Preserve API errors through the lab proxy
 
-**Status:** draft  **Owner:** Curtis Muir
+**Status:** verified (independent diff review; browser verification after deployment)  **Owner:** Curtis Muir
 
 ## Goal
 A running lab's non-2xx JSON response must remain machine-readable when requested through the shared proxy. In particular, ID-JAG Runner must show PingFederate's actual `pi.flow` authorization refusal instead of the generic HTML down-page.
@@ -12,7 +12,7 @@ A running lab's non-2xx JSON response must remain machine-readable when requeste
 4. The proxy's config script rejects an API route that re-enables JSON interception, and `nginx -t` passes.
 
 ## Unhappy paths
-- HTML upstream responses (including the shelf's genuine 404) still receive proxy error handling; non-HTML is not enough to disable interception.
+- Completed `/api/` upstream responses of any media type pass through; nginx only substitutes the down-page for locally generated upstream transport failures. More-specific `/demo-shelf/api/` routes are unchanged.
 - Unavailable API upstream: still show the down-page, not a blank response.
 - ID-JAG Runner still returns PF's `unauthorized_client` response; this fix does not change OAuth authorization or enable `pi.flow`.
 
