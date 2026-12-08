@@ -450,3 +450,23 @@ test('28: the meta checkout without ShellBar.jsx cannot pass a ShellBar lab', ()
   const r = checkLab(dir, { meta: noMark, history: makeHistory(noMark) });
   assert.match(rows(r, '28.kit')[0].msg, /ShellBar\.jsx is not in this meta checkout/);
 });
+
+// Criterion 29 (owner 2026-12-08): Agent + Evidence is the layout. Rendering a Console or consumer view fails.
+const OLD_VIEW = (from, local) => ({ w }) => w('web/src/Old.jsx', `import ${local} from "${from}";\nexport const Old = () => <${local} labId="/x/" />;\n`);
+
+test('29.layout: a lab that renders ConsumerViews or ConsoleViews fails, under any local name', () => {
+  for (const [from, local] of [['./agent-run/ConsumerViews.jsx', 'ConsumerViews'], ['./agent-run/ConsoleViews.jsx', 'ConsoleViews'], ['./views/ConsoleViews', 'Desk']]) {
+    const r = res(lab(OLD_VIEW(from, local)));
+    assert.equal(status(r, '29.layout'), 'FAIL', `${from} as ${local}`);
+    assert.equal(rows(r, '29.layout')[0].where, 'web/src/Old.jsx:2');
+  }
+});
+
+test('29.layout: an unrendered import, a comment and a test file do not count', () => {
+  const r = res(lab(({ w }) => {
+    w('web/src/Slot.jsx', 'import ConsumerViews, { AgentSlot } from "./agent-run/ConsumerViews.jsx";\n// <ConsumerViews /> was here\nexport const S = () => <AgentSlot />;\n');
+    w('web/src/Old.test.jsx', 'import ConsumerViews from "./agent-run/ConsumerViews.jsx";\nexport const T = () => <ConsumerViews />;\n');
+  }));
+  assert.equal(status(r, '29.layout'), 'PASS', JSON.stringify(rows(r, '29.layout')));
+  assert.equal(status(GOOD, '29.layout'), 'PASS');
+});

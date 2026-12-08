@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Final UI standard criteria 24 to 28, checked statically per lab
+ * Final UI standard criteria 24 to 29, checked statically per lab
  * (specs: docs/specs/2026-12-06-standards-checks-24-27.md; criterion 28: docs/specs/2026-12-06-top-menu-standard.md §9).
  *
  *   node scripts/check-agent-standard.mjs [--root <dir of labs>] [--lab <dir or name>]... [--enforce]
@@ -10,6 +10,7 @@
  *   - 24-26 are N/A when the lab has no shared agent kit (no AgentColumn.jsx / AgentRunLayout.jsx under web/src).
  *   - 27 is N/A when the lab has no TopMenu.jsx under web/src.
  *   - 28 is N/A until the lab vendors ShellBar.jsx (a lab is held to it from the sweep PR that moves it to ShellBar).
+ *   - 29 (row 29.layout) fails a lab that renders ConsoleViews or ConsumerViews.
  * "A shared version since X": the lab's copies equal, byte for byte, the files of one version of the kit's pin
  * (shared/<pkg>/<pkg>.sha256) at or after the commit that added marker file X, read from this repo's git history.
  *
@@ -419,6 +420,7 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
     criteria['27'] = { status: roll(r27), rows: r27 };
   }
   criteria['28'] = check28(lab, kitDirs['top-menu'], ownJs, ownCss, history, meta, kitDirs['agent-run']);
+  criteria['29'] = check29(lab, ownJs);
   return { lab: name, dir: lab, criteria };
 }
 
@@ -521,6 +523,19 @@ function check28(lab, dir, ownJs, ownCss, history, meta, agentDir) {
   return { status: roll(rows), rows };
 }
 
+// Criterion 29 (owner 2026-12-08): a lab opens on Agent + Evidence. Rendering a Console or consumer view fails, whatever the
+// lab names the import. A named import beside it (AgentSlot) is not a view.
+const OLD_VIEW_IMPORT = /\bimport\s+([A-Za-z_$][\w$]*)[^;'"]*?\bfrom\s*['"][^'"]*\/(?:ConsoleViews|ConsumerViews)(?:\.jsx?)?['"]/g;
+function check29(lab, ownJs) {
+  const rows = ownJs.flatMap(({ f, text }) => {
+    const code = blankComments(text);
+    return [...code.matchAll(OLD_VIEW_IMPORT)].flatMap((m) => jsxTags(code, m[1]).map((t) => ({ status: 'FAIL', check: '29.layout',
+      msg: 'renders a Console or consumer view: labs open on Agent + Evidence (docs/UI-STANDARD-START-HERE.md)', where: `${rel(lab, f)}:${t.line}` })));
+  });
+  if (!rows.length) rows.push({ status: 'PASS', check: '29.layout', msg: 'renders no Console or consumer view' });
+  return { status: roll(rows), rows };
+}
+
 export const parseListFile = (file) => (fs.existsSync(file)
   ? fs.readFileSync(file, 'utf8').split('\n').map((l) => l.replace(/#.*$/, '').trim()).filter(Boolean) : []);
 
@@ -562,7 +577,7 @@ export function main(argv = process.argv.slice(2), log = console.log) {
   for (const n of history.notes) log(`note  ${n}`);
   const checked = results.filter((r) => !r.skipped);
   const failing = checked.filter((r) => Object.values(r.criteria).some((c) => c.status === 'FAIL'));
-  log(`agent standard 24-28: ${checked.length} lab(s) checked, ${failing.length} with a FAIL, ${failing.filter(held).length} of them held; exit ${code}`);
+  log(`agent standard 24-29: ${checked.length} lab(s) checked, ${failing.length} with a FAIL, ${failing.filter(held).length} of them held; exit ${code}`);
   return code;
 }
 
