@@ -1,3 +1,5 @@
+> **SUPERSEDED IN PART (owner, 2026-12-08):** what this page says about a Console view, an Agent + Decision panel or a consumer view no longer applies. Labs open on Agent + Evidence: `docs/UI-STANDARD-START-HERE.md`.
+
 # Rollout: one prompt drop-down, pick fills the box, reply shows the result
 
 The rule is criterion 21 in `docs/specs/2026-11-29-final-ui-standard.md` (owner, 2026-12-08). Worked example: privilege-model-armor-LAB#33 (`AgentPage.jsx`, `server/src/bookings.js`, `chatAgent.test.jsx`).

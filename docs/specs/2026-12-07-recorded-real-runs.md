@@ -1,3 +1,5 @@
+> **SUPERSEDED IN PART (owner, 2026-12-08):** what this page says about a Console view, an Agent + Decision panel or a consumer view no longer applies. Labs open on Agent + Evidence: `docs/UI-STANDARD-START-HERE.md`.
+
 # Recorded Real runs in Mock spec (criterion 30, proposed)
 
 **Status:** agreed 2026-12-07 (owner answered all six questions). Build after kit round 6; criterion 30 is added to the final UI standard when the shared folder merges.   **Owner:** curtismu7   **Tier:** 2 (public repos, colleagues and hosted Mock show the result, and the input is a Real token)
