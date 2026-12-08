@@ -68,4 +68,23 @@ if [ -n "$MISSING" ]; then
   echo "$MISSING" >&2
   exit 1
 fi
+# Running labs can return a useful JSON 4xx/5xx (e.g. PF's pi.flow authorization refusal). Never turn
+# those answers into the generic HTML down-page. Disabling interception also requires a local
+# error_page: otherwise upstream connection failures are not routed to the friendly page at all.
+JSON_ROUTE=$(awk '
+  /^    location \/ \{/ { generic = NR }
+  /^    location \/api\/ \{/ { api = NR; in_api = 1; next }
+  in_api && /proxy_intercept_errors off;/ { intercept = 1 }
+  in_api && /error_page 502 503 504 \/__lab-down.html;/ { down = 1 }
+  in_api && /^    }/ { in_api = 0 }
+  END {
+    if (!intercept || !down) print "FAIL: /api/ must disable interception and retain its own down-page error_page"
+    if (!api || !generic || api > generic) print "FAIL: the JSON API route must precede the catch-all route"
+  }
+' "$CONF")
+if [ -n "$JSON_ROUTE" ]; then
+  echo "$JSON_ROUTE" >&2
+  exit 1
+fi
+
 echo "ok: every proxy_pass resolves at request time; X-Forwarded-Proto is the browser's scheme"
