@@ -1,6 +1,6 @@
 # Console-first: the UI standard (criterion 29, replaces consumer-first)
 
-> **Layout changed 2026-12-08:** read `2026-12-08-agent-decision-console.md` first. Agent + Decision replaces the diagram-on-top, four-column layout below and wins where they differ. Reference mock: `docs/console-view-mock/index.html`. The colours (section 2a) still apply.
+> **SUPERSEDED 2026-12-08: do not build this layout.** Labs open on Agent + Evidence: `docs/UI-STANDARD-START-HERE.md`.
 
 **Status:** agreed 2026-12-07 (owner). The shared kit does not have it yet; the first job builds it with Poppy.
 **Owner:** curtismu7. **Replaces:** `2026-12-07-consumer-first-standard.md` as criterion 29. Criteria 1 to 28 still apply.

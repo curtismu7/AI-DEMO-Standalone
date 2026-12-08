@@ -1,5 +1,7 @@
 # gateway-suite-LAB: "Console" view spec
 
+> **SUPERSEDED 2026-12-08: do not build this layout.** Labs open on Agent + Evidence: `docs/UI-STANDARD-START-HERE.md`.
+
 **Status:** agreed on lab and IdP (owner, 2026-12-07), not built   **Owner:** curtismu7
 
 ## Goal
