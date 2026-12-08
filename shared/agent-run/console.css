@@ -65,7 +65,11 @@
 .console-chat .ca-slot { display: flex; flex: 1; min-height: 0; }
 .console-agent { display: contents; }
 .console-agent .agentcol { width: 100%; height: 100%; min-height: 0; max-height: none; border: 0; border-radius: 0; background: var(--console-card); }
-.console-agent .agentcol__head, .console-agent .agentcol__controls, .console-agent .agentcol__tools, .console-agent > .agentcol-fold, .console-agent > .agentcol-away { display: none; }
+.console-agent .agentcol__tools { display: none; }
+.console-agent .agentcol__head { flex-wrap: wrap; }
+.console-agent > .agentcol-fold, .console-agent > .agentcol-away { flex: none; position: static; top: auto; width: 100%; }
+.console-agent > .agentcol-fold > button, .console-agent > .agentcol-away > button { max-width: 100%; min-height: 44px; }
+.console-agent > .agentcol-away > button { writing-mode: horizontal-tb; }
 .console-agent .agentcol__body { flex: 1 1 auto; min-height: 0; }
 .console-agent .agentcol__scroll { display: flex; flex-direction: column; min-height: 0; padding: 10px 12px; overflow-y: auto; }
 .console-agent .agentcol__scroll > .starters { margin: auto; }
