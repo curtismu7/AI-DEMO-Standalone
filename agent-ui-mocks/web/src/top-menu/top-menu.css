@@ -305,7 +305,7 @@
 .shell-bar--console .top-menu__row .seg button,
 .shell-bar--console .top-menu__row .seg button[aria-pressed="true"] { color: var(--on-box); }
 .shell-bar--console .top-menu__row .seg button[aria-pressed="true"]:not([aria-disabled="true"]) { background: var(--on-box); color: var(--on-accent); }
-.shell-bar--console .top-menu__row .seg button[aria-disabled="true"] { opacity: 1; background: var(--bg); color: var(--on-box); }
+.shell-bar--console .top-menu__row .seg button[aria-disabled]:not([aria-disabled="false"]) { opacity: 1; background: var(--on-accent); color: var(--on-box); }
 .shell-bar--console .top-menu__ctl { color: var(--on-box); }
 .shell-bar--console .top-menu__row .tbtn { color: var(--on-box); }
 .shell-bar--console .top-menu__row .tbtn .ic { color: var(--on-box); }
