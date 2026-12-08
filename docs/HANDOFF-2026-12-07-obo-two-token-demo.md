@@ -1,3 +1,5 @@
+> **Current standard (owner, 2026-12-08):** every lab opens on the **Console**; **Show details** opens **Agent + Evidence** (`docs/specs/2026-12-08-console-then-details.md`). Where this page says otherwise about layout, the standard wins.
+
 # Handoff: add a two-token OBO scenario (`X-Actor-Token`) to pf-privilege-obo-LAB (2026-12-07)
 
 Written for: the building agent (Kimi Pro in opencode). You work alone and cannot ask questions. Where this page says "stop", write the question down as `BLOCKED: <question>`, change nothing more in that lab, and continue with the next step that does not depend on it.

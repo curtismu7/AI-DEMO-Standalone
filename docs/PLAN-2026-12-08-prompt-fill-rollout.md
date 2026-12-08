@@ -1,3 +1,5 @@
+> **Current standard (owner, 2026-12-08):** every lab opens on the **Console**; **Show details** opens **Agent + Evidence** (`docs/specs/2026-12-08-console-then-details.md`). Where this page says otherwise about layout, the standard wins.
+
 # Rollout: one prompt drop-down, pick fills the box, reply shows the result
 
 The rule is criterion 21 in `docs/specs/2026-11-29-final-ui-standard.md` (owner, 2026-12-08). Worked example: privilege-model-armor-LAB#33 (`AgentPage.jsx`, `server/src/bookings.js`, `chatAgent.test.jsx`).

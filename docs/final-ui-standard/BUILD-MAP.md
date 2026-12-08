@@ -1,3 +1,5 @@
+> **Current standard (owner, 2026-12-08):** every lab opens on the **Console**; **Show details** opens **Agent + Evidence** (`docs/specs/2026-12-08-console-then-details.md`). Where this page says otherwise about layout, the standard wins.
+
 # Final UI build map: what exists, what to reuse, what to build (waves 2 and 4)
 
 > **Status (2026-11-30).** Read with `docs/specs/2026-11-29-final-ui-standard.md` (the contract) and `docs/CONVERT-A-LAB-TO-FINAL-UI.md` (how a lab is converted, and the protocol for building a missing component). This map was surveyed before #775, #781 and #782, so every line number is as of the commits named below: re-check each with `git show origin/main:<path>` before you edit. Since the survey: **wave 4 rows 4.1 to 4.9 are DONE** (#782), including D6 (the TopMenu `children` nav slot and the phone sheet). **4.10 (D7, the shared diagram control bar) and 4.11 (the pin tests and `check-top-menu.sh --pin`) are NOT done.** The tokens listed as missing in section 0 (`--fs-*`, `--hop-ms`, `--flow-*`, `--accent-line`, `--z-dock`, `.seg`, `.mode-chip`) now exist on main (#781, #782). `.step-num`, `.chip[data-tone]`, `.code-tag`, `.notice[data-tone]`, `.verdict`, `.now`, `.card-grid`, `.well` and `.ln.hl` (the W3 component CSS) are still missing, and all of wave 2 is still to build. Where a row below says "the owner decided", the decision is binding (section "OWNER DECISIONS").
@@ -134,6 +136,7 @@ Build order runs top to bottom. Packages in the same phase can run in parallel.
 - In `shared/check-ui-standard.sh`, the Rule 24 block comes after `exit $status` and never runs.
 - The mock vitest suite was not run in any survey (it needs `npm ci` on the Air), so "the mocks are green today" is unverified.
 
+
 ## OWNER DECISIONS (2026-11-30, binding for the wave 2 and 4 builds)
 - **D1 sticky chat column, per the mock.** At 900px+ `.agentcol` is sticky (`top: var(--s-4); max-height: calc(100dvh - 2*var(--s-4))`), only the transcript scrolls, and the dock (beat, Now line, composer) is always visible. This **supersedes UI-STANDARD amendment 3** (the tall column). The Now line moves into the dock. Record the supersession in UI-STANDARD.md and the guide §4.5 in the wave 2 PR.
 - **D2 the approval stepper is SHARED for all labs.** The shared approval card (`Beat`) takes an optional `steps` prop (Request > Policy > Human > Receipt > Executed by default labels, the lab passes its own) plus the countdown to "Lapsed" and the receipt/misuse area. Port the LOGIC from closed hitl #87 (`origin/shadcn-approval-desk:web/src/desk/ApprovalDesk.jsx`) to plain CSS + tokens: no Tailwind, shadcn, Radix, lucide or `cn`.
@@ -142,6 +145,7 @@ Build order runs top to bottom. Packages in the same phase can run in parallel.
 - **D5** add a pin file for `shared/evidence` (WP-C), like agent-run.
 - **D6 TopMenu gets a nav slot.** Labs pass their tabs; TopMenu lays out brand, tabs and tools in one row and moves the tabs into the phone menu sheet. Each lab's header markup changes once (wave 4 re-vendor + a small lab edit, done in the wave 4 lab passes).
 - **D7 build the shared diagram control bar in wave 4** (Simulate, Pause, Prev, Next, Speed, Reset, "Step N of M"), based on privilege-gateway-client's `stepper.js`/`useRunStepper.js`/`StepperBar.jsx`, not the legacy DiagramControls. Add it to the guide §6 wave 4 in the wave 4 PR.
+
 
 ## Required test cases for the approval card (from two code reviews of the closed #87 desk; sent by ai-demo-standalone-40, 2026-11-30)
 Source tests: curtismu7/hitl-mfa-lab-LAB branch shadcn-approval-desk @ a2c6b1a, web/src/desk/ApprovalDesk.test.jsx and bands.test.js; review notes docs/specs/2026-11-29-approval-desk-ui-review.md (Appendix C). Rewrite them against the plain-CSS card; do not import shadcn code.

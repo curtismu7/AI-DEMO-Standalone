@@ -1,3 +1,5 @@
+> **Current standard (owner, 2026-12-08):** every lab opens on the **Console**; **Show details** opens **Agent + Evidence** (`docs/specs/2026-12-08-console-then-details.md`). Where this page says otherwise about layout, the standard wins.
+
 # Top menu standard: one header bar for every lab
 
 **Status:** agreed. The owner approved this standard on 2026-12-06 ("Top Menu standard looks great add it"), with all eight
