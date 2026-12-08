@@ -17,11 +17,15 @@ One agent, conversation and run across both: switching never re-runs or loses it
 
 - Look and behaviour reference: `docs/console-view-mock/index.html` (open in a browser; `?run=bob`). It is based on the AI Gateway demo the owner chose, as built in Poppy and A2A.
 - Title, one-line explanation, four numbered steps, collapsed "Understand the APIs" with `.example` hosts.
-- A preset only fills the box; Send runs it. Used presets are highlighted.
+- A preset fills the prompt box and sends it at once (owner, 2026-12-08: "We want filled in prompt field and auto submit"); the visitor sees the text land in the box before it runs. Used presets are highlighted. Typing your own prompt still needs Send.
 - Only hops, tokens and refusals the run reported. Tokens a lab does not have are stated, never faked.
+- Active tokens use the shared token viewer (`TokensView` / `RawToken` from `shared/agent-run`), the same one Details uses (owner, 2026-12-08: "use standard standalone Token viewer"). A lab never ships its own token viewer.
 - Activity rows have separate Request and Response disclosures and a pop-out. Columns and diagram resize; activity and tokens collapse; stacked at narrow widths. Start over in the header.
+- The agent dock never sets `overflow` or a fixed `max-height` on `.agentcol__dock`: that hides the "Jump to latest" pill (fixed in #1143). Tall content scrolls inside the beat or panel.
 - Colours: `2026-12-07-console-first-standard.md` section 2a. Light and dark.
 - Real mode is mandatory and stub-tested.
+
+Owner check, 2026-12-08: the title and one-line explanation, the four steps, the API guide, separate Request and Response, and collapsible, resizable activity and token panels are all required; a Console that lacks one is not done.
 
 ## Agent + Evidence
 
