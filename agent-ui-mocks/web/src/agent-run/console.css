@@ -1,4 +1,6 @@
 /* Console-only look, criterion 29.9 and docs/specs/2026-12-08-console-workflow.md. Details is unchanged. */
+/* Details and Classic: the wrapper keeps the one mounted agent, and must not become the flex item in .work. */
+.console-agent--standard { display: contents; }
 .console-view {
   --console-text: #051727;
   --console-fill: #16232e;

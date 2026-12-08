@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import ConsoleViews, { nextConsoleStep, startConsoleViewOf } from "./ConsoleViews";
+import { runProgress } from "./ConsoleFlow";
 import { AgentSlot } from "./AgentSlot";
 import AgentColumn from "./AgentColumn";
 import AgentRunLayout from "./AgentRunLayout";
@@ -1374,6 +1375,22 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     fixture({ run: fixtureRun({ hops: [self], shown: [self] }) });
     expect(screen.getByTestId("console-refusal")).toHaveTextContent("Refused at mcp");
     expect(screen.getByTestId("console-nodes")).toHaveTextContent(/mcp:[^:]+:deny:refused/);
+  });
+
+  test("a refusal on a self-hop is reported as refused, never as Run complete", () => {
+    const run = [
+      { n: 1, from: "agent", to: "gateway", verdict: "ok" },
+      { n: 2, from: "gateway", to: "gateway", verdict: "deny", title: "Policy check" },
+      { n: 3, from: "gateway", to: "agent", verdict: "ok" },
+    ];
+    const progress = runProgress({ hops: run, shown: run });
+    expect(progress.state).toBe("refused");
+    expect(progress.status).toBe("Run stopped at step 1 of 2");
+  });
+
+  test("the Details wrapper around the agent adds no box of its own", () => {
+    const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
+    expect(css).toMatch(/^\.console-agent--standard \{ display: contents; \}/m);
   });
 
   test("a later revealed hop never reclassifies an earlier refusal as Run complete", () => {

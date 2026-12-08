@@ -4,8 +4,9 @@ export function runProgress({ hops = [], shown = [] } = {}) {
   const latest = shown.at(-1)?.n;
   const steps = hops.filter((hop) => hop && hop.from !== hop.to && hop.verdict !== "skip");
   const position = Math.max(1, steps.findIndex((hop) => hop.n === latest) + 1);
-  const refusedHop = steps.find((hop) => seen.has(hop.n) && (hop.verdict === "deny" || hop.verdict === "error"));
-  const refusalPosition = refusedHop ? steps.indexOf(refusedHop) + 1 : position;
+  // A refusal can sit on a self-hop (a policy check), which is not a step of its own but still stops the run.
+  const refusedHop = hops.find((hop) => hop && hop.verdict !== "skip" && seen.has(hop.n) && (hop.verdict === "deny" || hop.verdict === "error"));
+  const refusalPosition = refusedHop ? Math.max(1, steps.filter((hop) => hop.n <= refusedHop.n).length) : position;
   const nextHop = steps[latest == null ? 0 : Math.min(position, steps.length - 1)];
   const currentHop = refusedHop || (nextHop && !seen.has(nextHop.n) ? nextHop : steps[position - 1]);
   const refused = Boolean(refusedHop);
