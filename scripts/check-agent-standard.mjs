@@ -148,9 +148,10 @@ function findKitDir(files, kit) {
   return named || [...dirs.entries()].sort((a, b) => b[1] - a[1])[0][0];
 }
 
-// Vendored (left out of the lab-own scans): a file of a kit whose bytes a kit check judges (agent-run, evidence, diagram-kit,
-// diagram-kit/animation: the files of the current pin; top-menu: the files of TOP_MENU_FILES and TOP_MENU_FILES_28), or any file under
-// web/src/<pkg>/ that equals shared/<pkg>/ byte for byte. A same-named file with other bytes is the lab's own and is scanned.
+// Vendored (left out of the lab-own scans): a file of a kit (agent-run, evidence, diagram-kit, diagram-kit/animation: the files of the
+// current pin; top-menu: the files of TOP_MENU_FILES and TOP_MENU_FILES_28) whose bytes equal that file in some version of the kit's pin,
+// or any file under web/src/<pkg>/ that equals shared/<pkg>/ byte for byte. A same-named file with other bytes (an edited kit file, or a
+// lab file named like one) is the lab's own and is scanned, so its code cannot escape the lab-own checks when no kit row judges it.
 function vendoredSet(lab, files, kitDirs, meta, history) {
   const set = new Set();
   const src = path.join(lab, 'web', 'src');
@@ -159,16 +160,13 @@ function vendoredSet(lab, files, kitDirs, meta, history) {
     if (!dir) continue;
     let names = [...new Set([...TOP_MENU_FILES, ...TOP_MENU_FILES_28])];
     if (kit !== 'top-menu') { try { names = [...parsePin(fs.readFileSync(path.join(meta, KITS[kit].pin), 'utf8')).keys()]; } catch { names = []; } }
-    const mark = kit === 'agent-run' ? MARK_24 : kit === 'top-menu' ? MARK_27 : MARK_26;
-    const { list } = history.versions(KITS[kit].pin, mark);
-    for (const n of names) judged.set(path.join(dir, n), new Set(list.map((v) => v.files.get(n)).filter(Boolean)));
+    // Every hash each name had in any version of the pin since the pin file was added (the pin is its own marker).
+    const ok = new Map();
+    for (const v of history.versions(KITS[kit].pin, KITS[kit].pin).list) for (const [n, h] of v.files) { if (!ok.has(n)) ok.set(n, new Set()); ok.get(n).add(h); }
+    for (const n of names) judged.set(path.join(dir, n), ok.get(n) || new Set());
   }
   for (const f of files) {
-    const accepted = judged.get(f);
-    if (accepted) {
-      if (accepted.has(sha(f))) set.add(f);
-      continue;
-    }
+    if (judged.has(f) && judged.get(f).has(sha(f))) { set.add(f); continue; }
     const r = path.relative(src, f).split(path.sep);
     if (r.length < 2 || r[0] === '..') continue;
     const twin = path.join(meta, 'shared', ...r);

@@ -1010,9 +1010,10 @@ const VENDORED_DIRS = new Set(['floating-dialog', 'evidence', 'return-link', 'ho
 // Single vendored files (shared/json): pinned byte for byte by their sha256 files, so the rules do not judge them.
 const VENDORED_FILES = new Set(['JsonPane.jsx', 'JsonPane.css', 'Json.jsx']);
 const isVendoredPath = (appDir, p) => VENDORED_FILES.has(path.basename(p)) || path.relative(appDir, p).split(path.sep).some((s) => VENDORED_DIRS.has(s));
-// A stylesheet is vendored by its bytes, not by its folder: under a kit-named folder it is skipped only when it equals some version
-// (current or in git history) of a shared/ sheet with the same name. A lab's own or edited sheet there is judged like any lab CSS.
-const isVendoredSheet = (appDir, p) => isVendoredPath(appDir, p) && isSharedCssCopy(p);
+// A file is vendored by its bytes, not by its folder: under a kit-named folder a stylesheet or code file is skipped only when it equals
+// some version (current or in git history) of a shared/ file with the same name. A lab's own or edited file there is judged like any
+// lab file: its CSS, its <style> blocks, its markup and its calls.
+const isVendoredFile = (appDir, p) => isVendoredPath(appDir, p) && isSharedCopy(p);
 const CODE_EXT = /\.(?:[cm]?[jt]sx?)$/i;
 const RESOLVE_EXT = ['', '.jsx', '.js', '.tsx', '.ts', '.mjs', '/index.jsx', '/index.js', '/index.tsx', '/index.ts'];
 
@@ -1299,7 +1300,8 @@ export function discoverPages(appDir, cache = new FileCache()) {
       // single-page app
       const { views } = detectViews(cache, [], entry, htmlRoot, rel);
       // A vendored component (shared/gateway-trace, ...) that a page renders behind a mode check looks like a routed view to viewEvidence():
-      // it is pinned byte for byte, so it is never a page of its own.
+      // it is pinned byte for byte, so it is never a page of its own. Page discovery stays by folder (page ids do not move); the rules
+      // still judge such a file by its bytes (isVendoredFile in buildUnit).
       for (const vf of [...views.keys()]) if (isVendoredPath(appDir, vf)) views.delete(vf);
       // No switch between pages is left, only conditions inside one (`entry.outcome === 'held' && <ApproveButtons/>`): the app is one page,
       // "index", not a page named after the condition (muse-LAB after #60 lost its allowlisted index page that way).
@@ -1353,27 +1355,23 @@ function buildUnit(app, page, cache) {
       for (const r of sheet.rules) r.file = rel(p);
       sheet.relDone = true;
     }
-    const shared = isSharedCssCopy(p);
-    // editedKit: named like a shared sheet yet equal to no version it ever had (a hand-edited copy). A lab's own sheet with
-    // another name (agent-run/lab.css, story/StoryPanel.css) is plain lab CSS.
-    const editedKit = !shared && sharedCssEver().has(path.basename(p));
-    sheets.push({ path: p, file: rel(p), parsed: sheet, vendored: isVendoredSheet(app.dir, p), editedKit, name: path.basename(p), importer });
+    sheets.push({ path: p, file: rel(p), parsed: sheet, vendored: isVendoredFile(app.dir, p), editedKit: isEditedKit(p), name: path.basename(p), importer });
     for (const imp of sheet.imports) {
       const m = /@import\s+(?:url\()?\s*["']?([^"')\s;]+)/i.exec(imp);
       const r = m && resolveLocal(p, m[1], page.htmlRoot);
       if (r && /\.css$/i.test(r)) addCss(r, p);
     }
   };
-  const isVendored = (p) => isVendoredPath(app.dir, p);
+  const isVendored = (p) => isVendoredFile(app.dir, p);
   for (const f of page.files) {
     if (/\.css$/i.test(f)) addCss(f, null);
     else if (/\.html?$/i.test(f) || /\.[jt]sx$/i.test(f)) {
       const doc = cache.parseMarkupFile(f, rel(f));
-      docs.push({ ...doc, path: f, vendored: isVendored(f) });
-    } else if (CODE_EXT.test(f)) scripts.push({ path: f, file: rel(f), text: cache.read(f), vendored: isVendored(f) });
+      docs.push({ ...doc, path: f, vendored: isVendored(f), editedKit: isEditedKit(f) });
+    } else if (CODE_EXT.test(f)) scripts.push({ path: f, file: rel(f), text: cache.read(f), vendored: isVendored(f), editedKit: isEditedKit(f) });
   }
   // JSX files that are also plain scripts contribute their text too (api calls)
-  const texts = [...docs.map((d) => ({ path: d.path, file: d.file, text: d.src, vendored: d.vendored })), ...scripts];
+  const texts = [...docs.map((d) => ({ path: d.path, file: d.file, text: d.src, vendored: d.vendored, editedKit: d.editedKit })), ...scripts];
   // inline <style> blocks and style attributes are CSS too
   for (const d of docs) {
     for (const e of d.els) {
@@ -1385,7 +1383,7 @@ function buildUnit(app, page, cache) {
           r.line += base;
           for (const dd of r.decls) dd.line += base;
         }
-        sheets.push({ path: d.path, file: `${d.file} <style>`, parsed, vendored: d.vendored, name: '<style>', inline: true });
+        sheets.push({ path: d.path, file: `${d.file} <style>`, parsed, vendored: d.vendored, editedKit: d.editedKit, name: '<style>', inline: true });
       }
     }
   }
@@ -1539,7 +1537,7 @@ function bindingsOf(doc) {
 function makeResolver(u) {
   const { app, page, cache } = u;
   const underApp = (p) => !path.relative(app.dir, p).startsWith('..');
-  const vendored = (p) => isVendoredPath(app.dir, p);
+  const vendored = (p) => isVendoredFile(app.dir, p);
   const otherViews = new Set((page.viewFiles || []).filter((f) => f !== page.viewFile));
   const memo = new Map();
   return (el) => {
@@ -2563,14 +2561,15 @@ function sharedCssIndex() {
   sharedCssHashes.set(dir, idx);
   return idx;
 }
-// Every version a shared stylesheet ever had: basename -> Set of git blob ids, from the shared/ history plus the working tree.
-// A lab's copy of an older shared sheet is still the shared sheet (check-agent-standard accepts older kit versions the same way).
+// Every version a shared stylesheet or code file ever had: basename -> Set of git blob ids, from the shared/ history plus the working tree.
+// A lab's copy of an older shared file is still the shared file (check-agent-standard accepts older kit versions the same way).
 // A shallow clone or a directory outside git yields only the working tree's versions.
 const gitBlobId = (buf) => crypto.createHash('sha1').update(`blob ${buf.length}\0`).update(buf).digest('hex');
-const sharedCssEverCache = new Map();
-function sharedCssEver() {
+const SHARED_KIND = /\.(?:css|[cm]?[jt]sx?)$/i;
+const sharedEverCache = new Map();
+function sharedEver() {
   const dir = path.resolve(process.env.UI_PATTERNS_SHARED_DIR || path.join(REPO_ROOT, 'shared'));
-  if (sharedCssEverCache.has(dir)) return sharedCssEverCache.get(dir);
+  if (sharedEverCache.has(dir)) return sharedEverCache.get(dir);
   const idx = new Map();
   const add = (name, id) => {
     if (!/^[0-9a-f]{40}$/.test(id) || /^0+$/.test(id)) return;
@@ -2582,7 +2581,7 @@ function sharedCssEver() {
       const out = execFileSync('git', ['-C', dir, 'log', '--format=', '--raw', '--no-abbrev', '--no-renames', '-c', '--', '.'], { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 << 20 }).toString();
       for (const line of out.split('\n')) {
         const m = /^:+(?:\d+ )+((?:[0-9a-f]{40} )+)[A-Z]+\t(.+)$/.exec(line);
-        if (!m || !m[2].endsWith('.css')) continue;
+        if (!m || !SHARED_KIND.test(m[2])) continue;
         for (const id of m[1].trim().split(' ')) add(path.basename(m[2]), id);
       }
     } catch {
@@ -2600,15 +2599,15 @@ function sharedCssEver() {
       const f = path.join(d, e.name);
       if (e.isDirectory()) {
         if (e.name !== 'node_modules') walk(f);
-      } else if (e.name.endsWith('.css')) add(e.name, gitBlobId(fs.readFileSync(f)));
+      } else if (SHARED_KIND.test(e.name)) add(e.name, gitBlobId(fs.readFileSync(f)));
     }
   };
   walk(dir);
-  sharedCssEverCache.set(dir, idx);
+  sharedEverCache.set(dir, idx);
   return idx;
 }
-function isSharedCssCopy(p) {
-  const ids = sharedCssEver().get(path.basename(p));
+function isSharedCopy(p) {
+  const ids = sharedEver().get(path.basename(p));
   if (!ids) return false;
   try {
     return ids.has(gitBlobId(fs.readFileSync(p)));
@@ -2616,7 +2615,10 @@ function isSharedCssCopy(p) {
     return false;
   }
 }
-const isSharedSheet = (s) => !s.inline && Boolean(s.path) && isSharedCssCopy(s.path);
+// Named like a shared file yet equal to no version it ever had: a hand-edited copy. A lab's own file with another name
+// (agent-run/lab.css, agent-run/LabX.jsx) is plain lab code.
+const isEditedKit = (p) => !isSharedCopy(p) && sharedEver().has(path.basename(p));
+const isSharedSheet = (s) => !s.inline && Boolean(s.path) && isSharedCopy(s.path);
 function isPinnedSheet(s) {
   if (s.inline || !s.path) return false;
   const hashes = sharedCssIndex().get(path.basename(s.path));
@@ -3185,18 +3187,22 @@ const U1_SEL = /\.(?:ca|site|agentcol|turn|composer|shell-bar|top-menu)(?![A-Za-
 const U1_FILES = new Set(['ConsumerViews.jsx', 'SiteHome.jsx', 'ConsumerStarter.jsx', 'consumer.css', 'useStartView.js', 'chatResume.js', 'useChatResume.js', 'consumerView.js']);
 const U1_CALLS = [[/data-view\s*=/, 'a data-view wrapper (ConsumerViews draws the views)'], [/\bSiteHome\b/, 'SiteHome used directly (ConsumerViews draws the site)'],
   [/\buseStartView\b/, 'useStartView called directly (ConsumerViews owns the view)'], [/\b(?:saveChat|loadChat|clearChat)\b/, 'the chat store called directly (useChatResume owns it)']];
+// Lab copies of the consumer kit files: [{ file, edited }]. Outside agent-run/ any copy is one; inside it, only a copy whose bytes equal no
+// version shared/ ever had (an edited vendored file).
 function u1Copies(appDir) {
   const out = [];
-  const walk = (dir, depth) => {
+  const walk = (dir, depth, inKit) => {
     if (depth > 8) return;
     let entries = [];
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
     for (const e of entries) {
       const p = path.join(dir, e.name);
-      if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name) && e.name !== 'agent-run') walk(p, depth + 1); } else if (U1_FILES.has(e.name)) out.push(path.relative(appDir, p).split(path.sep).join('/'));
+      if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name)) walk(p, depth + 1, inKit || e.name === 'agent-run'); } else if (U1_FILES.has(e.name) && !(inKit && isSharedCopy(p))) {
+        out.push({ file: path.relative(appDir, p).split(path.sep).join('/'), edited: inKit });
+      }
     }
   };
-  walk(appDir, 0);
+  walk(appDir, 0, false);
   return out;
 }
 function ruleU1(u) {
@@ -3212,18 +3218,21 @@ function ruleU1(u) {
       if (!selParts(r.selector).some((p) => U1_SEL.test(p))) continue;
       const what = r.selector.trim().slice(0, 50);
       bad.push({ file: r.file, line: r.line, msg: sh.editedKit
-        ? `${what}: edited vendored copy: re-copy the kit from shared/ (${sh.name} matches no shared version)`
+        ? `${what}: edited vendored copy: re-copy the kit from shared/ (${path.basename(sh.path)} matches no shared version)`
         : `${what}: the consumer look is the kit's (shared/agent-run/consumer.css, agent-run.css, top-menu.css); delete this rule` });
     }
   }
   if (!u.app._u1Copies) u.app._u1Copies = u1Copies(dir);
-  for (const f of u.app._u1Copies) bad.push({ file: f, line: 1, msg: `${f} is a copy of a shared consumer kit file: use the vendored agent-run/ one` });
+  for (const { file: f, edited } of u.app._u1Copies) {
+    bad.push({ file: f, line: 1, msg: edited ? `${f} is an edited vendored copy: re-copy the kit from shared/ (it matches no shared version)` : `${f} is a copy of a shared consumer kit file: use the vendored agent-run/ one` });
+  }
+  // Every text but verified shared bytes: a lab's own file in a kit-named folder (agent-run/LabX.jsx) is lab code.
   for (const t of u.texts) {
     if (t.vendored) continue;
     const src = stripJsComments(t.text || '');
     for (const [re, why] of U1_CALLS) {
       const m = re.exec(src);
-      if (m) bad.push({ file: t.file, line: src.slice(0, m.index).split('\n').length, msg: why });
+      if (m) bad.push({ file: t.file, line: src.slice(0, m.index).split('\n').length, msg: t.editedKit ? `${why}: edited vendored copy: re-copy the kit from shared/ (${path.basename(t.path)} matches no shared version)` : why });
     }
   }
   return bad.length ? mk(R, 'DRIFT', first(bad), bad) : PASS(R);

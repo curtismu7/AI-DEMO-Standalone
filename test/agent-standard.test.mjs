@@ -238,10 +238,14 @@ test('vendored means equal bytes: a same-named file in web/src/<pkg> with other 
   assert.equal(status(r, '24.css'), 'FAIL');
 });
 
-test('a kit file is exempt only when its bytes are pinned', () => {
-  const r = res(lab(({ dir }) => fs.appendFileSync(path.join(dir, 'web/src/agent-run/AgentColumn.jsx'), '\nexport function useTwoButtonScroll() {}\n')));
-  assert.equal(status(r, '27.gesture'), 'FAIL');
-  assert.ok(rows(r, '27.gesture').some((x) => x.status === 'FAIL' && x.where.startsWith('web/src/agent-run/AgentColumn.jsx:')));
+test('vendored means equal bytes for pinned kit files too: an edited AgentColumn.jsx is scanned as lab code, the vendored one is not', () => {
+  const chord = '\nexport function LabTweak() { useTwoButtonScroll(); return null; }\n';
+  const edited = res(lab(({ dir }) => fs.appendFileSync(path.join(dir, 'web/src/agent-run/AgentColumn.jsx'), chord)));
+  assert.ok(rows(edited, '27.gesture').some((r) => r.status === 'FAIL' && /agent-run\/AgentColumn\.jsx/.test(r.where || '')), JSON.stringify(rows(edited, '27.gesture')));
+  // A lab file in the kit folder that no pin names was always scanned; the byte-identical kit stays out.
+  const own = res(lab(({ w }) => w('web/src/agent-run/LabX.jsx', `export default function LabX() { return null; }${chord}`)));
+  assert.ok(rows(own, '27.gesture').some((r) => r.status === 'FAIL' && /agent-run\/LabX\.jsx/.test(r.where || '')));
+  assert.equal(status(GOOD, '27.gesture'), 'PASS');
 });
 
 test('25.css: a lab class that merely contains start-over is not the kit control', () => {
