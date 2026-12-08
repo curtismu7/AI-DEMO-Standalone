@@ -1,6 +1,8 @@
 # ConsoleViews implementation spec
 
-**Status:** building · **Owner:** curtismu7 · **Contract:** `2026-12-07-console-first-standard.md`
+**Status:** layout amended 2026-12-08 · **Owner:** curtismu7 · **Contract:** `2026-12-07-console-first-standard.md`
+
+The Agent + Decision layout and collapsed supporting panels in `2026-12-08-agent-decision-console.md` supersede the earlier diagram-led visual emphasis. The one-agent, evidence and mode contracts below remain.
 
 ## Goal
 Add the shared Console-first view wiring, then convert Poppy without remounting its agent, changing Details, or losing Classic. A lab supplies its run/reveal state and data, never Console markup or styling.
