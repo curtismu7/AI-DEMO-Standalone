@@ -1,6 +1,6 @@
 # Consumer-first agent: the UI standard (criterion 29)
 
-> **SUPERSEDED 2026-12-08: do not build this layout.** Labs open on Agent + Evidence: `docs/UI-STANDARD-START-HERE.md`.
+> **SUPERSEDED 2026-12-08: do not build this layout.** Labs open on the Console and Show details opens Agent + Evidence: `docs/specs/2026-12-08-console-then-details.md`.
 
 **Status:** agreed 2026-12-07 (owner). Standard only: the shared kit does not have it yet (kit round 6), and no lab is held to it until that round merges and the lab re-vendors it.
 **Owner:** curtismu7. **Extends:** the final UI standard, `docs/specs/2026-11-29-final-ui-standard.md`, as its criterion 29. Criteria 1 to 28 still apply, including the Agent + Evidence conversion (24 to 26) and the one top menu (28).

@@ -1,6 +1,6 @@
 # Handoff: the consumer-first agent becomes the UI standard, and every sweep lab moves to it at once (2026-12-07)
 
-> **SUPERSEDED 2026-12-08: do not build this layout.** Labs open on Agent + Evidence: `docs/UI-STANDARD-START-HERE.md`. The Real-mode, re-vendor (B1), recordings and checks sections still apply.
+> **SUPERSEDED 2026-12-08: do not build this layout.** Labs open on the Console and Show details opens Agent + Evidence: `docs/specs/2026-12-08-console-then-details.md`. The Real-mode, re-vendor (B1), recordings and checks sections still apply.
 
 Written for: the building agents (Kimi Pro in opencode, GLM, or a Claude agent). You work alone and cannot ask questions. Where this page says "stop", write the question down as `BLOCKED: <question>`, change nothing more in that lab, and continue with the next step that does not depend on it.
 

@@ -1,5 +1,3 @@
-> **SUPERSEDED IN PART (owner, 2026-12-08):** what this page says about a Console view, an Agent + Decision panel or a consumer view no longer applies. Labs open on Agent + Evidence: `docs/UI-STANDARD-START-HERE.md`.
-
 # Top menu standard: one header bar for every lab
 
 **Status:** agreed. The owner approved this standard on 2026-12-06 ("Top Menu standard looks great add it"), with all eight

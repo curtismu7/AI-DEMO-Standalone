@@ -1,6 +1,6 @@
 # Agent + Decision Console spec
 
-> **SUPERSEDED 2026-12-08: do not build this layout.** Labs open on Agent + Evidence: `docs/UI-STANDARD-START-HERE.md`.
+> **SUPERSEDED 2026-12-08: do not build this layout.** Labs open on the Console and Show details opens Agent + Evidence: `docs/specs/2026-12-08-console-then-details.md`.
 
 **Status:** agreed by owner 2026-12-08 ("Agent based, and using our Decision"; "keep the detail but fix the UI"). **Owner:** curtismu7. Supersedes the four-column/diagram emphasis of criterion 29, not criteria 24–28.
 

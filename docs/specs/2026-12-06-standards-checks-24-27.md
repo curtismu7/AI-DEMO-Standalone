@@ -1,5 +1,3 @@
-> **SUPERSEDED IN PART (owner, 2026-12-08):** what this page says about a Console view, an Agent + Decision panel or a consumer view no longer applies. Labs open on Agent + Evidence: `docs/UI-STANDARD-START-HERE.md`.
-
 # Standards checks for criteria 24 to 27 spec
 
 **Status:** built   **Owner:** curtismu7

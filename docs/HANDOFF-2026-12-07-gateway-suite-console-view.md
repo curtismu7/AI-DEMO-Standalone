@@ -1,5 +1,3 @@
-> **SUPERSEDED IN PART (owner, 2026-12-08):** what this page says about a Console view, an Agent + Decision panel or a consumer view no longer applies. Labs open on Agent + Evidence: `docs/UI-STANDARD-START-HERE.md`.
-
 > **Current standard (2026-12-08):** `docs/specs/2026-12-08-console-then-details.md` (Console first, Show details = Agent + Evidence). It wins where this page differs.
 
 # Handoff: add a "Console" view to gateway-suite-LAB, keeping today's UI (2026-12-07)
