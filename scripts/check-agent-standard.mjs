@@ -537,8 +537,8 @@ function check29(lab, agentDir, ownJs) {
   const views = tagsOf('ConsoleViews.jsx');
   if (views.length) return { status: 'PASS', rows: [{ status: 'PASS', check: '29.default', msg: 'renders the kit ConsoleViews', where: at(views[0]) }] };
   const columns = tagsOf('AgentColumn.jsx');
-  if (!columns.length) return na('no lab file renders the kit <AgentColumn> or <ConsumerViews>: no agent');
-  return { status: 'NOTE', rows: [{ status: 'NOTE', check: '29.default', msg: `renders the kit <AgentColumn> but never <ConsumerViews>: ${RULE_32}`, where: at(columns[0]) }] };
+  if (!columns.length) return na('no lab file renders the kit <AgentColumn> or <ConsoleViews>: no agent');
+  return { status: 'NOTE', rows: [{ status: 'NOTE', check: '29.default', msg: `renders the kit <AgentColumn> but never <ConsoleViews>: ${RULE_32}`, where: at(columns[0]) }] };
 }
 
 export const parseListFile = (file) => (fs.existsSync(file)

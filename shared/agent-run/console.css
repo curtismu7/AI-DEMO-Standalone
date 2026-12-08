@@ -1,0 +1,116 @@
+/* Console-only look, criterion 29.9 and the Console palette. Nothing here reaches Details or Classic. */
+.console-view {
+  --console-text: #051727;
+  --console-agent: #16232e;
+  --console-muted: #5a6b7d;
+  --console-card: #ffffff;
+  --console-page: #f3f5f6;
+  --console-head: #f6f8fa;
+  --console-border: #cbd4d9;
+  --console-primary: #b3282d;
+  --console-primary-hover: #8f1f24;
+  --console-primary-soft: #fdf0f0;
+  --console-link: #0369a1;
+  --console-success: #1a7f4b;
+  --console-success-soft: #e8f5ee;
+  --console-unused-edge: #8794a2;
+  --console-guard: #9a3412;
+  --console-guard-soft: #fff3e8;
+  --console-radius: 8px;
+  box-sizing: border-box;
+  background: var(--console-page);
+  color: var(--console-text);
+  min-width: 0;
+  padding: 20px;
+}
+.console-view *, .console-view *::before, .console-view *::after { box-sizing: border-box; }
+.console-view button, .console-view input { font: inherit; }
+.console-card { background: var(--console-card); border: 1px solid var(--console-border); border-radius: var(--console-radius); min-width: 0; }
+.console-diagram { padding: 14px 16px 8px; margin: 0 0 18px; }
+.console-label { font-size: 12px; font-weight: 700; letter-spacing: .08em; line-height: 1.4; text-transform: uppercase; margin: 0 0 12px; padding: 0 12px; }
+.console-diagram > .console-label { padding: 0; }
+.console-grid { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(260px, 1.5fr) minmax(220px, 1.5fr) minmax(220px, 1.5fr); align-items: stretch; }
+.console-grid > .console-card { border-radius: 0; margin-left: -1px; padding: 16px 4px 16px; min-height: 510px; }
+.console-grid > .console-card:first-child { margin-left: 0; border-radius: var(--console-radius) 0 0 var(--console-radius); }
+.console-grid > .console-card:last-child { border-radius: 0 var(--console-radius) var(--console-radius) 0; }
+.console-category { margin: 0 0 18px; padding: 0 10px; }
+.console-category h3 { font-size: 13px; color: var(--console-muted); font-weight: 600; margin: 0 0 7px; }
+.console-category button { background: transparent; color: var(--console-link); border: 0; padding: 5px 0; text-align: left; display: block; width: 100%; line-height: 1.4; overflow-wrap: anywhere; cursor: pointer; }
+.console-category button:hover { text-decoration: underline; }
+.console-category button[aria-disabled="true"] { color: var(--console-muted); cursor: wait; }
+.console-empty { color: var(--console-muted); margin: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.console-refusal { background: var(--console-guard-soft); color: var(--console-guard); padding: 10px 12px; border: 1px solid var(--console-guard); border-radius: 6px; line-height: 1.5; overflow-wrap: anywhere; }
+.console-diagram .tp-canvas { height: 250px; border: 0; border-radius: 4px; background: var(--console-card); }
+.console-diagram .tp-node { background: var(--console-card); border-color: var(--console-text); color: var(--console-text); box-shadow: none; }
+.console-diagram .tp-node[data-state="deny"], .console-diagram .tp-node[data-refused="true"] { border-color: var(--console-guard); background: var(--console-guard-soft); }
+.console-diagram .tp-edge--future path, .console-diagram .tp-edge--future .react-flow__edge-path { stroke: var(--console-unused-edge) !important; stroke-dasharray: 4 4; }
+.console-diagram .tp-reset { background: var(--console-card); border-color: var(--console-border); color: var(--console-muted); }
+.console-chat { padding: 0 !important; display: flex; flex-direction: column; min-height: 0; }
+.console-chat__head { display: flex; justify-content: space-between; align-items: center; padding: 16px 12px 2px; background: var(--console-head); }
+.console-chat__head .console-label { padding: 0; }
+.console-step { border: 1px solid var(--console-border); background: var(--console-card); color: var(--console-text); border-radius: 5px; padding: 5px 14px; cursor: pointer; font-size: 13px; }
+.console-step:hover:not([aria-disabled="true"]) { background: var(--console-page); }
+.console-step[aria-disabled="true"] { color: var(--console-muted); cursor: not-allowed; }
+.console-chat .ca-slot { min-height: 440px; display: flex; flex: 1; }
+.console-agent { display: contents; }
+.console-agent .agentcol { border: 0; border-radius: 0; background: var(--console-card); max-height: none; min-height: 0; }
+.console-agent .agentcol__head { background: var(--console-head); color: var(--console-text); border-radius: 0; }
+.console-agent .agentcol__transcript { min-height: 270px; max-height: 430px; }
+.console-agent .turn__said { background: var(--console-agent); border-color: var(--console-text); color: var(--console-card); }
+.console-agent .composer .primary { background: var(--console-primary); border-color: var(--console-primary); }
+.console-agent .composer .primary:hover { background: var(--console-primary-hover); border-color: var(--console-primary-hover); }
+.console-agent .agentcol__tools { display: none; }
+.console-trace__list, .console-token__list { padding: 0; margin: 0; list-style: none; }
+.console-trace__list > li, .console-token { border-bottom: 1px solid var(--console-border); position: relative; }
+.console-trace summary, .console-token summary { cursor: pointer; padding: 10px 32px 10px 12px; line-height: 1.4; overflow-wrap: anywhere; list-style-position: inside; }
+.console-trace li[data-verdict="deny"], .console-trace li[data-verdict="error"] { border-left: 3px solid var(--console-primary); background: var(--console-primary-soft); }
+.console-pop { position: absolute; right: 4px; top: 6px; width: 28px; height: 28px; border: 0; background: transparent; color: var(--console-link); cursor: pointer; z-index: 1; }
+.console-pop:hover { background: var(--console-page); }
+.console-trace .sdp { margin: 0 10px 14px; min-width: 0; overflow-wrap: anywhere; }
+.console-trace .sdp__head, .console-trace .sdp__headmain { flex-wrap: wrap; }
+.console-trace .sdp__cols { display: block; }
+.console-trace .sdp__col { min-width: 0; }
+.console-trace .sdp pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.console-token__evidence { padding: 5px 10px 12px; min-width: 0; overflow-wrap: anywhere; }
+.console-token__evidence .tkc-box { min-width: 0; }
+.console-token__evidence .tkc-raw { overflow-wrap: anywhere; word-break: break-all; }
+.console-token__evidence .tk-diff__cols { display: block; }
+.console-mock { color: var(--console-muted); font-size: 12px; }
+.console-tokens > .console-label span { font-size: 10px; letter-spacing: .04em; color: var(--console-muted); margin-left: 6px; }
+.console-view .fullscreen { background: var(--console-page); color: var(--console-text); }
+.console-view .fullscreen__body { overflow: auto; }
+
+/* The shared dark tokens are the base; only the named Console accents survive the theme swap. */
+:root[data-theme="dark"] .console-view {
+  --console-text: var(--text);
+  --console-muted: var(--muted);
+  --console-card: var(--surface);
+  --console-page: var(--page);
+  --console-head: var(--box-dark);
+  --console-border: var(--border);
+  --console-primary-soft: var(--status-deny-soft);
+  --console-unused-edge: #8794a2;
+  color-scheme: dark;
+}
+.console-view .work { display: block; width: 100%; min-height: 0; }
+.console-view .work > .agentcol-split, .console-view .work > .agentcol-slot { display: none; }
+.console-view .agentcol { position: static; width: 100%; height: 100%; }
+@media (max-width: 1200px) {
+  .console-grid { grid-template-columns: minmax(170px, 1fr) minmax(250px, 1.5fr) minmax(200px, 1.4fr); }
+  .console-tokens { grid-column: 1 / -1; border-radius: 0 0 var(--console-radius) var(--console-radius) !important; min-height: auto !important; margin-top: -1px; }
+  .console-token__list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+}
+@media (max-width: 760px) {
+  .console-view { padding: 10px; }
+  .console-grid { display: flex; flex-direction: column; gap: 12px; }
+  .console-grid > .console-card { margin: 0; border-radius: var(--console-radius) !important; min-height: auto; padding: 14px 2px; }
+  .console-chat { padding: 0 !important; min-height: 460px; }
+  .console-diagram { padding: 12px 8px; margin-bottom: 12px; }
+  .console-diagram .tp-canvas { height: 240px; }
+  .console-category { display: grid; grid-template-columns: 1fr; }
+  .console-category button { min-height: 38px; padding: 8px 0; }
+  .console-step { min-height: 36px; min-width: 54px; }
+  .console-chat .ca-slot { min-height: 360px; }
+  .console-agent .agentcol__transcript { max-height: 380px; }
+  .console-token__list { display: block; }
+}
