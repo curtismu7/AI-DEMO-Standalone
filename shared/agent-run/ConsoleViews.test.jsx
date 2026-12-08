@@ -9,7 +9,7 @@ import AgentColumn from "./AgentColumn";
 import AgentRunLayout from "./AgentRunLayout";
 import TopologyView, { compactConsoleLayout, compactRouteClear, consoleLegend, consoleRoute, fitConsoleRoutes, phoneLabelAt, topologyForConsole, ConsoleRouteFit } from "./TopologyView";
 import { tokensOf } from "./tokenChain";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const rf = vi.hoisted(() => ({ fitView: vi.fn(() => Promise.resolve(true)), setViewport: vi.fn(() => Promise.resolve(true)), getViewport: () => ({ x: 0, y: 0, zoom: 1 }), getNodes: () => [], remeasure: vi.fn() }));
@@ -305,7 +305,8 @@ describe("required Console teaching", () => {
     expect(f.onAsk).not.toHaveBeenCalled(); // Free typing uses this composer's existing Send engine only.
     fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "My own request" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    expect(ask).toHaveBeenCalledExactlyOnceWith("My own request");
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(ask).toHaveBeenCalledWith("My own request");
     expect(screen.getByTestId("composer-input")).toHaveValue("");
   });
 
@@ -319,8 +320,10 @@ describe("required Console teaching", () => {
     expect(screen.getByText("Understand the APIs")).toBeInTheDocument();
     expect(document.querySelector(".console-api-guide").open).toBe(false);
     fireEvent.click(screen.getByTestId("console-prompt-order"));
-    expect(fill).toHaveBeenCalledExactlyOnceWith("Where is my order?");
-    expect(f.onAsk).toHaveBeenCalledExactlyOnceWith("Where is my order?");
+    expect(fill).toHaveBeenCalledTimes(1);
+    expect(fill).toHaveBeenCalledWith("Where is my order?");
+    expect(f.onAsk).toHaveBeenCalledTimes(1);
+    expect(f.onAsk).toHaveBeenCalledWith("Where is my order?");
     expect(fill.mock.invocationCallOrder[0]).toBeLessThan(f.onAsk.mock.invocationCallOrder[0]);
     expect(screen.getByTestId("composer-input")).toHaveValue("Where is my order?");
     fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "Type my own request" } });
@@ -722,6 +725,15 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(screen.getByRole("region", { name: "Active Tokens" })).toHaveAttribute("data-collapsed", "true");
     expect(screen.getByTestId("one-agent")).toBeInTheDocument();
     expect(screen.getByLabelText("Persistent draft")).toBeInTheDocument();
+  });
+
+  test("stacked Chat grows around a tall embedded approval instead of overflowing the next panel", () => {
+    const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
+    const stacked = css.slice(css.indexOf("@media (max-width: 1100px) {"), css.indexOf("/* Actor surfaces stay opaque"));
+    const chat = stacked.match(/\.console-chat \{([^}]*)\}/)?.[1] || "";
+    expect(chat).toMatch(/(?:^|;)\s*height:\s*auto\s*;/);
+    expect(chat).toMatch(/(?:^|;)\s*min-height:\s*520px\s*;/);
+    expect(chat).not.toMatch(/(?:^|;)\s*height:\s*520px\s*;/);
   });
 
   test("stacked evidence retains its own useful height instead of collapsing to the shared row minimum", () => {
@@ -1433,10 +1445,16 @@ describe("empty, error and narrow-view contracts", () => {
     expect(screen.queryByText(TOKEN)).toBeNull();
   });
 });
-test("wiring keeps every pinned Console source byte-identical, with current hashes and honest docs", async () => {
+// This comparison belongs to the canonical mirror. Downstream copies are independent
+// standalones: their own pin suite checks the copied bytes against agent-run.sha256,
+// and they have no sibling shared/ source tree for this test to read.
+const canonicalRoot = join(process.cwd(), "../..", "shared/agent-run");
+const canonicalCopy = existsSync(join(canonicalRoot, "ConsoleViews.jsx"))
+  && existsSync(join(process.cwd(), "../..", "test/agent-ui-mocks-vendored.test.mjs"));
+(canonicalCopy ? test : test.skip)("wiring keeps every pinned Console source byte-identical, with current hashes and honest docs", async () => {
   const crypto = await import("node:crypto");
   const sha = (path) => crypto.createHash("sha256").update(readFileSync(path)).digest("hex");
-  const source = (name) => join(process.cwd(), "../..", "shared/agent-run", name);
+  const source = (name) => join(canonicalRoot, name);
   const changed = ["AgentColumn.jsx", "AgentSlot.jsx", "ConsoleFlow.jsx", "ConsoleViews.jsx", "ConsoleViews.test.jsx", "FullScreen.jsx", "TopologyView.jsx", "console.css", "fullScreen.test.jsx", "useConsoleWidths.js"];
   for (const name of changed) {
     expect(sha(source(name)), `${name} copy`).toBe(sha(join(process.cwd(), "src/agent-run", name)));

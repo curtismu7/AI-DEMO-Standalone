@@ -294,7 +294,8 @@
   .console-grid:not([data-seven-tracks]) > .console-resize { display: none; }
   .console-side { max-height: none; }
   .console-grid:not([data-seven-tracks]) { grid-template-rows: none; }
-  .console-chat { height: 520px; flex: none; }
+  /* Grow around an embedded long approval so its actions stay inside Chat, above the next panel. */
+  .console-chat { height: auto; min-height: 520px; flex: none; }
   .console-grid:not([data-seven-tracks]) > .console-collapsible:not([data-collapsed="true"]) { height: var(--console-panel-height, 600px); }
   .console-grid:not([data-seven-tracks]) > .console-collapsible[data-collapsed="true"] { height: max(44px, var(--console-row-height, 44px)); }
   .console-view [data-flow="console"] .work { height: auto; flex: 1; }
