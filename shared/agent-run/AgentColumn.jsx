@@ -346,7 +346,8 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
   // The column starts OPEN (standard §1 criterion 20 and the approved mock). Only the visitor's own fold or unfold is remembered
   // per lab: a hold, Answer or Story opens the column for now and leaves that choice as it was.
   const [ownFold, setOwnFold] = useState(() => readPref(foldKey, (v) => v === "true" || v === "false", "false") === "true");
-  const folded = Boolean(foldContext.folded ?? controlledFold ?? ownFold) && !floating && !inWindow; // fold only while docked
+  // Console cannot offer Details' fold rail; show the persistent chat there without overwriting the Details preference.
+  const folded = Boolean(foldContext.folded ?? controlledFold ?? ownFold) && pl?.view !== "console" && !floating && !inWindow; // fold only while docked
   const focusFold = useRef(false);
   const setFolded = (next, remember = true) => {
     const value = typeof next === "function" ? next(folded) : next;
