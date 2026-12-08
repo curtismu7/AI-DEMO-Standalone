@@ -8,8 +8,6 @@ Written for: the building agent (Kimi Pro, GLM or a Claude agent). You work alon
 
 **The contract:** `docs/specs/2026-12-07-console-first-standard.md` (next to this file). It wins over this page.
 
-**See it:** open `/Users/cmuir/Development/AI-DEMO-Standalone-wt/console-standard/docs/console-view-mock/index.html` (after the merge: `docs/console-view-mock/index.html`).
-
 ## 0. What "done" means
 
 Your lab's PR (draft until the kit is merged and re-pinned), spec rules 29.1 to 29.9 tested with counts, browser proof, independent review, status and In flight rows current. Not merged.
