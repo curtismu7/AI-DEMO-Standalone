@@ -29,7 +29,7 @@ After "Got it", nothing on screen says Mock or Real except the lab's own Mode co
 - **sessionStorage blocked or write-protected** (private window, full quota): the modal still shows, and "Got it" closes it for the rest of the page load (an in-memory flag, filled when the write throws; shared component tests).
 - **Unknown or missing mode**: a mode that is not MOCK/REAL reads as MOCK, the cautious label (shared test); `mode={null}` shows nothing, and a lab passes it while its mode is not yet known and also when the call that supplies it fails, so a failed `/api/info` shows no label at all (deliberate: a wrong label is worse than none). This also means a Real lab never flashes MOCK while `/api/info` is in flight (lab test).
 - **Mode switched Mock to Real** in the same session: REAL appears even though MOCK was dismissed (shared test).
-- **Escape / keyboard**: focus lands on "Got it" when it opens; Escape closes it.
+- **Escape / keyboard**: focus lands on "Got it" when it opens; Escape closes it; focus returns to the opener. Tab and Shift+Tab cycle through interactive dialog content (including a lab-supplied link) and wrap at either end, while other page keyboard behavior stays held back.
 - **Story on at load** (localStorage says story or `?story`): no modal.
 - **Lab with no Mock/Real control** (always mock, or always real): pass the fixed mode and a line that says what is true; do not invent a switch.
 - **Lab whose banner showed non-mock facts** (tenant, hosted, "needs .env"): those facts go in the line or stay in page text; the agent says in the PR what was moved where.

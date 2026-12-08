@@ -1,6 +1,6 @@
 # mode-modal: one word, MOCK or REAL
 
-`ModeModal` (owner, 2026-11-28) replaces the long "Simulation —" banner. When the page opens it shows a big **MOCK** or **REAL**, one short line and a "Got it" button. It comes back only when the mode changes, and not over Story mode. While it is open it owns the keyboard: Escape closes it wherever focus is, Tab stays on "Got it", no other key reaches the page behind it (presenter hotkeys, tab arrows), and focus returns to where it was. Spec: `docs/specs/2026-11-28-real-or-mock-modal.md`. Runbook and status: `ROLLOUT.md` here.
+`ModeModal` (owner, 2026-11-28) replaces the long "Simulation —" banner. When the page opens it shows a big **MOCK** or **REAL**, one short line and a "Got it" button. It comes back only when the mode changes, and not over Story mode. While it is open it owns the keyboard: Escape closes it wherever focus is, Tab and Shift+Tab cycle through interactive dialog content (including a lab's link in the line) and wrap at either end, no other key reaches the page behind it (presenter hotkeys, tab arrows), and focus returns to where it was. Spec: `docs/specs/2026-11-28-real-or-mock-modal.md`. Runbook and status: `ROLLOUT.md` here.
 
 ## Vendor it
 
