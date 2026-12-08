@@ -317,6 +317,12 @@ describe("TokensView", () => {
     expect(document.body.textContent).not.toContain(TOKENS.exchanged);
     expect(screen.getByTestId("tokens-changed")).toBeInTheDocument();
   });
+  test("returned public claims do not imply a header or signature was available", () => {
+    render(<TokensView shown={[{ n: 1, response: { claims: { sub: "demoUser" } } }]} selected={1} onSelect={() => {}} JsonView={JsonView} />);
+    expect(screen.getByText("The server returned these public claims; the raw token and header were not available.")).toBeInTheDocument();
+    expect(screen.queryByTestId("tokens-header")).toBeNull();
+    expect(document.body.textContent).not.toContain("decoded header");
+  });
 });
 
 describe("useRevealedHops", () => {
