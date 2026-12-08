@@ -1,5 +1,5 @@
 # sha256 of the files apps copy unchanged into web/src/agent-run/. Re-pin: shasum -a 256 AgentColumn.jsx AgentRunLayout.jsx Beat.jsx ConsumerStarter.jsx ConsumerViews.jsx ConsoleViews.jsx ConsoleViews.test.jsx CopyButton.jsx EvidenceColumn.jsx FlowControls.jsx FlowView.jsx FlowView.test.jsx FullScreen.jsx PingSpinner.jsx SiteHome.jsx TokensView.jsx ToolCallLine.jsx TopologyView.jsx TurnSteps.jsx ViewSwitch.jsx agent-run.css agent-run.test.jsx agentColumnMoves.test.jsx agentPlacement.js agentPlacement.test.jsx beat.test.jsx beatHost.js branding/ping-logo.png chatControls.test.jsx chatResume.js console.css consumer.css consumer.test.jsx consumerStory.test.jsx consumerView.js diagramsFive.test.jsx evidenceColumn.test.jsx evidenceFive.test.jsx flowSteps.js flowSteps.test.jsx foldFixes.test.jsx fullScreen.test.jsx governance.js governance.test.jsx nowLine.js ping-spinner.css rightDragScroll.js runFile.js smartScroll.js tokenAct.test.jsx tokenChain.js tokenChain.test.js tryNext.js turnSteps.test.jsx useAgentPlacement.js useChatResume.js useRevealedHops.js useRevealedHops.test.jsx useStartView.js
-f405c2ed9943b0544807bc1c6e7d354f95790dfceb8ef8edece177f738044b05  AgentColumn.jsx
+8e26fbb23335e8850b495fa64f713284d2cb10c335ee5386d10c0af63270212e  AgentColumn.jsx
 fe5ce8c4d2cccd12f71fb65d4a0039084da4e0bc5a919629305f1d9bbf31b8d5  AgentRunLayout.jsx
 4d8a442c056d5c59b1afb84fd456623116fd080648769a00d01b8ee437923b01  Beat.jsx
 0d2526cb60ab1cea964f0e757c5a128a8165483725b02b0a6422fa031a2d9b2e  ConsumerStarter.jsx
@@ -30,7 +30,7 @@ abeb3d3ff9f225becd125903fc91ee76ec5fd3c75470ecf57b29333a1b617227  agentPlacement
 f61122428728e52ba587640e85679c7bb7f27c731e834b82b54ebbdf01eb7766  chatControls.test.jsx
 68b7ced5f11ef1867130cca33aaddeb719b3b12c55156a4219b3ef00c2a2afd9  chatResume.js
 ccab32fa52b14e8c2579cec4741aa639d0af0e5a49d4cdcd385c98fc5a717219  console.css
-c9ff3e78de22211ea203e22488a9f7fa3840ae773b277865ecdb63b4c95eacd4  consumer.css
+9a0c2102d9672f66423141b01807fb62e2303ee703a5f3ddbacfed13b6f490af  consumer.css
 68620a87291cb21e066c52c6f32d569c620842ec35bcf26d0674c3d6c46ed83d  consumer.test.jsx
 bfa1907b253c1ee452a51ab3a07bec93a381bd33448bf88e6549cbead8b9dc06  consumerStory.test.jsx
 367bb55407514d69b823327e12ef4899161ac8fd356d8a3abdc06c8465c7feb8  consumerView.js
