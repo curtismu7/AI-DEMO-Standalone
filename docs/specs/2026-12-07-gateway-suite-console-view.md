@@ -56,3 +56,14 @@ Mock = zero non-loopback outbound; loopback bind and Host check; bearer and clie
 
 ## Verification
 `npm test`, `npm run doctor`, conformance, image build and boot, browser run of criteria 2 to 6 in light and dark at 1600px and 375px. The owner runs the live Real check.
+
+## Change 2026-12-08: Agent + Decision (owner; replaces the "Console layout" bullet above)
+
+Follow the layout of the Agent + Decision Console spec (`docs/specs/2026-12-08-agent-decision-console.md`; until merged, in `/Users/cmuir/Development/AI-DEMO-Standalone-wt/agent-decision-ui/`) and the mock `/Users/cmuir/Development/AI-DEMO-Standalone-wt/console-standard/docs/console-view-mock/index.html`.
+
+- Chat on the left, **Decision** panel on the right; they stack in that order at 375px.
+- Collapsed below: Preset prompts, Agent activity, Token chain, Request flow. No four columns; the diagram is not the default.
+- Decision: use the shared `Decision.jsx` (ALLOWED, REFUSED, WAITING FOR APPROVAL; unknown is never ALLOWED). It is not on `main` yet: copy it byte for byte from the committed kit branch in `/Users/cmuir/Development/AI-DEMO-Standalone-wt/agent-decision-ui`, state the commit in the PR, keep the PR draft until it merges and is re-pinned.
+- The decision record comes only from what the run reported: a block is DENY with the policy; PERMIT only when the run reports an allowed action. Real mode with no decision from the central agent shows no verdict.
+- Classic is unchanged and reached by the switch. Console is the default. Colours as before. Console CSS scoped to `.console-view`.
+- gateway-suite's Console stays lab-local until the shared `ConsoleViews` merges.
