@@ -1,17 +1,15 @@
 # The lab UI standard: start here
 
-> **The layout (owner, 2026-12-08): Agent + Evidence.** Every lab with an agent opens on the **Agent + Evidence** page: the intro line and mode badge, `AgentColumn` docked left, `EvidenceColumn` right (the Decision is in the step detail), and the explainer card below. Do not build a Console view, an Agent + Decision panel or a consumer view. Older Console and consumer-view pages are superseded.
->
-> **Confirmed (owner, 2026-12-08):** shown Agent + Evidence and Agent + Decision side by side, the owner chose Agent + Evidence, as on Poppy's **Show details** page. A job still building another layout stops and moves to this one. `shared/` kit READMEs that describe `ConsumerViews` are history: this page wins.
+> **The standard (owner, 2026-12-08): two UIs.** Every lab opens on the **Console**; **Show details** opens **Agent + Evidence**. Read `docs/specs/2026-12-08-console-then-details.md`. It wins over anything older here or elsewhere.
 
-## What it looks like
+## What Show details looks like (Agent + Evidence)
 
 ![Agent + Evidence reference](final-ui-standard/agent-evidence-reference.png)
 
 - **All five views, always, in this order:** Sequence, Movie reel, Topology, Tokens, Flow. Do not pass a `views` prop to `EvidenceColumn`.
 - **The decision card** (outcome word and reason) sits above the view tabs, and each step's Decision is in its detail.
 - **Reference:** Poppy's **Show details** page (the picture above), plus the intro line, mode badge and explainer card.
-- **Do not copy these:** Poppy's opening page (a Console) and its prompt chips (criterion 21); Privilege Model Armor's three views and old kit.
+- **Do not copy these:** Privilege Model Armor's three views and old kit.
 - **Upgrading a lab:** re-vendor `agent-run`, `evidence`, `diagram-kit`, `hop-detail` and `top-menu` from current `main`, pin `elkjs` as `check-agent-standard.mjs` asks, then run that check with `--enforce` until 24 to 28 pass.
 
 One page that points to every part of the current lab UI standard: the layout, the agent, the evidence views with the decision, Story and recorded runs. Hand this file to a building agent (Kimi or Claude) as the standard. A lab-specific handoff can add work, but where this page and the rules it links to disagree, the linked rule wins: this page only points.
@@ -40,7 +38,7 @@ The parts most labs touch:
 
 | Part | What it is | Rule | Code (vendored) |
 |---|---|---|---|
-| **Agent + Evidence (the opening page)** | Every lab with an agent opens on the **Agent + Evidence** page: the intro line and mode badge, `AgentColumn` docked left, `EvidenceColumn` right (the Decision is in the step detail), and the explainer card below. Do not build a Console view, an Agent + Decision panel or a consumer view. | Criteria 24 to 26 and 29 | `shared/agent-run` `AgentRunLayout`, `AgentColumn`, `EvidenceColumn`; `shared/top-menu` `ShellBar` |
+| **Agent + Evidence (Show details; the Console is the opening page)** | Every lab with an agent opens on the **Agent + Evidence** page: the intro line and mode badge, `AgentColumn` docked left, `EvidenceColumn` right (the Decision is in the step detail), and the explainer card below. Do not build a Console view, an Agent + Decision panel or a consumer view. | Criteria 24 to 26 and 29 | `shared/agent-run` `AgentRunLayout`, `AgentColumn`, `EvidenceColumn`; `shared/top-menu` `ShellBar` |
 | **Agent column and waiting mark** | It is docked by default and can be resized, floated or opened in its own window. It is a chat (criterion 21): one All prompts drop-down and no chips; a pick fills the type box and Send sends it; the reply shows the result asked for (rollout: `docs/PLAN-2026-12-08-prompt-fill-rollout.md`). It has Show each step, off by default (29.7), and Start over, which denies a held call first. **Every new agent shows the dancing official Ping mark while it waits on the model/run**, not a generic loader or text-only placeholder; reduced motion leaves the mark visible but still. Vendor the kit and `branding/ping-logo.png`, and clear the pending state on reply, a docked hold and Start over. Existing labs pick this up in their normal re-vendor. | Criteria 20, 21, 24, 25; owner 2026-12-08; `docs/specs/2026-12-08-agent-waiting-ping-standard.md` | `shared/agent-run` `AgentColumn` and `PingSpinner`; `shared/chat-agent` `ChatPanel` for the family chat |
 | **Evidence views** | Sequence (the default), Movie reel, Topology, Tokens and Flow, plus a Run record toggle, off by default. Each step is coloured by its sender's lane. In a lab whose agent calls tools through a gateway, every tool call passes through the gateway lane. | Criteria 13, 14, 19, 22, 23, 26; `docs/specs/2026-12-06-lane-colour-topology-flow.md` | `shared/agent-run` `EvidenceColumn`, `FlowView`; `shared/diagram-kit`; `shared/hop-detail` |
 | **Decision (step detail)** | Click a step to see its call line and the key facts, **Answered by** and **Decided by**, when the step has them. The **Decision** section gives the outcome word, who decided and the reasons. Each token is decoded under its own pane. | Criterion 26, step-detail bullet; `docs/specs/2026-12-07-step-detail-shared-facts.md` | `shared/evidence/StepDetailPanel.jsx` |

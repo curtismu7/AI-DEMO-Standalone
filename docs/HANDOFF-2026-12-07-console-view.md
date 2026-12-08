@@ -1,6 +1,6 @@
 # Handoff: move labs to the Console view (2026-12-07)
 
-> **SUPERSEDED 2026-12-08: do not build this layout.** Labs open on Agent + Evidence: `docs/UI-STANDARD-START-HERE.md`.
+> **Current standard (2026-12-08):** `docs/specs/2026-12-08-console-then-details.md` (Console first, Show details = Agent + Evidence). It wins where this page differs.
 
 Written for: the building agent (Kimi Pro, GLM or a Claude agent). You work alone and cannot ask questions. Where this page says "stop", write `BLOCKED: <question>`, change nothing more there, and continue with the next step that does not depend on it.
 
