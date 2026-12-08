@@ -1,5 +1,7 @@
 # Handoff: the consumer-first agent becomes the UI standard, and every sweep lab moves to it at once (2026-12-07)
 
+> **Do not build this page's layout. Current standard (owner, 2026-12-08):** every lab opens on the **Console**; **Show details** opens **Agent + Evidence** (`docs/specs/2026-12-08-console-then-details.md`). Where this page says otherwise about layout, the standard wins. The Real-mode, re-vendor (B1), recordings and checks sections still apply.
+
 Written for: the building agents (Kimi Pro in opencode, GLM, or a Claude agent). You work alone and cannot ask questions. Where this page says "stop", write the question down as `BLOCKED: <question>`, change nothing more in that lab, and continue with the next step that does not depend on it.
 
 **Owner:** curtismu7. Owner's words, 2026-12-07: "I need a handoff doc so that we can start to add this new interface to our UI standard and we can update the existing apps that were part of our sweep, to use this as the new UI. We want to update all apps at the same time." And: "make sure this is all reusable components, so any changes in the future are 1 update to 1 file. We may change the UI tomorrow."

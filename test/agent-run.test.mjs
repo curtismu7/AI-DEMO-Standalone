@@ -15,7 +15,7 @@ function pinnedFiles(pin) {
 
 test("agent-run.sha256 pins every vendored file, including Flow and all behaviour tests", () => {
   const lines = read("agent-run.sha256").split("\n");
-  assert.match(lines[0], /branding\/ping-logo\.png/);
+  assert.match(lines[0], /^# sha256 of the files apps copy unchanged/);
   const pins = pinnedFiles(read("agent-run.sha256"));
   const expected = fs.readdirSync(dir, { withFileTypes: true })
     .filter((entry) => entry.isFile() && !["README.md", "agent-run.sha256"].includes(entry.name))

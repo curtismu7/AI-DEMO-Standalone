@@ -205,15 +205,30 @@ describe("the Help menu", () => {
 });
 
 describe("the phone sheet holds every tool the bar hides, in the bar's order", () => {
-  it("lists nav, Demo/Story, tools, Help items, Sign in, Back to, Shelf and the View body with Business", () => {
-    render(<ShellBar {...full()} />);
+  it("lists nav, Mode, Demo/Story, tools, Help items, Sign in, Back to, Shelf and the View body with Business", () => {
+    const p = full();
+    render(<ShellBar {...p} />);
     fireEvent.click(screen.getByTestId("menu-button"));
     const sheet = screen.getByTestId("menu-sheet");
     const ids = [...sheet.querySelectorAll("[data-testid]")].map((e) => e.dataset.testid);
-    const want = ["sheet-nav-run", "sheet-nav-gate", "sheet-story-toggle", "sheet-present", "sheet-talk-track", "sheet-reset", "sheet-extra-workspace", "sheet-help-link", "sheet-version", "sheet-postman-download", "sheet-sign-in", "sheet-return-link", "sheet-shelf-link", "sheet-vertical-select"];
+    const want = ["sheet-nav-run", "sheet-nav-gate", "sheet-mode-seg", "sheet-story-toggle", "sheet-present", "sheet-talk-track", "sheet-reset", "sheet-extra-workspace", "sheet-help-link", "sheet-version", "sheet-postman-download", "sheet-sign-in", "sheet-return-link", "sheet-shelf-link", "sheet-vertical-select"];
     for (const id of want) expect(ids, id).toContain(id);
     expect(want.map((id) => ids.indexOf(id))).toEqual([...want.map((id) => ids.indexOf(id))].sort((a, b) => a - b));
     expect(within(sheet).getByRole("link", { name: "Agent run" })).toHaveAttribute("aria-current", "page");
+    fireEvent.click(screen.getByTestId("sheet-mode-mock"));
+    expect(p.mode.onChange).toHaveBeenCalledWith("mock");
+  });
+
+  it("phone mode keeps locked Real and its setup tooltip", () => {
+    const onChange = vi.fn();
+    render(<ShellBar {...full({ mode: { value: "mock", onChange, realAvailable: false, realHint: "Not configured" } })} />);
+    fireEvent.click(screen.getByTestId("menu-button"));
+    const real = screen.getByTestId("sheet-mode-real");
+    expect(real).toHaveAttribute("aria-disabled", "true");
+    expect(real).toHaveAttribute("title", "Not configured");
+    expect(real.querySelector("svg.ic")).toBeInTheDocument();
+    fireEvent.click(real);
+    expect(onChange).not.toHaveBeenCalled();
   });
 });
 

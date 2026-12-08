@@ -48,7 +48,7 @@
     .shell__nav { display: none; } .shell:has(.shell__nav) .tbtn.shell__menu { display: inline-flex; }
     .shell .shell__brand .name { max-width: 18ch; }
   }
-  /* Step 5: below 600 every tool but Mode goes to the sheet. */
+  /* Step 5: below 600 every tool goes to the sheet. */
   @container shell (max-width: 599px) {
     .shell__in { gap: 6px; padding-block: 4px; }
     .shell .tbtn.shell__menu { display: inline-flex; }
@@ -64,7 +64,7 @@
   .shell[data-fit="3"] .st-one, .shell[data-fit="4"] .st-one { display: inline-flex; }
   .shell[data-fit="4"] .shell__nav { display: none; }
   .shell[data-fit="4"]:has(.shell__nav) .tbtn.shell__menu { display: inline-flex; }
-  /* 5 = the phone layout early: every tool but Mode goes to the sheet. */
+  /* 5 = the phone layout early: every tool goes to the sheet. */
   .shell[data-fit="5"] .shell__nav, .shell[data-fit="5"] .shell__tools .hide-sm, .shell[data-fit="5"] .st-one { display: none; }
   .shell[data-fit="5"] .tbtn.shell__menu { display: inline-flex; }
   @container shell (max-width: 599px) { .shell[data-fit] .st-one { display: none; } }
@@ -207,6 +207,7 @@
     const t = (cat, label, extra = "") => `<button type="button" class="btn toggle" data-cat="${cat}" ${extra}>${label}</button>`;
     const sheet = `<nav class="sheet" id="${uid}-sheet" aria-label="Menu" data-testid="menu-sheet" ${st.open === "sheet" ? "" : "hidden"}>
       ${lab.nav.length ? `<div class="sheet__nav">${lab.nav.map((n, i) => `<a href="#${uid}-tab${i}" data-testid="sheet-nav-${i}" ${i === st.tab ? 'aria-current="page"' : ""}>${esc(n)}</a>`).join("")}</div>` : ""}
+      ${lab.mode ? `<div class="sheet__group"><span class="section-label" id="${uid}-smd">Mode</span><div class="seg" role="group" aria-labelledby="${uid}-smd" data-testid="sheet-mode-seg"><button type="button" aria-pressed="${st.mode === "mock"}" data-act="mode" data-v="mock" data-testid="sheet-mode-mock">Mock</button><button type="button" aria-pressed="${st.mode === "real"}" ${st.locked ? 'aria-disabled="true" title="Real is not configured. Mock keeps working."' : ""} data-act="mode" data-v="real" data-testid="sheet-mode-real">Real${st.locked ? ic("i-lock") : ""}</button></div></div>` : ""}
       ${lab.story ? `<div class="sheet__group"><span class="section-label" id="${uid}-sst">Demo or Story</span><div class="seg" role="group" aria-labelledby="${uid}-sst"><button type="button" aria-pressed="${!st.story}" data-act="story" data-v="demo">Demo</button><button type="button" aria-pressed="${st.story}" data-act="story" data-v="story">Story</button></div></div>` : ""}
       <div class="sheet__tools">
         ${lab.present ? t("T3", "Present", `aria-pressed="${st.present}" data-act="present"`) : ""}
@@ -367,7 +368,7 @@
     <div class="layout">
       <div class="frames">
         <nav class="toc" aria-label="On this page"><a href="#widths-light">Widths, light</a><a href="#widths-dark">Widths, dark</a><a href="#states">Every control, every state</a><a href="#open">Menus and sheet open</a><a href="#maxmin">Maximum and minimum</a><a href="#guard">Long name, seven tabs</a><a href="#questions">Owner answers</a></nav>
-        <section class="block" id="widths-light" aria-labelledby="h-wl"><header><h2 id="h-wl" class="theme-h">Widths, light theme</h2><p>The maximum set at 1600, 1100, 900, 600 and 375. Labels hide below 1300; Demo | Story becomes one Story toggle below 1100; nav moves into the sheet when it no longer fits (here at 900); below 600 only Mode and Menu stay.</p></header><div class="frames">${widths("light")}</div></section>
+        <section class="block" id="widths-light" aria-labelledby="h-wl"><header><h2 id="h-wl" class="theme-h">Widths, light theme</h2><p>The maximum set at 1600, 1100, 900, 600 and 375. Labels hide below 1300; Demo | Story becomes one Story toggle below 1100; nav moves into the sheet when it no longer fits (here at 900); below 600 Menu stays and every tool has a controlled sheet copy.</p></header><div class="frames">${widths("light")}</div></section>
         <section class="block" id="widths-dark" aria-labelledby="h-wd"><header><h2 id="h-wd">Widths, dark theme</h2><p>The bar is the same navy in both themes; only the popover and the sheet follow the theme.</p></header><div class="frames">${widths("dark")}</div></section>
         <section class="block" id="states" aria-labelledby="h-st"><header><h2 id="h-st">Every control, every state</h2><p>Selected is a neutral fill and a light underline, never red. No control in the bar is red; the logo mark and the rule under the bar are the only red.</p></header>${strip(stateRows)}</section>
         <section class="block" id="open" aria-labelledby="h-op"><header><h2 id="h-op">Menus and the sheet, open</h2><p>View: theme, text size and Business in one popover. Help: help, What's new, Postman. The sheet at 375 holds everything the bar hides, in the bar's order.</p></header>

@@ -37,7 +37,7 @@ One row that never wraps: 56px from 600px up, at most 64px at 375px. Container s
 The bar draws its own box (dark in both themes, the gradient rule, edge to edge); a lab sets nothing on it.
 1200 to 1299 hides labels, 1099 and under swaps Demo | Story for one Story toggle, 899 and under moves nav into the sheet.
 When the row would still overflow, `TopMenu` sets `data-fit` 1 to 5 on the bar: long labels go, then every label,
-then the Story toggle, then nav, then the phone layout. Below 600px every tool but Mode is in the Menu sheet.
+then the Story toggle, then nav, then the phone layout. Below 600px every tool is in the Menu sheet, with Mode after nav and before Demo | Story.
 
 ## Moving a lab (what changes for its tests)
 

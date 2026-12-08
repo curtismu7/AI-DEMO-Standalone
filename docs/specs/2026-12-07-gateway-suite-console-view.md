@@ -1,5 +1,7 @@
 # gateway-suite-LAB: "Console" view spec
 
+> **Current standard (2026-12-08):** `docs/specs/2026-12-08-console-then-details.md` (Console first, Show details = Agent + Evidence). It wins where this page differs.
+
 **Status:** agreed on lab and IdP (owner, 2026-12-07), not built   **Owner:** curtismu7
 
 ## Goal

@@ -1,3 +1,5 @@
+> **Current standard (owner, 2026-12-08):** every lab opens on the **Console**; **Show details** opens **Agent + Evidence** (`docs/specs/2026-12-08-console-then-details.md`). Where this page says otherwise about layout, the standard wins.
+
 # Recorded Real runs in Mock spec (criterion 30, proposed)
 
 **Status:** agreed 2026-12-07 (owner answered all six questions). Build after kit round 6; criterion 30 is added to the final UI standard when the shared folder merges.   **Owner:** curtismu7   **Tier:** 2 (public repos, colleagues and hosted Mock show the result, and the input is a Real token)
