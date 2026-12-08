@@ -127,14 +127,17 @@ export function graphWithRunHops(graph, hops) {
   return { ...graph, edges: joined };
 }
 
-function Canvas({ hops, shown, selected, onSelect, graph, JsonView }) {
+function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges = false }) {
   const [open, setOpen] = useState(null);
   const canvas = useContainerFit(useReactFlow().fitView);
   const cast = useMemo(() => actorsIn(hops), [hops]);
-  const g = useMemo(() => graphWithRunHops(graph, hops) || {
-    nodes: cast.map((id) => ({ id, label: actorOf(id, ranReal(hops, id)).label, group: actorOf(id).lane })),
-    edges: hops.filter((h) => h.from !== h.to && h.verdict !== "skip").map((h) => ({ source: h.from, target: h.to, label: `${h.n}. ${h.title}`, hop: h })),
-  }, [graph, cast, hops]);
+  const g = useMemo(() => {
+    const base = graphWithRunHops(graph, hops) || {
+      nodes: cast.map((id) => ({ id, label: actorOf(id, ranReal(hops, id)).label, group: actorOf(id).lane })),
+      edges: hops.filter((h) => h.from !== h.to && h.verdict !== "skip").map((h) => ({ source: h.from, target: h.to, label: `${h.n}. ${h.title}`, hop: h })),
+    };
+    return base;
+  }, [graph, cast, hops, futureEdges]);
   const steps = useMemo(() => hops.filter((h) => h.from !== h.to && h.verdict !== "skip"), [hops]);
   const supplied = g.nodes.some((n) => n.x != null && n.y != null);
   const elkKey = `${g.nodes.map((n) => n.id).join("\0")}|${pairsOf(g.edges).map((e) => `${e.source}>${e.target}`).join(" ")}`;
@@ -196,13 +199,15 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView }) {
   const latest = [...shown].reverse().find((s) => steps.some((h) => h.n === s.n));
   const nowN = selected ?? latest?.n;
   const reached = new Set(steps.filter((h) => seenSet.has(h.n)).flatMap((h) => [h.from, h.to]));
+  const deniedAt = futureEdges && steps.find((h) => seenSet.has(h.n) && h.verdict === "deny")?.to;
   const nodes = flowNodes.map((node) => ({
     ...node, zIndex: node.id === open ? 10 : undefined,
     // The label is read from the current graph: the node state is kept across runs with the same boxes, and the names can differ.
-    data: { ...node.data, label: g.nodes.find((n) => n.id === node.id)?.label ?? node.data.label, lane: laneStroke(node.id), laneName: laneOf(node.id), on: !!sel && (sel.from === node.id || sel.to === node.id), state: !reached.has(node.id) ? "idle" : undefined, toggle: () => setOpen((o) => (o === node.id ? null : node.id)), passport: node.id === open ? boxPassport(g, node.id) : null, JsonView },
+    data: { ...node.data, id: node.id, label: g.nodes.find((n) => n.id === node.id)?.label ?? node.data.label, lane: laneStroke(node.id), laneName: laneOf(node.id), on: !!sel && (sel.from === node.id || sel.to === node.id), state: deniedAt === node.id ? "deny" : !reached.has(node.id) ? "idle" : undefined, refused: deniedAt === node.id, toggle: () => setOpen((o) => (o === node.id ? null : node.id)), passport: node.id === open ? boxPassport(g, node.id) : null, JsonView },
   }));
-  const drawn = steps.map((h, i) => ({ h, i })).filter(({ h }) => seenSet.has(h.n));
-  drawnCount.current = drawn.length;
+  const drawn = futureEdges ? steps.map((h, i) => ({ h, i })) : steps.map((h, i) => ({ h, i })).filter(({ h }) => seenSet.has(h.n));
+  const drawnForLayout = futureEdges ? steps.filter((h) => seenSet.has(h.n)) : drawn.map(({ h }) => h);
+  drawnCount.current = drawnForLayout.length;
   // React Flow can measure a box's connection points before the box is laid out and then never again, and an arrow to a box with no measured
   // points is not drawn (seen 2026-12-06: labels without lines after a run). Re-measure every box whenever an arrow is added or the layout lands.
   const remeasure = useUpdateNodeInternals();
@@ -211,20 +216,19 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView }) {
   useEffect(() => {
     const t = requestAnimationFrame(() => remeasure(nodeIds.split("\0")));
     return () => cancelAnimationFrame(t);
-  }, [drawn.length, nodeIds, placed, remeasure]);
+  }, [drawnForLayout.length, nodeIds, placed, remeasure]);
   // Routes are worked out over every step drawn so far, in run order, so an arrow never changes its route when a later one appears.
   const routes = routeArrows(drawn.map(({ h }) => h), livePositions);
   const edges = drawn.map(({ h }, k) => {
     const { s: a, t: b, sag } = routes[k];
-    const now = nowN === h.n;
+    const revealed = !futureEdges || seenSet.has(h.n);
+    const now = revealed && nowN === h.n;
     return {
-      // Every arrow, its head and its label are drawn in the SENDER's lane colour (owner, 2026-12-06: "Fix both now"; red only for primary
-      // actions and refusals): a refused hop is --status-deny and a held one --status-warn, both dashed. The newest (or selected) arrow is lit:
-      // thicker, and it moves only when motion is allowed (reduced motion: lit, not animated).
+      // Console shows unrevealed geometry in the neutral idle colour; only a revealed hop can be lit, selected or refused.
       id: `h${h.n}`, source: h.from, target: h.to, sourceHandle: `s-${a}`, targetHandle: `t-${b}`, type: "arrow", animated: now && !reduced,
-      className: `tp-edge${now ? " tp-edge--now" : ""}${h.verdict === "deny" || h.verdict === "error" ? " tp-edge--deny" : ""}${h.verdict === "held" || h.verdict === "obligation" ? " tp-edge--warn" : ""}`,
-      style: { "--lane": stepStroke(h) }, data: sag ? { sag } : undefined,
-      markerEnd: { type: MarkerType.ArrowClosed, color: stepStroke(h) },
+      className: `tp-edge${now ? " tp-edge--now" : ""}${!revealed ? " tp-edge--future" : ""}${revealed && (h.verdict === "deny" || h.verdict === "error") ? " tp-edge--deny" : ""}${revealed && (h.verdict === "held" || h.verdict === "obligation") ? " tp-edge--warn" : ""}`,
+      style: { "--lane": revealed ? stepStroke(h) : "var(--console-unused-edge)" }, data: sag ? { sag } : undefined,
+      markerEnd: { type: MarkerType.ArrowClosed, color: revealed ? stepStroke(h) : "var(--console-unused-edge)" },
     };
   });
   const labels = drawn.map(({ h, i }, k) => ({ id: `h${h.n}`, text: `${h.n}. ${h.title}`, source: h.from, target: h.to, sourceHandle: edges[k].sourceHandle, targetHandle: edges[k].targetHandle, sag: routes[k].sag, active: nowN === h.n, dim: false, style: { "--lane": stepStroke(h) }, prefer: routes[k].sag ? 0 : isReply(steps, i) ? 16 : hasReply(steps, i) ? -16 : 0 }));
@@ -251,6 +255,15 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView }) {
     </div>
     </>
   );
+}
+
+// Console-only geometry: the run's known, unrevealed arrows are data for the future-edge view.
+// This changes no hook or rendering state in the five Evidence views.
+export function topologyForConsole(hops = [], shown = []) {
+  const seen = new Set(shown.filter(Boolean).map((h) => h.n));
+  return {
+    edges: hops.filter((h) => h && h.from !== h.to && h.verdict !== "skip").map((h) => ({ id: `h${h.n}`, source: h.from, target: h.to, hop: h, revealed: seen.has(h.n) })),
+  };
 }
 
 export default function TopologyView({ runKey = 0, ...props }) {

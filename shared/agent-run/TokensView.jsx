@@ -23,7 +23,7 @@ const STATE_WORD = { checked: "checked here", failed: "does not match", same: "s
 
 // One token box with its own Encoded | Decoded switch (owner, 2026-12-06): the same three parts, in the same colours, either as sent or decoded.
 const json = (seg) => { try { const t = seg.replace(/-/g, "+").replace(/_/g, "/"); return JSON.stringify(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t + "=".repeat((4 - (t.length % 4)) % 4)), (c) => c.charCodeAt(0)))), null, 2); } catch { return null; } };
-function RawToken({ raw }) {
+export function RawToken({ raw }) {
   const [view, setView] = useState("encoded");
   const [h, p, s] = raw.split(".");
   const hj = json(h), pj = json(p);

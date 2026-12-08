@@ -10,7 +10,7 @@
  *   - 24-26 are N/A when the lab has no shared agent kit (no AgentColumn.jsx / AgentRunLayout.jsx under web/src).
  *   - 27 is N/A when the lab has no TopMenu.jsx under web/src.
  *   - 28 is N/A until the lab vendors ShellBar.jsx (a lab is held to it from the sweep PR that moves it to ShellBar).
- *   - 29 (row 29.default, rule 32) is REPORT-ONLY: a lab that renders the kit AgentColumn but never the kit ConsumerViews
+ *   - 29 (row 29.default, rule 32) is REPORT-ONLY: a lab that renders the kit AgentColumn but never the kit ConsoleViews
  *     gets a NOTE, never a FAIL; N/A with no agent.
  * "A shared version since X": the lab's copies equal, byte for byte, the files of one version of the kit's pin
  * (shared/<pkg>/<pkg>.sha256) at or after the commit that added marker file X, read from this repo's git history.
@@ -48,7 +48,7 @@ const TOP_MENU_FILES = ['TopMenu.jsx', 'pageScroll.js', 'top-menu.css'];
 const MARK_28 = 'shared/top-menu/ShellBar.jsx';          // criterion 28, one top menu
 const TOP_MENU_FILES_28 = ['ShellBar.jsx', 'TopMenu.jsx', 'ReleaseNotes.jsx', 'pageScroll.js', 'top-menu.css'];
 // Criterion 28 extras: the only components a lab may pass as TopMenu's `extra` (spec §3 T6).
-// ViewSwitch: the consumer view switch (criterion 29, 4b), passed by the kit's ConsumerViews.
+// ViewSwitch: the consumer view switch (criterion 29, 4b), passed by the kit's ConsoleViews.
 export const TOPMENU_EXTRA_ALLOW = ['WorkspaceSwitch', 'WorkspaceField', 'ViewSwitch'];
 const BANNED_28 = ['ShelfLink', 'StoryToggle', 'VerifyMark', 'ModeToggle', 'ThemeToggle', 'ReturnLink'];
 
@@ -333,7 +333,7 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
         : { status: 'FAIL', check: '24.layout', msg: 'no lab file renders <AgentRunLayout> imported from the kit: no resize, float, own window or Put back' },
       ...cssHits('24.css', CSS_24, 'lab CSS restyles the agent placement UI')];
     if (!r24.some((r) => r.check === '24.css')) r24.push({ status: 'PASS', check: '24.css', msg: 'no lab CSS on the placement UI' });
-    // The kit's ConsumerViews imports ../story/useAutoStory.js (auto Story, A4): a lab that vendors agent-run without shared/story fails its build.
+    // The kit's ConsumerViews imports ../story/useAutoStory.js (auto Story, A4): Console imports ConsumerViews, so the same requirement applies.
     const cv = path.join(kitDirs['agent-run'], 'ConsumerViews.jsx');
     if (fs.existsSync(cv) && /from\s+["']\.\.\/story\/useAutoStory(?:\.js)?["']/.test(fs.readFileSync(cv, 'utf8'))) {
       // Every web file story.sha256 pins must be there, byte for byte: an old hand-written story/ folder with only the new hook breaks the build too.
@@ -466,15 +466,15 @@ function check28(lab, dir, ownJs, ownCss, history, meta, agentDir) {
   const tagsOf = (file) => code.flatMap(({ f, text }) => kitImports(f, text, path.join(dir, file))
     .flatMap((local) => jsxTags(text, local).map((t) => ({ ...t, f, text, local }))));
   const bars = tagsOf('ShellBar.jsx');
-  // A consumer-first lab (criterion 29) draws its views with the kit's ConsumerViews, which draws the one ShellBar for it.
-  const views = agentDir ? code.flatMap(({ f, text }) => kitImports(f, text, path.join(agentDir, 'ConsumerViews.jsx'))
-    .flatMap((local) => jsxTags(text, local).map((t) => ({ ...t, f, text, local })))) : [];
+  // A view-first lab (criterion 29) draws its one ShellBar through the kit's ConsoleViews (or the retained Classic wrapper).
+  const views = agentDir ? code.flatMap(({ f, text }) => ['ConsoleViews.jsx', 'ConsumerViews.jsx'].flatMap((file) => kitImports(f, text, path.join(agentDir, file))
+    .flatMap((local) => jsxTags(text, local).map((t) => ({ ...t, f, text, local }))))) : [];
   const at = (t, a) => `${rel(lab, t.f)}:${a ? a.line : t.line}`;
   rows.push(bars.length ? { status: 'PASS', check: '28.bar', msg: 'draws the bar with the kit ShellBar', where: at(bars[0]) }
-    : views.length ? { status: 'PASS', check: '28.bar', msg: 'draws the bar through the kit ConsumerViews (it renders ShellBar)', where: at(views[0]) }
-    : { status: 'FAIL', check: '28.bar', msg: 'no lab file renders <ShellBar> (or <ConsumerViews>) imported from the kit' });
-  // ConsumerViews draws the one bar itself: a lab ShellBar beside it is a second bar.
-  if (views.length && bars.length) for (const t of bars) rows.push({ status: 'FAIL', check: '28.bar', msg: 'a second bar: <ConsumerViews> already draws the ShellBar; pass its props as shellBar', where: at(t) });
+    : views.length ? { status: 'PASS', check: '28.bar', msg: 'draws the bar through the kit ConsoleViews or ConsumerViews (it renders ShellBar)', where: at(views[0]) }
+    : { status: 'FAIL', check: '28.bar', msg: 'no lab file renders <ShellBar> (or <ConsoleViews> / <ConsumerViews>) imported from the kit' });
+  // The kit view wrapper draws the one bar itself: a lab ShellBar beside it is a second bar.
+  if (views.length && bars.length) for (const t of bars) rows.push({ status: 'FAIL', check: '28.bar', msg: 'a second bar: <ConsoleViews> / <ConsumerViews> already draws the ShellBar; pass its props as shellBar', where: at(t) });
   for (const t of tagsOf('TopMenu.jsx')) rows.push({ status: 'FAIL', check: '28.bar', msg: 'renders TopMenu directly: draw the bar with ShellBar (brand, nav, tools)', where: at(t) });
   for (const t of bars) {
     const emptyClose = new RegExp(`^\\s*<\\/${t.local}\\s*>`).test(t.text.slice(t.end + 1));
@@ -524,9 +524,9 @@ function check28(lab, dir, ownJs, ownCss, history, meta, agentDir) {
   return { status: roll(rows), rows };
 }
 
-// Criterion 29, rule 32 (owner 2026-12-07, "go, report-only"): a lab with an agent opens on the kit's ConsumerViews.
+// Criterion 29, rule 32 (owner 2026-12-07, "go, report-only"): a lab with an agent opens on the kit's ConsoleViews.
 // REPORT-ONLY: the row is a NOTE, never a FAIL, so it never turns CI red, enforced lab or not, until each lab converts.
-export const RULE_32 = 'rule 32: open on the consumer view drawn by the kit <ConsumerViews> (vendored from AI-DEMO-Standalone main at or after 7fe957cb, site.js as data); see docs/HANDOFF-2026-12-07-consumer-agent-ui.md Phase B (report-only)';
+export const RULE_32 = 'rule 32: open on the Console drawn by the kit <ConsoleViews>; see docs/HANDOFF-2026-12-07-console-view.md and docs/specs/2026-12-07-console-first-standard.md (report-only)';
 function check29(lab, agentDir, ownJs) {
   const na = (msg) => ({ status: 'N/A', rows: [{ status: 'N/A', check: '29.default', msg }] });
   if (!agentDir) return na('no shared agent kit under web/src: no agent');
@@ -534,8 +534,8 @@ function check29(lab, agentDir, ownJs) {
   const tagsOf = (file) => code.flatMap(({ f, text }) => kitImports(f, text, path.join(agentDir, file))
     .flatMap((local) => jsxTags(text, local).map((t) => ({ ...t, f }))));
   const at = (t) => `${rel(lab, t.f)}:${t.line}`;
-  const views = tagsOf('ConsumerViews.jsx');
-  if (views.length) return { status: 'PASS', rows: [{ status: 'PASS', check: '29.default', msg: 'renders the kit ConsumerViews', where: at(views[0]) }] };
+  const views = tagsOf('ConsoleViews.jsx');
+  if (views.length) return { status: 'PASS', rows: [{ status: 'PASS', check: '29.default', msg: 'renders the kit ConsoleViews', where: at(views[0]) }] };
   const columns = tagsOf('AgentColumn.jsx');
   if (!columns.length) return na('no lab file renders the kit <AgentColumn> or <ConsumerViews>: no agent');
   return { status: 'NOTE', rows: [{ status: 'NOTE', check: '29.default', msg: `renders the kit <AgentColumn> but never <ConsumerViews>: ${RULE_32}`, where: at(columns[0]) }] };

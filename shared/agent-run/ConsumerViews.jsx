@@ -40,8 +40,9 @@ export function AgentSlot() {
   return <div className="ca-slot" ref={attach} data-testid="ca-agent-slot" />;
 }
 
-export default function ConsumerViews({ labId, site = {}, user, prompts = [], busy = false, onAsk, shellBar = {}, agent, layoutProps = {}, details, overlays = null, greeting, story = null }) {
-  const [view, setView] = useStartView(labId);
+export default function ConsumerViews({ labId, site = {}, user, prompts = [], busy = false, onAsk, shellBar = {}, agent, layoutProps = {}, details, overlays = null, greeting, story = null, consumerView: retainedView = null, agentSlot: externalSlot = null, shellSwitch = null, onShowDetails = null }) {
+  const [rememberedView, setView] = useStartView(labId);
+  const view = retainedView || rememberedView;
   const back = useRef(view === "full" ? "full" : "site"); // the consumer look the visitor left for the details page
   const [open, setOpen] = useState(true);
   const [host] = useState(() => {
@@ -59,7 +60,11 @@ export default function ConsumerViews({ labId, site = {}, user, prompts = [], bu
   const askRef = useRef(ask);
   askRef.current = ask;
   const askLatest = useCallback((text) => askRef.current(text), []);
-  const go = (next) => { if (next === "details" && view !== "details") back.current = view; setView(next); };
+  const go = (next) => {
+    if (onShowDetails && next === "details") { onShowDetails(); return; }
+    if (next === "details" && view !== "details") back.current = view;
+    setView(next);
+  };
   const starter = <ConsumerStarter user={user} prompts={prompts} busy={busy} onPick={askLatest} greeting={greeting} />;
   const ctx = useMemo(() => ({ view, consumer, skin: SKIN[view], starter }), [view, consumer, user, prompts, busy, greeting]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -74,17 +79,17 @@ export default function ConsumerViews({ labId, site = {}, user, prompts = [], bu
   const ownNode = own && typeof own === "object" && "node" in own ? own.node : own;
   const ownSheet = own && typeof own === "object" && "sheet" in own ? own.sheet : null;
   const extra = {
-    node: <>{ownNode}<ViewSwitch details={!consumer} onSwitch={toggle} title={title} /></>,
-    sheet: <>{ownSheet}<ViewSwitch details={!consumer} onSwitch={toggle} sheet /></>,
+    node: <>{ownNode}{shellSwitch || <ViewSwitch details={!consumer} onSwitch={toggle} title={title} />}</>,
+    sheet: <>{ownSheet}{shellSwitch?.(true) || <ViewSwitch details={!consumer} onSwitch={toggle} sheet />}</>,
   };
-  const slot = <AgentSlot />;
+  const slot = externalSlot || <AgentSlot />;
   // Auto Story drives these views through this interface only: a view switch is setView, never a re-run (criterion 29.1).
   // Its mode is story.mode and nothing else: never the bar's mode, which may still be its 'mock' default when /api/info failed (null: no Story).
   const auto = useAutoStory({ labId, site, prompts, enabled: !!story, overrides: story?.overrides,
     api: { view, setView: go, sendPrompt: ask, answerHold: story?.answerHold, runHops: story?.runHops, busy, held: story?.held, mode: story?.mode, modeKnown: story?.modeKnown, open: () => setOpen(true) } });
 
   let page;
-  if (view === "site") {
+  if (view === "site" || view === "classic") {
     page = (
       <SiteHome site={site} user={user} prompts={prompts} busy={busy} onAsk={ask} onExpand={() => go("full")} open={open} onOpen={(v) => setOpen(v !== false)}>
         <div className="ca" data-view="panel">{slot}</div>
@@ -106,7 +111,7 @@ export default function ConsumerViews({ labId, site = {}, user, prompts = [], bu
       <SlotAttach.Provider value={put}>
       <ShellBar {...shellBar} nav={nav} extra={extra} demoStory={story ? auto.demoStory : shellBar.demoStory} />
       <div className="ca-view" data-ca-view={view} key={view}>{page}</div>
-      {host && createPortal(<AgentRunLayout {...layoutProps} labId={layoutProps.labId ?? labId} agent={agent} evidence={evidence} />, host)}
+      {host && !externalSlot && createPortal(<AgentRunLayout {...layoutProps} labId={layoutProps.labId ?? labId} agent={agent} evidence={evidence} />, host)}
       {overlays}
       {auto.bar}
       </SlotAttach.Provider>

@@ -452,35 +452,35 @@ test('28: the meta checkout without ShellBar.jsx cannot pass a ShellBar lab', ()
 });
 
 // Criterion 29, rule 32 (owner 2026-12-07, "go, report-only"): an agent lab opens on the kit's ConsumerViews.
-const CV29 = `import ConsumerViews from "./agent-run/ConsumerViews.jsx";
+const CV29 = `import ConsoleViews from "./agent-run/ConsoleViews.jsx";
 export default function App({ s }) {
-  return <ConsumerViews labId="/x/" shellBar={{ brand: { mark: "X", name: "X" }, mode: s.mode, theme: s.theme }} agent={s.agent} />;
+  return <ConsoleViews labId="/x/" shellBar={{ brand: { mark: "X", name: "X" }, mode: s.mode, theme: s.theme }} agent={s.agent} run={s.run} />;
 }
 `;
 
-test('29.default: an agent lab without ConsumerViews is reported (NOTE), never a FAIL, and names rule 32 and the handoff', () => {
-  const r = res(lab(({ rm }) => rm('web/src/agent-run/ConsumerViews.jsx')));
+test('29.default: an agent lab without ConsoleViews is reported (NOTE), never a FAIL, and names rule 32 and the Console handoff', () => {
+  const r = res(lab(({ rm }) => rm('web/src/agent-run/ConsoleViews.jsx')));
   assert.equal(r.criteria['29'].status, 'NOTE');
   assert.equal(status(r, '29.default'), 'NOTE');
   assert.match(rows(r, '29.default')[0].msg, /rule 32/);
-  assert.match(rows(r, '29.default')[0].msg, /HANDOFF-2026-12-07-consumer-agent-ui\.md/);
+  assert.match(rows(r, '29.default')[0].msg, /HANDOFF-2026-12-07-console-view\.md/);
   assert.ok(rows(r, '29.default').every((x) => x.status !== 'FAIL'));
 });
 
-test('29.default: a copy of ConsumerViews.jsx in agent-run that is never rendered is reported', () => {
-  assert.ok(fs.existsSync(path.join(GOOD.dir, 'web/src/agent-run/ConsumerViews.jsx')));
+test('29.default: a copy of ConsoleViews.jsx (or a ConsumerViews render) is not Console-first', () => {
+  assert.ok(fs.existsSync(path.join(GOOD.dir, 'web/src/agent-run/ConsoleViews.jsx')));
   assert.equal(status(GOOD, '29.default'), 'NOTE');
   // named only in a comment: still not rendered
-  const commented = res(lab(({ app }) => app((t) => `import ConsumerViews from "./agent-run/ConsumerViews.jsx";\n// <ConsumerViews labId="/x/" />\n${t}`)));
+  const commented = res(lab(({ app }) => app((t) => `import ConsoleViews from "./agent-run/ConsoleViews.jsx";\n// <ConsoleViews labId="/x/" />\n${t}`)));
   assert.equal(status(commented, '29.default'), 'NOTE');
 });
 
-test('29.default: an agent lab that renders the kit ConsumerViews passes', () => {
+test('29.default: an agent lab that renders the kit ConsoleViews passes', () => {
   const r = res(lab(({ app }) => app(() => CV29)));
   assert.equal(r.criteria['29'].status, 'PASS');
   assert.equal(status(r, '29.default'), 'PASS');
-  // a lab's own ConsumerViews (not the kit's file) beside the kit AgentColumn is still reported
-  const own = res(lab(({ app, w }) => { app((t) => `import ConsumerViews from "./views/ConsumerViews.jsx";\n${t}export const Site = () => <ConsumerViews />;\n`); w('web/src/views/ConsumerViews.jsx', 'export default () => null;\n'); }));
+  // a lab's own ConsoleViews (not the kit's file) beside the kit AgentColumn is still reported
+  const own = res(lab(({ app, w }) => { app((t) => `import ConsoleViews from "./views/ConsoleViews.jsx";\n${t}export const Site = () => <ConsoleViews />;\n`); w('web/src/views/ConsoleViews.jsx', 'export default () => null;\n'); }));
   assert.equal(status(own, '29.default'), 'NOTE');
 });
 
