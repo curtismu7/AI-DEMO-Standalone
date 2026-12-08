@@ -35,6 +35,44 @@ export default () => <form><textarea/><button onSubmit={() => fetch("/api/chat",
   assert.equal(f.handRolled, true);
 });
 
+test('scanFleet: fleet chips migrations are advisory; a targeted lab enforces the retired prop', () => {
+  const root = mk({
+    'chips-LAB/web/src/agent-run/AgentColumn.jsx': 'export default () => null;',
+    'chips-LAB/web/src/Tab.jsx': `import AgentColumn from './agent-run/AgentColumn.jsx'; export default () => { fetch("/api/chat"); return <AgentColumn chips={{ items: [] }} />; };`,
+    'picker-LAB/web/src/agent-run/AgentColumn.jsx': 'export default () => null;',
+    'picker-LAB/web/src/Tab.jsx': `import AgentColumn from './agent-run/AgentColumn.jsx'; export default () => <AgentColumn picker={{ fillInput: true, groups: [] }} />;`,
+  });
+  const r = scanFleet({ root, allowlistFile: path.join(root, 'none.txt') });
+  const by = Object.fromEntries(r.records.map((x) => [x.lab, x]));
+  assert.match(by['chips-LAB'].chipsNote, /retired chips=/);
+  assert.equal(by['chips-LAB'].finding, null);
+  assert.equal(by['picker-LAB'].finding, null);
+  assert.equal(r.summary.findings, 0);
+  assert.equal(r.summary.chipsMigrations, 1);
+
+  const targeted = scanFleet({ root, allowlistFile: path.join(root, 'none.txt'), labs: ['chips-LAB'] });
+  assert.match(targeted.records[0].finding, /retired chips=/);
+  assert.equal(targeted.summary.findings, 1);
+  const orig = console.log; const out = []; console.log = (l) => out.push(l);
+  const fleetCode = main(['--root', root, '--allowlist', path.join(root, 'none.txt')]);
+  const targetedCode = main(['--root', root, '--allowlist', path.join(root, 'none.txt'), '--lab', 'chips-LAB']);
+  console.log = orig;
+  assert.equal(fleetCode, 0);
+  assert.ok(out.some((l) => /ok\s+chips-LAB.*migration: retired chips=/.test(l)));
+  assert.equal(targetedCode, 1);
+  assert.ok(out.some((l) => /FAIL chips-LAB.*retired chips=/.test(l)));
+
+  const waiver = path.join(root, 'allow.txt');
+  fs.writeFileSync(waiver, 'chips-LAB separate hand-rolled-chat waiver\n');
+  const waived = scanFleet({ root, allowlistFile: waiver, labs: ['chips-LAB'] });
+  assert.match(waived.records[0].finding, /retired chips=/);
+  const out2 = []; console.log = (l) => out2.push(l);
+  const waivedCode = main(['--root', root, '--allowlist', waiver, '--lab', 'chips-LAB']);
+  console.log = orig;
+  assert.equal(waivedCode, 1);
+  assert.ok(out2.some((l) => /FAIL chips-LAB.*retired chips=.*allowlisted/.test(l)));
+});
+
 test('classifyFile: importing the kit or the panel clears the finding', () => {
   const a = classifyFile('Tab.jsx', `import AgentColumn from './agent-run/AgentColumn.jsx';
 export default () => <form><textarea onSubmit={() => post("/api/agent")}/></form>;`);
@@ -67,7 +105,7 @@ test('classifyLab: a second hand-rolled composer beside the kit is kit-plus-extr
   assert.equal(classifyLab(dir).status, 'kit-plus-extra');
 });
 
-test('scanFleet: a hand-rolled chat fails unless allowlisted, and the reason is kept', () => {
+test('classifyFile: importing the kit or the panel clears the finding', () => {
   const root = mk({
     'hand-rolled-LAB/web/src/components/Chat.jsx': `export default () => <textarea onChange={() => fetch("/api/chat", {method:"POST"})}/>;`,
     'tool-lab-LAB/web/src/components/Chat.jsx': `export default () => <textarea onChange={() => fetch("/api/chat", {method:"POST"})}/>;`,

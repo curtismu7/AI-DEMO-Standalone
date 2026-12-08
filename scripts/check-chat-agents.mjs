@@ -7,7 +7,7 @@
  *
  * The family has two sanctioned chat surfaces:
  *   - the shared agent-run kit (`agent-run/AgentColumn`) on a final-UI-converted lab
- *     (criterion 21: greeting, Try-one chips, All-prompts picker, one handler, evidence);
+ *     (criterion 21: greeting, All-prompts picker, one handler, evidence; no chips= prop);
  *   - the shared chat panel (`chat-agent/ChatPanel`) where a presenter drives the lab's
  *     flow conversationally (rule 31; vendored byte-for-byte — the lab's own pin test
  *     guards the bytes, this guard only guards PRESENCE).
@@ -23,6 +23,9 @@
  * only the exact segments `/api/agent` and `/api/chat` (optionally followed by / ? " ' or
  * end of string) count.
  *
+ *   --lab <name>        also enforce the retired chips= contract, even when a separate
+ *                       hand-rolled-chat allowlist waiver exists. A fleet run reports pending
+ *                       chips migrations as chipsNote (advisory, exit 0); a targeted run fails.
  *   --require-checkout  fail when a lab named in scripts/chat-agent-enforced.txt is not on
  *                       disk (CI inits exactly those submodules; a missing enforced lab
  *                       must not pass silently). Local runs default to warn; locally an
@@ -54,6 +57,8 @@ const TEXTAREA = /<textarea[\s/>]/i;
 // The two sanctioned imports (path suffix match so `../agent-run/AgentColumn.jsx` counts;
 // `.js` and `.jsx` both accepted — a lab may vendor the kit as either).
 const KIT_IMPORT = /from\s+["'][^"']*(?:agent-run\/AgentColumn(?:\.jsx?)?|chat-agent\/ChatPanel(?:\.jsx?)?)["']/;
+// Criterion 21 is one All-prompts menu: the old chips= surface is retired.
+const CHIPS = /\bchips\s*=/;
 
 const parseListFile = (file) => (fs.existsSync(file)
   ? fs.readFileSync(file, 'utf8').split('\n')
@@ -65,11 +70,12 @@ export function classifyFile(rel, text) {
   const kit = KIT_IMPORT.test(text);
   const callsChat = CHAT_CALL.test(text);
   const composer = TEXTAREA.test(text);
+  const chips = CHIPS.test(text);
   // A hand-rolled chat: it talks to the chat API and renders its own composer, and it is
   // not a file that uses the sanctioned component. An api.js helper calls the API without
   // rendering anything, so it is never a finding by itself.
   const handRolled = !kit && callsChat && composer;
-  return { rel, kit, callsChat, composer, handRolled };
+  return { rel, kit, callsChat, composer, handRolled, chips };
 }
 
 /** Walk one lab's web sources and classify the lab. */
@@ -91,6 +97,7 @@ export function classifyLab(labDir) {
   const chatFiles = files.filter((f) => f.callsChat);
   const kitFiles = files.filter((f) => f.kit);
   const handRolled = files.filter((f) => f.handRolled);
+  const chipsFiles = files.filter((f) => f.kit && f.chips);
   const hasChat = chatFiles.length > 0 || handRolled.length > 0;
   const usesKit = kitFiles.length > 0;
   let status;
@@ -98,7 +105,7 @@ export function classifyLab(labDir) {
   else if (usesKit && handRolled.length === 0) status = 'kit';
   else if (usesKit) status = 'kit-plus-extra';
   else status = 'own-ui';
-  return { hasChat, usesKit, status, chatFiles: chatFiles.map((f) => f.rel), kitFiles: kitFiles.map((f) => f.rel), handRolled: handRolled.map((f) => f.rel) };
+  return { hasChat, usesKit, status, chatFiles: chatFiles.map((f) => f.rel), kitFiles: kitFiles.map((f) => f.rel), handRolled: handRolled.map((f) => f.rel), chipsFiles: chipsFiles.map((f) => f.rel) };
 }
 
 /** The whole fleet scan. Labs are directories under root (missing ones are skipped). */
@@ -120,12 +127,16 @@ export function scanFleet({ root = ROOT_DEFAULT, allowlistFile = ALLOWLIST_DEFAU
     if (!fs.existsSync(path.join(dir, 'web', 'src'))) { records.push({ lab: name, status: 'missing', allowlisted: allow.has(name) }); continue; }
     const c = classifyLab(dir);
     const allowlisted = allow.has(name);
+    const chipsNote = c.chipsFiles.length
+      ? `retired chips= prop on the agent column: ${c.chipsFiles.join(', ')}`
+      : null;
     const finding = c.status === 'own-ui' && !allowlisted
       ? `hand-rolled chat (no shared agent-run/AgentColumn or chat-agent/ChatPanel import): ${c.handRolled.join(', ')}`
       : c.status === 'kit-plus-extra'
         ? `a sanctioned chat exists, but a second hand-rolled composer was found: ${c.handRolled.join(', ')}`
         : null;
-    records.push({ lab: name, status: c.status, allowlisted, finding, ...c });
+    const chipsFinding = !finding && chipsNote && labs.includes(name) ? chipsNote : null;
+    records.push({ lab: name, status: c.status, allowlisted, finding: finding || chipsFinding, chipsNote, ...c });
   }
   // A stale allowlist entry is itself a failure: the list only shrinks. "Stale" means the
   // lab is ON DISK and no longer carries a hand-rolled chat surface (adopted the kit, or
@@ -139,7 +150,7 @@ export function scanFleet({ root = ROOT_DEFAULT, allowlistFile = ALLOWLIST_DEFAU
     .filter(([l, a]) => {
       if (a.ownEndpoint) return false;
       const rec = records.find((r) => r.lab === l);
-      return rec && rec.status !== 'missing' && (rec.status === 'no-chat' || rec.status === 'kit');
+      return rec && rec.status !== 'missing' && (rec.status === 'no-chat' || rec.status === 'kit') && rec.chipsFiles.length === 0;
     })
     .map(([l]) => l);
   const absentAllowlist = [...allow.entries()]
@@ -150,7 +161,8 @@ export function scanFleet({ root = ROOT_DEFAULT, allowlistFile = ALLOWLIST_DEFAU
     })
     .map(([l]) => l);
   const findings = records.filter((r) => r.finding);
-  return { root, summary: { labs: records.length, findings: findings.length, stale: stale.length, absent: absentAllowlist.length }, records, staleAllowlist: stale, absentAllowlist };
+  const chipsMigrations = records.filter((r) => r.chipsNote).length;
+  return { root, summary: { labs: records.length, findings: findings.length, chipsMigrations, stale: stale.length, absent: absentAllowlist.length }, records, staleAllowlist: stale, absentAllowlist };
 }
 
 export function main(argv = process.argv.slice(2)) {
@@ -165,11 +177,11 @@ export function main(argv = process.argv.slice(2)) {
   else {
     for (const r of result.records) {
       if (r.status === 'missing') console.log(`skip (missing): ${r.lab}`);
-      else console.log(`${r.finding ? 'FAIL' : 'ok '} ${r.lab}  ${r.status}${r.finding ? ` — ${r.finding}` : ''}${r.allowlisted ? '  [allowlisted]' : ''}`);
+      else console.log(`${r.finding ? 'FAIL' : 'ok '} ${r.lab}  ${r.status}${r.finding ? ` — ${r.finding}` : r.chipsNote ? ` — migration: ${r.chipsNote}` : ''}${r.allowlisted ? '  [allowlisted]' : ''}`);
     }
     for (const s of result.staleAllowlist) console.log(`FAIL stale allowlist entry: ${s} (the lab is on disk and no longer carries a hand-rolled chat — remove the line)`);
     for (const a of result.absentAllowlist) console.log(`warn allowlist lab not on disk: ${a} (absence proves nothing; run with the lab checked out to test staleness)`);
-    console.log(`chat-agent guard: ${result.summary.labs} labs, ${result.summary.findings} finding(s), ${result.summary.stale} stale, ${result.summary.absent} absent allowlist entr(ies)`);
+    console.log(`chat-agent guard: ${result.summary.labs} labs, ${result.summary.findings} finding(s), ${result.summary.chipsMigrations} chips migration note(s), ${result.summary.stale} stale, ${result.summary.absent} absent allowlist entr(ies)`);
   }
   // Exit 1 on a finding, on a PROVEN stale entry, or — under --require-checkout (CI) — on
   // an absent allowlist/enforced lab, where the checkout is guaranteed and absence is real.

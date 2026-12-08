@@ -61,9 +61,21 @@ test("tests do not count for the link or the route", () => {
   assert.equal(r.route, false);
 });
 
-test("a lab without TopMenu is skipped", () => {
+test("a lab without TopMenu or ShellBar is skipped", () => {
   const root = tmp();
   assert.equal(checkLab(lab(root, "s", { app: "<header><ShelfLink /></header>" })), null);
+});
+
+test("ShellBar owns the shared header too: shelfUrl is checked, not skipped", () => {
+  const root = tmp();
+  assert.deepEqual(checkLab(lab(root, "a", { app: "<ShellBar shelfUrl={shelf?.url} />" })), { link: true, route: true, compose: true, ok: true });
+  assert.deepEqual(checkLab(lab(root, "b", { app: "<ShellBar help={{ onClick: help }} />", server: "x\n", compose: "services: {}\n" })), { link: false, route: false, compose: false, ok: false });
+});
+
+test("nested ShellBar object keys and vendored ShellBar source still do not count", () => {
+  const root = tmp();
+  const r = checkLab(lab(root, "n", { app: "<ShellBar mode={{ shelfUrl: 'nested' }} />", extra: { "web/src/top-menu/ShellBar.jsx": "<TopMenu shelfUrl={shelfUrl} />" } }));
+  assert.equal(r.link, false);
 });
 
 test("attribute parsing keeps to depth 0 and strings", () => {
