@@ -4,9 +4,9 @@ The rule is criterion 21 in `docs/specs/2026-11-29-final-ui-standard.md` (owner,
 
 ## Step 1: kit first (one `shared/agent-run` PR)
 
-- `AgentColumn` Picker: the keyboard hint says "Press Enter to run": change to "Press Enter to put it in the box". Default option label and the header comments stop saying a pick sends. README lines on the picker and its keyboard rule follow.
-- Add `picker.fill`: the kit puts the item's text in the composer (controlled or not), so a lab needs no `onPick` of its own. Without this, a lab with an uncontrolled composer cannot fill the box.
-- `scripts/check-chat-agents.mjs` still asks for Try one chips: drop that, and report a `chips=` prop on an agent column.
+- `AgentColumn` Picker: opt-in `picker.fillInput: true` uses "Press Enter to choose"; the default immediate `onPick` behavior and its "Press Enter to run" hint stay unchanged. README lines on the picker and its keyboard rule follow.
+- Add `picker.fillInput: true`: the kit puts the item's text in the composer (controlled or not), so a lab needs no `onPick` of its own. Without this, a lab with an uncontrolled composer cannot fill the box.
+- `scripts/check-chat-agents.mjs` no longer asks for Try one chips: fleet scans report pending `chips=` migrations as `chipsNote`; a targeted `--lab` run enforces the retired prop without inheriting a separate hand-rolled-chat waiver.
 - `shared/story`: run `tools/walk.py` on one lab to confirm Play for me still sends.
 - Console view (#1162) and `ConsumerStarter`: starter prompt buttons send at once today. Apply the same fill rule in #1162; the consumer view is being replaced, so do not change it.
 
@@ -14,7 +14,7 @@ The rule is criterion 21 in `docs/specs/2026-11-29-final-ui-standard.md` (owner,
 
 1. Re-vendor `shared/agent-run` with its pins.
 2. Remove `chips`; move any prompt only the chips had into the drop-down.
-3. Switch the picker to fill.
+3. Switch the picker to `picker.fillInput: true`.
 4. Send every offered prompt once in Mock and read the reply. Fix replies that do not show what was asked for. For Real, stub-test, and check the agent route offers every tool the prompts need (a hosted bridge may filter tool names).
 5. Tests as criterion 21 names them; browser check; update the lab's row in `~/Development/UI-STANDARD-STATUS.md`.
 
