@@ -73,6 +73,26 @@ test('the existing token values are unchanged and the half steps sit between the
 
 // A2 review item 9 (2026-12-07): consumer.css is tokens only. Every size is a shared token or one named --ca-* layout token, defined once
 // in the sheet's :root block. Allowed literals: border and outline widths, and @media breakpoints (var() cannot go there).
+// Regression: a consumer dock cannot override the shared floating geometry or remove its movement controls.
+test('consumer.css: the consumer panel leaves floating geometry to the placement kit', () => {
+  const css = fs.readFileSync(new URL('../shared/agent-run/consumer.css', import.meta.url), 'utf8');
+  const dock = /\.ca\[data-view="panel"\] \.agentcol\s*\{([^}]*)\}/.exec(css)?.[1] || '';
+  assert.ok(dock.includes('position: static'));
+  const floating = /\.ca\[data-view="panel"\] \.agentcol\.agentcol--floating\s*,\s*\.ca\[data-view="clean"\] \.agentcol\.agentcol--floating\s*\{([^}]*)\}/s.exec(css)?.[1] || '';
+  assert.ok(floating.includes('position: fixed') && floating.includes('width: var(--ca-panel-w)'));
+  assert.ok(css.includes('.site-panel:has(.agentcol-home:empty) { right: auto; left: var(--s-5); height: auto; min-height: 0; overflow: visible; }'),
+    'keep recovery controls at the opposite corner so the floating assistant cannot cover them');
+  assert.ok(css.includes('.site:has(> .site-panel[hidden] .agentcol-home:empty) > .site-launcher { right: auto; left: var(--s-5); }'),
+    'closing only the docked panel must not bury the reopen launcher underneath the floating assistant');
+  assert.ok(css.includes('.site-panel .agentcol-away { position: static; width: 100%; }'));
+  assert.ok(css.includes('.site-panel .agentcol-slot { position: static; width: 100%; height: var(--ca-panel-h); }'));
+  assert.ok(css.includes('.site:has(> .site-panel:not([hidden]) .agentcol-home:empty) { padding-right: 0; }'),
+    'reclaim the panel reservation without a nested :has(), which Chromium rejects');
+  const phone = /@media \(max-width: 599px\)\s*\{([^}]*)\}/.exec(css)?.[1] || '';
+  assert.deepEqual([...phone.matchAll(/\.ca\[data-view="(?:panel|clean)"\] \.agentcol__tools(?=\s*[,{])/g)].length, 2);
+  assert.ok(phone.includes('display: none'));
+});
+
 test('consumer.css: no literal px outside its --ca-* token block (borders, outlines and breakpoints excepted)', () => {
   const css = fs.readFileSync(new URL('../shared/agent-run/consumer.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const body = css.replace(/:root\s*\{[^}]*\}/, '');
