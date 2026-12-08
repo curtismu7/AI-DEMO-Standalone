@@ -99,8 +99,8 @@ Breakpoints are the **bar's** width (container query `shell` on `.shell-bar`), n
 | States | Pressed (neutral fill + underline). **Locked**: Real `aria-disabled="true"`, `i-lock`, tooltip = `mode.realHint` ("Real is not configured. Mock keeps working."), click does nothing, the 409 behaviour stays. Both segments readable locked and unlocked in both themes (§5 note). |
 | Keyboard/ARIA | `role="group" aria-label="Mode"`, buttons `aria-pressed`. Tab to each segment, Space/Enter chooses. |
 | Look | §5 shell block: group 8% fill and 30% border, unpressed segment transparent. |
-| 1600 / 1100 / 900 / 600 / 375 | In the bar at every width, including 375 (it is the one persistent mode indicator, rule 2). At 375 the segments are 8px padded. |
-| Test id | `mode-seg`, `mode-mock`, `mode-real` (unchanged) |
+| 1600 / 1100 / 900 / 600 / 375 | In the bar whenever it fits after §4 steps 1 to 3; under the phone/overflow layout its identical controlled selector is first in the sheet after nav. At 375 the segments are 8px padded. **Superseded 2026-12-07:** Mode no longer stays alone in a phone bar whose other controls moved to the sheet. |
+| Test id | `mode-seg`, `mode-mock`, `mode-real`; sheet copies `sheet-mode-seg`, `sheet-mode-mock`, `sheet-mode-real` |
 | Prop | `mode={{ value, onChange, realAvailable, realHint, realHintAlways }}` (unchanged) |
 
 ### T2. Demo | Story
@@ -256,7 +256,7 @@ Breakpoints are the **bar's** width (container query `shell` on `.shell-bar`), n
 |---|---|
 | When | Shown when anything has moved into the sheet: when the nav has (§4 step 4; never in a lab with no nav), and below 600px always. |
 | Type | **Menu button** (icon) that opens the sheet (a `nav` landmark under the bar, full width of the bar). |
-| Sheet order | Nav (N1) · Demo / Story (T2) · Present, Talk track, Reset · the extra (T6) · Help items (T7) · Sign in (T10) · Back to (T11) · Shelf (T12) · the View body (T8, with Business). Mode stays in the bar. |
+| Sheet order | Nav (N1) · Mode (T1) · Demo / Story (T2) · Present, Talk track, Reset · the extra (T6) · Help items (T7) · Sign in (T10) · Back to (T11) · Shelf (T12) · the View body (T8, with Business). |
 | Icon | `i-menu`; `i-close` while open. |
 | Keyboard/ARIA | `aria-haspopup="true"`, `aria-expanded`, `aria-controls`; Esc closes and returns focus; choosing a nav item or a tool closes it. |
 | Test id | `menu-button`, `menu-sheet` (unchanged) |
@@ -275,7 +275,7 @@ Breakpoints are the **bar's** width (container query `shell` on `.shell-bar`), n
   3. below 1100px: Demo | Story becomes the one Story toggle; nav padding 8px;
   4. below 900px, or earlier through the guard: nav moves into the sheet and the Menu button appears (§5 keeps nav in
      the bar from 900px up when it fits; with four tabs and the full tool set it does not);
-  5. below 600px, or earlier through the guard: every tool except Mode moves into the sheet (the mock's maximum set
+  5. below 600px, or earlier through the guard: every tool moves into the sheet; Mode comes first after nav (the mock's maximum set
      needs this at 600).
 - **Measured in the mock:** a lab with the maximum set (four tabs, every tool) drops the long labels (extra, Sign in,
   Back to) even at 1600 (step 1), needs step 3 at 1100, step 4 at 900 and step 5 at 600; a minimum lab (Help, View,
@@ -320,7 +320,7 @@ The owner accepted every recommendation below on 2026-12-06. The overflow guard 
    (the floating dialog works on every page while presenting); remove the tab.
 5. **Q5 Mode chip and VerifyMark beside the brand.** 7 of 10 screenshots show a MOCK/REAL chip next to the brand
    beside the Mode control; 89 labs show the shelf's Verified / In progress badge in the bar. **Recommend:** no mode
-   chip (Mode is the indicator, rule 2; it stays in the bar at 375); VerifyMark only on the shelf and in the About /
+   chip (Mode is the indicator, rule 2; at phone widths its copy is the first tool in the sheet, superseded 2026-12-07); VerifyMark only on the shelf and in the About /
    What's new dialog, not in a customer-facing bar.
 6. **Q6 Sign in.** TopMenu draws it red and centred; aeroguard draws it red left of Mode. **Recommend:** a neutral
    `.tbtn` with `i-user` at T10, so the page's Send stays the one red control (criterion 3).
@@ -342,7 +342,7 @@ tool row, so the 13 labs that pass their nav there, q4-targets and mock v2 show 
   `nav` it is ignored; without `nav` it is drawn in the old place (row and sheet). Criterion 28's check flags it.
 - **Order and grouping** per Q1; Help menu (Q3); Sign in moves to T10 as a neutral button (Q6); version and Postman
   move into the Help menu.
-- **Sheet carries every control** (Mode stays in the bar; Demo|Story, Vertical in the View body, extra, Back to).
+- **Sheet carries every control** (Mode after nav, superseded 2026-12-07; Demo|Story, Vertical in the View body, extra, Back to).
 - **Overflow guard** (§4): a ResizeObserver sets `data-fit="0..5"` on the bar (the steps of §4); CSS keys the collapse steps on both the
   container query and `data-fit`.
 - **Icons:** draw from the sprite's paths (`i-replay` for Reset, `i-prev`, `i-user`, `i-close`), add `i-talk` to

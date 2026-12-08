@@ -1,19 +1,19 @@
 #!/usr/bin/env node
 /**
- * Shelf link check (owner, 2026-12-03): every lab whose header is the shared TopMenu shows the Shelf link.
+ * Shelf link check (owner, 2026-12-03): every lab whose header is the shared TopMenu or ShellBar shows the Shelf link.
  * Labs converted to the final UI dropped it without any check noticing (privilege-semantic-cache-LAB #13).
  *
  *   node scripts/check-shelf-link.mjs [--root <labs dir>] [--app <lab>]... [--json]
  *
  * Reads files only (no git, no network). For each lab under --root (default standalone/ of this repo) whose own
  * web/src code renders <TopMenu>, three things must hold:
- *   link     a <TopMenu> opening tag passes shelf or shelfUrl, or the lab renders its own <ShelfLink>
+ *   link     a <TopMenu> or <ShellBar> opening tag passes shelf or shelfUrl, or the lab renders its own <ShelfLink>
  *            (comments, tests and the vendored top-menu/ and shelf-link copies do not count)
  *   route    the server answers GET /api/shelf (mountShelfRoute from shared/shelf-link-server, or its own route), found in
  *            the lab's non-web code (server/, src/, ...; not web/, scripts/, video/, docs/ or tests)
  *   compose  a compose file (lab root or deploy/) sets SHELF_URL (or SHELF_LINK_URL, where SHELF_URL means something else,
  *            as in demo-map-LAB), because a container cannot read ~/Development/.env
- * Labs without <TopMenu> are skipped. Exit 1 when a checked lab misses any of the three.
+ * Labs without either shared component are skipped. Exit 1 when a checked lab misses any of the three.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -51,9 +51,9 @@ export function stripComments(src) {
 }
 
 // The text of every <TopMenu ...> opening tag, braces and strings respected.
-export function topMenuTags(src) {
+export function topMenuTags(src, component = "TopMenu") {
   const tags = [];
-  const re = /<TopMenu\b/g;
+  const re = new RegExp(`<${component}\\b`, "g");
   let m;
   while ((m = re.exec(src))) {
     let i = m.index + m[0].length, depth = 0, q = null;
@@ -74,7 +74,8 @@ export function topMenuTags(src) {
 export function attrNames(tag) {
   const names = [];
   let depth = 0, q = null, word = "";
-  for (let i = "<TopMenu".length; i < tag.length; i++) {
+  const component = tag.match(/^<([A-Za-z][A-Za-z0-9]*)\b/)?.[1];
+  for (let i = component ? component.length + 1 : 0; i < tag.length; i++) {
     const c = tag[i];
     if (q) { if (c === "\\") i++; else if (c === q) q = null; continue; }
     if (depth === 0 && /[A-Za-z0-9_-]/.test(c)) { word += c; continue; }
@@ -90,7 +91,7 @@ export function attrNames(tag) {
 export function checkLab(labDir) {
   const web = walk(path.join(labDir, "web", "src")).filter((f) => !isTest(path.relative(labDir, f)));
   const sources = web.map((f) => stripComments(fs.readFileSync(f, "utf8")));
-  const tags = sources.flatMap(topMenuTags);
+  const tags = sources.flatMap((s) => [...topMenuTags(s), ...topMenuTags(s, "ShellBar")]);
   if (!tags.length) return null;
   const link = tags.some((t) => attrNames(t).some((a) => a === "shelf" || a === "shelfUrl")) || sources.some((s) => /<ShelfLink\b/.test(s));
   const NOT_SERVER = new Set(["web", "scripts", "video", "docs", "e2e", "test", "tests", "public"]);
@@ -121,7 +122,7 @@ function main(argv) {
   for (const name of names) {
     const r = checkLab(path.join(root, name));
     if (r) results.push({ lab: name, ...r });
-    else if (apps.length) results.push({ lab: name, skipped: "no <TopMenu> in web/src" });
+    else if (apps.length) results.push({ lab: name, skipped: "no <TopMenu> or <ShellBar> in web/src" });
   }
   if (json) console.log(JSON.stringify(results, null, 2));
   else for (const r of results) {
