@@ -99,9 +99,9 @@ return <ConsoleViews labId={LAB_ID} busy={busy}
   prompts={prompts} usedPrompts={history}
   onFill={setDraft} onAsk={ask} /* preset: publish setDraft(text), then ask(text); typed text uses Send */
   agent={agent}
-  shellBar={{ brand, mode, onModeChange, onReset, theme, onThemeChange }}
+  shellBar={{ brand, mode: { value: mode, onChange: onModeChange }, onReset, theme, fontSize }}
   run={{ hops, shown: live.shown, live, selected, onSelect: setSelected,
-    runKey, JsonView, mode }} /* mode is the actual /api/info mode, "mock" or "real" */
+    runKey, JsonView, mode, expectAct }} /* mode is the actual /api/info mode, "mock" or "real" */
   layoutProps={{ labId: LAB_ID, onStartOver, denyHeld, heldAt,
     evidence: <EvidenceColumn hops={hops} shown={live.shown} flowControls={live}
       selected={selected} onSelect={setSelected} JsonView={Json} /* all five views, Decision */ /> }}
@@ -109,6 +109,8 @@ return <ConsoleViews labId={LAB_ID} busy={busy}
   overlays={overlays}
   intro={{ title, summary, steps: fourSteps, apis }} />; // lab teaching; neutral defaults fill missing pieces
 ```
+
+`ConsoleViews.onAsk(text)` receives the committed preset text, while `composer.onSubmit()` receives no argument from a controlled Chat. Wire the former to the existing engine and the latter to `() => ask(draft)` as above. Every submission invokes exactly one of these callers once: presets do not also click Send. The existing engine or test harness owns same-draft dedupe while its `busy` state catches up; busy preset presses send nothing. Mock and recorded-Real harnesses exercise this with typed Send, a view switch, refill/Send and remount.
 
 `nextConsoleStep({ hops, live })` from `ConsoleViews.jsx` gates Step to a paused existing run with another ordinary entry to reveal (not a trailing skipped entry); the shared Step control suppresses its callback while disabled. Do not add a separate reveal controller or a second Step button: `composer.step` renders Step beside Send. The optional details element form is `<main><AgentSlot /></main>`, not a second `AgentRunLayout`; `details` must not own a layout. `shellBar.extra` may supply `{ node, sheet }` (or a node), and remains ahead of the two destination controls. `shellBar.onReset` owns Start over in the Console header, as in the existing shell. `run` and `composer` are the same objects for both destinations: do not clear or reconstruct state on a view change.
 
