@@ -6,6 +6,14 @@ Written for: the building agent (Kimi Pro in opencode). You work alone and canno
 
 This **reverses** the earlier "own UI, criterion 26 exception, do not port to React" decision (docs/HANDOFF-2026-12-07-a2a-final-ui.md, docs/HANDOFF-2026-12-06-agent-evidence-sweep.md). Rule 32 (consumer/Console view) stays out of scope: the standard is changing (Agent + Decision, unmerged) and the owner's picture is Agent + Evidence. So section 1 item 17 does not apply.
 
+## Updates after the build started (2026-12-08). Where these differ from the text below, these win
+
+1. **All three tabs** become Agent + Evidence pages: A2A, Custodian to AWS agent, and Gateway to Bedrock (IAM), each with its prompts in the Agent column. The injection run and guardrail toggle are prompts plus a control in the A2A Agent column. Real is wired and stub-tested for each; the owner does the live check. (Relayed by Claude session 1dde61ff: the owner picked "Port all 3 tabs".)
+2. **Five views**, in this order: Sequence, Movie reel, Topology, Tokens, Flow; no `views` prop; the decision card above the tabs (`docs/UI-STANDARD-START-HERE.md`).
+3. **Current kit from `shared/` on `origin/main`**, not the Model Armor lab's older copy. The screenshot shows the overall layout only.
+4. **No Console view in this job.** The standard around a Console opening page is still moving; this job builds the Agent + Evidence page.
+5. Use the shared token viewer (`TokensView`/`RawToken` from `shared/agent-run`), never a lab copy. Never set `overflow` or a fixed `max-height` on `.agentcol__dock` (it hides Jump to latest, #1143).
+
 **Tier 2.** Tests first, local gate pasted in the PR, independent review of the diff, never merge.
 
 ## The target
