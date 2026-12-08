@@ -23,6 +23,9 @@
  * only the exact segments `/api/agent` and `/api/chat` (optionally followed by / ? " ' or
  * end of string) count.
  *
+ *   --lab <name>        also enforce the retired chips= contract. A fleet run reports
+ *                       pending chips migrations as chipsNote (advisory, exit 0), so
+ *                       existing labs can migrate independently; a targeted run fails them.
  *   --require-checkout  fail when a lab named in scripts/chat-agent-enforced.txt is not on
  *                       disk (CI inits exactly those submodules; a missing enforced lab
  *                       must not pass silently). Local runs default to warn; locally an
@@ -124,14 +127,16 @@ export function scanFleet({ root = ROOT_DEFAULT, allowlistFile = ALLOWLIST_DEFAU
     if (!fs.existsSync(path.join(dir, 'web', 'src'))) { records.push({ lab: name, status: 'missing', allowlisted: allow.has(name) }); continue; }
     const c = classifyLab(dir);
     const allowlisted = allow.has(name);
-    const finding = c.chipsFiles.length > 0 && !allowlisted
+    const chipsNote = c.chipsFiles.length
       ? `retired chips= prop on the agent column: ${c.chipsFiles.join(', ')}`
-      : c.status === 'own-ui' && !allowlisted
-        ? `hand-rolled chat (no shared agent-run/AgentColumn or chat-agent/ChatPanel import): ${c.handRolled.join(', ')}`
-        : c.status === 'kit-plus-extra'
-          ? `a sanctioned chat exists, but a second hand-rolled composer was found: ${c.handRolled.join(', ')}`
-          : null;
-    records.push({ lab: name, status: c.status, allowlisted, finding, ...c });
+      : null;
+    const finding = c.status === 'own-ui' && !allowlisted
+      ? `hand-rolled chat (no shared agent-run/AgentColumn or chat-agent/ChatPanel import): ${c.handRolled.join(', ')}`
+      : c.status === 'kit-plus-extra'
+        ? `a sanctioned chat exists, but a second hand-rolled composer was found: ${c.handRolled.join(', ')}`
+        : null;
+    const chipsFinding = !finding && chipsNote && labs.includes(name) && !allowlisted ? chipsNote : null;
+    records.push({ lab: name, status: c.status, allowlisted, finding: finding || chipsFinding, chipsNote, ...c });
   }
   // A stale allowlist entry is itself a failure: the list only shrinks. "Stale" means the
   // lab is ON DISK and no longer carries a hand-rolled chat surface (adopted the kit, or
@@ -171,7 +176,7 @@ export function main(argv = process.argv.slice(2)) {
   else {
     for (const r of result.records) {
       if (r.status === 'missing') console.log(`skip (missing): ${r.lab}`);
-      else console.log(`${r.finding ? 'FAIL' : 'ok '} ${r.lab}  ${r.status}${r.finding ? ` — ${r.finding}` : ''}${r.allowlisted ? '  [allowlisted]' : ''}`);
+      else console.log(`${r.finding ? 'FAIL' : 'ok '} ${r.lab}  ${r.status}${r.finding ? ` — ${r.finding}` : r.chipsNote ? ` — migration: ${r.chipsNote}` : ''}${r.allowlisted ? '  [allowlisted]' : ''}`);
     }
     for (const s of result.staleAllowlist) console.log(`FAIL stale allowlist entry: ${s} (the lab is on disk and no longer carries a hand-rolled chat — remove the line)`);
     for (const a of result.absentAllowlist) console.log(`warn allowlist lab not on disk: ${a} (absence proves nothing; run with the lab checked out to test staleness)`);

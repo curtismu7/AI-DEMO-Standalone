@@ -35,7 +35,7 @@ export default () => <form><textarea/><button onSubmit={() => fetch("/api/chat",
   assert.equal(f.handRolled, true);
 });
 
-test('scanFleet: a retired chips prop fails a kit lab; a picker without it passes', () => {
+test('scanFleet: fleet chips migrations are advisory; a targeted lab enforces the retired prop', () => {
   const root = mk({
     'chips-LAB/web/src/agent-run/AgentColumn.jsx': 'export default () => null;',
     'chips-LAB/web/src/Tab.jsx': `import AgentColumn from './agent-run/AgentColumn.jsx'; export default () => { fetch("/api/chat"); return <AgentColumn chips={{ items: [] }} />; };`,
@@ -44,8 +44,22 @@ test('scanFleet: a retired chips prop fails a kit lab; a picker without it passe
   });
   const r = scanFleet({ root, allowlistFile: path.join(root, 'none.txt') });
   const by = Object.fromEntries(r.records.map((x) => [x.lab, x]));
-  assert.match(by['chips-LAB'].finding, /retired chips=/);
+  assert.match(by['chips-LAB'].chipsNote, /retired chips=/);
+  assert.equal(by['chips-LAB'].finding, null);
   assert.equal(by['picker-LAB'].finding, null);
+  assert.equal(r.summary.findings, 0);
+
+  const targeted = scanFleet({ root, allowlistFile: path.join(root, 'none.txt'), labs: ['chips-LAB'] });
+  assert.match(targeted.records[0].finding, /retired chips=/);
+  assert.equal(targeted.summary.findings, 1);
+  const orig = console.log; const out = []; console.log = (l) => out.push(l);
+  const fleetCode = main(['--root', root, '--allowlist', path.join(root, 'none.txt')]);
+  const targetedCode = main(['--root', root, '--allowlist', path.join(root, 'none.txt'), '--lab', 'chips-LAB']);
+  console.log = orig;
+  assert.equal(fleetCode, 0);
+  assert.ok(out.some((l) => /ok\s+chips-LAB.*migration: retired chips=/.test(l)));
+  assert.equal(targetedCode, 1);
+  assert.ok(out.some((l) => /FAIL chips-LAB.*retired chips=/.test(l)));
 });
 
 test('classifyFile: importing the kit or the panel clears the finding', () => {
