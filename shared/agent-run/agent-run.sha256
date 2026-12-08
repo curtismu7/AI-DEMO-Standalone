@@ -1,5 +1,5 @@
 # sha256 of the files apps copy unchanged into web/src/agent-run/. Re-pin in shared/agent-run: shasum -a 256 $(tail -n +2 agent-run.sha256 | sed "s/^.*  //")
-00e1c287463f5e5d75b74a13c8d49371e0022ce564389b18b6768834f1c0fadf  AgentColumn.jsx
+4ee4a5f1b16914864d0cd8608f5db4278dc114ebfa4783a8750efe7e4e965fe8  AgentColumn.jsx
 4015067279cd302caa43f87cef58a69162e4ac6e7b53b8ed0684b5fb0f0309ac  AgentRunLayout.jsx
 b6607fdf2bfa8a145832d275eee911a70ffd830d775d7c4fc47efa0b1c1a23a3  AgentSlot.jsx
 4d8a442c056d5c59b1afb84fd456623116fd080648769a00d01b8ee437923b01  Beat.jsx
@@ -22,7 +22,7 @@ fdca731b3a843c80a520a86d0f7332ade2f096a3077d34ed69bb410a44e20555  TopologyView.j
 5938ab6dece264b597b9cdea8277c53cc29940e43144aec632eaf378512d6162  TurnSteps.jsx
 177803984ce4dea74bf4cb25fb3ccde63bba8a86c041f004598518e5cca708ea  ViewSwitch.jsx
 f4c1c751b73b5c07d8bd6bb1bf4590ec1322af28143a15a9d232ca126f42684f  agent-run.css
-9f95e51e0d7507d759f76a3c4ea8a41bba0e47722ad252919b43fe31b8ad4f51  agent-run.test.jsx
+ad99bffea918c59e4d4276b573ad42d8b630e7a7b1b2261624ecf6e249280fbc  agent-run.test.jsx
 77eed507151bea9c13948701cfb7610af80c2d759a0d8ee8dd95835fdb146c85  agentColumnMoves.test.jsx
 abeb3d3ff9f225becd125903fc91ee76ec5fd3c75470ecf57b29333a1b617227  agentPlacement.js
 69f3ea781e224979a27e9397c82b76ff1687af094b6c052ef9b95f2c999de92e  agentPlacement.test.jsx
