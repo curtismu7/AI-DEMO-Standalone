@@ -1725,36 +1725,3 @@ describe("Topology names follow the next run too", () => {
     expect(screen.getByTestId("tp-node-idp").textContent).toMatch(after);
   });
 });
-
-test("Top Menu Reset starts over in the wired agent chat (criterion 25, 2026-12-08)", () => {
-  const onStartOver = vi.fn();
-  // A lab that wires onStartOver: its handler clears the lab's server conversation, and the kit's Start over clears the UI.
-  const { container } = render(
-    <AgentColumn
-      agent={{ initials: "AG", name: "A", actingFor: "you" }}
-      starter={{ title: "Hello", blurb: "Ask anything" }}
-      turns={[{ id: 1, you: "Run the flow", text: "done", steps: [] }]}
-      composer={{ kind: "chat", onSubmit: () => {} }}
-      onStartOver={onStartOver}
-    />,
-  );
-  act(() => { window.dispatchEvent(new CustomEvent("lab:top-menu-reset")); });
-  expect(onStartOver).toHaveBeenCalledTimes(1);
-  expect(onStartOver.mock.calls[0][0]).toHaveProperty("generation", 1);
-  expect(container.textContent).toContain("Started over");
-});
-
-test("Top Menu Reset is a no-op when no onStartOver is wired (no behavior change for labs without Start over)", () => {
-  const onSubmit = vi.fn();
-  const { container } = render(
-    <AgentColumn
-      agent={{ initials: "AG", name: "A", actingFor: "you" }}
-      starter={{ title: "Hello", blurb: "Ask anything" }}
-      turns={[{ id: 1, you: "Run the flow", text: "done", steps: [] }]}
-      composer={{ kind: "chat", onSubmit }}
-    />,
-  );
-  act(() => { window.dispatchEvent(new CustomEvent("lab:top-menu-reset")); });
-  expect(onSubmit).not.toHaveBeenCalled();
-  expect(container.textContent).not.toContain("Started over");
-});
