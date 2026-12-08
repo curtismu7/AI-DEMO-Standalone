@@ -110,7 +110,7 @@ export default function FullScreen({ children, label, onClose, onStoryStart, wai
           {waiting && onAnswer && <button type="button" onClick={onAnswer}>Answer</button>}
           <button type="button" aria-label={modal ? "Close" : "Exit full screen"} onClick={() => close.current?.()}>{modal ? "Close" : "Exit full screen"}</button>
         </div>}
-        <div className={modal ? "console-modal__body" : undefined}>{children}</div>
+        {modal ? <div className="console-modal__body">{children}</div> : children}
       </div>
     </>
   );

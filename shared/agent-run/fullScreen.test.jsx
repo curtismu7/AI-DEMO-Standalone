@@ -32,6 +32,13 @@ function Page({ held = false, active = true, composer = { kind: "chat", onSubmit
 beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 describe("agent fold and in-page full screen", () => {
+  test("a standard view remains a direct grid child; only the Console modal adds a body wrapper", () => {
+    const { rerender } = render(<FullScreen open={false} label="Details grid"><section className="evcol" data-testid="evidence-grid-child" /></FullScreen>);
+    expect(screen.getByTestId("evidence-grid-child").parentElement).toHaveClass("fullscreen--inline");
+    rerender(<FullScreen modal label="Trace detail"><section className="evcol" data-testid="evidence-grid-child" /></FullScreen>);
+    expect(screen.getByTestId("evidence-grid-child").parentElement).toHaveClass("console-modal__body");
+    expect(screen.getByTestId("evidence-grid-child").parentElement.parentElement).toHaveClass("console-modal");
+  });
   test("a direct AgentColumn keeps its existing expanded approval card by default", () => {
     render(<AgentColumn agent={{ name: "Test agent" }} renderTurn={() => <div className="approval"><button type="button">Approve</button></div>} turns={[{ id: 1 }]} composer={<p>Composer</p>} />);
     expect(screen.getByRole("button", { name: "Approve" })).toBeTruthy();
