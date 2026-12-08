@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Final UI standard criteria 24 to 29, checked statically per lab
+ * Final UI standard criteria 24 to 28, checked statically per lab
  * (specs: docs/specs/2026-12-06-standards-checks-24-27.md; criterion 28: docs/specs/2026-12-06-top-menu-standard.md §9).
  *
  *   node scripts/check-agent-standard.mjs [--root <dir of labs>] [--lab <dir or name>]... [--enforce]
@@ -10,8 +10,6 @@
  *   - 24-26 are N/A when the lab has no shared agent kit (no AgentColumn.jsx / AgentRunLayout.jsx under web/src).
  *   - 27 is N/A when the lab has no TopMenu.jsx under web/src.
  *   - 28 is N/A until the lab vendors ShellBar.jsx (a lab is held to it from the sweep PR that moves it to ShellBar).
- *   - 29 (row 29.default, rule 32) is REPORT-ONLY: a lab that renders the kit AgentColumn but never the kit ConsumerViews
- *     gets a NOTE, never a FAIL; N/A with no agent.
  * "A shared version since X": the lab's copies equal, byte for byte, the files of one version of the kit's pin
  * (shared/<pkg>/<pkg>.sha256) at or after the commit that added marker file X, read from this repo's git history.
  *
@@ -421,7 +419,6 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
     criteria['27'] = { status: roll(r27), rows: r27 };
   }
   criteria['28'] = check28(lab, kitDirs['top-menu'], ownJs, ownCss, history, meta, kitDirs['agent-run']);
-  criteria['29'] = check29(lab, kitDirs['agent-run'], ownJs);
   return { lab: name, dir: lab, criteria };
 }
 
@@ -524,23 +521,6 @@ function check28(lab, dir, ownJs, ownCss, history, meta, agentDir) {
   return { status: roll(rows), rows };
 }
 
-// Criterion 29, rule 32 (owner 2026-12-07, "go, report-only"): a lab with an agent opens on the kit's ConsumerViews.
-// REPORT-ONLY: the row is a NOTE, never a FAIL, so it never turns CI red, enforced lab or not, until each lab converts.
-export const RULE_32 = 'rule 32: open on the consumer view drawn by the kit <ConsumerViews> (vendored from AI-DEMO-Standalone main at or after 7fe957cb, site.js as data); see docs/HANDOFF-2026-12-07-consumer-agent-ui.md Phase B (report-only)';
-function check29(lab, agentDir, ownJs) {
-  const na = (msg) => ({ status: 'N/A', rows: [{ status: 'N/A', check: '29.default', msg }] });
-  if (!agentDir) return na('no shared agent kit under web/src: no agent');
-  const code = ownJs.map(({ f, text }) => ({ f, text: blankComments(text) }));
-  const tagsOf = (file) => code.flatMap(({ f, text }) => kitImports(f, text, path.join(agentDir, file))
-    .flatMap((local) => jsxTags(text, local).map((t) => ({ ...t, f }))));
-  const at = (t) => `${rel(lab, t.f)}:${t.line}`;
-  const views = tagsOf('ConsumerViews.jsx');
-  if (views.length) return { status: 'PASS', rows: [{ status: 'PASS', check: '29.default', msg: 'renders the kit ConsumerViews', where: at(views[0]) }] };
-  const columns = tagsOf('AgentColumn.jsx');
-  if (!columns.length) return na('no lab file renders the kit <AgentColumn> or <ConsumerViews>: no agent');
-  return { status: 'NOTE', rows: [{ status: 'NOTE', check: '29.default', msg: `renders the kit <AgentColumn> but never <ConsumerViews>: ${RULE_32}`, where: at(columns[0]) }] };
-}
-
 export const parseListFile = (file) => (fs.existsSync(file)
   ? fs.readFileSync(file, 'utf8').split('\n').map((l) => l.replace(/#.*$/, '').trim()).filter(Boolean) : []);
 
@@ -582,8 +562,7 @@ export function main(argv = process.argv.slice(2), log = console.log) {
   for (const n of history.notes) log(`note  ${n}`);
   const checked = results.filter((r) => !r.skipped);
   const failing = checked.filter((r) => Object.values(r.criteria).some((c) => c.status === 'FAIL'));
-  const reported = checked.filter((r) => r.criteria['29'] && r.criteria['29'].status === 'NOTE');
-  log(`agent standard 24-29: ${checked.length} lab(s) checked, ${failing.length} with a FAIL, ${failing.filter(held).length} of them held; ${reported.length} reported by 29.default (report-only); exit ${code}`);
+  log(`agent standard 24-28: ${checked.length} lab(s) checked, ${failing.length} with a FAIL, ${failing.filter(held).length} of them held; exit ${code}`);
   return code;
 }
 

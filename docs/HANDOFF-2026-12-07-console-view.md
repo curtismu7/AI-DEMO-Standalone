@@ -1,5 +1,7 @@
 # Handoff: move labs to the Console view (2026-12-07)
 
+> **SUPERSEDED 2026-12-08: do not build this layout.** Labs open on Agent + Evidence: `docs/UI-STANDARD-START-HERE.md`.
+
 Written for: the building agent (Kimi Pro, GLM or a Claude agent). You work alone and cannot ask questions. Where this page says "stop", write `BLOCKED: <question>`, change nothing more there, and continue with the next step that does not depend on it.
 
 **Owner:** curtismu7. Owner's words, 2026-12-07: "we need to use this instead of our consumer agent ui. Update the standard and lets port Poppy to it". Show details stays, today's UI stays switchable, the consumer jobs stop.
