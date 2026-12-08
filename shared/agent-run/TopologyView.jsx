@@ -120,9 +120,9 @@ function layout(cast, columns = null) {
 // and run-derived operation labels. The existing run remains the only source of actors and routes.
 // Diagram captions are deliberately short enough to read at a phone fit; Trace and Details retain h.title.
 const diagramCaption = (hop) => ({ prompt: "Ask", "poppy-discovery": "Discover", par: "Push", "redirect-sign-in": "Sign in", "code-exchange": "Token", "poppy-session-call": "Signed call", "agent-reply": "Answer" }[hop.kind] || hop.title);
-const consoleActorLabel = (id, real) => ({ browser: "You", agent: "Personal agent", api: "Company API", idp: real ? "Identity provider" : "Issuer" }[id] || actorOf(id, real).label);
-// The reference describes a protocol actor; Company API must not be mislabelled as a protocol it does not implement.
-const consoleActorRole = (id) => ({ browser: "Your browser", agent: "Poppy · your agent", api: "Company resource server", idp: "Sign-in & tokens" }[id] || "Run actor");
+const consoleActorLabel = (id, real) => actorOf(id, real).label;
+// Generic actor roles work for every lab; a supplied graph owns its domain-specific labels.
+const consoleActorRole = (id) => ({ browser: "Your browser", agent: "Your agent", api: "Resource server", idp: "Sign-in & tokens" }[id] || "Run actor");
 
 export function compactConsoleLayout(cast, compact = false, phone = false) {
   // Poppy: personal agent between the person and Company; the identity provider is a secondary actor below.
@@ -332,7 +332,9 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
   const latest = [...shown].reverse().find((s) => steps.some((h) => h.n === s.n));
   const nowN = selected ?? latest?.n;
   const reached = new Set(steps.filter((h) => seenSet.has(h.n)).flatMap((h) => [h.from, h.to]));
-  const deniedAt = futureEdges && steps.find((h) => seenSet.has(h.n) && h.verdict === "deny")?.to;
+  const deniedHop = futureEdges && hops.find((h) => seenSet.has(h.n) && (h.verdict === "deny" || h.verdict === "error"));
+  // Self-hops are not request-flow edges, but their refusal still marks the actual node named by the banner.
+  const deniedAt = deniedHop && (deniedHop.from === deniedHop.to ? deniedHop.from : deniedHop.to);
   const nodes = flowNodes.map((node) => ({
     ...node, zIndex: node.id === open ? 10 : undefined,
     // The label is read from the current graph: the node state is kept across runs with the same boxes, and the names can differ.

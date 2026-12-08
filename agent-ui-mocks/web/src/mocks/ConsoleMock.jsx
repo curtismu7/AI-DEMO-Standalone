@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ConsoleViews, { nextConsoleStep } from "../agent-run/ConsoleViews.jsx";
 import AgentColumn from "../agent-run/AgentColumn.jsx";
 import EvidenceColumn from "../agent-run/EvidenceColumn.jsx";
@@ -39,27 +39,37 @@ export default function ConsoleMock() {
   const [history, setHistory] = useState([]);
   const [answer, setAnswer] = useState(null);
   const [draft, setDraft] = useState("");
+  const [mode, setMode] = useState("mock"); // recorded Real exercises the same UI without contacting a tenant
   useEffect(() => { sessionStorage.setItem("agentRun.console:agent-ui-mocks-console", JSON.stringify("console")); }, []);
-  const busy = live.running || turns.some((t) => t.working);
+  const busy = live.running || Boolean(live.hops.length && !live.done) || turns.some((t) => t.working);
+  const sentRun = useRef(null); // synchronous dispatch guard: a reveal's quiet gaps do not release it
+  useEffect(() => { if (live.done && sentRun.current === live.runKey) sentRun.current = null; }, [live.done, live.runKey]);
   const fill = (text) => setDraft(text); // ConsoleViews publishes this before submit(text) clears the draft.
   const submit = (text) => {
-    if (busy) return;
+    if (busy || sentRun.current != null) return;
     const hit = PROMPTS.find((p) => norm(p.text) === norm(text));
     setHistory((old) => [...old, text]);
-    if (!hit) { setTurns((old) => [...old, { id: old.length + 1, you: text, who: "Agent", text: "This mock has no example run for that request. Choose a preset to see its recorded evidence." }]); setDraft(""); return; }
-    setAnswer(hit.answer); setDraft("");
+    if (!hit) {
+      setTurns((old) => [...old, { id: old.length + 1, you: text, who: "Agent", text: "This mock has no example run for that request. Choose a preset to see its recorded evidence." }]);
+      setDraft("");
+      return;
+    }
+    sentRun.current = live.runKey + 1;
+    setAnswer(hit.answer);
+    setDraft("");
     setTurns((old) => [...old, { id: old.length + 1, you: text, working: true }]);
     live.start(hit.run);
   };
   const liveControl = live;
   const reply = liveControl.done ? replyOf(liveControl.hops, answer) : null;
   useEffect(() => { if (live.done) setTurns((old) => old.map((turn, i) => (i === old.length - 1 && turn.working ? { id: turn.id, you: turn.you, ...replyOf(live.hops, answer), governance: governanceOf(live.hops), steps: live.hops } : turn))); }, [live.done]); // eslint-disable-line react-hooks/exhaustive-deps
-  const reset = () => { live.reset(); setTurns([]); setHistory([]); setDraft(""); setAnswer(null); };
+  const reset = () => { sentRun.current = null; live.reset(); setTurns([]); setHistory([]); setDraft(""); setAnswer(null); };
   const step = nextConsoleStep({ hops: live.hops, live: liveControl });
   const evidence = <EvidenceColumn JsonView={Json} working={live.running} onReplay={live.replay} saveTurns={turns.slice(-1)} hops={live.hops.length ? live.hops : UC1_RUN} shown={live.shown} started={live.started} selected={live.selected} onSelect={live.setSelected} runKey={live.runKey} flowControls={liveControl}
     decision={reply && { outcome: reply.outcome, text: reply.outcome === "PERMIT" ? "The delegated token carried the right scope; the gateway passed; the policy permitted at call time." : "The gateway refused the tool call. Nothing reached the banking tool." }} />;
   return <ConsoleViews labId="agent-ui-mocks-console" prompts={PROMPTS} usedPrompts={history} busy={busy} onAsk={submit} onFill={fill}
-    shellBar={{ brand: { mark: "AC", name: "Agent Console kit" }, mode: "mock", onReset: reset }} run={{ ...liveControl, onSelect: live.setSelected, JsonView: Json, mode: "mock", runKey: live.runKey }} intro={INTRO}
+    shellBar={{ brand: { mark: "AC", name: "Agent Console kit" }, mode: { value: mode, onChange: setMode }, onReset: reset }}
+    run={{ ...liveControl, onSelect: live.setSelected, JsonView: Json, mode, runKey: live.runKey }} intro={INTRO}
     agent={<AgentColumn agent={{ initials: "BA", name: "Banking agent", actingFor: "Alex" }} now={nowOf(liveControl)} live={liveControl} status={live.running ? "running" : reply?.outcome === "DENY" ? "refused" : reply ? "done" : "ready"}
       starter={{ title: "Ask the banking agent", blurb: "Pick a preset to fill and send at once, or type and Send. Step reveals one entry of a paused run." }} turns={turns} scrollKey={turns.map((t) => (t.working ? 1 : 0)).join("")}
       composer={{ kind: "chat", value: draft, onChange: setDraft, onSubmit: () => submit(draft), running: busy, maxLength: 400, placeholder: "Ask about Alex's account", history, step: { disabled: !step, onStep: () => { if (step) live.stepForward(); }, title: step ? "Reveal one entry from the current run; sends nothing" : live.held ? "The current step is held; answer its approval before revealing another entry" : "Available while an existing run is paused with another entry to reveal" } }} />}
