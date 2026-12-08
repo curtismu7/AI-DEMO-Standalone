@@ -216,7 +216,7 @@ export function jsxTags(text, name) {
       }
       attrs.push({ name: nm[0], value, line: lineOf(text, at) });
     }
-    out.push({ line: lineOf(text, m.index), attrs, spread, selfClosing: text.startsWith('/>', i), end: text.startsWith('/>', i) ? i + 1 : i });
+    out.push({ line: lineOf(text, m.index), at: m.index, attrs, spread, selfClosing: text.startsWith('/>', i), end: text.startsWith('/>', i) ? i + 1 : i });
     re.lastIndex = i;
   }
   return out;
@@ -313,12 +313,25 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
   const vendored = vendoredSet(lab, files, kitDirs, meta, history);
   const own = files.filter((f) => !vendored.has(f) && !isTest(f));
   const ownJs = own.filter((f) => SRC_EXT.test(f)).map((f) => ({ f, text: fs.readFileSync(f, 'utf8') }));
+  const allJs = files.filter((f) => SRC_EXT.test(f) && !isTest(f)).map((f) => ({ f, text: fs.readFileSync(f, 'utf8') }));
   const ownCss = own.filter((f) => f.endsWith('.css')).map((f) => ({ f, text: fs.readFileSync(f, 'utf8') }));
   const cssHits = (check, re, why) => ownCss.flatMap(({ f, text }) => cssSelectors(text).filter((s) => re.test(s.sel))
     .map((s) => ({ status: 'FAIL', check, msg: `${why}: \`${s.sel.replace(/\s+/g, ' ').slice(0, 90)}\``, where: `${rel(lab, f)}:${s.line}` })));
   const kitFile = (n) => kitDirs['agent-run'] && path.join(kitDirs['agent-run'], `${n}.jsx`);
   const tags = (comp) => ownJs.flatMap(({ f, text }) => kitImports(f, text, kitFile(comp))
     .flatMap((local) => jsxTags(text, local).map((t) => ({ ...t, f, text }))));
+  const viewTags = () => ['ConsoleViews', 'ConsumerViews'].flatMap(tags);
+  // ConsoleViews owns AgentRunLayout and passes layoutProps into it; re-rendering the layout in lab code would fork the agent host.
+  const layoutProp = (prop) => {
+    for (const t of viewTags()) {
+      const object = t.attrs.find((a) => a.name === 'layoutProps')?.value;
+      if (!object || !object.startsWith('{')) continue;
+      if (new RegExp(`\\b${prop}\\s*:`).test(object)) return { ...t, props: true };
+      const id = t.attrs.find((a) => a.name === 'layoutProps')?.value?.match(/^\{\s*([A-Za-z_$][\w$]*)\s*\}$/)?.[1];
+      if (id && new RegExp(`(?:const|let|var)\\s+${id}\\s*=\\s*\\{[\\s\\S]*?\\b${prop}\\s*:`).test(t.text)) return { ...t, props: true };
+    }
+    return null;
+  };
 
   const criteria = {};
   const hasAgent = Boolean(kitDirs['agent-run']);
@@ -326,11 +339,12 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
     for (const c of ['24', '25', '26']) criteria[c] = { status: 'N/A', rows: [{ status: 'N/A', check: `${c}`, msg: 'no shared agent kit (AgentColumn / AgentRunLayout) under web/src' }] };
   } else {
     const kit24 = kitVersionRow('24.kit', history, lab, kitDirs['agent-run'], 'agent-run', MARK_24);
-    const layouts = tags('AgentRunLayout');
+    const ownedViews = viewTags();
+    const layouts = [...tags('AgentRunLayout'), ...ownedViews];
     const columns = tags('AgentColumn');
     const r24 = [kit24,
-      layouts.length ? { status: 'PASS', check: '24.layout', msg: 'renders the kit AgentRunLayout', where: `${rel(lab, layouts[0].f)}:${layouts[0].line}` }
-        : { status: 'FAIL', check: '24.layout', msg: 'no lab file renders <AgentRunLayout> imported from the kit: no resize, float, own window or Put back' },
+      layouts.length ? { status: 'PASS', check: '24.layout', msg: layouts[0].local ? 'renders the kit AgentRunLayout' : 'renders AgentRunLayout through kit ConsoleViews / ConsumerViews', where: `${rel(lab, layouts[0].f)}:${layouts[0].line}` }
+        : { status: 'FAIL', check: '24.layout', msg: 'no lab file renders <AgentRunLayout> or a kit view that owns it: no resize, float, own window or Put back' },
       ...cssHits('24.css', CSS_24, 'lab CSS restyles the agent placement UI')];
     if (!r24.some((r) => r.check === '24.css')) r24.push({ status: 'PASS', check: '24.css', msg: 'no lab CSS on the placement UI' });
     // The kit's ConsumerViews imports ../story/useAutoStory.js (auto Story, A4): Console imports ConsumerViews, so the same requirement applies.
@@ -352,12 +366,19 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
     }
     criteria['24'] = { status: roll(r24), rows: r24 };
 
-    const so = [...layouts, ...columns].find((t) => t.attrs.some((a) => a.name === 'onStartOver'));
+    const ownedLayout = layoutProp('onStartOver');
+    const so = [...layouts, ...columns].find((t) => t.attrs?.some((a) => a.name === 'onStartOver')) || ownedLayout;
     const spreadTag = [...layouts, ...columns].find((t) => t.spread);
+    const viewWithoutExplicitReset = ownedViews.find((t) => {
+      if (t.attrs.some((a) => a.name === 'layoutProps' && a.value?.startsWith('{'))) return true;
+      const id = t.attrs.find((a) => a.name === 'layoutProps')?.value?.match(/^\{\s*([A-Za-z_$][\w$]*)\s*\}$/)?.[1];
+      return id && new RegExp(`(?:const|let|var)\\s+${id}\\s*=\\s*\\{`).test(t.text);
+    });
     const r25 = [{ ...kit24, check: '25.kit' },
-      so ? { status: 'PASS', check: '25.startover', msg: 'passes onStartOver', where: `${rel(lab, so.f)}:${so.attrs.find((a) => a.name === 'onStartOver').line}` }
+      so ? { status: 'PASS', check: '25.startover', msg: ownedLayout ? 'passes layoutProps.onStartOver to the kit view-owned AgentRunLayout' : 'passes onStartOver', where: `${rel(lab, so.f)}:${so.line}` }
         : spreadTag ? { status: 'NOTE', check: '25.startover', msg: 'onStartOver is not visible: props are spread onto the kit tag (a wrapper); the browser checklist confirms Start over', where: `${rel(lab, spreadTag.f)}:${spreadTag.line}` }
-        : { status: 'FAIL', check: '25.startover', msg: 'no <AgentRunLayout> or <AgentColumn> passes onStartOver: Start over shows as unavailable' },
+        : viewWithoutExplicitReset ? { status: 'NOTE', check: '25.startover', msg: 'layoutProps.onStartOver is not static; confirm the kit view receives it and Start over works in the browser', where: `${rel(lab, viewWithoutExplicitReset.f)}:${viewWithoutExplicitReset.line}` }
+        : { status: 'FAIL', check: '25.startover', msg: 'no <AgentRunLayout>, kit view layoutProps or <AgentColumn> passes onStartOver: Start over shows as unavailable' },
       ...cssHits('25.css', CSS_25, 'lab CSS restyles the steps switch or Start over')];
     if (!r25.some((r) => r.check === '25.css')) r25.push({ status: 'PASS', check: '25.css', msg: 'no lab CSS on the steps switch or Start over' });
     criteria['25'] = { status: roll(r25), rows: r25 };
@@ -420,7 +441,7 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
     if (!r27.some((r) => r.check === '27.cursor')) r27.push({ status: 'PASS', check: '27.cursor', msg: 'no chord cursor of its own' });
     criteria['27'] = { status: roll(r27), rows: r27 };
   }
-  criteria['28'] = check28(lab, kitDirs['top-menu'], ownJs, ownCss, history, meta, kitDirs['agent-run']);
+  criteria['28'] = check28(lab, kitDirs['top-menu'], ownJs, ownCss, history, meta, kitDirs['agent-run'], allJs);
   criteria['29'] = check29(lab, kitDirs['agent-run'], ownJs);
   return { lab: name, dir: lab, criteria };
 }
@@ -457,7 +478,7 @@ export function extraTags(value) {
 }
 
 // Criterion 28, one top menu (spec docs/specs/2026-12-06-top-menu-standard.md §9).
-function check28(lab, dir, ownJs, ownCss, history, meta, agentDir) {
+function check28(lab, dir, ownJs, ownCss, history, meta, agentDir, allJs = ownJs) {
   if (!dir || !fs.existsSync(path.join(dir, 'ShellBar.jsx'))) {
     return { status: 'N/A', rows: [{ status: 'N/A', check: '28', msg: 'no ShellBar.jsx under web/src: the lab is held to 28 from the sweep PR that moves it to ShellBar' }] };
   }
@@ -467,14 +488,38 @@ function check28(lab, dir, ownJs, ownCss, history, meta, agentDir) {
     .flatMap((local) => jsxTags(text, local).map((t) => ({ ...t, f, text, local }))));
   const bars = tagsOf('ShellBar.jsx');
   // A view-first lab (criterion 29) draws its one ShellBar through the kit's ConsoleViews (or the retained Classic wrapper).
-  const views = agentDir ? code.flatMap(({ f, text }) => ['ConsoleViews.jsx', 'ConsumerViews.jsx'].flatMap((file) => kitImports(f, text, path.join(agentDir, file))
+  const views = agentDir ? allJs.map(({ f, text }) => ({ f, text: blankComments(text) })).flatMap(({ f, text }) => ['ConsoleViews.jsx', 'ConsumerViews.jsx'].flatMap((file) => kitImports(f, text, path.join(agentDir, file))
     .flatMap((local) => jsxTags(text, local).map((t) => ({ ...t, f, text, local }))))) : [];
+  const guarded = (tag) => {
+    const before = tag.text.slice(0, tag.at);
+    const test = /\b([A-Za-z_$][\w$]*)\s*(!==|===)\s*(["'`])([^"'`]*)\3\s*(?:&&|\?)\s*$/.exec(before);
+    if (!test) return false;
+    const target = new RegExp(`\\b${test[1]}\\s*${test[2] === '!==' ? '===' : '!=='}\\s*(["'\`])${test[4]}\\1\\s*(?:&&|\\?)`);
+    return views.some((v) => {
+      if (v.f !== tag.f) {
+        // Poppy keeps the kit behind a Story adapter. Resolve the App's local import of that
+        // adapter, then compare the bar's route with the route rendering its host.
+        return kitImports(tag.f, tag.text, v.f).flatMap((local) => jsxTags(tag.text, local))
+          .some((host) => target.test(tag.text.slice(0, host.at)));
+      }
+      const aliases = new Set([v.local]);
+      for (const m of v.text.matchAll(new RegExp(`\\bconst\\s+([A-Za-z_$][\\w$]*)\\s*=`, 'g'))) {
+        const tail = v.text.slice(m.index);
+        const end = tail.indexOf(';');
+        if (tail.slice(0, end < 0 ? 600 : end).includes(`<${v.local}`)) aliases.add(m[1]);
+      }
+      return [...aliases].some((alias) => {
+        const at = v.text.search(new RegExp(`<${alias}(?=[\\s/>]|\\.)`));
+        return at >= 0 && target.test(v.text.slice(0, at));
+      });
+    });
+  };
   const at = (t, a) => `${rel(lab, t.f)}:${a ? a.line : t.line}`;
   rows.push(bars.length ? { status: 'PASS', check: '28.bar', msg: 'draws the bar with the kit ShellBar', where: at(bars[0]) }
     : views.length ? { status: 'PASS', check: '28.bar', msg: 'draws the bar through the kit ConsoleViews or ConsumerViews (it renders ShellBar)', where: at(views[0]) }
     : { status: 'FAIL', check: '28.bar', msg: 'no lab file renders <ShellBar> (or <ConsoleViews> / <ConsumerViews>) imported from the kit' });
   // The kit view wrapper draws the one bar itself: a lab ShellBar beside it is a second bar.
-  if (views.length && bars.length) for (const t of bars) rows.push({ status: 'FAIL', check: '28.bar', msg: 'a second bar: <ConsoleViews> / <ConsumerViews> already draws the ShellBar; pass its props as shellBar', where: at(t) });
+  if (views.length && bars.length) for (const t of bars) if (!guarded(t)) rows.push({ status: 'FAIL', check: '28.bar', msg: 'a second bar: <ConsoleViews> / <ConsumerViews> already draws the ShellBar; pass its props as shellBar', where: at(t) });
   for (const t of tagsOf('TopMenu.jsx')) rows.push({ status: 'FAIL', check: '28.bar', msg: 'renders TopMenu directly: draw the bar with ShellBar (brand, nav, tools)', where: at(t) });
   for (const t of bars) {
     const emptyClose = new RegExp(`^\\s*<\\/${t.local}\\s*>`).test(t.text.slice(t.end + 1));

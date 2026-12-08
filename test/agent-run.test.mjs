@@ -26,6 +26,14 @@ test("agent-run.sha256 pins every vendored file, including Flow and all behaviou
   }
 });
 
+test("the Classic phone panel leaves the one ShellBar usable instead of covering its Menu", () => {
+  const phone = read("consumer.css").match(/@media \(max-width: 599px\) \{ \.site-panel \{([^}]*)\}/);
+  assert.ok(phone, "the narrow Classic panel has a positioning rule");
+  assert.match(phone[1], /inset:\s*var\(--ca-shell\) 0 0/);
+  assert.doesNotMatch(phone[1], /inset:\s*0[;\s]/);
+  assert.match(phone[1], /z-index:\s*var\(--z-dock\)/, "the phone panel stays below modal chrome");
+});
+
 test("agent-run CSS has readable type, neutral selected states and no secondary inner scrollers", () => {
   const css = read("agent-run.css").replace(/\/\*[\s\S]*?\*\//g, "");
   assert.doesNotMatch(css, /font-size:\s*[^;]*(?:\d+px|[^;]*\bem\b)/);

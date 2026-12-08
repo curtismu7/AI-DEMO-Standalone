@@ -137,7 +137,9 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
       edges: hops.filter((h) => h.from !== h.to && h.verdict !== "skip").map((h) => ({ source: h.from, target: h.to, label: `${h.n}. ${h.title}`, hop: h })),
     };
     return base;
-  }, [graph, cast, hops, futureEdges]);
+  }, [graph, cast, hops]);
+  // A future edge can describe geometry, but its request/response and labels are not evidence until its hop is shown.
+  const passportGraph = futureEdges ? { ...g, edges: g.edges.map((edge) => ({ ...edge, hop: shown.some((s) => s.n === edge.hop?.n) ? edge.hop : null, label: shown.some((s) => s.n === edge.hop?.n) ? edge.label : null })) } : g;
   const steps = useMemo(() => hops.filter((h) => h.from !== h.to && h.verdict !== "skip"), [hops]);
   const supplied = g.nodes.some((n) => n.x != null && n.y != null);
   const elkKey = `${g.nodes.map((n) => n.id).join("\0")}|${pairsOf(g.edges).map((e) => `${e.source}>${e.target}`).join(" ")}`;
@@ -203,7 +205,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
   const nodes = flowNodes.map((node) => ({
     ...node, zIndex: node.id === open ? 10 : undefined,
     // The label is read from the current graph: the node state is kept across runs with the same boxes, and the names can differ.
-    data: { ...node.data, id: node.id, label: g.nodes.find((n) => n.id === node.id)?.label ?? node.data.label, lane: laneStroke(node.id), laneName: laneOf(node.id), on: !!sel && (sel.from === node.id || sel.to === node.id), state: deniedAt === node.id ? "deny" : !reached.has(node.id) ? "idle" : undefined, refused: deniedAt === node.id, toggle: () => setOpen((o) => (o === node.id ? null : node.id)), passport: node.id === open ? boxPassport(g, node.id) : null, JsonView },
+    data: { ...node.data, id: node.id, label: g.nodes.find((n) => n.id === node.id)?.label ?? node.data.label, lane: laneStroke(node.id), laneName: laneOf(node.id), on: !!sel && (sel.from === node.id || sel.to === node.id), state: deniedAt === node.id ? "deny" : !reached.has(node.id) ? "idle" : undefined, refused: deniedAt === node.id, toggle: () => setOpen((o) => (o === node.id ? null : node.id)), passport: node.id === open ? boxPassport(passportGraph, node.id) : null, JsonView },
   }));
   const drawn = futureEdges ? steps.map((h, i) => ({ h, i })) : steps.map((h, i) => ({ h, i })).filter(({ h }) => seenSet.has(h.n));
   const drawnForLayout = futureEdges ? steps.filter((h) => seenSet.has(h.n)) : drawn.map(({ h }) => h);
@@ -218,7 +220,10 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
     return () => cancelAnimationFrame(t);
   }, [drawnForLayout.length, nodeIds, placed, remeasure]);
   // Routes are worked out over every step drawn so far, in run order, so an arrow never changes its route when a later one appears.
-  const routes = routeArrows(drawn.map(({ h }) => h), livePositions);
+  // Keep ordinary Evidence routing byte-for-byte; Console's future geometry has the same stable layout until its hop is revealed.
+  const allRoutes = futureEdges ? routeArrows(drawn.map(({ h }) => h), livePositions) : null;
+  const routes = futureEdges ? drawn.map(({ h }, k) => seenSet.has(h.n) ? routeArrows(drawn.slice(0, k + 1).map(({ h: step }) => step), livePositions)[k] : allRoutes[k])
+    : routeArrows(drawn.map(({ h }) => h), livePositions);
   const edges = drawn.map(({ h }, k) => {
     const { s: a, t: b, sag } = routes[k];
     const revealed = !futureEdges || seenSet.has(h.n);
@@ -231,12 +236,13 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
       markerEnd: { type: MarkerType.ArrowClosed, color: revealed ? stepStroke(h) : "var(--console-unused-edge)" },
     };
   });
-  const labels = drawn.map(({ h, i }, k) => ({ id: `h${h.n}`, text: `${h.n}. ${h.title}`, source: h.from, target: h.to, sourceHandle: edges[k].sourceHandle, targetHandle: edges[k].targetHandle, sag: routes[k].sag, active: nowN === h.n, dim: false, style: { "--lane": stepStroke(h) }, prefer: routes[k].sag ? 0 : isReply(steps, i) ? 16 : hasReply(steps, i) ? -16 : 0 }));
+  const labels = drawn.map(({ h, i }, k) => ({ id: `h${h.n}`, text: futureEdges && !seenSet.has(h.n) ? "" : `${h.n}. ${h.title}`, source: h.from, target: h.to, sourceHandle: edges[k].sourceHandle, targetHandle: edges[k].targetHandle, sag: routes[k].sag, active: (!futureEdges || seenSet.has(h.n)) && nowN === h.n, dim: futureEdges && !seenSet.has(h.n), style: { "--lane": futureEdges && !seenSet.has(h.n) ? "var(--console-unused-edge)" : stepStroke(h) }, prefer: routes[k].sag ? 0 : isReply(steps, i) ? 16 : hasReply(steps, i) ? -16 : 0 }));
   const actions = useMemo(() => ({
     open: (id) => setOpen(id), close: () => setOpen(null),
     link: (id) => { const u = new URL(window.location.href); u.searchParams.set("box", id); return u.toString(); },
   }), []);
   const pick = useCallback((item) => onSelect(Number(String(item.id).slice(1))), [onSelect]);
+  const pickIfRevealed = (item) => seenSet.has(Number(String(item.id).slice(1))) && pick(item);
 
   return (
     <>
@@ -248,7 +254,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
           <Controls showInteractive={false} fitViewOptions={FIT} />
           {/* with the canvas's own controls, never a row of its own (mock v2 acceptance, 2026-12-06) */}
           <Panel position="top-right" className="tp-reset-panel"><button type="button" className="tp-reset" onClick={resetPositions}>Reset positions</button></Panel>
-          <EdgeLabels items={labels} pointFor={(box, handle) => sidePoint(box, String(handle).split("-")[1])} fallback={{ w: 150, h: 56 }} onSelect={pick} />
+          <EdgeLabels items={labels} pointFor={(box, handle) => sidePoint(box, String(handle).split("-")[1])} fallback={{ w: 150, h: 56 }} onSelect={futureEdges ? pickIfRevealed : pick} />
           <FitOpen open={open} closePadding={FIT.padding} />
         </ReactFlow>
       </PassportActions.Provider>

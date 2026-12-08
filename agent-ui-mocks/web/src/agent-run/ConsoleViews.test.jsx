@@ -2,7 +2,9 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import ConsoleViews, { nextConsoleStep, startConsoleViewOf } from "./ConsoleViews";
-import { startViewOf } from "./useStartView";
+import ConsumerViews, { AgentSlot } from "./ConsumerViews";
+import AgentColumn from "./AgentColumn";
+import AgentRunLayout from "./AgentRunLayout";import { startViewOf } from "./useStartView";
 import { topologyForConsole } from "./TopologyView";
 import { tokensOf } from "./tokenChain";
 
@@ -12,14 +14,15 @@ vi.mock("@xyflow/react", async () => {
   return {
     Background: () => null, BackgroundVariant: { Dots: "dots" }, Controls: () => null,
     Handle: () => null, MarkerType: { ArrowClosed: "arrow" }, Panel: ({ children }) => <div>{children}</div>, Position: { Top: "top", Bottom: "bottom", Left: "left", Right: "right" },
-    ReactFlow: ({ nodes = [], edges = [] }) => <div data-testid="console-topology-mock"><span data-testid="console-nodes">{nodes.map((n) => `${n.id}:${n.data?.state || "seen"}:${n.data?.refused ? "refused" : ""}`).join(",")}</span><span data-testid="console-edges">{edges.map((e) => e.id).join(",")}</span>{nodes.map((n) => <div key={n.id} data-testid={`tp-node-${n.id}`}>{n.data?.label}</div>)}</div>,
+    ReactFlow: ({ nodes = [], edges = [] }) => <div data-testid="console-topology-mock"><span data-testid="console-nodes">{nodes.map((n) => `${n.id}:${n.data?.state || "seen"}:${n.data?.refused ? "refused" : ""}`).join(",")}</span><span data-testid="console-edges">{edges.map((e) => e.id).join(",")}</span>{nodes.map((n) => <div key={n.id} data-testid={`tp-node-${n.id}`}><button type="button" aria-label={`${n.data?.label}: show details`} onClick={n.data?.toggle}>{n.data?.label}</button>{n.data?.passport && <pre data-testid="node-passport">{JSON.stringify(n.data.passport)}</pre>}</div>)}</div>,
     ReactFlowProvider: provider, useNodesState: (initial) => [initial, vi.fn(), vi.fn()], useReactFlow: () => ({ fitView: vi.fn() }), useUpdateNodeInternals: () => vi.fn(),
   };
 });
 vi.mock("../diagram-kit/DiagramKit.jsx", () => ({
-  ArrowNoLabel: () => null, EdgeLabels: () => null, FitOpen: () => null, Passport: () => null, PassportActions: { Provider: ({ children }) => children },
+  ArrowNoLabel: () => null, EdgeLabels: () => null, FitOpen: () => null,
+  Passport: ({ p }) => <pre data-testid="node-passport">{JSON.stringify(p)}</pre>, PassportActions: { Provider: ({ children }) => children },
 }));
-vi.mock("../diagram-kit/diagramKit.js", () => ({ DETOUR_SAG: 44, boxPassport: () => null, sidePoint: () => ({ x: 0, y: 0 }) }));
+vi.mock("../diagram-kit/diagramKit.js", async (importOriginal) => ({ ...await importOriginal(), DETOUR_SAG: 44, sidePoint: () => ({ x: 0, y: 0 }) }));
 vi.mock("./FlowView", () => ({ useContainerFit: () => ({ current: null }) }));
 vi.mock("./FlowControls", () => ({ useMediaQuery: () => true }));
 
@@ -37,9 +40,9 @@ const prompts = [
 const classicPrompts = prompts.map(({ id, text }) => ({ id, text }));
 const classicSite = { nav: [], hero: { title: "Classic", blurb: "The preserved site." }, cards: [] };
 const Json = ({ value, label }) => <pre aria-label={label}>{JSON.stringify(value)}</pre>;
-function Agent({ turns }) {
+function Agent({ turns, surface = "" }) {
   // The real AgentColumn is tested elsewhere. This stable sentinel proves ConsoleViews never moves it between React trees.
-  return <section data-testid="one-agent"><input aria-label="Persistent draft" defaultValue="" /><ol>{turns.map((t) => <li key={t.id}>{t.you}: {t.text}</li>)}</ol></section>;
+  return <section className={surface} data-testid="one-agent"><input aria-label="Persistent draft" defaultValue="" /><ol>{turns.map((t) => <li key={t.id}>{t.you}: {t.text}</li>)}</ol></section>;
 }
 const turns = [{ id: "one", you: "Where is my order?", text: "A long answer. ".repeat(30) }];
 function fixture(overrides = {}) {
@@ -49,7 +52,7 @@ function fixture(overrides = {}) {
   const props = {
     labId: "/console-test/", prompts, busy: false, onAsk,
     agent: <Agent turns={turns} />, shellBar: { brand: { mark: "CT", name: "Console test" } },
-    layoutProps: { onStartOver: vi.fn() }, details: (slot) => <main data-testid="unchanged-details">Unchanged details{slot}</main>,
+    layoutProps: { onStartOver: vi.fn(), evidence: <aside data-testid="details-evidence">Evidence</aside> }, details: (slot) => <main data-testid="unchanged-details">Unchanged details{slot}</main>,
     classic: { site: classicSite, prompts: classicPrompts },
     run: { hops, shown: hops, live: { shown: hops, done: true, playing: false, stepForward }, selected: null, onSelect, onClose: vi.fn(), JsonView: Json, mode: "mock", runKey: "run-one" },
     ...overrides,
@@ -93,6 +96,72 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     expect(f.onAsk).not.toHaveBeenCalled();
     expect(JSON.parse(sessionStorage.getItem("agentRun.console:/console-test/"))).toBe("console");
   });
+
+  test("the unchanged Details page's AgentSlot receives the persistent agent AND its run layout", () => {
+    fixture({ details: <main data-testid="slot-details"><AgentSlot /></main>, layoutProps: { evidence: <aside data-testid="details-evidence">Evidence</aside> } });
+    const agent = screen.getByTestId("one-agent");
+    fireEvent.click(screen.getByRole("button", { name: "Show details" }));
+    const page = screen.getByTestId("slot-details");
+    expect(within(page).getByTestId("one-agent")).toBe(agent);
+    expect(within(page).getByTestId("agent-run")).toContainElement(agent);
+    expect(within(page).getByTestId("details-evidence")).toBeTruthy();
+    expect(within(page).getByTestId("agent-split").getAttribute("aria-label")).toBe("Agent column width");
+    fireEvent.click(screen.getByRole("button", { name: "Console view" }));
+    expect(screen.getByTestId("one-agent")).toBe(agent);
+  });
+
+  test("legacy element Details wrapper receives one full persistent placement layout", () => {
+    const legacy = <main data-testid="legacy-details"><AgentSlot /></main>;
+    fixture({ details: legacy });
+    fireEvent.click(screen.getByRole("button", { name: "Show details" }));
+    expect(screen.getAllByTestId("agent-run")).toHaveLength(1);
+    expect(screen.getAllByTestId("agent-split")).toHaveLength(1);
+    expect(screen.getByTestId("details-evidence")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Console view" }));
+    expect(screen.getAllByTestId("agent-run")).toHaveLength(1);
+    expect(screen.queryByTestId("details-evidence")).toBeNull();
+  });
+
+  test("an element that already owns a whole layout is refused instead of nesting placement controllers", () => {
+    const invalid = <AgentRunLayout agent={<AgentSlot />} />;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(() => fixture({ details: invalid })).toThrow(/must wrap <AgentSlot/);
+  });
+
+  test("Classic's existing query and per-lab full/site memory survive the outer Console view state", () => {
+    window.history.replaceState(null, "", "/console-test/?full=1");
+    const f = fixture();
+    expect(screen.getByTestId("ca-back-to-site")).toBeTruthy();
+    // A query selects the initial view without replacing the visitor's remembered choice.
+    fireEvent.click(screen.getByRole("button", { name: "Back to site" }));
+    expect(sessionStorage.getItem("agent-run.view:/console-test/")).toBe("site");
+    expect(f.onAsk).not.toHaveBeenCalled();
+  });
+
+  test("a real AgentColumn keeps Classic's consumer starter, skin and suppressed Now line", () => {
+    fixture({ agent: <AgentColumn agent={{ name: "Test agent" }} now={{ state: "running", word: "Now", text: "Reading the run", announce: "Reading" }} starter={{ title: "Standard starter", blurb: "Not the Classic greeting" }} /> });
+    expect(screen.getByTestId("now-line")).toBeTruthy();
+    expect(screen.getByText("Standard starter")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Classic view" }));
+    expect(screen.getByTestId("ca-starter")).toBeTruthy();
+    expect(screen.queryByText("Standard starter")).toBeNull();
+    expect(screen.queryByTestId("now-line")).toBeNull();
+    expect(document.querySelector('.ca[data-view="panel"] [data-testid="agent-column"]')).toBeTruthy();
+  });
+
+  test("Classic keeps its site/full-page navigation without losing the agent across views", () => {
+    fixture();
+    fireEvent.click(screen.getByRole("button", { name: "Classic view" }));
+    fireEvent.click(screen.getByRole("button", { name: "Expand the assistant to the full page" }));
+    expect(screen.getByTestId("ca-back-to-site")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back to site" }));
+    expect(screen.getByText("The preserved site.")).toBeTruthy();
+    const agent = screen.getByTestId("one-agent");
+    fireEvent.click(screen.getByRole("button", { name: "Console view" }));
+    fireEvent.click(screen.getByRole("button", { name: "Classic view" }));
+    expect(screen.getByText("The preserved site.")).toBeTruthy();
+    expect(screen.getByTestId("one-agent")).toBe(agent);
+  });
 });
 
 describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () => {
@@ -108,16 +177,48 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(f.onAsk).not.toHaveBeenCalled();
   });
 
+  test("future tokens, Trace navigation and node passport evidence stay sealed until revealed", () => {
+    const f = fixture({ run: fixtureRun({ shown: [hops[0]], live: { shown: [hops[0]], done: false, playing: false, held: true, stepForward: vi.fn() } }) });
+    expect(screen.queryByTestId("console-trace-2")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Expand access token/ })).toBeNull();
+    expect(within(screen.getByRole("region", { name: "Active Tokens" })).getByLabelText("0 active tokens")).toBeTruthy();
+    fireEvent.click(within(screen.getByTestId("console-trace-1")).getByRole("button", { name: /Expand step 1/ }));
+    expect(screen.getByRole("button", { name: "Next step" })).toBeDisabled();
+    expect(screen.queryByText(/audience not allowed/)).toBeNull();
+    const idp = screen.getByTestId("tp-node-idp");
+    fireEvent.click(within(idp).getByRole("button"));
+    expect(idp.textContent).not.toContain("audience not allowed");
+    expect(idp.textContent).not.toContain(TOKEN);
+    expect(screen.getByTestId("node-passport").textContent).not.toContain("audience not allowed");
+    expect(screen.getByTestId("node-passport").textContent).not.toContain(TOKEN);
+    const step = screen.getByRole("button", { name: "Step" });
+    expect(step).toHaveAttribute("aria-disabled", "true");
+    expect(step.title).toMatch(/held|approval/i);
+    fireEvent.click(step);
+    expect(f.run.live.stepForward).not.toHaveBeenCalled();
+  });
+
+  test("a run reset closes Console detail pop-outs instead of showing stale run evidence", () => {
+    const f = fixture();
+    fireEvent.click(within(screen.getByTestId("console-trace-2")).getByRole("button", { name: "Pop out step 2" }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, runKey: "run-two", shown: [hops[0]] }} />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   test("only lab-supplied prompt categories appear, and choosing one calls the real onAsk", () => {
     const f = fixture();
     const panel = screen.getByRole("region", { name: "Preset prompts" });
-    expect(within(panel).getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual(["Your order", "Stopping cases"]);
+    expect(within(panel).getByLabelText("Category")).toHaveValue("Your order");
+    expect(within(panel).getAllByRole("button")).toHaveLength(2);
+    fireEvent.change(within(panel).getByLabelText("Category"), { target: { value: "Stopping cases" } });
+    expect(within(panel).getAllByRole("button")).toHaveLength(1);
     expect(screen.queryByText("Try next")).toBeNull();
-    fireEvent.click(within(panel).getByRole("button", { name: prompts[0].text }));
-    expect(f.onAsk).toHaveBeenCalledWith(prompts[0].text);
+    fireEvent.click(within(panel).getByRole("button", { name: prompts[2].text }));
+    expect(f.onAsk).toHaveBeenCalledWith(prompts[2].text);
     // Busy is a lock supplied by the lab, not a second submit/cursor engine.
     f.result.rerender(<ConsoleViews {...f} busy />);
-    fireEvent.click(within(panel).getByRole("button", { name: prompts[0].text }));
+    fireEvent.click(within(panel).getByRole("button", { name: prompts[2].text }));
     expect(f.onAsk).toHaveBeenCalledTimes(1);
   });
 
@@ -152,6 +253,7 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
   test("Step advances the supplied reveal exactly once and never calls the send handler", () => {
     expect(nextConsoleStep({ hops, live: { done: false, playing: false, paused: true, index: 0, shown: [hops[0]], stepForward: () => {} } })).toBe(true);
     expect(nextConsoleStep({ hops, live: { done: true, playing: false, shown: hops, stepForward: () => {} } })).toBe(false);
+    expect(nextConsoleStep({ hops, live: { done: false, playing: false, held: true, shown: [hops[0]], stepForward: () => {} } })).toBe(false);
     const f = fixture({ run: { ...fixtureRun(), live: { shown: [hops[0]], done: false, playing: false, paused: true, index: 0, stepForward: vi.fn() } } });
     fireEvent.click(screen.getByRole("button", { name: "Step" }));
     expect(f.run.live.stepForward).toHaveBeenCalledTimes(1);

@@ -1,15 +1,15 @@
-import { useCallback, useState } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useEffect, useState } from "react";
 import ShellBar from "../top-menu/ShellBar.jsx";
 import StepDetailPanel from "../evidence/StepDetailPanel.jsx";
-import ConsumerViews from "./ConsumerViews";
+import ConsumerViews, { AgentSlotProvider } from "./ConsumerViews";
 import AgentRunLayout from "./AgentRunLayout";
 import FullScreen from "./FullScreen";
 import ViewSwitch from "./ViewSwitch";
 import TopologyView from "./TopologyView";
+import useAutoStory from "../story/useAutoStory.js";
 import TokensView, { RawToken } from "./TokensView";
 import { tokensOf } from "./tokenChain";
-import { ConsumerViewContext } from "./consumerView";
+import useStartView from "./useStartView";
 import "./console.css";
 
 export const consoleViewKey = (labId) => `agentRun.console:${labId}`;
@@ -17,8 +17,7 @@ export function startConsoleViewOf(labId, env, search = globalThis.location?.sea
   try {
     const q = new URLSearchParams(search);
     if (q.has("details")) return "details";
-    if (q.has("classic")) return "classic";
-    if (q.has("full") || q.has("consumer")) return "classic";
+    if (q.has("classic") || q.has("full") || q.has("consumer")) return "classic";
   } catch { /* no address bar */ }
   try {
     const stored = sessionStorage.getItem(consoleViewKey(labId));
@@ -53,7 +52,7 @@ export function refusalOf(hops = []) {
 
 // Step is an action on the lab's existing reveal controller. No fetch, ask, replay, local hop index or other cursor.
 export const nextConsoleStep = ({ hops = [], live = {} } = {}) =>
-  !live.done && !live.playing && (live.shown?.length || 0) < hops.filter((h) => h && h.verdict !== "skip").length && typeof live.stepForward === "function";
+  !live.done && !live.playing && !live.held && (live.shown?.length || 0) < hops.filter((h) => h && h.verdict !== "skip").length && typeof live.stepForward === "function";
 
 function ConsolidatedToken({ token, mode, JsonView, onPop }) {
   return (
@@ -91,16 +90,31 @@ function Console({ prompts, busy, onAsk, agent, labId, run, graph }) {
   const shown = run?.shown ?? run?.live?.shown ?? hops;
   const [traceExpanded, setTraceExpanded] = useState(null);
   const [expanded, setExpanded] = useState(null); // { kind, id }
-  const refusal = refusalOf(shown);
-  const selectedHop = expanded?.kind === "trace" ? hops.find((h) => h.n === expanded.id) : null;
-  const selectedToken = expanded?.kind === "token" ? tokensOf(hops).find((t) => t.id === expanded.id) : null;
+  const shownIds = new Set(shown.filter(Boolean).map((h) => h.n));
+  // Only the diagram sees the full run, for its grey future-edge geometry. Evidence can never outrun the reveal.
+  const evidenceHops = hops.filter((h) => shownIds.has(h.n));
+  const refusal = refusalOf(evidenceHops);
+  const selectedHop = expanded?.kind === "trace" ? evidenceHops.find((h) => h.n === expanded.id) : null;
+  const selectedToken = expanded?.kind === "token" ? tokensOf(evidenceHops).find((t) => t.id === expanded.id) : null;
+  useEffect(() => { setTraceExpanded(null); setExpanded(null); }, [run?.runKey]);
+  useEffect(() => {
+    if (traceExpanded != null && !shownIds.has(traceExpanded)) setTraceExpanded(null);
+    if (expanded?.kind === "trace" && !shownIds.has(expanded.id)) setExpanded(null);
+    if (expanded?.kind === "token" && !tokensOf(evidenceHops).some((t) => t.id === expanded.id)) setExpanded(null);
+  }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps -- reset stale overlays when an in-place reveal changes
   const select = (n) => run?.onSelect?.(n);
   const step = nextConsoleStep({ hops, live: run?.live });
-  const categories = [...new Set(prompts.filter(Boolean).map((p) => p.category))];
-  const promptGroups = categories.map((category) => ({ category, items: prompts.filter((p) => p.category === category) }));
-  const popToken = selectedToken && <TokensView shown={hops.filter((h) => selectedToken.seen.some((s) => s.n === h.n))} selected={selectedToken.seen[0]?.n} onSelect={select} JsonView={run?.JsonView} />;
+  const categories = [...new Set(prompts.filter(Boolean).map((p) => p.category).filter(Boolean))];
+  const uncategorised = prompts.filter((p) => p && !p.category);
+  const [selectedCategory, setSelectedCategory] = useState(categories[0] || "");
+  const category = categories.includes(selectedCategory) ? selectedCategory : categories[0] || "";
+  const promptGroups = categories.length ? [{ category, items: prompts.filter((p) => p.category === category) }]
+    : uncategorised.length ? [{ category: "", items: uncategorised }] : [];
+  const tokenCount = tokensOf(evidenceHops).length;
+  const popToken = selectedToken && <TokensView shown={evidenceHops.filter((h) => selectedToken.seen.some((s) => s.n === h.n))} selected={selectedToken.seen[0]?.n} onSelect={select} JsonView={run?.JsonView} />;
   return (
     <main className="console-view" id="main" data-testid="console-view">
+      <h1 className="console-title">Agent Console</h1>
       <section className="console-diagram console-card" aria-label="Request flow">
         <h2 className="console-label">Request flow</h2>
         {refusal && <p className="console-refusal" role="status" data-testid="console-refusal"><strong>Refused at {refusal.hop.from}</strong>: {refusal.reason}</p>}
@@ -108,35 +122,41 @@ function Console({ prompts, busy, onAsk, agent, labId, run, graph }) {
           <TopologyView hops={hops} shown={shown} selected={run?.selected} onSelect={select} graph={graph} JsonView={run?.JsonView} runKey={run?.runKey} futureEdges />
         )}
       </section>
-      <div className="console-grid">
-        <section className="console-prompts console-card" aria-label="Preset prompts">
+      <section className="console-grid console-card" aria-label="Agent run console">
+        <section className="console-prompts console-side" aria-label="Preset prompts">
           <h2 className="console-label">Preset prompts</h2>
-          {promptGroups.length ? promptGroups.map(({ category, items }) => (
-            <div className="console-category" role="group" aria-label={category || "Prompts"} key={category || "Prompts"}>
-              <h3>{category}</h3>
-              {items.map((p) => <button type="button" key={p.id} aria-disabled={busy ? "true" : undefined} onClick={() => { if (!busy) onAsk?.(p.text); }} data-testid={`console-prompt-${p.id}`}>{p.text}</button>)}
-            </div>
-          )) : <p className="console-empty" data-testid="console-no-prompts">This lab supplies no preset prompts. Type a message in Chat instead.</p>}
+          {categories.length > 0 && <label className="console-category-select"><span className="console-label">Category</span><select aria-label="Category" value={category} onChange={(e) => setSelectedCategory(e.target.value)}>{categories.map((name) => <option value={name} key={name}>{name}</option>)}</select></label>}
+          <div className="console-panel-body">
+            {promptGroups.length ? promptGroups.map(({ category: heading, items }) => (
+              <div className="console-category" role="group" aria-label={heading || "Prompts"} key={heading || "Prompts"}>
+                {heading && <h3 className="sr-only">{heading}</h3>}
+                {items.map((p) => <button type="button" className="console-prompt" key={p.id} aria-disabled={busy ? "true" : undefined} onClick={() => { if (!busy) onAsk?.(p.text); }} data-testid={`console-prompt-${p.id}`}>{p.text}</button>)}
+              </div>
+            )) : <p className="console-empty" data-testid="console-no-prompts">This lab supplies no preset prompts. Type a message in Chat instead.</p>}
+          </div>
         </section>
-        <section className="console-chat console-card" aria-label="Chat">
-          <div className="console-chat__head"><h2 className="console-label">Chat</h2><button type="button" className="console-step" aria-disabled={step ? undefined : "true"} title={step ? "Reveal one entry from the current run; sends nothing" : "Available while an existing run is paused with another entry to reveal"} onClick={() => { if (step) run.live.stepForward(); }}>Step</button></div>
+        <section className="console-chat" aria-label="Chat">
+          <div className="console-chat__head"><h2 className="console-label">Chat</h2><button type="button" className="console-step" aria-disabled={step ? undefined : "true"} title={step ? "Reveal one entry from the current run; sends nothing" : run?.live?.held ? "The current step is held; answer its approval before revealing another entry" : "Available while an existing run is paused with another entry to reveal"} onClick={() => { if (step) run.live.stepForward(); }}>Step</button></div>
           {agent}
         </section>
-        <section className="console-trace console-card" aria-label="Trace">
+        <section className="console-trace console-side" aria-label="Trace">
           <h2 className="console-label">Trace</h2>
+          <div className="console-panel-body">
           {!shown.length ? <p className="console-empty">No trace entries yet. The run’s own requests and responses appear here.</p> : (
-            <ol className="console-trace__list">{shown.filter(Boolean).map((h) => <TraceEntry key={h.n} hop={h} hops={hops} expanded={traceExpanded === h.n} onExpand={(n) => { setTraceExpanded(n); if (n != null) select(n); }} onPop={() => setExpanded({ kind: "trace", id: h.n })} select={select} JsonView={run?.JsonView} labId={labId} />)}</ol>
+            <ol className="console-trace__list">{shown.filter(Boolean).map((h) => <TraceEntry key={h.n} hop={h} hops={evidenceHops} expanded={traceExpanded === h.n} onExpand={(n) => { setTraceExpanded(n); if (n != null) select(n); }} onPop={() => setExpanded({ kind: "trace", id: h.n })} select={select} JsonView={run?.JsonView} labId={labId} />)}</ol>
           )}
+          </div>
         </section>
-        <section className="console-tokens console-card" aria-label="Active Tokens">
-          <h2 className="console-label">Active Tokens {run?.mode === "mock" && <span>MOCK</span>}</h2>
-          {!hops.length ? <p className="console-empty" data-testid="tokens-empty">No token has been carried yet. Nothing is fabricated for an empty run.</p> : (
-            <ol className="console-token__list">{tokensOf(hops).map((token) => <ConsolidatedToken key={token.id} token={token} mode={run?.mode} JsonView={run?.JsonView} onPop={() => setExpanded({ kind: "token", id: token.id })} />)}</ol>
-          )}
-          {hops.length > 0 && tokensOf(hops).length === 0 && <p className="console-empty" data-testid="tokens-empty">This run carries no tokens.</p>}
+        <section className="console-tokens console-side" aria-label="Active Tokens">
+          <h2 className="console-label">Active Tokens <span className="console-count" aria-label={`${tokenCount} active tokens`}>{tokenCount}</span>{run?.mode === "mock" && <span>MOCK</span>}</h2>
+          <div className="console-panel-body">
+            {!tokenCount ? <p className="console-empty" data-testid="tokens-empty">{hops.length ? "This run carries no tokens." : "No token has been carried yet. Nothing is fabricated for an empty run."}</p> : (
+              <ol className="console-token__list">{tokensOf(evidenceHops).map((token) => <ConsolidatedToken key={token.id} token={token} mode={run?.mode} JsonView={run?.JsonView} onPop={() => setExpanded({ kind: "token", id: token.id })} />)}</ol>
+            )}
+          </div>
         </section>
-      </div>
-      {selectedHop && <FullScreen label={`Trace step ${selectedHop.n}: ${selectedHop.title}`} onClose={() => setExpanded(null)}><StepDetailPanel hops={hops} selected={selectedHop.n} onSelect={(n) => { select(n); setExpanded({ kind: "trace", id: n }); }} onClose={() => setExpanded(null)} JsonView={run?.JsonView} labId={labId} /></FullScreen>}
+      </section>
+      {selectedHop && <FullScreen label={`Trace step ${selectedHop.n}: ${selectedHop.title}`} onClose={() => setExpanded(null)}><StepDetailPanel hops={evidenceHops} selected={selectedHop.n} onSelect={(n) => { select(n); setExpanded({ kind: "trace", id: n }); }} onClose={() => setExpanded(null)} JsonView={run?.JsonView} labId={labId} /></FullScreen>}
       {selectedToken && <FullScreen label={`Active token ${selectedToken.idx}: ${selectedToken.role}`} onClose={() => setExpanded(null)}>{popToken}</FullScreen>}
     </main>
   );
@@ -147,15 +167,23 @@ function Console({ prompts, busy, onAsk, agent, labId, run, graph }) {
 //        runKey, JsonView, expectAct, mode: "mock" | "real" }. Everything is derived from the existing run.
 // classic: { site, prompts, user, greeting, story } reuses ConsumerViews unchanged, for a lab that already has it.
 export default function ConsoleViews({ labId, prompts = [], busy = false, onAsk, shellBar = {}, agent, layoutProps = {}, details, overlays = null, run = {}, graph, classic = null }) {
+  if (details && typeof details !== "function" && details.type === AgentRunLayout) throw new Error("ConsoleViews element details must wrap <AgentSlot />, not own an AgentRunLayout");
   const [view, go] = useConsoleView(labId);
-  const [host] = useState(() => {
-    if (typeof document === "undefined") return null;
-    const el = document.createElement("div");
-    el.className = "console-agent-host";
-    el.style.display = "contents";
-    return el;
-  });
-  const slot = <div className="ca-slot" ref={(el) => { if (el && host && host.parentNode !== el) el.appendChild(host); }} data-testid="ca-agent-slot" />;
+  const [rememberedClassic, setClassicView] = useStartView(labId);
+  const classicView = rememberedClassic === "full" ? "full" : "site";
+  const classicAsk = (text) => { if (!busy) onAsk?.(text); };
+  const story = classic?.story;
+  // The retained Classic Story is one persistent controller across all three outer views. Only its consumer/full-page target changes.
+  const storyView = (next) => { go(next === "site" || next === "full" ? "classic" : next); if (next === "site" || next === "full") setClassicView(next); };
+  const auto = useAutoStory({ labId, site: classic?.site, prompts: classic?.prompts, enabled: !!story, overrides: story?.overrides,
+    api: { view: view === "classic" ? classicView : view === "details" ? "details" : "site", setView: storyView, sendPrompt: classicAsk, answerHold: story?.answerHold,
+      runHops: story?.runHops, busy, held: story?.held, mode: story?.mode, modeKnown: story?.modeKnown, open: () => {} } });
+  const [host, setHost] = useState(null);
+  const attach = useCallback((el) => { if (el && host && host.parentNode !== el) el.appendChild(host); }, [host]);
+  const slot = <div className="ca-slot" ref={attach} data-testid="ca-agent-slot" />;
+  // One stable surface class changes with the view, without changing the agent's React owner.
+  const agentSurface = view === "console" ? "console-agent" : "console-agent--standard";
+  const placedAgent = <div className={agentSurface}>{agent}</div>;
   const own = shellBar.extra;
   const ownNode = own && typeof own === "object" && "node" in own ? own.node : own;
   const ownSheet = own && typeof own === "object" && "sheet" in own ? own.sheet : null;
@@ -165,8 +193,13 @@ export default function ConsoleViews({ labId, prompts = [], busy = false, onAsk,
     {classic && view !== "classic" && <ViewSwitch sheet={sheet} label="Classic view" onSwitch={() => go("classic")} title="The lab’s previous assistant, same conversation" />}
   </>;
   const extra = { node: <>{ownNode}{switches()}</>, sheet: <>{ownSheet}{switches(true)}</> };
-  let page;
-  if (view === "classic" && classic) page = <ConsumerViews {...classic} consumerView="classic" labId={classic.labId ?? labId} agentSlot={slot} onShowDetails={() => go("details")} overlays={null} />;
-  else page = <><ShellBar {...shellBar} extra={extra} />{view === "console" ? <Console prompts={prompts} busy={busy} onAsk={onAsk} labId={labId} agent={slot} run={run} graph={graph} /> : view === "details" ? (typeof details === "function" ? details(slot) : details) : null}</>;
-  return <ConsumerViewContext.Provider value={null}>{page}<AgentRunLayout {...layoutProps} labId={layoutProps.labId ?? labId} evidence={view === "details" ? layoutProps.evidence : null} agent={host && createPortal(<div className={view === "console" ? "console-agent" : "console-agent--standard"}>{agent}</div>, host)} />{overlays}</ConsumerViewContext.Provider>;
+  const layout = <AgentRunLayout {...layoutProps} labId={layoutProps.labId ?? labId} evidence={view === "details" ? layoutProps.evidence : null}
+    agent={placedAgent} />;
+  // One provider/layout tree persists across every view. ConsumerViews changes only the supplied page; AgentColumn keeps its consumer context and draft.
+  return <AgentSlotProvider value={host}><ConsumerViews {...classic} onSlotHost={setHost} consumerView={view === "classic" ? classicView : "site"} labId={classic?.labId ?? labId} shellBar={shellBar} agentSlot={slot}
+    onShowDetails={() => go("details")} onClassicView={setClassicView} autoStory={auto} showChrome={false} shellSwitch={extra} busy={busy} onAsk={onAsk} overlays={overlays}
+    externalLayout={layout} externalPage={view === "classic" ? null : <>
+      {view === "console" ? <Console prompts={prompts} busy={busy} onAsk={onAsk} labId={labId} agent={slot} run={run} graph={graph} />
+        : (typeof details === "function" ? details(slot) : details)}
+    </>} /></AgentSlotProvider>;
 }

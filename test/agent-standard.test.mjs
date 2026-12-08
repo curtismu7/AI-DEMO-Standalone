@@ -111,6 +111,14 @@ test('24.layout: no kit AgentRunLayout fails; an aliased import passes', () => {
   assert.equal(status(own, '24.layout'), 'FAIL');
 });
 
+test('24.layout and 25.startover: ConsoleViews owns both through layoutProps (criterion 29)', () => {
+  const consoleApp = res(lab(({ app }) => app(() => `import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nexport default () => <ConsoleViews labId="/x/" layoutProps={{ evidence, onStartOver: reset }} />;\n`)));
+  assert.equal(status(consoleApp, '24.layout'), 'PASS');
+  assert.equal(status(consoleApp, '25.startover'), 'PASS');
+  const missing = res(lab(({ app }) => app(() => `import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nexport default () => <ConsoleViews labId="/x/" layoutProps={{ evidence }} />;\n`)));
+  assert.equal(status(missing, '25.startover'), 'NOTE');
+});
+
 test('24.css: lab CSS on the placement UI fails, with file:line', () => {
   const r = res(lab(({ w }) => w('web/src/app.css', '.page { padding: 0; }\n/* .agentcol-split in a comment is fine */\n.work .agentcol-split { display: none; }\n')));
   assert.equal(status(r, '24.css'), 'FAIL');
@@ -363,6 +371,20 @@ export default function App({ s }) {
   const both = lab28((x) => { kit(x); x.app(() => `import ShellBar from "./top-menu/ShellBar.jsx";\n${CV_APP}export const Extra = () => <ShellBar brand={{ mark: "X", name: "X" }} />;\n`); });
   assert.equal(status(both, '28.bar'), 'FAIL');
   assert.match(rows(both, '28.bar').find((r) => r.status === 'FAIL').msg, /second bar|ConsumerViews already/);
+  // A bar rendered only on other tabs never sits beside ConsoleViews on the Agent run route.
+  const otherTab = lab28((x) => { x.w('web/src/agent-run/AgentColumn.jsx', 'export default () => null;\n'); x.w('web/src/agent-run/ConsoleViews.jsx', 'export default () => null;\n'); x.w('web/src/top-menu/ShellBar.jsx', 'export default () => null;\n'); x.app(() => `import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nimport ShellBar from "./top-menu/ShellBar.jsx";\nexport default function App({ s }) { return <>{s.tab !== "run" && <ShellBar />}{s.tab === "run" ? <ConsoleViews labId="/x/" /> : <main />}</>; }\n`); });
+  assert.deepEqual(rows(otherTab, '28.bar').filter((r) => r.status === 'FAIL'), []);
+  // && and ternary conditions are equivalent route partitions: recognize both.
+  const otherTabAnd = lab28((x) => { x.w('web/src/agent-run/AgentColumn.jsx', 'export default () => null;\n'); x.w('web/src/agent-run/ConsoleViews.jsx', 'export default () => null;\n'); x.w('web/src/top-menu/ShellBar.jsx', 'export default () => null;\n'); x.app(() => `import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nimport ShellBar from "./top-menu/ShellBar.jsx";\nexport default function App({ s }) { return <>{s.tab !== "run" && <ShellBar />}{s.tab === "run" && <ConsoleViews labId="/x/" />}</>; }\n`); });
+  assert.deepEqual(rows(otherTabAnd, '28.bar').filter((r) => r.status === 'FAIL'), []);
+  // Poppy's local Story wrapper is the direct kit importer: the alias must retain the same route proof.
+  const aliasedId = lab28((x) => { x.w('web/src/agent-run/ConsoleViews.jsx', 'export default () => null;\n'); x.w('web/src/top-menu/ShellBar.jsx', 'export default () => null;\n'); x.app(() => `import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nimport ShellBar from "./top-menu/ShellBar.jsx";\nconst StoryConsoleViews = (p) => <ConsoleViews {...p} />;\nexport default function App({ tab }) { return <>{tab !== "run" && <ShellBar />}{tab === "run" ? <StoryConsoleViews layoutProps={{ evidence, onStartOver: reset }}></StoryConsoleViews> : <main />}</>; }\n`); });
+  assert.equal(status(aliasedId, '28.bar'), 'PASS');
+  const aliasedAnd = lab28((x) => { x.w('web/src/agent-run/ConsoleViews.jsx', 'export default () => null;\n'); x.w('web/src/top-menu/ShellBar.jsx', 'export default () => null;\n'); x.app(() => `import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nimport ShellBar from "./top-menu/ShellBar.jsx";\nconst StoryConsoleViews = (p) => <ConsoleViews {...p} />;\nexport default function App({ tab }) { return <>{tab !== "run" && <ShellBar />}{tab === "run" && <StoryConsoleViews layoutProps={{ evidence, onStartOver: reset }} />}</>; }\n`); });
+  assert.equal(status(aliasedAnd, '28.bar'), 'PASS');
+  // But a directly adjacent bar is still a second header.
+  const adjacent = lab28((x) => { x.w('web/src/agent-run/AgentColumn.jsx', 'export default () => null;\n'); x.w('web/src/agent-run/ConsoleViews.jsx', 'export default () => null;\n'); x.w('web/src/top-menu/ShellBar.jsx', 'export default () => null;\n'); x.app(() => `import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nimport ShellBar from "./top-menu/ShellBar.jsx";\nexport default () => <><ConsoleViews labId="/x/" /><ShellBar /></>;\n`); });
+  assert.equal(status(adjacent, '28.bar'), 'FAIL');
 });
 
 test('28.extra: an allowlisted extra passes; a banned, unlisted, select or primary extra fails; children fail', () => {

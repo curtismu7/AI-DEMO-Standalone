@@ -11,6 +11,10 @@ the evidence column has five views by default since criterion 26 (2026-12-06): S
 Render one `ConsoleViews` around the lab's existing agent and reveal controller. Console is the default; `?details=1` and `?classic=1` override it, and the last view is remembered in this tab's session. The same agent stays mounted across all three views.
 
 ```jsx
+import ConsoleViews from "./agent-run/ConsoleViews.jsx";
+import { AgentSlot } from "./agent-run/ConsumerViews.jsx";
+
+// In the lab's component:
 <ConsoleViews
   labId="/my-lab/"
   prompts={[{ id: "order", text: "Where is my order?", category: "Orders" }]}
@@ -29,7 +33,7 @@ Render one `ConsoleViews` around the lab's existing agent and reveal controller.
 - `run.hops` is the run's full reported record; `run.shown`/`run.live` control what is revealed. **Step only calls `live.stepForward()`**; it never sends a prompt or invents a cursor.
 - `details` is the unchanged Agent + Evidence page. Supply it directly when it already renders `<AgentSlot />`, or as `(slot) => ...` to place the supplied slot.
 - `classic` preserves a lab's existing `ConsumerViews` site/full-page experience. Omit it when there is no Classic view. All its usual props are accepted; `agent`, `layoutProps`, `details`, and the outer agent slot are supplied by `ConsoleViews`.
-- Trace and Active Tokens derive from `hops`, use `StepDetailPanel`, `TokensView`, `RawToken`, and the lab's `JsonView`, and pop out through `FullScreen`. They do not fetch or fabricate evidence.
+- Trace, pop-outs and Active Tokens derive only from the revealed `shown` hops; the full `hops` record is used solely for future-edge geometry. They use `StepDetailPanel`, `TokensView`, `RawToken`, and the lab's `JsonView`, and never fetch or fabricate evidence.
 - `console.css` is vendored with the rest of this folder and imported by `ConsoleViews`; its palette and layout are scoped to Console. Details and Classic retain their existing styles. `TopologyView` accepts `futureEdges` for the Console's grey, unrevealed edges.
 
 `startConsoleViewOf(labId, env, search)` and `nextConsoleStep({ hops, live })` are exported for focused lab tests. The Console test suite and the complete mock-harness copy must stay byte-identical to this canonical folder.
@@ -117,6 +121,10 @@ The last view is remembered per lab in sessionStorage. Navigation only moves the
   details={(slot) => <main>{slot}</main>}
   classic={{ site, prompts: STORY_PROMPTS[mode], story: { /* the existing auto Story data */ } }} />
 ```
+
+The callback `details` receives the one shared Agent + Evidence layout (including its resize/placement controls). An element-style Details wrapper
+must contain `<AgentSlot />`, not a second `AgentRunLayout`: the outer shared layout fills that slot with the persistent agent, evidence and controls.
+This applies to both shapes; an element containing its own layout is not a supported Console contract.
 
 `prompts` accepts `{ id, text, category }`; only supplied categories become Console groups. `run.hops` is the full reported run
 and `run.shown`/`run.live.shown` its revealed entries. **Step** calls only `live.stepForward` when that reveal is paused with
