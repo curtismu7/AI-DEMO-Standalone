@@ -31,7 +31,8 @@ import { clearChat } from "./chatResume";
 //   chips      { label, items: [{ id, text, onPick, pressed, stops?, outcome? }], tryNext?: false, nextLabel?, stopsLabel? }   "What to type" chips, or use cases
 //   picker     { heading, label, groups: [{ label, items: [{ id, text, title?, testId?, onPick }] }] }   "What to type" as a drop-down (owner amendment 2) above
 //              the composer, one <optgroup> per group (e.g. "Runs here" / "Opens its own app"). By default choosing an option calls onPick() (it sends, like a chip click).
-//              Opt-in fillInput: true fills composer.pickerRef's input without sending, so the visitor can edit it first. In either mode the select returns to its heading
+//              Opt-in fillInput: true puts the words in the composer's input, where the visitor sees them land, then submits that form
+//              (owner 2026-12-08: fill and send); editing or clearing the input first calls the send off, and onPick() is not called. In either mode the select returns to its heading
 //              and the composer gets focus. Locked while the agent works. A prompt already used reads "· tried".
 //   foot       node                                  the lab's own footer (replaces chips), e.g. a "no demo pack yet" note
 //   composer   { kind: "chat", onSubmit(text), running, maxLength, placeholder }          free text + Send (uncontrolled; Enter or Send)
@@ -40,7 +41,7 @@ import { clearChat } from "./chatResume";
 //              { kind: "run", onSubmit(), running, disabled, disabledReason, label }      one Run button (testers and tools with no agent); say WHY it is off in disabledReason
 //   composer.multiLine  opt-in three-row textarea beside Send; Enter sends, Shift+Enter adds a newline (default one-line input)
 //   composer.inputId  the input's id (default "composer-input"); give each column its own when a page has two
-//   composer.pickerRef  receives { fill(text) }; picker.fillInput calls it, putting a chosen prompt in the input without sending
+//   composer.pickerRef  receives { fill(text) }; picker.fillInput calls it, putting a chosen prompt in the input and then sending it
 //   onStartOver, denyHeld, heldAt   Start over (criterion 25); AgentRunLayout's props win. See AgentRunLayout.jsx.
 //   renderTurn(turn, { showSteps, thinking, stepsNode, mark })  a lab's own turn (kit round 6): the column decides, the turn only draws.
 //              showSteps  "Show each step" is on; thinking  this turn is still working (its run pending or still being revealed): hold the
@@ -130,15 +131,27 @@ function DefaultTurn({ t, newest = false, showSteps = true, thinking = false, co
 // same breath is blocked by the next render and cannot start a second run on top of the first.
 const busyOf = (composer, turns) => Boolean((composer && composer.running) || turns.some((t) => t && t.working));
 
+const PICK_SEND_MS = 600; // long enough to see the picked words in the input before they go
+
 function Composer({ composer, turns, inputRef, beatOpen = false, blockedReason = "" }) {
   const hintId = useId();
   const busy = busyOf(composer, turns) || beatOpen || Boolean(blockedReason);
   const [own, setOwn] = useState("");
   const [pos, setPos] = useState(null); // null: a fresh draft; a number: the prompt from history being shown
   const draft = useRef("");
+  const form = useRef(null);
+  const [picked, setPicked] = useState(null); // a picked prompt waiting in the input to be sent
+  const shown = composer.value !== undefined ? composer.value : own;
+  useEffect(() => {
+    if (picked === null) return undefined;
+    if (shown !== picked) { setPicked(null); return undefined; }
+    // The form's own submit: the same path, and the same blocks, as Send.
+    const timer = setTimeout(() => { setPicked(null); form.current?.requestSubmit(); }, PICK_SEND_MS);
+    return () => clearTimeout(timer);
+  }, [picked, shown]);
   useEffect(() => {
     if (!composer.pickerRef) return undefined;
-    composer.pickerRef.current = { fill(value) { setPos(null); draft.current = value; setText(value); } };
+    composer.pickerRef.current = { fill(value) { setPos(null); draft.current = value; setText(value); setPicked(value); } };
     return () => { composer.pickerRef.current = null; };
   });
   const own_ = useRef(null);
@@ -197,7 +210,7 @@ function Composer({ composer, turns, inputRef, beatOpen = false, blockedReason =
           {sug.items.map((i) => <option key={i.id} value={i.id}>{i.text}</option>)}
         </select>
       )}
-      <form className={`composer${composer.multiLine ? " composer--multiline" : ""}`} onSubmit={submit}>
+      <form ref={form} className={`composer${composer.multiLine ? " composer--multiline" : ""}`} onSubmit={submit}>
         <label className="sr-only" htmlFor={inputId}>Message the agent</label>
         {composer.multiLine ? <textarea id={inputId} ref={input} value={text} maxLength={composer.maxLength} rows={3} data-testid="composer-input"
           onChange={(e) => { setPos(null); setText(e.target.value); }} onKeyDown={keys} placeholder={composer.placeholder} /> : <input id={inputId} ref={input} type="text" value={text} maxLength={composer.maxLength} autoComplete="off" data-testid="composer-input"
@@ -257,7 +270,7 @@ function Picker({ picker, used, busy, focusInput, fillInput }) {
           </optgroup>
         ))}
       </select>
-      <span id={hintId} className="wtt__hint" role="status" data-testid="wtt-hint">{chosen ? `Press Enter to ${picker.fillInput ? "choose" : "run"} "${chosen.text}", Escape to cancel.` : ""}</span>
+      <span id={hintId} className="wtt__hint" role="status" data-testid="wtt-hint">{chosen ? `Press Enter to run "${chosen.text}", Escape to cancel.` : ""}</span>
     </div>
   );
 }
