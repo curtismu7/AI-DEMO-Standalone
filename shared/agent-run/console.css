@@ -115,6 +115,8 @@
 .console-view .work { display: block; width: 100%; min-height: 0; }
 .console-view .work > .agentcol-split, .console-view .work > .agentcol-slot { display: none; }
 .console-view .agentcol { position: static; width: 100%; height: 100%; }
+/* Chat fills its Console grid track even after a Details resize; the saved width belongs to Details only. */
+.console-view .work[data-agent-sized] .agentcol:not(.agentcol--floating):not(.agentcol--window) { flex: 1 1 auto; width: 100%; max-width: 100%; }
 
 /* Dark keeps the shared dark tokens with the same accent and edge colours. */
 :root[data-theme="dark"] .console-view {

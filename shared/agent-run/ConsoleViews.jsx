@@ -116,12 +116,10 @@ function Console({ prompts, busy, onAsk, agent, labId, run, graph }) {
   }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps -- reset stale overlays when an in-place reveal changes
   const select = (n) => run?.onSelect?.(n);
   const step = nextConsoleStep({ hops, live: run?.live });
-  const categories = [...new Set(prompts.filter(Boolean).map((p) => p.category).filter(Boolean))];
-  const uncategorised = prompts.filter((p) => p && !p.category);
+  const categories = [...new Set(prompts.filter(Boolean).map((p) => p.category || "Other prompts"))];
   const [selectedCategory, setSelectedCategory] = useState(categories[0] || "");
   const category = categories.includes(selectedCategory) ? selectedCategory : categories[0] || "";
-  const promptGroups = categories.length ? [{ category, items: prompts.filter((p) => p.category === category) }]
-    : uncategorised.length ? [{ category: "", items: uncategorised }] : [];
+  const promptGroups = categories.length ? [{ category, items: prompts.filter((p) => (p.category || "Other prompts") === category) }] : [];
   const tokenCount = tokensOf(evidenceHops).length;
   const popToken = selectedToken && <TokensView shown={evidenceHops} selectedTokenId={selectedToken.id} onSelectToken={selectTokenId} selected={selectedToken.seen[0]?.n} onSelect={selectTokenStep} JsonView={run?.JsonView} />;
   return (
@@ -129,15 +127,15 @@ function Console({ prompts, busy, onAsk, agent, labId, run, graph }) {
       <h1 className="console-title">Agent Console</h1>
       <section className="console-diagram console-card" aria-label="Request flow">
         <h2 className="console-label">Request flow</h2>
-        {refusal && <p className="console-refusal" role="status" data-testid="console-refusal"><strong>Refused at {refusal.hop.from}</strong>: {refusal.reason}</p>}
+        {refusal && <p className="console-refusal" role="status" data-testid="console-refusal"><strong>Refused at {refusal.hop.to}</strong>: {refusal.reason}</p>}
         {!hops.length ? <p className="console-empty" data-testid="console-empty-run">Ask the agent a question. Only the steps the run actually reports will appear here.</p> : (
-          <TopologyView hops={hops} shown={shown} selected={run?.selected} onSelect={select} graph={graph} JsonView={run?.JsonView} runKey={run?.runKey} futureEdges />
+          <TopologyView hops={hops} shown={shown} selected={run?.selected} onSelect={select} graph={graph} JsonView={run?.JsonView} runKey={run?.runKey} futureEdges fitRoutes />
         )}
       </section>
       <section className="console-grid console-card" aria-label="Agent run console">
         <section className="console-prompts console-side" aria-label="Preset prompts">
           <h2 className="console-label">Preset prompts</h2>
-          {categories.length > 0 && <label className="console-category-select"><span className="console-label">Category</span><select aria-label="Category" value={category} onChange={(e) => setSelectedCategory(e.target.value)}>{categories.map((name) => <option value={name} key={name}>{name}</option>)}</select></label>}
+          {categories.length > 1 && <label className="console-category-select"><span className="console-label">Category</span><select aria-label="Category" value={category} onChange={(e) => setSelectedCategory(e.target.value)}>{categories.map((name) => <option value={name} key={name}>{name}</option>)}</select></label>}
           <div className="console-panel-body">
             {promptGroups.length ? promptGroups.map(({ category: heading, items }) => (
               <div className="console-category" role="group" aria-label={heading || "Prompts"} key={heading || "Prompts"}>
@@ -228,7 +226,7 @@ export default function ConsoleViews({ labId, prompts = [], busy = false, onAsk,
   const layout = <AgentRunLayout {...layoutProps} labId={layoutProps.labId ?? labId} evidence={view === "details" ? layoutProps.evidence : null}
     agent={placedAgent} />;
   // One provider/layout tree persists across every view. ConsumerViews changes only the supplied page; AgentColumn keeps its consumer context and draft.
-  return <AgentSlotProvider value={host}><ConsumerViews {...classic} onSlotHost={setHost} onClassicOpen={registerClassicOpen} consumerView={view === "classic" ? classicView : "site"} labId={classic?.labId ?? labId} shellBar={shellBar} agentSlot={slot}
+  return <AgentSlotProvider value={host}><ConsumerViews {...classic} onSlotHost={setHost} onClassicOpen={registerClassicOpen} consumerView={view === "classic" ? classicView : "site"} labId={classic?.labId ?? labId} shellBar={{ ...shellBar, extra: null }} agentSlot={slot}
     onShowDetails={() => go("details")} onClassicView={(next) => { if (storyRequested) manualStoryView.current = next; setClassicView(next); }} autoStory={auto} showChrome={false} shellSwitch={extra} busy={busy} onAsk={onAsk} overlays={overlays}
     externalLayout={layout} externalPage={view === "classic" ? null : <>
       {view === "console" ? <Console prompts={prompts} busy={busy} onAsk={onAsk} labId={labId} agent={slot} run={run} graph={graph} />

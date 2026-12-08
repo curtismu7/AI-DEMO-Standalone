@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Background, BackgroundVariant, Controls, Handle, MarkerType, Panel, Position, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow, useUpdateNodeInternals } from "@xyflow/react";
+import { Background, BackgroundVariant, Controls, getViewportForBounds, Handle, MarkerType, Panel, Position, ReactFlow, ReactFlowProvider, useNodesInitialized, useNodesState, useReactFlow, useUpdateNodeInternals } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { ArrowNoLabel, EdgeLabels, FitOpen, Passport, PassportActions } from "../diagram-kit/DiagramKit.jsx";
 import { DETOUR_SAG, boxPassport, sidePoint } from "../diagram-kit/diagramKit.js";
@@ -127,9 +127,29 @@ export function graphWithRunHops(graph, hops) {
   return { ...graph, edges: joined };
 }
 
-function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges = false }) {
+function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges = false, fitRoutes = false }) {
   const [open, setOpen] = useState(null);
-  const canvas = useContainerFit(useReactFlow().fitView);
+  const flow = useReactFlow();
+  const canvasRoot = useRef(null);
+  const fitSequence = useRef(0);
+  const routeCount = useRef(0);
+  const routeKey = useRef("");
+  const fit = useCallback(async (options = {}) => {
+    if (!fitRoutes) return flow.fitView(options);
+    const sequence = ++fitSequence.current; // passport focus also cancels an automatic close fit
+    if (options.nodes) return flow.fitView(options);
+    if (canvasRoot.current) canvasRoot.current.dataset.fit = "false";
+    return (async () => {
+      await flow.fitView({ padding: 0.12, duration: 0, maxZoom: 1, minZoom: CONSOLE_FIT_ZOOM });
+      const expectedPaths = routeCount.current;
+      const key = routeKey.current;
+      const isCurrent = () => sequence === fitSequence.current && key === routeKey.current && expectedPaths === routeCount.current;
+      const fitted = await fitConsoleRoutes(flow, canvasRoot.current, { ...options, expectedPaths, isCurrent });
+      if (canvasRoot.current && isCurrent()) canvasRoot.current.dataset.fit = String(fitted);
+      return fitted;
+    })();
+  }, [fitRoutes, flow.fitView, flow]);
+  const canvas = useContainerFit(fit);
   const cast = useMemo(() => actorsIn(hops), [hops]);
   const g = useMemo(() => {
     const base = graphWithRunHops(graph, hops) || {
@@ -169,7 +189,8 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
     dragged.current = false;
   }
   // Auto-layout once per cast: the run's own arrows decide where each box goes.
-  const { fitView } = useReactFlow();
+  const { fitView: fitNodes } = useReactFlow();
+  const fitView = fitRoutes ? fit : fitNodes;
   const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   const drawnCount = useRef(0);
   useEffect(() => {
@@ -215,12 +236,10 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
   const remeasure = useUpdateNodeInternals();
   const nodeIds = flowNodes.map((node) => node.id).join("\0");
   const placed = flowNodes.map((node) => `${Math.round(node.position.x)},${Math.round(node.position.y)}`).join(" ");
-  useEffect(() => {
-    const t = requestAnimationFrame(() => remeasure(nodeIds.split("\0")));
-    return () => cancelAnimationFrame(t);
-  }, [drawnForLayout.length, nodeIds, placed, remeasure]);
+  routeCount.current = drawn.length;
+  routeKey.current = `${elkKey}\0${drawn.map(({ h }) => h.n).join(",")}\0${drawnForLayout.map((h) => h.n).join(",")}\0${placed}`;
   // Routes are worked out over every step drawn so far, in run order, so an arrow never changes its route when a later one appears.
-  // Keep ordinary Evidence routing byte-for-byte; Console's future geometry has the same stable layout until its hop is revealed.
+  // A later hop on an existing actor pair adds a detour, so route identity includes the ordered future sequence too.
   const allRoutes = futureEdges ? routeArrows(drawn.map(({ h }) => h), livePositions) : null;
   const routes = futureEdges ? drawn.map(({ h }, k) => seenSet.has(h.n) ? routeArrows(drawn.slice(0, k + 1).map(({ h: step }) => step), livePositions)[k] : allRoutes[k])
     : routeArrows(drawn.map(({ h }) => h), livePositions);
@@ -246,21 +265,117 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
 
   return (
     <>
-    <div ref={canvas} className="tp-canvas" data-testid="topology-canvas">
+    <div ref={(node) => { canvas.current = node; canvasRoot.current = node; }} className="tp-canvas" data-testid="topology-canvas">
       <PassportActions.Provider value={actions}>
-        <ReactFlow zoomOnScroll={false} preventScrolling={false} nodes={nodes} edges={edges} onNodesChange={onNodesChange} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView fitViewOptions={FIT} nodesConnectable={false} nodesFocusable={false} minZoom={0.3}
+        <ReactFlow zoomOnScroll={false} preventScrolling={false} nodes={nodes} edges={edges} onNodesChange={onNodesChange} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView={!fitRoutes} fitViewOptions={fitRoutes ? { ...FIT, minZoom: CONSOLE_FIT_ZOOM } : FIT} nodesConnectable={false} nodesFocusable={false} minZoom={fitRoutes ? CONSOLE_FIT_ZOOM : 0.3}
           onNodeClick={(_, n) => setOpen((o) => (o === n.id ? null : n.id))} onPaneClick={() => setOpen(null)} proOptions={{ hideAttribution: true }}>
           <Background variant={BackgroundVariant.Dots} gap={18} />
-          <Controls showInteractive={false} fitViewOptions={FIT} />
+          <Controls showInteractive={false} showFitView={!fitRoutes} fitViewOptions={FIT} />
+          {fitRoutes && <Panel position="bottom-left" className="react-flow__controls react-flow__panel"><button type="button" className="react-flow__controls-button react-flow__controls-fitview" title="Fit View" aria-label="Fit View" onClick={() => fitView(FIT)}><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 30"><path d="M3.692 4.63c0-.53.4-.938.939-.938h5.215V0H4.708C2.13 0 0 2.054 0 4.63v5.216h3.692V4.631zM27.354 0h-5.2v3.692h5.17c.53 0 .984.4.984.939v5.215H32V4.631A4.624 4.624 0 0027.354 0zm.954 24.83c0 .532-.4.94-.939.94h-5.215v3.768h5.215c2.577 0 4.631-2.13 4.631-4.707v-5.139h-3.692v5.139zm-23.677.94c-.531 0-.939-.4-.939-.94v-5.138H0v5.139c0 2.577 2.13 4.707 4.708 4.707h5.138V25.77H4.631z" /></svg></button></Panel>}
           {/* with the canvas's own controls, never a row of its own (mock v2 acceptance, 2026-12-06) */}
           <Panel position="top-right" className="tp-reset-panel"><button type="button" className="tp-reset" onClick={resetPositions}>Reset positions</button></Panel>
           <EdgeLabels items={labels} pointFor={(box, handle) => sidePoint(box, String(handle).split("-")[1])} fallback={{ w: 150, h: 56 }} onSelect={futureEdges ? pickIfRevealed : pick} />
-          <FitOpen open={open} closePadding={FIT.padding} />
+          <FitOpen open={open} closePadding={FIT.padding} fitView={fitRoutes ? fit : undefined} />
+          {fitRoutes && <ConsoleRouteFit graphKey={routeKey.current} fit={fit} remeasure={remeasure} nodeIds={nodeIds} />}
+          {!fitRoutes && <EdgeMeasurement remeasure={remeasure} nodeIds={nodeIds} placed={placed} count={drawnForLayout.length} />}
         </ReactFlow>
       </PassportActions.Provider>
     </div>
     </>
   );
+}
+
+// React Flow fits node boxes, not the detour curves and labels drawn above them. Console must not
+// clip a real edge; its own fitting adapter and minZoom leave ordinary Evidence Topology untouched.
+export const CONSOLE_FIT_ZOOM = 0.2;
+
+// Ordinary Evidence keeps its original frame-scheduled re-measure and no route-fit state.
+function EdgeMeasurement({ remeasure, nodeIds, placed, count }) {
+  useEffect(() => {
+    const t = requestAnimationFrame(() => remeasure(nodeIds.split("\0")));
+    return () => cancelAnimationFrame(t);
+  }, [count, nodeIds, placed, remeasure]);
+  return null;
+}
+
+const nextFrame = () => new Promise(requestAnimationFrame);
+const pathGeometry = (path) => {
+  try {
+    const box = path.getBBox();
+    return [box.x, box.y, box.width, box.height].every(Number.isFinite) ? box : null;
+  } catch { return null; }
+};
+
+// SVG getBBox is stable graph geometry (it does not change when setViewport changes zoom).
+// This helper deliberately does not set data-fit: the owning, graph-keyed transaction does that
+// only if the geometry was still current when its viewport write completed.
+export async function fitConsoleRoutes(flow, root, options = {}) {
+  if (!root) return false;
+  const expected = options.expectedPaths ?? 0;
+  let snapshot = null;
+  // React Flow can replace a short painted path after updateNodeInternals. Require every current
+  // path and consecutive, equal geometry over two painted frames, never just one nonzero path.
+  for (let frame = 0; frame < 24; frame += 1) {
+    if (options.isCurrent && !options.isCurrent()) return false;
+    const paths = [...root.querySelectorAll(".react-flow__edge-path")];
+    const geometry = paths.length === expected ? paths.map(pathGeometry) : null;
+    if (geometry && geometry.every((entry) => entry && (entry.width || entry.height))) {
+      const current = JSON.stringify(geometry);
+      if (current === snapshot) {
+        const { viewport } = routeViewport(flow, root, geometry, options);
+        if (!viewport) return false;
+        await flow.setViewport({ ...viewport, zoom: Math.min(1, viewport.zoom) }, { duration: options.duration ?? 0 });
+        return !(options.isCurrent && !options.isCurrent());
+      }
+      snapshot = current;
+    } else snapshot = null;
+    await nextFrame();
+  }
+  return false;
+}
+
+function routeViewport(flow, root, svgBoxes, options) {
+  const nodes = flow.getNodes().filter((node) => node.measured?.width && node.measured?.height)
+    .map((node) => ({ x: node.position.x, y: node.position.y, width: node.measured.width, height: node.measured.height }));
+  const { x: tx, y: ty, zoom } = flow.getViewport();
+  const rootRect = root.getBoundingClientRect();
+  const boxes = svgBoxes.filter((b) => b.width && b.height).concat(nodes, [...root.querySelectorAll(".dk-label")].map((label) => {
+    const b = label.getBoundingClientRect();
+    return { x: (b.left - rootRect.left - tx) / zoom, y: (b.top - rootRect.top - ty) / zoom, width: b.width / zoom, height: b.height / zoom };
+  })).filter((b) => b.width && b.height);
+  if (!boxes.length) return {};
+  const bounds = { x: Infinity, y: Infinity, maxX: -Infinity, maxY: -Infinity };
+  for (const b of boxes) {
+    bounds.x = Math.min(bounds.x, b.x); bounds.y = Math.min(bounds.y, b.y);
+    bounds.maxX = Math.max(bounds.maxX, b.x + b.width); bounds.maxY = Math.max(bounds.maxY, b.y + b.height);
+  }
+  const rect = { x: bounds.x, y: bounds.y, width: bounds.maxX - bounds.x, height: bounds.maxY - bounds.y };
+  const viewport = getViewportForBounds(rect, root.clientWidth, root.clientHeight, CONSOLE_FIT_ZOOM, 1, options.padding ?? 0.12);
+  return { viewport };
+}
+
+export function ConsoleRouteFit({ graphKey, fit, remeasure, nodeIds }) {
+  const initialized = useNodesInitialized();
+  const fitted = useRef("");
+  useEffect(() => { fitted.current = ""; }, [initialized, graphKey]);
+  useEffect(() => {
+    if (!initialized || fitted.current === graphKey) return undefined;
+    let live = true;
+    const run = async () => {
+      // The update has its own frame/store commit; these are node geometry only, never viewport fits.
+      await nextFrame();
+      if (!live) return;
+      remeasure(nodeIds.split("\0"));
+      await nextFrame();
+      await nextFrame();
+      if (!live) return;
+      const ok = await fit({ padding: 0.12, duration: 0, maxZoom: 1 });
+      if (live && ok) fitted.current = graphKey;
+    };
+    run();
+    return () => { live = false; };
+  }, [initialized, graphKey, fit, remeasure, nodeIds]);
+  return null;
 }
 
 // Console-only geometry: the run's known, unrevealed arrows are data for the future-edge view.

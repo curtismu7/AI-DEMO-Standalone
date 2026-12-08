@@ -5,21 +5,26 @@ import ConsoleViews, { nextConsoleStep, startConsoleViewOf } from "./ConsoleView
 import ConsumerViews, { AgentSlot } from "./ConsumerViews";
 import AgentColumn from "./AgentColumn";
 import AgentRunLayout from "./AgentRunLayout";import { startViewOf } from "./useStartView";
-import { topologyForConsole } from "./TopologyView";
+import { fitConsoleRoutes, topologyForConsole, ConsoleRouteFit } from "./TopologyView";
 import { tokensOf } from "./tokenChain";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
-vi.mock("@xyflow/react", async () => {
+const rf = vi.hoisted(() => ({ fitView: vi.fn(() => Promise.resolve(true)), setViewport: vi.fn(() => Promise.resolve(true)), getViewport: () => ({ x: 0, y: 0, zoom: 1 }), getNodes: () => [], remeasure: vi.fn() }));
+
+vi.mock("@xyflow/react", async (importOriginal) => {
+  const actual = await importOriginal();
   const React = await import("react");
   const provider = ({ children }) => <div>{children}</div>;
   return {
-    Background: () => null, BackgroundVariant: { Dots: "dots" }, Controls: () => null,
+    Background: () => null, BackgroundVariant: { Dots: "dots" }, Controls: () => null, getViewportForBounds: actual.getViewportForBounds,
     Handle: () => null, MarkerType: { ArrowClosed: "arrow" }, Panel: ({ children }) => <div>{children}</div>, Position: { Top: "top", Bottom: "bottom", Left: "left", Right: "right" },
-    ReactFlow: ({ nodes = [], edges = [] }) => <div data-testid="console-topology-mock"><span data-testid="console-nodes">{nodes.map((n) => `${n.id}:${n.data?.state || "seen"}:${n.data?.refused ? "refused" : ""}`).join(",")}</span><span data-testid="console-edges">{edges.map((e) => e.id).join(",")}</span>{nodes.map((n) => <div key={n.id} data-testid={`tp-node-${n.id}`}><button type="button" aria-label={`${n.data?.label}: show details`} onClick={n.data?.toggle}>{n.data?.label}</button>{n.data?.passport && <pre data-testid="node-passport">{JSON.stringify(n.data.passport)}</pre>}</div>)}</div>,
-    ReactFlowProvider: provider, useNodesState: (initial) => [initial, vi.fn(), vi.fn()], useReactFlow: () => ({ fitView: vi.fn() }), useUpdateNodeInternals: () => vi.fn(),
+    ReactFlow: ({ nodes = [], edges = [], children }) => <div data-testid="console-topology-mock"><div><svg>{children}</svg></div><span data-testid="console-nodes">{nodes.map((n) => `${n.id}:${n.data?.state || "seen"}:${n.data?.refused ? "refused" : ""}`).join(",")}</span><span data-testid="console-edges">{edges.map((e) => e.id).join(",")}</span>{nodes.map((n) => <div key={n.id} data-testid={`tp-node-${n.id}`}><button type="button" aria-label={`${n.data?.label}: show details`} onClick={n.data?.toggle}>{n.data?.label}</button>{n.data?.passport && <pre data-testid="node-passport">{JSON.stringify(n.data.passport)}</pre>}</div>)}</div>,
+    ReactFlowProvider: provider, useNodesInitialized: () => true, useNodesState: (initial) => [initial, vi.fn(), vi.fn()], useReactFlow: () => rf, useUpdateNodeInternals: () => rf.remeasure,
   };
 });
 vi.mock("../diagram-kit/DiagramKit.jsx", () => ({
-  ArrowNoLabel: () => null, EdgeLabels: () => null, FitOpen: () => null,
+  ArrowNoLabel: () => null, EdgeLabels: () => null, FitOpen: ({ fitView }) => <button type="button" data-testid="passport-close-fit" onClick={() => fitView({ padding: 0.12, maxZoom: 1 })}>Close passport fit</button>,
   Passport: ({ p }) => <pre data-testid="node-passport">{JSON.stringify(p)}</pre>, PassportActions: { Provider: ({ children }) => children },
 }));
 vi.mock("../diagram-kit/diagramKit.js", async (importOriginal) => ({ ...await importOriginal(), DETOUR_SAG: 44, sidePoint: () => ({ x: 0, y: 0 }) }));
@@ -61,6 +66,7 @@ function fixture(overrides = {}) {
 }
 beforeEach(() => {
   localStorage.clear(); sessionStorage.clear();
+  rf.fitView.mockClear(); rf.setViewport.mockClear(); rf.remeasure.mockClear(); rf.getNodes = () => [];
   window.history.replaceState(null, "", "/console-test/");
   vi.stubGlobal("fetch", vi.fn());
 });
@@ -130,6 +136,14 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     expect(() => fixture({ details: invalid })).toThrow(/must wrap <AgentSlot/);
   });
 
+  test("a saved Details width cannot constrain Console Chat at desktop widths", () => {
+    // The sized Details selector has three classes, an attribute and two :not()s. Console must outrank it,
+    // including its flex basis; width alone would leave the saved basis constraining the grid item.
+    const consoleCss = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, " ");
+    const sized = ".console-view .work[data-agent-sized] .agentcol:not(.agentcol--floating):not(.agentcol--window)";
+    expect(consoleCss).toContain(`${sized} { flex: 1 1 auto; width: 100%; max-width: 100%;`);
+  });
+
   test("Classic's existing query and per-lab full/site memory survive the outer Console view state", () => {
     window.history.replaceState(null, "", "/console-test/?full=1");
     const f = fixture();
@@ -191,6 +205,142 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(f.onAsk).not.toHaveBeenCalled();
   });
 
+  test.each([
+    ["a bare node", <button type="button" key="extra">Only one lab extra</button>],
+    ["node and sheet", { node: <button type="button">Only one lab extra</button>, sheet: <button type="button">Only one sheet extra</button> }],
+  ])("Console composes a lab's %s header extra once in the bar and phone sheet", async (_label, extra) => {
+    fixture({ shellBar: { brand: { mark: "CT", name: "Console test" }, extra } });
+    const barExtra = screen.getByRole("button", { name: "Only one lab extra" });
+    expect(barExtra.parentElement.querySelectorAll('[data-testid="extra-view-switch"]').length).toBeGreaterThan(0);
+    expect(screen.queryAllByRole("button", { name: "Only one lab extra" })).toHaveLength(1);
+    fireEvent.click(screen.getByTestId("menu-button"));
+    const sheet = screen.getByTestId("menu-sheet");
+    // ConsumerViews deliberately gives a bare node no mobile-sheet copy; { node, sheet } supplies both.
+    expect(within(sheet).getAllByRole("button", { name: _label === "a bare node" ? "Show details" : "Only one sheet extra" })).toHaveLength(1);
+    expect(within(sheet).getAllByRole("button", { name: "Show details" })).toHaveLength(1);
+    expect(document.querySelectorAll('[data-testid="shell-bar"]')).toHaveLength(1);
+  });
+
+  test("a later future hop on the same actor pair invalidates an already completed route fit", async () => {
+    const fit = vi.fn(() => Promise.resolve(true));
+    const remeasure = vi.fn();
+    const f = render(<ConsoleRouteFit graphKey="pair|1,2|1|0,0 240,0" fit={fit} remeasure={remeasure} nodeIds={"browser\0agent"} />);
+    await waitFor(() => expect(fit).toHaveBeenCalledOnce());
+    f.rerender(<ConsoleRouteFit graphKey="pair|1,2|1|0,0 240,0" fit={fit} remeasure={remeasure} nodeIds={"browser\0agent"} />);
+    await new Promise(requestAnimationFrame);
+    expect(fit).toHaveBeenCalledOnce();
+    // The cast, revealed hop and node geometry are unchanged; the ordered future route has gained hop 3.
+    f.rerender(<ConsoleRouteFit graphKey="pair|1,2,3|1|0,0 240,0" fit={fit} remeasure={remeasure} nodeIds={"browser\0agent"} />);
+    await waitFor(() => expect(fit).toHaveBeenCalledTimes(2));
+    expect(remeasure).toHaveBeenCalledWith(["browser", "agent"]);
+  });
+
+  test("Console's Fit view control uses the painted route bounds, not just node boxes", async () => {
+    const spyWidth = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1510);
+    const spyHeight = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(250);
+    // The static mock has no measurement store, so the geometry reads complete immediately.
+    fixture();
+    const route = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    route.setAttribute("class", "react-flow__edge-path");
+    route.getBBox = vi.fn(() => ({ x: 220, y: -35, width: 4040, height: 225 }));
+    const second = route.cloneNode();
+    second.getBBox = route.getBBox;
+    screen.getByTestId("topology-canvas").append(route, second);
+    rf.getNodes = () => [0, 1, 2, 3].map((x) => ({ position: { x: x * 240, y: 103 }, measured: { width: 150, height: 44 } }));
+    fireEvent.click(screen.getByRole("button", { name: "Fit View" }));
+    await waitFor(() => expect(rf.setViewport).toHaveBeenCalled());
+    const viewport = rf.setViewport.mock.calls[0][0];
+    expect(route.getBBox).toHaveBeenCalled();
+    // At the ordinary 1:1 fit, padding alone puts this route's top -26px outside the canvas.
+    expect(-35 - 13).toBeLessThan(0);
+    expect(viewport.zoom).toBeLessThan(1);
+    for (const [x, y] of [[220, -35], [4260, -35], [220, 190], [4260, 190]]) {
+      expect(x * viewport.zoom + viewport.x).toBeGreaterThanOrEqual(-0.01);
+      expect(x * viewport.zoom + viewport.x).toBeLessThanOrEqual(1510.01);
+      expect(y * viewport.zoom + viewport.y).toBeGreaterThanOrEqual(-0.01);
+      expect(y * viewport.zoom + viewport.y).toBeLessThanOrEqual(250.01);
+    }
+  });
+
+  test("automatic fitting waits for a stale short route to be replaced by the full detour", async () => {
+    const root = document.createElement("div");
+    Object.defineProperties(root, { clientWidth: { value: 1510 }, clientHeight: { value: 250 } });
+    root.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    document.body.append(root);
+    const route = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    route.setAttribute("class", "react-flow__edge-path");
+    route.getBBox = vi.fn(() => ({ x: 220, y: 103, width: 240, height: 44 }));
+    root.append(route);
+    rf.getNodes = () => [0, 1].map((x) => ({ position: { x: x * 240, y: 103 }, measured: { width: 150, height: 44 } }));
+    const pending = fitConsoleRoutes(rf, root, { expectedPaths: 1 });
+    // A first sample is not enough to fit; only replace geometry once it has been observed.
+    for (let i = 0; i < 3 && route.getBBox.mock.calls.length === 0; i += 1) await new Promise(requestAnimationFrame);
+    expect(route.getBBox).toHaveBeenCalled();
+    expect(rf.setViewport).not.toHaveBeenCalled();
+    route.getBBox = vi.fn(() => ({ x: 220, y: -135, width: 440, height: 326 }));
+    await waitFor(() => expect(rf.setViewport).toHaveBeenCalled());
+    expect(await pending).toBe(true);
+    const viewport = rf.setViewport.mock.calls[0][0];
+    expect(-135 * viewport.zoom + viewport.y).toBeGreaterThanOrEqual(0);
+    // Standalone geometry has no owning canvas transaction; that owner alone exposes data-fit.
+    expect(root.dataset.fit).toBeUndefined();
+  });
+
+  test("Console's injected close fit uses complete route bounds and exposes no repeated automatic fit", async () => {
+    fixture();
+    const root = screen.getByTestId("topology-canvas");
+    Object.defineProperties(root, { clientWidth: { configurable: true, value: 1510 }, clientHeight: { configurable: true, value: 250 } });
+    root.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    const route = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    route.setAttribute("class", "react-flow__edge-path");
+    route.getBBox = vi.fn(() => ({ x: 220, y: -135, width: 940, height: 326 }));
+    const second = route.cloneNode();
+    second.getBBox = route.getBBox;
+    root.append(route, second);
+    rf.getNodes = () => [0, 1, 2, 3].map((x) => ({ position: { x: x * 240, y: 103 }, measured: { width: 150, height: 44 } }));
+    fireEvent.click(screen.getByTestId("passport-close-fit"));
+    await waitFor(() => expect(rf.setViewport).toHaveBeenCalled());
+    const viewport = rf.setViewport.mock.calls[0][0];
+    expect(-135 * viewport.zoom + viewport.y).toBeGreaterThanOrEqual(0);
+    expect(root.dataset.fit).toBe("true");
+  });
+
+  test("Console fits a painted detour route above the node boxes instead of clipping it", async () => {
+    const root = document.createElement("div");
+    Object.defineProperties(root, { clientWidth: { value: 1510 }, clientHeight: { value: 250 } });
+    root.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    const route = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    route.setAttribute("class", "react-flow__edge-path");
+    route.getBBox = vi.fn(() => ({ x: 220, y: -35, width: 4040, height: 225 }));
+    root.append(route);
+    const setViewport = vi.fn(() => Promise.resolve(true));
+    const fitted = await fitConsoleRoutes({ getViewport: () => ({ x: 0, y: 0, zoom: 1 }), setViewport,
+      getNodes: () => [0, 1, 2, 3].map((x) => ({ position: { x: x * 240, y: 103 }, measured: { width: 150, height: 44 } })),
+    }, root, { expectedPaths: 1 });
+    expect(fitted).toBe(true);
+    await waitFor(() => expect(setViewport).toHaveBeenCalledOnce());
+    const viewport = setViewport.mock.calls[0][0];
+    // Old node-only fitting leaves this arc at y=-48; the painted route must be wholly visible.
+    expect(route.getBBox).toHaveBeenCalled();
+    expect(-35 - 13).toBeLessThan(0);
+    expect(viewport.zoom).toBeLessThan(0.35);
+    for (const [x, y] of [[220, -35], [4260, -35], [220, 190], [4260, 190]]) {
+      expect(x * viewport.zoom + viewport.x).toBeGreaterThanOrEqual(-0.01);
+      expect(x * viewport.zoom + viewport.x).toBeLessThanOrEqual(1510.01);
+      expect(y * viewport.zoom + viewport.y).toBeGreaterThanOrEqual(-0.01);
+      expect(y * viewport.zoom + viewport.y).toBeLessThanOrEqual(250.01);
+    }
+  });
+
+  test("mixed prompt categories keep unlabelled lab prompts reachable as Other prompts", () => {
+    const f = fixture({ prompts: [prompts[0], prompts[2], { id: "custom", text: "Try a custom request" }] });
+    const panel = screen.getByRole("region", { name: "Preset prompts" });
+    expect(within(panel).queryByText("Try a custom request")).toBeNull();
+    fireEvent.change(within(panel).getByLabelText("Category"), { target: { value: "Other prompts" } });
+    fireEvent.click(within(panel).getByRole("button", { name: "Try a custom request" }));
+    expect(f.onAsk).toHaveBeenCalledWith("Try a custom request");
+  });
+
   test("future tokens, Trace navigation and node passport evidence stay sealed until revealed", () => {
     const f = fixture({ run: fixtureRun({ shown: [hops[0]], live: { shown: [hops[0]], done: false, playing: false, held: true, stepForward: vi.fn() } }) });
     expect(screen.queryByTestId("console-trace-2")).toBeNull();
@@ -218,6 +368,15 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(screen.getByRole("dialog")).toBeTruthy();
     f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, runKey: "run-two", shown: [hops[0]] }} />);
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test("one supplied prompt category needs no redundant selector, even without a category label", () => {
+    const f = fixture({ prompts: [{ id: "one", text: "Use the lab's own prompt" }] });
+    const panel = screen.getByRole("region", { name: "Preset prompts" });
+    expect(within(panel).queryByLabelText("Category")).toBeNull();
+    expect(within(panel).getByRole("group", { name: "Other prompts" })).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: "Use the lab's own prompt" }));
+    expect(f.onAsk).toHaveBeenCalledWith("Use the lab's own prompt");
   });
 
   test("only lab-supplied prompt categories appear, and choosing one calls the real onAsk", () => {
