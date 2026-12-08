@@ -278,7 +278,61 @@ test('Pause, manual input, Next or Back during an awaited Play press never advan
   }
 });
 
-test('Pause, Resume, or manual stop then Play cannot revive an old awaited press', async () => {
+test('Pause then Resume while a Play send is pending carries on when that one send settles', async () => {
+  let release; const pending = new Promise((resolve) => { release = resolve; });
+  const r = rig(); r.host.send = (s) => { r.host.sent.push(s.key); r.host.starts += 1; return pending; };
+  await r.story.start(); await go(r.story.next()); r.story.setSpeed('faster');
+  r.story.play(); await r.clk.advance(4500); await tick();
+  r.story.pause(); r.story.resume(); await r.clk.advance(4500); await tick();
+  r.story.pause(); await tick(); r.story.resume(); await r.clk.advance(4500); await tick();
+  r.story.pause(); await tick(); r.story.resume(); await r.clk.advance(4500); await tick();
+  assert.deepEqual(r.host.sent, ['p_prompt'], 'Resume reuses the pending request instead of sending again');
+  assert.equal(r.story.state().key, 'p_prompt', 'Play waits at the prompt until its send settles');
+  assert.equal(r.story.state().playing, true, 'the current Play session must not be stopped by the old request');
+  r.story.pause();
+  release(); await tick(); await tick();
+  assert.equal(r.story.state().key, 'p_prompt', 'settling while paused cannot navigate');
+  r.story.resume(); await tick(); await tick();
+  assert.equal(r.story.state().key, 'p_handoff', 'the current session advances to the following run step exactly once');
+  assert.equal(r.story.state().status, 'waiting');
+  assert.equal(r.story.state().playing, true);
+  await tick();
+  assert.equal(r.host.starts, 1);
+});
+
+test('Resume after a pending send settles during Play advances without a second request or timer', async () => {
+  let release; const pending = new Promise((resolve) => { release = resolve; });
+  const r = rig({ sendTimeoutMs: 2000 });
+  r.host.send = (s) => { r.host.sent.push(s.key); r.host.starts += 1; return pending; };
+  await r.story.start(); await go(r.story.next()); r.story.setSpeed('faster');
+  r.story.play(); await r.clk.advance(4500); await tick();
+  r.story.pause(); r.story.resume();
+  release(); await tick(); await tick();
+  assert.equal(r.story.state().key, 'p_handoff', 'settlement during resumed Play is not stranded at the old prompt');
+  assert.equal(r.story.state().status, 'waiting');
+  assert.deepEqual(r.host.sent, ['p_prompt']);
+  await r.clk.advance(2000); await tick();
+  assert.equal(r.story.state().playing, true, 'the settled request has no later timeout');
+});
+
+test('Resume reuses the original send bound instead of installing one timer per waiter', async () => {
+  const r = rig({ sendTimeoutMs: 2000 });
+  r.host.send = (s) => { r.host.sent.push(s.key); return new Promise(() => {}); };
+  await r.story.start(); await go(r.story.next()); r.story.setSpeed('faster');
+  r.story.play(); await r.clk.advance(4500); await tick();
+  for (let i = 0; i < 3; i += 1) {
+    r.story.pause(); r.story.resume(); await r.clk.advance(4500); await tick();
+  }
+  const during = r.clk.now();
+  await r.clk.advance(2000); await tick();
+  assert.equal(r.story.state().playing, false, 'the one original bound stops the current session');
+  assert.equal(r.story.state().message, 'Play stopped: sending the question took too long. Press Next to carry on.');
+  assert.equal(r.clk.pending(), 0, 'Resume leaves no independent timeout behind');
+  assert.equal(r.clk.now(), during + 2000, 'no extra timer was installed');
+  assert.deepEqual(r.host.sent, ['p_prompt']);
+});
+
+test('Pause or manual stop during an awaited press does not advance without a current Play session', async () => {
   for (const started of [false, true]) for (const control of ['pause', 'manualInput']) {
     let release; const pending = new Promise((resolve) => { release = resolve; });
     const r = rig(); r.host.send = (s) => { r.host.sent.push(s.key); if (started) r.host.starts += 1; return pending; };
@@ -286,18 +340,16 @@ test('Pause, Resume, or manual stop then Play cannot revive an old awaited press
     r.story.play(); await r.clk.advance(4500); await tick();
     r.story[control]();
     if (control === 'pause') { await r.clk.advance(4500); await tick(); }
-    if (control === 'pause') r.story.resume(); else if (control === 'manualInput') r.story.play();
-    await r.clk.advance(4500); await tick();
-    assert.deepEqual(r.host.sent, ['p_prompt'], `${control}: a restarted hold cannot duplicate the pending press`);
-    assert.equal(r.story.state().status, 'showing', `${control}: Play cannot start the run wait before the original send settles`);
-    assert.equal(r.story.state().key, 'p_prompt', `${control}: a host-confirmed send still waits at its prompt`);
-    assert.equal(r.story.state().playing, false, `${control}: an old hold leaves the restarted session paused`);
+    if (control === 'manualInput') await tick();
+    const before = r.story.state();
+    assert.deepEqual(r.host.sent, ['p_prompt']);
     release(); await tick(); await tick();
     assert.equal(r.story.state().status, 'showing', `${control}: the original completion cannot start a late run wait`);
     assert.equal(r.story.state().key, 'p_prompt', `${control}: the original send completion stays stale`);
-    assert.equal(r.story.state().playing, false, `${control}: the original completion cannot revive Play`);
+    assert.equal(r.story.state().playing, control === 'pause', `${control}: the original completion cannot revive Play`);
     if (started) { await go(r.story.next()); assert.equal(r.story.state().status, 'waiting', `${control}: normal Next starts the confirmed run wait`); }
-    assert.deepEqual(r.host.sent, ['p_prompt'], `${control}: restarting Play cannot duplicate an in-flight press`);
+    assert.deepEqual(r.host.sent, ['p_prompt'], `${control}: an in-flight press cannot be duplicated`);
+    assert.equal(before.paused, control === 'pause');
   }
 });
 
