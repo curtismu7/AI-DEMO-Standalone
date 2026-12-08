@@ -108,6 +108,18 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     expect(screen.getByTestId("unchanged-details")).toBeTruthy();
   });
 
+  test("late Classic availability preserves Console until the visitor explicitly opens Classic", () => {
+    const first = fixture({ classic: null });
+    expect(screen.getByTestId("console-view")).toBeTruthy();
+    first.result.rerender(<ConsoleViews {...first} classic={{ site: classicSite, prompts: classicPrompts }} />);
+    expect(screen.getByTestId("console-view")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Classic view" })).toBeTruthy();
+    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("console");
+    fireEvent.click(screen.getByRole("button", { name: "Classic view" }));
+    expect(screen.getByText("The preserved site.")).toBeTruthy();
+    expect(document.querySelector(".ca-view").getAttribute("data-ca-view")).toBe("site");
+  });
+
   test("Show details, back and Classic preserve the exact agent node and its draft without sending", () => {
     const f = fixture();
     const draft = screen.getByLabelText("Persistent draft");

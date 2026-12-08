@@ -237,9 +237,9 @@ export default function ConsoleViews({ labId, prompts = [], busy = false, onAsk,
   const layout = <AgentRunLayout {...layoutProps} labId={layoutProps.labId ?? labId} evidence={view === "details" ? layoutProps.evidence : null}
     agent={placedAgent} />;
   // One provider/layout tree persists across every view. ConsumerViews changes only the supplied page; AgentColumn keeps its consumer context and draft.
-  return <AgentSlotProvider value={host}><ConsumerViews {...classic} onSlotHost={setHost} onClassicOpen={registerClassicOpen} consumerView={view === "classic" ? classicView : "site"} labId={classic?.labId ?? labId} shellBar={{ ...shellBar, extra: null }} agentSlot={slot}
+  return <AgentSlotProvider value={host}><ConsumerViews {...classic} onSlotHost={setHost} onClassicOpen={registerClassicOpen} consumerView={view === "classic" ? classicView : view} labId={classic?.labId ?? labId} shellBar={{ ...shellBar, extra: null }} agentSlot={slot}
     onShowDetails={() => go("details")} onClassicView={(next) => { if (storyRequested) manualStoryView.current = next; setClassicView(next); }} autoStory={auto} showChrome={false} shellSwitch={extra} busy={busy} onAsk={onAsk} overlays={overlays}
-    externalLayout={layout} externalPage={view === "classic" ? null : <>
+    externalLayout={layout} externalPage={classic && view === "classic" ? null : <>
       {view === "console" ? <Console prompts={prompts} busy={busy} onAsk={onAsk} labId={labId} agent={slot} run={run} graph={graph} intro={intro} />
         : (typeof details === "function" ? details(slot) : details)}
     </>} /></AgentSlotProvider>;

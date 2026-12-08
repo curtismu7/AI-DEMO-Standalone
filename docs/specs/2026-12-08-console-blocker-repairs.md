@@ -4,7 +4,7 @@
 
 ## Acceptance criteria
 
-1. **No missing Classic surface.** When `ConsoleViews` receives no `classic` prop, legacy `classic`, `full` and `consumer` URL values, environment values and remembered values resolve to Console. `?details=1` and remembered Details still work. A lab that supplies `classic` retains its existing behavior.
+1. **No missing Classic surface.** When `ConsoleViews` receives no `classic` prop, legacy `classic`, `full` and `consumer` URL values, environment values and remembered values resolve to Console. `?details=1` and remembered Details still work. A lab that supplies `classic` retains its existing behavior; if Classic becomes available after the initial render, the current Console or Details selection and its outer view/story state remain intact until the visitor chooses Classic.
 2. **Token wording follows reveal state.** An unfinished run with no revealed token says `No token has been revealed yet.` Only a completed token-free run says `This run carries no tokens.` Empty-run wording remains unchanged.
 3. **Parked forms remain operable on a phone.** At 375px, Agent precedes Decision, Chat retains its bounded row, Decision never intercepts the Console form, and the real Submit (accept), Decline and Cancel controls can each be clicked. Long form content scrolls inside the existing agent dock instead of enlarging Chat over Decision.
 
