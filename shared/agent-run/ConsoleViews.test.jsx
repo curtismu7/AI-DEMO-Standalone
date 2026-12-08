@@ -1,5 +1,6 @@
 // Console first, then Show details opens the unchanged Agent + Evidence UI
 // (docs/specs/2026-12-08-console-then-details.md).
+import { useEffect, useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import ConsoleViews, { nextConsoleStep, startConsoleViewOf } from "./ConsoleViews";
@@ -45,6 +46,11 @@ const prompts = [
   { id: "refused", text: "Try the refusal", category: "Stopping cases", outcome: "DENY" },
 ];
 const Json = ({ value, label }) => <pre aria-label={label}>{JSON.stringify(value)}</pre>;
+function MountedComposer({ onFill, onAsk }) {
+  const [draft, setDraft] = useState("");
+  useEffect(() => { if (onFill) onFill.current = setDraft; }, [onFill]);
+  return <AgentColumn agent={{ name: "Preset agent" }} composer={{ kind: "chat", value: draft, onChange: setDraft, onSubmit: () => { onAsk(draft); setDraft(""); } }} />;
+}
 function Agent({ turns, surface = "" }) {
   // The real AgentColumn is tested elsewhere. This stable sentinel proves ConsoleViews never moves it between React trees.
   return <section className={surface} data-testid="one-agent"><input aria-label="Persistent draft" defaultValue="" /><ol>{turns.map((t) => <li key={t.id}>{t.you}: {t.text}</li>)}</ol></section>;
@@ -262,11 +268,11 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
 
 // ConsumerViews' tab memory and Story are not a dependency of ConsoleViews. Keep the topology fit
 // adapter and independent component tests covered by the other shared suites.
-describe("lab-supplied Console teaching", () => {
-  test("a concise header, opt-in API guide and run-backed trace subtitles teach without changing evidence", () => {
+describe("required Console teaching", () => {
+  test("a header, four steps, collapsed API guide and run-backed trace subtitles teach without changing evidence", () => {
     fixture({ intro: {
       title: "Poppy · Your personal agent", summary: "Your agent makes a signed request for you.",
-      steps: [{ label: "You ask", text: "Tell Poppy what you need." }, { label: "Poppy calls", text: "The Company receives a signed request." }],
+      steps: [{ label: "You ask", text: "Tell Poppy what you need." }, { label: "Poppy calls", text: "The Company receives a signed request." }, { label: "Gateways check", text: "Each request passes policy." }, { label: "You inspect", text: "See the recorded evidence." }],
       apis: [{ term: "poppy.json", description: "The Company’s public connection instructions.", example: "GET https://company.example/.well-known/poppy.json" }, { term: "Poppy-Session", description: "Poppy’s signature on this request." }],
       help: { href: "#why", label: "More about Poppy" },
       step: (hop) => hop.kind === "sign-in" ? "Approve access on the identity provider’s own page." : undefined,
@@ -284,13 +290,32 @@ describe("lab-supplied Console teaching", () => {
     fireEvent.click(within(row).getByRole("button", { name: "Response", exact: true }));
     expect(within(row).getByText(/access_denied/)).toBeTruthy();
   });
-  test("the teaching layer is optional and cannot affect preset fills or Step", () => {
-    const f = fixture();
+  test("a mounted composer retains its own editable draft across the filled-then-sent run", () => {
+    const ask = vi.fn();
+    const f = fixture({ agent: <MountedComposer onAsk={ask} /> });
+    expect(f.onAsk).not.toHaveBeenCalled(); // Free typing uses this composer's existing Send engine only.
+    fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "My own request" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(ask).toHaveBeenCalledExactlyOnceWith("My own request");
+    expect(screen.getByTestId("composer-input")).toHaveValue("");
+  });
+
+  test("the complete teaching layer has neutral defaults; a preset fills the composer then sends once", async () => {
+    const fill = vi.fn();
+    const setDraft = { current: null };
+    fill.mockImplementation((text) => setDraft.current?.(text));
+    const f = fixture({ onFill: fill, agent: <MountedComposer onFill={setDraft} onAsk={vi.fn()} /> });
     expect(screen.getByRole("heading", { name: "Agent Console" })).toBeTruthy();
-    expect(document.querySelector(".console-api-guide")).toBeNull();
+    expect(within(screen.getByRole("list", { name: "How the agent works" })).getAllByRole("listitem")).toHaveLength(4);
+    expect(screen.getByText("Understand the APIs")).toBeInTheDocument();
+    expect(document.querySelector(".console-api-guide").open).toBe(false);
     fireEvent.click(screen.getByTestId("console-prompt-order"));
-    expect(f.onFill).toHaveBeenCalledOnce();
-    expect(f.onAsk).not.toHaveBeenCalled();
+    expect(fill).toHaveBeenCalledExactlyOnceWith("Where is my order?");
+    expect(f.onAsk).toHaveBeenCalledExactlyOnceWith("Where is my order?");
+    expect(fill.mock.invocationCallOrder[0]).toBeLessThan(f.onAsk.mock.invocationCallOrder[0]);
+    expect(screen.getByTestId("composer-input")).toHaveValue("Where is my order?");
+    fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "Type my own request" } });
+    expect(f.onAsk).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -590,6 +615,75 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(splitter).toHaveAttribute("aria-valuenow", "50");
     expect(f.onAsk).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test("Activity and Active tokens resize vertically by keyboard and pointer, persist separately and collapse safely", () => {
+    const f = fixture();
+    const grid = document.querySelector(".console-grid");
+    const trace = screen.getByRole("separator", { name: "Resize Agent activity height" });
+    const tokens = screen.getByRole("separator", { name: "Resize Active Tokens height" });
+    expect(trace).toHaveAttribute("aria-valuenow", "600");
+    fireEvent.keyDown(trace, { key: "ArrowDown" });
+    expect(trace).toHaveAttribute("aria-valuenow", "640");
+    expect(grid.style.getPropertyValue("--console-row-height")).toBe("640px");
+    expect(screen.getByRole("region", { name: "Agent activity" }).style.getPropertyValue("--console-panel-height")).toBe("640px");
+    expect(screen.getByRole("region", { name: "Active Tokens" }).style.getPropertyValue("--console-panel-height")).toBe("600px");
+    expect(localStorage.getItem("agentRun.console-height:/console-test/:Agent activity")).toBe("640");
+    fireEvent.keyDown(tokens, { key: "End" });
+    expect(tokens).toHaveAttribute("aria-valuenow", "900");
+    expect(grid.style.getPropertyValue("--console-row-height")).toBe("900px");
+    fireEvent.keyDown(tokens, { key: "Home" });
+    expect(tokens).toHaveAttribute("aria-valuenow", "200");
+    expect(grid.style.getPropertyValue("--console-row-height")).toBe("640px");
+    expect(screen.getByRole("region", { name: "Active Tokens" }).style.getPropertyValue("--console-panel-height")).toBe("200px");
+    expect(screen.getByRole("region", { name: "Agent activity" }).style.getPropertyValue("--console-panel-height")).toBe("640px");
+    trace.setPointerCapture = vi.fn();
+    fireEvent(trace, new MouseEvent("pointerdown", { bubbles: true, button: 0, clientY: 100 }));
+    fireEvent(window, new MouseEvent("pointermove", { bubbles: true, clientY: 180 }));
+    fireEvent.pointerUp(window);
+    expect(trace).toHaveAttribute("aria-valuenow", "720");
+    expect(grid.style.getPropertyValue("--console-row-height")).toBe("720px");
+    expect(screen.getByRole("region", { name: "Agent activity" }).style.getPropertyValue("--console-panel-height")).toBe("720px");
+    expect(screen.getByRole("region", { name: "Active Tokens" }).style.getPropertyValue("--console-panel-height")).toBe("200px");
+    fireEvent.click(screen.getByRole("button", { name: "Collapse Agent activity" }));
+    expect(trace).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByTestId("one-agent")).toBeInTheDocument();
+    fireEvent.keyDown(trace, { key: "ArrowDown" });
+    expect(trace).toHaveAttribute("aria-valuenow", "720");
+    fireEvent.click(screen.getByRole("button", { name: "Collapse Active Tokens" }));
+    expect(grid.style.getPropertyValue("--console-row-height")).toBe("44px");
+    expect(screen.getByRole("region", { name: "Agent activity" }).getAttribute("data-collapsed")).toBe("true");
+    expect(screen.getByRole("region", { name: "Active Tokens" }).getAttribute("data-collapsed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Expand Agent activity" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Expand Active Tokens" })).toBeInTheDocument();
+    expect(f.onAsk).not.toHaveBeenCalled();
+  });
+
+  test("the Console dock cannot hide Jump to latest behind overflow or a fixed maximum height", () => {
+    const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
+    const rule = css.match(/\.console-view \[data-flow="console"\] \.agentcol__dock \{([^}]*)\}/)?.[1] || "";
+    expect(rule).toMatch(/(?:^|;)\s*max-height:\s*none\s*;/);
+    expect(rule).toMatch(/(?:^|;)\s*overflow:\s*visible\s*;/);
+  });
+
+  test("stacked evidence retains its own useful height instead of collapsing to the shared row minimum", () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(700);
+    fixture();
+    expect(document.querySelector(".console-grid").hasAttribute("data-seven-tracks")).toBe(false);
+    const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
+    expect(css).toContain(".console-grid > .console-collapsible { height: min(var(--console-panel-height, 600px), var(--console-row-height, 600px)); }");
+    expect(css).toContain('.console-grid:not([data-seven-tracks]) > .console-collapsible:not([data-collapsed="true"]) { height: var(--console-panel-height, 600px); }');
+    expect(css).toContain('.console-grid:not([data-seven-tracks]) > .console-collapsible[data-collapsed="true"] { height: max(44px, var(--console-row-height, 44px)); }');
+    expect(css).toContain('.console-view [data-flow="console"] .work { height: auto; flex: 1; }');
+    const trace = screen.getByRole("region", { name: "Agent activity" });
+    const tokens = screen.getByRole("region", { name: "Active Tokens" });
+    fireEvent.click(screen.getByRole("button", { name: "Collapse Agent activity" }));
+    fireEvent.click(screen.getByRole("button", { name: "Collapse Active Tokens" }));
+    expect(document.querySelector(".console-grid").style.getPropertyValue("--console-row-height")).toBe("44px");
+    for (const panel of [trace, tokens]) {
+      expect(panel).toHaveAttribute("data-collapsed", "true");
+      expect(panel.style.getPropertyValue("--console-panel-height")).toBe("600px");
+    }
   });
 
   test("the diagram resizes vertically and evidence panels collapse without remounting Chat", () => {
@@ -993,6 +1087,7 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(within(panel).queryByRole("option", { name: "Other prompts" })).toBeNull();
     fireEvent.click(within(panel).getByRole("button", { name: "Use the lab's own prompt" }));
     expect(f.onFill).toHaveBeenCalledWith("Use the lab's own prompt");
+    expect(f.onAsk).toHaveBeenCalledWith("Use the lab's own prompt");
   });
 
   test("uncategorized prompts never merge with a supplied Other prompts category", () => {
@@ -1004,7 +1099,7 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(within(panel).getAllByRole("button")).toHaveLength(2);
   });
 
-  test("only lab-supplied prompt categories appear, and choosing one fills the controlled draft without sending", () => {
+  test("only lab-supplied prompt categories appear, and choosing one fills the controlled draft then sends", () => {
     const f = fixture();
     const panel = screen.getByRole("region", { name: "Preset prompts" });
     expect(within(panel).getByLabelText("Category")).toHaveValue("Your order");
@@ -1014,7 +1109,7 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(screen.queryByText("Try next")).toBeNull();
     fireEvent.click(within(panel).getByRole("button", { name: prompts[2].text }));
     expect(f.onFill).toHaveBeenCalledWith(prompts[2].text);
-    // Busy is a fill lock supplied by the lab; only the composer Send submits.
+    // Busy locks the whole preset action; only free-typed text waits for composer Send.
     f.result.rerender(<ConsoleViews {...f} busy />);
     fireEvent.click(within(panel).getByRole("button", { name: prompts[2].text }));
     expect(f.onFill).toHaveBeenCalledTimes(1);
@@ -1183,7 +1278,8 @@ test("wiring keeps every pinned Console source byte-identical, with current hash
   expect(mock).not.toContain("verdict: \"held\"");
   const readme = readFileSync(source("README.md"), "utf8");
   expect(readme).toContain('import ConsoleViews, { nextConsoleStep } from "./agent-run/ConsoleViews.jsx"');
-  expect(readme).toContain("fill only, then Send");
+  expect(readme).toContain("then calls `onAsk(text)` at once");
+  expect(readme).not.toContain("fill only, then Send");
   expect(readme).toContain("2026-12-08-console-then-details.md");
 });
 

@@ -21,7 +21,7 @@ const INTRO = {
   title: "Agent Console",
   summary: "Ask about an account. The agent calls the banking tools through a gateway on your behalf.",
   steps: [
-    { label: "You ask", text: "Pick a preset to fill Chat, edit it if you like, then Send." },
+    { label: "You ask", text: "Pick a preset to fill Chat and send it at once, or type your own message and press Send." },
     { label: "The agent gets authority", text: "The run signs in and records the delegated token exchange." },
     { label: "Gateways check", text: "The request and its policy decision happen before the tool." },
     { label: "You see the evidence", text: "Only the requests, responses and tokens this run reported appear." },
@@ -41,7 +41,7 @@ export default function ConsoleMock() {
   const [draft, setDraft] = useState("");
   useEffect(() => { sessionStorage.setItem("agentRun.console:agent-ui-mocks-console", JSON.stringify("console")); }, []);
   const busy = live.running || turns.some((t) => t.working);
-  const fill = (text) => { if (!busy) setDraft(text); };
+  const fill = (text) => setDraft(text); // ConsoleViews publishes this before submit(text) clears the draft.
   const submit = (text) => {
     if (busy) return;
     const hit = PROMPTS.find((p) => norm(p.text) === norm(text));
@@ -61,7 +61,7 @@ export default function ConsoleMock() {
   return <ConsoleViews labId="agent-ui-mocks-console" prompts={PROMPTS} usedPrompts={history} busy={busy} onAsk={submit} onFill={fill}
     shellBar={{ brand: { mark: "AC", name: "Agent Console kit" }, mode: "mock", onReset: reset }} run={{ ...liveControl, onSelect: live.setSelected, JsonView: Json, mode: "mock", runKey: live.runKey }} intro={INTRO}
     agent={<AgentColumn agent={{ initials: "BA", name: "Banking agent", actingFor: "Alex" }} now={nowOf(liveControl)} live={liveControl} status={live.running ? "running" : reply?.outcome === "DENY" ? "refused" : reply ? "done" : "ready"}
-      starter={{ title: "Ask the banking agent", blurb: "Pick a preset to fill this box. Send runs it; Step reveals one entry of a paused run." }} turns={turns} scrollKey={turns.map((t) => (t.working ? 1 : 0)).join("")}
+      starter={{ title: "Ask the banking agent", blurb: "Pick a preset to fill and send at once, or type and Send. Step reveals one entry of a paused run." }} turns={turns} scrollKey={turns.map((t) => (t.working ? 1 : 0)).join("")}
       composer={{ kind: "chat", value: draft, onChange: setDraft, onSubmit: () => submit(draft), running: busy, maxLength: 400, placeholder: "Ask about Alex's account", history, step: { disabled: !step, onStep: () => { if (step) live.stepForward(); }, title: step ? "Reveal one entry from the current run; sends nothing" : live.held ? "The current step is held; answer its approval before revealing another entry" : "Available while an existing run is paused with another entry to reveal" } }} />}
     layoutProps={{ onStartOver: reset, evidence }} details={(slot) => <main id="main" className="agent-mock-main">{slot}</main>} />;
 }

@@ -1,5 +1,5 @@
 import { Children, isValidElement, useCallback, useEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import ShellBar from "../top-menu/ShellBar.jsx";
 import { AgentSlotProvider, AgentSlot } from "./AgentSlot";
 import { ConsumerViewContext } from "./consumerView";
@@ -9,7 +9,7 @@ import FullScreen from "./FullScreen";
 import ViewSwitch from "./ViewSwitch";
 import { runProgress } from "./ConsoleFlow";
 import TopologyView from "./TopologyView";
-import useConsoleWidths, { useDiagramHeight } from "./useConsoleWidths";
+import useConsoleWidths, { useDiagramHeight, useEvidenceHeight } from "./useConsoleWidths";
 import { useMediaQuery } from "./FlowControls";
 import TokensView, { RawToken } from "./TokensView";
 import { tokensOf } from "./tokenChain";
@@ -93,28 +93,38 @@ function TraceEntry({ hop, hops, expanded, onExpand, onPop, JsonView, labId, exp
   );
 }
 
-function EvidencePanel({ name, collapsed, onToggle, children, className = "" }) {
+function EvidencePanel({ name, collapsed, onToggle, children, className = "", height }) {
   const bodyId = `console-panel-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
-  return <section className={`console-side console-collapsible${collapsed ? " console-collapsible--collapsed" : ""} ${className}`} aria-label={name} data-collapsed={collapsed ? "true" : "false"}>
+  return <section className={`console-side console-collapsible${collapsed ? " console-collapsible--collapsed" : ""} ${className}`} aria-label={name} data-collapsed={collapsed ? "true" : "false"} style={{ "--console-panel-height": `${height}px` }}>
     {children(collapsed, <button type="button" className="console-collapse" aria-expanded={!collapsed} aria-controls={bodyId} aria-label={`${collapsed ? "Expand" : "Collapse"} ${name}`} onClick={onToggle} title={`${collapsed ? "Expand" : "Collapse"} ${name}`}>{collapsed ? "+" : "−"}</button>, bodyId)}
   </section>;
 }
 
+const DEFAULT_STEPS = [
+  { label: "You ask", text: "Pick a preset to fill Chat and send it, or type your own message and press Send." },
+  { label: "The agent works", text: "The agent carries out the request through the connections this lab provides." },
+  { label: "Checks happen", text: "Only the requests and policy decisions this run reports become evidence." },
+  { label: "You inspect the run", text: "Activity, tokens and Show details reveal what was actually recorded." },
+];
 function ConsoleIntro({ intro }) {
-  if (!intro) return null;
-  const { title = "Agent Console", summary, steps = [], apis = [] } = intro;
+  const { title = "Agent Console", summary = "Ask the agent a question, then inspect the recorded requests, responses and tokens." } = intro || {};
+  const steps = Array.from({ length: 4 }, (_, i) => intro?.steps?.[i] || DEFAULT_STEPS[i]);
+  const apis = intro?.apis?.length ? intro.apis : [{ term: "The run’s API calls", description: "Choose a preset or send a message. The Activity panel shows the actual request and response for each recorded step; no example host is invented for this lab." }];
   return <header className="console-intro">
-    <div className="console-intro__head"><h1 className="console-title">{title}</h1>{intro.help && <a className="console-help" href={intro.help.href}>{intro.help.label}</a>}</div>
-    {summary && <p className="console-summary">{summary}</p>}
-    {!!steps.length && <ol className="console-journey" aria-label="How the agent works">{steps.map(({ label, text }, i) => <li key={`${label}:${i}`}><strong>{label}</strong><span>{text}</span></li>)}</ol>}
-    {!!apis.length && <details className="console-api-guide"><summary>Understand the APIs</summary><dl>{apis.map(({ term, description, example }) => <div key={term}><dt>{term}</dt><dd>{description}{example && <span className="console-api-guide__call"><span className="console-api-guide__label">Example API call</span><code className="console-api-guide__example">{example}</code></span>}</dd></div>)}</dl></details>}
+    <div className="console-intro__head"><h1 className="console-title">{title}</h1>{intro?.help && <a className="console-help" href={intro.help.href}>{intro.help.label}</a>}</div>
+    <p className="console-summary">{summary}</p>
+    <ol className="console-journey" aria-label="How the agent works">{steps.map(({ label, text }, i) => <li key={`${label}:${i}`}><strong>{label}</strong><span>{text}</span></li>)}</ol>
+    <details className="console-api-guide"><summary>Understand the APIs</summary><dl>{apis.map(({ term, description, example }) => <div key={term}><dt>{term}</dt><dd>{description}{example && <span className="console-api-guide__call"><span className="console-api-guide__label">Example API call</span><code className="console-api-guide__example">{example}</code></span>}</dd></div>)}</dl></details>
   </header>;
 }
 
-function Console({ prompts, busy, onFill, agent, labId, run, graph, intro, usedPrompts = [] }) {
+function Console({ prompts, busy, onFill, onAsk, agent, labId, run, graph, intro, usedPrompts = [] }) {
   const hops = run?.hops || [];
   const [traceCollapsed, setTraceCollapsed] = useState(false);
   const [tokensCollapsed, setTokensCollapsed] = useState(false);
+  const traceHeight = useEvidenceHeight(labId, "Agent activity", traceCollapsed);
+  const tokensHeight = useEvidenceHeight(labId, "Active Tokens", tokensCollapsed);
+  const rowHeight = Math.max(traceCollapsed ? 44 : traceHeight.height, tokensCollapsed ? 44 : tokensHeight.height);
   const sizing = useConsoleWidths(labId, { traceCollapsed, tokensCollapsed });
   const diagram = useDiagramHeight();
   // Every advertised height is the actual canvas height; fitting owns readability at the 160px minimum.
@@ -165,7 +175,6 @@ function Console({ prompts, busy, onFill, agent, labId, run, graph, intro, usedP
     <>
     <main className="console-view" id="main" data-testid="console-view">
       <ConsoleIntro intro={intro} />
-      {!intro && <h1 className="console-title">Agent Console</h1>}
       <section className="console-diagram console-card" aria-label="Request flow">
         <h2 className="console-label">How your agent works</h2>
         {refusal && <p className="console-refusal" role="status" data-testid="console-refusal"><strong>Refused at {refusal.hop.to}</strong>: {refusal.reason}</p>}
@@ -176,7 +185,7 @@ function Console({ prompts, busy, onFill, agent, labId, run, graph, intro, usedP
         </div>
         <div className="console-diagram__resize" role="separator" tabIndex={0} aria-label="Diagram height" aria-orientation="horizontal" aria-valuemin={160} aria-valuemax={720} aria-valuenow={diagram.height} aria-valuetext={`${diagram.height} pixel diagram height`} title="Drag or use arrow keys to resize the diagram" onKeyDown={diagram.onKeyDown} onPointerDown={diagram.onPointerDown}><span aria-hidden="true" /></div>
       </section>
-      <section className="console-grid console-card" ref={sizing.grid} style={sizing.wide ? { gridTemplateColumns: sizing.template } : undefined} data-seven-tracks={sizing.wide ? "" : undefined} aria-label="Agent run console">
+      <section className="console-grid console-card" ref={sizing.grid} style={sizing.wide ? { gridTemplateColumns: sizing.template, "--console-row-height": `${rowHeight}px` } : { "--console-row-height": `${rowHeight}px` }} data-seven-tracks={sizing.wide ? "" : undefined} aria-label="Agent run console">
         <section className="console-prompts console-side" aria-label="Preset prompts">
           <h2 className="console-label">Preset prompts</h2>
           {categories.length > 1 && <label className="console-category-select"><span className="console-label">Category</span><select aria-label="Category" value={category} onChange={(e) => setSelectedCategory(e.target.value)}>{categories.map((name) => <option value={name} key={name}>{name}</option>)}</select></label>}
@@ -186,7 +195,7 @@ function Console({ prompts, busy, onFill, agent, labId, run, graph, intro, usedP
                 {heading && <h3 className="sr-only">{heading}</h3>}
                 {items.map((p) => {
                   const tried = used.has(norm(p.text));
-                  return <button type="button" className={`console-prompt${tried ? " console-prompt--used" : ""}`} key={p.id} aria-pressed={tried} aria-label={`${p.text}${tried ? " (used)" : ""}`} title={tried ? "Already used — run again" : undefined} aria-disabled={busy ? "true" : undefined} onClick={() => { if (!busy) onFill?.(p.text); }} data-testid={`console-prompt-${p.id}`}>{p.text}</button>;
+                  return <button type="button" className={`console-prompt${tried ? " console-prompt--used" : ""}`} key={p.id} aria-pressed={tried} aria-label={`${p.text}${tried ? " (used)" : ""}`} title={tried ? "Already used — run again" : undefined} aria-disabled={busy ? "true" : undefined} onClick={() => { if (!busy) { if (onFill) flushSync(() => onFill(p.text)); onAsk?.(p.text); } }} data-testid={`console-prompt-${p.id}`}>{p.text}</button>;
                 })}
               </div>
             )) : <p className="console-empty" data-testid="console-no-prompts">This lab supplies no preset prompts. Type a message in Chat instead.</p>}
@@ -197,22 +206,24 @@ function Console({ prompts, busy, onFill, agent, labId, run, graph, intro, usedP
           <div className="console-chat__head"><h2 className="console-label">Chat</h2><span className="console-chat__hint">Send runs the message. Step reveals one entry.</span></div>
           {agent}
         </section>
-        <EvidencePanel name="Agent activity" className="console-trace" collapsed={traceCollapsed} onToggle={() => setTraceCollapsed((value) => !value)}>{(collapsed, toggle, bodyId) => <>
+        <EvidencePanel name="Agent activity" className="console-trace" collapsed={traceCollapsed} onToggle={() => setTraceCollapsed((value) => !value)} height={traceHeight.height}>{(collapsed, toggle, bodyId) => <>
           <h2 className="console-label"><span className="console-label__title">Agent activity</span>{toggle}</h2>
           {!collapsed && <div id={bodyId} className="console-panel-body">
             {!shown.length ? <p className="console-empty">No trace entries yet. The run’s own requests and responses appear here.</p> : (
               <ol className="console-trace__list">{shown.filter(Boolean).map((h) => <TraceEntry key={h.n} hop={h} hops={evidenceHops} expanded={traceExpanded === h.n} onExpand={(n) => { setTraceExpanded(n); if (n != null) select(n); }} onPop={() => setExpanded({ kind: "trace", id: h.n })} JsonView={run?.JsonView} labId={labId} explanation={explain(h)} />)}</ol>
             )}
           </div>}
+          <div {...traceHeight.handle}><span aria-hidden="true" /></div>
         </>}</EvidencePanel>
         {sizing.handles.evidence && <div {...sizing.handles.evidence}><span /></div>}
-        <EvidencePanel name="Active Tokens" className="console-tokens" collapsed={tokensCollapsed} onToggle={() => setTokensCollapsed((value) => !value)}>{(collapsed, toggle, bodyId) => <>
+        <EvidencePanel name="Active Tokens" className="console-tokens" collapsed={tokensCollapsed} onToggle={() => setTokensCollapsed((value) => !value)} height={tokensHeight.height}>{(collapsed, toggle, bodyId) => <>
           <h2 className="console-label"><span className="console-label__title">Token chain</span><span className="console-count" aria-label={`${tokenCount} active tokens`}>{tokenCount}</span>{run?.mode === "mock" && <span>MOCK</span>}{toggle}</h2>
           {!collapsed && <div id={bodyId} className="console-panel-body">
             {!tokenCount ? <p className="console-empty" data-testid="tokens-empty">{hops.length ? "This run carries no tokens." : "No token has been carried yet. Nothing is fabricated for an empty run."}</p> : (
               <ol className="console-token__list">{tokensOf(evidenceHops).map((token) => <ConsolidatedToken key={token.id} token={token} mode={run?.mode} JsonView={run?.JsonView} onPop={() => selectTokenId(token.id)} />)}</ol>
             )}
           </div>}
+          <div {...tokensHeight.handle}><span aria-hidden="true" /></div>
         </>}</EvidencePanel>
       </section>
     </main>
@@ -237,7 +248,7 @@ export default function ConsoleViews(props) {
   return <ConsoleFrame {...props} />;
 }
 
-function ConsoleFrame({ labId, prompts, usedPrompts, busy, onFill, shellBar, agent, layoutProps, details, overlays, run, graph, intro }) {
+function ConsoleFrame({ labId, prompts, usedPrompts, busy, onFill, onAsk, shellBar, agent, layoutProps, details, overlays, run, graph, intro }) {
   const [view, go] = useConsoleView(labId);
   const [host] = useState(() => {
     if (typeof document === "undefined") return null;
@@ -268,7 +279,7 @@ function ConsoleFrame({ labId, prompts, usedPrompts, busy, onFill, shellBar, age
     <AgentSlotProvider value={attach}>
       <ShellBar {...brandedShell} extra={extra} />
       <div className="ca-view" data-ca-view={view}>
-        {view === "console" ? <Console prompts={prompts} usedPrompts={usedPrompts} busy={busy} onFill={onFill} labId={labId} agent={slot} run={run} graph={graph} intro={intro} />
+        {view === "console" ? <Console prompts={prompts} usedPrompts={usedPrompts} busy={busy} onFill={onFill} onAsk={onAsk} labId={labId} agent={slot} run={run} graph={graph} intro={intro} />
           : (typeof details === "function" ? details(slot) : details)}
       </div>
       {host && createPortal(layout, host)}

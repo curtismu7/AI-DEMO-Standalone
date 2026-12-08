@@ -97,7 +97,7 @@ const agent = <AgentColumn agent={agentInfo} turns={turns} live={live}
     } }} />;
 return <ConsoleViews labId={LAB_ID} busy={busy}
   prompts={prompts} usedPrompts={history}
-  onFill={setDraft} onAsk={ask} /* presets call onFill ONLY; Send calls onAsk */
+  onFill={setDraft} onAsk={ask} /* preset: publish setDraft(text), then ask(text); typed text uses Send */
   agent={agent}
   shellBar={{ brand, mode, onModeChange, onReset, theme, onThemeChange }}
   run={{ hops, shown: live.shown, live, selected, onSelect: setSelected,
@@ -107,12 +107,14 @@ return <ConsoleViews labId={LAB_ID} busy={busy}
       selected={selected} onSelect={setSelected} JsonView={Json} /* all five views, Decision */ /> }}
   details={(slot) => <>{/* existing page tabs / panels */}{slot}</>}
   overlays={overlays}
-  intro={{ title, summary, steps, apis }} />; // optional, all lab-supplied
+  intro={{ title, summary, steps: fourSteps, apis }} />; // lab teaching; neutral defaults fill missing pieces
 ```
 
 `nextConsoleStep({ hops, live })` from `ConsoleViews.jsx` gates Step to a paused existing run with another ordinary entry to reveal (not a trailing skipped entry); the shared Step control suppresses its callback while disabled. Do not add a separate reveal controller or a second Step button: `composer.step` renders Step beside Send. The optional details element form is `<main><AgentSlot /></main>`, not a second `AgentRunLayout`; `details` must not own a layout. `shellBar.extra` may supply `{ node, sheet }` (or a node), and remains ahead of the two destination controls. `shellBar.onReset` owns Start over in the Console header, as in the existing shell. `run` and `composer` are the same objects for both destinations: do not clear or reconstruct state on a view change.
 
-**Preset behavior conflict (2026-12-08):** this branch implements the requested **fill only, then Send** contract. `docs/specs/2026-12-08-console-then-details.md` on current `main` instead says preset click auto-submits. That wording is deliberately left unchanged here; the owner must resolve which behavior becomes standard before lab adoption. The optional `onFill` callback is therefore the only callback a preset invokes.
+**Preset behavior (owner update 2026-12-08):** a preset calls `onFill(text)`, publishes that controlled-field update, then calls `onAsk(text)` at once. Used presets stay highlighted and can run again; a typed message still requires Send. Supplying only `onFill` cannot run a preset: wire `onAsk` to the same existing Mock/Real engine as the composer. The controlled fill is committed before `onAsk` reads or records the message; the existing send path may then clear the composer as it does for a typed submission. See `docs/specs/2026-12-08-console-then-details.md`.
+
+Every Console has a title, explanation, four numbered steps and a collapsed **Understand the APIs** section. Supply accurate lab-specific `intro.steps` (exactly four) and `intro.apis` to replace the neutral generic defaults; do not invent a protocol or host the lab does not use. Activity entries expose distinct **Request** and **Response** disclosures; each persists while the other is open in the full-screen detail. Activity and Active Tokens have independent saved vertical sizes, each adjustable with a keyboard or the pointer, plus the existing horizontal splitters and collapse controls. Active Tokens reuses `TokensView` and `RawToken`; no lab-specific token viewer. Never add `overflow` or a fixed `max-height` to `.agentcol__dock` (the tall approval/panel content scrolls locally): either would hide **Jump to latest**.
 
 Mock fixture coverage and Real-mode rendering use recorded/stubbed hops only; the kit never invents a live hop or token. This PR does not perform a live-tenant check or adopt the shell into a lab.
 
