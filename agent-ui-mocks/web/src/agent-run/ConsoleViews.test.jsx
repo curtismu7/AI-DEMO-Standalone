@@ -153,12 +153,12 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
 
   test("Console keeps Start over and the recovery controls of a real persistent AgentColumn", () => {
     fixture({ agent: <AgentColumn agent={{ name: "Recovery agent" }} composer={{ kind: "chat", onSubmit: vi.fn() }} /> });
-    expect(screen.getByTestId("start-over")).toBeInTheDocument();
+    expect(screen.getByTestId("start-over")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Fold the agent" }));
     fireEvent.click(screen.getByRole("button", { name: "Show details" }));
     fireEvent.click(screen.getByRole("button", { name: "Console view" }));
     const restore = screen.getByRole("button", { name: /Show the agent — Recovery agent/ });
-    expect(getComputedStyle(restore.closest('[data-testid="agent-fold"]')).display).not.toBe("none");
+    expect(restore).toBeVisible();
     fireEvent.click(restore);
     expect(screen.getByTestId("agent-column")).toBeVisible();
   });
