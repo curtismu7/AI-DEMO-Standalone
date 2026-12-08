@@ -238,6 +238,12 @@ test('vendored means equal bytes: a same-named file in web/src/<pkg> with other 
   assert.equal(status(r, '24.css'), 'FAIL');
 });
 
+test('a kit file is exempt only when its bytes are pinned', () => {
+  const r = res(lab(({ dir }) => fs.appendFileSync(path.join(dir, 'web/src/agent-run/AgentColumn.jsx'), '\nexport function useTwoButtonScroll() {}\n')));
+  assert.equal(status(r, '27.gesture'), 'FAIL');
+  assert.ok(rows(r, '27.gesture').some((x) => x.status === 'FAIL' && x.where.startsWith('web/src/agent-run/AgentColumn.jsx:')));
+});
+
 test('25.css: a lab class that merely contains start-over is not the kit control', () => {
   assert.equal(status(res(lab(({ w }) => w('web/src/app.css', '.wizard-start-over { color: red; }\n'))), '25.css'), 'PASS');
 });
@@ -353,6 +359,8 @@ export default function App({ s }) {
   const both = lab28((x) => { kit(x); x.app(() => `import ShellBar from "./top-menu/ShellBar.jsx";\n${CV_APP}export const Extra = () => <ShellBar brand={{ mark: "X", name: "X" }} />;\n`); });
   assert.equal(status(both, '28.bar'), 'FAIL');
   assert.match(rows(both, '28.bar').find((r) => r.status === 'FAIL').msg, /second bar|ConsumerViews already/);
+  // The one kit ConsumerViews renders AgentRunLayout itself (criterion 29). A lab must not mount a second layout around its details slot.
+  assert.equal(status(viaViews, '24.layout'), 'PASS', JSON.stringify(rows(viaViews, '24.layout')));
 });
 
 test('28.extra: an allowlisted extra passes; a banned, unlisted, select or primary extra fails; children fail', () => {

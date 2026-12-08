@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ShellBar from "../top-menu/ShellBar.jsx";
 import AgentRunLayout from "./AgentRunLayout";
@@ -26,6 +26,8 @@ import "./consumer.css";
 //     details      (slot) => the lab's details page, with `slot` where the agent + evidence layout goes (an element is also accepted when it renders
 //                  <AgentSlot /> itself)
 //     overlays     sign-in, phone, mode notice: rendered in every view
+//     navigationRef optional ref: receives go("site" | "full" | "details"), for a lab control such as Open Approvals that must enter
+//                  details without finding or clicking a hidden view-switch DOM node. View state and its memory stay here; unknown views do nothing.
 //     story        auto Story (shared/story, spec docs/specs/2026-12-07-auto-story.md): { runHops() -> the hops of the run on screen, held (the run waits
 //                  at a hold), answerHold(approve) (Mock Play only), mode ('mock' | 'real' from /api/info; never the bar's default, and null means no Story), modeKnown (true
 //                  only once /api/info has answered: Story never starts before), overrides? }. Given, Story's Demo | Story control is top-menu
@@ -40,7 +42,7 @@ export function AgentSlot() {
   return <div className="ca-slot" ref={attach} data-testid="ca-agent-slot" />;
 }
 
-export default function ConsumerViews({ labId, site = {}, user, prompts = [], busy = false, onAsk, shellBar = {}, agent, layoutProps = {}, details, overlays = null, greeting, story = null }) {
+export default function ConsumerViews({ labId, site = {}, user, prompts = [], busy = false, onAsk, shellBar = {}, agent, layoutProps = {}, details, overlays = null, greeting, navigationRef, story = null }) {
   const [view, setView] = useStartView(labId);
   const back = useRef(view === "full" ? "full" : "site"); // the consumer look the visitor left for the details page
   const [open, setOpen] = useState(true);
@@ -51,7 +53,31 @@ export default function ConsumerViews({ labId, site = {}, user, prompts = [], bu
     el.style.display = "contents";
     return el;
   });
+  const root = useRef(null);
+  useEffect(() => {
+    const view = root.current;
+    const doc = view?.ownerDocument || document;
+    const win = doc.defaultView || window;
+    const bar = view?.previousElementSibling?.matches?.(".shell-bar") ? view.previousElementSibling : doc.querySelector(".shell-bar");
+    if (!bar) return undefined;
+    const place = () => {
+      const rect = bar.getBoundingClientRect();
+      const height = Math.max(0, Math.ceil(rect.height || bar.offsetHeight));
+      // The outgoing details page can leave the static header above the viewport. Reserve its height, not that scrolling position.
+      const bottom = Math.max(0, Math.ceil(rect.top)) + height;
+      if (bottom) doc.documentElement.style.setProperty("--ca-shell-bottom", `${bottom}px`);
+    };
+    place();
+    const observer = typeof win.ResizeObserver === "function" ? new win.ResizeObserver(place) : null;
+    observer?.observe(bar);
+    win.addEventListener("resize", place);
+    return () => { observer?.disconnect(); win.removeEventListener("resize", place); doc.documentElement.style.removeProperty("--ca-shell-bottom"); };
+  }, []);
   const put = useCallback((el) => { if (host && host.parentNode !== el) el.appendChild(host); }, [host]);
+  useEffect(() => {
+    // Returning from the long details document keeps the window's old scroll offset; the view opts out of Chrome's scroll anchoring.
+    if (view !== "details") root.current?.ownerDocument.defaultView?.scrollTo?.(0, 0);
+  }, [view]);
   const consumer = view !== "details";
   const known = promptSet(prompts);
   const ask = (text) => { if (busy || !onAsk) return; if (view === "site") setOpen(true); onAsk(text); };
@@ -60,6 +86,7 @@ export default function ConsumerViews({ labId, site = {}, user, prompts = [], bu
   askRef.current = ask;
   const askLatest = useCallback((text) => askRef.current(text), []);
   const go = (next) => { if (next === "details" && view !== "details") back.current = view; setView(next); };
+  if (navigationRef) navigationRef.current = go;
   const starter = <ConsumerStarter user={user} prompts={prompts} busy={busy} onPick={askLatest} greeting={greeting} />;
   const ctx = useMemo(() => ({ view, consumer, skin: SKIN[view], starter }), [view, consumer, user, prompts, busy, greeting]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -75,7 +102,7 @@ export default function ConsumerViews({ labId, site = {}, user, prompts = [], bu
   const ownSheet = own && typeof own === "object" && "sheet" in own ? own.sheet : null;
   const extra = {
     node: <>{ownNode}<ViewSwitch details={!consumer} onSwitch={toggle} title={title} /></>,
-    sheet: <>{ownSheet}<ViewSwitch details={!consumer} onSwitch={toggle} sheet /></>,
+    sheet: <>{ownSheet}<ViewSwitch details={!consumer} onSwitch={toggle} title={title} sheet /></>,
   };
   const slot = <AgentSlot />;
   // Auto Story drives these views through this interface only: a view switch is setView, never a re-run (criterion 29.1).
@@ -105,7 +132,7 @@ export default function ConsumerViews({ labId, site = {}, user, prompts = [], bu
     <ConsumerViewContext.Provider value={ctx}>
       <SlotAttach.Provider value={put}>
       <ShellBar {...shellBar} nav={nav} extra={extra} demoStory={story ? auto.demoStory : shellBar.demoStory} />
-      <div className="ca-view" data-ca-view={view} key={view}>{page}</div>
+      <div className="ca-view" data-ca-view={view} key={view} ref={root}>{page}</div>
       {host && createPortal(<AgentRunLayout {...layoutProps} labId={layoutProps.labId ?? labId} agent={agent} evidence={evidence} />, host)}
       {overlays}
       {auto.bar}

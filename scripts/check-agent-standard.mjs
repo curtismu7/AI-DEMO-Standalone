@@ -151,7 +151,7 @@ function findKitDir(files, kit) {
 // Vendored (left out of the lab-own scans): a file of a kit whose bytes a kit check judges (agent-run, evidence, diagram-kit,
 // diagram-kit/animation: the files of the current pin; top-menu: the files of TOP_MENU_FILES and TOP_MENU_FILES_28), or any file under
 // web/src/<pkg>/ that equals shared/<pkg>/ byte for byte. A same-named file with other bytes is the lab's own and is scanned.
-function vendoredSet(lab, files, kitDirs, meta) {
+function vendoredSet(lab, files, kitDirs, meta, history) {
   const set = new Set();
   const src = path.join(lab, 'web', 'src');
   const judged = new Map();
@@ -159,10 +159,16 @@ function vendoredSet(lab, files, kitDirs, meta) {
     if (!dir) continue;
     let names = [...new Set([...TOP_MENU_FILES, ...TOP_MENU_FILES_28])];
     if (kit !== 'top-menu') { try { names = [...parsePin(fs.readFileSync(path.join(meta, KITS[kit].pin), 'utf8')).keys()]; } catch { names = []; } }
-    for (const n of names) judged.set(path.join(dir, n), kit);
+    const mark = kit === 'agent-run' ? MARK_24 : kit === 'top-menu' ? MARK_27 : MARK_26;
+    const { list } = history.versions(KITS[kit].pin, mark);
+    for (const n of names) judged.set(path.join(dir, n), new Set(list.map((v) => v.files.get(n)).filter(Boolean)));
   }
   for (const f of files) {
-    if (judged.has(f)) { set.add(f); continue; }
+    const accepted = judged.get(f);
+    if (accepted) {
+      if (accepted.has(sha(f))) set.add(f);
+      continue;
+    }
     const r = path.relative(src, f).split(path.sep);
     if (r.length < 2 || r[0] === '..') continue;
     const twin = path.join(meta, 'shared', ...r);
@@ -306,7 +312,7 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
   if (!fs.existsSync(src)) return { lab: name, dir: lab, skipped: 'no web/src (no web UI, or not checked out)' };
   const files = walk(src);
   const kitDirs = Object.fromEntries(Object.keys(KITS).map((k) => [k, findKitDir(files, k)]));
-  const vendored = vendoredSet(lab, files, kitDirs, meta);
+  const vendored = vendoredSet(lab, files, kitDirs, meta, history);
   const own = files.filter((f) => !vendored.has(f) && !isTest(f));
   const ownJs = own.filter((f) => SRC_EXT.test(f)).map((f) => ({ f, text: fs.readFileSync(f, 'utf8') }));
   const ownCss = own.filter((f) => f.endsWith('.css')).map((f) => ({ f, text: fs.readFileSync(f, 'utf8') }));
@@ -324,9 +330,13 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
     const kit24 = kitVersionRow('24.kit', history, lab, kitDirs['agent-run'], 'agent-run', MARK_24);
     const layouts = tags('AgentRunLayout');
     const columns = tags('AgentColumn');
+    // ConsumerViews is the criterion-29 view adapter: it renders the kit's one AgentRunLayout around the agent and evidence.
+    // Accept that composition instead of making a lab mount a second, disconnected layout to satisfy this static check.
+    const consumerViews = tags('ConsumerViews');
     const r24 = [kit24,
       layouts.length ? { status: 'PASS', check: '24.layout', msg: 'renders the kit AgentRunLayout', where: `${rel(lab, layouts[0].f)}:${layouts[0].line}` }
-        : { status: 'FAIL', check: '24.layout', msg: 'no lab file renders <AgentRunLayout> imported from the kit: no resize, float, own window or Put back' },
+        : consumerViews.length ? { status: 'PASS', check: '24.layout', msg: 'renders the kit AgentRunLayout through ConsumerViews', where: `${rel(lab, consumerViews[0].f)}:${consumerViews[0].line}` }
+          : { status: 'FAIL', check: '24.layout', msg: 'no lab file renders <AgentRunLayout> or <ConsumerViews> imported from the kit: no resize, float, own window or Put back' },
       ...cssHits('24.css', CSS_24, 'lab CSS restyles the agent placement UI')];
     if (!r24.some((r) => r.check === '24.css')) r24.push({ status: 'PASS', check: '24.css', msg: 'no lab CSS on the placement UI' });
     // The kit's ConsumerViews imports ../story/useAutoStory.js (auto Story, A4): a lab that vendors agent-run without shared/story fails its build.

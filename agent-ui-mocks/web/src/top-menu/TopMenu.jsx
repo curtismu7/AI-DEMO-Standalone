@@ -283,6 +283,7 @@ export default function TopMenu({
   const verticalOpts = (vertical?.options || []).map((o) => (typeof o === "object" ? o : { id: o, label: o }));
   const extraNode = extra && typeof extra === "object" && "node" in extra ? extra.node : extra;
   const extraSheet = extra && typeof extra === "object" && "sheet" in extra ? extra.sheet : null;
+  // Like every built-in phone tool, the extra navigates with the sheet closed (the shared sheet overlays the page).
   const navItems = nav?.items || [];
   const signIn = showSignIn && signedIn;
 
@@ -450,7 +451,7 @@ export default function TopMenu({
               </div>
             </div>
           )}
-          <div className="sheet__tools">
+          <div className="sheet__tools" onClick={(ev) => { if (extraSheet && ev.target.closest("button, a")) setSheetOpen(false); }}>
             {present && <button type="button" className="tbtn" aria-pressed={present.active} data-testid="sheet-present" onClick={closeSheet(present.onToggle)}>{present.active ? "Exit present" : "Present"}</button>}
             {talkTrack && <button type="button" className="tbtn" aria-pressed={talkTrack.active} data-testid="sheet-talk-track" onClick={closeSheet(talkTrack.onToggle)}>Talk track</button>}
             {onReset && <button type="button" className="tbtn" data-testid="sheet-reset" onClick={closeSheet(onReset)}>Reset</button>}

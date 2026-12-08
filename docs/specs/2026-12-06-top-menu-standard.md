@@ -164,7 +164,7 @@ Breakpoints are the **bar's** width (container query `shell` on `.shell-bar`), n
 | Position | T6, between Reset and Help. |
 | 1600 / 1100 / 900 / 600 / 375 | Label / squeeze / icon / icon / sheet (TopMenu repeats it in the sheet from `extra.sheet`). |
 | Test id | the lab's own, prefixed `extra-`. |
-| Prop | `extra={{ node, sheet }}` (shape change: today `extra` is any node and is missing from the sheet). |
+| Prop | `extra={{ node, sheet }}`; a bare `node` remains supported for a row-only control. In the phone sheet, activating an extra button or link closes the sheet (after its own handler), as the built-in navigation tools do. |
 | Allowlist | **Workspace switch** (pingone-LAB, pingfederate-LAB, aeroguard): it changes what the whole lab talks to. Nothing else today. |
 | Moves out of the bar | Speed select (cedar-act-sub, pf-array-claims, pf-privilege-obo) to the view's walk-through controls (beside Prev/Next, as the Movie reel does); Quick checks / Quick Config (airguard, customer-agent) to the page; mcp-discovery's view switch to the page; privilege-a2a's Setup link into the locked Real tooltip and the mode modal; idjag-runner's runtime URL into About; `ModeToggle` (rate-limit, salesforce) deleted (T1 is the one mode control). |
 

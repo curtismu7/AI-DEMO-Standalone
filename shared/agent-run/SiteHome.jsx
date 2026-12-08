@@ -7,7 +7,8 @@ import { firstName } from "./ConsumerStarter";
 //   SiteHome({ site, user, prompts, busy, onAsk(text), onExpand(), open, onOpen(bool), children })
 //   site  { hero: { title, blurb }, section, cards: [{ id, title, sub, price?, cta, prompt }], trips?: { title, blurb, cta, prompt }, fine,
 //           assistant? }   (`nav` is read by ConsumerViews)
-// The panel sits below the header (height min(680px, 100dvh - 104px)), goes full screen below 600px, and closing it leaves a launcher. It traps no
+// The panel sits below the header (height min(680px, 100dvh - 104px)); below 600px it fills the remaining space without covering the ShellBar.
+// --ca-shell-bottom is observed by ConsumerViews for this panel and the full-page Back button. Closing the panel leaves a launcher. It traps no
 // wheel or pointer events, so the page-scroll gesture (criterion 27) works over it.
 const Icon = ({ d, size = 16 }) => (
   <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d={d} /></svg>
