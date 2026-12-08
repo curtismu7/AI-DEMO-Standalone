@@ -1,4 +1,4 @@
-> **SUPERSEDED IN PART (owner, 2026-12-08):** what this page says about a Console view, an Agent + Decision panel or a consumer view no longer applies. Labs open on Agent + Evidence: `docs/UI-STANDARD-START-HERE.md`.
+> **Current standard (owner, 2026-12-08):** every lab opens on the **Console**; **Show details** opens **Agent + Evidence** (`docs/specs/2026-12-08-console-then-details.md`). Where this page says otherwise about layout, the standard wins.
 
 # Top menu standard: one header bar for every lab
 
