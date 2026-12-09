@@ -1,6 +1,6 @@
 // Console first, then Show details opens the unchanged Agent + Evidence UI
 // (docs/specs/2026-12-08-console-then-details.md).
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { StrictMode, useCallback, useEffect, useMemo, useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import ConsoleViews, { nextConsoleStep, startConsoleViewOf } from "./ConsoleViews";
@@ -130,6 +130,23 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     expect(startConsoleViewOf("/console-test/", "classic", "")).toBe("console");
     sessionStorage.setItem("agentRun.console:/console-test/", "classic");
     expect(startConsoleViewOf("/console-test/", undefined, "")).toBe("console");
+  });
+
+  test("development StrictMode keeps the one portal host attached and removes it on real unmount", () => {
+    const { result, ...props } = fixture();
+    result.unmount();
+    const view = render(<StrictMode><ConsoleViews {...props} /></StrictMode>);
+    const host = document.querySelector(".ca-agent-host");
+    expect(host?.parentNode).toBe(screen.getByTestId("ca-agent-slot"));
+    expect(screen.getByTestId("one-agent")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Persistent draft"), { target: { value: "survives Strict Effects" } });
+    fireEvent.click(screen.getByRole("button", { name: "Show details" }));
+    expect(host?.parentNode).toBe(screen.getByTestId("ca-agent-slot"));
+    expect(screen.getByTestId("unchanged-details")).toContainElement(host);
+    expect(screen.getByLabelText("Persistent draft")).toHaveValue("survives Strict Effects");
+    expect(document.querySelectorAll(".ca-agent-host")).toHaveLength(1);
+    view.unmount();
+    expect(document.querySelector(".ca-agent-host")).toBeNull();
   });
 
   test("Show details and back preserve the agent and draft; only Details offers the outer Story control", () => {
