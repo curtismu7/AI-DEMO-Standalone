@@ -91,9 +91,10 @@
 .console-height-resize > span { display: block; width: 36px; height: 4px; border-top: 1px solid currentColor; border-bottom: 1px solid currentColor; }
 .console-height-resize:hover, .console-height-resize:focus-visible { color: var(--console-link); outline: 2px solid var(--console-link); outline-offset: -2px; }
 .console-height-resize[aria-disabled="true"] { cursor: default; }
-.console-diagram__canvas { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; height: 320px; }
+.console-diagram__canvas { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; height: 160px; }
 .console-diagram__canvas > .tp-canvas { height: auto; min-height: 0; }
-.console-flow-legend { margin-bottom: 8px; color: var(--console-muted); font-size: 12px; }
+.console-diagram__tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.console-flow-legend { min-width: 0; color: var(--console-muted); font-size: 12px; }
 .console-flow-legend > summary { width: fit-content; max-width: 100%; min-height: 32px; cursor: pointer; }
 .console-flow-legend > div { display: flex; flex-wrap: wrap; gap: 12px; padding: 6px 0 4px; }
 .console-flow-legend [data-kind] { display: inline-flex; align-items: center; gap: 5px; }
@@ -348,6 +349,7 @@
   .console-diagram .tp-node[data-console="true"] { max-width: 140px; padding-left: 2px; padding-right: 2px; }
   .console-diagram .tp-node[data-console="true"].dk-open { max-width: 300px; padding: 10px 14px; }
   .console-diagram .tp-node[data-console="true"] .tp-node__name { font-size: 12px; }
+  .console-diagram__tools .console-flow-legend > summary { max-width: 178px; }
   .console-title { font-size: 26px; }
   .console-summary { font-size: 14px; }
   .console-journey, .console-api-guide dl { grid-template-columns: minmax(0, 1fr); }

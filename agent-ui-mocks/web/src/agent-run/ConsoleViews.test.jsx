@@ -790,12 +790,12 @@ describe("Console flow, details and adjustable working widths", () => {
 
   test("the desktop diagram and Chat leave room for the composer while narrower views retain reading space", () => {
     fixture();
-    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "280");
+    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "160");
     expect(document.querySelector(".console-grid").style.getPropertyValue("--console-workspace-height")).toBe("440px");
     media.compact = true;
     cleanup();
     fixture();
-    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "360");
+    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "160");
     expect(screen.getByRole("separator", { name: "Resize Agent activity height" })).toHaveAttribute("aria-valuenow", "600");
   });
 
@@ -1162,15 +1162,27 @@ describe("Console flow, details and adjustable working widths", () => {
     }
   });
 
+  test("the compact diagram starts at 160px and its reset stays beside the legend", () => {
+    fixture();
+    const canvas = screen.getByTestId("console-diagram-canvas");
+    expect(canvas.style.height).toBe("160px");
+    expect(within(canvas.querySelector(".console-diagram__tools")).getByRole("button", { name: "Reset positions" })).toBeInTheDocument();
+    expect(canvas.querySelector(".console-diagram__tools .console-flow-legend")).toBeInTheDocument();
+    expect(canvas.querySelector(".tp-reset-panel")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show details" }));
+    expect(screen.getByTestId("details-evidence")).toBeInTheDocument();
+    expect(screen.getByTestId("details-evidence").querySelector(".console-diagram__tools")).toBeNull();
+  });
+
   test("the diagram resizes vertically and evidence panels collapse without remounting Chat", () => {
     const f = fixture();
     const agent = screen.getByTestId("one-agent");
     const height = screen.getByRole("separator", { name: "Diagram height" });
-    expect(screen.getByTestId("console-diagram-canvas").style.height).toBe("280px");
-    fireEvent.keyDown(height, { key: "ArrowUp" });
-    expect(height).toHaveAttribute("aria-valuenow", "240");
+    expect(screen.getByTestId("console-diagram-canvas").style.height).toBe("160px");
     fireEvent.keyDown(height, { key: "ArrowDown" });
-    expect(height).toHaveAttribute("aria-valuenow", "280");
+    expect(height).toHaveAttribute("aria-valuenow", "200");
+    fireEvent.keyDown(height, { key: "ArrowUp" });
+    expect(height).toHaveAttribute("aria-valuenow", "160");
     fireEvent.keyDown(height, { key: "End" });
     expect(height).toHaveAttribute("aria-valuenow", "720");
     fireEvent.keyDown(height, { key: "Home" });

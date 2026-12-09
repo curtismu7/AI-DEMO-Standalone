@@ -215,7 +215,8 @@ export function useEvidenceHeight(labId, panel, collapsed) {
 }
 
 export function useDiagramHeight() {
-  const [height, setHeight] = useState(useMediaQuery("(max-width: 1100px)") ? 360 : 280);
+  // The compact outer canvas includes the legend and controls, not just the graph renderer.
+  const [height, setHeight] = useState(160);
   const stopDrag = useRef(() => {});
   useEffect(() => () => stopDrag.current(), []);
   const resize = (next) => setHeight(Math.max(160, Math.min(720, Math.round(next))));
