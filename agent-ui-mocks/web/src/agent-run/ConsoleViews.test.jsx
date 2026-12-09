@@ -1931,6 +1931,26 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     root.remove();
   });
 
+  test.each([
+    ["horizontal", { x: 100, y: 80, width: 700, height: 0 }],
+    ["vertical", { x: 80, y: 100, width: 0, height: 700 }],
+  ])("a straight %s generic route contributes its SVG bounds to route-aware fitting", async (axis, svg) => {
+    const root = document.createElement("div");
+    Object.defineProperties(root, { clientWidth: { value: 400 }, clientHeight: { value: 400 } });
+    root.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    const node = document.createElement("div"); node.className = "react-flow__node";
+    node.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 40 }); root.append(node);
+    const route = document.createElementNS("http://www.w3.org/2000/svg", "path"); route.setAttribute("class", "react-flow__edge-path");
+    route.getBBox = vi.fn(() => svg); root.append(route);
+    expect(await fitConsoleRoutes(rf, root, { expectedPaths: 1, minZoom: 0.2 })).toBe(true);
+    const viewport = rf.setViewport.mock.calls.at(-1)[0];
+    expect(svg.x * viewport.zoom + viewport.x).toBeGreaterThanOrEqual(0);
+    expect(svg.y * viewport.zoom + viewport.y).toBeGreaterThanOrEqual(0);
+    expect((svg.x + svg.width) * viewport.zoom + viewport.x, JSON.stringify({ axis, svg, viewport })).toBeLessThanOrEqual(400);
+    expect((svg.y + svg.height) * viewport.zoom + viewport.y, JSON.stringify({ axis, svg, viewport })).toBeLessThanOrEqual(400);
+    root.remove();
+  });
+
   test("short fitting reserves Reset's fixed screen rectangle without changing ordinary padded bounds", async () => {
     const root = document.createElement("div");
     Object.defineProperties(root, { clientWidth: { value: 305 }, clientHeight: { value: 160 } });
