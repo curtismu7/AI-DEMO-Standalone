@@ -9,7 +9,7 @@ import { AgentSlot } from "./AgentSlot";
 import AgentColumn from "./AgentColumn";
 import AgentRunLayout from "./AgentRunLayout";
 import ShellBar from "../top-menu/ShellBar";
-import TopologyView, { compactConsoleLayout, compactRouteClear, consoleLegend, consoleRoute, diagramCaption, fitConsoleRoutes, phoneLabelAt, topologyForConsole, ConsoleRouteFit } from "./TopologyView";
+import TopologyView, { compactConsoleLayout, compactRouteClear, consoleLegend, consoleRoute, diagramCaption, diagramContentHeight, fitConsoleRoutes, graphWithRunHops, phoneLabelAt, topologyForConsole, ConsoleRouteFit } from "./TopologyView";
 import { tokensOf } from "./tokenChain";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -35,7 +35,7 @@ vi.mock("../diagram-kit/DiagramKit.jsx", () => ({
 }));
 vi.mock("../diagram-kit/diagramKit.js", async (importOriginal) => ({ ...await importOriginal(), DETOUR_SAG: 44, sidePoint: () => ({ x: 0, y: 0 }) }));
 vi.mock("./FlowView", () => ({ useContainerFit: () => ({ current: null }) }));
-vi.mock("./FlowControls", () => ({ useMediaQuery: (query) => query.includes("600px") ? media.phone : query.includes("max-width") ? media.compact : media.reduced }));
+vi.mock("./FlowControls", () => ({ useMediaQuery: (query) => query.includes("600px") ? media.phone : query.includes("min-width") ? !media.compact && !media.phone : query.includes("max-width") ? media.compact || media.phone : media.reduced }));
 
 const b64 = (value) => btoa(JSON.stringify(value)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const TOKEN = [b64({ alg: "HS256", typ: "JWT" }), b64({ iss: "https://mock.example", aud: "orders", sub: "casey" }), "made-up-signature"].join(".");
@@ -65,7 +65,7 @@ function fixture(overrides = {}) {
   const onSelect = vi.fn();
   const onFill = vi.fn();
   const props = {
-    labId: "/console-test/", prompts, busy: false, onAsk, onFill,
+    labId: "/console-test/", prompts, busy: false, onAsk, onFill, paired: false,
     agent: <Agent turns={turns} />, shellBar: { brand: { mark: "CT", name: "Console test" } },
     layoutProps: { onStartOver: vi.fn(), evidence: <aside data-testid="details-evidence">Evidence</aside> }, details: (slot) => <main data-testid="unchanged-details">Unchanged details{slot}</main>,
     run: { hops, shown: hops, live: { shown: hops, done: true, playing: false, stepForward }, selected: null, onSelect, onClose: vi.fn(), JsonView: Json, mode: "mock", runKey: "run-one" },
@@ -423,6 +423,36 @@ describe("Console optional props, held runs and neutral actors", () => {
     expectNeutral();
   });
 
+  test("returned hops replace neutral graph routes progressively, with aliases affecting geometry only", () => {
+    const graph = {
+      nodes: [{ id: "mockapi", label: "Sample API" }, { id: "pf", label: "Sample issuer" }, { id: "as", label: "Sample authorization server" }],
+      edges: [{ source: "mockapi", target: "pf" }, { source: "mockapi", target: "as" }],
+    };
+    const first = { n: 1, from: "bff", to: "idp", kind: "code-exchange", verdict: "ok", title: "Exchange" };
+    const second = { n: 2, from: "bff", to: "mcp-as", kind: "api-call", verdict: "ok", title: "Call" };
+    const f = fixture({ graph, actorAliases: { bff: "mockapi", idp: "pf", "mcp-as": "as" }, run: { hops: [], shown: [], live: { shown: [], done: false, playing: false }, runKey: "idle" } });
+    expect(screen.queryAllByTestId(/^dk-label-default-/)).toHaveLength(0);
+    expect(screen.getByTestId("console-edge-classes")).toHaveTextContent("hdefault-0");
+    f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, hops: [first, second], shown: [first], live: { shown: [first], done: false, playing: true }, runKey: "actual" }} />);
+    expect(screen.getByTestId("dk-label-h1")).toHaveAttribute("data-state", "complete");
+    expect(screen.queryByTestId("dk-label-h2")).toBeNull();
+    expect(screen.getByTestId("console-nodes")).toHaveTextContent("mockapi:0,0:seen");
+    expect(screen.getByTestId("console-nodes")).toHaveTextContent("pf:240,0:seen");
+    expect(screen.getByTestId("console-nodes")).toHaveTextContent("as:480,0:idle");
+    expect(screen.queryByTestId("dk-label-default-0")).toBeNull();
+    expect(screen.getByTestId("console-trace-1")).toBeInTheDocument();
+    expect(screen.queryByTestId("console-trace-2")).toBeNull();
+    const chain = graphWithRunHops({ nodes: [], edges: [{ source: "api", target: "pf" }] }, [first, second], { bff: "api", api: "mockapi", idp: "pf" }, true);
+    expect(chain.edges).toHaveLength(2);
+    expect(chain.edges[0]).toMatchObject({ source: "api", target: "pf", hop: first });
+    expect(chain.edges[1]).toMatchObject({ source: "api", target: "mcp-as", hop: second });
+    const returnedSelfEdge = graphWithRunHops({ nodes: [], edges: [{ source: "bff", target: "bff" }] }, [{ n: 4, from: "bff", to: "bff", verdict: "ok", title: "Self check" }]);
+    expect(returnedSelfEdge.edges).toHaveLength(1);
+    f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, hops: [first, second], shown: [first, second], live: { shown: [first, second], done: true, playing: false }, runKey: "actual" }} />);
+    expect(screen.getByTestId("console-nodes")).not.toHaveTextContent("idle");
+    expect(screen.getByTestId("console-trace-2")).toBeInTheDocument();
+  });
+
   test("actor-only and self-edge supplied graphs keep every actor neutral before a run", () => {
     for (const edges of [[], [{ source: "agent", target: "agent" }]]) {
       fixture({ graph: { nodes: [{ id: "browser", label: "Customer" }, { id: "agent", label: "One agent" }], edges }, run: { hops: [], shown: [], live: { shown: [], done: true, playing: false }, mode: "mock", runKey: "actors-only" } });
@@ -608,7 +638,7 @@ describe("Console route placement", () => {
   test("a desktop contract keeps the whole teaching intro compact without hiding any copy", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
     const compact = css.match(/@media \(min-width: 1101px\) \{([\s\S]*?)\n\}/)?.[1] || "";
-    expect(compact).toContain('grid-template-areas: "intro intro" "journey journey" "summary guide"');
+    expect(compact).toContain('grid-template-areas: "intro intro" "summary guide" "journey journey"');
     expect(compact).toContain("grid-template-columns: minmax(0, 1fr) minmax(300px, .75fr)");
     expect(compact).toContain(".console-journey { grid-area: journey; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 8px; }");
     expect(compact).toContain("font-size: 24px");
@@ -786,6 +816,40 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(consoleRoute({ kind: "agent-reply", from: "agent", to: "browser" }, true)).toEqual({ s: "l", t: "r", straight: true });
     expect(consoleRoute({ kind: "par", from: "agent", to: "idp" }, true)).toEqual({ s: "l", t: "r", straight: true });
     expect(consoleRoute({ kind: "code-exchange", from: "agent", to: "idp" }, true, steps)).toEqual({ s: "l", t: "t", straight: true });
+  });
+
+  test("paired desktop has Diagram + Chat above the four-track prompt/activity/token row", () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? 1400 : 0; });
+    const first = fixture({ paired: true, graph: { nodes: [{ id: "agent" }, { id: "mcp" }], edges: [{ source: "agent", target: "mcp" }] } });
+    const pair = screen.getByLabelText("Diagram and Chat workspace");
+    expect(within(pair).getByRole("region", { name: "Request flow" }).compareDocumentPosition(within(pair).getByRole("region", { name: "Chat" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const grid = document.querySelector(".console-grid");
+    expect(grid.style.gridTemplateColumns).toBe("260px 12px minmax(270px, 1fr) 12px minmax(270px, 1fr)");
+    expect(within(grid).getByRole("region", { name: "Preset prompts" }).compareDocumentPosition(within(grid).getByRole("region", { name: "Agent activity" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(grid).queryByRole("region", { name: "Chat" })).toBeNull();
+    expect(grid.querySelectorAll(":scope > section")).toHaveLength(3);
+    expect(grid.querySelectorAll(":scope > .console-resize")).toHaveLength(1);
+    first.result.unmount();
+    const legacy = fixture({ paired: false });
+    expect(document.querySelector(".console-grid").style.gridTemplateColumns).toBe("260px 12px minmax(240px, 3fr) 12px minmax(220px, 1fr) 12px minmax(220px, 1fr)");
+    legacy.result.unmount();
+  });
+
+  test("the default diagram height comes from complete generic route bounds and remains adjustable", () => {
+    const oneRow = diagramContentHeight(compactConsoleLayout(["agent", "mcp"]), []);
+    const twoRows = diagramContentHeight(compactConsoleLayout(["browser", "agent", "idp", "api"], true), []);
+    expect(oneRow).toBeGreaterThanOrEqual(160);
+    expect(twoRows).toBeGreaterThan(oneRow);
+    expect(diagramContentHeight(compactConsoleLayout(["agent", "mcp"]), [{ from: "agent", to: "mcp" }])).toBeLessThanOrEqual(420);
+    const { result, ...props } = fixture({ paired: true, graph: { nodes: [{ id: "agent" }, { id: "mcp" }], edges: [{ source: "agent", target: "mcp" }] } });
+    const height = screen.getByRole("separator", { name: "Diagram height" });
+    expect(Number(height.getAttribute("aria-valuenow"))).toBe(diagramContentHeight({ agent: { x: 0, y: 0 }, mcp: { x: 240, y: 0 } }, []));
+    fireEvent.keyDown(height, { key: "ArrowDown" });
+    expect(Number(height.getAttribute("aria-valuenow"))).toBe(Math.min(720, diagramContentHeight({ agent: { x: 0, y: 0 }, mcp: { x: 240, y: 0 } }, []) + 40));
+    media.compact = true;
+    result.rerender(<ConsoleViews {...props} agent={props.agent} />);
+    expect(screen.queryByLabelText("Diagram and Chat workspace")).toBeNull();
+    expect(screen.getByRole("region", { name: "Chat" }).compareDocumentPosition(screen.getByRole("region", { name: "Request flow" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   test("the desktop diagram and Chat leave room for the composer while narrower views retain reading space", () => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Background, BackgroundVariant, BaseEdge, Controls, getStraightPath, getViewportForBounds, Handle, MarkerType, Panel, Position, ReactFlow, ReactFlowProvider, useNodesInitialized, useNodesState, useReactFlow, useUpdateNodeInternals } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { ArrowNoLabel, EdgeLabels, FitOpen, Passport, PassportActions } from "../diagram-kit/DiagramKit.jsx";
@@ -245,29 +245,44 @@ const consoleStroke = (hop, compact = false) => ["deny", "error"].includes(hop?.
     : laneStroke(["poppy-discovery", "poppy-session-call"].includes(hop?.kind) ? "api" : compact && hop?.kind === "par" ? "idp" : hop?.from);
 
 // A supplied diagram has its own edge ids, but its passport still needs the actual run's request/response records.
-export function graphWithRunHops(graph, hops) {
+export function graphWithRunHops(graph, hops, actorAliases = {}, futureEdges = false) {
   if (!graph) return graph;
   const steps = hops.filter((h) => h.from !== h.to && h.verdict !== "skip");
   const available = new Set(steps);
   // h<n> wins; the remaining edges take the next unused hop on their route in run order, even when the graph is drawn in another order.
   const joined = graph.edges.map((edge) => {
     const byId = steps.find((h) => edge.id && `h${h.n}` === edge.id);
-    const byRoute = steps.find((h) => available.has(h) && h.from === edge.source && h.to === edge.target);
-    const hop = byId || byRoute || edge.hop;
-    available.delete(hop);
-    return { ...edge, hop };
+    const byRoute = steps.find((h) => available.has(h) && (actorAliases[h.from] || h.from) === edge.source && (actorAliases[h.to] || h.to) === edge.target);
+    const hop = byId || (futureEdges ? byRoute : byRoute || edge.hop);
+    if (hop) available.delete(hop);
+    return futureEdges ? { ...edge, hop } : { ...edge, hop: hop || edge.hop };
   });
+  // Console adds a supplied absent route only once the run reveals it. Ordinary Evidence geometry
+  // retains its complete supplied graph, including neutral routes it authored.
+  for (const hop of available) joined.push({ source: actorAliases[hop.from] || hop.from, target: actorAliases[hop.to] || hop.to, hop });
   return { ...graph, edges: joined };
 }
 
-function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges = false, fitRoutes = false, poppyFlow = false, explain = null }) {
+// Fit the complete route bounds, not only node boxes: reply and detour corridors can extend above or below actors.
+export function diagramContentHeight(positions = {}, hops = [], compact = false, phone = false, poppyFlow = false) {
+  const points = Object.values(positions).filter(Boolean);
+  if (!points.length) return 160;
+  const rows = [...new Set(points.map((point) => point.y))].sort((a, b) => a - b).map((y, row) => ({ y, height: Math.max(...points.filter((point) => point.y === y).map((point) => point.height ?? (row ? 96 : 80))) }));
+  const steps = hops.filter((hop) => hop && hop.from !== hop.to && hop.verdict !== "skip");
+  const routes = steps.map((hop, index) => consoleRoute(hop, compact, steps.slice(0, index + 1), phone, poppyFlow) || routeArrows(steps.slice(0, index + 1), positions)[index]);
+  const low = Math.max(...points.map((point) => point.y + (point.height ?? 80)), ...routes.flatMap((route, index) => route.s === "b" || route.t === "b" ? [Math.max(positions[steps[index].from]?.y ?? 0, positions[steps[index].to]?.y ?? 0) + (route.sag ?? 0) + 36] : []), 0);
+  const high = Math.min(...points.map((point) => point.y), ...routes.flatMap((route, index) => route.s === "t" || route.t === "t" ? [Math.min(positions[steps[index].from]?.y ?? 0, positions[steps[index].to]?.y ?? 0) - (route.sag ?? 0) - 36] : []), 0);
+  return Math.max(160, Math.min(420, Math.ceil(low - high + 36)));
+}
+
+function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView, futureEdges = false, fitRoutes = false, poppyFlow = false, explain = null, onGeometryChange = null }) {
   const [open, setOpen] = useState(null);
   const flow = useReactFlow();
   const canvasRoot = useRef(null);
   const fitSequence = useRef(0);
   const routeCount = useRef(0);
   const routeKey = useRef("");
-  const compact = fitRoutes && useMediaQuery("(max-width: 900px)");
+  const compact = fitRoutes && useMediaQuery("(max-width: 1100px)");
   const phone = fitRoutes && useMediaQuery("(max-width: 600px)");
   const fit = useCallback(async (options = {}) => {
     if (!fitRoutes) return flow.fitView(options);
@@ -286,25 +301,29 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
   }, [fitRoutes, flow.fitView, flow, compact, phone]);
   const canvas = useContainerFit(fit);
   const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
-  const cast = useMemo(() => actorsIn(hops), [hops]);
-  const steps = useMemo(() => hops.filter((h) => h.from !== h.to && h.verdict !== "skip"), [hops]);
+  const aliased = useMemo(() => hops.map((hop) => ({ ...hop, from: actorAliases?.[hop.from] || hop.from, to: actorAliases?.[hop.to] || hop.to })), [hops, actorAliases]);
+  const cast = useMemo(() => actorsIn(aliased), [aliased]);
+  const steps = useMemo(() => aliased.filter((h) => h.from !== h.to && h.verdict !== "skip"), [aliased]);
   // Only generic two-actor runs use operation labels (tools/list etc.). Other labs' narrative
   // labels belong to evidence, not multi-actor captions (delegation consent, token exchanges).
   const shortHopLabels = !graph && new Set(steps.flatMap((h) => [h.from, h.to])).size === 2;
   const g = useMemo(() => {
-    const base = graphWithRunHops(graph, hops) || {
-      nodes: cast.map((id) => ({ id, label: actorOf(id, ranReal(hops, id)).label, group: actorOf(id).lane })),
-      edges: hops.filter((h) => h.from !== h.to && h.verdict !== "skip").map((h) => ({ source: h.from, target: h.to, label: `${h.n}. ${fitRoutes ? diagramCaption(h, shortHopLabels) : h.title}`, hop: h })),
+    // Join original engine names through the alias map exactly once. `aliased` is the visual/evidence
+    // mapping for the Canvas; passing it back through the map would incorrectly chain a→b→c.
+    const base = graphWithRunHops(graph, hops, actorAliases, futureEdges) || {
+      nodes: cast.map((id) => ({ id, label: actorOf(id, ranReal(aliased, id)).label, group: actorOf(id).lane })),
+      edges: aliased.filter((h) => h.from !== h.to && h.verdict !== "skip").map((h) => ({ source: h.from, target: h.to, label: `${h.n}. ${fitRoutes ? diagramCaption(h, shortHopLabels) : h.title}`, hop: h })),
     };
     return base;
-  }, [graph, cast, hops, fitRoutes, shortHopLabels]);
+  }, [graph, hops, actorAliases, futureEdges, cast, aliased, fitRoutes, shortHopLabels]);
   // A future edge can describe geometry, but its request/response and labels are not evidence until its hop is shown.
   const passportGraph = futureEdges ? { ...g, edges: g.edges.map((edge) => ({ ...edge, hop: shown.some((s) => s.n === edge.hop?.n) ? edge.hop : null, label: shown.some((s) => s.n === edge.hop?.n) ? edge.label : null })) } : g;
-  const supplied = g.nodes.some((n) => n.x != null && n.y != null);
+  const supplied = !fitRoutes && g.nodes.some((n) => n.x != null && n.y != null);
   const elkKey = `${g.nodes.map((n) => n.id).join("\0")}|${pairsOf(g.edges).map((e) => `${e.source}>${e.target}`).join(" ")}`;
   const placeAll = () => {
     const auto = fitRoutes ? compactConsoleLayout(g.nodes.map((n) => n.id), compact, phone, poppyFlow) : LAYOUTS.get(elkKey) || layout(g.nodes.map((n) => n.id));
-    return Object.fromEntries(g.nodes.map((n) => [n.id, n.x != null && n.y != null ? { x: n.x, y: n.y } : auto[n.id]]));
+    // Console derives compact positions from actor order and topology; Details retains absolute source positions.
+    return Object.fromEntries(g.nodes.map((n) => [n.id, fitRoutes ? auto[n.id] : n.x != null && n.y != null ? { x: n.x, y: n.y } : auto[n.id]]));
   };
   const positions = useMemo(placeAll, [g, compact, phone, poppyFlow]); // eslint-disable-line react-hooks/exhaustive-deps
   const initialNodes = useMemo(() => g.nodes.map((n) => ({
@@ -357,6 +376,8 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
     requestAnimationFrame(() => fitView({ ...FIT, duration: reduced ? 0 : 300 }));
   };
   const livePositions = Object.fromEntries(flowNodes.map((node) => [node.id, node.position]));
+  const geometryKey = `${g.nodes.map((node) => node.id).join("\0")}|${positions && JSON.stringify(positions)}|${compact}|${phone}`;
+  useLayoutEffect(() => { if (graph) onGeometryChange?.(diagramContentHeight(positions, g.edges.map((edge) => edge.hop || { from: edge.source, to: edge.target }), compact, phone, poppyFlow)); }, [geometryKey, onGeometryChange]); // eslint-disable-line react-hooks/exhaustive-deps -- publish one generic layout result
   const sel = hops.find((h) => h.n === selected);
 
   // Live drawing (owner, 2026-12-06): an arrow appears only once its step has happened, the newest step is lit and animated while nothing is
@@ -374,9 +395,14 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
     data: { ...node.data, id: node.id, explanation: explain?.(node.id), label: (fitRoutes ? consoleActorLabel(node.id, ranReal(hops, node.id), Boolean(graph), poppyFlow) : null) ?? g.nodes.find((n) => n.id === node.id)?.label ?? node.data.label, console: fitRoutes ? "true" : undefined, sub: fitRoutes ? g.nodes.find((n) => n.id === node.id)?.sub ?? consoleActorRole(node.id, poppyFlow) : undefined, lane: laneStroke(node.id), laneName: laneOf(node.id), on: !!sel && (sel.from === node.id || sel.to === node.id), state: deniedAt === node.id ? "deny" : !reached.has(node.id) ? "idle" : undefined, refused: deniedAt === node.id, main: fitRoutes && node.id === "agent", endpoint: fitRoutes && ["api", "mcp", "llm"].includes(node.id), toggle: () => setOpen((o) => (o === node.id ? null : node.id)), passport: node.id === open ? boxPassport(passportGraph, node.id) : null, JsonView },
   }));
   const grouped = fitRoutes && !graph ? groupConsoleRoutes(hops) : null;
+  // Supplied routes stay visible in graph order. A matching revealed hop replaces its neutral
+  // route; hidden future hops have no edge, label, passport or selectable outcome.
+  const suppliedDrawn = fitRoutes && graph
+    ? g.edges.filter((edge) => edge.source !== edge.target && (!futureEdges || !edge.hop || seenSet.has(edge.hop.n))).map((edge, index) => ({ h: edge.hop || { n: `default-${index}`, from: edge.source, to: edge.target, title: "", kind: "" }, i: edge.hop ? hops.findIndex((hop) => hop.n === edge.hop.n) : -1 }))
+    : null;
   // Use the group's first hop for geometry and identity, never the latest hop's number: a later
   // reveal cannot add a new arrow or move an already painted request corridor.
-  const drawn = grouped || (futureEdges ? steps.map((h, i) => ({ h, i })) : steps.map((h, i) => ({ h, i })).filter(({ h }) => seenSet.has(h.n)));
+  const drawn = suppliedDrawn || grouped || (futureEdges ? steps.map((h, i) => ({ h, i })) : steps.map((h, i) => ({ h, i })).filter(({ h }) => seenSet.has(h.n)));
   const drawnForLayout = futureEdges ? steps.filter((h) => seenSet.has(h.n)) : drawn.map(({ h }) => h);
   drawnCount.current = drawnForLayout.length;
   // React Flow can measure a box's connection points before the box is laid out and then never again, and an arrow to a box with no measured
@@ -420,7 +446,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
     const summary = captions.length === 1 && commonKind && shownHops[0].kind === "request" ? `${shownHops.length} calls` : captions.length === 1 && commonKind && shownHops[0].kind === "response" ? `${shownHops.length} responses` : captions.join(" / ");
     const text = !shownHops.length ? "" : repeated ? `${summary} · steps ${shownHops.map((hop) => hop.n).join(", ")}` : fitRoutes ? diagramCaption(h, shortHopLabels) : `${h.n}. ${h.title}`;
     const visualHop = shownHops.find((hop) => ["deny", "error"].includes(hop.verdict)) || shownHops.find((hop) => ["held", "obligation"].includes(hop.verdict)) || h;
-    return { id: `h${h.n}`, text, source: h.from, target: h.to, sourceHandle: edges[k].sourceHandle, targetHandle: edges[k].targetHandle, sag: routes[k].sag, active: (!futureEdges || revealedHops.length > 0) && (groupHops || [h]).some((hop) => nowN === hop.n), dim: futureEdges && !revealedHops.length, style: { "--lane": futureEdges && !revealedHops.length ? "var(--console-unused-edge)" : fitRoutes ? consoleStroke(visualHop, compact) : stepStroke(visualHop) }, at: phone && fitRoutes && !repeated ? phoneLabelAt(h, steps, supplied, poppyFlow) : undefined, prefer: routes[k].sag ? 0 : isReply(steps, i) ? 16 : hasReply(steps, i) ? -16 : 0 };
+    return { id: `h${h.n}`, text, source: h.from, target: h.to, sourceHandle: edges[k].sourceHandle, targetHandle: edges[k].targetHandle, sag: routes[k].sag, active: (!futureEdges || revealedHops.length > 0) && (groupHops || [h]).some((hop) => nowN === hop.n), dim: futureEdges && !revealedHops.length, style: { "--lane": futureEdges && !revealedHops.length ? "var(--console-unused-edge)" : fitRoutes ? consoleStroke(visualHop, compact) : stepStroke(visualHop) }, at: phone && fitRoutes && !repeated ? phoneLabelAt(h, steps, supplied, poppyFlow) : undefined, prefer: routes[k].sag ? 0 : isReply(steps, Math.max(0, i)) ? 16 : hasReply(steps, Math.max(0, i)) ? -16 : 0 };
   });
   const actions = useMemo(() => ({
     open: (id) => setOpen(id), close: () => setOpen(null),
@@ -593,11 +619,8 @@ export function centerCompactPaths(positions, hops) {
 }
 
 export default function TopologyView({ runKey = 0, ...props }) {
-  // A supplied Console graph is geometry, not evidence. Give its routes blank, idle hops so
-  // the actors and connecting path can be drawn before a run without manufacturing outcomes.
-  const graphHops = !props.hops.length && props.futureEdges && props.graph?.nodes?.length
-    ? props.graph.edges.filter((edge) => edge.source !== edge.target).map((edge, i) => ({ n: `default-${i}`, from: edge.source, to: edge.target, title: "", kind: "" }))
-    : props.hops;
-  if (!graphHops.length && !props.graph?.nodes?.length) return <p className="empty-state" data-testid="topology-empty">Run a use case to draw who talks to whom.</p>;
-  return <ReactFlowProvider key={runKey}><Canvas {...props} hops={graphHops} shown={props.hops.length ? props.shown : []} onSelect={props.hops.length ? props.onSelect : undefined} /></ReactFlowProvider>;
+  // Supplied graph routes are geometry, not synthetic hops. Matching returned hops replace
+  // their neutral edges as they are revealed; unmatched and unrevealed routes stay inert.
+  if (!props.hops.length && !props.graph?.nodes?.length) return <p className="empty-state" data-testid="topology-empty">Run a use case to draw who talks to whom.</p>;
+  return <ReactFlowProvider key={runKey}><Canvas {...props} /></ReactFlowProvider>;
 }

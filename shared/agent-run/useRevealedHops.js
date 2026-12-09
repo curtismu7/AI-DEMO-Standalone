@@ -59,10 +59,10 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runKey]);
 
-  // The same run, new hops: a hold that was answered carries on from where it stopped.
+  // The same run, new hops: an adapter response schedules its paced reveal; an answered hold carries on.
   useEffect(() => {
     if (justReset.current) { justReset.current = false; return; }
-    if (!paused.current || held) return;
+    if ((!paused.current && revealed === 0) || held) return;
     paused.current = false;
     if (instant()) { const h = holdAt(hops.slice(revealed)); setRevealed(h >= 0 ? revealed + h + 1 : hops.length); paused.current = h >= 0; return; }
     if (revealed < hops.length) setPlaying(true);

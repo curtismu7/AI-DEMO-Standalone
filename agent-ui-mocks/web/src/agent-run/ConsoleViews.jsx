@@ -117,7 +117,7 @@ function ConsoleIntro({ intro }) {
   </header>;
 }
 
-function Console({ prompts = [], busy = false, onFill, onAsk, agent, labId, run, graph, intro, poppyFlow = false, usedPrompts = [] }) {
+function Console({ prompts = [], busy = false, onFill, onAsk, agent, labId, run, graph, actorAliases, intro, paired, poppyFlow = false, usedPrompts = [] }) {
   const hops = run?.hops || [];
   // An explicit error outranks residual hops from the previous request; explicit false means evidence is deferred.
   // Hide prepared diagram/evidence until that request succeeds; legacy consumers supply neither field.
@@ -140,8 +140,10 @@ function Console({ prompts = [], busy = false, onFill, onAsk, agent, labId, run,
   // oversized parked content scrolls rather than determining this floor.
   // Saved/larger evidence still takes its requested height; the compact intro keeps Send above the fold.
   const workspaceHeight = Math.max(rowHeight, agent ? 440 : 44);
-  const sizing = useConsoleWidths(labId, { traceCollapsed, tokensCollapsed });
-  const diagram = useDiagramHeight();
+  // Hooks are not conditional: media-query results choose the workspace without remounting the lab's agent.
+  const pairWorkspace = paired && Boolean(agent) && useMediaQuery("(min-width: 1101px)");
+  const sizing = useConsoleWidths(labId, { traceCollapsed, tokensCollapsed, includeChat: !paired });
+  const diagram = useDiagramHeight(pairWorkspace ? 160 : 280, !pairWorkspace && !graph);
   // Every advertised height is the actual canvas height; fitting owns readability at the 160px minimum.
   const [traceExpanded, setTraceExpanded] = useState(null);
   const [expanded, setExpanded] = useState(null); // { kind, id }
@@ -195,23 +197,31 @@ function Console({ prompts = [], busy = false, onFill, onAsk, agent, labId, run,
   const used = new Set(usedPrompts.map(norm));
   const explain = typeof intro?.step === "function" ? intro.step : () => null;
   const popToken = selectedToken && <TokensView shown={evidenceHops} selectedTokenId={selectedToken.id} onSelectToken={selectTokenId} selected={selectedToken.seen[0]?.n} onSelect={selectTokenStep} JsonView={run?.JsonView} expectAct={run?.expectAct} />;
+  const diagramPanel = <section className="console-diagram console-card" aria-label="Request flow">
+    <h2 className="console-label">How your agent works</h2>
+    {refusal && <p className="console-refusal" role="status" data-testid="console-refusal"><strong>Refused at {refusal.hop.to}</strong>: {refusal.reason}</p>}
+    {!!hops.length && !evidenceUnavailable && (() => { const p = runProgress({ hops, shown, decision: run?.decision }); return <p className="sr-only" role="status" data-testid="console-progress-status" data-state={p.state}>{p.accessible}</p>; })()}
+    <div className="console-diagram__canvas" data-testid="console-diagram-canvas" style={{ height: diagram.height }}>
+      {(hops.length || graph?.nodes?.length) && !evidenceUnavailable ? <TopologyView hops={hops} shown={shown} selected={run?.selected} onSelect={select} graph={graph} actorAliases={actorAliases} JsonView={run?.JsonView} runKey={run?.runKey} futureEdges fitRoutes poppyFlow={poppyFlow} explain={intro?.node} onGeometryChange={diagram.onMeasure} />
+        : evidenceUnavailable ? evidenceState("Reading the run’s evidence. The request flow will appear when it is ready.")
+          : <p className="console-empty" data-testid="console-empty-run">Ask the agent a question. Only the steps the run actually reports will appear here.</p>}
+      {!hops.length && graph?.nodes?.length && !evidenceUnavailable && <p className="console-empty" data-testid="console-empty-run">Ask the agent a question. Only the steps the run actually reports will appear here.</p>}
+    </div>
+    <div className="console-diagram__resize" role="separator" tabIndex={0} aria-label="Diagram height" aria-orientation="horizontal" aria-valuemin={160} aria-valuemax={720} aria-valuenow={diagram.height} aria-valuetext={`${diagram.height} pixel diagram height`} title="Drag or use arrow keys to resize; double-click for fitted height" onKeyDown={diagram.onKeyDown} onPointerDown={diagram.onPointerDown} onDoubleClick={diagram.onDoubleClick}><span aria-hidden="true" /></div>
+  </section>;
+  const chatPanel = <section className={`console-chat${sizing.includesChat ? " console-grid__chat" : " console-card"}`} aria-label="Chat">
+    <div className="console-chat__head"><h2 className="console-label">Chat</h2><span className="console-chat__hint">Send runs the message. Step reveals one entry.</span></div>
+    {agent}
+  </section>;
   return (
     <>
     <main className="console-view" id="main" data-testid="console-view">
       <ConsoleIntro intro={intro} />
-      <section className="console-diagram console-card" aria-label="Request flow">
-        <h2 className="console-label">How your agent works</h2>
-        {refusal && <p className="console-refusal" role="status" data-testid="console-refusal"><strong>Refused at {refusal.hop.to}</strong>: {refusal.reason}</p>}
-        {!!hops.length && !evidenceUnavailable && (() => { const p = runProgress({ hops, shown, decision: run?.decision }); return <p className="sr-only" role="status" data-testid="console-progress-status" data-state={p.state}>{p.accessible}</p>; })()}
-        <div className="console-diagram__canvas" data-testid="console-diagram-canvas" style={{ height: diagram.height }}>
-          {(hops.length || graph?.nodes?.length) && !evidenceUnavailable ? <TopologyView hops={hops} shown={shown} selected={run?.selected} onSelect={select} graph={graph} JsonView={run?.JsonView} runKey={run?.runKey} futureEdges fitRoutes poppyFlow={poppyFlow} explain={intro?.node} />
-            : evidenceUnavailable ? evidenceState("Reading the run’s evidence. The request flow will appear when it is ready.")
-              : <p className="console-empty" data-testid="console-empty-run">Ask the agent a question. Only the steps the run actually reports will appear here.</p>}
-          {!hops.length && graph?.nodes?.length && !evidenceUnavailable && <p className="console-empty" data-testid="console-empty-run">Ask the agent a question. Only the steps the run actually reports will appear here.</p>}
-        </div>
-        <div className="console-diagram__resize" role="separator" tabIndex={0} aria-label="Diagram height" aria-orientation="horizontal" aria-valuemin={160} aria-valuemax={720} aria-valuenow={diagram.height} aria-valuetext={`${diagram.height} pixel diagram height`} title="Drag or use arrow keys to resize the diagram" onKeyDown={diagram.onKeyDown} onPointerDown={diagram.onPointerDown}><span aria-hidden="true" /></div>
-      </section>
-      <section className="console-grid console-card" ref={sizing.grid} style={sizing.wide ? { gridTemplateColumns: sizing.template, "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px` } : { "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px` }} data-seven-tracks={sizing.wide ? "" : undefined} aria-label="Agent run console">
+      {pairWorkspace && <div className="console-pair" aria-label="Diagram and Chat workspace">{diagramPanel}{chatPanel}</div>}
+      {!paired && diagramPanel}
+      {paired && !pairWorkspace && chatPanel}
+      {paired && !pairWorkspace && diagramPanel}
+      <section className="console-grid console-card" ref={sizing.grid} style={sizing.wide ? { gridTemplateColumns: sizing.template, "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px` } : { "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px` }} data-chat-tracks={sizing.includesChat ? "" : undefined} data-seven-tracks={sizing.wide && sizing.includesChat ? "" : undefined} aria-label="Agent run console">
         <section className="console-prompts console-side" aria-label="Preset prompts">
           <h2 className="console-label">Preset prompts</h2>
           {categories.length > 1 && <label className="console-category-select"><span className="console-label">Category</span><select aria-label="Category" value={category} onChange={(e) => setSelectedCategory(e.target.value)}>{categories.map((name) => <option value={name} key={name}>{name}</option>)}</select></label>}
@@ -228,10 +238,7 @@ function Console({ prompts = [], busy = false, onFill, onAsk, agent, labId, run,
           </div>
         </section>
         {sizing.handles.chat && <div {...sizing.handles.chat}><span /></div>}
-        <section className="console-grid__chat console-chat" aria-label="Chat">
-          <div className="console-chat__head"><h2 className="console-label">Chat</h2><span className="console-chat__hint">Send runs the message. Step reveals one entry.</span></div>
-          {agent}
-        </section>
+        {!paired && sizing.includesChat && chatPanel}
         <EvidencePanel name="Agent activity" className="console-trace" collapsed={traceCollapsed} onToggle={() => setTraceCollapsed((value) => !value)} height={traceHeight.height}>{(collapsed, toggle, bodyId) => <>
           <h2 className="console-label"><span className="console-label__title">Agent activity</span>{toggle}</h2>
           {!collapsed && <div id={bodyId} className="console-panel-body">
@@ -278,7 +285,7 @@ export default function ConsoleViews(props) {
   return <ConsoleFrame {...props} />;
 }
 
-function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, onFill, onAsk, shellBar = {}, agent, layoutProps = {}, details, overlays, run, graph, intro, poppyFlow = false, externalHeader = false, onViewChange = null }) {
+function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, onFill, onAsk, shellBar = {}, agent, layoutProps = {}, details, overlays, run, graph, actorAliases, intro, paired = true, poppyFlow = false, externalHeader = false, onViewChange = null }) {
   const [view, go] = useConsoleView(labId);
   const [host] = useState(() => {
     if (typeof document === "undefined") return null;
@@ -312,7 +319,7 @@ function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, onFill, onAsk, s
     <AgentSlotProvider value={attach}>
       {!externalHeader && <ShellBar {...brandedShell} extra={extra} />}
       <div className="ca-view" data-ca-view={view}>
-        {view === "console" ? <Console prompts={prompts} usedPrompts={usedPrompts} busy={busy} onFill={onFill} onAsk={onAsk} labId={labId} agent={slot} run={run} graph={graph} intro={intro} poppyFlow={poppyFlow} />
+        {view === "console" ? <Console prompts={prompts} usedPrompts={usedPrompts} busy={busy} onFill={onFill} onAsk={onAsk} labId={labId} agent={slot} run={run} graph={graph} actorAliases={actorAliases} intro={intro} paired={paired} poppyFlow={poppyFlow} />
           : (typeof details === "function" ? details(slot) : details)}
       </div>
       {host && createPortal(layout, host)}

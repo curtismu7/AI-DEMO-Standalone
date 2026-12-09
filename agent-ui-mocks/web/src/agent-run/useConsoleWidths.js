@@ -4,6 +4,7 @@ import { useMediaQuery } from "./FlowControls";
 export const consoleWidthsKey = (labId) => `agentRun.console-widths:${labId}`;
 const MIN_CHAT = 240;
 const MIN_EVIDENCE = 220;
+const MIN_PAIRED_EVIDENCE = 270;
 const PROMPT_WIDTH = 260;
 const SEPARATORS = 36;
 const MIN_ROW = PROMPT_WIDTH + SEPARATORS + MIN_CHAT + MIN_EVIDENCE * 2;
@@ -27,7 +28,7 @@ function bounds(total, share) {
   return { evidence, min, max, share: Math.min(max, Math.max(min, share)) };
 }
 
-export default function useConsoleWidths(labId, { traceCollapsed = false, tokensCollapsed = false } = {}) {
+export default function useConsoleWidths(labId, { traceCollapsed = false, tokensCollapsed = false, includeChat = true } = {}) {
   const key = consoleWidthsKey(labId);
   const [widths, setWidths] = useState(() => readWidths(key));
   const [total, setTotal] = useState(1180);
@@ -58,13 +59,13 @@ export default function useConsoleWidths(labId, { traceCollapsed = false, tokens
   // Match the viewport stack boundary: a narrower grid still owns its seven tracks
   // until that query stacks them. Otherwise 1101–1165px gets the fixed fallback
   // columns without desktop placement, putting evidence on splitter tracks.
-  const wide = total >= MIN_ROW && !stacked;
+  const wide = total >= (includeChat ? MIN_ROW : PROMPT_WIDTH + 24 + MIN_PAIRED_EVIDENCE * 2) && !stacked;
   const narrow = stacked;
   const residual = total - PROMPT_WIDTH - SEPARATORS;
   const maxChat = Math.max(MIN_CHAT, residual - MIN_EVIDENCE * 2);
   const chat = widths.chat == null ? null : Math.max(MIN_CHAT, Math.min(maxChat, Math.round(widths.chat)));
-  const evidence = Math.max(MIN_EVIDENCE * 2, residual - (chat ?? 0));
-  const min = Math.max(25, Math.ceil((MIN_EVIDENCE / evidence) * 100));
+  const evidence = Math.max((includeChat ? MIN_EVIDENCE : MIN_PAIRED_EVIDENCE) * 2, residual - (includeChat ? (chat ?? 0) : 0));
+  const min = Math.max(25, Math.ceil(((includeChat ? MIN_EVIDENCE : MIN_PAIRED_EVIDENCE) / evidence) * 100));
   const max = Math.min(75, 100 - min);
   const share = Math.min(max, Math.max(min, widths.share));
   const split = (next) => update("share", Math.min(max, Math.max(min, Math.round(next))));
@@ -97,8 +98,8 @@ export default function useConsoleWidths(labId, { traceCollapsed = false, tokens
       const startX = event.clientX;
       // Like A2A, measure the rendered evidence tracks, not the viewport or assumed panel widths.
       const columns = getComputedStyle(grid.current).gridTemplateColumns.split(" ");
-      const trace = Number.parseFloat(columns[4]) || 1;
-      const tokens = Number.parseFloat(columns[6]) || 1;
+      const trace = Number.parseFloat(columns[includeChat ? 4 : 2]) || 1;
+      const tokens = Number.parseFloat(columns[includeChat ? 6 : 4]) || 1;
       const evidenceWidth = Math.max(1, trace + tokens);
       const startShare = (trace / evidenceWidth) * 100;
       const move = (e) => {
@@ -158,15 +159,16 @@ export default function useConsoleWidths(labId, { traceCollapsed = false, tokens
       window.addEventListener("pointercancel", up);
     },
   };
-  const handles = { chat: chatResize, evidence: splitter };
+  const handles = { chat: includeChat && chatResize, evidence: splitter };
   // Flexible evidence factors make the default 3fr:1fr:1fr exactly 60:20:20 of the
   // flexible width. The fr unit is required: Chrome rejects a unitless minmax() maximum.
-  const traceTrack = traceCollapsed ? "48px" : tokensCollapsed ? "minmax(220px, 1fr)" : `minmax(220px, ${share / 50}fr)`;
-  const tokenTrack = tokensCollapsed ? "48px" : traceCollapsed ? "minmax(220px, 1fr)" : `minmax(220px, ${(100 - share) / 50}fr)`;
+  const minimumEvidence = includeChat ? MIN_EVIDENCE : MIN_PAIRED_EVIDENCE;
+  const traceTrack = traceCollapsed ? "48px" : tokensCollapsed ? `minmax(${minimumEvidence}px, 1fr)` : `minmax(${minimumEvidence}px, ${share / 50}fr)`;
+  const tokenTrack = tokensCollapsed ? "48px" : traceCollapsed ? `minmax(${minimumEvidence}px, 1fr)` : `minmax(${minimumEvidence}px, ${(100 - share) / 50}fr)`;
   // An explicit width is an exact Chat track, not merely its minimum: Chat trades space with the two evidence panels.
   const chatTrack = chat == null ? "minmax(240px, 3fr)" : `${chat}px`;
-  const template = `260px 12px ${chatTrack} 12px ${traceTrack} 12px ${tokenTrack}`;
-  return { grid, handles, template, wide };
+  const template = includeChat ? `260px 12px ${chatTrack} 12px ${traceTrack} 12px ${tokenTrack}` : `260px 12px ${traceTrack} 12px ${tokenTrack}`;
+  return { grid, handles, template, wide, includesChat: includeChat };
 }
 
 export function useEvidenceHeight(labId, panel, collapsed) {
@@ -214,22 +216,33 @@ export function useEvidenceHeight(labId, panel, collapsed) {
   return { height, handle };
 }
 
-export function useDiagramHeight() {
-  const [height, setHeight] = useState(useMediaQuery("(max-width: 1100px)") ? 360 : 280);
+export function useDiagramHeight(defaultHeight = 160, responsiveEmpty = false) {
+  const [height, setHeight] = useState(null);
+  const [measured, setMeasured] = useState(defaultHeight);
+  const initialEmpty = useRef(useMediaQuery("(max-width: 1100px)"));
+  const hasMeasurement = useRef(false);
   const stopDrag = useRef(() => {});
   useEffect(() => () => stopDrag.current(), []);
   const resize = (next) => setHeight(Math.max(160, Math.min(720, Math.round(next))));
+  const reset = useCallback(() => setHeight(null), []);
+  const onMeasure = useCallback((next) => {
+    hasMeasurement.current = true;
+    const value = Math.max(160, Math.min(420, Math.round(next || defaultHeight)));
+    setMeasured((old) => old === value ? old : value);
+  }, [defaultHeight]);
+  const currentHeight = height ?? (!hasMeasurement.current && responsiveEmpty ? (initialEmpty.current ? 360 : 280) : measured);
   const onKeyDown = (event) => {
+    if (event.key === "Enter") { event.preventDefault(); reset(); return; }
     const steps = { ArrowUp: -40, ArrowDown: 40, Home: 160, End: 720 };
     if (!(event.key in steps)) return;
     event.preventDefault();
-    resize(event.key === "ArrowUp" || event.key === "ArrowDown" ? height + steps[event.key] : steps[event.key]);
+    resize(event.key === "ArrowUp" || event.key === "ArrowDown" ? currentHeight + steps[event.key] : steps[event.key]);
   };
   const onPointerDown = (event) => {
     if (event.button !== 0 || event.ctrlKey) return;
     event.preventDefault();
     stopDrag.current();
-    const startY = event.clientY, startHeight = height;
+    const startY = event.clientY, startHeight = currentHeight;
     event.currentTarget.setPointerCapture?.(event.pointerId);
     const move = (e) => resize(startHeight + e.clientY - startY);
     const up = () => {
@@ -243,5 +256,5 @@ export function useDiagramHeight() {
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
   };
-  return { height, onKeyDown, onPointerDown };
+  return { height: currentHeight, onKeyDown, onPointerDown, onDoubleClick: reset, onMeasure };
 }
