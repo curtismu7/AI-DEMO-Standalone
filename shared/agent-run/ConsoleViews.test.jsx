@@ -1469,7 +1469,7 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     }
   });
 
-  test("phone fitting reserves the Reset control's rectangle instead of overlapping a fitted actor", async () => {
+  test("ordinary Evidence phone fitting reserves the Reset control's rectangle instead of overlapping a fitted actor", async () => {
     const root = document.createElement("div");
     Object.defineProperties(root, { clientWidth: { value: 305 }, clientHeight: { value: 450 } });
     root.getBoundingClientRect = () => ({ left: 0, top: 0 });
@@ -1498,7 +1498,7 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     root.remove();
   });
 
-  test("a supplied graph starts below Reset on a phone without manufacturing run evidence", async () => {
+  test("ordinary Evidence fits a supplied graph below its Reset overlay without manufacturing run evidence", async () => {
     const root = document.createElement("div");
     Object.defineProperties(root, { clientWidth: { value: 305 }, clientHeight: { value: 238 } });
     root.getBoundingClientRect = () => ({ left: 0, top: 0 });
@@ -1530,7 +1530,7 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     root.remove();
   });
 
-  test("short fitting reserves Reset's fixed screen rectangle without changing ordinary padded bounds", async () => {
+  test("ordinary Evidence short fitting reserves Reset's fixed screen rectangle without changing ordinary padded bounds", async () => {
     const root = document.createElement("div");
     Object.defineProperties(root, { clientWidth: { value: 305 }, clientHeight: { value: 160 } });
     root.getBoundingClientRect = () => ({ left: 0, top: 0 });
@@ -1562,7 +1562,51 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     root.remove();
   });
 
-  test("the diagram legend consumes its own row instead of pushing the renderer below the canvas", () => {
+  test("the expanded Compact Console legend and Reset consume their own row, leaving actors and routes in the renderer", () => {
+    fixture({ run: fixtureRun() });
+    const canvas = screen.getByTestId("console-diagram-canvas");
+    const tools = canvas.querySelector(".console-diagram__tools");
+    const legend = tools.querySelector(".console-flow-legend");
+    const reset = within(tools).getByRole("button", { name: "Reset positions" });
+    fireEvent.click(within(legend).getByText("How to read this request flow"));
+    expect(within(legend).getByLabelText("Request flow legend")).toBeInTheDocument();
+    for (const label of ["Not yet revealed", "Revealed / completed", "Refused"]) {
+      expect(within(legend).getByText(label, { exact: false })).toBeInTheDocument();
+    }
+    fireEvent.click(reset);
+    expect(within(canvas).getByTestId("console-topology-mock")).toBeInTheDocument();
+    expect(canvas.querySelector(".tp-reset-panel")).toBeNull();
+  });
+
+  test("ordinary Evidence keeps its overlay Reset for asymmetric fitting", async () => {
+    const root = document.createElement("div");
+    Object.defineProperties(root, { clientWidth: { value: 305 }, clientHeight: { value: 160 } });
+    root.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    const route = document.createElementNS("http://www.w3.org/2000/svg", "path"); route.classList.add("react-flow__edge-path");
+    route.getBBox = vi.fn(() => ({ x: 0, y: 0, width: 280, height: 206 })); root.append(route);
+    const control = document.createElement("div"); control.className = "tp-reset-panel";
+    control.getBoundingClientRect = () => ({ left: 186.5, top: 12, right: 293, bottom: 46, width: 106.5, height: 34 }); root.append(control);
+    expect(await fitConsoleRoutes(rf, root, { expectedPaths: 1 })).toBe(true);
+    expect(rf.setViewport.mock.calls.at(-1)[0].y).toBeGreaterThan(40);
+    root.remove();
+  });
+
+  test("the diagram legend consumes its own row instead of pushing the renderer below the canvas", async () => {
+    const root = document.createElement("div");
+    Object.defineProperties(root, { clientWidth: { value: 305 }, clientHeight: { value: 132 } });
+    const expandedLegend = document.createElement("div"); expandedLegend.className = "console-diagram__tools";
+    const graph = document.createElement("div"); graph.className = "tp-canvas";
+    Object.defineProperties(graph, { clientWidth: { value: 305 }, clientHeight: { value: 84 } });
+    graph.getBoundingClientRect = () => ({ left: 0, top: 48 });
+    const route = document.createElementNS("http://www.w3.org/2000/svg", "path"); route.classList.add("react-flow__edge-path");
+    route.getBBox = vi.fn(() => ({ x: 0, y: 0, width: 280, height: 206 })); graph.append(route);
+    root.append(expandedLegend, graph);
+    expect(await fitConsoleRoutes(rf, graph, { expectedPaths: 1 })).toBe(true);
+    const viewport = rf.setViewport.mock.calls.at(-1)[0];
+    expect(viewport.y).toBeGreaterThanOrEqual(0);
+    expect(viewport.y + 206 * viewport.zoom).toBeLessThanOrEqual(84.01);
+    root.remove();
+
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
     const container = css.match(/\.console-diagram__canvas\s*\{([^}]+)\}/)?.[1];
     const child = css.match(/\.console-diagram__canvas\s*>\s*\.tp-canvas\s*\{([^}]+)\}/)?.[1];
