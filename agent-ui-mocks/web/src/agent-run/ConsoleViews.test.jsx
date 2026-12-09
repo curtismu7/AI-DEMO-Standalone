@@ -9,14 +9,14 @@ import { AgentSlot } from "./AgentSlot";
 import AgentColumn from "./AgentColumn";
 import AgentRunLayout from "./AgentRunLayout";
 import ShellBar from "../top-menu/ShellBar";
-import TopologyView, { compactConsoleLayout, compactRouteClear, consoleLegend, consoleRoute, diagramCaption, fitConsoleRoutes, phoneLabelAt, topologyForConsole, ConsoleRouteFit } from "./TopologyView";
+import TopologyView, { compactConsoleLayout, compactRouteClear, consoleLegend, consoleRoute, diagramCaption, fitConsoleRoutes, phoneLabelAt, routeArrows, topologyForConsole, ConsoleRouteFit } from "./TopologyView";
 import { tokensOf } from "./tokenChain";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const rf = vi.hoisted(() => ({ fitView: vi.fn(() => Promise.resolve(true)), setViewport: vi.fn(() => Promise.resolve(true)), getViewport: () => ({ x: 0, y: 0, zoom: 1 }), getNodes: () => [], remeasure: vi.fn() }));
-const media = vi.hoisted(() => ({ compact: false, reduced: true }));
+const media = vi.hoisted(() => ({ compact: false, reduced: true, short: false }));
 
 vi.mock("@xyflow/react", async (importOriginal) => {
   const actual = await importOriginal();
@@ -35,7 +35,7 @@ vi.mock("../diagram-kit/DiagramKit.jsx", () => ({
 }));
 vi.mock("../diagram-kit/diagramKit.js", async (importOriginal) => ({ ...await importOriginal(), DETOUR_SAG: 44, sidePoint: () => ({ x: 0, y: 0 }) }));
 vi.mock("./FlowView", () => ({ useContainerFit: () => ({ current: null }) }));
-vi.mock("./FlowControls", () => ({ useMediaQuery: (query) => query.includes("600px") ? media.phone : query.includes("max-width") ? media.compact : media.reduced }));
+vi.mock("./FlowControls", () => ({ useMediaQuery: (query) => query.includes("max-height") ? media.short : query.includes("600px") ? media.phone : query.includes("max-width") ? media.compact : media.reduced }));
 
 const b64 = (value) => btoa(JSON.stringify(value)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const TOKEN = [b64({ alg: "HS256", typ: "JWT" }), b64({ iss: "https://mock.example", aud: "orders", sub: "casey" }), "made-up-signature"].join(".");
@@ -721,6 +721,12 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(diagramCaption({ kind: "sign-in", title: "Consent", label: "alex.morgan lets concierge-agent act for them" })).toBe("Consent");
     expect(diagramCaption({ kind: "request", title: "A meaningful fallback" })).toBe("A meaningful fallback");
     expect(diagramCaption({ kind: "prompt", title: "A long prompt title", label: "Not used" })).toBe("Ask");
+    const answer = { n: 7, kind: "agent-reply", from: "agent", to: "page", title: "The agent answers the person", verdict: "ok" };
+    fixture({ run: fixtureRun({ hops: [...steps, answer], shown: [...steps, answer] }) });
+    expect(screen.getByTestId("dk-label-h1")).toHaveTextContent("3 requests");
+    expect(screen.getByTestId("dk-label-h2")).toHaveTextContent("3 responses");
+    expect(screen.getByTestId("dk-label-h1")).not.toHaveTextContent("steps");
+    cleanup();
     const drawnBeforeSixth = steps.slice(0, 5);
     const routes = steps.map((hop) => consoleRoute(hop, true, steps.slice(0, hop.n)));
     expect(new Set(routes.map((route) => `${route.s}>${route.t}:${route.sag}`)).size).toBe(steps.length);
@@ -734,6 +740,13 @@ describe("Console flow, details and adjustable working widths", () => {
       expect(compactRouteClear(route, { x: 0, y: 0 }, { x: 200, y: 0 }, { width: 150, height: 58.25 }, [{ x: 0, y: 0 }, { x: 200, y: 0 }])).toBe(true);
     }
     expect(consoleRoute({ kind: "request", from: "agent", to: "api" }, true, [])).toBeNull();
+    // Only the full MCP/agent/person cast requires the extra answer corridor; keep compact pairs close.
+    const pairCast = compactConsoleLayout(["agent", "mcp"], true, false, false, false, true);
+    expect(pairCast).toEqual({ agent: { x: 0, y: 0 }, mcp: { x: 200, y: 0 } });
+    for (const route of routes.slice(0, 2)) {
+      const at = (name) => ({ ...pairCast[name], width: 150, height: 58.25 });
+      expect(compactRouteClear(route, at("agent"), at("mcp"), { width: 150, height: 58.25 }, Object.values(pairCast).map((point) => ({ ...point, width: 150, height: 58.25 })))).toBe(true);
+    }
     expect(consoleRoute({ kind: "prompt", from: "browser", to: "agent" }, true, [])).toEqual({ s: "r", t: "l", straight: true });
     fixture({ graph: {
       nodes: [{ id: "agent", label: "Acme agent" }, { id: "mcp", label: "Domain server" }],
@@ -831,6 +844,7 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(consoleRoute({ kind: "agent-reply", from: "agent", to: "browser" }, true)).toEqual({ s: "l", t: "r", straight: true });
     expect(consoleRoute({ kind: "par", from: "agent", to: "idp" }, true)).toEqual({ s: "l", t: "r", straight: true });
     expect(consoleRoute({ kind: "code-exchange", from: "agent", to: "idp" }, true, steps)).toEqual({ s: "l", t: "t", straight: true });
+    expect(consoleRoute({ kind: "code-exchange", from: "agent", to: "idp" }, true, steps, true, true)).toEqual({ s: "b", t: "t", sag: 32 });
   });
 
   test("the desktop diagram and Chat leave room for the composer while narrower views retain reading space", () => {
@@ -1477,11 +1491,14 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     }
     const route = document.createElementNS("http://www.w3.org/2000/svg", "path"); route.classList.add("react-flow__edge-path");
     route.getBBox = vi.fn(() => ({ x: 0, y: 0, width: 280.546875, height: 206 })); root.append(route);
-    expect(await fitConsoleRoutes(rf, root, { expectedPaths: 1, minZoom: 1 })).toBe(true);
+    const flow = { ...rf, getViewport: () => ({ x: 32, y: 122, zoom: 1 }) };
+    expect(await fitConsoleRoutes(flow, root, { expectedPaths: 1, minZoom: 1 })).toBe(true);
     const viewport = rf.setViewport.mock.calls.at(-1)[0];
-    // Even symmetric padding at zoom 1 centers fractional graph bounds in the full canvas.
-    expect(viewport).toEqual({ x: (305 - 280.546875) / 2 + 4, y: 51, zoom: 1 });
-    expect(140 + 140.546875 + viewport.x).toBeLessThanOrEqual(305);
+    // The mock's viewport and the screen rectangles above describe the same painted graph.
+    // React Flow centers the complete graph bounds between equal screen-space margins.
+    expect(viewport).toEqual({ x: (305 - 280.546875) / 2, y: (450 - 206) / 2, zoom: 1 });
+    expect(viewport.x + 280.546875).toBeLessThanOrEqual(305);
+    expect(viewport.y + 206).toBeLessThanOrEqual(450);
   });
 
   test("Details Topology fits a painted detour route above the node boxes instead of clipping it", async () => {
@@ -1604,10 +1621,15 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     root.remove();
   });
 
-  test("the expanded Compact Console legend and Reset consume their own row, leaving actors and routes in the renderer", () => {
+  test("the expanded Compact Console legend overlays the renderer without being clipped by its 32px toolbar", () => {
     fixture({ run: fixtureRun() });
     const canvas = screen.getByTestId("console-diagram-canvas");
     const tools = canvas.querySelector(".console-diagram__tools");
+    const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
+    expect(css).toMatch(/\.console-diagram__tools \{[^}]*height: 32px;[^}]*margin-bottom: 0;/);
+    expect(css).not.toMatch(/\.console-diagram__tools \{[^}]*overflow: hidden/);
+    expect(css).toMatch(/\.console-flow-legend \{[^}]*position: relative;[^}]*z-index: 5;/);
+    expect(css).toMatch(/\.console-flow-legend\[open\] > div \{[^}]*position: absolute;[^}]*background: var\(--console-card\);/);
     const legend = tools.querySelector(".console-flow-legend");
     const reset = within(tools).getByRole("button", { name: "Reset positions" });
     fireEvent.click(within(legend).getByText("How to read this request flow"));
@@ -1658,6 +1680,30 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(child).toContain("height: auto");
     expect(child).toContain("min-height: 0");
     expect(phone).not.toContain('.console-diagram .tp-canvas[data-compact="true"] { height: 100%; }');
+  });
+
+  test("a compact answer to the person follows its direct corridor with MCP outside that route", () => {
+    const steps = [
+      { n: 1, kind: "response", from: "mcp", to: "agent" },
+      { n: 2, kind: "agent-reply", from: "agent", to: "page" },
+    ];
+    // Red/green mutation: if only the MCP-specific caption/layout opt-in is removed, the
+    // old first-seen order places MCP directly between agent and page. The straight route
+    // still used by the published head therefore passes through MCP's measured interior.
+    const size = { width: 190, height: 56 };
+    const old = { agent: { x: 0, y: 0, ...size }, mcp: { x: 240, y: 0, ...size }, page: { x: 480, y: 0, ...size } };
+    const direct = { s: "r", t: "l", straight: true };
+    expect(compactRouteClear(direct, old.agent, old.page, size, Object.values(old))).toBe(false);
+    expect(compactRouteClear(direct, old.agent, old.page, size, [old.agent, old.page])).toBe(true);
+    const at = compactConsoleLayout(["agent", "mcp", "page"], false, false, false, false, true);
+    expect(at).toEqual({ agent: { x: 240, y: 0 }, mcp: { x: 0, y: 0 }, page: { x: 480, y: 0 } });
+    const route = consoleRoute(steps[1], true, steps);
+    expect(route).toEqual({ s: "r", t: "l", straight: true });
+    expect(compactRouteClear(route, at.agent, at.page, undefined, Object.values(at))).toBe(true);
+    // On a narrow Console, keep the same adjacency rather than returning to a two-row crossing.
+    expect(compactConsoleLayout(["agent", "mcp", "page"], true, true, false, false, true)).toEqual(at);
+    expect(consoleRoute({ ...steps[1], from: "agent", to: "browser" }, true, steps)).toEqual({ s: "l", t: "r", straight: true });
+    expect(consoleRoute(steps[1], false, steps)).toBeNull();
   });
 
   test("a supported short Console canvas still fits every painted actor and route", async () => {
@@ -2241,3 +2287,20 @@ const canonicalCopy = existsSync(join(canonicalRoot, "ConsoleViews.jsx"))
 function fixtureRun(overrides = {}) {
   return { hops, shown: hops, live: { shown: hops, done: true, playing: false, stepForward: vi.fn() }, selected: null, onSelect: vi.fn(), onClose: vi.fn(), JsonView: Json, mode: "mock", runKey: "run-one", ...overrides };
 }
+
+describe("a short laptop window keeps the prompt box and Send on the first screen (owner 2026-12-09)", () => {
+  const canvasHeight = () => Number.parseInt(screen.getByTestId("console-diagram-canvas").style.height, 10);
+  const gridHeight = () => document.querySelector(".console-grid").style.getPropertyValue("--console-row-height");
+  const open = () => render(<ConsoleViews labId="short-screen" graph={{ nodes: [{ id: "a", label: "A" }, { id: "b", label: "B" }], edges: [{ source: "a", target: "b" }] }} run={{ hops: [], shown: [], live: { shown: [], done: true } }} agent={<section aria-label="agent">chat</section>} />);
+  afterEach(() => { media.short = false; });
+  test("on a wide, short window the compact 120px diagram leaves the working row 300px", () => {
+    media.short = true; open();
+    expect(canvasHeight()).toBe(120);
+    expect(gridHeight()).toBe("300px");
+  });
+  test("a tall window keeps the compact 120px diagram and 340px row", () => {
+    open();
+    expect(canvasHeight()).toBe(120);
+    expect(gridHeight()).toBe("340px");
+  });
+});

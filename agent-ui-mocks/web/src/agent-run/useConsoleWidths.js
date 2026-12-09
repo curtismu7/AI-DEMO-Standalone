@@ -169,10 +169,14 @@ export default function useConsoleWidths(labId, { traceCollapsed = false, tokens
   return { grid, handles, template, wide };
 }
 
+// A wide window that is short (a laptop): the Console trims its default diagram and working row so the prompt box and Send stay on the
+// first screen (owner 2026-12-09). Saved sizes still win; this only changes what an unsized Console starts with.
+export const useShortScreen = () => useMediaQuery("(min-width: 1101px) and (max-height: 900px)");
 export function useEvidenceHeight(labId, panel, collapsed) {
   const key = `agentRun.console-height:${labId}:${panel}`;
   const stacked = useMediaQuery("(max-width: 1100px)");
-  const initialHeight = stacked ? 600 : 340; // wide: first-screen standard keeps the prompt and Send above the fold
+  const short = useShortScreen();
+  const initialHeight = stacked ? 600 : short ? 300 : 340; // wide: first-screen standard keeps the prompt and Send above the fold
   const [height, setHeight] = useState(() => {
     try { const value = Number(localStorage.getItem(key)); return value >= 200 && value <= 900 ? value : initialHeight; } catch { return initialHeight; }
   });

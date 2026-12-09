@@ -145,13 +145,18 @@ const consoleActorLabel = (id, real, supplied = false, poppyFlow = false) => !su
 // Generic Console actors describe the shared registry, not one lab's names; a supplied graph keeps its own labels.
 const consoleActorRole = (id, poppyFlow = false) => (poppyFlow ? POPPY_ROLES[id] || "Run actor" : { browser: "Your browser", idp: "Sign-in & tokens" }[id] || actorOf(id).role);
 
-export function compactConsoleLayout(cast, compact = false, phone = false, poppyFlow = false, wide = false) {
+export function compactConsoleLayout(cast, compact = false, phone = false, poppyFlow = false, wide = false, stackedProtocol = false) {
   // Poppy: personal agent between the person and Company; the identity provider is a secondary actor below.
   // On a phone it shares the lower row with Company, leaving the signing-in corridor unobstructed.
   // Other actor counts use the neutral balanced layout rather than pretending they implement Poppy.
   const poppy = poppyFlow && cast.length === 4 && ["browser", "agent", "idp", "api"].every((id) => cast.includes(id));
+  // This local protocol flow speaks MCP then answers the person. Keep those actual relationships
+  // adjacent: putting MCP between agent and page makes the answer detour over a third actor.
+  const localProtocol = !poppy && stackedProtocol && cast.length === 3 && ["agent", "mcp", "page"].every((id) => cast.includes(id));
+  const ordered = localProtocol ? ["mcp", "agent", "page"] : cast;
   // A wide Console (first-screen standard, owner 2026-12-09) draws a long cast as ONE row: the canvas is wide and short, so two rows only shrink the boxes.
-  if (!poppy) return layout(cast, compact ? 2 : wide && cast.length > 4 ? cast.length : cast.length > 4 ? Math.ceil(cast.length / 2) : null);
+  // Only the full three-actor local protocol opts into desktop spacing; ordinary compact pairs stay 200px apart.
+  if (!poppy) return layout(ordered, compact && !localProtocol ? 2 : wide && cast.length > 4 ? cast.length : cast.length > 4 ? Math.ceil(cast.length / 2) : null);
   // Full-size compact actors need 200px centers; only the phone's narrower cards use 140px.
   const x = phone ? 140 : 200;
   if (compact) return { browser: { x: 0, y: 0 }, agent: { x, y: 0 }, idp: { x: 0, y: 150 }, api: { x, y: 150 } };
@@ -202,8 +207,13 @@ export function consoleRoute(hop, compact, steps = [], phone = false, poppyFlow 
     if (pair === "agent>browser" && kind === "agent-reply" && poppyFlow && phone) return { s: "t", t: "t", sag: 68 };
     if (pair === "browser>idp" && kind === "redirect-sign-in" && poppyFlow && phone) return { s: "l", t: "l", sag: 72 };
     if (pair === "agent>browser" && kind === "agent-reply") return { s: "l", t: "r", straight: true };
+    // An answer to the person follows the existing request between the same two actors.
+    // The generic cast places MCP outside this direct corridor rather than between them.
+    if (pair === "agent>page" && kind === "agent-reply") return { s: "r", t: "l", straight: true };
     if (pair === "agent>idp" && kind === "par") return { s: "l", t: "r", straight: true };
-    if (pair === "agent>idp" && kind === "code-exchange") return { s: "l", t: "t", straight: true };
+    // A phone token exchange uses the gap between the rows; a straight diagonal would cut
+    // back through the Personal agent. The wider compact layout retains its direct corridor.
+    if (pair === "agent>idp" && kind === "code-exchange") return phone ? { s: "b", t: "t", sag: 32 } : { s: "l", t: "t", straight: true };
     // A generic two-actor protocol can repeat a request/response pair many times. Rank by the
     // already drawn prefix's n; unrevealed future hops cannot move an existing corridor.
     if (new Set(steps.flatMap((step) => [step.from, step.to])).size === 2) {
@@ -223,7 +233,7 @@ const handlePoint = (box, side, size) => ({ x: box.x + (side === "r" ? size.widt
 export function compactRouteClear(route, from, to, size = { width: 190, height: 56 }, actors = [from, to]) {
   const a = handlePoint(from, route.s, { width: from.width ?? size.width, height: from.height ?? size.height });
   const b = handlePoint(to, route.t, { width: to.width ?? size.width, height: to.height ?? size.height });
-  const controls = route.straight ? [a, a, b, b] : (() => {
+  const controls = route.straight ? [[a.x, a.y], [a.x, a.y], [b.x, b.y], [b.x, b.y]] : (() => {
     const path = arrowPath({ sourceX: a.x, sourceY: a.y, targetX: b.x, targetY: b.y, sourcePosition: POSITION[route.s], targetPosition: POSITION[route.t], sag: route.sag });
     const numbers = path.match(/-?\d+(?:\.\d+)?/g).map(Number);
     return [[numbers[0], numbers[1]], [numbers[2], numbers[3]], [numbers[4], numbers[5]], [numbers[6], numbers[7]]];
@@ -292,7 +302,8 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
   const steps = useMemo(() => hops.filter((h) => h.from !== h.to && h.verdict !== "skip"), [hops]);
   // Only generic two-actor runs use operation labels (tools/list etc.). Other labs' narrative
   // labels belong to evidence, not multi-actor captions (delegation consent, token exchanges).
-  const shortHopLabels = !graph && new Set(steps.flatMap((h) => [h.from, h.to])).size === 2;
+  const actors = new Set(steps.flatMap((h) => [h.from, h.to]));
+  const shortHopLabels = !graph && (actors.size === 2 || [...actors].every((id) => ["agent", "mcp", "page"].includes(id)));
   const g = useMemo(() => {
     const base = graphWithRunHops(graph, hops) || {
       nodes: cast.map((id) => ({ id, label: actorOf(id, ranReal(hops, id)).label, group: actorOf(id).lane })),
@@ -305,7 +316,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
   const supplied = g.nodes.some((n) => n.x != null && n.y != null);
   const elkKey = `${g.nodes.map((n) => n.id).join("\0")}|${pairsOf(g.edges).map((e) => `${e.source}>${e.target}`).join(" ")}`;
   const placeAll = () => {
-    const auto = fitRoutes ? compactConsoleLayout(g.nodes.map((n) => n.id), compact, phone, poppyFlow, wide) : LAYOUTS.get(elkKey) || layout(g.nodes.map((n) => n.id));
+    const auto = fitRoutes ? compactConsoleLayout(g.nodes.map((n) => n.id), compact, phone, poppyFlow, wide, shortHopLabels) : LAYOUTS.get(elkKey) || layout(g.nodes.map((n) => n.id));
     return Object.fromEntries(g.nodes.map((n) => [n.id, n.x != null && n.y != null ? { x: n.x, y: n.y } : auto[n.id]]));
   };
   const positions = useMemo(placeAll, [g, compact, phone, poppyFlow, wide]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -420,7 +431,10 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
     const captions = [...new Set(shownHops.map((hop) => diagramCaption(hop, shortHopLabels)))];
     const commonKind = shownHops.length > 2 && new Set(shownHops.map((hop) => hop.kind)).size === 1;
     const summary = captions.length === 1 && commonKind && shownHops[0].kind === "request" ? `${shownHops.length} calls` : captions.length === 1 && commonKind && shownHops[0].kind === "response" ? `${shownHops.length} responses` : captions.join(" / ");
-    const text = !shownHops.length ? "" : repeated ? `${summary} · steps ${shownHops.map((hop) => hop.n).join(", ")}` : fitRoutes ? diagramCaption(h, shortHopLabels) : `${h.n}. ${h.title}`;
+    // A tightly stacked local MCP flow has no vertical room for every method and step in a
+    // measured caption. Count the operations here; each full method and step remains in Activity.
+    const compactSummary = shortHopLabels && actors.size === 3 && repeated && shownHops.length > 1 ? `${shownHops.length} ${shownHops[0].kind === "response" ? "responses" : "requests"}` : null;
+    const text = !shownHops.length ? "" : compactSummary || (repeated ? `${summary} · steps ${shownHops.map((hop) => hop.n).join(", ")}` : fitRoutes ? diagramCaption(h, shortHopLabels) : `${h.n}. ${h.title}`);
     const visualHop = shownHops.find((hop) => ["deny", "error"].includes(hop.verdict)) || shownHops.find((hop) => ["held", "obligation"].includes(hop.verdict)) || h;
     return { id: `h${h.n}`, text, source: h.from, target: h.to, sourceHandle: edges[k].sourceHandle, targetHandle: edges[k].targetHandle, sag: routes[k].sag, active: (!futureEdges || revealedHops.length > 0) && (groupHops || [h]).some((hop) => nowN === hop.n), dim: futureEdges && !revealedHops.length, style: { "--lane": futureEdges && !revealedHops.length ? "var(--console-unused-edge)" : fitRoutes ? consoleStroke(visualHop, compact) : stepStroke(visualHop) }, at: phone && fitRoutes && !repeated ? phoneLabelAt(h, steps, supplied, poppyFlow) : undefined, prefer: routes[k].sag ? 0 : isReply(steps, i) ? 16 : hasReply(steps, i) ? -16 : 0 };
   });

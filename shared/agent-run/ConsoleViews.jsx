@@ -9,7 +9,7 @@ import FullScreen from "./FullScreen";
 import ViewSwitch from "./ViewSwitch";
 import { runProgress } from "./ConsoleFlow";
 import TopologyView from "./TopologyView";
-import useConsoleWidths, { useDiagramHeight, useEvidenceHeight } from "./useConsoleWidths";
+import useConsoleWidths, { useDiagramHeight, useEvidenceHeight, useShortScreen } from "./useConsoleWidths";
 import { useMediaQuery } from "./FlowControls";
 import TokensView, { RawToken } from "./TokensView";
 import { tokensOf } from "./tokenChain";
@@ -141,7 +141,8 @@ function Console({ prompts = [], busy = false, onFill, onAsk, agent, labId, run,
   // Saved/larger evidence still takes its requested height; the compact intro keeps Send above the fold.
   const sizing = useConsoleWidths(labId, { traceCollapsed, tokensCollapsed });
   // First-screen standard (owner 2026-12-09): on a wide Console the chat floor is 340px so the prompt and Send stay on the first screen.
-  const workspaceHeight = Math.max(rowHeight, agent ? (sizing.wide ? 340 : 440) : 44);
+  const short = useShortScreen();
+  const workspaceHeight = Math.max(rowHeight, agent ? (sizing.wide ? (short ? 300 : 340) : 440) : 44);
   const diagram = useDiagramHeight();
   // Every advertised height is the actual canvas height; fitting owns readability at the 120px minimum.
   const [traceExpanded, setTraceExpanded] = useState(null);
