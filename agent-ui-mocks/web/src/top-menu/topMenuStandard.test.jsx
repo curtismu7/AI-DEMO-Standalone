@@ -219,6 +219,22 @@ describe("the phone sheet holds every tool the bar hides, in the bar's order", (
     expect(p.mode.onChange).toHaveBeenCalledWith("mock");
   });
 
+  it("closes only for an explicitly opted-in destination control, not an arbitrary lab extra", () => {
+    const destination = vi.fn();
+    const labAction = vi.fn();
+    const extra = { node: null, sheet: <><button data-testid="arbitrary-sheet-action" onClick={labAction}>Lab action</button><button data-top-menu-close data-testid="sheet-destination" onClick={destination}>Show details</button></> };
+    render(<ShellBar {...full({ extra })} />);
+    fireEvent.click(screen.getByTestId("menu-button"));
+    fireEvent.click(screen.getByTestId("arbitrary-sheet-action"));
+    expect(labAction).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("menu-sheet")).toBeInTheDocument();
+    screen.getByTestId("sheet-destination").focus();
+    fireEvent.click(screen.getByTestId("sheet-destination"));
+    expect(destination).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("menu-sheet")).toBeNull();
+    expect(screen.getByTestId("menu-button")).toHaveFocus();
+  });
+
   it("phone mode keeps locked Real and its setup tooltip", () => {
     const onChange = vi.fn();
     render(<ShellBar {...full({ mode: { value: "mock", onChange, realAvailable: false, realHint: "Not configured" } })} />);

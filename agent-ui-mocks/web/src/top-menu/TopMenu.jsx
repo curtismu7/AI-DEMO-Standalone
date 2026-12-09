@@ -431,7 +431,7 @@ export default function TopMenu({
       )}
       {/* Phone menu sheet: the nav, then every tool in the bar's order, then the View body */}
       {sheetOpen && (
-        <nav className="sheet" id={sheetId} ref={sheetRef} aria-label="Menu" data-testid="menu-sheet">
+        <nav className="sheet" id={sheetId} ref={sheetRef} aria-label="Menu" data-testid="menu-sheet" onClick={(event) => { if (event.target.closest("[data-top-menu-close]")) { setSheetOpen(false); menuBtn.current?.focus(); } }}>
           {navItems.length > 0
             ? (
               <div className="sheet__nav">

@@ -34,4 +34,13 @@ Unchanged: `docs/UI-STANDARD-START-HERE.md` and criteria 24 to 28.
 
 ## Kit
 
-The shared `ConsoleViews` is not on `main` (#1162 was closed). Publishing it comes first; a lab does not hand-build a second one. `check-agent-standard` does not yet check for the Console.
+`ConsoleViews` is published on `main`: #1195 (merge `c50a3e4`), with the later #1199 passport-layout fix (merge `7ef5533`). #1162 was closed without merging and is not a source to vendor. Re-vendor from a current merged commit through `shared/agent-run/README.md`; a lab does not hand-build a second one. `check-agent-standard` does not yet check for the Console: passing its other checks is not Console acceptance. Each lab must exercise Console, Details, and its Mock and stubbed-Real workflows and disclose UI-detector WARN/DRIFT rather than treating them as final-UI approval.
+
+### Lab-owned shell and extra routes
+
+- Ordinary labs use the shared `ShellBar`. A lab whose persistent application shell already owns it passes `externalHeader` and a stable `onViewChange(view, kitExtra)`. The callback supplies only kit destination controls; App composes its current lab extras before `kitExtra` in its external `ShellBar`. Never feed `kitExtra` back into ConsoleViews' `shellBar.extra`, which would recursively retain stale destinations. The kit does not render a second `ShellBar`. Supply existing navigational return links through the shared `TopMenu.returnTo`; it provides both desktop `return-link` and phone `sheet-return-link`. As with the built-in shell, App shows its outer `demoStory` control only in Details, never Console, and retains ownership of controlled Story/mode props.
+- ConsoleViews owns placement only for its own two destinations. If a lab's same mounted agent also appears on extra workflow routes, keep that route host mounted in `App`, report the host using a layout-effect placement callback, and move it without changing its React owner. Only workflow-only routes may hide the host, with both `display:none` and `aria-hidden="true"` so it is visually and keyboard inaccessible. Console and Details never hide the agent. Do not create a second chat, layout or run.
+- A typed message requires Send. A preset first publishes its controlled fill and then intentionally dispatches once. Failed requests retain their failed draft; Retry restores it for editing and never sends implicitly. Start over uses the existing reset controller without erasing workflow-only pages or reconstructing an otherwise preserved agent.
+- Evidence records the action's actual source and result: **Local lab**, **Recorded**, **Failed**, **Refused**, a **simulated** gateway, or **Real** as applicable. The global Mock/Real choice alone never proves provenance, a token, an MCP action or a policy verdict. No invented tokens, outcomes or calls.
+
+External-shell details and acceptance checks: `docs/specs/2026-12-08-console-external-shell-adoption.md`.
