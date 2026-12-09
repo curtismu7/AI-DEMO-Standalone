@@ -140,17 +140,17 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
   // oversized parked content scrolls rather than determining this floor.
   // Saved/larger evidence still takes its requested height; the compact intro keeps Send above the fold.
   // Hooks are not conditional: media-query results choose the workspace without remounting the lab's agent.
-  const pairWorkspace = paired && Boolean(agent) && useMediaQuery("(min-width: 1101px)");
+  const desktop = useMediaQuery("(min-width: 1101px)");
+  const pairWorkspace = paired && Boolean(agent) && desktop;
   const sizing = useConsoleWidths(labId, { traceCollapsed, tokensCollapsed, includeChat: !paired });
   // First-screen standard (owner 2026-12-09): a short wide Console uses a 300px working row; a tall one uses 340px.
   const short = useShortScreen();
-  const workspaceHeight = Math.max(rowHeight, pairWorkspace && traceCollapsed && tokensCollapsed ? 44 : agent ? (sizing.wide ? (short ? 300 : 340) : 440) : 44);
-  const diagram = useDiagramHeight(pairWorkspace ? 160 : short ? 180 : 280, !graph);
+  const workspaceHeight = Math.max(rowHeight, pairWorkspace && traceCollapsed && tokensCollapsed ? 44 : agent ? (desktop ? (short ? 300 : 340) : 200) : 44);
+  const diagram = useDiagramHeight(labId, { defaultHeight: pairWorkspace ? 160 : short ? 180 : 280, responsiveEmpty: !graph, fitContent: Boolean(graph) });
   // Every advertised height is the actual canvas height; fitting owns readability at the 160px minimum.
   const [traceExpanded, setTraceExpanded] = useState(null);
   const [expanded, setExpanded] = useState(null); // { kind, id }
   const shown = run?.shown ?? run?.live?.shown ?? hops;
-  // Evidence redaction never unlocks prompts while a real approval is outstanding, including legacy hop-only runs.
   const held = run?.live?.held ?? (shown.filter(Boolean).at(-1)?.verdict === "held");
   const shownIds = new Set(shown.filter(Boolean).map((h) => h.n));
   const shownKey = [...shownIds].join(",");
@@ -198,6 +198,7 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
   </div> : <p className="console-empty console-evidence-state" role="status" aria-label="Loading prepared evidence" data-testid="evidence-pending">{pendingText}</p>;
   const used = new Set(usedPrompts.map(norm));
   const explain = typeof intro?.step === "function" ? intro.step : () => null;
+  const hasDiagram = hops.length > 0 || Boolean(graph?.nodes?.length);
   const popToken = selectedToken && <TokensView shown={evidenceHops} selectedTokenId={selectedToken.id} onSelectToken={selectTokenId} selected={selectedToken.seen[0]?.n} onSelect={selectTokenStep} JsonView={run?.JsonView} expectAct={run?.expectAct} />;
   const diagramPanel = <section className="console-diagram console-card" aria-label="Request flow">
     <h2 className="console-label">How your agent works</h2>
@@ -252,7 +253,7 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
         </>}</EvidencePanel>
         {sizing.handles.evidence && <div {...sizing.handles.evidence}><span /></div>}
         <EvidencePanel name="Active Tokens" className="console-tokens" collapsed={tokensCollapsed} onToggle={() => setTokensCollapsed((value) => !value)} height={tokensHeight.height}>{(collapsed, toggle, bodyId) => <>
-          <h2 className="console-label"><span className="console-label__title">Token chain</span><span className="console-label__metadata"><span className="console-count" aria-label={tokenCount == null ? "Active token count unavailable" : `${tokenCount} active tokens`}>{tokenCount ?? "—"}</span>{run?.mode === "mock" && <span>MOCK</span>}</span>{toggle}</h2>
+          <h2 className="console-label"><span className="console-label__title">Token chain</span><span className="console-count" aria-label={tokenCount == null ? "Active token count unavailable" : `${tokenCount} active tokens`}>{tokenCount ?? "—"}</span>{run?.mode === "mock" && <span>MOCK</span>}{toggle}</h2>
           {!collapsed && <div id={bodyId} className="console-panel-body">
             {evidenceUnavailable ? evidenceState("Reading run evidence. Active tokens will appear when they are ready.") : !tokenCount ? <p className="console-empty" data-testid="tokens-empty">{evidenceHops.length ? "No tokens in the revealed entries yet." : hops.length ? "No token is visible yet. Reveal a step that carries one." : "No token has been carried yet. Nothing is fabricated for an empty run."}</p> : (
               <ol className="console-token__list">{tokensOf(evidenceHops).map((token) => <ConsolidatedToken key={token.id} token={token} mode={run?.mode} JsonView={run?.JsonView} onPop={() => selectTokenId(token.id)} />)}</ol>
@@ -278,9 +279,8 @@ function ownsLayout(root) {
 // run: { hops (all reported), shown (revealed), live (the lab's useRevealedHops), selected, onSelect,
 //        runKey, JsonView, expectAct, mode: "mock" | "real", evidenceReady, error, retry, decision }.
 // evidenceReady: false reports deferred evidence; error reports a failed request; retry optionally re-requests it.
-// An optional run.decision (outcome/decision/status string) is the overall run/test result for its
-// progress banner: PERMIT stays complete despite an expected refused hop, DENY stays refused.
-// Without it the legacy hop-derived fallback applies. Hop evidence still retains the actual refusal.
+// An optional run.decision (outcome/decision/status string) distinguishes a passing test's expected
+// refusal from the run's outcome. Hop evidence still retains the actual refusal.
 export default function ConsoleViews(props) {
   const { details } = props;
   if (details && typeof details !== "function" && ownsLayout(details)) throw new Error("ConsoleViews element details must wrap <AgentSlot />, not own an AgentRunLayout");
@@ -318,7 +318,9 @@ function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, a
   const placedAgent = <div className={view === "console" ? "console-agent" : "console-agent--standard"} data-flow={view}>{agent}</div>;
   // Console is the working surface, not an outer-Story controller. Details keeps the lab's
   // existing Demo | Story and lifecycle behavior in the same shared ShellBar.
-  const brandedShell = view === "console" ? { ...shellBar, demoStory: undefined } : shellBar;
+  const brandedShell = view === "console"
+    ? { ...shellBar, brand: { ...shellBar.brand, logo: { src: "./branding/ping-identity.svg", alt: "Ping Identity", width: 138, height: 24 } }, demoStory: undefined }
+    : shellBar;
   // An external lab shell composes its current lab controls itself, before these kit-only switches.
   // Feeding the emitted controls back into lab extras would recursively retain stale destinations.
   const own = externalHeader ? null : shellBar.extra;
@@ -329,8 +331,6 @@ function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, a
     {view !== "details" && <ViewSwitch sheet={sheet} label="Show details" onSwitch={() => go("details")} title="Today’s agent and evidence page, same conversation" />}
   </>;
   const extra = useMemo(() => ({ node: <>{ownNode}{switches()}</>, sheet: <>{ownSheet}{switches(true)}</> }), [ownNode, ownSheet, view, go]); // eslint-disable-line react-hooks/exhaustive-deps
-  // An external shell owns the kit controls, so publish its destination before paint. A passive effect leaves the previous
-  // destination visible without its switch; forcing a nested consumer update is neither needed nor safe.
   useLayoutEffect(() => { if (externalHeader) onViewChange?.(view, extra); }, [externalHeader, onViewChange, view, extra]);
   const layout = <AgentRunLayout {...layoutProps} labId={layoutProps.labId ?? labId} view={view} evidence={view === "details" ? layoutProps.evidence : null} agent={placedAgent} />;
   return <ConsumerViewContext.Provider value={{ view, consumer: false, skin: "details" }}>

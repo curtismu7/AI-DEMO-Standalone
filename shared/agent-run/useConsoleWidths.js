@@ -171,8 +171,8 @@ export default function useConsoleWidths(labId, { traceCollapsed = false, tokens
   return { grid, handles, template, wide, includesChat: includeChat };
 }
 
-// A wide window that is short (a laptop): the Console trims its default diagram and working row so the prompt box and Send stay on the
-// first screen (owner 2026-12-09). Saved sizes still win; this only changes what an unsized Console starts with.
+// A wide window that is short (a laptop): the Console trims its unsized evidence and working row so the prompt box and Send stay on the
+// first screen (owner 2026-12-09). Saved sizes and the agreed 240/200px diagram defaults still win.
 export const useShortScreen = () => useMediaQuery("(min-width: 1101px) and (max-height: 900px)");
 export function useEvidenceHeight(labId, panel, collapsed) {
   const key = `agentRun.console-height:${labId}:${panel}`;
@@ -220,28 +220,38 @@ export function useEvidenceHeight(labId, panel, collapsed) {
   return { height, handle };
 }
 
-export function useDiagramHeight(defaultHeight = 160, responsiveEmpty = false) {
+export function useDiagramHeight(labId, { defaultHeight = 160, responsiveEmpty = false, fitContent = false } = {}) {
+  const phone = useMediaQuery("(max-width: 1100px)");
   const short = useShortScreen();
-  const [height, setHeight] = useState(null);
-  const [measured, setMeasured] = useState(defaultHeight);
-  const initialEmpty = useRef(useMediaQuery("(max-width: 1100px)"));
+  const key = `agentRun.console-diagram-height:${labId}`;
+  const initialDefault = fitContent ? defaultHeight : phone ? 200 : 240;
+  const [height, setHeight] = useState(() => {
+    try { const value = Number(localStorage.getItem(key)); return value >= 160 && value <= 720 ? value : null; } catch { return null; }
+  });
+  const [measured, setMeasured] = useState(initialDefault);
+  const initialEmpty = useRef(phone);
   const hasMeasurement = useRef(false);
   const stopDrag = useRef(() => {});
   useEffect(() => () => stopDrag.current(), []);
-  const resize = (next) => setHeight(Math.max(160, Math.min(720, Math.round(next))));
-  const reset = useCallback(() => setHeight(null), []);
+  const persist = useCallback((next) => {
+    const value = next == null ? null : Math.max(160, Math.min(720, Math.round(next)));
+    setHeight(value);
+    try { value == null ? localStorage.removeItem(key) : localStorage.setItem(key, String(value)); } catch { /* page only */ }
+  }, [key]);
+  const reset = useCallback(() => persist(null), [persist]);
   const onMeasure = useCallback((next) => {
     hasMeasurement.current = true;
     const value = Math.max(160, Math.min(720, Math.round(next || defaultHeight)));
     setMeasured((old) => old === value ? old : value);
   }, [defaultHeight]);
-  const currentHeight = height ?? (!hasMeasurement.current && responsiveEmpty ? (initialEmpty.current ? 360 : short ? 180 : 280) : measured);
+  const fittedDefault = fitContent ? measured : initialDefault;
+  const currentHeight = height ?? (!hasMeasurement.current && responsiveEmpty ? (initialEmpty.current ? 360 : short ? 180 : 280) : fittedDefault);
   const onKeyDown = (event) => {
     if (event.key === "Enter") { event.preventDefault(); reset(); return; }
     const steps = { ArrowUp: -40, ArrowDown: 40, Home: 160, End: 720 };
     if (!(event.key in steps)) return;
     event.preventDefault();
-    resize(event.key === "ArrowUp" || event.key === "ArrowDown" ? currentHeight + steps[event.key] : steps[event.key]);
+    persist(event.key === "ArrowUp" || event.key === "ArrowDown" ? currentHeight + steps[event.key] : steps[event.key]);
   };
   const onPointerDown = (event) => {
     if (event.button !== 0 || event.ctrlKey) return;
@@ -249,7 +259,7 @@ export function useDiagramHeight(defaultHeight = 160, responsiveEmpty = false) {
     stopDrag.current();
     const startY = event.clientY, startHeight = currentHeight;
     event.currentTarget.setPointerCapture?.(event.pointerId);
-    const move = (e) => resize(startHeight + e.clientY - startY);
+    const move = (e) => persist(startHeight + e.clientY - startY);
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);

@@ -1601,6 +1601,18 @@ describe("amendment 3, follow-up: the newest turn is kept above the pinned dock 
   };
   const mk = (n) => Array.from({ length: n }, (_, i) => ({ id: i + 1, you: `q${i + 1}`, text: `a${i + 1}` }));
   const send = () => { const { rerender } = render(<AgentColumn agent={agent} turns={mk(1)} scrollKey="a" composer={{ kind: "chat", onSubmit() {} }} />); rerender(<AgentColumn agent={agent} turns={mk(2)} scrollKey="b" composer={{ kind: "chat", onSubmit() {} }} />); };
+  test("an embedded compact Console keeps the document still", () => {
+    layout({ top: 500, bottom: 640, dockTop: 580 });
+    const { rerender } = render(<div data-flow="console"><AgentColumn agent={agent} turns={mk(1)} scrollKey="a" composer={{ kind: "chat", onSubmit() {} }} /></div>);
+    rerender(<div data-flow="console"><AgentColumn agent={agent} turns={mk(2)} scrollKey="b" composer={{ kind: "chat", onSubmit() {} }} /></div>);
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+  test("the tall non-Console column still follows its newest reply into view", () => {
+    layout({ top: 500, bottom: 640, dockTop: 580 });
+    const { rerender } = render(<AgentColumn agent={agent} turns={mk(1)} scrollKey="a" composer={{ kind: "chat", onSubmit() {} }} />);
+    rerender(<AgentColumn agent={agent} turns={mk(2)} scrollKey="b" composer={{ kind: "chat", onSubmit() {} }} />);
+    expect(scrollBy).toHaveBeenCalled();
+  });
 
   test("a reply that ends below the dock's top edge scrolls the page by just what is hidden", () => {
     layout({ top: 500, bottom: 640, dockTop: 580 });

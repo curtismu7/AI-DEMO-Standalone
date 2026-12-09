@@ -496,7 +496,10 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
   // the top of the turn leaves the window). Only where the column is taller than the window; nothing moves when the turn is already in view.
   // Criterion 26 (owner, 2026-12-06): not while a run is still revealing steps; the page stays put so the Evidence views beside the chat stay in view as they fill in.
   const keepInWindow = (b) => {
-    if (running.current) return;
+    // An embedded Console has a bounded local transcript and a flow-positioned
+    // dock, not the tall column's sticky dock. Moving the page here hides its
+    // introductory content after a restored run or payload-bearing resize.
+    if (running.current || b.closest('[data-flow="console"]')) return;
     const last = b.querySelector(".turn:last-child");
     const view = b.ownerDocument?.defaultView; // the agent's own window when it is popped out (criterion 24 build note)
     if (!last || !view) return;
@@ -564,11 +567,11 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
   }, [Boolean(beat)]);
   const focusInput = () => { if (inputRef.current) inputRef.current.focus(); };
   const fillPicker = useRef(null);
-  const fillInput = (text) => {
+  const fillInput = (text, fillOnly = picker?.fillOnly) => {
     // A picker is before the composer, so on the very first pick its effect has not published
     // the setter yet. Controlled composers already have onChange; fall back to the DOM setter,
     // including React's value tracker and a real input event.
-    if (fillPicker.current) fillPicker.current.fill(text, picker?.fillOnly);
+    if (fillPicker.current) fillPicker.current.fill(text, fillOnly);
     else if (composer?.onChange) composer.onChange(text);
     else if (inputRef.current) {
       const proto = Object.getPrototypeOf(inputRef.current);
@@ -592,7 +595,8 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
     // An interrupted request retains this id even if a busy prop releases its lock before
     // the context clears; it must not refill or re-arm on a later idle render.
     consumedPresetId.current = consolePreset.id;
-    fillInput(consolePreset.text);
+    // Console presets always auto-send; a fill-only picker choice must not leak into this contract.
+    fillInput(consolePreset.text, false);
   }, [consolePreset, pl?.view]); // eslint-disable-line react-hooks/exhaustive-deps -- a request is consumed once, not on every controlled draft render
 
   // Criterion 25: "Show each step" (remembered per lab; on while Story runs, without overwriting the choice) and Start over.
@@ -663,9 +667,14 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
     denyFailed.current = false;
     if (!afterFail) setSoNote("");
     generation.current += 1;
+    let result;
+    try {
+      result = startOverFn({ generation: generation.current, story: storyOn });
+      if (result && typeof result.then === "function") result = await result;
+    } catch { result = false; }
+    if (result === false) return; // a failed lab reset preserves every view and its draft together
     clearChat(labId); // criterion 29.9: the stored chat goes with the conversation
     fillPicker.current?.clear(); // clear the composer's state, not only its controlled DOM value
-    startOverFn({ generation: generation.current, story: storyOn });
     setSoSaid((said) => (said === "Started over" ? "Started over." : "Started over"));
     inputRef.current?.focus({ preventScroll: true });
   };
