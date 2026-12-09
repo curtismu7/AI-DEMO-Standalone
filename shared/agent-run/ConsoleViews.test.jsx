@@ -890,6 +890,8 @@ describe("Console flow, details and adjustable working widths", () => {
   });
 
   test("the desktop diagram and Chat leave room for the composer while narrower views retain reading space", () => {
+    // jsdom has no layout: make this first fixture explicitly wide, like its production desktop counterpart.
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? 1180 : 0; });
     fixture();
     expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "240");
     expect(document.querySelector(".console-grid").style.getPropertyValue("--console-workspace-height")).toBe("420px");
@@ -1196,6 +1198,7 @@ describe("Console flow, details and adjustable working widths", () => {
   });
 
   test("small or collapsed evidence leaves Chat and saved evidence sizes independently usable", () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? 1180 : 0; });
     localStorage.setItem("agentRun.console-height:/console-test/:Agent activity", "200");
     localStorage.setItem("agentRun.console-height:/console-test/:Active Tokens", "200");
     fixture();
