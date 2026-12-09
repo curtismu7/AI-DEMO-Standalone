@@ -95,6 +95,8 @@ opencode does not load `~/.claude/CLAUDE.md` or Claude Code skills, and Claude s
 
 ## 5. Browser proof (a 200 is not proof)
 
+For a lab with a Console: measure that the whole chat prompt box and Send are inside the viewport on first load and after Reset at 1600×1000, about 800 high and 375×812 (owner, 2026-12-09; `docs/specs/2026-12-08-console-then-details.md`, "Diagram size and layout"). A scrolled or clipped prompt fails the lab.
+
 <URL through the lab-proxy hostname (`https://local.ping-devops.com:8443/<lab>/`) when it exists; the flows to exercise in light and dark, at 1600px and 375px, with realistic data (long names, empty states). Screenshots go in `$TMPDIR`, and you read them yourself.>
 
 ## 6. Stop here and report
