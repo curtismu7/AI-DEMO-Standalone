@@ -53,7 +53,7 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
     stop(); paused.current = false; deliberateStop.current = false; justReset.current = true;
     setSettled(runKey);
     if (!hops.length) { at.current = 0; setRevealed(0); setPlaying(false); return; }
-    if (instant() || animateRef.current === false) { const h = holdAt(hops); at.current = h >= 0 ? h + 1 : hops.length; setRevealed(at.current); setPlaying(false); paused.current = h >= 0; deliberateStop.current = h < 0 && at.current >= hops.length && animateRef.current !== false; return; }
+    if (instant() || animateRef.current === false) { const h = holdAt(hops); at.current = h >= 0 ? h + 1 : hops.length; setRevealed(at.current); setPlaying(false); paused.current = h >= 0; return; }
     at.current = stepTo(hops, 0, pauseRef.current);
     setRevealed(at.current);
     deliberateStop.current = false;
@@ -66,7 +66,7 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
     if (justReset.current) { justReset.current = false; return; }
     if ((!paused.current && revealed === 0 && !hops.length) || held || deliberateStop.current) return;
     paused.current = false;
-    if (instant()) { const h = holdAt(hops.slice(revealed)); setRevealed(h >= 0 ? revealed + h + 1 : hops.length); paused.current = h >= 0; deliberateStop.current = h < 0 && revealed >= hops.length && animateRef.current !== false; return; }
+    if (instant()) { const h = holdAt(hops.slice(revealed)); setRevealed(h >= 0 ? revealed + h + 1 : hops.length); paused.current = h >= 0; return; }
     if (revealed < hops.length) setPlaying(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hops, runKey]);
