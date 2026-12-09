@@ -10,6 +10,11 @@
  *   - 24-26 are N/A when the lab has no shared agent kit (no AgentColumn.jsx / AgentRunLayout.jsx under web/src).
  *   - 27 is N/A when the lab has no TopMenu.jsx under web/src.
  *   - 28 is N/A until the lab vendors ShellBar.jsx (a lab is held to it from the sweep PR that moves it to ShellBar).
+ * 24.layout follows a lab's resolved ConsoleViews / ConsumerViews import into the vendored kit, and requires that
+ * kit file to render the kit AgentRunLayout. This proves layout mediation, not full Console behavior: a browser is
+ * still required for Console acceptance. An accepted ConsoleViews / ConsumerViews call also satisfies 25 when its
+ * layoutProps object literal has a top-level onStartOver key. externalHeader routing (28) remains a static-check
+ * limitation; see docs/specs/2026-12-09-checker-consoleviews.md.
  * "A shared version since X": the lab's copies equal, byte for byte, the files of one version of the kit's pin
  * (shared/<pkg>/<pkg>.sha256) at or after the commit that added marker file X, read from this repo's git history.
  *
@@ -220,6 +225,97 @@ export function jsxTags(text, name) {
   return out;
 }
 
+// An exact top-level property in a JSX object-literal attribute. jsxTags returns the expression braces; its parser
+// discards a second pair around an object, so { onStartOver: clear } is the original {{ onStartOver: clear }}.
+// Calls use comment-blanked text: keys in comments cannot count and newlines still give the source location.
+// Strings, spreads and nested objects are skipped: only an actual `onStartOver` key in this object is enough.
+// Values are not executed; quoted keys and method shorthand are recognised alongside an identifier key.
+export function objectKey(value, name) {
+  if (!value || !value.startsWith('{{') || !value.endsWith('}}')) return null;
+  const start = 2 + value.slice(2, -2).search(/\S|$/);
+  const text = value.slice(start, -2);
+  let i = 0;
+  let depth = 0;
+  let canStartRegex = true;
+  const quoted = () => {
+    const quote = text[i++];
+    while (i < text.length) {
+      if (text[i] === '\\') { i += 2; continue; }
+      if (quote === '`' && text.startsWith('${', i)) {
+        const at = i;
+        i += 2;
+        valueText(true);
+        if (i > at && text[i - 1] === '}') i -= 1;
+        continue;
+      }
+      if (text[i] === quote) { i += 1; return; }
+      i += 1;
+    }
+  };
+  const regex = () => {
+    i += 1;
+    let inClass = false;
+    while (i < text.length) {
+      if (text[i] === '\\') { i += 2; continue; }
+      if (text[i] === '[') inClass = true;
+      if (text[i] === ']') inClass = false;
+      if (text[i++] === '/' && !inClass) break;
+    }
+    while (/[a-z]/i.test(text[i] || '')) i += 1;
+  };
+  function valueText(interpolation = false) {
+    depth = 0;
+    canStartRegex = true;
+    while (i < text.length) {
+      const c = text[i];
+      if (/\s/.test(c)) { i += 1; continue; }
+      if (text.startsWith('//', i)) { const e = text.indexOf('\n', i + 2); i = e < 0 ? text.length : e; continue; }
+      if (text.startsWith('/*', i)) { const e = text.indexOf('*/', i + 2); i = e < 0 ? text.length : e + 2; continue; }
+      if (!depth && ((!interpolation && c === ',') || (interpolation && c === '}'))) { i += 1; return; }
+      if ('"\'`'.includes(c)) { quoted(); canStartRegex = false; continue; }
+      if (c === '/' && canStartRegex) { regex(); canStartRegex = false; continue; }
+      if ('({['.includes(c)) { depth += 1; canStartRegex = true; i += 1; continue; }
+      if (')}]'.includes(c)) { depth -= 1; canStartRegex = false; i += 1; continue; }
+      const word = /^[A-Za-z_$][\w$]*/.exec(text.slice(i));
+      if (word) { canStartRegex = /^(?:return|throw|case|delete|void|typeof|instanceof|in|of|new|yield|await)$/.test(word[0]); i += word[0].length; continue; }
+      canStartRegex = !/[\d)\]]/.test(c);
+      i += 1;
+    }
+  }
+  while (i < text.length) {
+    if (/\s|,/.test(text[i])) { i += 1; continue; }
+    if (text.startsWith('...', i)) { i += 3; valueText(); continue; }
+    while (/\s|,/.test(text[i] || '')) i += 1;
+    const at = start + i;
+    const rest = text.slice(i);
+    const bare = new RegExp(`^${name}(?=\\s*(?::|\\(|,|$))`).exec(rest);
+    const quotedKey = new RegExp(`^(["'])${name}\\1\\s*(?::|\\()`).exec(rest);
+    const computedKey = new RegExp(`^\\[\\s*(["'])${name}\\1\\s*\\]\\s*(?::|\\()`).exec(rest);
+    if (bare || quotedKey || computedKey) return { name, offset: at + (quotedKey ? 1 : computedKey ? computedKey[0].indexOf(computedKey[1]) : 0) };
+    valueText();
+  }
+  return null;
+}
+
+// jsxTags also recognises JSX-looking text in a string. Criterion 24's established route/output stays untouched;
+// criterion 25 must not promote one of those strings to a real component receiving layoutProps.
+function renderedConsoleTag(t) {
+  let text = '';
+  let quote = '';
+  for (let i = 0; i < t.text.length; i += 1) {
+    const c = t.text[i];
+    if (quote) {
+      text += c === '\n' ? '\n' : ' ';
+      if (c === '\\' && quote !== '`') { text += ' '; i += 1; }
+      else if (c === quote) quote = '';
+      continue;
+    }
+    if (c === '`' || ((c === '"' || c === "'") && /[\s(,=:[!&|?{}+;]/.test(t.text[i - 1] || ' '))) { quote = c; text += ' '; continue; }
+    text += c;
+  }
+  return jsxTags(blankComments(text), t.local).some((tag) => tag.line === t.line && tag.end === t.end);
+}
+
 // The local names under which `file` imports the default export of `kitFile` (resolved, so a lab's own component
 // with the same name does not count): `import X from "./agent-run/EvidenceColumn.jsx"`, `import { default as X } ...`.
 export const kitImports = (file, text, kitFile) => {
@@ -324,11 +420,29 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
     for (const c of ['24', '25', '26']) criteria[c] = { status: 'N/A', rows: [{ status: 'N/A', check: `${c}`, msg: 'no shared agent kit (AgentColumn / AgentRunLayout) under web/src' }] };
   } else {
     const kit24 = kitVersionRow('24.kit', history, lab, kitDirs['agent-run'], 'agent-run', MARK_24);
-    const layouts = tags('AgentRunLayout');
+    // An edited Console/Consumer file cannot claim the direct-layout route by rendering the kit itself.
+    const labLayouts = tags('AgentRunLayout').filter((t) => !['ConsoleViews', 'ConsumerViews'].some((view) => t.f === kitFile(view)));
+    const layouts = [...labLayouts];
     const columns = tags('AgentColumn');
+    // ConsoleViews and ConsumerViews own the layout for the lab. Require a resolved import from a lab file, a
+    // vendored wrapper, and a kit AgentRunLayout in that same wrapper; an unreferenced or edited copy cannot pass.
+    for (const view of ['ConsoleViews', 'ConsumerViews']) {
+      const vf = kitFile(view);
+      const lf = kitFile('AgentRunLayout');
+      if (!fs.existsSync(vf) || !fs.existsSync(lf) || !vendored.has(vf) || !vendored.has(lf)) continue;
+      const kitText = blankComments(fs.readFileSync(vf, 'utf8'));
+      if (!kitImports(vf, kitText, lf).some((local) => jsxTags(kitText, local).length)) continue;
+      const calls = ownJs.flatMap(({ f, text }) => {
+        const clean = blankComments(text);
+        return kitImports(f, clean, vf).flatMap((local) => jsxTags(clean, local).map((tag) => ({ ...tag, f, text, view, local })));
+      });
+      layouts.push(...calls);
+    }
+    const route24 = layouts.find((t) => t.view) || layouts[0];
     const r24 = [kit24,
-      layouts.length ? { status: 'PASS', check: '24.layout', msg: 'renders the kit AgentRunLayout', where: `${rel(lab, layouts[0].f)}:${layouts[0].line}` }
-        : { status: 'FAIL', check: '24.layout', msg: 'no lab file renders <AgentRunLayout> imported from the kit: no resize, float, own window or Put back' },
+      layouts.length ? { status: 'PASS', check: '24.layout', where: `${rel(lab, route24.f)}:${route24.line}`,
+        msg: route24.view ? `renders the kit AgentRunLayout through the vendored kit ${route24.view}` : 'renders the kit AgentRunLayout' }
+        : { status: 'FAIL', check: '24.layout', msg: 'no lab file renders <AgentRunLayout> imported from the kit, directly or through vendored ConsoleViews / ConsumerViews: no resize, float, own window or Put back' },
       ...cssHits('24.css', CSS_24, 'lab CSS restyles the agent placement UI')];
     if (!r24.some((r) => r.check === '24.css')) r24.push({ status: 'PASS', check: '24.css', msg: 'no lab CSS on the placement UI' });
     // The kit's ConsumerViews imports ../story/useAutoStory.js (auto Story, A4): a lab that vendors agent-run without shared/story fails its build.
@@ -350,10 +464,16 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
     }
     criteria['24'] = { status: roll(r24), rows: r24 };
 
-    const so = [...layouts, ...columns].find((t) => t.attrs.some((a) => a.name === 'onStartOver'));
-    const spreadTag = [...layouts, ...columns].find((t) => t.spread);
+    const so = [...labLayouts, ...columns].find((t) => t.attrs.some((a) => a.name === 'onStartOver'));
+    const throughLayout = layouts.filter((t) => t.view && renderedConsoleTag(t)).map((t) => {
+      const a = t.attrs.find((attr) => attr.name === 'layoutProps');
+      const key = a && objectKey(a.value, 'onStartOver');
+      return key ? { t, line: a.line + lineOf(a.value, key.offset) - 1 } : null;
+    }).find(Boolean);
+    const spreadTag = [...labLayouts, ...columns].find((t) => t.spread);
     const r25 = [{ ...kit24, check: '25.kit' },
       so ? { status: 'PASS', check: '25.startover', msg: 'passes onStartOver', where: `${rel(lab, so.f)}:${so.attrs.find((a) => a.name === 'onStartOver').line}` }
+        : throughLayout ? { status: 'PASS', check: '25.startover', msg: `passes onStartOver through ${throughLayout.t.view} layoutProps`, where: `${rel(lab, throughLayout.t.f)}:${throughLayout.line}` }
         : spreadTag ? { status: 'NOTE', check: '25.startover', msg: 'onStartOver is not visible: props are spread onto the kit tag (a wrapper); the browser checklist confirms Start over', where: `${rel(lab, spreadTag.f)}:${spreadTag.line}` }
         : { status: 'FAIL', check: '25.startover', msg: 'no <AgentRunLayout> or <AgentColumn> passes onStartOver: Start over shows as unavailable' },
       ...cssHits('25.css', CSS_25, 'lab CSS restyles the steps switch or Start over')];

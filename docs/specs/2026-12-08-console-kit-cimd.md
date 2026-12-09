@@ -21,7 +21,7 @@ Correct four reproducible shared-Console defects found by cimd-LAB: unreadable r
 No cimd-LAB adapter edit or pin, fleet re-vendor, deployment, merge, dependency change, live tenant/Real request, or redesign of the separately disclosed topology-portal bounds. Ordinary Evidence rendering is not grouped.
 
 ## Protected / must not break
-The canonical desktop compact dock keeps `max-height: 50dvh`; evidence reveal order, masking, actual hop records, one mounted agent, external-shell behavior from #1213, Demo | Story ownership, five Details evidence views and legacy run-progress fallbacks remain.
+The desktop dock has no height cap (owner 2026-12-09, Part A); evidence reveal order, masking, actual hop records, one mounted agent, external-shell behavior from #1213, Demo | Story ownership, five Details evidence views and legacy run-progress fallbacks remain.
 
 ## Verification plan
 Commit this spec, mirror the regression tests before production changes and record the focused red run. Implement only the four fixes, mirror `shared/agent-run`, re-pin shared and mock manifests, then run local sequential focused/full tests, Node checks and build (Air unavailable). Exercise the production mock in Chromium at 1600px and phone width with an 18-hop flow and explicit passing/refused decisions; inspect screenshots and geometry. Obtain independent exact-diff review and green GitHub CI before marking ready; no merge or deployment.
