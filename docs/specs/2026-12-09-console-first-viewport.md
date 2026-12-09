@@ -13,7 +13,7 @@ The request flow explains the agent without consuming the starting viewport. Com
 3. Desktop six-actor supplied graphs use three columns at 240 px spacing with 88 px row pitch. Explicit compact-phone supplied graphs use three columns at 100 px pitch and 96 px row pitch, keeping all six labels separated. Measured phone actor names are at least 10 px after fitting (0.85 zoom floor) and painted actor cards cannot overlap. The supplied graph's content-bearing labels are part of its refit transaction key. Below the readable fit floor the UI reports `data-fit="false"` rather than claiming success or reducing text further. A 160 px reduced graph can honestly report that failure; acceptance restores the normal 200 px height afterward. Long supplied subtitles use lab data to reduce verbose role copy without concatenating lines.
 4. Meridian opens with the heading, four readable guide explanations, six actors, idle explanation, whole Chat composer and Send inside the initial 1600×1000 viewport and the initial 375×812 viewport, in light and dark, with scroll offset zero. Compact desktop uses 2×2 guide cards with a 6px row gap; ≥1550px uses all four in one row beside the API guide. The supplied graph remains at its standard 240/200px height. Its retained-run notice is one compact phone line with 4px/8px padding, bounded Chat uses 160px height with local transcript scrolling, and the lab-owned external phone ShellBar retains its menu while hiding redundant brand/nav chrome. The phone simulation disclosure stays visible in a compact flex layout. Remove obsolete 400/360px diagram minima and duplicate nested Console padding. Do not resize a visitor's retained diagram preference.
 5. Browser proof checks initial empty state, a complete run, a refusal and Console→Show details→the same evidence. Actor names remain legible and within the canvas; each visible actor has its own width and no overlapping subtitle text. Step through keeps all seven editable hops and raw educational tokens. Mock and stubbed Real remain truthful.
-6. Tests fail against the preceding height/layout and text wiring. Run canonical and Meridian local gates, real Chromium geometry/screenshots, and an independent exact-diff review before publishing. Leave both PRs unmerged and undeployed.
+6. Tests fail against the preceding height/layout and text wiring. Run canonical and Meridian local gates, real Chromium geometry/screenshots, and an independent exact-diff review before publishing. Merge and local deployment were authorized separately by the owner on 2026-12-09, after this spec was agreed.
 
 ## Unhappy paths (each needs a check too)
 
@@ -27,7 +27,7 @@ The request flow explains the agent without consuming the starting viewport. Com
 
 ## Out of scope
 
-No new UI/workbench, conversion of Details, live tenants, deployment, container operations, port 7720, merge, submodule pin, unrelated token/evidence work, or fleet source edits. Other labs adopt the merged standard through their own reviewed re-vendor.
+No new UI/workbench, conversion of Details, live tenants, unrelated token/evidence work, fleet source edits, or submodule pin. Deployment and merge are authorized only for the two scoped PRs and the Mock-mode local Docker compose deployment on existing port 7720, per the separate owner authorization on 2026-12-09. Other labs adopt the merged standard through their own reviewed re-vendor.
 
 ## Protected / must not break
 
