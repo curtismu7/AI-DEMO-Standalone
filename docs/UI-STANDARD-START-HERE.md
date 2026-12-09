@@ -1,8 +1,18 @@
 # The lab UI standard: start here
 
-> **Changed 2026-12-07:** labs open on the **Console** view, not the consumer view. Read `docs/specs/2026-12-07-console-first-standard.md` and `docs/HANDOFF-2026-12-07-console-view.md`; they win over anything below about the consumer view.
+> **The standard (owner, 2026-12-08): two UIs.** Every lab opens on the **Console**; **Show details** opens **Agent + Evidence**. Read `docs/specs/2026-12-08-console-then-details.md`. It wins over anything older here or elsewhere. Before the first run the diagram shows the lab's default diagram, never a large blank box.
 
-One page that points to every part of the current lab UI standard: the consumer view, the agent, the evidence views with the decision, Story and recorded runs. Hand this file to a building agent (Kimi or Claude) as the standard. A lab-specific handoff can add work, but where this page and the rules it links to disagree, the linked rule wins: this page only points.
+## What Show details looks like (Agent + Evidence)
+
+![Agent + Evidence reference](final-ui-standard/agent-evidence-reference.png)
+
+- **All five views, always, in this order:** Sequence, Movie reel, Topology, Tokens, Flow. Do not pass a `views` prop to `EvidenceColumn`.
+- **The decision card** (outcome word and reason) sits above the view tabs, and each step's Decision is in its detail.
+- **Reference:** Poppy's **Show details** page (the picture above), plus the intro line, mode badge and explainer card.
+- **Do not copy these:** Privilege Model Armor's three views and old kit.
+- **Upgrading a lab:** re-vendor `agent-run`, `evidence`, `diagram-kit`, `hop-detail` and `top-menu` from current `main`, pin `elkjs` as `check-agent-standard.mjs` asks, then run that check with `--enforce` until 24 to 28 pass.
+
+One page that points to every part of the current lab UI standard: the layout, the agent, the evidence views with the decision, Story and recorded runs. Hand this file to a building agent (Kimi or Claude) as the standard. A lab-specific handoff can add work, but where this page and the rules it links to disagree, the linked rule wins: this page only points.
 
 All paths are in `/Users/cmuir/Development/AI-DEMO-Standalone`, on `main`.
 
@@ -10,7 +20,7 @@ All paths are in `/Users/cmuir/Development/AI-DEMO-Standalone`, on `main`.
 
 1. `docs/HANDOFF-TEMPLATE.md`:
    - section 1, rules that never bend;
-   - section 1a, opencode notes (Kimi never merges, even when asked);
+   - section 1a, opencode notes (Kimi merges only after the owner's explicit `merge N` and its exact-head approval/CI gate);
    - section 3, Privilege doors and Real mode.
 2. **Real mode is mandatory.** Wire and stub-test the Real path in every view you touch. Your own runs stay Mock or stubbed, and the owner's live Real check closes the lab, unless the owner waives it. See section 3 of `docs/HANDOFF-2026-12-07-consumer-agent-ui.md`.
 3. **Use the shared kit; never hand-build.**
@@ -28,8 +38,8 @@ The parts most labs touch:
 
 | Part | What it is | Rule | Code (vendored) |
 |---|---|---|---|
-| **Consumer view** | The page opens on the lab's site with the agent in a corner panel. Expand gives the full-page chat; Show details gives the Agent + Evidence page on the same run. One agent, never two. | Criterion 29; `docs/specs/2026-12-07-consumer-first-standard.md` (29.1 to 29.11); rulebook rule 32; template rule 17 | `shared/agent-run` `ConsumerViews`, from current main; lab data in `web/src/site.js` |
-| **Agent column** | It is docked by default and can be resized, floated or opened in its own window. It is a chat (criterion 21). It has Show each step, off by default (29.7), and Start over, which denies a held call first. | Criteria 20, 21, 24, 25 | `shared/agent-run` `AgentColumn` |
+| **Console, then Agent + Evidence** | Every lab with an agent opens on the **Console**. **Show details** opens **Agent + Evidence** on the same run: `AgentColumn` docked left, `EvidenceColumn` right with all five views and the Decision. | Criteria 24 to 26 and 29; `docs/specs/2026-12-08-console-then-details.md` | `shared/agent-run` `AgentRunLayout`, `AgentColumn`, `EvidenceColumn`; `shared/top-menu` `ShellBar`. The Console is `shared/agent-run` `ConsoleViews` |
+| **Agent column and waiting mark** | It is docked by default and can be resized, floated or opened in its own window. It is a chat (criterion 21): one All prompts drop-down and no chips; a pick fills the type box and sends it; the reply shows the result asked for (rollout: `docs/PLAN-2026-12-08-prompt-fill-rollout.md`). It has Show each step, off by default (29.7), and Start over, which denies a held call first. **Every new agent shows the dancing official Ping mark while it waits on the model/run**, not a generic loader or text-only placeholder; reduced motion leaves the mark visible but still. Vendor the kit and `branding/ping-logo.png`, and clear the pending state on reply, a docked hold and Start over. Existing labs pick this up in their normal re-vendor. | Criteria 20, 21, 24, 25; owner 2026-12-08; `docs/specs/2026-12-08-agent-waiting-ping-standard.md` | `shared/agent-run` `AgentColumn` and `PingSpinner`; `shared/chat-agent` `ChatPanel` for the family chat |
 | **Evidence views** | Sequence (the default), Movie reel, Topology, Tokens and Flow, plus a Run record toggle, off by default. Each step is coloured by its sender's lane. In a lab whose agent calls tools through a gateway, every tool call passes through the gateway lane. | Criteria 13, 14, 19, 22, 23, 26; `docs/specs/2026-12-06-lane-colour-topology-flow.md` | `shared/agent-run` `EvidenceColumn`, `FlowView`; `shared/diagram-kit`; `shared/hop-detail` |
 | **Decision (step detail)** | Click a step to see its call line and the key facts, **Answered by** and **Decided by**, when the step has them. The **Decision** section gives the outcome word, who decided and the reasons. Each token is decoded under its own pane. | Criterion 26, step-detail bullet; `docs/specs/2026-12-07-step-detail-shared-facts.md` | `shared/evidence/StepDetailPanel.jsx` |
 | **Honest outcomes** | A status is a word plus a shape. Red is used only for the primary action and for a deny. A fail-open reads "Not checked". A person's decision (a hold) is never hidden. The mode shown is the mode that runs. | Criteria 3, 4, 15, 17, 18, 20, 24 | `shared/standalone-ui.css` tokens |
@@ -49,20 +59,19 @@ The parts most labs touch:
 
 ## 2. How to convert a lab
 
-1. **Consumer agent (Phase B):** `docs/HANDOFF-2026-12-07-consumer-agent-ui.md`, steps B1 to B8.
-2. **Agent + Evidence sweep:** `docs/HANDOFF-2026-12-06-agent-evidence-sweep.md`. Record the conversion in the lab's own `FINAL-UI-CONVERSION.md`, as `docs/CONVERT-A-LAB-TO-FINAL-UI.md` describes.
-3. Update the lab's row in `~/Development/UI-STANDARD-STATUS.md` in the same step that changes its status.
+1. **Agent + Evidence sweep:** `docs/HANDOFF-2026-12-06-agent-evidence-sweep.md`. Record the conversion in the lab's own `FINAL-UI-CONVERSION.md`, as `docs/CONVERT-A-LAB-TO-FINAL-UI.md` describes.
+2. Update the lab's row in `~/Development/UI-STANDARD-STATUS.md` in the same step that changes its status.
 
 ## 3. Checks before you say done
 
 The full list is section 4 of `docs/HANDOFF-2026-12-07-consumer-agent-ui.md` and the checks block of `docs/HANDOFF-2026-12-06-agent-evidence-sweep.md`. Paste the output of each in the PR. Point the meta checks at your worktree (`--root <worktree parent>` with `--lab` or `--app <lab>`), or they check the pinned copy in `standalone/`:
-- `scripts/check-ui-patterns.mjs` and `scripts/check-agent-standard.mjs --enforce` (criteria 24 to 29; `29.default` is report-only);
+- `scripts/check-ui-patterns.mjs` and `scripts/check-agent-standard.mjs --enforce` (criteria 24 to 28);
 - the lab's own `scripts/check-ui-standard.sh`; from the meta checkout, `check-css.sh <worktree>`, `check-pins.sh <worktree>` and `check-shelf-link.mjs --root <worktree parent> --app <lab>`; `check-hop-detail.sh` is report-only in CI;
 - `node shared/recordings/check-mock-text.mjs <lab dir>`, before wiring capture;
 - the lab's full tests, `npm run e2e`, build and doctor;
 - gitleaks and forbidden-strings, as CI runs them.
 
-The browser pass goes through Site, then the corner agent, then the full chat, then Show details (all five views and the step detail), at 1600 and 375, light and dark. Walk Story at 1920×1080 and 1800×1169. Read the screenshots.
+The browser pass covers the Agent + Evidence page (all five views and the step detail), at 1600 and 375, light and dark. Walk Story at 1920×1080 and 1800×1169. Read the screenshots.
 
 The PR body also needs:
 - `Doors for the owner: <names, or none>`;

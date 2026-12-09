@@ -20,7 +20,8 @@ describe("canonical CanonicalTopMenu Shelf lookup", () => {
     vi.stubGlobal("fetch", fetch);
     render(<TopMenu shelf />);
     expect((await foundShelf()).getAttribute("href")).toBe("https://shelf.example/native");
-    expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/shelf", {
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith("/api/shelf", {
       credentials: "same-origin", headers: { Accept: "application/json" },
     });
   });
@@ -30,7 +31,8 @@ describe("canonical CanonicalTopMenu Shelf lookup", () => {
     vi.stubGlobal("fetch", fetch);
     render(<TopMenu shelf={{ apiUrl: "/example/api/shelf", headers: { "X-Test": "value" }, credentials: "include" }} />);
     expect((await foundShelf()).getAttribute("href")).toBe("https://shelf.example/prefixed");
-    expect(fetch).toHaveBeenCalledExactlyOnceWith("/example/api/shelf", {
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith("/example/api/shelf", {
       credentials: "include", headers: { Accept: "application/json", "X-Test": "value" },
     });
   });
@@ -42,7 +44,8 @@ describe("canonical CanonicalTopMenu Shelf lookup", () => {
     render(<TopMenu shelf={{ headers }} />);
     await foundShelf();
     expect(headers).toHaveBeenCalledOnce();
-    expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/shelf", {
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith("/api/shelf", {
       credentials: "same-origin", headers: { Accept: "application/json", "X-Workspace-Id": "workspace-1" },
     });
   });

@@ -63,6 +63,7 @@ Then:
 - `main.jsx`: `import "./agent-run/agent-run.css";` after `standalone-ui.css`.
 - `package.json`: `@xyflow/react` ^12.12 (the fleet already uses it; MIT).
 - Keep `agent-run.test.jsx` in the folder; it runs in the lab with the rest of the web tests.
+- **Required for every new agent (owner 2026-12-08):** vendor `PingSpinner.jsx`, `ping-spinner.css` and `branding/ping-logo.png` with the rest of the kit; never substitute a generic loader for an LLM-pending turn. Keep the visible logo and reduced-motion behavior, and check pending and completed states in a browser. See `docs/specs/2026-12-08-agent-waiting-ping-standard.md`.
 
 The `agent-run/` folder imports its neighbours by sibling path: `../evidence/*` (Tag, SequenceView, MovieReel, StepDetailPanel, lanes) and `../diagram-kit/*`. The JsonPane is **passed in** (`JsonView` prop), so your own path to it does not matter.
 

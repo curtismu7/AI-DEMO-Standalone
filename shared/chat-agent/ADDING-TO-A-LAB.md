@@ -37,6 +37,7 @@ and `branding/ping-logo.png`, `server/src/chatAgent.js`, the pin). Then:
   folder listing goes red until you add them; update it in the same PR. Also add a check that
   `web/public/branding/ping-logo.png` exists (jsdom never loads images, so no render test catches a
   missing logo), and run the vendored `chat-agent.test.jsx` in the lab.
+- **New agents must use the dancing Ping mark while waiting on the model (owner 2026-12-08).** Keep the kit's `PingSpinner` in `ChatPanel` and its reduced-motion fallback; never replace it with a generic loader or text-only "Thinking…". The logo is required, not optional. Contract and checks: `docs/specs/2026-12-08-agent-waiting-ping-standard.md`.
 - **Dependency:** the lab's `server/package.json` gains `@anthropic-ai/sdk` (only there; the web
   workspace does not need it). `npm install`, commit the lock.
 

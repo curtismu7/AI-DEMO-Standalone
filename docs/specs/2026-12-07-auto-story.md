@@ -1,3 +1,5 @@
+> **Current standard (owner, 2026-12-08):** every lab opens on the **Console**; **Show details** opens **Agent + Evidence** (`docs/specs/2026-12-08-console-then-details.md`). Where this page says otherwise about layout, the standard wins.
+
 # Auto Story: every lab's Story built from its run (criterion 31, proposed)
 
 **Status:** agreed 2026-12-07 (owner answered the five questions below). Build after kit round 6 (A2) and the top-menu change (4b); criterion 31 is added to the final UI standard when the shared code merges.   **Owner:** curtismu7   **Tier:** 2 (colleagues present with Story; 25 labs' walk-throughs change)

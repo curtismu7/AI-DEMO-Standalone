@@ -1,5 +1,7 @@
 # Console-first: the UI standard (criterion 29, replaces consumer-first)
 
+> **Current standard (2026-12-08):** `docs/specs/2026-12-08-console-then-details.md` (Console first, Show details = Agent + Evidence). It wins where this page differs.
+
 **Status:** agreed 2026-12-07 (owner). The shared kit does not have it yet; the first job builds it with Poppy.
 **Owner:** curtismu7. **Replaces:** `2026-12-07-consumer-first-standard.md` as criterion 29. Criteria 1 to 28 still apply.
 
