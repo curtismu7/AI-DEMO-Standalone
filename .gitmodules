@@ -369,3 +369,6 @@
 [submodule "standalone/recognize-LAB"]
 	path = standalone/recognize-LAB
 	url = https://github.com/curtismu7/recognize-LAB.git
+[submodule "standalone/ai-control-LAB"]
+	path = standalone/ai-control-LAB
+	url = https://github.com/curtismu7/ai-control-LAB.git
