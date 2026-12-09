@@ -17,12 +17,18 @@ Agentic Apps has a GraphQL app type (a counter and an Add Application card: "que
 Also: an existing app's form has a "GraphQL application" checkbox (GraphQL-aware policies, endpoint path, socket cap): do not tick it on an existing lab door.
 Not yet seen: the GraphQL tab, the app's Policy screen (the matched access rule layer), and the agent key's field rules.
 
+## Measured from the console's own text (2026-12-09, scratch app `lab-graphql-full`)
+- **Application policy** (GraphQL tab): *Allowed root fields* (entry points; typed `query:hello`, `mutation:createTicket`, `subscription:ticker`; empty = all); *Denied fields* ("refuses a field anywhere in a document"; a bare name denies it at any depth, a dotted path like `user.salary` denies the chain from the root); introspection block; limits. Schema box with *Upload* and *Refresh from backend*; the operations catalog needs a schema.
+- **Access policy rule** (app page, Create Policy, "GraphQL Field Access"): its own two lists, pre-filled from the application's. The application's lists always apply underneath: a field denied there stays denied, a root field allowed only there still needs allowing in the rule. **A rule narrows the application policy and never widens it**; both lists empty = the application policy as-is.
+- **Agent URL:** `{gateway_url}/lab-graphql-full/graphql`, with the bearer token issued when the agent was registered.
+- Not yet seen: the **agent key's** own field rules (third layer).
+
 ## Still unknown (Phase 0 measures these; never guess)
-1. The exact Denied-field syntax (`field`, `Type.field`, `parent.child`) and how nested paths and aliases match.
-2. How the three layers combine (forbid wins? union of allows?), and where the rule and key layers are edited.
-3. What a refusal looks like: whole request refused, an error entry, or the field returned as null.
-4. How mutations, subscriptions, fragments and `__typename` are treated, and which limit error is returned for each limit.
-5. Whether the gateway needs the backend reachable at save when a schema is pasted.
+1. What a refusal looks like on the wire (the deny list "refuses a field anywhere in a document": confirm whole-document refusal, the HTTP status and the error body).
+2. Where and how the agent key's field rules are set, and whether they only narrow.
+3. How mutations, subscriptions, fragments, aliases and `__typename` are treated, and which error each limit returns.
+4. Whether a bare-name deny also matches a differently named alias of the same field.
+5. Whether the gateway needs the backend reachable at save when a schema is pasted (the scratch app saved with an unreachable `.invalid` backend and no schema, so save does not require it).
 
 ## Phases
 - **Phase 0, spike (owner-run, Real):** one GraphQL app door (created in the wizard above, schema pasted) on the SE gateway in front of a small backend, a probe matrix over the four unknowns, results recorded in `docs/measured-<date>.md`. No Mock work starts before its results, so the Mock models what was seen.
@@ -37,7 +43,7 @@ Doors `lab-graphql-full`, `lab-graphql-limited`, `lab-graphql-blocked` (the trio
 
 ## Acceptance criteria (each a check)
 1. Phase 0 results file exists and every unknown above has a measured answer or an explicit "not observed".
-2. Each preset yields, per requested field, allowed or blocked and the deciding layer; hand-written expected results for at least: baseline only; forbid in the matched rule; forbid in the key; allow in the rule outside the baseline; opposite rules in two layers (the measured composition).
+2. Each preset yields, per requested field, allowed or blocked and the deciding layer; hand-written expected results for at least: baseline only; forbid in the matched rule; forbid in the key; allow in the rule outside the baseline; a rule trying to allow a root field the application does not allow (still refused: rules never widen); a denied bare name at depth 2; a dotted denial that does not match a sibling chain.
 3. Editing a layer changes the result of the same prompt; Reset restores the starting rules.
 4. A mutation, an alias and a nested field are handled as measured in Phase 0.
 5. Real: the same prompts through the door, tokens shown raw, the gateway's refusal quoted as the gateway's own words; no check is labelled "checked" unless the lab computed it.
