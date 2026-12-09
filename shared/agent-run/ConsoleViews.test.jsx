@@ -16,7 +16,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const rf = vi.hoisted(() => ({ fitView: vi.fn(() => Promise.resolve(true)), setViewport: vi.fn(() => Promise.resolve(true)), getViewport: () => ({ x: 0, y: 0, zoom: 1 }), getNodes: () => [], remeasure: vi.fn() }));
-const media = vi.hoisted(() => ({ compact: false, reduced: true }));
+const media = vi.hoisted(() => ({ compact: false, reduced: true, short: false }));
 
 vi.mock("@xyflow/react", async (importOriginal) => {
   const actual = await importOriginal();
@@ -35,7 +35,7 @@ vi.mock("../diagram-kit/DiagramKit.jsx", () => ({
 }));
 vi.mock("../diagram-kit/diagramKit.js", async (importOriginal) => ({ ...await importOriginal(), DETOUR_SAG: 44, sidePoint: () => ({ x: 0, y: 0 }) }));
 vi.mock("./FlowView", () => ({ useContainerFit: () => ({ current: null }) }));
-vi.mock("./FlowControls", () => ({ useMediaQuery: (query) => query.includes("600px") ? media.phone : query.includes("max-width") ? media.compact : media.reduced }));
+vi.mock("./FlowControls", () => ({ useMediaQuery: (query) => query.includes("max-height") ? media.short : query.includes("600px") ? media.phone : query.includes("max-width") ? media.compact : media.reduced }));
 
 const b64 = (value) => btoa(JSON.stringify(value)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const TOKEN = [b64({ alg: "HS256", typ: "JWT" }), b64({ iss: "https://mock.example", aud: "orders", sub: "casey" }), "made-up-signature"].join(".");
@@ -49,9 +49,8 @@ const prompts = [
   { id: "refused", text: "Try the refusal", category: "Stopping cases", outcome: "DENY" },
 ];
 const Json = ({ value, label }) => <pre aria-label={label}>{JSON.stringify(value)}</pre>;
-function MountedComposer({ onFill, onAsk }) {
+function MountedComposer({ onAsk }) {
   const [draft, setDraft] = useState("");
-  useEffect(() => { if (onFill) onFill.current = setDraft; }, [onFill]);
   return <AgentColumn agent={{ name: "Preset agent" }} composer={{ kind: "chat", value: draft, onChange: setDraft, onSubmit: () => { onAsk(draft); setDraft(""); } }} />;
 }
 function Agent({ turns, surface = "" }) {
@@ -382,7 +381,8 @@ describe("Console optional props, held runs and neutral actors", () => {
     expect(f.onAsk).not.toHaveBeenCalled();
     f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, live: { ...f.run.live, done: true, held: false } }} />);
     fireEvent.click(preset);
-    expect(f.onAsk).toHaveBeenCalledOnce();
+    expect(f.onAsk).not.toHaveBeenCalled();
+    expect(preset).toHaveAttribute("title", "Watch the prompt fill before it sends");
   });
   test("the diagram retains its supplied actors in the resizable canvas before a run", () => {
     fixture({ graph: { nodes: [{ id: "agent", label: "Travel agent" }], edges: [] }, run: { hops: [], shown: [], live: { shown: [], done: true, playing: false } } });
@@ -555,24 +555,22 @@ describe("required Console teaching", () => {
     expect(screen.getByTestId("composer-input")).toHaveValue("");
   });
 
-  test("the complete teaching layer has neutral defaults; a preset fills the composer then sends once", async () => {
-    const fill = vi.fn();
-    const setDraft = { current: null };
-    fill.mockImplementation((text) => setDraft.current?.(text));
-    const f = fixture({ onFill: fill, agent: <MountedComposer onFill={setDraft} onAsk={vi.fn()} /> });
+  test("the complete teaching layer has neutral defaults; a preset fills the visible composer then submits once", async () => {
+    const ask = vi.fn();
+    fixture({ agent: <MountedComposer onAsk={ask} /> });
     expect(screen.getByRole("heading", { name: "Agent Console" })).toBeTruthy();
     expect(within(screen.getByRole("list", { name: "How the agent works" })).getAllByRole("listitem")).toHaveLength(4);
     expect(screen.getByText("Understand the APIs")).toBeInTheDocument();
     expect(document.querySelector(".console-api-guide").open).toBe(false);
     fireEvent.click(screen.getByTestId("console-prompt-order"));
-    expect(fill).toHaveBeenCalledTimes(1);
-    expect(fill).toHaveBeenCalledWith("Where is my order?");
-    expect(f.onAsk).toHaveBeenCalledTimes(1);
-    expect(f.onAsk).toHaveBeenCalledWith("Where is my order?");
-    expect(fill.mock.invocationCallOrder[0]).toBeLessThan(f.onAsk.mock.invocationCallOrder[0]);
+    expect(ask).not.toHaveBeenCalled();
     expect(screen.getByTestId("composer-input")).toHaveValue("Where is my order?");
+    expect(screen.getByTestId("composer-input")).toHaveFocus();
+    await waitFor(() => expect(ask).toHaveBeenCalledWith("Where is my order?"));
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("composer-input")).toHaveValue("");
     fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "Type my own request" } });
-    expect(f.onAsk).toHaveBeenCalledTimes(1);
+    expect(ask).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -688,6 +686,16 @@ describe("Console flow, details and adjustable working widths", () => {
     const src = readFileSync(join(process.cwd(), "src/agent-run/TopologyView.jsx"), "utf8");
     expect(src).toContain("`${v}px`");
     expect(src).toContain("pxInsets || padding");
+  });
+
+  test("box outlines and arrows carry their actor colour, before the run too (dashed and faded mean not yet revealed)", () => {
+    const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
+    const src = readFileSync(join(process.cwd(), "src/agent-run/TopologyView.jsx"), "utf8");
+    expect(css).toContain('--console-actor-border: var(--lane, var(--console-border))');
+    expect(css).toContain('--console-actor-fill: var(--console-card)');
+    expect(css).toMatch(/\.console-diagram \.tp-edge--future path, \.console-diagram \.tp-edge--future \.react-flow__edge-path \{ stroke: var\(--lane\); stroke-dasharray: 4 4; \}/);
+    expect(src).toContain('style: { "--lane": stroke }');
+    expect(src).not.toContain('"--lane": revealed ? stroke');
   });
 
   test("the empty-run note shares the legend row instead of taking a third grid row from the flow", () => {
@@ -1673,7 +1681,9 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     fireEvent.change(within(panel).getByLabelText("Category"), { target: { value: "Stopping cases" } });
     expect(within(panel).getByRole("button", { name: prompts[2].text })).toBeTruthy();
     fireEvent.click(within(groups[0]).getByRole("button", { name: "Try a custom request" }));
-    expect(f.onFill).toHaveBeenCalledWith("Try a custom request");
+    expect(f.onFill).not.toHaveBeenCalled();
+    expect(f.onAsk).not.toHaveBeenCalled();
+    expect(screen.getByTestId(`console-prompt-custom`)).toHaveAttribute("aria-disabled", "true");
   });
 
   test("used presets retain a subtle stateful highlight, including while busy, and remain rerunnable", () => {
@@ -1688,7 +1698,8 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(order).toHaveClass("console-prompt--used");
     f.result.rerender(<ConsoleViews {...f} />);
     fireEvent.click(order);
-    expect(f.onFill).toHaveBeenCalledWith("Where is my order?");
+    expect(f.onFill).not.toHaveBeenCalled();
+    expect(f.onAsk).not.toHaveBeenCalled();
     expect(readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8")).toContain('.console-prompt[aria-pressed="true"]');
   });
 
@@ -1750,8 +1761,9 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(within(panel).queryByText("Other prompts")).toBeNull();
     expect(within(panel).queryByRole("option", { name: "Other prompts" })).toBeNull();
     fireEvent.click(within(panel).getByRole("button", { name: "Use the lab's own prompt" }));
-    expect(f.onFill).toHaveBeenCalledWith("Use the lab's own prompt");
-    expect(f.onAsk).toHaveBeenCalledWith("Use the lab's own prompt");
+    expect(f.onFill).not.toHaveBeenCalled();
+    expect(f.onAsk).not.toHaveBeenCalled();
+    expect(within(panel).getByTestId("console-prompt-one")).toHaveAttribute("aria-disabled", "true");
   });
 
   test("uncategorized prompts never merge with a supplied Other prompts category", () => {
@@ -1763,7 +1775,7 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(within(panel).getAllByRole("button")).toHaveLength(2);
   });
 
-  test("only lab-supplied prompt categories appear, and choosing one fills the controlled draft then sends", () => {
+  test("only lab-supplied prompt categories appear, and choosing one starts its visible composer preset", () => {
     const f = fixture();
     const panel = screen.getByRole("region", { name: "Preset prompts" });
     expect(within(panel).getByLabelText("Category")).toHaveValue("Your order");
@@ -1772,11 +1784,12 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(within(panel).getAllByRole("button")).toHaveLength(1);
     expect(screen.queryByText("Try next")).toBeNull();
     fireEvent.click(within(panel).getByRole("button", { name: prompts[2].text }));
-    expect(f.onFill).toHaveBeenCalledWith(prompts[2].text);
+    expect(f.onFill).not.toHaveBeenCalled();
+    expect(f.onAsk).not.toHaveBeenCalled();
     // Busy locks the whole preset action; only free-typed text waits for composer Send.
     f.result.rerender(<ConsoleViews {...f} busy />);
     fireEvent.click(within(panel).getByRole("button", { name: prompts[2].text }));
-    expect(f.onFill).toHaveBeenCalledTimes(1);
+    expect(f.onFill).not.toHaveBeenCalled();
   });
 
   test("collapsed trace and token rows keep their pop-out buttons outside the hidden disclosure", () => {
@@ -1883,21 +1896,25 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(within(dialog).queryByRole("cell", { name: /^casey$/ })).toBeNull();
   });
 
-  test.each(["mock", "real"])("a %s preset publishes the controlled fill before the existing composer callback without a Send double", (mode) => {
+  test.each(["mock", "real"])("a %s preset visibly fills then uses the existing composer Send without a duplicate", async (mode) => {
     const dispatch = vi.fn();
     function Host() {
       const [draft, setDraft] = useState("");
       const ask = (text) => { dispatch(text); setDraft(""); };
-      return <ConsoleViews labId={`/peer-${mode}/`} prompts={prompts} run={fixtureRun({ mode })} onFill={setDraft} onAsk={ask}
+      return <ConsoleViews labId={`/peer-${mode}/`} prompts={prompts} run={fixtureRun({ mode })}
         agent={<AgentColumn agent={{ name: "Peer" }} composer={{ kind: "chat", value: draft, onChange: setDraft, onSubmit: () => ask(draft) }} />} />;
     }
     render(<Host />);
     fireEvent.click(screen.getByTestId("console-prompt-order"));
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox")).toHaveValue(prompts[0].text);
+    expect(screen.getByRole("textbox")).toHaveFocus();
+    await waitFor(() => expect(dispatch).toHaveBeenCalledWith(prompts[0].text));
     expect(dispatch).toHaveBeenCalledTimes(1);
-    expect(dispatch).toHaveBeenCalledWith(prompts[0].text);
     expect(screen.getByRole("textbox")).toHaveValue("");
     fireEvent.click(screen.getByTestId("console-prompt-order"));
-    expect(dispatch).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(dispatch).toHaveBeenCalledTimes(2));
+    expect(dispatch).toHaveBeenLastCalledWith(prompts[0].text);
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "peer input" } });
     fireEvent.click(screen.getByRole("button", { name: "Send", exact: true }));
     expect(dispatch).toHaveBeenLastCalledWith("peer input");
@@ -1905,40 +1922,94 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     fireEvent.click(screen.getByRole("button", { name: "Show details" }));
     fireEvent.click(screen.getByRole("button", { name: "Console view" }));
     fireEvent.click(screen.getByTestId("console-prompt-order"));
-    expect(dispatch).toHaveBeenCalledTimes(4);
+    expect(screen.getByRole("textbox")).toHaveValue(prompts[0].text);
+    await waitFor(() => expect(dispatch).toHaveBeenCalledTimes(4));
     expect(dispatch).toHaveBeenLastCalledWith(prompts[0].text);
     fireEvent.click(screen.getByRole("button", { name: "Send", exact: true }));
     expect(dispatch).toHaveBeenCalledTimes(4); // not a blank or stale-DOM second send
   });
 
-  test("a preset overrides a peer composer draft before its direct text engine dispatches", () => {
+  test("a preset replaces an earlier composer draft, but editing the fill cancels automatic Send", async () => {
     const dispatch = vi.fn();
     function Host() {
       const [draft, setDraft] = useState("earlier typed text");
-      const ask = (text) => { dispatch(text); setDraft(""); };
-      return <ConsoleViews labId="/first-preset/" prompts={prompts} run={fixtureRun()} onFill={setDraft} onAsk={ask}
-        agent={<AgentColumn agent={{ name: "Peer" }} composer={{ kind: "chat", value: draft, onChange: setDraft, onSubmit: () => ask(draft) }} />} />;
+      return <ConsoleViews labId="/first-preset/" prompts={prompts} run={fixtureRun()}
+        agent={<AgentColumn agent={{ name: "Peer" }} composer={{ kind: "chat", value: draft, onChange: setDraft, onSubmit: () => { dispatch(draft); setDraft(""); } }} />} />;
     }
     render(<Host />);
     fireEvent.click(screen.getByTestId("console-prompt-order"));
-    expect(dispatch).toHaveBeenCalledTimes(1);
-    expect(dispatch).toHaveBeenCalledWith(prompts[0].text);
-  });
-
-  test.each(["mock", "real"])("a %s preset sends once per available press across view switching and remount", (mode) => {
-    const f = fixture({ run: fixtureRun({ mode }), details: <main><AgentSlot /></main> });
-    fireEvent.click(screen.getByTestId("console-prompt-order"));
-    expect(f.onAsk).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("textbox")).toHaveValue(prompts[0].text);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "An edited preset" } });
     fireEvent.click(screen.getByRole("button", { name: "Show details" }));
     fireEvent.click(screen.getByRole("button", { name: "Console view" }));
+    expect(screen.getByRole("textbox")).toHaveValue("An edited preset");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 700)));
+    expect(dispatch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Send", exact: true }));
+    expect(dispatch).toHaveBeenCalledExactlyOnceWith("An edited preset");
+  });
+
+  test("a shared-agent preset's pending lock lasts only for the visible fill window", async () => {
+    const asked = vi.fn();
+    const f = fixture({ agent: <MountedComposer onAsk={asked} /> });
+    fireEvent.click(screen.getByTestId("console-prompt-order"));
+    expect(screen.getByTestId("console-prompt-order")).toHaveAttribute("aria-disabled", "true");
+    expect(f.onFill).not.toHaveBeenCalled();
+    expect(f.onAsk).not.toHaveBeenCalled();
+    await waitFor(() => expect(asked).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.getByTestId("console-prompt-order")).not.toHaveAttribute("aria-disabled", "true"));
+    fireEvent.click(screen.getByTestId("console-prompt-order"));
+    expect(screen.getByTestId("composer-input")).toHaveValue(prompts[0].text);
+  });
+
+  test("a pending shared-agent preset cannot fire again during a view switch or unmount", async () => {
+    const asked = vi.fn();
+    const f = fixture({ agent: <MountedComposer onAsk={asked} /> });
+    act(() => { screen.getByTestId("console-prompt-order").click(); screen.getByTestId("console-prompt-order").click(); });
+    expect(screen.getByTestId("composer-input")).toHaveValue(prompts[0].text);
+    expect(screen.getByTestId("console-prompt-order")).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Show details" }));
     f.result.rerender(<ConsoleViews {...f} busy />);
-    fireEvent.click(screen.getByTestId("console-prompt-order"));
-    expect(f.onAsk).toHaveBeenCalledTimes(1);
-    f.result.rerender(<ConsoleViews {...f} />);
-    fireEvent.click(screen.getByTestId("console-prompt-order"));
-    expect(f.onAsk).toHaveBeenCalledTimes(2);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 700)));
+    expect(asked).not.toHaveBeenCalled();
     f.result.unmount();
-    fixture({ run: fixtureRun({ mode }) });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 700)));
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["busy becomes idle", true],
+    ["Details becomes Console", false],
+  ])("an interrupted preset never refills or sends when %s", async (_case, becomesBusy) => {
+    const asked = vi.fn();
+    const f = fixture({ agent: <MountedComposer onAsk={asked} /> });
+    fireEvent.click(screen.getByTestId("console-prompt-order"));
+    expect(screen.getByTestId("composer-input")).toHaveValue(prompts[0].text);
+    if (becomesBusy) f.result.rerender(<ConsoleViews {...f} busy />);
+    else fireEvent.click(screen.getByRole("button", { name: "Show details" }));
+    expect(asked).not.toHaveBeenCalled();
+    if (!becomesBusy) expect(screen.queryByTestId("console-prompt-order")).toBeNull();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 700)));
+    expect(asked).not.toHaveBeenCalled();
+    if (becomesBusy) f.result.rerender(<ConsoleViews {...f} />);
+    else fireEvent.click(screen.getByRole("button", { name: "Console view" }));
+    expect(asked).not.toHaveBeenCalled();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 700)));
+    expect(asked).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("console-prompt-order"));
+    await waitFor(() => expect(asked).toHaveBeenCalledExactlyOnceWith(prompts[0].text));
+  });
+
+  test("Reset cancels a pending preset without a later submission", async () => {
+    const asked = vi.fn();
+    const reset = vi.fn();
+    fixture({ agent: <MountedComposer onAsk={asked} />, shellBar: { onReset: reset } });
+    fireEvent.click(screen.getByTestId("console-prompt-order"));
+    expect(screen.getByTestId("composer-input")).toHaveValue(prompts[0].text);
+    fireEvent.click(screen.getByTestId("reset"));
+    expect(reset).toHaveBeenCalledOnce();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 700)));
+    expect(asked).not.toHaveBeenCalled();
     expect(screen.getByTestId("console-prompt-order")).not.toHaveAttribute("aria-disabled", "true");
   });
 
@@ -1990,11 +2061,11 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(css).toMatch(/^\.console-agent--standard \{ display: contents; \}/m);
   });
 
-  test("Details keeps Agent and Evidence side by side at desktop widths without changing the compact dock cap", () => {
+  test("Details keeps Agent and Evidence side by side at desktop widths and its dock has no height cap", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/agent-run.css"), "utf8");
     expect(css).toMatch(/@media \(min-width: 900px\)[^{]*\{[^@]*\.work\s*\{[^}]*flex-wrap:\s*nowrap;/);
     expect(css).toMatch(/@media \(min-width: 900px\)[^{]*\{[^@]*\.evcol\s*\{[^}]*flex:\s*1 1 0;/);
-    expect(css).toContain('.agentcol__dock:not([data-flow="console"] *) { z-index: 2; display: flex; flex-direction: column; flex: 0 1 auto; flex-basis: auto; max-height: 50dvh; }');
+    expect(css).toContain('.agentcol__dock:not([data-flow="console"] *) { z-index: 2; display: flex; flex-direction: column; flex: 0 1 auto; flex-basis: auto; }');
   });
 
   test("a later revealed hop never reclassifies an earlier refusal as Run complete", () => {
@@ -2212,11 +2283,30 @@ const canonicalCopy = existsSync(join(canonicalRoot, "ConsoleViews.jsx"))
   expect(mock).not.toContain("verdict: \"held\"");
   const readme = readFileSync(source("README.md"), "utf8");
   expect(readme).toContain('import ConsoleViews, { nextConsoleStep } from "./agent-run/ConsoleViews.jsx"');
-  expect(readme).toContain("then calls `onAsk(text)` at once");
-  expect(readme).not.toContain("fill only, then Send");
+  expect(readme).toContain("waits the standard 600 ms fill interval and calls `requestSubmit()` once");
+  expect(readme).not.toContain("onFill={setDraft} onAsk={ask}");
+  expect(readme).not.toContain("then calls `onAsk(text)` at once");
   expect(readme).toContain("2026-12-08-console-then-details.md");
+  expect(readFileSync(source("ConsoleViews.jsx"), "utf8")).not.toContain("flushSync");
 });
 
 function fixtureRun(overrides = {}) {
   return { hops, shown: hops, live: { shown: hops, done: true, playing: false, stepForward: vi.fn() }, selected: null, onSelect: vi.fn(), onClose: vi.fn(), JsonView: Json, mode: "mock", runKey: "run-one", ...overrides };
 }
+
+describe("a short laptop window keeps the prompt box and Send on the first screen (owner 2026-12-09)", () => {
+  const canvasHeight = () => Number.parseInt(screen.getByTestId("console-diagram-canvas").style.height, 10);
+  const gridHeight = () => document.querySelector(".console-grid").style.getPropertyValue("--console-row-height");
+  const open = () => render(<ConsoleViews labId="short-screen" graph={{ nodes: [{ id: "a", label: "A" }, { id: "b", label: "B" }], edges: [{ source: "a", target: "b" }] }} run={{ hops: [], shown: [], live: { shown: [], done: true } }} agent={<section aria-label="agent">chat</section>} />);
+  afterEach(() => { media.short = false; });
+  test("on a wide, short window the default diagram is 180px and the working row 300px", () => {
+    media.short = true; open();
+    expect(canvasHeight()).toBe(180);
+    expect(gridHeight()).toBe("300px");
+  });
+  test("a tall window keeps today's 280px diagram and 340px row", () => {
+    open();
+    expect(canvasHeight()).toBe(280);
+    expect(gridHeight()).toBe("340px");
+  });
+});
