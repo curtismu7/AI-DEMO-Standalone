@@ -1483,6 +1483,70 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     root.remove();
   });
 
+  test("a supplied graph starts below Reset on a phone without manufacturing run evidence", async () => {
+    const root = document.createElement("div");
+    Object.defineProperties(root, { clientWidth: { value: 305 }, clientHeight: { value: 238 } });
+    root.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    const nodes = [[0, 0, 120, 56], [200, 0, 140, 85], [200, 170, 120, 56], [0, 170, 140, 85]];
+    const initial = { x: 17.8434, y: 13.5972, zoom: 0.789207 };
+    rf.getViewport = () => initial;
+    for (const [x, y, width, height] of nodes) {
+      const node = document.createElement("div"); node.className = "react-flow__node";
+      node.getBoundingClientRect = () => ({ left: x * initial.zoom + initial.x, top: y * initial.zoom + initial.y, width: width * initial.zoom, height: height * initial.zoom }); root.append(node);
+    }
+    const control = document.createElement("div"); control.className = "tp-reset-panel";
+    control.getBoundingClientRect = () => ({ left: 183.5, top: 15, width: 106.5, height: 33.9375 }); root.append(control);
+    const route = document.createElementNS("http://www.w3.org/2000/svg", "path"); route.classList.add("react-flow__edge-path");
+    route.getBBox = vi.fn(() => ({ x: 0, y: 0, width: 340, height: 255 })); root.append(route);
+    // The supported 160px minimum has its own fixture below.
+    expect(await fitConsoleRoutes(rf, root, { expectedPaths: 1 })).toBe(true);
+    const viewport = rf.setViewport.mock.calls.at(-1)[0];
+    const reserved = control.getBoundingClientRect();
+    for (const [x, y, width, height] of nodes) {
+      const box = { left: x * viewport.zoom + viewport.x, top: y * viewport.zoom + viewport.y, right: (x + width) * viewport.zoom + viewport.x, bottom: (y + height) * viewport.zoom + viewport.y };
+      const overlapX = Math.max(0, Math.min(box.right, reserved.left + reserved.width) - Math.max(box.left, reserved.left));
+      const overlapY = Math.max(0, Math.min(box.bottom, reserved.top + reserved.height) - Math.max(box.top, reserved.top));
+      expect(overlapX * overlapY, `supplied graph actor overlaps Reset positions: ${JSON.stringify({ box, viewport })}`).toBe(0);
+      expect(box.left).toBeGreaterThanOrEqual(0);
+      expect(box.right).toBeLessThanOrEqual(305);
+      expect(box.top).toBeGreaterThanOrEqual(0);
+      expect(box.bottom).toBeLessThanOrEqual(238);
+    }
+    root.remove();
+  });
+
+  test("short fitting reserves Reset's fixed screen rectangle without changing ordinary padded bounds", async () => {
+    const root = document.createElement("div");
+    Object.defineProperties(root, { clientWidth: { value: 305 }, clientHeight: { value: 160 } });
+    root.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    const nodes = [[0, 0, 120, 56], [200, 0, 140, 85], [0, 170, 120, 56], [200, 170, 140, 56]];
+    const zoom = 0.795142, translation = { x: 16, y: 122.625 };
+    for (const [x, y, width, height] of nodes) {
+      const node = document.createElement("div"); node.className = "react-flow__node";
+      node.getBoundingClientRect = () => ({ left: x * zoom + translation.x, top: y * zoom + translation.y, width: width * zoom, height: height * zoom }); root.append(node);
+    }
+    const control = document.createElement("div"); control.className = "tp-reset-panel";
+    control.getBoundingClientRect = () => ({ left: 186.5, top: 19, width: 106.5, height: 27 }); root.append(control);
+    const route = document.createElementNS("http://www.w3.org/2000/svg", "path"); route.classList.add("react-flow__edge-path");
+    route.getBBox = vi.fn(() => ({ x: 0, y: 0, width: 340, height: 255 })); root.append(route);
+    expect(await fitConsoleRoutes(rf, root, { expectedPaths: 1 })).toBe(true);
+    const viewport = rf.setViewport.mock.calls.at(-1)[0];
+    for (const [x, y, width, height] of nodes) {
+      const box = { left: x * viewport.zoom + viewport.x, top: y * viewport.zoom + viewport.y, right: (x + width) * viewport.zoom + viewport.x, bottom: (y + height) * viewport.zoom + viewport.y };
+      const overlapX = Math.max(0, Math.min(box.right, 293) - Math.max(box.left, 186.5));
+      const overlapY = Math.max(0, Math.min(box.bottom, 46) - Math.max(box.top, 19));
+      expect(overlapX * overlapY, `short canvas actor overlaps Reset: ${JSON.stringify({ box, viewport })}`).toBe(0);
+      expect(box.left).toBeGreaterThanOrEqual(0);
+      expect(box.right).toBeLessThanOrEqual(305);
+      expect(box.top).toBeGreaterThanOrEqual(0);
+      expect(box.bottom).toBeLessThanOrEqual(160);
+    }
+    // No fixed control: the existing fractional-bounds test covers the unchanged symmetric fit.
+    control.remove();
+    expect(await fitConsoleRoutes(rf, root, { expectedPaths: 1 })).toBe(true);
+    root.remove();
+  });
+
   test("the diagram legend consumes its own row instead of pushing the renderer below the canvas", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
     const container = css.match(/\.console-diagram__canvas\s*\{([^}]+)\}/)?.[1];

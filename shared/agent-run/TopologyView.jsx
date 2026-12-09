@@ -513,28 +513,40 @@ function routeViewport(flow, root, svgBoxes, options) {
     return { x: (b.left - rootRect.left - tx) / zoom, y: (b.top - rootRect.top - ty) / zoom, width: b.width / zoom, height: b.height / zoom };
   })).filter((b) => b.width && b.height);
   if (!boxes.length) return {};
-  // Reset is a viewport-fixed control, not a graph node. Reserve its live rectangle so
-  // fitting does not slide an actor beneath it, while leaving ordinary Evidence fits unchanged.
-  const control = options.control?.width && options.control?.height ? {
-    x: (options.control.left - rootRect.left - tx) / zoom,
-    y: (options.control.top - rootRect.top - ty) / zoom,
-    width: options.control.width / zoom, height: options.control.height / zoom,
-  } : null;
-  const minX = Math.min(control ? control.x : Infinity, ...boxes.map((b) => b.x));
-  const minY = Math.min(control ? control.y : Infinity, ...boxes.map((b) => b.y));
-  const maxX = Math.max(control ? control.x + control.width : -Infinity, ...boxes.map((b) => b.x + b.width));
-  const maxY = Math.max(control ? control.y + control.height : -Infinity, ...boxes.map((b) => b.y + b.height));
+  const minX = Math.min(...boxes.map((b) => b.x)), minY = Math.min(...boxes.map((b) => b.y));
+  const maxX = Math.max(...boxes.map((b) => b.x + b.width)), maxY = Math.max(...boxes.map((b) => b.y + b.height));
   // Preserve full fractional measurements: rounding a node can turn a contained fit into a clipped card.
   const rect = { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+  // Reset stays fixed in screen space when zoom changes. Reserve its unobscured screen edge
+  // as asymmetric fitting padding, rather than projecting it as an extra graph node.
+  const control = options.control?.width && options.control?.height ? {
+    left: options.control.left - rootRect.left,
+    top: options.control.top - rootRect.top,
+    right: root.clientWidth - (options.control.right - rootRect.left),
+    bottom: root.clientHeight - (options.control.bottom - rootRect.top),
+  } : null;
   const minZoom = options.minZoom ?? CONSOLE_FIT_ZOOM;
   const padding = options.padding ?? 0.12;
-  const proposed = getViewportForBounds(rect, root.clientWidth, root.clientHeight, minZoom, 1, padding);
+  const insets = control ? {
+    top: Math.max(root.clientHeight * padding, control.top + options.control.height),
+    right: root.clientWidth * padding,
+    bottom: root.clientHeight * padding,
+    left: root.clientWidth * padding,
+  } : null;
+  const proposed = getViewportForBounds(rect, root.clientWidth, root.clientHeight, minZoom, 1, insets || padding);
   const nextZoom = Math.min(1, Math.max(minZoom, proposed.zoom));
   const viewport = { zoom: nextZoom, x: proposed.x, y: proposed.y };
   // Center the complete route and caption bounds even if the preferred minimum clamps the zoom.
-  const fitted = getViewportForBounds(rect, root.clientWidth, root.clientHeight, nextZoom, nextZoom, padding);
+  const fitted = getViewportForBounds(rect, root.clientWidth, root.clientHeight, nextZoom, nextZoom, insets || padding);
   viewport.x = fitted.x;
   viewport.y = fitted.y;
+  if (control) {
+    // React Flow's fractional/rounded asymmetric insets can cross a screen edge at
+    // the minimum zoom. Enforce the exclusion and ordinary margins explicitly.
+    const safeTop = insets.top - rect.y * nextZoom;
+    const safeBottom = root.clientHeight - insets.bottom - (rect.y + rect.height) * nextZoom;
+    viewport.y = Math.max(viewport.y, safeTop, safeBottom);
+  }
   if (![viewport.x, viewport.y, viewport.zoom].every(Number.isFinite)) return {};
   const fits = proposed.zoom >= minZoom;
   return { viewport, fits };
