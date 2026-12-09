@@ -15,10 +15,10 @@ Per lab it prints PASS, FAIL or N/A for each criterion, with the file and line o
 | Criterion | Check | Fails when |
 |---|---|---|
 | 24 | `24.kit` | `agent-run` is not a shared version since the commit that added `useAgentPlacement.js` (#987) |
-| 24 | `24.layout` | no lab file renders `<AgentRunLayout>` imported from the kit (without it there is no resize, float, window or Put back) |
+| 24 | `24.layout` | no lab file renders `<AgentRunLayout>` imported from the kit, directly or through a vendored `ConsoleViews` / `ConsumerViews` that renders it (without it there is no resize, float, window or Put back) |
 | 24 | `24.css` | a lab-own CSS rule targets the placement UI (`.agentcol-split`, `.agentcol__tools`, `.agentcol__putback`, `.agentcol-slot`, `.agentcol--floating`, `[data-agent-place]`, ...) |
 | 25 | `25.kit` | as `24.kit` |
-| 25 | `25.startover` | no `<AgentRunLayout>` or `<AgentColumn>` in lab code passes `onStartOver` (the kit then shows Start over as unavailable) |
+| 25 | `25.startover` | no `<AgentRunLayout>` or `<AgentColumn>` in lab code passes `onStartOver`, and no accepted `<ConsoleViews>` / `<ConsumerViews>` has an `onStartOver` key at the top level of its `layoutProps` object literal (the kit then shows Start over as unavailable). A spread, comment, string, nested key or key that merely contains that text does not count |
 | 25 | `25.css` | a lab-own CSS rule targets the steps switch or Start over (`.agentcol__controls`, `.agentcol__switch`, `.agentcol__startover`, `.turn__hidden-steps`, ...) |
 | 26 | `26.kit` | `agent-run`, `evidence`, `diagram-kit` or `diagram-kit/animation` is not a shared version since the commit that added `shared/evidence/RunRecord.jsx` (#989) |
 | 26 | `26.column` | no lab file renders the kit's `<EvidenceColumn>` (the lab has its own evidence UI) |

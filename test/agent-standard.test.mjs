@@ -111,6 +111,62 @@ test('24.layout: no kit AgentRunLayout fails; an aliased import passes', () => {
   assert.equal(status(own, '24.layout'), 'FAIL');
 });
 
+test('24.layout: ConsoleViews/ConsumerViews pass only via a vendored wrapper that renders the kit layout', () => {
+  for (const view of ['ConsoleViews', 'ConsumerViews']) {
+    const app = `import KitView from './agent-run/${view}.jsx';\nexport default () => <KitView />;\n`;
+    const viaView = res(lab(({ app: replace }) => replace(() => app)));
+    assert.equal(status(viaView, '24.layout'), 'PASS');
+    assert.match(rows(viaView, '24.layout')[0].msg, new RegExp(`through the vendored kit ${view}`));
+    assert.match(rows(viaView, '24.layout')[0].where, /^web\/src\/App\.jsx:2$/);
+
+    const local = res(lab(({ app: replace, w }) => {
+      w('web/src/Views.jsx', `export default function ${view}() { return null; }\n`);
+      replace(() => app.replace(`./agent-run/${view}.jsx`, './Views.jsx'));
+    }));
+    assert.equal(status(local, '24.layout'), 'FAIL');
+
+    const edited = res(lab(({ app: replace, w }) => {
+      w(`web/src/agent-run/${view}.jsx`, 'export default () => null;\n');
+      replace(() => app);
+    }));
+    assert.equal(status(edited, '24.layout'), 'FAIL');
+  }
+  assert.equal(status(GOOD, '24.layout'), 'PASS');
+  assert.equal(rows(GOOD, '24.layout')[0].msg, 'renders the kit AgentRunLayout');
+  assert.equal(rows(GOOD, '24.layout')[0].where, 'web/src/App.jsx:7');
+});
+
+test('24.layout: a vendored wrapper without a kit layout, and a commented import, fail', () => {
+  const noLayout = res(lab(({ w, app }) => {
+    w('web/src/agent-run/ConsumerViews.jsx', 'export default () => null;\n');
+    app(() => 'import KitView from "./agent-run/ConsumerViews.jsx";\nexport default () => <KitView />;\n');
+  }));
+  assert.equal(status(noLayout, '24.layout'), 'FAIL');
+  const commented = res(lab(({ app }) => app((a) => `/* import ConsoleViews from "./agent-run/ConsoleViews.jsx"; <ConsoleViews /> */\n${a}`)));
+  assert.equal(status(commented, '24.layout'), 'PASS', 'the direct real layout remains');
+  const commentedOnly = res(lab(({ app }) => app((a) => a.replace('<AgentRunLayout agent=', '<div agent=')
+    .replaceAll('AgentRunLayout', 'NotLayout') + '\n/* import ConsoleViews from "./agent-run/ConsoleViews.jsx"; <ConsoleViews /> */\n')));
+  assert.equal(status(commentedOnly, '24.layout'), 'FAIL');
+});
+
+test('24.layout: an edited wrapper cannot certify itself as a direct kit layout', () => {
+  const edited = res(lab(({ w, app }) => {
+    w('web/src/agent-run/ConsoleViews.jsx', 'import Layout from "./AgentRunLayout.jsx";\nexport default () => <Layout />;\n// edited\n');
+    app(() => 'import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nexport default () => <ConsoleViews />;\n');
+  }));
+  assert.equal(status(edited, '24.layout'), 'FAIL');
+  const goodAlongsideEdited = res(lab(({ w, app }) => {
+    w('web/src/agent-run/ConsoleViews.jsx', 'import Layout from "./AgentRunLayout.jsx";\nexport default () => <Layout />;\n// edited\n');
+  }));
+  assert.equal(rows(goodAlongsideEdited, '24.layout')[0].msg, 'renders the kit AgentRunLayout');
+  const small = path.join(TMP, 'vendored-console-LAB');
+  const w = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
+  w(path.join(small, 'web/src/agent-run/AgentRunLayout.jsx'), fs.readFileSync(path.join(META, 'shared/agent-run/AgentRunLayout.jsx'), 'utf8'));
+  w(path.join(small, 'web/src/agent-run/ConsoleViews.jsx'), 'import Layout from "./AgentRunLayout.jsx";\nexport default () => <Layout />;\n');
+  w(path.join(small, 'web/src/App.jsx'), 'import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nexport default () => <ConsoleViews />;\n');
+  assert.equal(status(res(small), '24.layout'), 'FAIL', 'a kit-like wrapper is not one of the accepted published layouts');
+});
+
 test('24.css: lab CSS on the placement UI fails, with file:line', () => {
   const r = res(lab(({ w }) => w('web/src/app.css', '.page { padding: 0; }\n/* .agentcol-split in a comment is fine */\n.work .agentcol-split { display: none; }\n')));
   assert.equal(status(r, '24.css'), 'FAIL');
@@ -122,6 +178,69 @@ test('25.startover: no onStartOver fails; on AgentColumn passes', () => {
   assert.equal(status(res(lab(({ app }) => app((a) => a.replace(' onStartOver={() => live.reset()}', '')))), '25.startover'), 'FAIL');
   const onColumn = res(lab(({ app }) => app((a) => a.replace(' onStartOver={() => live.reset()}', '').replace('agent={{ name: "Pip" }}', 'agent={{ name: "Pip" }} onStartOver={reset}'))));
   assert.equal(status(onColumn, '25.startover'), 'PASS');
+});
+
+test('25.startover: an onStartOver key in an accepted ConsoleViews/ConsumerViews layoutProps literal passes', () => {
+  for (const [view, props] of [['ConsoleViews', '...layoutRest, onStartOver: clear, evidence'], ['ConsumerViews', '...layoutRest, onStartOver']]) {
+    const r = res(lab(({ app }) => app(() => `import KitView from './agent-run/${view}.jsx';\nexport default () => <KitView layoutProps={{ ${props} }} />;\n`)));
+    assert.equal(status(r, '24.layout'), 'PASS');
+    assert.equal(status(r, '25.startover'), 'PASS');
+    assert.match(rows(r, '25.startover')[0].msg, new RegExp(`${view} layoutProps`));
+  }
+  const afterString = res(lab(({ app }) => app(() => `import ConsoleViews from "./agent-run/ConsoleViews.jsx";
+const clear = () => {};
+export default () => (
+  <ConsoleViews layoutProps={{
+    note: "excluded, text",
+    onStartOver: clear
+  }} />
+);
+`)));
+  assert.equal(status(afterString, '25.startover'), 'PASS');
+  assert.equal(rows(afterString, '25.startover')[0].where, 'web/src/App.jsx:6');
+  for (const props of ['"onStartOver": clear', '["onStartOver"]: clear', 'onStartOver() { clear(); }', '"onStartOver"() { clear(); }', '["onStartOver"]() { clear(); }']) {
+    const r = res(lab(({ app }) => app(() => `import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nexport default () => <ConsoleViews layoutProps={{ ${props}, evidence }} />;\n`)));
+    assert.equal(status(r, '25.startover'), 'PASS', props);
+  }
+});
+
+test('25.startover: a ConsoleViews without a start-over key leaves the direct AgentColumn row unchanged', () => {
+  const r = res(lab(({ app }) => app((a) => `${a}\nexport const Console = () => <ConsoleViews layoutProps={{ evidence }} />;\n`)));
+  assert.deepEqual(rows(r, '25.startover'), rows(GOOD, '25.startover'));
+});
+
+test('25.startover: ConsoleViews layoutProps does not accept comments, strings, lookalikes or spreads', () => {
+  const cases = [
+    ['none', 'evidence'],
+    ['comment', '...layoutRest, /* onStartOver: clear */ evidence'],
+    ['string value', '...layoutRest, note: "onStartOver: clear"'],
+    ['template after escaped interpolation', 'note: `\\${prefix}, onStartOver: clear`, evidence'],
+    ['string containing comma', 'note: "excluded, text", evidence'],
+    ['key text in an expression', 'enabled: flag ? onStartOver : fallback, evidence'],
+    ['regex comma and text', 'pattern: /, onStartOver: clear/, evidence'],
+    ['regex escaped bracket', 'pattern: /\\(/, evidence'],
+    ['lookalike key', '...layoutRest, notOnStartOver: clear'],
+    ['nested key', '...layoutRest, nested: { onStartOver: clear }'],
+    ['spread only', '...layoutRest'],
+  ];
+  for (const [label, props] of cases) {
+    const r = res(lab(({ app }) => app(() => `import ConsoleViews from './agent-run/ConsoleViews.jsx';\nexport default () => <ConsoleViews layoutProps={{ ${props} }} />;\n`)));
+    assert.equal(status(r, '24.layout'), 'PASS', label);
+    assert.equal(status(r, '25.startover'), 'FAIL', label);
+  }
+  const quotedTag = res(lab(({ app }) => app(() => `import ConsoleViews from './agent-run/ConsoleViews.jsx';\nconst example = '<ConsoleViews layoutProps={{ onStartOver: clear }} />';\nexport default () => null;\n`)));
+  assert.equal(status(quotedTag, '25.startover'), 'FAIL');
+  const afterRegex = res(lab(({ app }) => app(() => 'import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nexport default () => <ConsoleViews layoutProps={{ pattern: /\\(/, note: `${prefix}, onStartOver: clear`, onStartOver: clear }} />;\n')));
+  assert.equal(status(afterRegex, '25.startover'), 'PASS');
+});
+
+test('25.startover: an edited ConsoleViews cannot pass through layoutProps', () => {
+  const r = res(lab(({ w, app }) => {
+    w('web/src/agent-run/ConsoleViews.jsx', 'export default () => null;\n');
+    app(() => 'import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nexport default () => <ConsoleViews layoutProps={{ onStartOver: clear }} />;\n');
+  }));
+  assert.equal(status(r, '24.layout'), 'FAIL');
+  assert.equal(status(r, '25.startover'), 'FAIL');
 });
 
 test('25.css: lab CSS on Start over or the steps switch fails', () => {
