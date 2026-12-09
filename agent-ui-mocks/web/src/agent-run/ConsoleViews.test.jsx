@@ -485,6 +485,8 @@ describe("Console optional props, held runs and neutral actors", () => {
     expect(screen.getByTestId("dk-label-h2")).toHaveAttribute("data-state", "pending");
     expect(screen.getByTestId("console-edges")).toHaveTextContent("h1:s-");
     expect(screen.getByTestId("console-edge-endpoints")).toHaveTextContent("h1:mockapi>pf");
+    expect(screen.getByTestId("console-edge-styles")).toHaveTextContent("h1:var(--sq-stroke-bff, var(--lane-bff)):var(--sq-stroke-bff, var(--lane-bff))");
+    expect(screen.getByTestId("dk-label-h1")).toHaveAttribute("data-lane", "var(--sq-stroke-bff, var(--lane-bff))");
     expect(screen.getByTestId("label-endpoints")).toHaveTextContent("h1:mockapi>pf");
     expect(screen.getByTestId("console-nodes")).toHaveTextContent("mockapi:0,0:seen");
     expect(screen.getByTestId("console-nodes")).toHaveTextContent("pf:240,0:seen");
@@ -510,6 +512,12 @@ describe("Console optional props, held runs and neutral actors", () => {
     expect(screen.getByTestId("console-nodes")).toHaveTextContent("mockapi:0,0:seen:An actor this lab does not describe.::");
     expect(screen.getByTestId("console-nodes")).toHaveTextContent("pf:240,0:deny:An actor this lab does not describe.:refused");
     expect(screen.getByTestId("console-nodes")).not.toHaveTextContent(/bff|idp:/);
+  });
+
+  test("a title-only supplied route retains its neutral reference caption", () => {
+    fixture({ graph: { nodes: [{ id: "agent" }, { id: "api" }], edges: [{ source: "agent", target: "api", title: "Call the protected API" }] }, run: { hops: [], shown: [], live: { shown: [], done: true, playing: false }, runKey: "titled-neutral" } });
+    expect(screen.getByTestId("dk-label-hdefault-0")).toHaveTextContent("Call the protected API");
+    expect(screen.getByTestId("dk-label-hdefault-0")).toHaveAttribute("data-state", "pending");
   });
 
   test("actor-only and self-edge supplied graphs keep every actor neutral before a run", () => {

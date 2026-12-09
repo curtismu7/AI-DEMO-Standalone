@@ -256,9 +256,10 @@ export function compactRouteClear(route, from, to, size = { width: 190, height: 
 }
 
 // The arrow and its head share the actor/state stroke; Console no longer misrepresents issuer traffic as agent traffic.
-const consoleStroke = (hop) => ["deny", "error"].includes(hop?.verdict) ? "var(--console-guard)"
+// Supplied routes retain their authored sender until a returned hop reveals the route.
+const consoleStroke = (hop, originalFrom) => ["deny", "error"].includes(hop?.verdict) ? "var(--console-guard)"
   : ["held", "obligation"].includes(hop?.verdict) ? "var(--lane-idp)"
-    : laneStroke(hop?.from);
+    : laneStroke(originalFrom || hop?.from);
 
 // A supplied diagram has its own edge ids, but its passport still needs the actual run's request/response records.
 export function graphWithRunHops(graph, hops, actorAliases = {}, futureEdges = false) {
@@ -423,7 +424,8 @@ function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView
   // Supplied routes stay visible in graph order. A matching revealed hop replaces its neutral
   // route; hidden future hops have no edge, label, passport or selectable outcome.
   const suppliedDrawn = fitRoutes && graph
-    ? g.edges.filter((edge) => edge.source !== edge.target).map((edge, index) => ({ h: edge.hop ? { ...edge.hop, from: edge.source, to: edge.target, label: edge.label ?? edge.hop.label } : { n: `default-${index}`, from: edge.source, to: edge.target, title: edge.label || "", label: edge.label, kind: "" }, i: edge.hop ? hops.findIndex((hop) => hop.n === edge.hop.n) : -1 }))
+    // Aliases affect geometry, never the returned hop used for evidence and sender color.
+    ? g.edges.filter((edge) => edge.source !== edge.target).map((edge, index) => ({ h: edge.hop ? { ...edge.hop, from: edge.source, to: edge.target, label: edge.label ?? edge.hop.label } : { n: `default-${index}`, from: edge.source, to: edge.target, title: edge.label || edge.title || "", label: edge.label, kind: "" }, evidenceHop: edge.hop || null, i: edge.hop ? hops.findIndex((hop) => hop.n === edge.hop.n) : -1 }))
     : null;
   // Use the group's first hop for geometry and identity, never the latest hop's number: a later
   // reveal cannot add a new arrow or move an already painted request corridor.
@@ -445,7 +447,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView
     // neighbour's side or detour when it appears (the browser moves, returns and later calls share pairs).
     return (fitRoutes && consoleRoute(h, compact, steps, phone, poppyFlow)) || routeArrows(drawn.slice(0, k + 1).map(({ h: step }) => step), livePositions, actorSize)[k];
   });
-  const edges = drawn.map(({ h, groupHops }, k) => {
+  const edges = drawn.map(({ h, evidenceHop, groupHops }, k) => {
     const { s: a, t: b, sag, straight } = routes[k];
     const members = groupHops || [h];
     const revealed = !futureEdges || members.some((hop) => seenSet.has(hop.n));
@@ -455,7 +457,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView
     // Geometry comes from the group's first hop, but its unrevealed verdict must not leak into the route's colour.
     const visualHop = shownRefusal || (!shownMembers.length ? { ...h, verdict: undefined } : shownHold || shownMembers[0]);
     const now = revealed && members.some((hop) => nowN === hop.n);
-    const stroke = fitRoutes ? consoleStroke(visualHop) : stepStroke(visualHop);
+    const stroke = fitRoutes ? consoleStroke(visualHop, evidenceHop?.from) : stepStroke(visualHop);
     return {
       // A pending route is dashed in its sender's lane; only a revealed hop can be lit, selected or refused.
       id: `h${h.n}`, source: h.from, target: h.to, sourceHandle: `s-${a}`, targetHandle: `t-${b}`, type: "arrow", animated: now && !reduced,
@@ -464,7 +466,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView
       markerEnd: { type: MarkerType.ArrowClosed, color: stroke },
     };
   });
-  const labels = drawn.map(({ h, i, groupHops }, k) => {
+  const labels = drawn.map(({ h, evidenceHop, i, groupHops }, k) => {
     const revealedHops = (groupHops || [h]).filter((hop) => seenSet.has(hop.n));
     const shownHops = futureEdges ? revealedHops : (groupHops || [h]);
     const repeated = groupHops?.length > 1;
@@ -475,7 +477,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView
     // visible while its route is neutral; blank only a future run hop the graph did not name.
     const text = !shownHops.length && !(supplied && (h.label || h.title)) ? "" : repeated ? `${summary} · steps ${shownHops.map((hop) => hop.n).join(", ")}` : fitRoutes ? supplied && !shownHops.length ? h.label || h.title : diagramCaption(h, shortHopLabels) : `${h.n}. ${h.title}`;
     const visualHop = shownHops.find((hop) => ["deny", "error"].includes(hop.verdict)) || shownHops.find((hop) => ["held", "obligation"].includes(hop.verdict)) || (shownHops.length ? shownHops[0] : { ...h, verdict: undefined });
-    const stroke = !shownHops.length && supplied ? "var(--console-unused-edge)" : fitRoutes ? consoleStroke(visualHop) : stepStroke(visualHop);
+    const stroke = !shownHops.length && supplied ? "var(--console-unused-edge)" : fitRoutes ? consoleStroke(visualHop, evidenceHop?.from) : stepStroke(visualHop);
     return { id: `h${h.n}`, text, source: h.from, target: h.to, sourceHandle: edges[k].sourceHandle, targetHandle: edges[k].targetHandle, sag: routes[k].sag, active: (!futureEdges || revealedHops.length > 0) && (groupHops || [h]).some((hop) => nowN === hop.n), dim: futureEdges && !revealedHops.length, style: { "--lane": stroke }, at: phone && fitRoutes && !repeated ? phoneLabelAt(h, steps, hasSuppliedPositions, poppyFlow) : undefined, prefer: routes[k].sag ? 0 : isReply(steps, Math.max(0, i)) ? 16 : hasReply(steps, Math.max(0, i)) ? -16 : 0 };
   });
   const actions = useMemo(() => ({
