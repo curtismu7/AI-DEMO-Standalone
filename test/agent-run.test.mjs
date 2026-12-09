@@ -17,6 +17,7 @@ test("agent-run.sha256 pins every vendored file, including Flow and all behaviou
   const lines = read("agent-run.sha256").split("\n");
   assert.match(lines[0], /^# sha256 of the files apps copy unchanged/);
   const pins = pinnedFiles(read("agent-run.sha256"));
+  assert.equal(new Set(pins.map(([, file]) => file)).size, pins.length, "each file must have exactly one manifest entry");
   const expected = fs.readdirSync(dir, { withFileTypes: true })
     .filter((entry) => entry.isFile() && !["README.md", "agent-run.sha256"].includes(entry.name))
     .map((entry) => entry.name).concat("branding/ping-logo.png").sort();
