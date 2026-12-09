@@ -276,12 +276,12 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
     const sequence = ++fitSequence.current; // passport focus also cancels an automatic close fit
     if (options.nodes) return flow.fitView(options);
     if (canvasRoot.current) canvasRoot.current.dataset.fit = "false";
+    const expectedPaths = routeCount.current;
+    const key = routeKey.current;
+    const isCurrent = () => sequence === fitSequence.current && key === routeKey.current && expectedPaths === routeCount.current;
     return (async () => {
-      if (suppliedGraph) return compactSuppliedGraph(flow, canvasRoot.current, options);
+      if (suppliedGraph) return compactSuppliedGraph(flow, canvasRoot.current, { ...options, isCurrent });
       await flow.fitView({ padding: 0.12, duration: 0, maxZoom: 1, minZoom: CONSOLE_FIT_ZOOM });
-      const expectedPaths = routeCount.current;
-      const key = routeKey.current;
-      const isCurrent = () => sequence === fitSequence.current && key === routeKey.current && expectedPaths === routeCount.current;
       const fitted = await fitConsoleRoutes(flow, canvasRoot.current, { minZoom: CONSOLE_FIT_ZOOM, ...options, expectedPaths, isCurrent });
       if (canvasRoot.current && isCurrent()) canvasRoot.current.dataset.fit = String(fitted);
       return fitted;
@@ -595,11 +595,13 @@ function suppliedViewport(flow, root) {
 }
 
 export async function compactSuppliedGraph(flow, root, options = {}) {
+  if (options.isCurrent && !options.isCurrent()) return false;
   const { viewport } = suppliedViewport(flow, root);
   if (!viewport) return false;
   await flow.setViewport(viewport, { duration: options.duration ?? 0 });
-  if (root) root.dataset.fit = "true";
-  return true;
+  const current = !options.isCurrent || options.isCurrent();
+  if (root && current) root.dataset.fit = "true";
+  return current;
 }
 
 function routeViewport(flow, root, svgBoxes, options) {

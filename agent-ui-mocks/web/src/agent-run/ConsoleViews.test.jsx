@@ -9,7 +9,7 @@ import { AgentSlot } from "./AgentSlot";
 import AgentColumn from "./AgentColumn";
 import AgentRunLayout from "./AgentRunLayout";
 import ShellBar from "../top-menu/ShellBar";
-import TopologyView, { compactConsoleLayout, compactRouteClear, consoleLegend, consoleRoute, diagramCaption, fitConsoleRoutes, phoneLabelAt, topologyForConsole, ConsoleRouteFit } from "./TopologyView";
+import TopologyView, { compactConsoleLayout, compactRouteClear, compactSuppliedGraph, consoleLegend, consoleRoute, diagramCaption, fitConsoleRoutes, phoneLabelAt, topologyForConsole, ConsoleRouteFit } from "./TopologyView";
 import { tokensOf } from "./tokenChain";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -1427,6 +1427,55 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(-135 * viewport.zoom + viewport.y).toBeGreaterThanOrEqual(0);
     // Standalone geometry has no owning canvas transaction; that owner alone exposes data-fit.
     expect(root.dataset.fit).toBeUndefined();
+  });
+
+  test("Reset positions supersedes a pending supplied-graph fit and only the current fit marks success", async () => {
+    const writes = [];
+    let viewport = { x: 0, y: 0, zoom: 1 };
+    rf.getViewport = () => viewport;
+    rf.setViewport.mockImplementation((next) => new Promise((resolve) => {
+      writes.push(() => { viewport = next; resolve(true); });
+    }));
+    fixture({ graph: { nodes: [{ id: "agent", label: "Travel agent" }], edges: [] }, run: { hops: [], shown: [], live: { shown: [], done: true, playing: false } } });
+    const root = screen.getByTestId("topology-canvas");
+    Object.defineProperties(root, { clientWidth: { value: 400 }, clientHeight: { value: 240 } });
+    root.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    const node = document.createElement("div");
+    node.className = "react-flow__node";
+    node.getBoundingClientRect = () => ({ left: 0, top: 0, width: 190, height: 56 });
+    root.append(node);
+    await waitFor(() => expect(writes).toHaveLength(1));
+    node.getBoundingClientRect = () => ({ left: 0, top: 0, width: 260, height: 56 });
+    fireEvent.click(screen.getByRole("button", { name: "Reset positions" }));
+    await waitFor(() => expect(writes).toHaveLength(2));
+    // Finish the initial fit after Reset has invalidated it, but before Reset's own
+    // viewport write resolves. Only the newer transaction may restore data-fit=true.
+    await act(async () => { writes[0](); });
+    expect(viewport.x).toBe(105);
+    expect(root.dataset.fit).toBe("false");
+    await act(async () => { writes[1](); });
+    expect(viewport.x).toBe(70);
+    await waitFor(() => expect(root.dataset.fit).toBe("true"));
+  });
+
+  test("a superseded supplied-graph fit cannot report success after its viewport write", async () => {
+    const root = document.createElement("div");
+    Object.defineProperties(root, { clientWidth: { value: 400 }, clientHeight: { value: 240 } });
+    root.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    const node = document.createElement("div");
+    node.className = "react-flow__node";
+    node.getBoundingClientRect = () => ({ left: 0, top: 0, width: 190, height: 56 });
+    root.append(node);
+    let finish;
+    const viewportWrite = new Promise((resolve) => { finish = resolve; });
+    const flow = { getViewport: () => ({ x: 0, y: 0, zoom: 1 }), setViewport: vi.fn(() => viewportWrite) };
+    let current = true;
+    const staleFit = compactSuppliedGraph(flow, root, { isCurrent: () => current });
+    current = false;
+    finish(true);
+    expect(await staleFit).toBe(false);
+    expect(root.dataset.fit).not.toBe("true");
+    root.remove();
   });
 
   test("a phone's minimum zoom keeps painted actor boxes and labels inside its own canvas", async () => {
