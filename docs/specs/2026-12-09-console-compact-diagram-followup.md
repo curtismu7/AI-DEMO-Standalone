@@ -16,7 +16,7 @@ Make the shared Console diagram more compact, and make its API teaching consiste
 - Empty run retains its explanatory empty state; no fabricated actors, routes or API examples.
 - Ordinary Evidence keeps its overlay Reset; no phone auto-scroll.
 - Long request examples wrap without moving to another item or overflowing the page.
-- A refreshed active record keeps `animate: false`: later recorded hops append immediately without resetting or replaying the already-restored prefix, including when the record parks or finishes.
+- A refreshed active record keeps `animate: false`: later recorded hops append immediately without resetting or replaying the already-restored prefix, including when the record parks or finishes. An unchanged held hop still pauses the reveal; an append never skips past it.
 
 ## Out of scope
 Lab run restoration and Elicitation wording belong to the separate lab draft. No merge, deployment, tenant/gateway action or other worktree edits.

@@ -63,7 +63,7 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
   // The same run, new hops: an answered hold or non-animated restoration carries on from its prefix.
   useEffect(() => {
     if (justReset.current) { justReset.current = false; return; }
-    if ((!paused.current || held) && animateRef.current !== false) return;
+    if (held || (!paused.current && animateRef.current !== false)) return;
     paused.current = false;
     if (instant() || animateRef.current === false) { const h = holdAt(hops.slice(revealed)); at.current = h >= 0 ? revealed + h + 1 : hops.length; setRevealed(at.current); paused.current = h >= 0; return; }
     if (revealed < hops.length) setPlaying(true);

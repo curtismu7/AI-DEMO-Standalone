@@ -36,6 +36,18 @@ describe("automatic reveal", () => {
     act(() => { vi.advanceTimersByTime(2000); });
     expect(result.current.shown.map((hop) => hop.n)).toEqual([1, 2, 3]);
   });
+  it("does not reveal past an unchanged hold when the restored run appends", () => {
+    vi.useFakeTimers(); vi.stubEnv("MODE", "production");
+    const { result, rerender } = renderHook((props) => useRevealedHops(props), { initialProps: { hops, runKey: "restored-run", animate: false } });
+    expect(result.current.shown.map((hop) => hop.n)).toEqual([1, 2, 3]);
+    expect(result.current.held).toBe(true);
+    rerender({ hops: [...hops, { n: 6, verdict: "ok" }], runKey: "restored-run", animate: false });
+    expect(result.current.shown.map((hop) => hop.n)).toEqual([1, 2, 3]);
+    expect(result.current.held).toBe(true);
+    expect(result.current.playing).toBe(false);
+    act(() => { vi.advanceTimersByTime(2000); });
+    expect(result.current.shown.map((hop) => hop.n)).toEqual([1, 2, 3]);
+  });
 });
 
 describe("manual stepping", () => {
