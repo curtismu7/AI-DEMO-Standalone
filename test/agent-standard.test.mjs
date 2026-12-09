@@ -180,6 +180,69 @@ test('25.startover: no onStartOver fails; on AgentColumn passes', () => {
   assert.equal(status(onColumn, '25.startover'), 'PASS');
 });
 
+test('25.startover: an onStartOver key in an accepted ConsoleViews/ConsumerViews layoutProps literal passes', () => {
+  for (const [view, props] of [['ConsoleViews', '...layoutRest, onStartOver: clear, evidence'], ['ConsumerViews', '...layoutRest, onStartOver']]) {
+    const r = res(lab(({ app }) => app(() => `import KitView from './agent-run/${view}.jsx';\nexport default () => <KitView layoutProps={{ ${props} }} />;\n`)));
+    assert.equal(status(r, '24.layout'), 'PASS');
+    assert.equal(status(r, '25.startover'), 'PASS');
+    assert.match(rows(r, '25.startover')[0].msg, new RegExp(`${view} layoutProps`));
+  }
+  const afterString = res(lab(({ app }) => app(() => `import ConsoleViews from "./agent-run/ConsoleViews.jsx";
+const clear = () => {};
+export default () => (
+  <ConsoleViews layoutProps={{
+    note: "excluded, text",
+    onStartOver: clear
+  }} />
+);
+`)));
+  assert.equal(status(afterString, '25.startover'), 'PASS');
+  assert.equal(rows(afterString, '25.startover')[0].where, 'web/src/App.jsx:6');
+  for (const props of ['"onStartOver": clear', '["onStartOver"]: clear', 'onStartOver() { clear(); }', '"onStartOver"() { clear(); }', '["onStartOver"]() { clear(); }']) {
+    const r = res(lab(({ app }) => app(() => `import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nexport default () => <ConsoleViews layoutProps={{ ${props}, evidence }} />;\n`)));
+    assert.equal(status(r, '25.startover'), 'PASS', props);
+  }
+});
+
+test('25.startover: a ConsoleViews without a start-over key leaves the direct AgentColumn row unchanged', () => {
+  const r = res(lab(({ app }) => app((a) => `${a}\nexport const Console = () => <ConsoleViews layoutProps={{ evidence }} />;\n`)));
+  assert.deepEqual(rows(r, '25.startover'), rows(GOOD, '25.startover'));
+});
+
+test('25.startover: ConsoleViews layoutProps does not accept comments, strings, lookalikes or spreads', () => {
+  const cases = [
+    ['none', 'evidence'],
+    ['comment', '...layoutRest, /* onStartOver: clear */ evidence'],
+    ['string value', '...layoutRest, note: "onStartOver: clear"'],
+    ['template after escaped interpolation', 'note: `\\${prefix}, onStartOver: clear`, evidence'],
+    ['string containing comma', 'note: "excluded, text", evidence'],
+    ['key text in an expression', 'enabled: flag ? onStartOver : fallback, evidence'],
+    ['regex comma and text', 'pattern: /, onStartOver: clear/, evidence'],
+    ['regex escaped bracket', 'pattern: /\\(/, evidence'],
+    ['lookalike key', '...layoutRest, notOnStartOver: clear'],
+    ['nested key', '...layoutRest, nested: { onStartOver: clear }'],
+    ['spread only', '...layoutRest'],
+  ];
+  for (const [label, props] of cases) {
+    const r = res(lab(({ app }) => app(() => `import ConsoleViews from './agent-run/ConsoleViews.jsx';\nexport default () => <ConsoleViews layoutProps={{ ${props} }} />;\n`)));
+    assert.equal(status(r, '24.layout'), 'PASS', label);
+    assert.equal(status(r, '25.startover'), 'FAIL', label);
+  }
+  const quotedTag = res(lab(({ app }) => app(() => `import ConsoleViews from './agent-run/ConsoleViews.jsx';\nconst example = '<ConsoleViews layoutProps={{ onStartOver: clear }} />';\nexport default () => null;\n`)));
+  assert.equal(status(quotedTag, '25.startover'), 'FAIL');
+  const afterRegex = res(lab(({ app }) => app(() => 'import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nexport default () => <ConsoleViews layoutProps={{ pattern: /\\(/, note: `${prefix}, onStartOver: clear`, onStartOver: clear }} />;\n')));
+  assert.equal(status(afterRegex, '25.startover'), 'PASS');
+});
+
+test('25.startover: an edited ConsoleViews cannot pass through layoutProps', () => {
+  const r = res(lab(({ w, app }) => {
+    w('web/src/agent-run/ConsoleViews.jsx', 'export default () => null;\n');
+    app(() => 'import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nexport default () => <ConsoleViews layoutProps={{ onStartOver: clear }} />;\n');
+  }));
+  assert.equal(status(r, '24.layout'), 'FAIL');
+  assert.equal(status(r, '25.startover'), 'FAIL');
+});
+
 test('25.css: lab CSS on Start over or the steps switch fails', () => {
   assert.equal(status(res(lab(({ w }) => w('web/src/app.css', '@media (max-width: 600px) { .agentcol__startover { display: none } }\n'))), '25.css'), 'FAIL');
   assert.equal(status(GOOD, '25.css'), 'PASS');

@@ -17,7 +17,7 @@
 - Read-only fleet results are compared by every lab/criterion/row/status, not just summaries.
 
 ## Related-row findings
-- `25.startover` has the same lab-level-tag limitation: both wrappers forward `layoutProps.onStartOver`, but the row does not inspect that prop. It also does not establish Console header `shellBar.onReset`. This patch leaves its behavior unchanged; that separate correction needs its own red/green tests and fleet safety review.
+- `25.startover` review correction (2026-12-09): an exact top-level `onStartOver` key in an accepted `ConsoleViews` / `ConsumerViews` `layoutProps={{ ... }}` literal now passes, using the same vendored-kit route as `24.layout`. Direct AgentRunLayout/AgentColumn selection stays first. Missing, comment-only, string-only, lookalike, nested and spread-only keys still fail. Console header `shellBar.onReset` remains a static limitation.
 - `26.column` already scans EvidenceColumn elements supplied through `layoutProps.evidence` as ordinary lab JSX. A kit-owned evidence UI passed wholly through a lab prop would remain a static limitation, not something to infer from its name.
 - `28.bar` recognizes ConsumerViews but not ConsoleViews. Correct handling must distinguish `ConsoleViews externalHeader`, where the surrounding lab owns the ShellBar, from the normal kit-owned bar. It remains unchanged here.
 
