@@ -1,7 +1,7 @@
 // Console first, then Show details opens the unchanged Agent + Evidence UI
 // (docs/specs/2026-12-08-console-then-details.md).
 import { StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import ConsoleViews, { nextConsoleStep, startConsoleViewOf } from "./ConsoleViews";
 import { runProgress } from "./ConsoleFlow";
@@ -11,6 +11,7 @@ import AgentRunLayout from "./AgentRunLayout";
 import ShellBar from "../top-menu/ShellBar";
 import TopologyView, { compactConsoleLayout, compactRouteClear, compactSuppliedGraph, consoleLegend, consoleRoute, diagramCaption, diagramContentHeight, fitConsoleRoutes, graphWithRunHops, phoneLabelAt, topologyForConsole, ConsoleRouteFit } from "./TopologyView";
 import { tokensOf } from "./tokenChain";
+import useConsoleWidths, { consoleWidthsKey } from "./useConsoleWidths";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1024,6 +1025,47 @@ describe("Console flow, details and adjustable working widths", () => {
     const legacy = fixture({ paired: false });
     expect(document.querySelector(".console-grid").style.gridTemplateColumns).toBe("260px 12px minmax(240px, 3fr) 12px minmax(220px, 1fr) 12px minmax(220px, 1fr)");
     legacy.result.unmount();
+  });
+
+  test("paired evidence bounds use only the two evidence tracks and their two separators", () => {
+    const grid = document.createElement("div");
+    let measured = 1600;
+    let measure;
+    vi.stubGlobal("ResizeObserver", class { constructor(callback) { measure = callback; } observe() {} disconnect() {} });
+    vi.spyOn(grid, "clientWidth", "get").mockImplementation(() => measured);
+    localStorage.setItem(consoleWidthsKey("paired-resize"), JSON.stringify({ chat: 700, share: 50 }));
+    const key = (key) => ({ key, preventDefault: vi.fn() });
+    const { result, rerender } = renderHook(({ includeChat }) => {
+      const widths = useConsoleWidths("paired-resize", { includeChat });
+      widths.grid.current = grid;
+      return widths;
+    }, { initialProps: { includeChat: true } });
+    act(() => { measure([]); });
+    expect(result.current.template).toBe("260px 12px 700px 12px minmax(220px, 1fr) 12px minmax(220px, 1fr)");
+
+    measured = 1000;
+    act(() => { measure([]); });
+    rerender({ includeChat: false });
+    expect(result.current.handles.evidence["aria-valuemin"]).toBe(38);
+    act(() => { result.current.handles.evidence.onKeyDown(key("Home")); });
+    expect(result.current.template).toBe("260px 12px minmax(270px, 0.76fr) 12px minmax(270px, 1.24fr)");
+
+    measured = 824;
+    act(() => { measure([]); });
+    expect(result.current.handles.evidence["aria-valuemin"]).toBe(50);
+    expect(result.current.template).toBe("260px 12px minmax(270px, 1fr) 12px minmax(270px, 1fr)");
+
+    measured = 1600;
+    act(() => { measure([]); });
+    act(() => { result.current.handles.evidence.onKeyDown(key("End")); });
+    expect(result.current.template).toBe("260px 12px minmax(270px, 1.5fr) 12px minmax(270px, 0.5fr)");
+    act(() => { result.current.handles.evidence.onKeyDown(key("Home")); });
+    expect(result.current.wide).toBe(true);
+
+    rerender({ includeChat: true });
+    expect(result.current.template).toContain("700px 12px minmax(220px, 0.74fr) 12px minmax(220px, 1.26fr)");
+    rerender({ includeChat: false });
+    expect(result.current.template).toBe("260px 12px minmax(270px, 0.5fr) 12px minmax(270px, 1.5fr)");
   });
 
   test("the default diagram height comes from complete generic route bounds and remains adjustable", () => {

@@ -99,7 +99,7 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
   const replay = useCallback(() => {
     if (!hops.length) return;
     paused.current = false; deliberateStop.current = false;
-    if (instant()) { const h = holdAt(hops); setRevealed(h >= 0 ? h + 1 : hops.length); setPlaying(false); paused.current = h >= 0; deliberateStop.current = h < 0; return; }
+    if (instant()) { const h = holdAt(hops); setRevealed(h >= 0 ? h + 1 : hops.length); setPlaying(false); paused.current = h >= 0; return; }
     at.current = stepTo(hops, 0, pauseRef.current);
     setRevealed(at.current);
     setPlaying(hops.length > at.current);

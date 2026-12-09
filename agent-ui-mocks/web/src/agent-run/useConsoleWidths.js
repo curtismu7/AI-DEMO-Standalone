@@ -61,7 +61,7 @@ export default function useConsoleWidths(labId, { traceCollapsed = false, tokens
   // columns without desktop placement, putting evidence on splitter tracks.
   const wide = total >= (includeChat ? MIN_ROW : PROMPT_WIDTH + 24 + MIN_PAIRED_EVIDENCE * 2) && !stacked;
   const narrow = stacked;
-  const residual = total - PROMPT_WIDTH - SEPARATORS;
+  const residual = total - PROMPT_WIDTH - (includeChat ? SEPARATORS : 24);
   const maxChat = Math.max(MIN_CHAT, residual - MIN_EVIDENCE * 2);
   const chat = widths.chat == null ? null : Math.max(MIN_CHAT, Math.min(maxChat, Math.round(widths.chat)));
   const evidence = Math.max((includeChat ? MIN_EVIDENCE : MIN_PAIRED_EVIDENCE) * 2, residual - (includeChat ? (chat ?? 0) : 0));
