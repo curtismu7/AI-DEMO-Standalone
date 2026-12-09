@@ -28,7 +28,14 @@ One agent, conversation and run across both: switching never re-runs or loses it
 
 Owner check, 2026-12-08: the title and one-line explanation, the four steps, the API guide, separate Request and Response, and collapsible, resizable activity and token panels are all required; a Console that lacks one is not done. A Console without a default diagram is not done either.
 
-## Agent + Evidence
+### First-viewport standard
+
+- At **1600×1000** and **375×812**, light and dark, before a run and after Reset, the entire Chat prompt and Send button must be visible without an initial page scroll. Chat precedes secondary preset/evidence panels when panels stack on a phone. Do not remove the required title, summary, all four visible step explanations or the collapsed API guide to achieve this.
+- The shared diagram defaults to a **240 px desktop / 200 px phone** canvas, preserving a visitor's height choice and the 160–720 px resize range. Consumer diagram minima that would defeat that default are forbidden. At 1550 px and wider, the title and one-line summary sit alongside one row of four compact guide cards, with the collapsed API guide below the summary; smaller desktops keep all four in two rows. Every guide remains visible, and every grid child has an explicit named area: the title must not auto-place into a later diagram row. All four compact two-column phone explanations remain visible and in their native reading/focus order, without disclosure clicks.
+- Use available width for readable actors rather than shrinking a graph into illegibility. A generic six-actor layout uses three columns at **240 px centers** on desktop and two **170 px-centered columns / 60 px row centers** on compact layouts; compact actor cards retain 150 px maximum width, while six phone actors may need proportional fitting to coexist with the reserved diagram controls. Labs supply concise actor descriptions, not copies joined into a single unbroken string. Poppy retains its separately reviewed opt-in geometry.
+- Empty Chat reserves the composer rather than a tall blank transcript. Evidence defaults remain **420 px desktop / 600 px stacked**, with independent 200–900 px resizing and collapse. Larger saved evidence grows the working area instead of clipping Chat; long embedded approvals grow stacked Chat, while normal desktop transcripts scroll locally.
+- Prove this with real Chromium geometry and inspected screenshots at both widths and both themes, not CSS assertions alone. Measure actor bounds and font sizes, prompt/Send containment, horizontal overflow and phone ordering; then exercise complete and refused runs, Console → Details on the same agent/draft/run, the lab's complete editable Step-through/token workbench, and Mock/stubbed-Real behavior.
+
 
 Unchanged: `docs/UI-STANDARD-START-HERE.md` and criteria 24 to 28.
 
