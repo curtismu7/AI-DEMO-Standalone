@@ -20,7 +20,7 @@ All paths are in `/Users/cmuir/Development/AI-DEMO-Standalone`, on `main`.
 
 1. `docs/HANDOFF-TEMPLATE.md`:
    - section 1, rules that never bend;
-   - section 1a, opencode notes (Kimi never merges, even when asked);
+   - section 1a, opencode notes (Kimi merges only after the owner's explicit `merge N` and its exact-head approval/CI gate);
    - section 3, Privilege doors and Real mode.
 2. **Real mode is mandatory.** Wire and stub-test the Real path in every view you touch. Your own runs stay Mock or stubbed, and the owner's live Real check closes the lab, unless the owner waives it. See section 3 of `docs/HANDOFF-2026-12-07-consumer-agent-ui.md`.
 3. **Use the shared kit; never hand-build.**
