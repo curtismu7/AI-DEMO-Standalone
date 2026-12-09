@@ -39,6 +39,8 @@ All refusals are HTTP 422 with `{"data":null,"errors":[{"message":...}]}`; the m
 2. The wizard's Policy step offers the capitalised spelling (its Operations box shows `Flight(Number: ...)` for schema `flight(number: ...)`), so entries picked there are stored capitalised; stored `Flight` refused the query `flight`. Matching is case-sensitive: names must match the schema's spelling.
 3. NOT established: whether the deny list is case-insensitive. An earlier note claimed so; it was wrong (the entries were stored lowercase).
 
+**With lowercase lists stored (allow `flight myBooking passengers`; deny `passportNumber email passengers.loyaltyId`), 2026-12-09:** allowed queries pass (502 at the placeholder backend); `mutation { changeSeat }` is refused `field "changeSeat" is not allowed on mutation (operation "mutation(unnamed)")`; a denied field is still refused when aliased (`contact: email`) or reached through a fragment (`fragment F on Passenger { email }`), message `field "email" is denied`. The first call of a batch sometimes returned no response (curl status 000) and the same call passed on retry: tests retry once and say so. Depth, alias and directive limits are not yet exercised (the test queries were too shallow).
+
 ## Still unknown (Phase 0 measures these; never guess)
 1. Where the agent key's own field rules are set, and whether they only narrow.
 2. Mutations and subscriptions under a non-empty allow list typed `mutation:changeSeat`; fragments, aliases and a differently named alias of a denied field; the depth, alias and directive limit messages.
