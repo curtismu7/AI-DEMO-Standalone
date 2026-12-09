@@ -918,9 +918,24 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(css).toContain('.console-grid:not([data-seven-tracks]) > .console-collapsible[data-collapsed="true"] { height: 44px; }');
     expect(css).toContain('.console-collapsible > .console-panel-body { flex: 1 1 auto; min-height: 0; }');
     expect(css).toContain('.console-collapsible--collapsed { align-self: start; height: 44px; flex: 0 0 44px; }');
+    // A collapsed desktop track is only 48px wide. Retaining the expanded vertical
+    // title or count/badge row grows its min-content track and clips Expand.
+    expect(css).toContain('.console-collapsible--collapsed > .console-label { padding: 0; border-bottom: 0; }');
+    expect(css).toContain('.console-collapsible--collapsed > .console-label > .console-collapse { width: 44px; height: 44px; margin: 0; }');
+    expect(css).toMatch(/\.console-collapsible--collapsed > \.console-label > \.console-label__title,\s*\.console-collapsible--collapsed > \.console-label > \.console-label__metadata \{ display: none; \}/);
+    expect(css).toContain('.console-collapsible--collapsed > .console-height-resize { display: none; }');
     expect(css).toContain('.console-view .console-chat > .ca-slot > [data-flow="console"] { flex: 1 1 0; height: auto; min-height: 0; overflow: hidden; }');
     // The duplicated full prompt-chip list must not cover panel/Chapter controls or Send.
-    expect(css).toContain('.console-view [data-flow="console"] .agentcol__dock > .agentcol__foot:has(.wtt__groups) { display: none; }');
+    expect(css).toContain('.console-view [data-flow="console"] .agentcol__dock > .agentcol__foot:has(.wtt__groups, .wtt__list) { display: none; }');
+    // Consumers may supply classic ungrouped Chips (ai-control) instead of Poppy's grouped
+    // Picker. Both duplicate the full prompt rail and both must be excluded from the dock.
+    const actualAgent = fixture({ agent: <AgentColumn agent={{ name: "Flat-chip agent" }} chips={{ label: "Chapter prompts", items: [{ id: "one", text: "One prompt", onPick: vi.fn() }] }} composer={{ kind: "chat", onSubmit: vi.fn() }} panel={<button type="button">Chapter controls</button>} /> });
+    const foot = document.querySelector('.agentcol__foot');
+    expect(foot.matches(':has(.wtt__list)')).toBe(true);
+    expect(foot.querySelector('.wtt__groups')).toBeNull();
+    expect(css).toContain(':has(.wtt__groups, .wtt__list)');
+    expect(actualAgent.onAsk).not.toHaveBeenCalled();
+    actualAgent.result.unmount();
     const trace = screen.getByRole("region", { name: "Agent activity" });
     const tokens = screen.getByRole("region", { name: "Active Tokens" });
     fireEvent.click(screen.getByRole("button", { name: "Collapse Agent activity" }));

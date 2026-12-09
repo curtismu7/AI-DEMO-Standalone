@@ -74,7 +74,13 @@
 .console-collapse { flex: none; width: 32px; height: 32px; margin: -4px -6px -4px 0; padding: 4px; border: 0; border-radius: 4px; background: transparent; color: var(--console-text); cursor: pointer; font-size: 20px; line-height: 1; }
 .console-collapse:hover { background: var(--console-page); }
 .console-collapsible--collapsed { align-self: start; height: 44px; flex: 0 0 44px; }
-.console-collapsible--collapsed > .console-label { border-bottom: 0; }
+/* Collapsed desktop tracks are 48px wide. The expanded title's vertical min-content
+   footprint must not widen the grid or clip the only remaining Expand control. */
+.console-collapsible--collapsed > .console-label { padding: 0; border-bottom: 0; }
+.console-collapsible--collapsed > .console-label > .console-collapse { width: 44px; height: 44px; margin: 0; }
+.console-collapsible--collapsed > .console-label > .console-label__title,
+.console-collapsible--collapsed > .console-label > .console-label__metadata { display: none; }
+.console-collapsible--collapsed > .console-height-resize { display: none; }
 .console-grid > .console-collapsible { height: min(var(--console-panel-height, 600px), var(--console-row-height, 600px)); }
 .console-grid > .console-grid__chat { height: 100%; }
 .console-collapsible > .console-panel-body { flex: 1 1 auto; min-height: 0; }
@@ -155,7 +161,7 @@
 .console-view [data-flow="console"] .agentcol__controls,
 .console-view [data-flow="console"] .agentcol__fold { display: none; }
 /* Preset prompts already owns this complete list; do not repeat the grouped chips above Send. */
-.console-view [data-flow="console"] .agentcol__dock > .agentcol__foot:has(.wtt__groups) { display: none; }
+.console-view [data-flow="console"] .agentcol__dock > .agentcol__foot:has(.wtt__groups, .wtt__list) { display: none; }
 .console-view [data-flow="console"] .agentcol__dock > .wtt__picker > :not(.wtt__hint) { display: none; }
 .console-view [data-flow="console"] .agentcol__dock > .wtt__picker:has(> .wtt__hint:empty) { display: none; }
 [data-flow="console"] > .agentcol-away { flex: none; position: static; top: auto; width: 100%; }
