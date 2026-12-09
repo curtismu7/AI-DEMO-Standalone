@@ -1,0 +1,50 @@
+# graphql-field-access-LAB spec
+
+**Status:** draft   **Owner:** curtismu7   **Tier:** Demo, new standalone lab (rulebook: `standalone-demo`)
+
+## Goal
+Show Privilege 1.14.0's field-level access for GraphQL applications: a PingAir passenger-service agent asks for bookings, and the gateway lets some fields through and refuses others depending on three layers, so an SE can see which layer decided and tune the rules.
+
+## Source and unknowns
+Source: the 1.14.0 release notes (2026-12-05), a Ping claim, UNVERIFIED on our tenant. They say: GraphQL is an application type; the application policy's baseline field lists, a matched access-policy rule and the agent key's own rules can each allow or forbid fields; the gateway composes the three on every call.
+
+The notes do **not** say, so we find out in Real (Phase 0) and never guess:
+1. Where the field rules are entered in the console (form screenshots wanted).
+2. How the three layers combine (forbid wins? first match? union of allows?).
+3. What a refusal looks like: whole request refused, error entry, or the field returned as null.
+4. How introspection, aliases, fragments, nested paths and mutations are treated.
+
+## Phases
+- **Phase 0, spike (owner-run, Real):** one GraphQL app door on the SE gateway in front of a small backend, a probe matrix over the four unknowns, results recorded in `docs/measured-<date>.md`. No Mock work starts before its results, so the Mock models what was seen.
+- **Phase 1, Mock + UI:** Console first (shared `ConsoleViews`, never hand-built), Show details = Agent + Evidence; preset prompts fill and send at once (`docs/specs/2026-12-08-console-then-details.md`). The agent turns a request into a GraphQL query; the Mock applies the rules Phase 0 measured; every field shows allowed or blocked with the deciding layer; the three layers are editable.
+- **Phase 2, Real:** through the door; stub-tested in CI; owner's live check closes the lab (Real is mandatory, handoff template section 3).
+
+## Backend
+A small GraphQL service with invented PingAir data (booking `reference`, `flight`, `seat`, `passengerName`, `passportNumber`, `loyaltyTier`, `paymentCard`, plus a mutation). The SE gateway nodes cannot reach this Mac, so Real needs it deployed in the cluster beside the other lab backends (namespace `ping-devops-cmuir`): **BLOCKED: owner go** for any cluster change. Dependency to vet before adding (maintained, licence, advisories): the `graphql` reference package; prefer a tiny schema over a framework.
+
+## Privilege objects (naming convention §1 to §3; owner creates, agents never)
+Doors `lab-graphql-full`, `lab-graphql-limited`, `lab-graphql-blocked`; keys `lab-graphql-key`, `lab-graphql-guest-key` (role-scoped); policies `<door>-permit` and `<key>-grant`. The convention file and its tag map get a GraphQL family in the same change (AI-DEMO2 worktree and PR). Run `gw-policy-check.sh` before any Real door test.
+
+## Acceptance criteria (each a check)
+1. Phase 0 results file exists and every unknown above has a measured answer or an explicit "not observed".
+2. Each preset yields, per requested field, allowed or blocked and the deciding layer; hand-written expected results for at least: baseline only; forbid in the matched rule; forbid in the key; allow in the rule outside the baseline; opposite rules in two layers (the measured composition).
+3. Editing a layer changes the result of the same prompt; Reset restores the starting rules.
+4. A mutation, an alias and a nested field are handled as measured in Phase 0.
+5. Real: the same prompts through the door, tokens shown raw, the gateway's refusal quoted as the gateway's own words; no check is labelled "checked" unless the lab computed it.
+6. Mock and Real badges are truthful; Real locked with a reason when its settings are missing; netguard allows only the configured gateway host during a Real run.
+7. Standard lab gates: `GET /api/health` `demo-health/1`, doctor, Reset, talk track, content pack, shelf entry, conformance `--new`, gitleaks, history scan 0.
+
+## Unhappy paths
+Empty or over-long query, syntax error, deep nesting, a field the schema does not have, introspection, two operations, a backend that is down or slow (timeout, say which fails closed), a revoked or missing key, a refusal that returns partial data, repeated send while a run is in flight.
+
+## Out of scope
+Defender or EDR (owner, 2026-12-09: no Mock-only Defender lab), writing to the tenant from code, any claim about how the product works beyond what Phase 0 measured.
+
+## Must not break
+Shared vendored kits and pins, masking, loopback-only bind, no identifiers from other projects, naming convention.
+
+## Needs from the owner before Phase 0
+Screenshots of the GraphQL app form and the field-rule screens (or a signed-in console), a go for the in-cluster backend, creation of the door and keys, a port and repo go (repo creation needs approval each time).
+
+## Verification
+Tests on the Air; browser at 1440x900 and 375px through the lab proxy hostname; independent review of the diff; no merge, deploy or repo creation without the owner's go.
