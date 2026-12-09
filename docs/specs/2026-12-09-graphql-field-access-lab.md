@@ -8,14 +8,24 @@ Show Privilege 1.14.0's field-level access for GraphQL applications: a PingAir p
 ## Source and unknowns
 Source: the 1.14.0 release notes (2026-12-05), a Ping claim, UNVERIFIED on our tenant. They say: GraphQL is an application type; the application policy's baseline field lists, a matched access-policy rule and the agent key's own rules can each allow or forbid fields; the gateway composes the three on every call.
 
-The notes do **not** say, so we find out in Real (Phase 0) and never guess:
-1. Where the field rules are entered in the console (form screenshots wanted).
-2. How the three layers combine (forbid wins? first match? union of allows?).
-3. What a refusal looks like: whole request refused, error entry, or the field returned as null.
-4. How introspection, aliases, fragments, nested paths and mutations are treated.
+## What the console shows (read from the local console, 2026-12-09)
+Agentic Apps has a GraphQL app type (a counter and an Add Application card: "queries and subscriptions are terminated at the gateway, which enforces schema validation, introspection control, operation limits and field access"). The Add GraphQL Application wizard has four steps:
+1. **Connection:** name (lowercase), backend URL (origin only), endpoint path (`/graphql`), max WebSocket connections (50), Mesh Cluster (required), auth mode (Static Token, User Token, Pass Agent Token, None), headers.
+2. **Schema:** optional SDL; left empty, the controller introspects the backend after saving. A pasted schema drives validation, the operations catalog, complexity pricing and field-name autocomplete.
+3. **Policy** (the *application policy* layer): block `__schema`/`__type` (on by default) and optionally `__typename`; **Allowed root fields** (e.g. `tickets`, `mutation:createTicket`; empty = all); **Denied fields** (e.g. `salary`, `user.email`); limits: max depth 5, aliases 5, root fields 3, directives 5, complexity 0, flat field cost 0 (0 = off).
+4. **Review:** "the gateway enforces this policy from the first request"; the app's details page has a **GraphQL tab** that edits it afterwards.
+Also: an existing app's form has a "GraphQL application" checkbox (GraphQL-aware policies, endpoint path, socket cap): do not tick it on an existing lab door.
+Not yet seen: the GraphQL tab, the app's Policy screen (the matched access rule layer), and the agent key's field rules.
+
+## Still unknown (Phase 0 measures these; never guess)
+1. The exact Denied-field syntax (`field`, `Type.field`, `parent.child`) and how nested paths and aliases match.
+2. How the three layers combine (forbid wins? union of allows?), and where the rule and key layers are edited.
+3. What a refusal looks like: whole request refused, an error entry, or the field returned as null.
+4. How mutations, subscriptions, fragments and `__typename` are treated, and which limit error is returned for each limit.
+5. Whether the gateway needs the backend reachable at save when a schema is pasted.
 
 ## Phases
-- **Phase 0, spike (owner-run, Real):** one GraphQL app door on the SE gateway in front of a small backend, a probe matrix over the four unknowns, results recorded in `docs/measured-<date>.md`. No Mock work starts before its results, so the Mock models what was seen.
+- **Phase 0, spike (owner-run, Real):** one GraphQL app door (created in the wizard above, schema pasted) on the SE gateway in front of a small backend, a probe matrix over the four unknowns, results recorded in `docs/measured-<date>.md`. No Mock work starts before its results, so the Mock models what was seen.
 - **Phase 1, Mock + UI:** Console first (shared `ConsoleViews`, never hand-built), Show details = Agent + Evidence; preset prompts fill and send at once (`docs/specs/2026-12-08-console-then-details.md`). The agent turns a request into a GraphQL query; the Mock applies the rules Phase 0 measured; every field shows allowed or blocked with the deciding layer; the three layers are editable.
 - **Phase 2, Real:** through the door; stub-tested in CI; owner's live check closes the lab (Real is mandatory, handoff template section 3).
 
@@ -23,7 +33,7 @@ The notes do **not** say, so we find out in Real (Phase 0) and never guess:
 A small GraphQL service with invented PingAir data (booking `reference`, `flight`, `seat`, `passengerName`, `passportNumber`, `loyaltyTier`, `paymentCard`, plus a mutation). The SE gateway nodes cannot reach this Mac, so Real needs it deployed in the cluster beside the other lab backends (namespace `ping-devops-cmuir`): **BLOCKED: owner go** for any cluster change. Dependency to vet before adding (maintained, licence, advisories): the `graphql` reference package; prefer a tiny schema over a framework.
 
 ## Privilege objects (naming convention §1 to §3; owner creates, agents never)
-Doors `lab-graphql-full`, `lab-graphql-limited`, `lab-graphql-blocked`; keys `lab-graphql-key`, `lab-graphql-guest-key` (role-scoped); policies `<door>-permit` and `<key>-grant`. The convention file and its tag map get a GraphQL family in the same change (AI-DEMO2 worktree and PR). Run `gw-policy-check.sh` before any Real door test.
+Doors `lab-graphql-full`, `lab-graphql-limited`, `lab-graphql-blocked` (the trio rule: -limited carries stricter field rules, -blocked has no policy); keys `lab-graphql-key`, `lab-graphql-guest-key` (role-scoped); policies `<door>-permit` and `<key>-grant`. The convention file and its tag map get a GraphQL family in the same change (AI-DEMO2 worktree and PR). Run `gw-policy-check.sh` before any Real door test.
 
 ## Acceptance criteria (each a check)
 1. Phase 0 results file exists and every unknown above has a measured answer or an explicit "not observed".
@@ -44,7 +54,7 @@ Defender or EDR (owner, 2026-12-09: no Mock-only Defender lab), writing to the t
 Shared vendored kits and pins, masking, loopback-only bind, no identifiers from other projects, naming convention.
 
 ## Needs from the owner before Phase 0
-Screenshots of the GraphQL app form and the field-rule screens (or a signed-in console), a go for the in-cluster backend, creation of the door and keys, a port and repo go (repo creation needs approval each time).
+The GraphQL tab and the app's Policy screen after a scratch app is created (a scratch app `lab-graphql-full` with a `.invalid` backend and a pasted schema is being tried 2026-12-09; delete it afterwards), a go for the in-cluster backend, creation of the door and keys, a port and repo go (repo creation needs approval each time).
 
 ## Verification
 Tests on the Air; browser at 1440x900 and 375px through the lab proxy hostname; independent review of the diff; no merge, deploy or repo creation without the owner's go.
