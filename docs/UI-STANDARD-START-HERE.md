@@ -1,6 +1,6 @@
 # The lab UI standard: start here
 
-> **The standard (owner, 2026-12-08): two UIs.** Every lab opens on the **Console**; **Show details** opens **Agent + Evidence**. Read `docs/specs/2026-12-08-console-then-details.md`. It wins over anything older here or elsewhere. Before the first run the diagram shows the lab's default diagram, never a large blank box.
+> **The standard (owner, 2026-12-08): two UIs.** Every lab opens on the **Console**; **Show details** opens **Agent + Evidence**. Read `docs/specs/2026-12-08-console-then-details.md`. It wins over anything older here or elsewhere. Before the first run the diagram shows the lab's default diagram, never a large blank box. **First screen (owner, 2026-12-09):** on first load and after Reset the whole chat prompt box and **Send** are visible without scrolling. Bigger actor boxes use the full diagram width, the diagram section is as short as it can be, and the one-line explanation sits directly under the title, above the four steps. Rules and checks: `docs/specs/2026-12-08-console-then-details.md`, "Diagram size and layout".
 
 ## What Show details looks like (Agent + Evidence)
 
