@@ -34,7 +34,7 @@ Unchanged: `docs/UI-STANDARD-START-HERE.md` and criteria 24 to 28.
 
 ## Kit
 
-`ConsoleViews` is published on `main`: #1195 (merge `c50a3e4`), with the later #1199 passport-layout fix (merge `7ef5533`). #1162 was closed without merging and is not a source to vendor. Re-vendor from a current merged commit through `shared/agent-run/README.md`; a lab does not hand-build a second one. `check-agent-standard` does not yet check for the Console: passing its other checks is not Console acceptance. Each lab must exercise Console, Details, and its Mock and stubbed-Real workflows and disclose UI-detector WARN/DRIFT rather than treating them as final-UI approval.
+`ConsoleViews` is published on `main`: #1195 (merge `c50a3e4`), with the later #1199 passport-layout fix (merge `7ef5533`). #1162 was closed without merging and is not a source to vendor. Re-vendor from a current merged commit through `shared/agent-run/README.md`; a lab does not hand-build a second one. `check-agent-standard` recognises a vendored `ConsoleViews` / `ConsumerViews` that renders the kit layout for `24.layout`; it does not validate all Console behavior. Known static limitations remain: `25.startover` does not inspect `layoutProps.onStartOver`, and `28.bar` does not yet distinguish a normal `ConsoleViews` from its `externalHeader` integration. Supply both `layoutProps.onStartOver` and `shellBar.onReset` as the integration requires: the former controls the Details agent's Start over, the latter the Console header Reset. Each lab must exercise Console, Details, and its Mock and stubbed-Real workflows and disclose UI-detector WARN/DRIFT rather than treating them as final-UI approval.
 
 ### Lab-owned shell and extra routes
 

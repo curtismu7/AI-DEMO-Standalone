@@ -10,6 +10,10 @@
  *   - 24-26 are N/A when the lab has no shared agent kit (no AgentColumn.jsx / AgentRunLayout.jsx under web/src).
  *   - 27 is N/A when the lab has no TopMenu.jsx under web/src.
  *   - 28 is N/A until the lab vendors ShellBar.jsx (a lab is held to it from the sweep PR that moves it to ShellBar).
+ * 24.layout follows a lab's resolved ConsoleViews / ConsumerViews import into the vendored kit, and requires that
+ * kit file to render the kit AgentRunLayout. This proves layout mediation, not full Console behavior: a browser is
+ * still required for Console acceptance. ConsoleViews layoutProps.onStartOver (25) and externalHeader routing (28)
+ * remain static-check limitations; see docs/specs/2026-12-09-checker-consoleviews.md.
  * "A shared version since X": the lab's copies equal, byte for byte, the files of one version of the kit's pin
  * (shared/<pkg>/<pkg>.sha256) at or after the commit that added marker file X, read from this repo's git history.
  *
@@ -324,11 +328,29 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
     for (const c of ['24', '25', '26']) criteria[c] = { status: 'N/A', rows: [{ status: 'N/A', check: `${c}`, msg: 'no shared agent kit (AgentColumn / AgentRunLayout) under web/src' }] };
   } else {
     const kit24 = kitVersionRow('24.kit', history, lab, kitDirs['agent-run'], 'agent-run', MARK_24);
-    const layouts = tags('AgentRunLayout');
+    // An edited Console/Consumer file cannot claim the direct-layout route by rendering the kit itself.
+    const labLayouts = tags('AgentRunLayout').filter((t) => !['ConsoleViews', 'ConsumerViews'].some((view) => t.f === kitFile(view)));
+    const layouts = [...labLayouts];
     const columns = tags('AgentColumn');
+    // ConsoleViews and ConsumerViews own the layout for the lab. Require a resolved import from a lab file, a
+    // vendored wrapper, and a kit AgentRunLayout in that same wrapper; an unreferenced or edited copy cannot pass.
+    for (const view of ['ConsoleViews', 'ConsumerViews']) {
+      const vf = kitFile(view);
+      const lf = kitFile('AgentRunLayout');
+      if (!fs.existsSync(vf) || !fs.existsSync(lf) || !vendored.has(vf) || !vendored.has(lf)) continue;
+      const kitText = blankComments(fs.readFileSync(vf, 'utf8'));
+      if (!kitImports(vf, kitText, lf).some((local) => jsxTags(kitText, local).length)) continue;
+      const calls = ownJs.flatMap(({ f, text }) => {
+        const clean = blankComments(text);
+        return kitImports(f, clean, vf).flatMap((local) => jsxTags(clean, local).map((tag) => ({ ...tag, f, text, view })));
+      });
+      layouts.push(...calls);
+    }
+    const route24 = layouts.find((t) => t.view) || layouts[0];
     const r24 = [kit24,
-      layouts.length ? { status: 'PASS', check: '24.layout', msg: 'renders the kit AgentRunLayout', where: `${rel(lab, layouts[0].f)}:${layouts[0].line}` }
-        : { status: 'FAIL', check: '24.layout', msg: 'no lab file renders <AgentRunLayout> imported from the kit: no resize, float, own window or Put back' },
+      layouts.length ? { status: 'PASS', check: '24.layout', where: `${rel(lab, route24.f)}:${route24.line}`,
+        msg: route24.view ? `renders the kit AgentRunLayout through the vendored kit ${route24.view}` : 'renders the kit AgentRunLayout' }
+        : { status: 'FAIL', check: '24.layout', msg: 'no lab file renders <AgentRunLayout> imported from the kit, directly or through vendored ConsoleViews / ConsumerViews: no resize, float, own window or Put back' },
       ...cssHits('24.css', CSS_24, 'lab CSS restyles the agent placement UI')];
     if (!r24.some((r) => r.check === '24.css')) r24.push({ status: 'PASS', check: '24.css', msg: 'no lab CSS on the placement UI' });
     // The kit's ConsumerViews imports ../story/useAutoStory.js (auto Story, A4): a lab that vendors agent-run without shared/story fails its build.
@@ -350,8 +372,8 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
     }
     criteria['24'] = { status: roll(r24), rows: r24 };
 
-    const so = [...layouts, ...columns].find((t) => t.attrs.some((a) => a.name === 'onStartOver'));
-    const spreadTag = [...layouts, ...columns].find((t) => t.spread);
+    const so = [...labLayouts, ...columns].find((t) => t.attrs.some((a) => a.name === 'onStartOver'));
+    const spreadTag = [...labLayouts, ...columns].find((t) => t.spread);
     const r25 = [{ ...kit24, check: '25.kit' },
       so ? { status: 'PASS', check: '25.startover', msg: 'passes onStartOver', where: `${rel(lab, so.f)}:${so.attrs.find((a) => a.name === 'onStartOver').line}` }
         : spreadTag ? { status: 'NOTE', check: '25.startover', msg: 'onStartOver is not visible: props are spread onto the kit tag (a wrapper); the browser checklist confirms Start over', where: `${rel(lab, spreadTag.f)}:${spreadTag.line}` }

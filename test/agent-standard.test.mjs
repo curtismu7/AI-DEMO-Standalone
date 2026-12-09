@@ -111,6 +111,62 @@ test('24.layout: no kit AgentRunLayout fails; an aliased import passes', () => {
   assert.equal(status(own, '24.layout'), 'FAIL');
 });
 
+test('24.layout: ConsoleViews/ConsumerViews pass only via a vendored wrapper that renders the kit layout', () => {
+  for (const view of ['ConsoleViews', 'ConsumerViews']) {
+    const app = `import KitView from './agent-run/${view}.jsx';\nexport default () => <KitView />;\n`;
+    const viaView = res(lab(({ app: replace }) => replace(() => app)));
+    assert.equal(status(viaView, '24.layout'), 'PASS');
+    assert.match(rows(viaView, '24.layout')[0].msg, new RegExp(`through the vendored kit ${view}`));
+    assert.match(rows(viaView, '24.layout')[0].where, /^web\/src\/App\.jsx:2$/);
+
+    const local = res(lab(({ app: replace, w }) => {
+      w('web/src/Views.jsx', `export default function ${view}() { return null; }\n`);
+      replace(() => app.replace(`./agent-run/${view}.jsx`, './Views.jsx'));
+    }));
+    assert.equal(status(local, '24.layout'), 'FAIL');
+
+    const edited = res(lab(({ app: replace, w }) => {
+      w(`web/src/agent-run/${view}.jsx`, 'export default () => null;\n');
+      replace(() => app);
+    }));
+    assert.equal(status(edited, '24.layout'), 'FAIL');
+  }
+  assert.equal(status(GOOD, '24.layout'), 'PASS');
+  assert.equal(rows(GOOD, '24.layout')[0].msg, 'renders the kit AgentRunLayout');
+  assert.equal(rows(GOOD, '24.layout')[0].where, 'web/src/App.jsx:7');
+});
+
+test('24.layout: a vendored wrapper without a kit layout, and a commented import, fail', () => {
+  const noLayout = res(lab(({ w, app }) => {
+    w('web/src/agent-run/ConsumerViews.jsx', 'export default () => null;\n');
+    app(() => 'import KitView from "./agent-run/ConsumerViews.jsx";\nexport default () => <KitView />;\n');
+  }));
+  assert.equal(status(noLayout, '24.layout'), 'FAIL');
+  const commented = res(lab(({ app }) => app((a) => `/* import ConsoleViews from "./agent-run/ConsoleViews.jsx"; <ConsoleViews /> */\n${a}`)));
+  assert.equal(status(commented, '24.layout'), 'PASS', 'the direct real layout remains');
+  const commentedOnly = res(lab(({ app }) => app((a) => a.replace('<AgentRunLayout agent=', '<div agent=')
+    .replaceAll('AgentRunLayout', 'NotLayout') + '\n/* import ConsoleViews from "./agent-run/ConsoleViews.jsx"; <ConsoleViews /> */\n')));
+  assert.equal(status(commentedOnly, '24.layout'), 'FAIL');
+});
+
+test('24.layout: an edited wrapper cannot certify itself as a direct kit layout', () => {
+  const edited = res(lab(({ w, app }) => {
+    w('web/src/agent-run/ConsoleViews.jsx', 'import Layout from "./AgentRunLayout.jsx";\nexport default () => <Layout />;\n// edited\n');
+    app(() => 'import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nexport default () => <ConsoleViews />;\n');
+  }));
+  assert.equal(status(edited, '24.layout'), 'FAIL');
+  const goodAlongsideEdited = res(lab(({ w, app }) => {
+    w('web/src/agent-run/ConsoleViews.jsx', 'import Layout from "./AgentRunLayout.jsx";\nexport default () => <Layout />;\n// edited\n');
+  }));
+  assert.equal(rows(goodAlongsideEdited, '24.layout')[0].msg, 'renders the kit AgentRunLayout');
+  const small = path.join(TMP, 'vendored-console-LAB');
+  const w = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
+  w(path.join(small, 'web/src/agent-run/AgentRunLayout.jsx'), fs.readFileSync(path.join(META, 'shared/agent-run/AgentRunLayout.jsx'), 'utf8'));
+  w(path.join(small, 'web/src/agent-run/ConsoleViews.jsx'), 'import Layout from "./AgentRunLayout.jsx";\nexport default () => <Layout />;\n');
+  w(path.join(small, 'web/src/App.jsx'), 'import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nexport default () => <ConsoleViews />;\n');
+  assert.equal(status(res(small), '24.layout'), 'FAIL', 'a kit-like wrapper is not one of the accepted published layouts');
+});
+
 test('24.css: lab CSS on the placement UI fails, with file:line', () => {
   const r = res(lab(({ w }) => w('web/src/app.css', '.page { padding: 0; }\n/* .agentcol-split in a comment is fine */\n.work .agentcol-split { display: none; }\n')));
   assert.equal(status(r, '24.css'), 'FAIL');
