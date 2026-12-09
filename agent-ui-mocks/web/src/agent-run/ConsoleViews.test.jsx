@@ -645,6 +645,15 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(src).toContain("pxInsets || padding");
   });
 
+  test("box outlines and arrows carry their actor colour, before the run too (dashed and faded mean not yet revealed)", () => {
+    const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
+    const src = readFileSync(join(process.cwd(), "src/agent-run/TopologyView.jsx"), "utf8");
+    expect(css).toContain('--console-actor-border: var(--lane, #cbd4d9)');
+    expect(css).toMatch(/\.tp-edge--future \.react-flow__edge-path \{ stroke: var\(--lane\) !important; stroke-dasharray: 4 4; opacity: 0\.8; \}/);
+    expect(src).toContain('style: { "--lane": stroke }');
+    expect(src).not.toContain('"--lane": revealed ? stroke');
+  });
+
   test("the empty-run note shares the legend row instead of taking a third grid row from the flow", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
     expect(css).toMatch(/\.console-diagram__canvas > \.tp-canvas \{ grid-row: 2; \}/);
