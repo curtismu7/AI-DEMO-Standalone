@@ -13,6 +13,20 @@ beforeEach(() => { vi.stubGlobal("matchMedia", () => ({ matches: false, addEvent
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe("automatic reveal", () => {
+  it("starts the first response published into an initially empty run under the same key", () => {
+    vi.useFakeTimers(); vi.stubEnv("MODE", "production");
+    const first = { n: 1, verdict: "ok" };
+    const { result, rerender } = renderHook((props) => useRevealedHops(props), { initialProps: { hops: [], runKey: "run-1", intervalMs: 100 } });
+    expect(result.current.revealed).toBe(0);
+    expect(result.current.playing).toBe(false);
+    rerender({ hops: [first], runKey: "run-1", intervalMs: 100 });
+    expect(result.current.playing).toBe(true);
+    expect(result.current.revealed).toBe(0);
+    act(() => { vi.advanceTimersByTime(100); });
+    expect(result.current.revealed).toBe(1);
+    expect(result.current.playing).toBe(false);
+  });
+
   it("schedules a new response arriving while the same run waits at its current last hop", () => {
     vi.useFakeTimers(); vi.stubEnv("MODE", "production");
     const only = [{ n: 1, verdict: "ok" }, { n: 2, verdict: "ok" }];

@@ -227,7 +227,7 @@ export function useDiagramHeight(defaultHeight = 160, responsiveEmpty = false) {
   const reset = useCallback(() => setHeight(null), []);
   const onMeasure = useCallback((next) => {
     hasMeasurement.current = true;
-    const value = Math.max(160, Math.min(420, Math.round(next || defaultHeight)));
+    const value = Math.max(160, Math.min(720, Math.round(next || defaultHeight)));
     setMeasured((old) => old === value ? old : value);
   }, [defaultHeight]);
   const currentHeight = height ?? (!hasMeasurement.current && responsiveEmpty ? (initialEmpty.current ? 360 : 280) : measured);

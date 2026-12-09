@@ -62,7 +62,7 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
   // The same run, new hops: an adapter response schedules its paced reveal; an answered hold carries on.
   useEffect(() => {
     if (justReset.current) { justReset.current = false; return; }
-    if ((!paused.current && revealed === 0) || held) return;
+    if ((!paused.current && revealed === 0 && !hops.length) || held) return;
     paused.current = false;
     if (instant()) { const h = holdAt(hops.slice(revealed)); setRevealed(h >= 0 ? revealed + h + 1 : hops.length); paused.current = h >= 0; return; }
     if (revealed < hops.length) setPlaying(true);

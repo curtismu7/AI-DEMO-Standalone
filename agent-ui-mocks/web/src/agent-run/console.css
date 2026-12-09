@@ -95,8 +95,11 @@
 .console-height-resize > span { display: block; width: 36px; height: 4px; border-top: 1px solid currentColor; border-bottom: 1px solid currentColor; }
 .console-height-resize:hover, .console-height-resize:focus-visible { color: var(--console-link); outline: 2px solid var(--console-link); outline-offset: -2px; }
 .console-height-resize[aria-disabled="true"] { cursor: default; }
-.console-diagram__canvas { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; height: 320px; }
-.console-diagram__canvas > .tp-canvas { height: auto; min-height: 0; }
+.console-diagram__canvas { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; height: 320px; }
+.console-diagram__canvas > .tp-canvas { grid-row: 2; height: 100%; min-height: 0; }
+.console-diagram__canvas > .console-empty { grid-row: 3; margin: 8px 0 0; }
+.console-diagram__canvas > .console-evidence-state:not(.console-empty) { grid-row: 2; }
+.console-diagram__canvas > .console-empty.console-evidence-state { grid-row: 1 / -1; align-self: center; margin: 0; }
 .console-flow-legend { margin-bottom: 8px; color: var(--console-muted); font-size: 12px; }
 .console-flow-legend > summary { width: fit-content; max-width: 100%; min-height: 32px; cursor: pointer; }
 .console-flow-legend > div { display: flex; flex-wrap: wrap; gap: 12px; padding: 6px 0 4px; }
@@ -362,7 +365,9 @@
   .console-journey li { padding-top: 8px; padding-bottom: 8px; }
   .console-diagram { padding: 12px 8px; margin-bottom: 12px; }
   /* Compact layout: short route corridors and enough vertical space for labels at full-size text. */
-  .console-diagram .tp-canvas[data-compact="true"] { height: auto; }
+  .console-diagram .tp-canvas[data-dense="true"] .tp-node[data-console="true"] { min-width: 80px; max-width: 84px; min-height: 56px; padding: 4px 3px; }
+  .console-diagram .tp-canvas[data-dense="true"] .tp-node[data-console="true"] .tp-node__name { font-size: 12px; }
+  .console-diagram .tp-canvas[data-dense="true"] .tp-node[data-console="true"] .tp-node__sub { display: none; }
   .console-prompt { min-height: 38px; }
   .console-step { min-height: 36px; min-width: 54px; }
   .console-view [data-flow="console"] .turn__body { max-width: 96%; }
