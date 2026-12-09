@@ -533,11 +533,14 @@ function routeViewport(flow, root, svgBoxes, options) {
     bottom: root.clientHeight * padding,
     left: root.clientWidth * padding,
   } : null;
-  const proposed = getViewportForBounds(rect, root.clientWidth, root.clientHeight, minZoom, 1, insets || padding);
+  // These insets are pixels. React Flow reads a bare number as a ratio of the viewport, which at 56 collapsed every Console diagram to the
+  // minimum zoom; give it px strings and keep the numbers for the exclusion arithmetic below.
+  const flowInsets = insets && Object.fromEntries(Object.entries(insets).map(([side, px]) => [side, `${px}px`]));
+  const proposed = getViewportForBounds(rect, root.clientWidth, root.clientHeight, minZoom, 1, flowInsets || padding);
   const nextZoom = Math.min(1, Math.max(minZoom, proposed.zoom));
   const viewport = { zoom: nextZoom, x: proposed.x, y: proposed.y };
   // Center the complete route and caption bounds even if the preferred minimum clamps the zoom.
-  const fitted = getViewportForBounds(rect, root.clientWidth, root.clientHeight, nextZoom, nextZoom, insets || padding);
+  const fitted = getViewportForBounds(rect, root.clientWidth, root.clientHeight, nextZoom, nextZoom, flowInsets || padding);
   viewport.x = fitted.x;
   viewport.y = fitted.y;
   if (control) {
