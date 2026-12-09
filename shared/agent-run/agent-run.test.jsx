@@ -1511,12 +1511,21 @@ describe("amendment 3: the tall column (the CSS is pinned)", () => {
     expect(wide).toMatch(/\.agentcol__dock:not\(\[data-flow="console"\] \*\) \{[^}]*z-index: 2/);
     expect(wide).not.toMatch(/\.agentcol__dock:not\(\[data-flow="console"\] \*\) \{[^}]*position: sticky/);
   });
-  test("the desktop dock sizes to its content, with a height cap rather than a viewport-sized basis", () => {
+  test("no .agentcol__dock rule, in any media block or selector form, sets a max-height or an overflow (it hides Jump to latest)", () => {
+    const rules = [...cssText.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+      .filter(([, selectors]) => selectors.split(",").some((selector) => /\.agentcol__dock(?![\w-])/.test(selector) && !/\.agentcol__dock\s*>/.test(selector)));
+    expect(rules.length).toBeGreaterThan(0);
+    for (const [, selectors, declarations] of rules) {
+      expect(declarations, selectors).not.toMatch(/(?:^|[\s;])max-height\s*:/);
+      expect(declarations, selectors).not.toMatch(/(?:^|[\s;])overflow(?:-x|-y)?\s*:/);
+    }
+  });
+  test("the desktop dock sizes to its content, with no height cap and no viewport-sized basis", () => {
     const desktopDock = [...wide.matchAll(/([^{}]+)\{([^}]*)\}/g)]
       .filter(([, selectors]) => selectors.split(",").some((selector) => selector.trim() === '.agentcol__dock:not([data-flow="console"] *)'))
       .map(([, , declarations]) => declarations).join("\n");
     expect(desktopDock).toMatch(/flex: 0 1 auto/);
-    expect(desktopDock).toMatch(/max-height: 50dvh/);
+    expect(desktopDock).not.toMatch(/max-height/);
     expect(desktopDock).not.toMatch(/flex: 0 1 (?!auto)/);
     expect(desktopDock).toMatch(/(?:^|\s)flex-basis: auto(?:;|$)/);
     expect(desktopDock).not.toMatch(/(?:^|\s)overflow(?:-x|-y)?\s*:/);
