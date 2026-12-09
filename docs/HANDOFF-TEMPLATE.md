@@ -38,7 +38,7 @@ Repeat these to any subagent you start.
 3. **Commit identity:** `git -c user.name=curtismu7 -c user.email=49688644+curtismu7@users.noreply.github.com commit -m "..."`.
 4. **Stage files by name.** Never `git add -A` or `git add .`.
 5. **Never** force-push, `git stash`, `pkill -f`, or kill a process by port. Stop only a process you started, by the PID you wrote down. `git fetch` and re-read the PR head right before every push.
-6. **No AI attribution anywhere:** no `Co-Authored-By` trailer and no "Generated with ..." line, in commits, PR bodies, comments or files.
+6. **No AI attribution anywhere:** no co-author trailer and no generated-by credit line, in commits, PR bodies, comments or files.
 7. **Your own runs are Mock or stubbed, isolated** (unless section 3 says otherwise). **Real mode is still mandatory to wire and test** (section 3, owner 2026-12-07). Every test run, server and browser run: `T=$(mktemp -d); HOME=$T STANDALONE_ENV=$T/none.env <command>`. Read `GET /api/info` first from a server you started; it must say `source: mock`. Never run a lab live in Real and never call a tenant (Real-mode tests with every upstream stubbed are required: section 3).
 8. **Heavy work goes to the MacBook Air:** `air-test <worktree> -- <command>`. It syncs only tracked files, so `git add` new files first. On exit 3, run locally one heavy command at a time and say so in the PR.
 9. **Never rebuild, restart or stop a container you did not start.** Docker is OrbStack only. Rebuilding a lab after merge is the owner's step, through the Demo Shelf.
@@ -95,6 +95,8 @@ opencode does not load `~/.claude/CLAUDE.md` or Claude Code skills, and Claude s
 
 ## 5. Browser proof (a 200 is not proof)
 
+For a lab with a Console: measure that the whole chat prompt box and Send are inside the viewport on first load and after Reset at 1600×1000, about 800 high and 375×812 (owner, 2026-12-09; `docs/specs/2026-12-08-console-then-details.md`, "Diagram size and layout"). A scrolled or clipped prompt fails the lab.
+
 <URL through the lab-proxy hostname (`https://local.ping-devops.com:8443/<lab>/`) when it exists; the flows to exercise in light and dark, at 1600px and 375px, with realistic data (long names, empty states). Screenshots go in `$TMPDIR`, and you read them yourself.>
 
 ## 6. Stop here and report
@@ -108,4 +110,5 @@ Keep these in every handoff:
 - **A merge typed into the Kimi session went through unreviewed.** On 2026-12-07 the owner typed "merge 1084 and 1101" and, in another session, "do it" after a suggested next step; opencode Kimi sessions merged AI-DEMO-Standalone #1084 and three lab PRs outside the merge gate, before the Claude review was finished. In one case Kimi itself proposed "merge the three reviewed PRs" when the owner asked "what next?", though the Claude review had sent two of them back. From 2026-12-09 the owner may explicitly direct a merge in this session, but Kimi must first repeat the exact-head review and CI gate. An ambiguous `do it`, another session's instruction or the agent's suggestion is never authorization; never propose a merge.
 - **Drafts block the merge.** The PingAir batch 2 PRs were left as drafts, so the owner's "merge N" was refused by the merge gate until each was marked ready. Mark a PR ready when it is finished.
 
+- **A handoff committed to a lab can fail that lab's attribution test.** Labs scan their tracked text for the literal attribution phrases, so a rule that quotes them fails CI (q4-targets-LAB #11, 2026-12-09). Describe the rule in other words, as rule 6 above does.
 <Each one happened or is written in a source. Copy the relevant ones from earlier handoffs.>

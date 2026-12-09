@@ -44,12 +44,15 @@ export default function ConsoleMock({ externalHeader = false }) {
   const live = useRun();
   const [turns, setTurns] = useState(() => Array.from({ length: 12 }, (_, index) => ({ id: index, you: `Earlier question ${index + 1}`, text: `Recorded answer ${index + 1}. ${"A readable earlier reply. ".repeat(5)}` })));
   const [approval, setApproval] = useState("pending");
+  const [decision, setDecision] = useState(null);
+  const [chapter, setChapter] = useState(6);
+  const [chapterEvent, setChapterEvent] = useState("");
   const [history, setHistory] = useState([]);
   const [answer, setAnswer] = useState(null);
   const [draft, setDraft] = useState("");
   const [mode, setMode] = useState("mock"); // recorded Real exercises the same UI without contacting a tenant
   useEffect(() => { sessionStorage.setItem("agentRun.console:agent-ui-mocks-console", JSON.stringify("console")); }, []);
-  const busy = Boolean(approval) || live.running || Boolean(live.hops.length && !live.done) || turns.some((t) => t.working);
+  const busy = approval === "pending" || live.running || Boolean(live.hops.length && !live.done) || turns.some((t) => t.working);
   const sentRun = useRef(null); // synchronous dispatch guard: a reveal's quiet gaps do not release it
   useEffect(() => { if (live.done && sentRun.current === live.runKey) sentRun.current = null; }, [live.done, live.runKey]);
   const fill = (text) => setDraft(text); // ConsoleViews publishes this before submit(text) clears the draft.
@@ -77,7 +80,7 @@ export default function ConsoleMock({ externalHeader = false }) {
   const liveControl = live;
   const reply = liveControl.done ? replyOf(liveControl.hops, answer) : null;
   useEffect(() => { if (live.done) setTurns((old) => old.map((turn, i) => (i === old.length - 1 && turn.working ? { id: turn.id, you: turn.you, ...replyOf(live.hops, answer), governance: governanceOf(live.hops), steps: live.hops } : turn))); }, [live.done]); // eslint-disable-line react-hooks/exhaustive-deps
-  const reset = () => { sentRun.current = null; live.reset(); setTurns([]); setApproval(null); setHistory([]); setDraft(""); setAnswer(null); };
+  const reset = () => { sentRun.current = null; live.reset(); setTurns([]); setApproval(null); setDecision(null); setHistory([]); setDraft(""); setAnswer(null); };
   const step = nextConsoleStep({ hops: live.hops, live: liveControl });
   const evidence = <EvidenceColumn JsonView={Json} working={live.running} onReplay={live.replay} saveTurns={turns.slice(-1)} hops={live.hops.length ? live.hops : UC1_RUN} shown={live.shown} started={live.started} selected={live.selected} onSelect={live.setSelected} runKey={live.runKey} flowControls={liveControl}
     decision={reply && { outcome: reply.outcome, text: reply.outcome === "PERMIT" ? "The delegated token carried the right scope; the gateway passed; the policy permitted at call time." : "The gateway refused the tool call. Nothing reached the banking tool." }} />;
@@ -85,10 +88,18 @@ export default function ConsoleMock({ externalHeader = false }) {
     demoStory: { value: story, onChange: setStory },
     ...(externalHeader ? { returnTo: { href: "https://example.invalid/return", label: "Other lab" } } : {}) };
   const labExtra = { node: <span className="tbtn tbtn--squeeze hide-sm" title="External shell lab control">Lab control</span>, sheet: <span className="tbtn">Lab control</span> };
-  const agent = <AgentColumn agent={{ initials: "BA", name: "Banking agent", actingFor: "Alex" }} live={liveControl} status={live.running ? "running" : reply?.outcome === "DENY" ? "refused" : reply ? "done" : "ready"}
-    beat={approval ? <Beat title={approval === "refused" ? "Recorded request denied" : "Approve the deliberately long recorded request"} phase={approval} onApprove={approval === "pending" ? () => setApproval(null) : undefined} onDeny={approval === "pending" ? () => setApproval("refused") : undefined}
+  const agent = <AgentColumn agent={{ initials: "BA", name: "Banking agent", actingFor: "Alex" }}
+    now={approval === "pending" || approval === "refused" ? { state: approval === "pending" ? "held" : "refused", word: approval === "pending" ? "Waiting" : "Denied", text: approval === "pending" ? "This recorded request needs a response." : "Start over to choose another recorded request.", announce: "" } : nowOf(liveControl)}
+    beat={approval === "pending" ? <Beat title="Approve the deliberately long recorded request" phase={approval} onApprove={() => { setApproval(null); setDecision("granted"); }} onDeny={() => { setApproval(null); setDecision("refused"); }}
       receipt={<div><p>{Array.from({ length: 18 }, (_, index) => `Approval row ${index + 1}: the recorded policy explanation wraps on desktop and phone without moving Send outside Chat.`).join(" ")}</p><p style={{ height: "900px" }}>End of the recorded approval.</p></div>} /> : null}
-    now={approval ? { state: approval === "pending" ? "held" : "refused", word: approval === "pending" ? "Waiting" : "Denied", text: approval === "pending" ? "This recorded request needs a response." : "Reset to choose another recorded request.", announce: "" } : nowOf(liveControl)}
+    foot={decision ? <p data-testid="mock-beat-receipt">Recorded request {decision === "refused" ? "denied" : "approved"}; the held lock is released.</p> : undefined}
+    panel={<section aria-label="Chapter controls">
+      <h3>Chapter-control fixture</h3><p data-testid="chapter-receipt" role="status">{chapterEvent || "The supported panel keeps its controls above Send."}</p>
+      <p>{Array.from({ length: 12 }, (_, index) => `Recorded chapter context ${index + 1} remains readable without displacing the composer.`).join(" ")}</p>
+      <button type="button" data-testid="chapter-previous" onClick={() => { setChapter((value) => Math.max(1, value - 1)); setChapterEvent(`Previous selected chapter ${Math.max(1, chapter - 1)}.`); }}>Previous chapter</button>
+      <button type="button" data-testid="chapter-next" onClick={() => { setChapter((value) => value + 1); setChapterEvent(`Next selected chapter ${chapter + 1}.`); }}>Next chapter {chapter + 1}</button>
+    </section>}
+    live={liveControl} status={live.running ? "running" : reply?.outcome === "DENY" ? "refused" : reply ? "done" : "ready"}
     starter={{ title: "Ask the banking agent", blurb: "Pick a preset to fill and send at once, or type and Send. Step reveals one entry of a paused run." }} turns={turns} scrollKey={turns.map((t) => (t.working ? 1 : 0)).join("")}
     composer={{ kind: "chat", value: draft, onChange: setDraft, onSubmit: () => submit(draft), running: busy, maxLength: 400, placeholder: "Ask about Alex's account", history, step: { disabled: !step, onStep: () => { if (step) live.stepForward(); }, title: step ? "Reveal one entry from the current run; sends nothing" : live.held ? "The current step is held; answer its approval before revealing another entry" : "Available while an existing run is paused with another entry to reveal" } }} />;
   return <>
