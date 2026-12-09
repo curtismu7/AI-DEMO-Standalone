@@ -130,8 +130,10 @@ function Console({ prompts = [], busy = false, onFill, onAsk, agent, labId, run,
   const traceHeight = useEvidenceHeight(labId, "Agent activity", traceCollapsed);
   const tokensHeight = useEvidenceHeight(labId, "Active Tokens", tokensCollapsed);
   const rowHeight = Math.max(traceCollapsed ? 44 : traceHeight.height, tokensCollapsed ? 44 : tokensHeight.height);
-  // Evidence may be 200px or fully collapsed; keep the mounted Chat, its 160px transcript and own composer usable.
-  const workspaceHeight = Math.max(rowHeight, agent ? 321 : 44);
+  // Evidence may be 200px or fully collapsed. Leave room for both headings,
+  // the agent status/composer, host padding and a usable local Conversation;
+  // oversized parked content scrolls rather than determining this floor.
+  const workspaceHeight = Math.max(rowHeight, agent ? 440 : 44);
   const sizing = useConsoleWidths(labId, { traceCollapsed, tokensCollapsed });
   const diagram = useDiagramHeight();
   // Every advertised height is the actual canvas height; fitting owns readability at the 160px minimum.
@@ -211,7 +213,7 @@ function Console({ prompts = [], busy = false, onFill, onAsk, agent, labId, run,
           </div>
         </section>
         {sizing.handles.chat && <div {...sizing.handles.chat}><span /></div>}
-        <section className="console-chat" aria-label="Chat">
+        <section className="console-grid__chat console-chat" aria-label="Chat">
           <div className="console-chat__head"><h2 className="console-label">Chat</h2><span className="console-chat__hint">Send runs the message. Step reveals one entry.</span></div>
           {agent}
         </section>

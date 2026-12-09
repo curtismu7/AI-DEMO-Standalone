@@ -91,20 +91,32 @@ describe("recorded Console request wiring", () => {
     expect(sent()).toHaveLength(1);
   });
 
-  test("a denied recorded approval stays terminal until Reset", () => {
+  test.each(["approve", "deny"])("a recorded %s releases the hold, keeps its receipt and restores Send", (decision) => {
     render(<ConsoleMock />);
-    fireEvent.click(screen.getByTestId("beat-deny"));
-    expect(screen.getByTestId("beat")).toHaveAttribute("data-phase", "refused");
-    expect(preset()).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByTestId("composer-send")).toHaveAttribute("aria-disabled", "true");
-    fireEvent.click(preset());
-    expect(sent()).toHaveLength(0);
-    expect(screen.queryByTestId("beat-deny")).toBeNull();
-    fireEvent.click(screen.getByTestId("reset"));
+    fireEvent.click(screen.getByTestId(`beat-${decision}`));
+    expect(screen.getByTestId("mock-beat-receipt")).toHaveTextContent(decision === "deny" ? "denied" : "approved");
     expect(screen.queryByTestId("beat")).toBeNull();
+    expect(screen.queryByTestId("now-line")).toBeNull();
     expect(preset()).not.toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByTestId("composer-send")).toHaveAttribute("aria-disabled", "true"); // still empty, not held
+    expect(screen.getByTestId("composer-send")).not.toHaveTextContent("Approval required");
+    fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "Available after the decision" } });
+    expect(screen.getByTestId("composer-send")).not.toHaveAttribute("aria-disabled", "true");
     fireEvent.click(preset());
     expect(sent()).toHaveLength(1);
+    fireEvent.click(screen.getByTestId("reset"));
+    expect(screen.queryByTestId("mock-beat-receipt")).toBeNull();
+    expect(preset()).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("Chapter controls use the supported panel without dispatching a chat turn", () => {
+    render(<ConsoleMock />);
+    fireEvent.click(screen.getByTestId("chapter-next"));
+    expect(screen.getByTestId("chapter-receipt")).toHaveTextContent("Next selected chapter 7.");
+    fireEvent.click(screen.getByTestId("chapter-previous"));
+    expect(screen.getByTestId("chapter-receipt")).toHaveTextContent("Previous selected chapter 6.");
+    expect(sent()).toHaveLength(0);
+    expect(screen.getByTestId("composer-send")).toBeInTheDocument();
   });
 
   test("the recorded later arrival supplies an agent-only turn through the real composer", () => {
