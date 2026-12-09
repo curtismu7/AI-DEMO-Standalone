@@ -16,7 +16,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const rf = vi.hoisted(() => ({ fitView: vi.fn(() => Promise.resolve(true)), setViewport: vi.fn(() => Promise.resolve(true)), getViewport: () => ({ x: 0, y: 0, zoom: 1 }), getNodes: () => [], remeasure: vi.fn() }));
-const media = vi.hoisted(() => ({ compact: false, reduced: true, short: false }));
+const media = vi.hoisted(() => ({ compact: false, reduced: true, short: false, wide: false, mountedWideState: false }));
 
 vi.mock("@xyflow/react", async (importOriginal) => {
   const actual = await importOriginal();
@@ -26,7 +26,7 @@ vi.mock("@xyflow/react", async (importOriginal) => {
     Background: () => null, BackgroundVariant: { Dots: "dots" }, Controls: () => <span data-testid="inherited-zoom-controls" />, getBezierPath: actual.getBezierPath, getViewportForBounds: actual.getViewportForBounds,
     Handle: () => null, MarkerType: { ArrowClosed: "arrow" }, Panel: ({ children }) => <div>{children}</div>, Position: { Top: "top", Bottom: "bottom", Left: "left", Right: "right" },
     ReactFlow: ({ nodes = [], edges = [], nodeTypes, children }) => <div data-testid="console-topology-mock"><div><svg>{children}</svg></div><span data-testid="console-edge-classes">{edges.map((e) => `${e.id}:${e.className}`).join(",")}</span><span data-testid="console-nodes">{nodes.map((n) => `${n.id}:${n.position.x},${n.position.y}:${n.data?.state || "seen"}:${n.data?.refused ? "refused" : ""}`).join(",")}</span><span data-testid="console-edges">{edges.map((e) => `${e.id}:${e.sourceHandle}>${e.targetHandle}:${e.data?.sag || 0}:${e.className || ""}`).join(",")}</span>{nodes.map((n) => { const Node = nodeTypes[n.type]; return <div key={n.id}><Node data={n.data} /></div>; })}</div>,
-    ReactFlowProvider: provider, useNodesInitialized: () => true, useNodesState: (initial) => [initial, vi.fn(), vi.fn()], useReactFlow: () => rf, useUpdateNodeInternals: () => rf.remeasure,
+    ReactFlowProvider: provider, useNodesInitialized: () => true, useNodesState: (initial) => media.mountedWideState ? React.useState(initial) : [initial, vi.fn(), vi.fn()], useReactFlow: () => rf, useUpdateNodeInternals: () => rf.remeasure,
   };
 });
 vi.mock("../diagram-kit/DiagramKit.jsx", () => ({
@@ -35,7 +35,7 @@ vi.mock("../diagram-kit/DiagramKit.jsx", () => ({
 }));
 vi.mock("../diagram-kit/diagramKit.js", async (importOriginal) => ({ ...await importOriginal(), DETOUR_SAG: 44, sidePoint: () => ({ x: 0, y: 0 }) }));
 vi.mock("./FlowView", () => ({ useContainerFit: () => ({ current: null }) }));
-vi.mock("./FlowControls", () => ({ useMediaQuery: (query) => query.includes("max-height") ? media.short : query.includes("600px") ? media.phone : query.includes("max-width") ? media.compact : media.reduced }));
+vi.mock("./FlowControls", () => ({ useMediaQuery: (query) => query.includes("max-height") ? media.short : query.includes("min-width: 1101px") ? media.wide : query.includes("600px") ? media.phone : query.includes("max-width") ? media.compact : media.reduced }));
 
 const b64 = (value) => btoa(JSON.stringify(value)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const TOKEN = [b64({ alg: "HS256", typ: "JWT" }), b64({ iss: "https://mock.example", aud: "orders", sub: "casey" }), "made-up-signature"].join(".");
@@ -78,7 +78,7 @@ function fixture(overrides = {}) {
   return { ...props, onAsk, onFill, stepForward, onSelect, result: render(<ConsoleViews {...props} agent={steppedAgent} />) };
 }
 beforeEach(() => {
-  localStorage.clear(); sessionStorage.clear(); media.compact = false; media.phone = false; media.reduced = true;
+  localStorage.clear(); sessionStorage.clear(); media.compact = false; media.phone = false; media.reduced = true; media.wide = false; media.mountedWideState = false;
   rf.fitView.mockClear(); rf.setViewport.mockClear(); rf.remeasure.mockClear(); rf.getNodes = () => [];
   window.history.replaceState(null, "", "/console-test/");
   vi.stubGlobal("fetch", vi.fn());
@@ -649,6 +649,25 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(Object.values(compactConsoleLayout(cast, true, false, false, true)).some((p) => p.y > 0)).toBe(true);
     // Four or fewer actors already sit in one row.
     expect(compactConsoleLayout(["browser", "agent", "idp", "api"], false, false, false, true)).toEqual(compactConsoleLayout(["browser", "agent", "idp", "api"]));
+  });
+
+  test("a mounted six-actor Console reflows across the wide breakpoint in both directions", async () => {
+    const cast = ["browser", "bff", "idp", "gateway", "authorize", "mcp"];
+    const steps = cast.slice(1).map((to, index) => ({ n: index + 1, kind: "request", from: cast[index], to, title: `Step ${index + 1}` }));
+    media.mountedWideState = true;
+    const props = { hops: steps, shown: steps, selected: null, onSelect: vi.fn(), graph: null, JsonView: Json, futureEdges: true, fitRoutes: true };
+    const { rerender } = render(<TopologyView {...props} />);
+    const positions = () => Object.fromEntries([...screen.getByTestId("console-nodes").textContent.matchAll(/(?:^|,)([\w-]+):(-?\d+),(-?\d+):/g)].map(([, id, x, y]) => [id, { x: Number(x), y: Number(y) }]));
+    const narrow = compactConsoleLayout(cast, false, false, false, false);
+    const wide = compactConsoleLayout(cast, false, false, false, true);
+    expect(positions()).toEqual(narrow);
+    expect(positions().mcp.y).toBeGreaterThan(0);
+    act(() => { media.wide = true; rerender(<TopologyView {...props} />); });
+    await waitFor(() => expect(positions().mcp.y).toBe(0));
+    expect(positions()).toEqual(wide);
+    act(() => { media.wide = false; rerender(<TopologyView {...props} />); });
+    await waitFor(() => expect(positions().mcp.y).toBeGreaterThan(0));
+    expect(positions()).toEqual(narrow);
   });
 
   test("the Reset-button insets reach React Flow as pixels: a bare number is a ratio and clamped every fit to the minimum zoom", () => {

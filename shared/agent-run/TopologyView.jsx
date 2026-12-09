@@ -339,7 +339,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
     // A viewport change reflows only the Console's automatic positions; visitor-moved nodes stay put.
     // An effect, not a render-phase update: the completion counter belongs to this render below.
     if (!dragged.current) setFlowNodes(initialNodes);
-  }, [compact, phone, poppyFlow]); // eslint-disable-line react-hooks/exhaustive-deps -- only intentional reflow
+  }, [compact, phone, poppyFlow, wide]); // eslint-disable-line react-hooks/exhaustive-deps -- only intentional reflow
   if (previousLayout !== layoutKey) {
     setPreviousLayout(layoutKey);
     setFlowNodes(initialNodes);
