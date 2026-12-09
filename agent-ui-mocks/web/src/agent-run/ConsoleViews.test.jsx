@@ -86,13 +86,11 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
-  test("Console uses A2A's light Ping Identity shell; Details keeps the standard brand", () => {
+  test("Console and Details keep the same caller-supplied header brand", () => {
     fixture();
-    expect(screen.getByTestId("shell-bar")).toHaveClass("shell-bar--console");
-    const logo = screen.getByRole("img", { name: "Ping Identity" });
-    expect(logo.getAttribute("src")).toBe("./branding/ping-identity.svg");
-    expect(logo.src).toBe("http://localhost:3000/console-test/branding/ping-identity.svg");
-    expect(logo.src).not.toBe("http://localhost:3000/branding/ping-identity.svg");
+    expect(screen.getByTestId("shell-bar")).not.toHaveClass("shell-bar--console");
+    expect(screen.queryByRole("img", { name: "Ping Identity" })).toBeNull();
+    expect(screen.getByTestId("shell-brand")).toHaveTextContent("Console test");
     const shellCss = readFileSync(join(process.cwd(), "src/top-menu/top-menu.css"), "utf8");
     // This stays light under dark themes and fixes --on-box locally: the shared dark header cannot leak through.
     expect(shellCss).toMatch(/--on-box: var\(--console-shell-text\);/);
@@ -100,14 +98,14 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     expect(shellCss).toMatch(/\.shell-bar--console \.top-menu__row \.tbtn\s*\{\s*color: var\(--on-box\);/);
     expect(shellCss).not.toMatch(/\.shell-bar--console \.top-menu__row \.seg button\[aria-pressed="true"\] \{ color: var\(--text\);/);
     expect(shellCss).toMatch(/\.shell-bar--console \.top-menu__row \.tbtn \.ic\s*\{\s*color: var\(--on-box\);/);
-    expect(screen.queryByText("Console test")).toBeNull();
     expect(readFileSync(join(process.cwd(), "src/top-menu/top-menu.css"), "utf8")).toContain(".shell-bar.shell-bar--std.shell-bar--console");
     fireEvent.click(screen.getByRole("button", { name: "Show details" }));
     expect(screen.getByTestId("shell-bar")).not.toHaveClass("shell-bar--console");
     expect(screen.queryByRole("img", { name: "Ping Identity" })).toBeNull();
-    expect(screen.getByText("Console test")).toBeTruthy();
+    expect(screen.getByTestId("shell-brand")).toHaveTextContent("Console test");
     fireEvent.click(screen.getByRole("button", { name: "Console view" }));
-    expect(screen.getByRole("img", { name: "Ping Identity" })).toBeTruthy();
+    expect(screen.getByTestId("shell-brand")).toHaveTextContent("Console test");
+    expect(screen.getAllByTestId("shell-bar")).toHaveLength(1);
   });
 
   test("Console opens first, query overrides it, and the last view is remembered per lab", () => {
@@ -522,6 +520,26 @@ describe("Console flow, details and adjustable working widths", () => {
     }, run: fixtureRun({ hops: [steps[0]], shown: [steps[0]] }) });
     expect(screen.getByTestId("dk-label-h1")).toHaveTextContent("MCP client sends MCP server an MCP message");
     expect(screen.getByTestId("dk-label-h1")).not.toHaveTextContent("initialize");
+  });
+
+  test("an 18-hop Console request flow groups repeated directed routes without losing their steps", () => {
+    media.compact = true;
+    const repeated = Array.from({ length: 18 }, (_, i) => ({
+      n: i + 1,
+      kind: i % 2 ? "response" : "request",
+      from: i % 2 ? "mcp" : "agent",
+      to: i % 2 ? "agent" : "mcp",
+      verdict: "ok",
+      title: i % 2 ? "Tool result" : `Tool call ${Math.floor(i / 2) + 1}`,
+    }));
+    fixture({ run: fixtureRun({ hops: repeated, shown: repeated }) });
+    const renderedEdges = screen.getByTestId("console-edges").textContent.split(",").filter(Boolean);
+    expect(renderedEdges).toHaveLength(2);
+    expect(screen.getAllByTestId(/^dk-label-/)).toHaveLength(2);
+    expect(screen.getByTestId("dk-label-h1")).toHaveTextContent("9 calls · steps 1, 3, 5, 7, 9, 11, 13, 15, 17");
+    expect(screen.getByTestId("dk-label-h2")).toHaveTextContent("9 responses · steps 2, 4, 6, 8, 10, 12, 14, 16, 18");
+    expect(screen.getByTestId("console-trace-18")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show details" }));
   });
 
   test("a phone reflows Poppy's four actors into two aligned rows with bounded call corridors", () => {
@@ -1537,6 +1555,13 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(css).toMatch(/^\.console-agent--standard \{ display: contents; \}/m);
   });
 
+  test("Details keeps Agent and Evidence side by side at desktop widths without changing the compact dock cap", () => {
+    const css = readFileSync(join(process.cwd(), "src/agent-run/agent-run.css"), "utf8");
+    expect(css).toMatch(/@media \(min-width: 900px\)[^{]*\{[^@]*\.work\s*\{[^}]*flex-wrap:\s*nowrap;/);
+    expect(css).toMatch(/@media \(min-width: 900px\)[^{]*\{[^@]*\.evcol\s*\{[^}]*flex:\s*1 1 0;/);
+    expect(css).toContain(".agentcol__dock { z-index: 2; display: flex; flex-direction: column; flex: 0 1 auto; flex-basis: auto; max-height: 50dvh; }");
+  });
+
   test("a later revealed hop never reclassifies an earlier refusal as Run complete", () => {
     const initial = [hops[0], hops[1], { ...hops[0], n: 3, verdict: "ok", title: "Report recorded" }];
     for (const verdict of ["deny", "error"]) {
@@ -1546,6 +1571,24 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
       expect(screen.getByTestId("console-progress-status")).toHaveTextContent("Refused");
       cleanup();
     }
+  });
+
+  test("an explicit run decision, not an expected refused hop, drives the completed-run banner", () => {
+    const expectedRefusal = [
+      { n: 1, from: "agent", to: "mcp", verdict: "deny", title: "Blocked call correctly rejected" },
+      { n: 2, from: "mcp", to: "agent", verdict: "ok", title: "Expected refusal recorded" },
+    ];
+    expect(runProgress({ hops: expectedRefusal, shown: expectedRefusal })).toMatchObject({ state: "refused" });
+    expect(runProgress({ hops: expectedRefusal, shown: expectedRefusal, decision: { outcome: "DENY" } })).toMatchObject({ state: "refused" });
+    expect(runProgress({ hops: expectedRefusal, shown: expectedRefusal, decision: { outcome: "ERROR" } })).toMatchObject({ state: "refused" });
+    const passing = runProgress({ hops: expectedRefusal, shown: expectedRefusal, decision: { outcome: "PERMIT" } });
+    expect(passing).toMatchObject({ state: "complete", status: "Run complete · 2 of 2 steps" });
+    expect(runProgress({ hops: expectedRefusal, shown: expectedRefusal, decision: "pass" }).state).toBe("complete");
+    expect(runProgress({ hops: expectedRefusal, shown: [expectedRefusal[0]], decision: { outcome: "PERMIT" } }).state).toBe("running");
+    fixture({ run: fixtureRun({ hops: expectedRefusal, shown: expectedRefusal, decision: { outcome: "PERMIT" } }) });
+    expect(screen.getByTestId("console-progress-status")).toHaveAttribute("data-state", "complete");
+    expect(screen.getByTestId("console-progress-status")).toHaveTextContent("Run complete · 2 of 2 steps");
+    expect(screen.getByTestId("console-refusal")).toHaveTextContent("Blocked call correctly rejected");
   });
 
   test("Console actor defaults come from the neutral actor registry, not a specific lab", () => {
