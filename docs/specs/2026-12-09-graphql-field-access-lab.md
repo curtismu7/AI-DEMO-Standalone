@@ -23,12 +23,27 @@ Not yet seen: the GraphQL tab, the app's Policy screen (the matched access rule 
 - **Agent URL:** `{gateway_url}/lab-graphql-full/graphql`, with the bearer token issued when the agent was registered.
 - Not yet seen: the **agent key's** own field rules (third layer).
 
+## Measured on the local gateway (2026-12-09, scratch app `lab-graphql-full`, backend `.invalid`)
+All refusals are HTTP 422 with `{"data":null,"errors":[{"message":...}]}`; the message names the field or limit but never the layer:
+- denied bare name: `field "passportNumber" is denied` (also `email`)
+- denied dotted path: `field path "passengers.loyaltyId" is denied`
+- allow-list miss: `field "flight" is not allowed on query (operation "query(unnamed)")` (same text for `mutation`)
+- introspection: `introspection of __schema is not allowed`; `__typename` passes (box unticked)
+- limit: `operation "query(unnamed)" exceeds maximum root fields 3 (found 4)`
+- A query that passes the policy reaches the backend: 502 here because the backend is a placeholder. So "502" means allowed, and policy tests need no real backend.
+- Before any access policy existed every call was 403 `User <id> doesn't have access to <app host>`, whatever credentials were sent; the caller is identified by the local gateway, not by the key headers sent.
+- App host: `<app>.default.applications.procyon.ai:8643/graphql` (resolves to 127.0.0.1).
+
+**Case traps (console and gateway disagree; the lab must not hide this):**
+1. The console capitalises the first letter of every entry you add (and the wizard's Operations box shows `Flight(Number: ...)` for schema `flight(number: ...)`), so a lowercase entry cannot be typed through the UI.
+2. The allow list matched case-sensitively: `Flight` stored, `flight` refused.
+3. The deny list matched case-insensitively: `PassportNumber` and `Passengers.LoyaltyId` stored, lowercase queries refused.
+So an allow list set through the UI refuses every query; the lab must say so, and use an empty allow list or the API.
+
 ## Still unknown (Phase 0 measures these; never guess)
-1. What a refusal looks like on the wire (the deny list "refuses a field anywhere in a document": confirm whole-document refusal, the HTTP status and the error body).
-2. Where and how the agent key's field rules are set, and whether they only narrow.
-3. How mutations, subscriptions, fragments, aliases and `__typename` are treated, and which error each limit returns.
-4. Whether a bare-name deny also matches a differently named alias of the same field.
-5. Whether the gateway needs the backend reachable at save when a schema is pasted (the scratch app saved with an unreachable `.invalid` backend and no schema, so save does not require it).
+1. Where the agent key's own field rules are set, and whether they only narrow.
+2. Mutations and subscriptions under a non-empty allow list typed `mutation:changeSeat`; fragments, aliases and a differently named alias of a denied field; the depth, alias and directive limit messages.
+3. Whether the access-policy rule layer, once set with its own lists, refuses with a different message.
 
 ## Phases
 - **Phase 0, spike (owner-run, Real):** one GraphQL app door (created in the wizard above, schema pasted) on the SE gateway in front of a small backend, a probe matrix over the four unknowns, results recorded in `docs/measured-<date>.md`. No Mock work starts before its results, so the Mock models what was seen.
