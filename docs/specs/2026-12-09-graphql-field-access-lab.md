@@ -34,11 +34,10 @@ All refusals are HTTP 422 with `{"data":null,"errors":[{"message":...}]}`; the m
 - Before any access policy existed every call was 403 `User <id> doesn't have access to <app host>`, whatever credentials were sent; the caller is identified by the local gateway, not by the key headers sent.
 - App host: `<app>.default.applications.procyon.ai:8643/graphql` (resolves to 127.0.0.1).
 
-**Case traps (console and gateway disagree; the lab must not hide this):**
-1. The console capitalises the first letter of every entry you add (and the wizard's Operations box shows `Flight(Number: ...)` for schema `flight(number: ...)`), so a lowercase entry cannot be typed through the UI.
-2. The allow list matched case-sensitively: `Flight` stored, `flight` refused.
-3. The deny list matched case-insensitively: `PassportNumber` and `Passengers.LoyaltyId` stored, lowercase queries refused.
-So an allow list set through the UI refuses every query; the lab must say so, and use an empty allow list or the API.
+**Case traps (corrected 2026-12-09 after reading the stored object through the console API, `GET /api/<tenant>/v1/applications?ObjectMeta.Namespace=default`; the GraphQL policy sits at `Spec.HttpAppConfig.GraphQL`, with `AppType` stored as `http`):**
+1. The console only DISPLAYS entries and root fields with a capital first letter; what is stored is what you typed. Typing lowercase on the app's GraphQL tab stores lowercase (checked: `passportNumber`, `email`, `passengers.loyaltyId`).
+2. The wizard's Policy step offers the capitalised spelling (its Operations box shows `Flight(Number: ...)` for schema `flight(number: ...)`), so entries picked there are stored capitalised; stored `Flight` refused the query `flight`. Matching is case-sensitive: names must match the schema's spelling.
+3. NOT established: whether the deny list is case-insensitive. An earlier note claimed so; it was wrong (the entries were stored lowercase).
 
 ## Still unknown (Phase 0 measures these; never guess)
 1. Where the agent key's own field rules are set, and whether they only narrow.
