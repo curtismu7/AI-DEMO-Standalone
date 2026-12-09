@@ -144,7 +144,7 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
   const sizing = useConsoleWidths(labId, { traceCollapsed, tokensCollapsed, includeChat: !paired });
   // First-screen standard (owner 2026-12-09): a short wide Console uses a 300px working row; a tall one uses 340px.
   const short = useShortScreen();
-  const workspaceHeight = Math.max(rowHeight, agent ? (sizing.wide ? (short ? 300 : 340) : 440) : 44);
+  const workspaceHeight = Math.max(rowHeight, pairWorkspace && traceCollapsed && tokensCollapsed ? 44 : agent ? (sizing.wide ? (short ? 300 : 340) : 440) : 44);
   const diagram = useDiagramHeight(pairWorkspace ? 160 : short ? 180 : 280, !graph);
   // Every advertised height is the actual canvas height; fitting owns readability at the 160px minimum.
   const [traceExpanded, setTraceExpanded] = useState(null);
@@ -239,7 +239,7 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
             )) : <p className="console-empty" data-testid="console-no-prompts">This lab supplies no preset prompts. Type a message in Chat instead.</p>}
           </div>
         </section>
-        {sizing.handles.chat && <div {...sizing.handles.chat}><span /></div>}
+        {sizing.includesChat && <div {...sizing.handles.chat}><span /></div>}
         {!paired && sizing.includesChat && chatPanel}
         <EvidencePanel name="Agent activity" className="console-trace" collapsed={traceCollapsed} onToggle={() => setTraceCollapsed((value) => !value)} height={traceHeight.height}>{(collapsed, toggle, bodyId) => <>
           <h2 className="console-label"><span className="console-label__title">Agent activity</span>{toggle}</h2>

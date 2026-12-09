@@ -25,12 +25,12 @@ vi.mock("@xyflow/react", async (importOriginal) => {
   return {
     Background: () => null, BackgroundVariant: { Dots: "dots" }, Controls: () => <span data-testid="inherited-zoom-controls" />, getBezierPath: actual.getBezierPath, getViewportForBounds: actual.getViewportForBounds,
     Handle: () => null, MarkerType: { ArrowClosed: "arrow" }, Panel: ({ children }) => <div>{children}</div>, Position: { Top: "top", Bottom: "bottom", Left: "left", Right: "right" },
-    ReactFlow: ({ nodes = [], edges = [], nodeTypes, children }) => <div data-testid="console-topology-mock"><div><svg>{children}</svg></div><span data-testid="console-edge-classes">{edges.map((e) => `${e.id}:${e.className}`).join(",")}</span><span data-testid="console-nodes">{nodes.map((n) => `${n.id}:${n.position.x},${n.position.y}:${n.data?.state || "seen"}:${n.data?.refused ? "refused" : ""}`).join(",")}</span><span data-testid="console-edges">{edges.map((e) => `${e.id}:${e.sourceHandle}>${e.targetHandle}:${e.data?.sag || 0}:${e.className || ""}`).join(",")}</span><span data-testid="console-edge-styles">{edges.map((e) => `${e.id}:${e.style["--lane"]}:${e.markerEnd?.color || ""}`).join(",")}</span>{nodes.map((n) => { const Node = nodeTypes[n.type]; return <div key={n.id}><Node data={n.data} /></div>; })}</div>,
+    ReactFlow: ({ nodes = [], edges = [], nodeTypes, children }) => <div data-testid="console-topology-mock"><div><svg>{children}</svg></div><span data-testid="console-edge-classes">{edges.map((e) => `${e.id}:${e.className}`).join(",")}</span><span data-testid="console-nodes">{nodes.map((n) => `${n.id}:${n.position.x},${n.position.y}:${n.data?.state || "seen"}:${n.data?.refused ? "refused" : ""}:${n.data?.on ? "selected" : ""}`).join(",")}</span><span data-testid="console-edges">{edges.map((e) => `${e.id}:${e.sourceHandle}>${e.targetHandle}:${e.data?.sag || 0}:${e.className || ""}`).join(",")}</span><span data-testid="console-edge-endpoints">{edges.map((e) => `${e.id}:${e.source}>${e.target}`).join(",")}</span><span data-testid="console-edge-styles">{edges.map((e) => `${e.id}:${e.style["--lane"]}:${e.markerEnd?.color || ""}`).join(",")}</span>{nodes.map((n) => { const Node = nodeTypes[n.type]; return <div key={n.id}><Node data={n.data} /></div>; })}</div>,
     ReactFlowProvider: provider, useNodesInitialized: () => true, useNodesState: (initial) => [initial, vi.fn(), vi.fn()], useReactFlow: () => rf, useUpdateNodeInternals: () => rf.remeasure,
   };
 });
 vi.mock("../diagram-kit/DiagramKit.jsx", () => ({
-  ArrowNoLabel: () => null, EdgeLabels: ({ items, onSelect }) => <>{items.map((item) => <div key={item.id} data-testid={`dk-label-${item.id}`} data-lane={item.style?.["--lane"]} data-state={item.dim ? "pending" : "complete"} onClick={() => onSelect(item)}>{item.text}</div>)}</>, FitOpen: ({ fitView }) => <button type="button" data-testid="passport-close-fit" onClick={() => fitView({ padding: 0.12, maxZoom: 1 })}>Close passport fit</button>,
+  ArrowNoLabel: () => null, EdgeLabels: ({ items, onSelect }) => <><span data-testid="label-endpoints">{items.map((item) => `${item.id}:${item.source}>${item.target}`).join(",")}</span>{items.map((item) => <div key={item.id} data-testid={`dk-label-${item.id}`} data-lane={item.style?.["--lane"]} data-state={item.dim ? "pending" : "complete"} onClick={() => onSelect(item)}>{item.text}</div>)}</>, FitOpen: ({ fitView }) => <button type="button" data-testid="passport-close-fit" onClick={() => fitView({ padding: 0.12, maxZoom: 1 })}>Close passport fit</button>,
   Passport: ({ p }) => <pre data-testid="node-passport">{JSON.stringify(p)}</pre>, PassportActions: { Provider: ({ children }) => children },
 }));
 vi.mock("../diagram-kit/diagramKit.js", async (importOriginal) => ({ ...await importOriginal(), DETOUR_SAG: 44, sidePoint: () => ({ x: 0, y: 0 }) }));
@@ -429,7 +429,7 @@ describe("Console optional props, held runs and neutral actors", () => {
     const cast = Array.from({ length: 9 }, (_, n) => `actor${n}`);
     const graph = {
       nodes: cast.map((id, n) => ({ id, label: `Supplied actor ${n + 1}` })),
-      edges: cast.map((from, n) => ({ id: `h${n + 1}`, source: from, target: cast[(n + 1) % cast.length] })),
+      edges: cast.map((from, n) => ({ id: `h${n + 1}`, source: from, target: cast[(n + 1) % cast.length], label: `Route ${n + 1}` })),
     };
     const positions = compactConsoleLayout(cast, true, true);
     expect(new Set(Object.values(positions).map((point) => point.x))).toEqual(new Set([0, 120, 240]));
@@ -443,7 +443,8 @@ describe("Console optional props, held runs and neutral actors", () => {
     expect(screen.getAllByRole("button", { name: /Supplied actor \d: show details/ })).toHaveLength(9);
     expect(Number(screen.getByRole("separator", { name: "Diagram height" }).getAttribute("aria-valuenow"))).toBe(412);
     expect(screen.getByTestId("console-edge-classes").textContent).not.toMatch(/tp-edge--now|tp-edge--deny/);
-    for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) expect(screen.getByTestId(`dk-label-h${n}`)).toHaveAttribute("data-state", "pending");
+    expect(screen.getByTestId("label-endpoints")).toHaveTextContent("h1:actor0>actor1");
+    for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) expect(screen.getByTestId(`dk-label-h${n}`)).toHaveAttribute("data-state", "pending").toHaveTextContent(`Route ${n}`);
     const style = document.querySelector(".tp-canvas").dataset.dense;
     expect(style).toBe("true");
   });
@@ -475,6 +476,9 @@ describe("Console optional props, held runs and neutral actors", () => {
     f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, hops: [first, second], shown: [first], live: { shown: [first], done: false, playing: true }, runKey: "actual" }} />);
     expect(screen.getByTestId("dk-label-h1")).toHaveAttribute("data-state", "complete");
     expect(screen.getByTestId("dk-label-h2")).toHaveAttribute("data-state", "pending");
+    expect(screen.getByTestId("console-edges")).toHaveTextContent("h1:s-");
+    expect(screen.getByTestId("console-edge-endpoints")).toHaveTextContent("h1:mockapi>pf");
+    expect(screen.getByTestId("label-endpoints")).toHaveTextContent("h1:mockapi>pf");
     expect(screen.getByTestId("console-nodes")).toHaveTextContent("mockapi:0,0:seen");
     expect(screen.getByTestId("console-nodes")).toHaveTextContent("pf:240,0:seen");
     expect(screen.getByTestId("console-nodes")).toHaveTextContent("as:480,0:idle");
@@ -485,11 +489,20 @@ describe("Console optional props, held runs and neutral actors", () => {
     expect(chain.edges).toHaveLength(2);
     expect(chain.edges[0]).toMatchObject({ source: "api", target: "pf", hop: first });
     expect(chain.edges[1]).toMatchObject({ source: "api", target: "mcp-as", hop: second });
+    const mappedExtra = graphWithRunHops(graph, [first, second], { bff: "mockapi", idp: "pf", "mcp-as": "as" }, true);
+    expect(mappedExtra.edges[1]).toMatchObject({ source: "mockapi", target: "as", hop: second });
     const returnedSelfEdge = graphWithRunHops({ nodes: [], edges: [{ source: "bff", target: "bff" }] }, [{ n: 4, from: "bff", to: "bff", verdict: "ok", title: "Self check" }]);
     expect(returnedSelfEdge.edges).toHaveLength(1);
-    f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, hops: [first, second], shown: [first, second], live: { shown: [first, second], done: true, playing: false }, runKey: "actual" }} />);
+    f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, hops: [first, second], shown: [first, second], live: { shown: [first, second], done: true, playing: false }, selected: 1, runKey: "actual" }} />);
     expect(screen.getByTestId("console-nodes")).not.toHaveTextContent("idle");
+    expect(screen.getByTestId("console-nodes")).toHaveTextContent("mockapi:0,0:seen::selected");
+    expect(screen.getByTestId("console-nodes")).toHaveTextContent("pf:240,0:seen::selected");
     expect(screen.getByTestId("console-trace-2")).toBeInTheDocument();
+    const refused = { ...first, verdict: "deny", reason: "Mock policy refused this exchange" };
+    f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, hops: [refused, second], shown: [refused, second], selected: null, runKey: "refused" }} />);
+    expect(screen.getByTestId("console-nodes")).toHaveTextContent("mockapi:0,0:seen::");
+    expect(screen.getByTestId("console-nodes")).toHaveTextContent("pf:240,0:deny:refused");
+    expect(screen.getByTestId("console-nodes")).not.toHaveTextContent(/bff|idp:/);
   });
 
   test("actor-only and self-edge supplied graphs keep every actor neutral before a run", () => {
@@ -745,6 +758,11 @@ describe("Console flow, details and adjustable working widths", () => {
     const row = compactConsoleLayout(cast, false, false, false, true);
     expect(Object.values(row).map((p) => p.y)).toEqual([0, 0, 0, 0, 0, 0]);
     expect(Object.values(row).map((p) => p.x)).toEqual([0, 240, 480, 720, 960, 1200]);
+    const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
+    const actor = css.match(/@media \(min-width: 1101px\) \{[\s\S]*?(\.console-diagram \.tp-node\[data-console="true"\] \{[^}]+\})/)?.[1] || "";
+    expect(actor).toContain("width: min(190px, calc(50% - 12px))");
+    expect(actor).toContain("max-width: 190px");
+    expect(actor).not.toContain("320px");
     expect(compactConsoleLayout(cast, false, false, false, false)).not.toEqual(row);
     expect(Object.values(compactConsoleLayout(cast, true, false, false, true)).some((p) => p.y > 0)).toBe(true);
     // Four or fewer actors already sit in one row.
@@ -955,6 +973,13 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(within(pair).getByRole("region", { name: "Request flow" }).compareDocumentPosition(within(pair).getByRole("region", { name: "Chat" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const grid = document.querySelector(".console-grid");
     expect(grid.style.gridTemplateColumns).toBe("260px 12px minmax(270px, 1fr) 12px minmax(270px, 1fr)");
+    // Paired Chat is not a grid item. Supplying its splitter here puts Activity on that 12px track.
+    expect(within(grid).queryByRole("separator", { name: "Resize Chat and Agent activity" })).toBeNull();
+    const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
+    expect(css).toContain(".console-grid:not([data-seven-tracks=\"\"]) > .console-trace { grid-column: 3; }");
+    const desktop = css.match(/@media \(min-width: 1101px\) \{[\s\S]*?\n\}/)?.[0] || "";
+    expect(desktop).toContain('.console-grid:not([data-seven-tracks=""]) > .console-trace { grid-column: 3; }');
+    expect(css).toContain(".console-grid:not([data-seven-tracks=\"\"]) > .console-tokens { grid-column: 5; }");
     expect(within(grid).getByRole("region", { name: "Preset prompts" }).compareDocumentPosition(within(grid).getByRole("region", { name: "Agent activity" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(grid).queryByRole("region", { name: "Chat" })).toBeNull();
     expect(grid.querySelectorAll(":scope > section")).toHaveLength(3);
@@ -2420,5 +2445,19 @@ describe("a short laptop window keeps the prompt box and Send on the first scree
     media.short = short; open(true);
     expect(canvasHeight()).toBe(160);
     expect(gridHeight()).toBe(row);
+  });
+  test.each([true, false])("paired collapsed evidence releases the unused Chat workspace floor (short=%s)", (short) => {
+    media.short = short;
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1400);
+    open(true);
+    const grid = document.querySelector(".console-grid");
+    const workspaceHeight = () => grid.style.getPropertyValue("--console-workspace-height");
+    expect(workspaceHeight()).toBe(short ? "300px" : "340px");
+    fireEvent.click(screen.getByRole("button", { name: "Collapse Agent activity" }));
+    fireEvent.click(screen.getByRole("button", { name: "Collapse Active Tokens" }));
+    expect(gridHeight()).toBe("44px");
+    expect(workspaceHeight()).toBe("44px");
+    fireEvent.click(screen.getByRole("button", { name: "Expand Agent activity" }));
+    expect(workspaceHeight()).toBe(short ? "300px" : "340px");
   });
 });
