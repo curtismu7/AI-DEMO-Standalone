@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import ConsoleViews, { nextConsoleStep } from "../agent-run/ConsoleViews.jsx";
+import ShellBar from "../top-menu/ShellBar.jsx";
 import AgentColumn from "../agent-run/AgentColumn.jsx";
 import Beat from "../agent-run/Beat.jsx";
 import EvidenceColumn from "../agent-run/EvidenceColumn.jsx";
@@ -7,6 +8,7 @@ import "../agent-run/console.css";
 import "../top-menu/top-menu.css";
 import "../agent-run/consumer.css";
 import "../evidence/evidence.css";
+import "./ConsoleMock.css";
 import { useRun } from "./useRun.js";
 import { nowOf } from "../agent-run/nowLine.js";
 import { norm } from "../agent-run/tryNext.js";
@@ -34,7 +36,11 @@ const INTRO = {
 };
 const replyOf = (hops, answer) => ({ text: answer, outcome: hops.some((h) => h.verdict === "deny" || h.verdict === "error") ? "DENY" : hops.some((h) => h.verdict === "held") ? "HOLD" : "PERMIT" });
 
-export default function ConsoleMock() {
+export default function ConsoleMock({ externalHeader = false }) {
+  const [headerExtra, setHeaderExtra] = useState(null);
+  const [consoleView, setConsoleView] = useState("console");
+  const [story, setStory] = useState("demo");
+  const onViewChange = useCallback((view, extra) => { setConsoleView(view); setHeaderExtra(extra); }, []);
   const live = useRun();
   const [turns, setTurns] = useState(() => Array.from({ length: 12 }, (_, index) => ({ id: index, you: `Earlier question ${index + 1}`, text: `Recorded answer ${index + 1}. ${"A readable earlier reply. ".repeat(5)}` })));
   const [approval, setApproval] = useState("pending");
@@ -75,14 +81,22 @@ export default function ConsoleMock() {
   const step = nextConsoleStep({ hops: live.hops, live: liveControl });
   const evidence = <EvidenceColumn JsonView={Json} working={live.running} onReplay={live.replay} saveTurns={turns.slice(-1)} hops={live.hops.length ? live.hops : UC1_RUN} shown={live.shown} started={live.started} selected={live.selected} onSelect={live.setSelected} runKey={live.runKey} flowControls={liveControl}
     decision={reply && { outcome: reply.outcome, text: reply.outcome === "PERMIT" ? "The delegated token carried the right scope; the gateway passed; the policy permitted at call time." : "The gateway refused the tool call. Nothing reached the banking tool." }} />;
-  return <ConsoleViews labId="agent-ui-mocks-console" prompts={PROMPTS} usedPrompts={history} busy={busy} onAsk={submit} onFill={fill}
-    shellBar={{ brand: { mark: "AC", name: "Agent Console kit" }, mode: { value: mode, onChange: setMode }, onReset: reset }}
-    run={{ ...liveControl, onSelect: live.setSelected, JsonView: Json, mode, runKey: live.runKey }} intro={INTRO}
-    agent={<AgentColumn agent={{ initials: "BA", name: "Banking agent", actingFor: "Alex" }} live={liveControl} status={live.running ? "running" : reply?.outcome === "DENY" ? "refused" : reply ? "done" : "ready"}
-      beat={approval ? <Beat title={approval === "refused" ? "Recorded request denied" : "Approve the deliberately long recorded request"} phase={approval} onApprove={approval === "pending" ? () => setApproval(null) : undefined} onDeny={approval === "pending" ? () => setApproval("refused") : undefined}
-        receipt={<div><p>{Array.from({ length: 18 }, (_, index) => `Approval row ${index + 1}: the recorded policy explanation wraps on desktop and phone without moving Send outside Chat.`).join(" ")}</p><p style={{ height: "900px" }}>End of the recorded approval.</p></div>} /> : null}
-      now={approval ? { state: approval === "pending" ? "held" : "refused", word: approval === "pending" ? "Waiting" : "Denied", text: approval === "pending" ? "This recorded request needs a response." : "Reset to choose another recorded request.", announce: "" } : nowOf(liveControl)}
-      starter={{ title: "Ask the banking agent", blurb: "Pick a preset to fill and send at once, or type and Send. Step reveals one entry of a paused run." }} turns={turns} scrollKey={turns.map((t) => (t.working ? 1 : 0)).join("")}
-      composer={{ kind: "chat", value: draft, onChange: setDraft, onSubmit: () => submit(draft), running: busy, maxLength: 400, placeholder: "Ask about Alex's account", history, step: { disabled: !step, onStep: () => { if (step) live.stepForward(); }, title: step ? "Reveal one entry from the current run; sends nothing" : live.held ? "The current step is held; answer its approval before revealing another entry" : "Available while an existing run is paused with another entry to reveal" } }} />}
-    layoutProps={{ onStartOver: reset, evidence }} details={(slot) => <main id="main" className="agent-mock-main">{slot}</main>} />;
+  const shellBar = { brand: { mark: "AC", name: externalHeader ? "External Console shell" : "Agent Console kit" }, mode: { value: mode, onChange: setMode }, onReset: reset,
+    demoStory: { value: story, onChange: setStory },
+    ...(externalHeader ? { returnTo: { href: "https://example.invalid/return", label: "Other lab" } } : {}) };
+  const labExtra = { node: <span className="tbtn tbtn--squeeze hide-sm" title="External shell lab control">Lab control</span>, sheet: <span className="tbtn">Lab control</span> };
+  const agent = <AgentColumn agent={{ initials: "BA", name: "Banking agent", actingFor: "Alex" }} live={liveControl} status={live.running ? "running" : reply?.outcome === "DENY" ? "refused" : reply ? "done" : "ready"}
+    beat={approval ? <Beat title={approval === "refused" ? "Recorded request denied" : "Approve the deliberately long recorded request"} phase={approval} onApprove={approval === "pending" ? () => setApproval(null) : undefined} onDeny={approval === "pending" ? () => setApproval("refused") : undefined}
+      receipt={<div><p>{Array.from({ length: 18 }, (_, index) => `Approval row ${index + 1}: the recorded policy explanation wraps on desktop and phone without moving Send outside Chat.`).join(" ")}</p><p style={{ height: "900px" }}>End of the recorded approval.</p></div>} /> : null}
+    now={approval ? { state: approval === "pending" ? "held" : "refused", word: approval === "pending" ? "Waiting" : "Denied", text: approval === "pending" ? "This recorded request needs a response." : "Reset to choose another recorded request.", announce: "" } : nowOf(liveControl)}
+    starter={{ title: "Ask the banking agent", blurb: "Pick a preset to fill and send at once, or type and Send. Step reveals one entry of a paused run." }} turns={turns} scrollKey={turns.map((t) => (t.working ? 1 : 0)).join("")}
+    composer={{ kind: "chat", value: draft, onChange: setDraft, onSubmit: () => submit(draft), running: busy, maxLength: 400, placeholder: "Ask about Alex's account", history, step: { disabled: !step, onStep: () => { if (step) live.stepForward(); }, title: step ? "Reveal one entry from the current run; sends nothing" : live.held ? "The current step is held; answer its approval before revealing another entry" : "Available while an existing run is paused with another entry to reveal" } }} />;
+  return <>
+    {externalHeader && <ShellBar {...shellBar} demoStory={consoleView === "details" ? shellBar.demoStory : undefined}
+      extra={{ node: <>{labExtra.node}{headerExtra?.node}</>, sheet: <>{labExtra.sheet}{headerExtra?.sheet}</> }} />}
+    <ConsoleViews labId="agent-ui-mocks-console" prompts={PROMPTS} usedPrompts={history} busy={busy} onAsk={submit} onFill={fill}
+      externalHeader={externalHeader} onViewChange={onViewChange}
+      shellBar={shellBar} run={{ ...liveControl, onSelect: live.setSelected, JsonView: Json, mode, runKey: live.runKey }} intro={INTRO} agent={agent}
+      layoutProps={{ onStartOver: reset, evidence }} details={(slot) => <main id="main" className="agent-mock-main">{slot}</main>} />
+  </>;
 }

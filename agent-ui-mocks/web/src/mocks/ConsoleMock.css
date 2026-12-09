@@ -1,0 +1,10 @@
+/* Mock-only composition: this harness's late .shell-bar .tbtn rule otherwise displays both Story variants. */
+.shell-bar .top-menu .top-menu__story-one { display: none; }
+@container shell (max-width: 1099px) {
+  .shell-bar .top-menu .top-menu__story-one { display: inline-flex; }
+}
+@container shell (max-width: 599px) {
+  .shell-bar .top-menu .top-menu__story-one { display: none; }
+}
+.shell-bar[data-fit="3"] .top-menu .top-menu__story-one,
+.shell-bar[data-fit="4"] .top-menu .top-menu__story-one { display: inline-flex; }
