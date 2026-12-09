@@ -267,6 +267,16 @@ canvas, wheel pan on a sequence canvas). Reference implementation: diagram-studi
   fills it accent). No extra state classes. `aria-current` is a navigation hint, not a selected
   state: a button that only carries `aria-current` is a plain action to the checker (P9).
 
+## 9b. Agent Console: compact diagram and API teaching (owner, 2026-12-09)
+
+Labs with an agent follow final UI standard criterion 29 in
+`docs/specs/2026-11-29-final-ui-standard.md`, the Console handoff in
+`docs/specs/2026-12-08-console-then-details.md`, and the follow-up acceptance criteria in
+`docs/specs/2026-12-09-console-compact-diagram-followup.md`. Use the published shared `agent-run` kit;
+do not hand-build the layout. Its request-flow canvas starts at 120px and resizes by keyboard or pointer
+from 120 to 720px, preserving run-derived actors and routes. Each supplied `intro.apis[].example` belongs
+directly beneath that API item's description; never invent a call for an item without one.
+
 ## 10. What app CSS may not do
 
 - No colours (CSS standard §1). No restyling of shared controls, `.banner`, chips or

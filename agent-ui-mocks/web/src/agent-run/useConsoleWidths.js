@@ -216,12 +216,12 @@ export function useEvidenceHeight(labId, panel, collapsed) {
 
 export function useDiagramHeight() {
   // The compact outer canvas includes the legend and controls, not just the graph renderer.
-  const [height, setHeight] = useState(160);
+  const [height, setHeight] = useState(120);
   const stopDrag = useRef(() => {});
   useEffect(() => () => stopDrag.current(), []);
-  const resize = (next) => setHeight(Math.max(160, Math.min(720, Math.round(next))));
+  const resize = (next) => setHeight(Math.max(120, Math.min(720, Math.round(next))));
   const onKeyDown = (event) => {
-    const steps = { ArrowUp: -40, ArrowDown: 40, Home: 160, End: 720 };
+    const steps = { ArrowUp: -40, ArrowDown: 40, Home: 120, End: 720 };
     if (!(event.key in steps)) return;
     event.preventDefault();
     resize(event.key === "ArrowUp" || event.key === "ArrowDown" ? height + steps[event.key] : steps[event.key]);

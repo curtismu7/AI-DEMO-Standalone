@@ -6,9 +6,9 @@
 Reduce unused vertical space around the shared Console request-flow diagram without changing the run, the actor evidence, the surrounding workspace or the visitor's ability to resize it.
 
 ## Acceptance criteria (each one a runnable check)
-1. With no stored diagram size, desktop and compact Console render a 160px outer diagram canvas instead of a second, oversized default.
+1. With no stored diagram size, desktop and compact Console render a 120px outer diagram canvas instead of a second, oversized default.
 2. The heading, legend, diagram, Reset positions and resize handle remain present. Legend and Reset share the canvas's compact controls row; they no longer cover actors or reserve a second control overlay.
-3. The existing keyboard and pointer resize contract remains 160–720px. Home returns to 160px, End reaches 720px, and pointer resizing still changes the mounted canvas.
+3. The existing keyboard and pointer resize contract remains 120–720px. Home returns to 120px, End reaches 720px, and pointer resizing still changes the mounted canvas.
 4. Actor labels and run-derived request/response routes retain their existing geometry and captions. Browser inspection at desktop and phone widths, in light and dark themes, before and after runs, confirms that painted actors, routes and controls stay usable and the page does not auto-scroll on first load.
 5. `shared/agent-run` and `agent-ui-mocks/web/src/agent-run` match byte for byte; their sha256 manifests match the changed bytes. Tests, production build and an independent review of the exact committed diff pass before draft publication. Preserve the existing Console logo and Details lab-brand behavior exercised by an adopting lab; the compact layout must not silently change the shell.
 

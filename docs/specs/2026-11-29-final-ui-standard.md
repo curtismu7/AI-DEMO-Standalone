@@ -248,6 +248,8 @@ Every lab tells one run as a story a room can follow: the chat asks, the flow sh
     - **How it is checked.** Statically by criterion 28 in `scripts/check-agent-standard.mjs` (the kit version, banned components, the extra allowlist, lab bar CSS, a second theme control). In the browser at 1600, 1100, 900, 600 and 375 in both themes: order, types, height, one row, no red control.
 
 29. **Console first, Show details opens Agent + Evidence** (owner, 2026-12-08). Every lab with an agent opens on the Console; Show details opens the Agent + Evidence page (criteria 24 to 26) on the same run. Both come from the shared kit, never by hand. Rules: `docs/specs/2026-12-08-console-then-details.md`.
+    - **Compact diagram (owner, 2026-12-09):** the outer canvas starts at **120px**, including its legend and Reset positions row, and resizes by keyboard or pointer between **120 and 720px**. The shared fit keeps run-derived actors, routes and captions inside the painted canvas; no fabricated default run evidence.
+    - **Teaching (owner, 2026-12-09):** the Console summary is bold. In **Understand the APIs**, an `intro.apis[].example` request renders directly under that item's description. Supply only accurate lab-specific calls; an item without a request invents none.
 
 ### Unhappy paths (each needs a test or a recorded browser check)
 - **Zero hops** (before the first run): the Flow view shows its starter line ("The flow draws here, hop by hop, when the agent runs"), with no canvas errors.

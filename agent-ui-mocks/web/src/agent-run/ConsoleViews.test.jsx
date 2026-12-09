@@ -491,12 +491,21 @@ describe("required Console teaching", () => {
     } });
     expect(screen.getByRole("heading", { name: "Poppy · Your personal agent" })).toBeTruthy();
     expect(screen.getByText("Your agent makes a signed request for you.")).toBeTruthy();
+    expect(screen.getByText("Your agent makes a signed request for you.")).toHaveClass("console-summary");
     expect(screen.getByRole("link", { name: "More about Poppy" }).getAttribute("href")).toBe("#why");
     expect(screen.getByText("The Company’s public connection instructions.")).not.toBeVisible();
     fireEvent.click(screen.getByText("Understand the APIs"));
     expect(screen.getByText("GET https://company.example/.well-known/poppy.json")).toBeVisible();
     expect(screen.getByText("The Company’s public connection instructions.")).toBeVisible();
     expect(screen.getByText("Poppy’s signature on this request.")).toBeVisible();
+    const apiItems = [...document.querySelectorAll(".console-api-guide dl > div")];
+    expect(apiItems).toHaveLength(2);
+    expect(apiItems[0].querySelector("dd > .console-api-guide__call .console-api-guide__example")).toHaveTextContent("GET https://company.example/.well-known/poppy.json");
+    expect(apiItems[0].querySelector("dd").firstChild.textContent).toBe("The Company’s public connection instructions.");
+    expect(apiItems[1].querySelector(".console-api-guide__example")).toBeNull();
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "console.css"), "utf8");
+    expect(css).toMatch(/\.console-api-guide dl\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
+    expect(css).toMatch(/\.console-api-guide__example\s*\{[^}]*overflow-wrap:\s*anywhere;\s*white-space:\s*pre-wrap;/);
     const row = screen.getByTestId("console-trace-2");
     fireEvent.click(within(row).getByRole("button", { name: "Expand step 2: Approve access on the identity provider’s own page." }));
     fireEvent.click(within(row).getByRole("button", { name: "Response", exact: true }));
@@ -793,12 +802,12 @@ describe("Console flow, details and adjustable working widths", () => {
 
   test("the desktop diagram and Chat leave room for the composer while narrower views retain reading space", () => {
     fixture();
-    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "160");
+    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "120");
     expect(document.querySelector(".console-grid").style.getPropertyValue("--console-workspace-height")).toBe("440px");
     media.compact = true;
     cleanup();
     fixture();
-    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "160");
+    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "120");
     expect(screen.getByRole("separator", { name: "Resize Agent activity height" })).toHaveAttribute("aria-valuenow", "600");
   });
 
@@ -1165,10 +1174,10 @@ describe("Console flow, details and adjustable working widths", () => {
     }
   });
 
-  test("the compact diagram starts at 160px and its reset stays beside the legend", () => {
+  test("the compact diagram starts at 120px and its reset stays beside the legend", () => {
     fixture();
     const canvas = screen.getByTestId("console-diagram-canvas");
-    expect(canvas.style.height).toBe("160px");
+    expect(canvas.style.height).toBe("120px");
     expect(within(canvas.querySelector(".console-diagram__tools")).getByRole("button", { name: "Reset positions" })).toBeInTheDocument();
     expect(canvas.querySelector(".console-diagram__tools .console-flow-legend")).toBeInTheDocument();
     expect(canvas.querySelector(".tp-reset-panel")).toBeNull();
@@ -1181,24 +1190,24 @@ describe("Console flow, details and adjustable working widths", () => {
     const f = fixture();
     const agent = screen.getByTestId("one-agent");
     const height = screen.getByRole("separator", { name: "Diagram height" });
-    expect(screen.getByTestId("console-diagram-canvas").style.height).toBe("160px");
+    expect(screen.getByTestId("console-diagram-canvas").style.height).toBe("120px");
     fireEvent.keyDown(height, { key: "ArrowDown" });
-    expect(height).toHaveAttribute("aria-valuenow", "200");
-    fireEvent.keyDown(height, { key: "ArrowUp" });
     expect(height).toHaveAttribute("aria-valuenow", "160");
+    fireEvent.keyDown(height, { key: "ArrowUp" });
+    expect(height).toHaveAttribute("aria-valuenow", "120");
     fireEvent.keyDown(height, { key: "End" });
     expect(height).toHaveAttribute("aria-valuenow", "720");
     fireEvent.keyDown(height, { key: "Home" });
-    expect(height).toHaveAttribute("aria-valuenow", "160");
-    expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "160px" });
+    expect(height).toHaveAttribute("aria-valuenow", "120");
+    expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "120px" });
     fireEvent.keyDown(height, { key: "ArrowUp" });
-    expect(height).toHaveAttribute("aria-valuenow", "160");
+    expect(height).toHaveAttribute("aria-valuenow", "120");
     height.setPointerCapture = vi.fn();
     fireEvent(height, new MouseEvent("pointerdown", { bubbles: true, button: 0, clientY: 500 }));
     fireEvent(window, new MouseEvent("pointermove", { bubbles: true, clientY: 640 }));
     fireEvent.pointerUp(window, { clientY: 640 });
-    expect(height).toHaveAttribute("aria-valuenow", "300");
-    expect(screen.getByTestId("console-diagram-canvas").style.height).toBe("300px");
+    expect(height).toHaveAttribute("aria-valuenow", "260");
+    expect(screen.getByTestId("console-diagram-canvas").style.height).toBe("260px");
     for (const [name, evidenceTestId] of [["Agent activity", "console-trace-1"], ["Active Tokens", `console-token-${tokensOf(hops)[0].idx}`]]) {
       const panel = screen.getByRole("region", { name });
       fireEvent.click(within(panel).getByRole("button", { name: `Collapse ${name}` }));
@@ -1513,7 +1522,7 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     control.getBoundingClientRect = () => ({ left: 183.5, top: 15, width: 106.5, height: 33.9375 }); root.append(control);
     const route = document.createElementNS("http://www.w3.org/2000/svg", "path"); route.classList.add("react-flow__edge-path");
     route.getBBox = vi.fn(() => ({ x: 0, y: 0, width: 340, height: 255 })); root.append(route);
-    // The supported 160px minimum has its own fixture below.
+    // The supported 120px minimum has its own fixture below.
     expect(await fitConsoleRoutes(rf, root, { expectedPaths: 1 })).toBe(true);
     const viewport = rf.setViewport.mock.calls.at(-1)[0];
     const reserved = control.getBoundingClientRect();
@@ -1620,7 +1629,7 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
 
   test("a supported short Console canvas still fits every painted actor and route", async () => {
     const root = document.createElement("div");
-    Object.defineProperties(root, { clientWidth: { value: 400 }, clientHeight: { value: 160 } });
+    Object.defineProperties(root, { clientWidth: { value: 400 }, clientHeight: { value: 120 } });
     root.getBoundingClientRect = () => ({ left: 0, top: 0 });
     for (const [x, y, width] of [[-20, 0, 120], [140, 0, 120], [-20, 150, 120], [140, 150, 140]]) {
       const node = document.createElement("div"); node.className = "react-flow__node";
@@ -1635,7 +1644,7 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
       expect(box.x * viewport.zoom + viewport.x).toBeGreaterThanOrEqual(0);
       expect(box.y * viewport.zoom + viewport.y).toBeGreaterThanOrEqual(0);
       expect((box.x + box.width) * viewport.zoom + viewport.x).toBeLessThanOrEqual(400.01);
-      expect((box.y + box.height) * viewport.zoom + viewport.y).toBeLessThanOrEqual(160.01);
+      expect((box.y + box.height) * viewport.zoom + viewport.y).toBeLessThanOrEqual(120.01);
     }
   });
 
@@ -2191,6 +2200,9 @@ const canonicalCopy = existsSync(join(canonicalRoot, "ConsoleViews.jsx"))
   expect(readme).toContain("then calls `onAsk(text)` at once");
   expect(readme).not.toContain("fill only, then Send");
   expect(readme).toContain("2026-12-08-console-then-details.md");
+  const css = readFileSync(source("console.css"), "utf8");
+  expect(css).toMatch(/\.console-summary\s*\{[^}]*font-weight:\s*700;/);
+  expect(css).toMatch(/\.console-diagram__canvas\s*\{[^}]*height:\s*120px;/);
 });
 
 function fixtureRun(overrides = {}) {
