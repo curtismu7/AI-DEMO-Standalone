@@ -489,7 +489,8 @@ export async function fitConsoleRoutes(flow, root, options = {}) {
     if (geometry && geometry.every((entry) => entry && (entry.width || entry.height))) {
       const current = JSON.stringify(geometry);
       if (current === snapshot) {
-        const { viewport, fits = true } = routeViewport(flow, root, geometry, options);
+        const control = root.querySelector(".tp-reset-panel")?.getBoundingClientRect();
+        const { viewport, fits = true } = routeViewport(flow, root, geometry, { ...options, control });
         if (!viewport) return false;
         await flow.setViewport(viewport, { duration: options.duration ?? 0 });
         return fits && !(options.isCurrent && !options.isCurrent());
@@ -516,15 +517,36 @@ function routeViewport(flow, root, svgBoxes, options) {
   const maxX = Math.max(...boxes.map((b) => b.x + b.width)), maxY = Math.max(...boxes.map((b) => b.y + b.height));
   // Preserve full fractional measurements: rounding a node can turn a contained fit into a clipped card.
   const rect = { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+  // Reset stays fixed in screen space when zoom changes. Reserve its unobscured screen edge
+  // as asymmetric fitting padding, rather than projecting it as an extra graph node.
+  const control = options.control?.width && options.control?.height ? {
+    left: options.control.left - rootRect.left,
+    top: options.control.top - rootRect.top,
+    right: root.clientWidth - (options.control.right - rootRect.left),
+    bottom: root.clientHeight - (options.control.bottom - rootRect.top),
+  } : null;
   const minZoom = options.minZoom ?? CONSOLE_FIT_ZOOM;
   const padding = options.padding ?? 0.12;
-  const proposed = getViewportForBounds(rect, root.clientWidth, root.clientHeight, minZoom, 1, padding);
+  const insets = control ? {
+    top: Math.max(root.clientHeight * padding, control.top + options.control.height),
+    right: root.clientWidth * padding,
+    bottom: root.clientHeight * padding,
+    left: root.clientWidth * padding,
+  } : null;
+  const proposed = getViewportForBounds(rect, root.clientWidth, root.clientHeight, minZoom, 1, insets || padding);
   const nextZoom = Math.min(1, Math.max(minZoom, proposed.zoom));
   const viewport = { zoom: nextZoom, x: proposed.x, y: proposed.y };
   // Center the complete route and caption bounds even if the preferred minimum clamps the zoom.
-  const fitted = getViewportForBounds(rect, root.clientWidth, root.clientHeight, nextZoom, nextZoom, padding);
+  const fitted = getViewportForBounds(rect, root.clientWidth, root.clientHeight, nextZoom, nextZoom, insets || padding);
   viewport.x = fitted.x;
   viewport.y = fitted.y;
+  if (control) {
+    // React Flow's fractional/rounded asymmetric insets can cross a screen edge at
+    // the minimum zoom. Enforce the exclusion and ordinary margins explicitly.
+    const safeTop = insets.top - rect.y * nextZoom;
+    const safeBottom = root.clientHeight - insets.bottom - (rect.y + rect.height) * nextZoom;
+    viewport.y = Math.max(viewport.y, safeTop, safeBottom);
+  }
   if (![viewport.x, viewport.y, viewport.zoom].every(Number.isFinite)) return {};
   const fits = proposed.zoom >= minZoom;
   return { viewport, fits };
