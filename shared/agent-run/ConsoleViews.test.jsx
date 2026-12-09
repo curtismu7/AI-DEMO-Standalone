@@ -1204,16 +1204,21 @@ describe("Console flow, details and adjustable working widths", () => {
     fixture();
     const grid = document.querySelector(".console-grid");
     expect(grid.style.getPropertyValue("--console-row-height")).toBe("200px");
-    expect(grid.style.getPropertyValue("--console-workspace-height")).toBe("200px");
+    expect(grid.style.getPropertyValue("--console-workspace-height")).toBe("340px");
     fireEvent.click(screen.getByRole("button", { name: "Collapse Agent activity" }));
     fireEvent.click(screen.getByRole("button", { name: "Collapse Active Tokens" }));
     expect(grid.style.getPropertyValue("--console-row-height")).toBe("44px");
-    expect(grid.style.getPropertyValue("--console-workspace-height")).toBe("200px");
+    expect(grid.style.getPropertyValue("--console-workspace-height")).toBe("340px");
     for (const name of ["Agent activity", "Active Tokens"]) {
       expect(screen.getByRole("region", { name })).toHaveAttribute("data-collapsed", "true");
     }
     expect(screen.getByTestId("one-agent")).toBeInTheDocument();
     expect(screen.getByLabelText("Persistent draft")).toBeInTheDocument();
+    cleanup();
+    media.compact = true;
+    fixture();
+    expect(document.querySelector(".console-grid").style.getPropertyValue("--console-workspace-height")).toBe("200px");
+    media.compact = false;
     cleanup();
     localStorage.setItem("agentRun.console-height:/console-test/:Agent activity", "700");
     fixture();
