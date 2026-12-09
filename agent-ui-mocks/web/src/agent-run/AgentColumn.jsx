@@ -567,11 +567,11 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
   }, [Boolean(beat)]);
   const focusInput = () => { if (inputRef.current) inputRef.current.focus(); };
   const fillPicker = useRef(null);
-  const fillInput = (text) => {
+  const fillInput = (text, fillOnly = picker?.fillOnly) => {
     // A picker is before the composer, so on the very first pick its effect has not published
     // the setter yet. Controlled composers already have onChange; fall back to the DOM setter,
     // including React's value tracker and a real input event.
-    if (fillPicker.current) fillPicker.current.fill(text, picker?.fillOnly);
+    if (fillPicker.current) fillPicker.current.fill(text, fillOnly);
     else if (composer?.onChange) composer.onChange(text);
     else if (inputRef.current) {
       const proto = Object.getPrototypeOf(inputRef.current);
@@ -595,7 +595,8 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
     // An interrupted request retains this id even if a busy prop releases its lock before
     // the context clears; it must not refill or re-arm on a later idle render.
     consumedPresetId.current = consolePreset.id;
-    fillInput(consolePreset.text);
+    // Console presets always auto-send; a fill-only picker choice must not leak into this contract.
+    fillInput(consolePreset.text, false);
   }, [consolePreset, pl?.view]); // eslint-disable-line react-hooks/exhaustive-deps -- a request is consumed once, not on every controlled draft render
 
   // Criterion 25: "Show each step" (remembered per lab; on while Story runs, without overwriting the choice) and Start over.
