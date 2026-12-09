@@ -41,6 +41,22 @@ describe("automatic reveal", () => {
     expect(result.current.playing).toBe(false);
   });
 
+  it.each(["toggle", "stepBack"])("%s remains stopped when an equivalent hops array is recreated", (control) => {
+    vi.useFakeTimers(); vi.stubEnv("MODE", "production");
+    const { result, rerender } = automatic();
+    expect(result.current.playing).toBe(true);
+    const revealed = result.current.revealed;
+    act(() => result.current[control]());
+    expect(result.current.playing).toBe(false);
+    rerender({ hops: hops.map((hop) => ({ ...hop })), runKey: "run-1", intervalMs: 100 });
+    expect(result.current.playing).toBe(false);
+    expect(result.current.revealed).toBe(control === "stepBack" ? revealed - 1 : revealed);
+    rerender({ hops: [...hops.map((hop) => ({ ...hop })), { n: 6, verdict: "ok" }], runKey: "run-1", intervalMs: 100 });
+    expect(result.current.playing).toBe(false);
+    act(() => result.current.toggle());
+    expect(result.current.playing).toBe(true);
+  });
+
   it("stops on the tick that reaches a held hop, before effect cleanup", () => {
     vi.useFakeTimers(); vi.stubEnv("MODE", "production");
     const { result } = automatic();

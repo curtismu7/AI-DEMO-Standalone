@@ -520,6 +520,16 @@ describe("Console optional props, held runs and neutral actors", () => {
     expect(screen.getByTestId("dk-label-hdefault-0")).toHaveAttribute("data-state", "pending");
   });
 
+  test("an unlabeled supplied route does not expose its returned hop title before reveal", () => {
+    const returned = { n: 7, from: "agent", to: "api", kind: "request", verdict: "ok", title: "Unrevealed protected operation" };
+    const f = fixture({ graph: { nodes: [{ id: "agent" }, { id: "api" }], edges: [{ source: "agent", target: "api" }] }, run: { hops: [returned], shown: [], live: { shown: [], done: false, playing: true }, runKey: "unlabeled-neutral" }, labId: "route-review-regressions" });
+    expect(screen.getByTestId("dk-label-h7")).toHaveAttribute("data-state", "pending");
+    expect(screen.getByTestId("dk-label-h7")).toBeEmptyDOMElement();
+    expect(screen.queryByText("Unrevealed protected operation")).toBeNull();
+    f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, shown: [returned], live: { shown: [returned], done: true, playing: false } }} />);
+    expect(screen.getByTestId("dk-label-h7")).toHaveAttribute("data-state", "complete").toHaveTextContent("Unrevealed protected operation");
+  });
+
   test("actor-only and self-edge supplied graphs keep every actor neutral before a run", () => {
     for (const edges of [[], [{ source: "agent", target: "agent" }]]) {
       fixture({ graph: { nodes: [{ id: "browser", label: "Customer" }, { id: "agent", label: "One agent" }], edges }, run: { hops: [], shown: [], live: { shown: [], done: true, playing: false }, mode: "mock", runKey: "actors-only" } });
@@ -1031,6 +1041,23 @@ describe("Console flow, details and adjustable working widths", () => {
     result.rerender(<ConsoleViews {...props} agent={props.agent} />);
     expect(screen.queryByLabelText("Diagram and Chat workspace")).toBeNull();
     expect(screen.getByRole("region", { name: "Chat" }).compareDocumentPosition(screen.getByRole("region", { name: "Request flow" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test("a newly supplied detour route remeasures automatic content height at unchanged actor positions", () => {
+    const graph = { nodes: [{ id: "agent" }, { id: "api" }], edges: [{ source: "agent", target: "api" }] };
+    const { result, ...props } = fixture({ graph, run: { hops: [], shown: [], live: { shown: [], done: true, playing: false }, runKey: "height" }, labId: "route-review-regressions" });
+    const height = () => Number(screen.getByRole("separator", { name: "Diagram height" }).getAttribute("aria-valuenow"));
+    expect(height()).toBe(160);
+    const first = { n: 9, from: "agent", to: "api", kind: "request", verdict: "ok", title: "Measured returned request" };
+    const second = { ...first, n: 10, title: "Measured returned detour" };
+    result.rerender(<ConsoleViews {...props} run={{ hops: [first, second], shown: [first, second], live: { shown: [first, second], done: true, playing: false }, runKey: "height" }} />);
+    expect(screen.getByTestId("console-nodes")).toHaveTextContent("agent:0,0");
+    expect(screen.getByTestId("console-nodes")).toHaveTextContent("api:240,0");
+    expect(screen.getByTestId("console-edges")).toHaveTextContent("h9:s-r>t-l:0");
+    expect(screen.getByTestId("console-edges")).toHaveTextContent("h10:s-t>t-t:44");
+    expect(screen.getByTestId("dk-label-h9")).toHaveTextContent("Measured returned request");
+    expect(diagramContentHeight({ agent: { x: 0, y: 0 }, api: { x: 240, y: 0 } }, [first, second])).toBe(196);
+    expect(height()).toBe(196);
   });
 
   test("the desktop diagram and Chat leave room for the composer while narrower views retain reading space", () => {

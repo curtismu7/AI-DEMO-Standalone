@@ -403,7 +403,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView
   };
   const livePositions = Object.fromEntries(flowNodes.map((node) => [node.id, node.position]));
   const geometryKey = `${g.nodes.map((node) => node.id).join("\0")}|${positions && JSON.stringify(positions)}|${compact}|${phone}`;
-  useLayoutEffect(() => { if (graph) onGeometryChange?.(diagramContentHeight(positions, g.edges.map((edge) => edge.hop || { from: edge.source, to: edge.target, label: edge.label, title: edge.label }), compact, phone, poppyFlow)); }, [geometryKey, onGeometryChange]); // eslint-disable-line react-hooks/exhaustive-deps -- publish one generic layout result
+  useLayoutEffect(() => { if (graph) onGeometryChange?.(diagramContentHeight(positions, g.edges.map((edge) => edge.hop || { from: edge.source, to: edge.target, label: edge.label, title: edge.label }), compact, phone, poppyFlow)); }, [geometryKey, g, onGeometryChange]); // eslint-disable-line react-hooks/exhaustive-deps -- publish actor and joined-route geometry
   const sel = steps.find((h) => h.n === selected);
 
   // Live drawing (owner, 2026-12-06): an arrow appears only once its step has happened, the newest step is lit and animated while nothing is
@@ -425,7 +425,12 @@ function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView
   // route; hidden future hops have no edge, label, passport or selectable outcome.
   const suppliedDrawn = fitRoutes && graph
     // Aliases affect geometry, never the returned hop used for evidence and sender color.
-    ? g.edges.filter((edge) => edge.source !== edge.target).map((edge, index) => ({ h: edge.hop ? { ...edge.hop, from: edge.source, to: edge.target, label: edge.label ?? edge.hop.label } : { n: `default-${index}`, from: edge.source, to: edge.target, title: edge.label || edge.title || "", label: edge.label, kind: "" }, evidenceHop: edge.hop || null, i: edge.hop ? hops.findIndex((hop) => hop.n === edge.hop.n) : -1 }))
+    ? g.edges.filter((edge) => edge.source !== edge.target).map((edge, index) => {
+      const h = edge.hop ? { ...edge.hop, from: edge.source, to: edge.target } : { n: `default-${index}`, from: edge.source, to: edge.target, kind: "" };
+      // Authored route captions belong to the neutral graph. A returned title is evidence only
+      // once that hop is shown, and must not be copied onto an unlabeled supplied route.
+      return { h, authoredCaption: edge.label ?? edge.title ?? "", evidenceHop: edge.hop || null, i: edge.hop ? hops.findIndex((hop) => hop.n === edge.hop.n) : -1 };
+    })
     : null;
   // Use the group's first hop for geometry and identity, never the latest hop's number: a later
   // reveal cannot add a new arrow or move an already painted request corridor.
@@ -466,7 +471,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView
       markerEnd: { type: MarkerType.ArrowClosed, color: stroke },
     };
   });
-  const labels = drawn.map(({ h, evidenceHop, i, groupHops }, k) => {
+  const labels = drawn.map(({ h, authoredCaption, evidenceHop, i, groupHops }, k) => {
     const revealedHops = (groupHops || [h]).filter((hop) => seenSet.has(hop.n));
     const shownHops = futureEdges ? revealedHops : (groupHops || [h]);
     const repeated = groupHops?.length > 1;
@@ -475,7 +480,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView
     const summary = captions.length === 1 && commonKind && shownHops[0].kind === "request" ? `${shownHops.length} calls` : captions.length === 1 && commonKind && shownHops[0].kind === "response" ? `${shownHops.length} responses` : captions.join(" / ");
     // A supplied route caption describes authored geometry, not returned evidence. Keep it
     // visible while its route is neutral; blank only a future run hop the graph did not name.
-    const text = !shownHops.length && !(supplied && (h.label || h.title)) ? "" : repeated ? `${summary} · steps ${shownHops.map((hop) => hop.n).join(", ")}` : fitRoutes ? supplied && !shownHops.length ? h.label || h.title : diagramCaption(h, shortHopLabels) : `${h.n}. ${h.title}`;
+    const text = !shownHops.length && !(supplied && authoredCaption) ? "" : repeated ? `${summary} · steps ${shownHops.map((hop) => hop.n).join(", ")}` : fitRoutes ? supplied && !shownHops.length ? authoredCaption : diagramCaption(h, shortHopLabels) : `${h.n}. ${h.title}`;
     const visualHop = shownHops.find((hop) => ["deny", "error"].includes(hop.verdict)) || shownHops.find((hop) => ["held", "obligation"].includes(hop.verdict)) || (shownHops.length ? shownHops[0] : { ...h, verdict: undefined });
     const stroke = !shownHops.length && supplied ? "var(--console-unused-edge)" : fitRoutes ? consoleStroke(visualHop, evidenceHop?.from) : stepStroke(visualHop);
     return { id: `h${h.n}`, text, source: h.from, target: h.to, sourceHandle: edges[k].sourceHandle, targetHandle: edges[k].targetHandle, sag: routes[k].sag, active: (!futureEdges || revealedHops.length > 0) && (groupHops || [h]).some((hop) => nowN === hop.n), dim: futureEdges && !revealedHops.length, style: { "--lane": stroke }, at: phone && fitRoutes && !repeated ? phoneLabelAt(h, steps, hasSuppliedPositions, poppyFlow) : undefined, prefer: routes[k].sag ? 0 : isReply(steps, Math.max(0, i)) ? 16 : hasReply(steps, Math.max(0, i)) ? -16 : 0 };
