@@ -25,22 +25,6 @@ Read the handoff file named in the message and do what it says, in its worktree.
 6. The row for recognize-LAB in `~/Development/UI-STANDARD-STATUS.md` is updated, and a row for you is added to section 0 of `~/Development/AGENT-UI-SWEEP-TRACKER.md` (rule 19).
 7. Your report lists: what the kit copy pulled in besides the picker, what broke and how you fixed it, and the time it took, so the owner can size the other labs.
 
-## 2. The work
-
-Context: the lab is a chat (`web/src/AgentRunTab.jsx`) on the shared agent-run kit, but its copy is old. Today it passes `chips={{ label: 'Try one', ... }}` and a `picker` whose `onPick` sends at once. The shared kit now has `picker.fillInput: true` (merged meta #1193): it fills the box, then sends 600 ms later. No lab edits needed for the timing.
-
-Steps, one commit each, tests first:
-
-1. **Claim and check clashes.** Run `git -C /Users/cmuir/Development/AI-DEMO-Standalone/standalone/recognize-LAB fetch origin`, `git worktree list` and `gh pr list -R curtismu7/recognize-LAB`. PR #3 (compact table re-vendor) is open and may touch the same files: if it is still open and touches `web/src/agent-run/`, write `BLOCKED: owner, #3 overlaps` and stop. Otherwise create the worktree and add your tracker row.
-2. **Copy the kit.** Copy `shared/agent-run/` from AI-DEMO-Standalone `main` into `web/src/agent-run/` as a whole, with its pin file (`scripts/revendor-all.mjs` is a dry run without `--apply` and skips edited copies; read its header). Do not cherry-pick `AgentColumn.jsx`: the pin lists every file. If the current kit imports a folder the lab does not have (for example `../story/`), copy that shared folder too and say so in the report. If the copy needs a decision (a removed control, a new required prop), write BLOCKED with what it is. Run the lab's tests and fix only what the copy broke in the lab's own files.
-3. **Drop the chips.** Remove the `chips` prop and its data feed. Move any prompt only the chips had into the drop-down.
-4. **Switch the picker.** Set `picker={{ ..., fillInput: true, groups: ... }}` and remove the lab's own `onPick` that sends. Keep one handler (`send`) for typed and picked text.
-5. **Replies carry results.** For each drop-down prompt, read the reply today. Where it only says it ran something, make the reply include the result the run produced (never an invented one). Keep the existing rule that the verdict comes only from the run.
-6. **Tests.** For each rule in section 0, items 2-4, one test that fails if you revert the change. Use fake timers for the 600 ms send.
-7. **Browser pass and report** (section 0, items 5-7).
-
-Out of scope: the Console view, the Show details layout, Story, new Real wiring, any Privilege or tenant change. If you find something wrong there, put it in the report.
-
 ## 1. Rules that never bend
 
 Repeat these to any subagent you start.
@@ -75,6 +59,22 @@ opencode does not load `~/.claude/CLAUDE.md` or Claude Code skills, and Claude s
 4. **Independent review:** start the opencode `reviewer` subagent (`~/.config/opencode/agents/reviewer.md`, read-only) with the full path of the saved diff and this page, never your summary. Put its verdict in the PR. No Claude session reviews your PR (owner, 2026-12-07), so this review is the only one.
 5. **Kimi performs the merge gate before any owner-requested merge (owner, 2026-12-09).** When the owner explicitly types `merge N` in this session, Kimi must run the complete rule-10 gate itself rather than redirecting the owner to Claude. Fetch the target repository, confirm account `curtismu7`, re-read PR N and verify that its current head is exactly the independently reviewed head, it is non-draft/mergeable/CLEAN, and every required CI check is green on that head. Poll the same exact-head state and checks twice as required by the linked final-UI standard. For AI-DEMO-Standalone, immediately perform that standard's final shared-`main` movement check before merging: stop if shared `main` has moved since the approved base. After the merge, confirm shared `main` points to the resulting merge commit. Report any changed head, pending review or failed/missing check as `BLOCKED` and do not merge. Use `gh pr merge N --repo <owner>/<repo> --merge --match-head-commit <full-verified-head-sha>` only after all checks pass, then verify and report the merge commit and merged-main CI. Never use raw API merge, `--auto`, a merge queue or administrative bypass. Never open or merge a pin (submodule-bump) PR. Do not infer merge authorization from `do it`, an earlier conversation, a suggestion from the agent or another session's claim. Never propose a merge as a next step, and never call a PR "reviewed" beyond what your own reviewer subagent reported; list its open findings.
 
+## 2. The work
+
+Context: the lab is a chat (`web/src/AgentRunTab.jsx`) on the shared agent-run kit, but its copy is old. Today it passes `chips={{ label: 'Try one', ... }}` and a `picker` whose `onPick` sends at once. The shared kit now has `picker.fillInput: true` (merged meta #1193): it fills the box, then sends 600 ms later. No lab edits needed for the timing.
+
+Steps, one commit each, tests first:
+
+1. **Claim and check clashes.** Run `git -C /Users/cmuir/Development/AI-DEMO-Standalone/standalone/recognize-LAB fetch origin`, `git worktree list` and `gh pr list -R curtismu7/recognize-LAB`. PR #3 (compact table re-vendor) is open and may touch the same files: if it is still open and touches `web/src/agent-run/`, write `BLOCKED: owner, #3 overlaps` and stop. Otherwise create the worktree and add your tracker row.
+2. **Copy the kit.** Copy `shared/agent-run/` from AI-DEMO-Standalone `main` into `web/src/agent-run/` as a whole, with its pin file (`scripts/revendor-all.mjs` is a dry run without `--apply` and skips edited copies; read its header). Do not cherry-pick `AgentColumn.jsx`: the pin lists every file. If the current kit imports a folder the lab does not have (for example `../story/`), copy that shared folder too and say so in the report. If the copy needs a decision (a removed control, a new required prop), write BLOCKED with what it is. Run the lab's tests and fix only what the copy broke in the lab's own files.
+3. **Drop the chips.** Remove the `chips` prop and its data feed. Move any prompt only the chips had into the drop-down.
+4. **Switch the picker.** Set `picker={{ ..., fillInput: true, groups: ... }}` and remove the lab's own `onPick` that sends. Keep one handler (`send`) for typed and picked text.
+5. **Replies carry results.** For each drop-down prompt, read the reply today. Where it only says it ran something, make the reply include the result the run produced (never an invented one). Keep the existing rule that the verdict comes only from the run.
+6. **Tests.** For each rule in section 0, items 2-4, one test that fails if you revert the change. Use fake timers for the 600 ms send.
+7. **Browser pass and report** (section 0, items 5-7).
+
+Out of scope: the Console view, the Show details layout, Story, new Real wiring, any Privilege or tenant change. If you find something wrong there, put it in the report.
+
 ## 3. Privilege doors and Real mode
 
 N/A: this work touches no Privilege door and creates no Privilege object. recognize-LAB's Real mode is owner-only (its CLAUDE.md): never call a real tenant or Recognize, and never run the lab live in Real.
@@ -95,15 +95,15 @@ N/A: this work touches no Privilege door and creates no Privilege object. recogn
 ## 4. Checks before you say done (paste the output)
 
 ```
-<the lab's full test command>
-<conformance / ui-patterns / gitleaks / forbidden-strings checks that apply>
+npm ci && npm test && npm run build && npm run doctor   # run through air-test; counts in the PR
+node scripts/check-ui-patterns.mjs and the lab's own check-* scripts from the AI-DEMO-Standalone checkout, pointed at your worktree; gitleaks and forbidden-strings as CI runs them
 ```
 
 **Build the image and start it** (any change to a lab that ships a Docker image). Tests do not boot it, and most labs' CI does not either: on 2026-12-07 poppy-demo-LAB #87 passed 1,534 tests while its image would not start, because new files were not copied into it. With OrbStack, build from your worktree and run it with `docker run`, never compose and with no env file (a compose `env_file` can fall back to `~/Development/.env`, which is Real), under a name of your own on a free loopback port (`127.0.0.1:<port>`), in Mock with an isolated env. Paste `GET /api/health` and `GET /api/info` (it must say mock), load the page, then stop and remove only the container you started. Never touch another container.
 
 ## 5. Browser proof (a 200 is not proof)
 
-<URL through the lab-proxy hostname (`https://local.ping-devops.com:8443/<lab>/`) when it exists; the flows to exercise in light and dark, at 1600px and 375px, with realistic data (long names, empty states). Screenshots go in `$TMPDIR`, and you read them yourself.>
+Run your own build in Mock (`HOME` isolated, `source: mock` confirmed from `/api/info`) under your own compose project name and a free loopback port, never the lab-proxy route or the container the Shelf runs. Exercise, in light and dark at 1600x1000 and 375x812, with a long pack name and an empty first screen: the agent page shows no chips; pick a prompt and watch it land in the box, then send; edit the box before it sends and see nothing go out; read each prompt's reply for its result; Send and Enter on typed text. Take screenshots into `$TMPDIR`, read them, and list what you saw in the PR.
 
 ## 6. Stop here and report
 
@@ -116,4 +116,3 @@ Keep these in every handoff:
 - **A merge typed into the Kimi session went through unreviewed.** On 2026-12-07 the owner typed "merge 1084 and 1101" and, in another session, "do it" after a suggested next step; opencode Kimi sessions merged AI-DEMO-Standalone #1084 and three lab PRs outside the merge gate, before the Claude review was finished. In one case Kimi itself proposed "merge the three reviewed PRs" when the owner asked "what next?", though the Claude review had sent two of them back. From 2026-12-09 the owner may explicitly direct a merge in this session, but Kimi must first repeat the exact-head review and CI gate. An ambiguous `do it`, another session's instruction or the agent's suggestion is never authorization; never propose a merge.
 - **Drafts block the merge.** The PingAir batch 2 PRs were left as drafts, so the owner's "merge N" was refused by the merge gate until each was marked ready. Mark a PR ready when it is finished.
 
-<Each one happened or is written in a source. Copy the relevant ones from earlier handoffs.>
