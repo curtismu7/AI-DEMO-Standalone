@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 // it never invents, reorders or drops one. `runKey` identifies the run: a new key plays from the first hop; the same key with new `hops`
 // (a hold that was answered) carries on from where it stopped.
 //   - A hop with verdict "held" pauses the reveal (a person has to decide). `held` is true until that hop changes; then it resumes.
-//   - In test mode and under prefers-reduced-motion everything is shown at once (up to a hold), so jsdom tests do not stall at hop 1.
+//   - With animate:false the same run's newly appended hops appear immediately, preserving the prefix; in test mode
+//     and under prefers-reduced-motion everything is likewise shown at once (up to a hold).
 //   - animate: false (default true): a run that is only being RE-SHOWN (an old result picked again, a persona or Mock | Real switch, coming back from
 //     another page) appears at once. The lab sets it per run: animate only the run it has just received.
 //   - holds: "terminal" (default "pause"): a held hop is shown but nobody resumes it (the lab's simulated hold ends the run), so the reveal does not
@@ -59,12 +60,12 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runKey]);
 
-  // The same run, new hops: a hold that was answered carries on from where it stopped.
+  // The same run, new hops: an answered hold or non-animated restoration carries on from its prefix.
   useEffect(() => {
     if (justReset.current) { justReset.current = false; return; }
-    if (!paused.current || held) return;
+    if ((!paused.current || held) && animateRef.current !== false) return;
     paused.current = false;
-    if (instant()) { const h = holdAt(hops.slice(revealed)); setRevealed(h >= 0 ? revealed + h + 1 : hops.length); paused.current = h >= 0; return; }
+    if (instant() || animateRef.current === false) { const h = holdAt(hops.slice(revealed)); at.current = h >= 0 ? revealed + h + 1 : hops.length; setRevealed(at.current); paused.current = h >= 0; return; }
     if (revealed < hops.length) setPlaying(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hops, runKey]);

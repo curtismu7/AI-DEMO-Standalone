@@ -25,6 +25,17 @@ describe("automatic reveal", () => {
     act(() => { vi.advanceTimersByTime(500); });
     expect(result.current.revealed).toBe(3);
   });
+  it("appends newly recorded hops immediately when a restored run is not animated", () => {
+    vi.useFakeTimers(); vi.stubEnv("MODE", "production");
+    const prefix = [{ n: 1, verdict: "ok" }, { n: 2, verdict: "ok" }];
+    const { result, rerender } = renderHook((props) => useRevealedHops(props), { initialProps: { hops: prefix, runKey: "restored-run", animate: false } });
+    expect(result.current.shown).toEqual(prefix);
+    rerender({ hops: [...prefix, { n: 3, verdict: "ok" }], runKey: "restored-run", animate: false });
+    expect(result.current.shown.map((hop) => hop.n)).toEqual([1, 2, 3]);
+    expect(result.current.playing).toBe(false);
+    act(() => { vi.advanceTimersByTime(2000); });
+    expect(result.current.shown.map((hop) => hop.n)).toEqual([1, 2, 3]);
+  });
 });
 
 describe("manual stepping", () => {
