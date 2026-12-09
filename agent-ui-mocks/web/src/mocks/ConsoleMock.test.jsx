@@ -41,6 +41,7 @@ describe("recorded Console request wiring", () => {
   test.each(["mock", "real"])("%s: a busy burst is one run; completion, switching, typed Send and remount retain one send per available press", async (mode) => {
     vi.useFakeTimers();
     const first = render(<ConsoleMock />);
+    fireEvent.click(screen.getByTestId("beat-approve")); // this test covers composed requests, not the recorded approval
     if (mode === "real") fireEvent.click(screen.getByTestId("mode-real"));
     // Native clicks in one batch share the pre-render busy closure. The engine ref must reject the second.
     act(() => { preset().click(); preset().click(); });
@@ -71,10 +72,56 @@ describe("recorded Console request wiring", () => {
     expect(sent()).toHaveLength(0);
     first.unmount();
     render(<ConsoleMock />);
+    fireEvent.click(screen.getByTestId("beat-approve"));
     expect(sent()).toHaveLength(0);
     expect(screen.getByTestId("composer-input")).toHaveValue("");
     // Native clicks in one batch share the pre-render busy closure. The engine ref must reject the second.
     act(() => { preset().click(); preset().click(); });
     expect(sent()).toHaveLength(1);
+  });
+
+  test("preset requests wait for the pending recorded approval", () => {
+    render(<ConsoleMock />);
+    expect(preset()).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(preset());
+    expect(sent()).toHaveLength(0);
+    expect(screen.getByTestId("beat-approve")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("beat-approve"));
+    fireEvent.click(preset());
+    expect(sent()).toHaveLength(1);
+  });
+
+  test("a denied recorded approval stays terminal until Reset", () => {
+    render(<ConsoleMock />);
+    fireEvent.click(screen.getByTestId("beat-deny"));
+    expect(screen.getByTestId("beat")).toHaveAttribute("data-phase", "refused");
+    expect(preset()).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByTestId("composer-send")).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(preset());
+    expect(sent()).toHaveLength(0);
+    expect(screen.queryByTestId("beat-deny")).toBeNull();
+    fireEvent.click(screen.getByTestId("reset"));
+    expect(screen.queryByTestId("beat")).toBeNull();
+    expect(preset()).not.toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(preset());
+    expect(sent()).toHaveLength(1);
+  });
+
+  test("the recorded later arrival supplies an agent-only turn through the real composer", () => {
+    render(<ConsoleMock />);
+    fireEvent.click(screen.getByTestId("beat-approve"));
+    expect(screen.getAllByText(/Recorded answer 1\./)).toHaveLength(1);
+    fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "A " } });
+    fireEvent.click(screen.getByTestId("composer-send"));
+    fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "Simulate a later reply" } });
+    fireEvent.click(screen.getByTestId("composer-send"));
+    expect(screen.getByText("A recorded reply arrived while you were reading earlier context.")).toBeInTheDocument();
+    expect(screen.queryByText("Simulate a later reply", { selector: ".turn__said" })).toBeNull();
+    fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "A real visitor request" } });
+    fireEvent.click(screen.getByTestId("composer-send"));
+    fireEvent.keyDown(screen.getByTestId("composer-input"), { key: "ArrowUp" });
+    expect(screen.getByTestId("composer-input")).toHaveValue("A real visitor request");
+    fireEvent.keyDown(screen.getByTestId("composer-input"), { key: "ArrowUp" });
+    expect(screen.getByTestId("composer-input")).toHaveValue("A ");
   });
 });
