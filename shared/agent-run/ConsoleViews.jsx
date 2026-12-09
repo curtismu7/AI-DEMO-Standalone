@@ -139,10 +139,11 @@ function Console({ prompts = [], busy = false, onFill, onAsk, agent, labId, run,
   // the agent status/composer, host padding and a usable local Conversation;
   // oversized parked content scrolls rather than determining this floor.
   // Saved/larger evidence still takes its requested height; the compact intro keeps Send above the fold.
-  const workspaceHeight = Math.max(rowHeight, agent ? 440 : 44);
   // Hooks are not conditional: media-query results choose the workspace without remounting the lab's agent.
   const pairWorkspace = paired && Boolean(agent) && useMediaQuery("(min-width: 1101px)");
   const sizing = useConsoleWidths(labId, { traceCollapsed, tokensCollapsed, includeChat: !paired });
+  // First-screen standard (owner 2026-12-09): on a wide Console the chat floor is 340px so the prompt and Send stay on the first screen.
+  const workspaceHeight = Math.max(rowHeight, agent ? (sizing.wide ? 340 : 440) : 44);
   const diagram = useDiagramHeight(pairWorkspace ? 160 : 280, !pairWorkspace && !graph);
   // Every advertised height is the actual canvas height; fitting owns readability at the 160px minimum.
   const [traceExpanded, setTraceExpanded] = useState(null);
