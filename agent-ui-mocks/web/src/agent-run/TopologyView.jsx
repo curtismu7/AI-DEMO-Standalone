@@ -566,14 +566,14 @@ function routeViewport(flow, root, svgBoxes, options) {
   } : null;
   const minZoom = options.minZoom ?? CONSOLE_FIT_ZOOM;
   const padding = options.padding ?? 0.12;
-  // React Flow reads a bare number as a RATIO and a pixel inset as "<n>px": bare pixel numbers made every Console fit clamp to the 0.2 minimum zoom.
-  const pxInsets = insets && Object.fromEntries(Object.entries(insets).map(([side, v]) => [side, `${v}px`]));
   const insets = control ? {
     top: Math.max(root.clientHeight * padding, control.top + options.control.height),
     right: root.clientWidth * padding,
     bottom: root.clientHeight * padding * 0.5, // the legend row already sits above the canvas; a half margin below keeps the boxes larger
     left: root.clientWidth * padding,
   } : null;
+  // React Flow reads a bare number as a RATIO and a pixel inset as "<n>px": bare pixel numbers made every Console fit clamp to the 0.2 minimum zoom.
+  const pxInsets = insets && Object.fromEntries(Object.entries(insets).map(([side, v]) => [side, `${v}px`]));
   const proposed = getViewportForBounds(rect, root.clientWidth, root.clientHeight, minZoom, 1, pxInsets || padding);
   const nextZoom = Math.min(1, Math.max(minZoom, proposed.zoom));
   const viewport = { zoom: nextZoom, x: proposed.x, y: proposed.y };

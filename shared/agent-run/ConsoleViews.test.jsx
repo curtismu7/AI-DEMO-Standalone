@@ -16,7 +16,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const rf = vi.hoisted(() => ({ fitView: vi.fn(() => Promise.resolve(true)), setViewport: vi.fn(() => Promise.resolve(true)), getViewport: () => ({ x: 0, y: 0, zoom: 1 }), getNodes: () => [], remeasure: vi.fn() }));
-const media = vi.hoisted(() => ({ compact: false, reduced: true }));
+const media = vi.hoisted(() => ({ compact: false, reduced: true, short: false }));
 
 vi.mock("@xyflow/react", async (importOriginal) => {
   const actual = await importOriginal();
@@ -35,7 +35,7 @@ vi.mock("../diagram-kit/DiagramKit.jsx", () => ({
 }));
 vi.mock("../diagram-kit/diagramKit.js", async (importOriginal) => ({ ...await importOriginal(), DETOUR_SAG: 44, sidePoint: () => ({ x: 0, y: 0 }) }));
 vi.mock("./FlowView", () => ({ useContainerFit: () => ({ current: null }) }));
-vi.mock("./FlowControls", () => ({ useMediaQuery: (query) => query.includes("600px") ? media.phone : query.includes("min-width") ? !media.compact && !media.phone : query.includes("max-width") ? media.compact || media.phone : media.reduced }));
+vi.mock("./FlowControls", () => ({ useMediaQuery: (query) => query.includes("max-height") ? media.short : query.includes("600px") ? media.phone : query.includes("min-width") ? !media.compact && !media.phone : query.includes("max-width") ? media.compact || media.phone : media.reduced }));
 
 const b64 = (value) => btoa(JSON.stringify(value)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const TOKEN = [b64({ alg: "HS256", typ: "JWT" }), b64({ iss: "https://mock.example", aud: "orders", sub: "casey" }), "made-up-signature"].join(".");
@@ -2276,3 +2276,25 @@ const canonicalCopy = existsSync(join(canonicalRoot, "ConsoleViews.jsx"))
 function fixtureRun(overrides = {}) {
   return { hops, shown: hops, live: { shown: hops, done: true, playing: false, stepForward: vi.fn() }, selected: null, onSelect: vi.fn(), onClose: vi.fn(), JsonView: Json, mode: "mock", runKey: "run-one", ...overrides };
 }
+
+describe("a short laptop window keeps the prompt box and Send on the first screen (owner 2026-12-09)", () => {
+  const canvasHeight = () => Number.parseInt(screen.getByTestId("console-diagram-canvas").style.height, 10);
+  const gridHeight = () => document.querySelector(".console-grid").style.getPropertyValue("--console-row-height");
+  const open = (paired = false) => render(<ConsoleViews labId="short-screen" paired={paired} graph={paired ? { nodes: [{ id: "a", label: "A" }, { id: "b", label: "B" }], edges: [{ source: "a", target: "b" }] } : undefined} run={{ hops: [], shown: [], live: { shown: [], done: true } }} agent={<section aria-label="agent">chat</section>} />);
+  afterEach(() => { media.short = false; });
+  test("on a wide, short window the unpaired default diagram is 180px and the working row 300px", () => {
+    media.short = true; open();
+    expect(canvasHeight()).toBe(180);
+    expect(gridHeight()).toBe("300px");
+  });
+  test("a tall unpaired window keeps today's 280px diagram and 340px row", () => {
+    open();
+    expect(canvasHeight()).toBe(280);
+    expect(gridHeight()).toBe("340px");
+  });
+  test.each([{ short: true, row: "300px" }, { short: false, row: "340px" }])("a supplied paired graph retains its fitted 160px floor: %j", ({ short, row }) => {
+    media.short = short; open(true);
+    expect(canvasHeight()).toBe(160);
+    expect(gridHeight()).toBe(row);
+  });
+});
