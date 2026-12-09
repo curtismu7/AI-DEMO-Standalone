@@ -86,11 +86,11 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
-  test("Console and Details keep the same caller-supplied header brand", () => {
+  test("Console uses the horizontal Ping logo while Details retains the caller-supplied brand", () => {
     fixture();
-    expect(screen.getByTestId("shell-bar")).not.toHaveClass("shell-bar--console");
-    expect(screen.queryByRole("img", { name: "Ping Identity" })).toBeNull();
-    expect(screen.getByTestId("shell-brand")).toHaveTextContent("Console test");
+    expect(screen.getByTestId("shell-bar")).toHaveClass("shell-bar--console");
+    expect(screen.getByRole("img", { name: "Ping Identity" })).toHaveAttribute("src", "./branding/ping-identity.svg");
+    expect(screen.getByTestId("shell-brand")).toHaveAttribute("title", "Ping Identity");
     const shellCss = readFileSync(join(process.cwd(), "src/top-menu/top-menu.css"), "utf8");
     // This stays light under dark themes and fixes --on-box locally: the shared dark header cannot leak through.
     expect(shellCss).toMatch(/--on-box: var\(--console-shell-text\);/);
@@ -104,7 +104,7 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     expect(screen.queryByRole("img", { name: "Ping Identity" })).toBeNull();
     expect(screen.getByTestId("shell-brand")).toHaveTextContent("Console test");
     fireEvent.click(screen.getByRole("button", { name: "Console view" }));
-    expect(screen.getByTestId("shell-brand")).toHaveTextContent("Console test");
+    expect(screen.getByRole("img", { name: "Ping Identity" })).toHaveAttribute("src", "./branding/ping-identity.svg");
     expect(screen.getAllByTestId("shell-bar")).toHaveLength(1);
   });
 
@@ -158,8 +158,11 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     expect(screen.queryByRole("button", { name: "Classic view" })).toBeNull();
     expect(screen.queryByTestId("story-toggle-demo")).toBeNull();
     expect(screen.queryByText("Not rendered by ConsoleViews.")).toBeNull();
+    expect(screen.getByRole("img", { name: "Ping Identity" })).toHaveAttribute("src", "./branding/ping-identity.svg");
     fireEvent.click(screen.getByRole("button", { name: "Show details" }));
     expect(screen.getByTestId("unchanged-details")).toBeTruthy();
+    expect(screen.queryByRole("img", { name: "Ping Identity" })).toBeNull();
+    expect(screen.getByTestId("shell-brand")).toHaveTextContent("Console test");
     expect(screen.getByTestId("story-toggle-demo")).toBeInTheDocument();
     expect(screen.getByLabelText("Persistent draft")).toBe(draft);
     expect(draft.value).toBe("keep this unfinished draft");
