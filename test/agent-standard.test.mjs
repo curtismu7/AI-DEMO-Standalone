@@ -103,7 +103,9 @@ test('24.kit / 25.kit: a hand-edited or missing agent-run file fails', () => {
 });
 
 test('24.layout: no kit AgentRunLayout fails; an aliased import passes', () => {
-  assert.equal(status(res(lab(({ app }) => app((a) => a.replace('<AgentRunLayout agent=', '<div agent=')))), '24.layout'), 'FAIL');
+  const missing = res(lab(({ app }) => app((a) => a.replace('<AgentRunLayout agent=', '<div agent='))));
+  assert.equal(status(missing, '24.layout'), 'FAIL');
+  assert.equal(rows(missing, '24.layout')[0].msg, 'no lab file renders <AgentRunLayout> imported from the kit: no resize, float, own window or Put back');
   const aliased = res(lab(({ app }) => app((a) => a.replaceAll('AgentRunLayout', 'Layout').replace('import Layout from "./agent-run/Layout.jsx"', 'import Layout from "./agent-run/AgentRunLayout.jsx"'))));
   assert.equal(status(aliased, '24.layout'), 'PASS');
   // a lab's own component that happens to be called AgentRunLayout does not count
@@ -134,19 +136,62 @@ test('24.layout: ConsoleViews/ConsumerViews pass only via a vendored wrapper tha
   assert.equal(status(GOOD, '24.layout'), 'PASS');
   assert.equal(rows(GOOD, '24.layout')[0].msg, 'renders the kit AgentRunLayout');
   assert.equal(rows(GOOD, '24.layout')[0].where, 'web/src/App.jsx:7');
+  const directFirst = res(lab(({ app }) => app((a) => `${a}import ConsoleViews from './agent-run/ConsoleViews.jsx';\nexport const Console = () => <ConsoleViews />;\n`)));
+  assert.deepEqual(rows(directFirst, '24.layout'), rows(GOOD, '24.layout'));
+  // The wrapper appears in an earlier file, but cannot replace the later file's direct route.
+  const directAfterFile = lab(({ w, app }) => {
+    w('web/src/AConsole.jsx', 'import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nexport default () => <ConsoleViews />;\n');
+    app((a) => a);
+  }, 'direct-after-file-LAB');
+  assert.deepEqual(rows(res(directAfterFile), '24.layout'), rows(GOOD, '24.layout'));
 });
 
-test('24.layout: a vendored wrapper without a kit layout, and a commented import, fail', () => {
+test('24.layout: an edited wrapper retains the vendored-ConsoleViews negative that certifies no direct layout', () => {
   const noLayout = res(lab(({ w, app }) => {
     w('web/src/agent-run/ConsumerViews.jsx', 'export default () => null;\n');
     app(() => 'import KitView from "./agent-run/ConsumerViews.jsx";\nexport default () => <KitView />;\n');
   }));
   assert.equal(status(noLayout, '24.layout'), 'FAIL');
-  const commented = res(lab(({ app }) => app((a) => `/* import ConsoleViews from "./agent-run/ConsoleViews.jsx"; <ConsoleViews /> */\n${a}`)));
-  assert.equal(status(commented, '24.layout'), 'PASS', 'the direct real layout remains');
-  const commentedOnly = res(lab(({ app }) => app((a) => a.replace('<AgentRunLayout agent=', '<div agent=')
-    .replaceAll('AgentRunLayout', 'NotLayout') + '\n/* import ConsoleViews from "./agent-run/ConsoleViews.jsx"; <ConsoleViews /> */\n')));
+});
+
+test('24.layout: comments, strings and template literals cannot certify a route', () => {
+  const commentedOnly = res(lab(({ app }) => app(() => '// import ConsoleViews from "./agent-run/ConsoleViews.jsx";\n/* <ConsoleViews /> */\nexport default () => null;\n')));
   assert.equal(status(commentedOnly, '24.layout'), 'FAIL');
+  const directCommentedOnly = res(lab(({ app }) => app(() => 'import AgentRunLayout from "./agent-run/AgentRunLayout.jsx";\n// <AgentRunLayout />\nexport default () => null;\n')));
+  assert.equal(status(directCommentedOnly, '24.layout'), 'FAIL');
+  for (const [label, text] of [
+    ['quoted ConsoleViews layoutProps', 'import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nconst demo = () => "<ConsoleViews layoutProps={{ onStartOver: () => {} }} />";\nexport default () => null;\n'],
+    ['direct string', 'import AgentRunLayout from "./agent-run/AgentRunLayout.jsx";\nconst demo = "<AgentRunLayout />";\nexport default () => null;\n'],
+    ['direct template', 'import AgentRunLayout from "./agent-run/AgentRunLayout.jsx";\nconst demo = `<AgentRunLayout />`;\nexport default () => null;\n'],
+    ['ConsoleViews string', 'import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nconst demo = "<ConsoleViews />";\nexport default () => null;\n'],
+    ['ConsoleViews template', 'import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nconst demo = `<ConsoleViews />`;\nexport default () => null;\n'],
+    ['quote in template expression', 'import AgentRunLayout from "./agent-run/AgentRunLayout.jsx";\nconst demo = `${"value"} <AgentRunLayout />`;\nexport default () => null;\n'],
+    ['direct array-element string', 'import AgentRunLayout from "./agent-run/AgentRunLayout.jsx";\nconst demo = ["<AgentRunLayout />"];\nexport default () => null;\n'],
+    ['ConsoleViews array-element string', 'import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nconst demo = ["<ConsoleViews />"];\nexport default () => null;\n'],
+    ['direct arrow-return string', 'import AgentRunLayout from "./agent-run/AgentRunLayout.jsx";\nconst example = () => "<AgentRunLayout />";\nexport default () => null;\n'],
+    ['ConsoleViews arrow-return string', 'import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nconst example = () => "<ConsoleViews />";\nexport default () => null;\n'],
+    ['direct return string', 'import AgentRunLayout from "./agent-run/AgentRunLayout.jsx";\nfunction example() { return "<AgentRunLayout />"; }\nexport default () => null;\n'],
+    ['ConsoleViews return string', 'import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nfunction example() { return "<ConsoleViews />"; }\nexport default () => null;\n'],
+    ['direct export default string', 'import AgentRunLayout from "./agent-run/AgentRunLayout.jsx";\nexport default "<AgentRunLayout />";\n'],
+    ['ConsoleViews export default layoutProps string', 'import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nexport default "<ConsoleViews layoutProps={{ onStartOver: clear }} />";\n'],
+    ['direct typeof string', 'import AgentRunLayout from "./agent-run/AgentRunLayout.jsx";\nconst demo = typeof "<AgentRunLayout />";\nexport default () => null;\n'],
+    ['ConsoleViews void string', 'import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nconst demo = void "<ConsoleViews />";\nexport default () => null;\n'],
+    ['ConsoleViews delete string', 'import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nconst demo = delete "<ConsoleViews />";\nexport default () => null;\n'],
+  ]) {
+    const r = res(lab(({ app }) => app(() => text)));
+    assert.equal(status(r, '24.layout'), 'FAIL', label);
+    if (label.includes('layoutProps')) assert.equal(status(r, '25.startover'), 'FAIL', label);
+  }
+  for (const [label, text, where] of [
+    ['direct expression', 'import AgentRunLayout from "./agent-run/AgentRunLayout.jsx";\nexport default () => `${{ nested: true } && <AgentRunLayout agent={{ name: "Pip" }} />}`;\n', 'web/src/App.jsx:2'],
+    ['ConsoleViews expression', 'import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nexport default () => `${{ nested: true } && <ConsoleViews />}`;\n', 'web/src/App.jsx:2'],
+    ['object lookup on JSX sibling', 'import AgentRunLayout from "./agent-run/AgentRunLayout.jsx";\nexport default ({ tab }) => <><p>The <b>{{ chat: "Chat", history: "Run history" }[tab]}</b> page.</p><AgentRunLayout agent={<span title="Pip" />} other={{ label: `Run ${tab}` }} details={<section className="card"><p>Don\'t lose this</p></section>} /></>;\n', 'web/src/App.jsx:2'],
+    ['comment delimiters in array strings', 'import AgentRunLayout from "./agent-run/AgentRunLayout.jsx";\nconst fragments = ["/*", "//"];\nexport default () => <AgentRunLayout />;\n', 'web/src/App.jsx:3'],
+  ]) {
+    const r = res(lab(({ app }) => app(() => text)));
+    assert.equal(status(r, '24.layout'), 'PASS', label);
+    assert.equal(rows(r, '24.layout')[0].where, where, label);
+  }
 });
 
 test('24.layout: an edited wrapper cannot certify itself as a direct kit layout', () => {
