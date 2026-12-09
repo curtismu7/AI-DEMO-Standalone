@@ -80,6 +80,31 @@ describe("automatic reveal", () => {
     expect(result.current.playing).toBe(false);
   });
 
+  it("Skip survives equivalent hops recreation but resumes for an answered hold or a later response", () => {
+    vi.useFakeTimers(); vi.stubEnv("MODE", "production");
+    const stable = hops.map((hop) => ({ ...hop }));
+    const { result, rerender } = renderHook((props) => useRevealedHops(props), { initialProps: { hops: stable, runKey: "run-1", intervalMs: 100 } });
+    act(() => result.current.skip());
+    expect(result.current.revealed).toBe(3);
+    expect(result.current.held).toBe(true);
+    const same = hops.map((hop) => ({ ...hop }));
+    rerender({ hops: same, runKey: "run-1", intervalMs: 100 });
+    expect(result.current.playing).toBe(false);
+    expect(result.current.revealed).toBe(3);
+    const answered = same.map((hop) => hop.n === 3 ? { ...hop, verdict: "ok" } : hop);
+    rerender({ hops: answered, runKey: "run-1", intervalMs: 100 });
+    expect(result.current.playing).toBe(true);
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(result.current.revealed).toBe(5);
+    rerender({ hops: [...answered, { n: 6, verdict: "ok" }], runKey: "run-1", intervalMs: 100 });
+    act(() => result.current.skip());
+    expect(result.current.revealed).toBe(6);
+    rerender({ hops: [...answered, { n: 6, verdict: "ok" }, { n: 7, verdict: "ok" }], runKey: "run-1", intervalMs: 100 });
+    expect(result.current.playing).toBe(true);
+    act(() => { vi.advanceTimersByTime(100); });
+    expect(result.current.revealed).toBe(7);
+  });
+
   it("stops on the tick that reaches a held hop, before effect cleanup", () => {
     vi.useFakeTimers(); vi.stubEnv("MODE", "production");
     const { result } = automatic();

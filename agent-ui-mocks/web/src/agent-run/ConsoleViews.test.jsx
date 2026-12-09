@@ -457,6 +457,23 @@ describe("Console optional props, held runs and neutral actors", () => {
     expect(style).toBe("true");
   });
 
+  test("a conflicting h<n> edge id cannot attach another route's evidence", () => {
+    const graph = {
+      nodes: [{ id: "browser" }, { id: "agent" }, { id: "idp" }],
+      edges: [{ id: "h1", source: "agent", target: "idp", label: "Auth route" }],
+    };
+    const first = { n: 1, from: "browser", to: "agent", title: "Ask the agent", request: { body: { text: "Browser question only" } } };
+    const second = { n: 2, from: "agent", to: "idp", title: "Sign in", request: { body: { text: "Authorization only" } } };
+    fixture({ graph, run: fixtureRun({ hops: [first, second], shown: [first, second] }) });
+    expect(screen.getByTestId("dk-label-hdefault-0")).toHaveTextContent("Auth route");
+    expect(screen.getByTestId("dk-label-hdefault-0")).not.toHaveTextContent("Ask the agent");
+    expect(screen.getByTestId("dk-label-hdefault-0")).toHaveAttribute("data-state", "pending");
+    expect(screen.getByTestId("dk-label-h2")).toHaveTextContent("Sign in");
+    fireEvent.click(screen.getByRole("button", { name: "Agent: show details" }));
+    expect(screen.getByTestId("node-passport")).toHaveTextContent("Browser question only");
+    expect(screen.getByTestId("node-passport")).toHaveTextContent("Authorization only");
+  });
+
   test("supplied request and response routes retain separate fitted geometry when their hops join in run order", () => {
     const graph = { nodes: [{ id: "browser" }, { id: "agent" }, { id: "idp" }], edges: [{ source: "agent", target: "idp" }, { source: "idp", target: "agent" }, { source: "browser", target: "agent" }] };
     const returned = [
@@ -522,11 +539,14 @@ describe("Console optional props, held runs and neutral actors", () => {
   });
 
   test("an unlabeled supplied route does not expose its returned hop title before reveal", () => {
+    const shown = { n: 1, from: "browser", to: "agent", kind: "request", verdict: "ok", title: "Visible question" };
     const returned = { n: 7, from: "agent", to: "api", kind: "request", verdict: "ok", title: "Unrevealed protected operation" };
-    const f = fixture({ graph: { nodes: [{ id: "agent" }, { id: "api" }], edges: [{ source: "agent", target: "api" }] }, run: { hops: [returned], shown: [], live: { shown: [], done: false, playing: true }, runKey: "unlabeled-neutral" }, labId: "route-review-regressions" });
+    const f = fixture({ graph: { nodes: [{ id: "browser" }, { id: "agent" }, { id: "api" }], edges: [{ source: "agent", target: "api" }] }, run: { hops: [shown, returned], shown: [shown], live: { shown: [shown], done: false, playing: true }, runKey: "unlabeled-neutral" }, labId: "route-review-regressions" });
     expect(screen.getByTestId("dk-label-h7")).toHaveAttribute("data-state", "pending");
     expect(screen.getByTestId("dk-label-h7")).toBeEmptyDOMElement();
     expect(screen.queryByText("Unrevealed protected operation")).toBeNull();
+    expect(screen.getByTestId("console-progress-status")).not.toHaveTextContent("Unrevealed protected operation");
+    expect(screen.getByTestId("console-progress-status")).toHaveTextContent("Up next: step 2");
     f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, shown: [returned], live: { shown: [returned], done: true, playing: false } }} />);
     expect(screen.getByTestId("dk-label-h7")).toHaveAttribute("data-state", "complete").toHaveTextContent("Unrevealed protected operation");
   });
@@ -1210,7 +1230,7 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(screen.getByTestId("dk-label-h1")).toHaveAttribute("data-state", "complete");
     expect(screen.getByTestId("dk-label-h2")).toHaveAttribute("data-state", "pending");
     expect(screen.queryByRole("progressbar", { name: "Request progress" })).toBeNull();
-    expect(screen.getByTestId("console-progress-status")).toHaveTextContent("Step 1 of 2 · Up next: Sign-in refused");
+    expect(screen.getByTestId("console-progress-status")).toHaveTextContent("Step 1 of 2 · Up next: step 2");
     expect(screen.getByTestId("topology-canvas")).toBeInTheDocument();
     expect(within(screen.getByTestId("dk-label-h2")).queryByRole("button")).toBeNull(); // An unrevealed route has no actionable label.
     expect(f.onSelect?.mock?.calls || []).toHaveLength(0);
@@ -1237,7 +1257,7 @@ describe("Console flow, details and adjustable working widths", () => {
   test("a future hold does not pre-announce an approval wait", () => {
     const futureHeld = [hops[0], { ...hops[1], verdict: "held" }];
     fixture({ run: { hops: futureHeld, shown: [futureHeld[0]], live: { shown: [futureHeld[0]], done: false, playing: false }, JsonView: Json, mode: "mock" } });
-    expect(screen.getByTestId("console-progress-status")).toHaveTextContent("Up next: Sign-in refused");
+    expect(screen.getByTestId("console-progress-status")).toHaveTextContent("Up next: step 2");
     expect(screen.getByTestId("console-progress-status")).not.toHaveTextContent("Waiting");
   });
 
@@ -2032,6 +2052,11 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     fireEvent.click(flow);
     expect(flow.textContent).not.toContain("audience not allowed");
     expect(flow.textContent).not.toContain(TOKEN);
+    fireEvent.click(within(screen.getByTestId("tp-node-agent")).getByRole("button", { name: /: show details$/ }));
+    expect(screen.getByTestId("node-passport")).toHaveTextContent("Where is my order?");
+    expect(screen.getByTestId("node-passport")).not.toHaveTextContent("Sign-in refused");
+    expect(screen.getByTestId("node-passport")).not.toHaveTextContent("access_denied");
+    expect(screen.getByTestId("node-passport")).not.toHaveTextContent(TOKEN);
     const step = screen.getByRole("button", { name: "Step" });
     expect(step).toHaveAttribute("aria-disabled", "true");
     expect(step.title).toMatch(/held|approval/i);

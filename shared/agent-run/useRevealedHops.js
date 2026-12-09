@@ -19,6 +19,10 @@ const instant = () => {
   } catch { return false; }
 };
 const firstHeld = (hops) => hops.findIndex((h) => h && h.verdict === "held");
+const sameHops = (a, b) => {
+  try { return Array.isArray(a) && a.length === b.length && JSON.stringify(a) === JSON.stringify(b); }
+  catch { return false; }
+};
 // The count shown after revealing one more hop from `from`: the next hop plus the not-run (skip) hops that follow it, unless it is a hold we stop on.
 const stepTo = (hops, from, pause) => {
   let n = Math.min(hops.length, from + 1);
@@ -40,6 +44,7 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
   const at = useRef(hops.length); // the position as the ticks see it, so a tick never runs past a hold or the end before React re-renders
   const paused = useRef(false); // stopped on a hold, so a later change of that hop resumes
   const deliberateStop = useRef(false); // manual Pause/Prev/Next survives equivalent hops arrays and later responses
+  const skippedHops = useRef(null); // Skip stays stopped while its exact records recur; a changed record or new response resumes.
   const justReset = useRef(false); // the run just (re)started in this commit: the hops-changed effect must not mistake it for an answered hold
   const stop = () => clearInterval(timer.current);
   useEffect(() => stop, []);
@@ -50,7 +55,7 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
 
   // A new run (or the first) plays from the first hop; a cleared run shows nothing.
   useEffect(() => {
-    stop(); paused.current = false; deliberateStop.current = false; justReset.current = true;
+    stop(); paused.current = false; deliberateStop.current = false; skippedHops.current = null; justReset.current = true;
     setSettled(runKey);
     if (!hops.length) { at.current = 0; setRevealed(0); setPlaying(false); return; }
     if (instant() || animateRef.current === false) { const h = holdAt(hops); at.current = h >= 0 ? h + 1 : hops.length; setRevealed(at.current); setPlaying(false); paused.current = h >= 0; return; }
@@ -64,8 +69,8 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
   // The same run, new hops: an adapter response schedules its paced reveal; an answered hold carries on.
   useEffect(() => {
     if (justReset.current) { justReset.current = false; return; }
-    if ((!paused.current && revealed === 0 && !hops.length) || held || deliberateStop.current) return;
-    paused.current = false;
+    if ((!paused.current && revealed === 0 && !hops.length) || held || deliberateStop.current || sameHops(skippedHops.current, hops)) return;
+    paused.current = false; skippedHops.current = null;
     if (instant()) { const h = holdAt(hops.slice(revealed)); setRevealed(h >= 0 ? revealed + h + 1 : hops.length); paused.current = h >= 0; return; }
     if (revealed < hops.length) setPlaying(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -92,13 +97,13 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
 
   const toggle = useCallback(() => {
     if (held) return;
-    setPlaying((p) => { deliberateStop.current = p; if (!p && revealed >= hops.length) setRevealed(1); return !p; });
+    setPlaying((p) => { deliberateStop.current = p; if (!p) skippedHops.current = null; if (!p && revealed >= hops.length) setRevealed(1); return !p; });
   }, [held, revealed, hops.length]);
 
   // Replay (owner 2026-11-28): play the same run again from the first hop (it stops again at a hold the run still has).
   const replay = useCallback(() => {
     if (!hops.length) return;
-    paused.current = false; deliberateStop.current = false;
+    paused.current = false; deliberateStop.current = false; skippedHops.current = null;
     if (instant()) { const h = holdAt(hops); setRevealed(h >= 0 ? h + 1 : hops.length); setPlaying(false); paused.current = h >= 0; return; }
     at.current = stepTo(hops, 0, pauseRef.current);
     setRevealed(at.current);
@@ -107,7 +112,7 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
 
   // Skip (a review finding): show the rest of the run at once (up to a hold), for a visitor who does not want to wait for the reveal.
   const skip = useCallback(() => {
-    stop(); deliberateStop.current = true;
+    stop(); skippedHops.current = hops;
     const h = holdAt(hops);
     const n = h >= 0 ? h + 1 : hops.length;
     at.current = n; paused.current = h >= 0;
@@ -117,12 +122,12 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
   // Manual moves stop the clock before updating the same cursor the interval reads: a queued tick cannot advance
   // past the requested hop. Moving back is not an answer to a hold, but does allow choosing another one explicitly.
   const stepBack = useCallback(() => {
-    stop(); paused.current = false; deliberateStop.current = true; setPlaying(false);
+    stop(); paused.current = false; deliberateStop.current = true; skippedHops.current = null; setPlaying(false);
     at.current = Math.max(0, Math.min(at.current, hops.length) - 1);
     setRevealed(at.current);
   }, [hops.length]);
   const stepForward = useCallback(() => {
-    stop(); deliberateStop.current = true; setPlaying(false);
+    stop(); deliberateStop.current = true; skippedHops.current = null; setPlaying(false);
     if (!hops.length) return;
     if (held) { paused.current = true; return; }
     at.current = stepTo(hops, at.current, pauseRef.current);

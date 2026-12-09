@@ -266,11 +266,13 @@ export function graphWithRunHops(graph, hops, actorAliases = {}, futureEdges = f
   if (!graph) return graph;
   const steps = hops.filter((h) => h.from !== h.to && h.verdict !== "skip");
   const available = new Set(steps);
-  // h<n> wins; the remaining edges take the next unused hop on their route in run order, even when the graph is drawn in another order.
+  // A matching h<n> and endpoints wins. A conflicting h<n> stays an unjoined neutral route;
+  // otherwise remaining edges take the next unused hop on their route in run order, in any graph order.
   const joined = graph.edges.map((edge) => {
-    const byId = steps.find((h) => edge.id && `h${h.n}` === edge.id);
+    const conflictingId = edge.id && /^h\d+$/.test(edge.id) && !steps.some((h) => `h${h.n}` === edge.id && (actorAliases[h.from] || h.from) === edge.source && (actorAliases[h.to] || h.to) === edge.target);
+    const byId = steps.find((h) => edge.id && `h${h.n}` === edge.id && available.has(h) && (actorAliases[h.from] || h.from) === edge.source && (actorAliases[h.to] || h.to) === edge.target);
     const byRoute = steps.find((h) => available.has(h) && (actorAliases[h.from] || h.from) === edge.source && (actorAliases[h.to] || h.to) === edge.target);
-    const hop = byId || (futureEdges ? byRoute : byRoute || edge.hop);
+    const hop = conflictingId ? null : byId || (futureEdges ? byRoute : byRoute || edge.hop);
     if (hop) available.delete(hop);
     return futureEdges ? { ...edge, hop } : { ...edge, hop: hop || edge.hop };
   });
@@ -340,7 +342,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView
     return base;
   }, [graph, hops, actorAliases, futureEdges, cast, aliased, fitRoutes, shortHopLabels]);
   // A future edge can describe geometry, but its request/response and labels are not evidence until its hop is shown.
-  const passportGraph = futureEdges && graph ? { ...g, edges: g.edges.map((edge) => ({ ...edge, hop: shown.some((s) => s.n === edge.hop?.n) ? edge.hop : null, label: shown.some((s) => s.n === edge.hop?.n) ? edge.label : null })) } : g;
+  const passportGraph = futureEdges ? { ...g, edges: g.edges.map((edge) => ({ ...edge, hop: shown.some((s) => s.n === edge.hop?.n) ? edge.hop : null, label: shown.some((s) => s.n === edge.hop?.n) ? edge.label : null })) } : g;
   const supplied = Boolean(graph);
   const hasSuppliedPositions = g.nodes.some((n) => n.x != null && n.y != null);
   const elkKey = `${g.nodes.map((n) => n.id).join("\0")}|${pairsOf(g.edges).map((e) => `${e.source}>${e.target}`).join(" ")}`;

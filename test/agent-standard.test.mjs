@@ -98,7 +98,8 @@ test('24.kit / 25.kit: a hand-edited or missing agent-run file fails', () => {
   assert.equal(status(edited, '25.kit'), 'FAIL');
   assert.match(rows(edited, '24.kit')[0].msg, /AgentColumn\.jsx differs/);
   const old = res(lab(({ rm }) => rm('web/src/agent-run/useAgentPlacement.js')));
-  assert.match(rows(old, '24.kit')[0].msg, /useAgentPlacement\.js missing|ConsoleViews\.test\.jsx differs/);
+  assert.equal(status(old, '24.kit'), 'FAIL');
+  assert.match(rows(old, '24.kit')[0].msg, /useAgentPlacement\.js missing/);
   assert.equal(status(GOOD, '24.kit'), 'PASS');
 });
 

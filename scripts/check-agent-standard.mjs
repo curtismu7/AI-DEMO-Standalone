@@ -376,6 +376,8 @@ function kitVersionRow(check, history, lab, kitDir, kit, mark, subset) {
   const { list, missing } = history.versions(KITS[kit].pin, mark);
   if (missing) return { status: 'FAIL', check, msg: `${missing} is not in this meta checkout, so no ${kit} version can satisfy this criterion yet` };
   if (!kitDir) return { status: 'FAIL', check, msg: `no vendored ${kit} (anchor ${KITS[kit].anchors.join(' / ')} not found under web/src)` };
+  const names = subset || [...new Set(list.flatMap((v) => [...v.files.keys()]))];
+  const absent = names.filter((n) => !fs.existsSync(path.join(kitDir, n)));
   let best = null;
   for (const v of list) {
     const names = subset || [...v.files.keys()];
@@ -391,6 +393,7 @@ function kitVersionRow(check, history, lab, kitDir, kit, mark, subset) {
     if (!best || bad.length < best.bad.length) best = { at: v.at, bad };
   }
   const since = path.basename(mark);
+  if (absent.length) return { status: 'FAIL', check, where: rel(lab, kitDir), msg: `${kit} is missing pinned file(s): ${absent.map((n) => `${n} missing`).join(', ')}` };
   if (!best) return { status: 'FAIL', check, msg: `no shared ${kit} pin found since ${since}`, where: rel(lab, kitDir) };
   return { status: 'FAIL', check, where: rel(lab, kitDir),
     msg: `${kit} is not a shared version since ${since} was added: closest (${best.at}) has ${best.bad.length} file(s) off: ${best.bad.slice(0, 6).join(', ')}${best.bad.length > 6 ? ', ...' : ''}` };
