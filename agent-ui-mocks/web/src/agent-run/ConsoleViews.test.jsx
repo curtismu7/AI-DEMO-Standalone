@@ -1,6 +1,6 @@
 // Console first, then Show details opens the unchanged Agent + Evidence UI
 // (docs/specs/2026-12-08-console-then-details.md).
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import ConsoleViews, { nextConsoleStep, startConsoleViewOf } from "./ConsoleViews";
@@ -8,6 +8,7 @@ import { runProgress } from "./ConsoleFlow";
 import { AgentSlot } from "./AgentSlot";
 import AgentColumn from "./AgentColumn";
 import AgentRunLayout from "./AgentRunLayout";
+import ShellBar from "../top-menu/ShellBar";
 import TopologyView, { compactConsoleLayout, compactRouteClear, consoleLegend, consoleRoute, diagramCaption, fitConsoleRoutes, phoneLabelAt, topologyForConsole, ConsoleRouteFit } from "./TopologyView";
 import { tokensOf } from "./tokenChain";
 import { existsSync, readFileSync } from "node:fs";
@@ -150,6 +151,50 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     expect(draft.value).toBe("keep this unfinished draft");
     expect(f.onAsk).not.toHaveBeenCalled();
     expect(JSON.parse(sessionStorage.getItem("agentRun.console:/console-test/"))).toBe("console");
+  });
+
+  test("an external shell preserves its own controls and never nests its emitted destination switches", async () => {
+    function ExternalShell() {
+      const [current, setCurrent] = useState({ view: "console", extra: null });
+      const [story, setStory] = useState("demo");
+      const [locked, setLocked] = useState(false);
+      const onViewChange = useCallback((view, extra) => setCurrent({ view, extra }), []);
+      const labExtra = useMemo(() => ({ node: <button onClick={() => setLocked((v) => !v)}>Lab control {locked ? "locked" : "open"}</button>, sheet: <span>Phone lab control {locked ? "locked" : "open"}</span> }), [locked]);
+      const demoStory = { value: story, onChange: setStory, disabledReason: locked ? "Lab workflow locked Story" : undefined };
+      return <><ShellBar extra={{ node: <>{labExtra.node}{current.extra?.node}</>, sheet: <>{labExtra.sheet}{current.extra?.sheet}</> }} brand={{ mark: "CT", name: "External Console test" }} demoStory={current.view === "details" ? demoStory : undefined} />
+        <ConsoleViews externalHeader onViewChange={onViewChange} labId="/external-console/" prompts={[]} agent={<Agent turns={[]} />}
+          shellBar={{ brand: { mark: "CT", name: "External Console test" } }} layoutProps={{ onStartOver: vi.fn(), evidence: <aside>Evidence</aside> }}
+          details={(slot) => <main data-testid="unchanged-details">Unchanged details{slot}</main>} run={{ hops: [], shown: [], mode: "mock", JsonView: Json }} /> </>;
+    }
+    render(<ExternalShell />);
+    expect(document.querySelectorAll('[data-testid="shell-bar"]').length).toBe(1);
+    expect(await screen.findByRole("button", { name: "Lab control open" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    expect(screen.getByText("Phone lab control open")).toBeTruthy();
+    expect(screen.queryByTestId("story-toggle-demo")).toBeNull();
+    screen.getByTestId("extra-view-switch-sheet").focus();
+    fireEvent.click(screen.getByTestId("extra-view-switch-sheet"));
+    expect(screen.queryByTestId("menu-sheet")).toBeNull();
+    expect(screen.getByRole("button", { name: "Menu" })).toHaveFocus();
+    expect(await screen.findByTestId("unchanged-details")).toBeTruthy();
+    await screen.findByRole("button", { name: "Console view" });
+    expect(document.querySelectorAll('[data-testid="shell-bar"]').length).toBe(1);
+    expect(screen.queryByRole("button", { name: "Show details" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Console view" })).toBeTruthy();
+    fireEvent.click(screen.getByTestId("story-toggle-story"));
+    expect(screen.getByTestId("story-toggle-story")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getAllByRole("button", { name: "Lab control open" })[0]);
+    expect(screen.getByRole("button", { name: "Lab control locked" })).toBeTruthy();
+    expect(screen.getByTestId("story-toggle-story")).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByTestId("story-toggle-story")).toHaveAttribute("title", "Lab workflow locked Story");
+    expect(screen.queryByRole("button", { name: "Show details" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByTestId("extra-view-switch-sheet"));
+    expect(screen.queryByTestId("menu-sheet")).toBeNull();
+    await screen.findByRole("button", { name: "Show details" });
+    expect(screen.queryByRole("button", { name: "Console view" })).toBeNull();
+    expect(screen.queryByTestId("story-toggle-demo")).toBeNull();
+    expect(screen.getByRole("button", { name: "Lab control locked" })).toBeTruthy();
   });
 
   test("the unchanged Details page's AgentSlot receives the persistent agent AND its run layout", () => {
