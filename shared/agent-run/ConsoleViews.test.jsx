@@ -1,6 +1,6 @@
 // Console first, then Show details opens the unchanged Agent + Evidence UI
 // (docs/specs/2026-12-08-console-then-details.md).
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import ConsoleViews, { nextConsoleStep, startConsoleViewOf } from "./ConsoleViews";
@@ -1641,6 +1641,106 @@ describe("empty, error and narrow-view contracts", () => {
     expect(screen.queryByText(TOKEN)).toBeNull();
   });
 });
+describe("deferred and failed run evidence (ai-control exact-diff review)", () => {
+  test("pending evidence announces both loads and hides residual hops without claiming zero tokens", () => {
+    fixture({ run: fixtureRun({ live: { shown: hops, done: false, playing: false }, evidenceReady: false }) });
+    expect(screen.getAllByRole("status", { name: "Loading prepared evidence" })).toHaveLength(3);
+    expect(screen.queryByTestId("console-progress-status")).toBeNull();
+    expect(screen.queryByTestId("console-empty-run")).toBeNull();
+    expect(screen.queryByText(/No trace entries yet/)).toBeNull();
+    expect(screen.queryByText(/No token has been carried/)).toBeNull();
+    expect(screen.queryByLabelText("0 active tokens")).toBeNull();
+    expect(screen.getByLabelText("Active token count unavailable")).toHaveTextContent("—");
+    expect(screen.queryByTestId("tokens-empty")).toBeNull();
+    expect(screen.queryByTestId("topology-canvas")).toBeNull();
+    expect(screen.queryByText("Ask the agent")).toBeNull();
+    expect(screen.queryByText(TOKEN)).toBeNull();
+  });
+
+  test("a gateway error is named in both panels and Retry only calls the supplied evidence callback", () => {
+    const calls = [];
+    const retry = vi.fn(() => calls.push("evidence"));
+    const f = fixture({ run: fixtureRun({ live: { shown: hops, done: true, playing: false }, evidenceReady: false, error: "Gateway error: 503", retry }) });
+    const errors = screen.getAllByTestId("console-evidence-error");
+    expect(errors).toHaveLength(3);
+    expect(screen.queryByTestId("console-progress-status")).toBeNull();
+    expect(screen.queryByTestId("console-empty-run")).toBeNull();
+    for (const error of errors) expect(error).toHaveTextContent("Gateway error: 503");
+    expect(screen.queryByText(/No trace entries yet/)).toBeNull();
+    expect(screen.queryByText(/No token has been carried/)).toBeNull();
+    expect(screen.queryByTestId("tokens-empty")).toBeNull();
+    expect(screen.queryByTestId("topology-canvas")).toBeNull();
+    expect(screen.queryByText("Ask the agent")).toBeNull();
+    expect(screen.queryByText(TOKEN)).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Try evidence again" })).toHaveLength(3);
+    fireEvent.click(screen.getAllByRole("button", { name: "Try evidence again" })[0]);
+    expect(retry).toHaveBeenCalledOnce();
+    expect(calls).toEqual(["evidence"]);
+    expect(f.onAsk).not.toHaveBeenCalled();
+    expect(f.result.rerender(<ConsoleViews {...f} run={fixtureRun({ evidenceReady: false, error: new Error("Evidence failed"), retry: vi.fn() })} />)).toBeUndefined();
+    expect(screen.getAllByText(/Evidence failed/)).toHaveLength(3);
+    expect(screen.getByLabelText("Active token count unavailable")).toHaveTextContent("—");
+  });
+
+  test.each([{ evidenceReady: false }, { evidenceReady: false, error: "Evidence failed" }])("held prompts stay locked without busy when evidence is unavailable: %j", (state) => {
+    const f = fixture({ run: fixtureRun({ live: { shown: hops, held: true, done: false, playing: false }, ...state }) });
+    f.result.rerender(<ConsoleViews {...f} run={{ ...fixtureRun({ ...state, hops: [{ ...hops[hops.length - 1], verdict: "held" }], shown: [{ ...hops[hops.length - 1], verdict: "held" }] }) }} />);
+    const preset = screen.getByTestId("console-prompt-order");
+    expect(preset).toHaveAttribute("aria-disabled", "true");
+    expect(preset).toHaveAttribute("title", "Answer the pending approval before starting another run");
+    fireEvent.click(preset);
+    expect(f.onFill).not.toHaveBeenCalled();
+    expect(f.onAsk).not.toHaveBeenCalled();
+  });
+
+  test.each([{ evidenceReady: false }, { evidenceReady: false, error: "Evidence failed" }])("unavailable evidence closes trace and token dialogs without restoring stale details: %j", (state) => {
+    const f = fixture();
+    fireEvent.click(screen.getByRole("button", { name: "Pop out step 1", exact: true }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    f.result.rerender(<ConsoleViews {...f} run={fixtureRun(state)} />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    f.result.rerender(<ConsoleViews {...f} />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Pop out token 1", exact: true }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    f.result.rerender(<ConsoleViews {...f} run={fixtureRun(state)} />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    f.result.rerender(<ConsoleViews {...f} />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test("an external header publishes before passive effects and stops after removal", () => {
+    const phases = [];
+    function Probe({ external }) {
+      const probeRef = useRef(null);
+      const externalSwitches = () => screen.queryAllByRole("button", { name: "Show details" }).filter((node) => probeRef.current?.contains(node)).length;
+      const [published, setPublished] = useState(null);
+      const publish = useCallback((view) => { phases.push(`published:${view}`); setPublished(view); }, []);
+      useLayoutEffect(() => { phases.push(`layout:${externalSwitches()}`); });
+      useEffect(() => { phases.push(`passive:${externalSwitches()}`); });
+      return <><div ref={probeRef}><button type="button">{published === "console" ? "Show details" : "Console view"}</button></div>
+        <ConsoleViews externalHeader={external} onViewChange={publish} labId="/external-phase/" prompts={[]} agent={<Agent turns={[]} />}
+        layoutProps={{ onStartOver: vi.fn(), evidence: <aside>Evidence</aside> }} run={{ hops: [], shown: [], mode: "mock", JsonView: Json }} /></>;
+    }
+    const result = render(<Probe external />);
+    expect(phases[0]).toBe("published:console");
+    expect(phases.at(-1)).toBe("passive:1");
+    expect(phases.filter((p) => p.startsWith("published:"))).toEqual(["published:console"]);
+    result.rerender(<Probe external={false} />);
+    expect(phases.filter((p) => p.startsWith("published:"))).toEqual(["published:console"]);
+    expect(phases.at(-1)).toBe("passive:1");
+  });
+
+  test("legacy hop-backed records still show their revealed token count and no retry", () => {
+    const f = fixture({ run: fixtureRun({ evidenceReady: true, retry: vi.fn() }) });
+    expect(within(screen.getByRole("region", { name: "Active Tokens" })).getByLabelText("1 active tokens")).toBeTruthy();
+    expect(screen.getByTestId("topology-canvas")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try evidence again" })).toBeNull();
+    f.result.rerender(<ConsoleViews {...f} run={fixtureRun({ hops: [], shown: [], evidenceReady: true, error: "No evidence" })} />);
+    expect(screen.queryByRole("button", { name: "Try evidence again" })).toBeNull();
+  });
+});
+
 // This comparison belongs to the canonical mirror. Downstream copies are independent
 // standalones: their own pin suite checks the copied bytes against agent-run.sha256,
 // and they have no sibling shared/ source tree for this test to read.
