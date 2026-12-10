@@ -176,7 +176,7 @@ export function useEvidenceHeight(labId, panel, collapsed) {
   const key = `agentRun.console-height:${labId}:${panel}`;
   const stacked = useMediaQuery("(max-width: 1100px)");
   const short = useShortScreen();
-  const initialHeight = stacked ? 600 : short ? 300 : 340; // wide: first-screen standard keeps the prompt and Send above the fold
+  const initialHeight = stacked ? 600 : short ? 300 : 340;
   const [height, setHeight] = useState(() => {
     try { const value = Number(localStorage.getItem(key)); return value >= 200 && value <= 900 ? value : initialHeight; } catch { return initialHeight; }
   });
@@ -218,12 +218,20 @@ export function useEvidenceHeight(labId, panel, collapsed) {
   return { height, handle };
 }
 
-export function useDiagramHeight() {
-  // The compact outer canvas includes the legend and controls, not just the graph renderer.
-  const [height, setHeight] = useState(120);
+export function useDiagramHeight(labId) {
+  const key = `agentRun.console-diagram-height:${labId}`;
+  // The compact default and minimum are the actual canvas height, not an outer wrapper estimate.
+  // Saved visitor sizes still win at both desktop and phone widths.
+  const [height, setHeight] = useState(() => {
+    try { const value = Number(localStorage.getItem(key)); return value >= 120 && value <= 720 ? value : 120; } catch { return 120; }
+  });
   const stopDrag = useRef(() => {});
   useEffect(() => () => stopDrag.current(), []);
-  const resize = (next) => setHeight(Math.max(120, Math.min(720, Math.round(next))));
+  const resize = (next) => {
+    const value = Math.max(120, Math.min(720, Math.round(next)));
+    setHeight(value);
+    try { localStorage.setItem(key, String(value)); } catch { /* page only */ }
+  };
   const onKeyDown = (event) => {
     const steps = { ArrowUp: -40, ArrowDown: 40, Home: 120, End: 720 };
     if (!(event.key in steps)) return;
