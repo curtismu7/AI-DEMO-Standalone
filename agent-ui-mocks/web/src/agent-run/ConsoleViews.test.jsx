@@ -712,6 +712,19 @@ describe("Console route placement", () => {
     expect(screen.getByTestId("console-edges").textContent).toContain("h3:s-t>t-t:68");
   });
 
+  test("the teaching summary is visibly emphasized", () => {
+    const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
+    expect(css).toMatch(/\.console-summary \{[^}]*font-weight: 700;/);
+  });
+
+  test("a collapsed stacked evidence panel is 44px without inheriting its sibling's expanded height", () => {
+    const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
+    const compact = css.match(/@media \(max-width: 1100px\) \{([\s\S]*?)\n\}/)?.[1] || "";
+    expect(compact).toContain('.console-grid:not([data-seven-tracks]) > .console-collapsible[data-collapsed="true"] { height: 44px; }');
+    expect(compact).not.toContain('height: max(44px, var(--console-row-height, 44px))');
+    expect(css).toContain('.console-grid > .console-collapsible[data-collapsed="true"] { height: 44px; }');
+  });
+
   test("a desktop contract keeps the whole teaching intro compact, left aligned and independent of API height", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
     for (const [width, columns] of [[1101, 2], [1550, 4]]) {
