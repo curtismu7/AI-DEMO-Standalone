@@ -41,9 +41,11 @@
 .turn--note { display: block; font-size: var(--fs-xs); padding: var(--s-1) 0 var(--s-1) var(--s-2h); border-left: 1px solid var(--focus); overflow-wrap: anywhere; }
 
 /* ===== 1 · the agent column (from appfire-agent-governance layout.css) ===== */
+/* Only a real two-column page gets the fixed 1:2 basis; agent-only pages retain their original natural growth. */
+.agentcol { flex: 1 1 clamp(380px, 30vw, 470px); min-width: 0; max-width: 100%; max-height: calc(100dvh - 2 * var(--s-4)); display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
 /* The default Agent : Evidence ratio is 1:2. One gap is shared by two columns, so Agent loses one third of it;
    a long reply cannot grow the basis. Measured or visitor-saved widths still win below. */
-.agentcol { flex: 0 1 var(--agent-w, clamp(320px, calc((100% - var(--agent-gap, var(--s-3))) / 3), 760px)); min-width: 0; max-width: 100%; max-height: calc(100dvh - 2 * var(--s-4)); display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
+.agent-run--two-column > .agentcol { flex: 0 1 var(--agent-w, clamp(320px, calc((100% - var(--agent-gap, var(--s-3))) / 3), 760px)); }
 .agentcol__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-2h) var(--s-3); border-bottom: 1px solid var(--border); }
 .agentcol__who { margin: 0; flex: 1 1 200px; min-width: 0; font-size: var(--fs-xs); color: var(--text-body); }
 .agentcol__body { position: relative; display: flex; flex-direction: column; flex: 1 0 160px; min-height: 160px; }

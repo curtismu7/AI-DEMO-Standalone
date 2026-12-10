@@ -1,10 +1,10 @@
 # sha256 of the files apps copy unchanged into web/src/agent-run/. Re-pin in shared/agent-run: shasum -a 256 $(tail -n +2 agent-run.sha256 | sed "s/^.*  //")
-51f8b2cc220268b9f256e22b7b9cdd8a469d74661055e28cf204700de94bfcd9  agent-run.css
+aec9db9bf6f0d09583cdeaa8d34ec05c519715b1bc4b7288e57a258281809bd9  agent-run.css
 d89ef788a1ddc891478366f3e972928208324e2d4cd0cd99f9ee1ad34e6e6957  agent-run.test.jsx
-e3a90594e9442a4fdb513ca527530a54dc7bec699e5f97fad7b5a9c9c5410848  agentColumnMoves.test.jsx
+160d27c235f21683650dec261fbbbac9e61327e0bb7fbd6cf3fd50a3ac8236fc  agentColumnMoves.test.jsx
 a787935451540ec298e4b088535e95667e22144b252df399dc604b3ee02886a9  agentPlacement.js
 28abb6358c040ff6bc14bae6a7ac94674717ec9405ca8103e68f3de8c03e6b10  agentPlacement.test.jsx
-de224d52867556d07b7f02ddc845db6b53286110e86563d39997418ef4240844  AgentRunLayout.jsx
+175f58f7736309fded84c039e018ce5cfe691e513d2e7504e8436fc918eda018  AgentRunLayout.jsx
 52822d15324754ad268875ceb7e45578bfce69e456846d13531420c8e536120b  AgentSlot.jsx
 4d8a442c056d5c59b1afb84fd456623116fd080648769a00d01b8ee437923b01  Beat.jsx
 156b0cdf231d92f986677e81674da147d8dc01f9e18cfeda78612492c58f0a99  beat.test.jsx

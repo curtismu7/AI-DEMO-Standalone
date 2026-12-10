@@ -57,13 +57,13 @@ const work = () => screen.getByTestId("agent-run");
 const agentW = () => work().style.getPropertyValue("--agent-w");
 const sep = () => screen.getByRole("separator", { name: /agent column width/i });
 
-function Lab({ turns: start = [], beat, status, onSubmit = () => {}, labId, extra = {} }) {
+function Lab({ turns: start = [], beat, status, onSubmit = () => {}, labId, noEvidence = false, extra = {} }) {
   const [turns, setTurns] = useState(start);
   return (
     <AgentRunLayout labId={labId} onStartOver={() => setTurns([])}
       agent={<AgentColumn agent={agent} status={status} beat={beat} turns={turns} starter={{ title: "Hi", blurb: "Ask me" }}
         composer={{ kind: "chat", onSubmit: (t) => { onSubmit(t); setTurns((x) => [...x, { id: x.length + 1, you: t, text: `Done: ${t}` }]); } }} {...extra} />}
-      evidence={ev(status === "held" ? [H(1, { verdict: "held" })] : [])} />
+      evidence={noEvidence ? null : ev(status === "held" ? [H(1, { verdict: "held" })] : [])} />
   );
 }
 
@@ -93,6 +93,14 @@ describe("opens docked", () => {
     expect(sep()).toHaveAttribute("aria-valuenow");
     expect(sep().getAttribute("aria-valuetext")).toMatch(/pixels wide/);
   });
+  test("an agent-only docked page grows naturally and hides the column resizer", () => {
+    render(<Lab noEvidence />);
+    expect(work()).not.toHaveClass("agent-run--two-column");
+    expect(work()).not.toHaveAttribute("data-agent-sized");
+    expect(agentW()).toBe("");
+    expect(screen.getByTestId("agent-split")).toHaveAttribute("hidden");
+  });
+
   test("floating is never restored on load, but its last place is kept for the next float", () => {
     localStorage.setItem("agent-run.float:/lab/", JSON.stringify({ x: 300, y: 200, w: 400, h: 500 }));
     render(<Lab labId="/lab/" />);
