@@ -48,7 +48,10 @@ test("desktop Agent : Evidence defaults to 1:2 with a bounded Agent height; phon
   assert.match(css, /\.agentcol\s*\{[^}]*flex:\s*1\s+1\s+clamp\(380px,\s*30vw,\s*470px\)/, "agent-only keeps its natural growth");
   assert.match(css, /\.agent-run--two-column\s+>\s+\.agentcol\s*\{[^}]*flex:\s*0\s+1\s+var\(--agent-w,\s*clamp\(320px,\s*calc\(\(100% - var\(--agent-gap, var\(--s-3\)\)\) \/ 3\),\s*760px\)\)/);
   assert.match(css, /\.agent-run--two-column:has\(> \.agentcol-note\)\s*\{\s*flex-wrap:\s*wrap;/);
-  assert.match(css, /@media \(min-width: 900px\)[\s\S]*?\.work\[data-agent-place="dock"\]:not\(\.console-view\)\s+\.agentcol:not\(\.agentcol--folded\):not\(\.agentcol--floating\):not\(\.agentcol--window\)\s*\{[^}]*height:\s*min\(760px,\s*calc\(100dvh - 2 \* var\(--s-4\)\)\)/);
+  const height = css.match(/@media \(min-width: 900px\)[\s\S]*?(\.work[^\{]+)\s*\{[^}]*height:\s*min\(760px,\s*calc\(100dvh - 2 \* var\(--s-4\)\)\)/);
+  assert.ok(height, "two-column details keeps its bounded Agent height");
+  assert.match(height[1], /\.agent-run--two-column/, "a generic agent-only page keeps its intrinsic height");
+  assert.match(height[1], /\)\s+\.agentcol/, "the bounded height reaches the Agent through its placement hosts");
   assert.match(css, /@media \(max-width: 899px\) \{ \.agentcol \{ height: auto; max-height: none; \} \}/);
   assert.doesNotMatch(css, /@media \(max-width: 899px\)[^]*\.evcol\s*\{\s*order:\s*-1/, "current main keeps Agent before Evidence on a phone");
   assert.doesNotMatch(css, /clamp\(340px, 30vw, 460px\)/);

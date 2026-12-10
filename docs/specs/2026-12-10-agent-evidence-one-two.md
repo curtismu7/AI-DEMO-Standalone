@@ -1,13 +1,13 @@
 # Agent + Evidence 1:2 layout and sign-in recovery spec
 
-**Status:** rebased onto current main; publication verification in progress  **Owner:** curtismu7, 2026-12-10  **Tier:** 2
+**Status:** published layout; scoped agent-only height follow-up in publication verification  **Owner:** curtismu7, 2026-12-10  **Tier:** 2
 
 ## Goal
 On the desktop Agent + Evidence page, Evidence gets twice the Agent's default width, and Agent uses a useful viewport-height panel instead of its content alone. A prompt that needs sign-in must explain that in its reply and offer an action that opens the lab's pi.flow sign-in modal.
 
 ## Acceptance criteria
 1. With no saved width, the desktop AgentRunLayout measures its work area's content width excluding the inter-column gap and gives Agent one third, clamped to the existing 320–760px limits. At 1468px of work width with a 12px gap, Agent is 485px and Evidence receives the remaining 971px (rounding aside). Saved widths still clamp and restore normally, and Reset restores the ratio. With `evidence={null}`, the natural agent-only flex growth is unchanged: no ratio width, two-column class or usable resizer applies.
-2. An ordinary docked desktop Agent panel fills at most the viewport minus its existing edge margins. Only its transcript scrolls; the composer and approval dock remain visible. Floating, own-window and Console layouts retain their size rules. Below 900px the existing stacked Agent-before-Evidence reading order and natural height remain.
+2. An ordinary docked desktop Agent + Evidence panel fills at most the viewport minus its existing edge margins. Only its transcript scrolls; the composer and approval dock remain visible. An agent-only layout keeps its intrinsic content height; the bounded desktop height applies only when the layout supplies `.agent-run--two-column`. Floating, own-window and Console layouts retain their size rules. Below 900px the existing stacked Agent-before-Evidence reading order and natural height remain.
 3. The standard documents that a prompt sent while signed out returns an explanatory agent reply with a **Sign in** action wired to the same pi.flow modal as the header. It never silently drops the run and never introduces a redirect login. Mock may use its supported simulated sign-in.
 4. Real Chromium exercise at desktop and phone sizes, light and dark, checks empty and populated transcripts, no horizontal overflow, the composer, viewport ratio and manual resize/reset. Screenshots are inspected. Existing component/layout tests and the repository's scope-appropriate gates run sequentially because the Air is unavailable.
 
@@ -17,6 +17,10 @@ On the desktop Agent + Evidence page, Evidence gets twice the Agent's default wi
 - Short viewport: the panel stays bounded by the available viewport; its transcript takes the remaining space.
 - Signed out: the returned message and sign-in action remain keyboard-accessible; no automatic retry occurs after authentication.
 - Floating or own-window Agent: existing explicit dimension and viewport bounds win.
+
+## Current-main follow-up review (2026-12-10)
+
+After #1283 merged, a final exact-diff review found that its desktop height selector also set the card's explicit height on agent-only layouts. This follow-up limits the rule to the `.agentcol` under `.work.agent-run--two-column` (through the layout's existing placement hosts), preserving intrinsic agent-only height without changing floating, own-window, Console, phone, resize or ratio behavior. The mirror pins and selector contract are regenerated with the scoped CSS. Verification covers the selector red against the published broad selector and green after scoping, with DOM-shape-specific Chromium CSS measurements kept separate from application browser proof.
 
 ## Out of scope
 No lab re-vendor, submodule pin, deployment, live tenant/Recognize/PingOne call, new sign-in client, automatic replay after sign-in, or change to Console's independent grid.
