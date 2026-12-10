@@ -589,7 +589,7 @@ describe("Topology calls", () => {
     const graph = graphWithRunHops({ nodes: [{ id: "app", label: "ID-JAG Runner (this app)", group: "app" }, { id: "as1", label: "PingFederate · IdP", group: "as1" }], edges: [{ source: "app", target: "as1" }] }, calls);
     expect(graph.nodes.map((node) => node.id)).toEqual(["app", "as1", "bff", "idp"]);
     expect(graph.nodes[0]).toEqual({ id: "app", label: "ID-JAG Runner (this app)", group: "app" });
-    expect(graph.edges.map((edge) => edge.hop?.n)).toEqual([1, 2, 3, 4]);
+    expect(graph.edges.map((edge) => edge.hop?.n)).toEqual(["default-0", 1, 2, 3, 4]);
     expect(graph.edges.at(-1).hop.verdict).toBe("deny");
   });
   test("an unmatched actor is added for evidence instead of hiding its route", () => {
