@@ -348,7 +348,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
     const isCurrent = () => sequence === fitSequence.current && key === routeKey.current && expectedPaths === routeCount.current;
     return (async () => {
       if (suppliedGraph) {
-        const fitted = await compactSuppliedGraph(flow, canvasRoot.current, { ...options, isCurrent, shrink: !phone });
+        const fitted = await compactSuppliedGraph(flow, canvasRoot.current, { ...options, isCurrent, shrink: true });
         if (!fitted && !reflow && phone && isCurrent()) setReflow(true);
         if (fitted && isCurrent()) fittedRouteKey.current = key;
         return fitted;
@@ -625,8 +625,10 @@ export const CONSOLE_FIT_ZOOM = 0.742;
 export async function compactSuppliedGraph(flow, root, options = {}) {
   if (options.isCurrent && !options.isCurrent()) return false;
   const { viewport, fits = true } = suppliedViewport(flow, root, options.shrink);
-  if (!viewport) return false;
+  if (!viewport) { if (root) root.dataset.fit = "false"; return false; }
+  // An unfitted canvas still needs its readable, pannable starting window.
   await flow.setViewport(viewport, { duration: options.duration ?? 0 });
+  if (!fits) { root.dataset.fit = "false"; return false; }
   const actual = flow.getViewport();
   const fonts = [...root.querySelectorAll(".react-flow__node .tp-node__name, .react-flow__node .tp-node__sub, .dk-label")].filter((text) => text.textContent.trim()).map((text) => Number.parseFloat(getComputedStyle(text).fontSize)).filter(Number.isFinite);
   if (fonts.some((font) => font * viewport.zoom < 13 - 0.00001)) { root.dataset.fit = "false"; return false; }
@@ -697,7 +699,12 @@ const zoomCap = (root) => Math.min(1, Number(root.dataset.maxZoom) || Number(roo
 
 function suppliedViewport(flow, root, shrink = false) {
   if (!root || !root.clientWidth || !root.clientHeight) return {};
-  const rootRect = root.getBoundingClientRect();
+  // The outer Console reserves its bottom guide in CSS. React Flow itself can
+  // extend beyond that wrapper, so containment belongs to the painted pane.
+  const viewportRoot = root.querySelector(".react-flow") || root;
+  const rootRect = viewportRoot.getBoundingClientRect();
+  const width = viewportRoot.clientWidth || root.clientWidth;
+  const height = viewportRoot.clientHeight || root.clientHeight;
   const { x, y, zoom } = flow.getViewport();
   const compass = 28;
   // The overlay legend and fit control must not sit on top of an actor. Include
@@ -707,7 +714,7 @@ function suppliedViewport(flow, root, shrink = false) {
   const reservations = [...root.parentElement?.querySelectorAll(".console-flow-legend, .react-flow__controls, .tp-reset-panel, .console-empty") || []].map((control) => {
     const b = control.getBoundingClientRect();
     return { left: b.left - rootRect.left, right: b.right - rootRect.left, top: b.top - rootRect.top, bottom: b.bottom - rootRect.top };
-  }).filter((b) => b.right > b.left && b.bottom > b.top && b.right > 0 && b.bottom > 0 && b.left < root.clientWidth && b.top < root.clientHeight);
+  }).filter((b) => b.right > b.left && b.bottom > b.top && b.right > 0 && b.bottom > 0 && b.left < root.clientWidth && b.top < height);
   for (const reserved of reservations) Object.assign(reserved, { left: reserved.left - 12, right: reserved.right + 12, top: reserved.top - 12, bottom: reserved.bottom + 12 });
   const boxes = [...root.querySelectorAll(".react-flow__node, .dk-label")].map((label) => {
     const b = label.getBoundingClientRect();
@@ -717,10 +724,10 @@ function suppliedViewport(flow, root, shrink = false) {
   // Arrows arc above and below the actors, so they count toward the graph's extent. Their bounding rectangles are not
   // painted surfaces, so they take no part in the control-overlap tests below. getBBox is already graph geometry.
   const routes = [...root.querySelectorAll(".react-flow__edge-path")].map(pathGeometry).filter((b) => b && (b.width || b.height));
-  const width = root.clientWidth;
-  const height = root.clientHeight - compass;
-  // Labels, as well as actors, stay inside the usable area above the compass.
-  const bottom = root.clientHeight - compass;
+  // Unlike the flow-specific fitter, supplied fitting also allows short arcs to
+  // be panned out of view; its true-fit path must still contain the whole artwork.
+  const usableHeight = height - compass;
+  const bottom = usableHeight;
   // A small overlay control is not a graph actor: preserve the actual actor font
   // instead of subtracting compass margins from every edge as well.
   const textFonts = [...root.querySelectorAll(".react-flow__node .tp-node__name, .react-flow__node .tp-node__sub, .dk-label")].filter((text) => text.textContent.trim()).map((text) => Number.parseFloat(getComputedStyle(text).fontSize)).filter(Number.isFinite);
@@ -735,7 +742,7 @@ function suppliedViewport(flow, root, shrink = false) {
   const scaleY = height / Math.max(1, maxY - minY);
   let nextZoom = Math.max(fitFloor, Math.min(cap, scaleX, scaleY));
   let xOffset = (width - (maxX - minX) * nextZoom) / 2 - minX * nextZoom;
-  let yOffset = (root.clientHeight - (maxY - minY) * nextZoom) / 2 - minY * nextZoom;
+  let yOffset = (height - (maxY - minY) * nextZoom) / 2 - minY * nextZoom;
   const inside = (b) => !(b.x * nextZoom + xOffset < 0 || (b.x + b.width) * nextZoom + xOffset > width || b.y * nextZoom + yOffset < 0 || (b.y + b.height) * nextZoom + yOffset > bottom);
   const overlaps = (b, reserved) => {
     if (!inside(b)) return false;
@@ -768,7 +775,7 @@ function suppliedViewport(flow, root, shrink = false) {
         const bLeft = b.x * nextZoom + xOffset, bTop = b.y * nextZoom + yOffset;
         return aLeft < bLeft + b.width * nextZoom && aLeft + a.width * nextZoom > bLeft && aTop < bTop + b.height * nextZoom && aTop + a.height * nextZoom > bTop;
       }))) continue;
-      const nextCost = Math.abs(nextX - ((width - (maxX - minX) * nextZoom) / 2 - minX * nextZoom)) + Math.abs(nextY - ((root.clientHeight - (maxY - minY) * nextZoom) / 2 - minY * nextZoom));
+      const nextCost = Math.abs(nextX - ((width - (maxX - minX) * nextZoom) / 2 - minX * nextZoom)) + Math.abs(nextY - ((height - (maxY - minY) * nextZoom) / 2 - minY * nextZoom));
       if (nextCost < cost) { best = { x: nextX, y: nextY, zoom: nextZoom }; cost = nextCost; }
     }
     return best;
@@ -782,7 +789,7 @@ function suppliedViewport(flow, root, shrink = false) {
     for (let zoom = nextZoom * 0.95; zoom >= minimum; zoom = Math.max(minimum, zoom * 0.95)) {
       nextZoom = zoom;
       xOffset = (width - (maxX - minX) * zoom) / 2 - minX * zoom;
-      yOffset = (root.clientHeight - (maxY - minY) * zoom) / 2 - minY * zoom;
+      yOffset = (height - (maxY - minY) * zoom) / 2 - minY * zoom;
       viewport = clear(xCandidate(xOffset), yCandidate(yOffset));
       if (viewport) break;
       if (zoom === minimum) break;
@@ -790,19 +797,24 @@ function suppliedViewport(flow, root, shrink = false) {
   }
   return viewport;
   };
-  // A canvas too short for the arcs at a readable size keeps the actors and captions fitted, as before.
-  let viewport = fitExtent([...boxes, ...routes]) || (routes.length ? fitExtent(boxes) : null);
+  // A canvas too short for the arcs at a readable size still reserves the empty
+  // state and other overlays around its actor-only, pannable fallback.
+  const complete = fitExtent([...boxes, ...routes]);
+  const actors = fitExtent(boxes);
+  let viewport = complete || (routes.length ? actors : null);
+  if (!complete && viewport) return { viewport, fits: false };
   if (!viewport && shrink) {
-    // Too short for a readable fit: show the whole graph small rather than keep an old (possibly 2x, panned) view.
-    const all = [...boxes, ...routes];
+    // A complete readable route fit is impossible in this short canvas. Prefer
+    // the readable actor window; nothing below may report that as a complete fit.
+    const all = boxes.filter((box) => !box.actor || box.width <= width && box.height <= height);
     const x = Math.min(...all.map((b) => b.x)), y = Math.min(...all.map((b) => b.y));
     const rect = { x, y, width: Math.max(...all.map((b) => b.x + b.width)) - x, height: Math.max(...all.map((b) => b.y + b.height)) - y };
     // React Flow's default minimum zoom (0.5) can reject a getViewportForBounds result below it.
     // Compute the tiny-canvas fallback at the same zoom this component also exposes through minZoom.
     const minZoom = 0.2;
-    const bounded = getViewportForBounds(rect, width, root.clientHeight, minZoom, 1, 0.05);
+    const bounded = getViewportForBounds(rect, width, height, minZoom, 1, 0.05);
     const nextZoom = Math.max(fitFloor, Math.min(1, bounded.zoom));
-    const viewport = getViewportForBounds(rect, width, root.clientHeight, nextZoom, nextZoom, 0.05);
+    const viewport = getViewportForBounds(rect, width, height, nextZoom, nextZoom, 0.05);
     return { viewport, fits: false };
   }
   if (!viewport) return {};
@@ -929,7 +941,7 @@ function routeViewport(flow, root, svgBoxes, options) {
       const candidates = [];
       for (const y of headerYs) {
         const candidate = { x: centeredX, y, zoom: 1 };
-        if (actors.every((actor) => actorContained(actor, candidate)) && !actors.some((actor) => controls.some((control) => actorOverlap(actor, control, candidate)))) candidates.push(candidate);
+        if (actors.every((actor) => actorContained(actor, candidate)) && readableFonts(root, candidate.zoom) && !collidingActors(actors, candidate) && !actors.some((actor) => controls.some((control) => actorOverlap(actor, control, candidate)))) candidates.push(candidate);
       }
       candidates.sort((a,b) => Math.abs(a.y-centeredY)-Math.abs(b.y-centeredY));
       if (candidates[0]) return { viewport: candidates[0], fits: false };

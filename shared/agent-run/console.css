@@ -459,14 +459,22 @@
   .console-diagram__canvas { margin-bottom: 34px; }
   /* No graph means no canvas controls: keep the explanation in the compact row. */
   .console-diagram__canvas[data-compact-idle="true"] { margin-bottom: 0; }
-  .console-diagram__canvas:has(.console-flow-legend[open]) { margin-bottom: 110px; }
+  /* A supplied neutral graph already fills the 200px actor pane at readable
+     text sizes. Put its evidence explanation below the external phone controls,
+     never across the lower actors' descriptions. */
+  .console-diagram__canvas[data-empty="true"]:not([data-compact-idle="true"]) { margin-bottom: 86px; }
+  .console-diagram__canvas[data-empty="true"]:not([data-compact-idle="true"]) > .console-empty { top: calc(100% + 32px); right: 0; bottom: auto; left: 0; }
+  .console-diagram__canvas:has(.console-flow-legend[open]) { margin-bottom: 150px; }
+  .console-diagram__canvas[data-empty="true"]:not([data-compact-idle="true"]):has(.console-flow-legend[open]) { margin-bottom: 198px; }
+  .console-diagram__canvas[data-empty="true"]:not([data-compact-idle="true"]):has(.console-flow-legend[open]) > .console-empty { top: calc(100% + 118px); }
   .console-flow-legend, .console-flow-reset { position: absolute; z-index: 3; top: 100%; }
-  .console-flow-legend { left: 0; max-width: calc(100% - 130px); }
+  .console-flow-legend { top: calc(100% + 32px); left: 0; max-width: 100%; }
   .console-diagram__canvas > .console-flow-guide { top: 100%; bottom: auto; height: 30px; padding: 2px 0; }
   .console-diagram__canvas > .console-flow-guide .console-flow-legend { position: static; }
   .console-diagram__canvas > .console-flow-guide .console-flow-reset { position: static; top: auto; margin: 0; }
   .console-diagram__canvas > .console-flow-guide button { min-height: 28px; }
   .console-flow-legend:not([open]) { width: auto; }
+  .console-flow-legend[open] { align-self: flex-start; }
   .console-flow-reset { padding-top: 0; }
   .console-diagram__canvas[data-compact-idle="true"] { margin-bottom: 0; }
   /* At 13px, two columns of explanations are too tall to leave Send on the first screen: one column, title run into its text. */

@@ -2058,6 +2058,86 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(viewport.zoom).toBeGreaterThanOrEqual(0.85);
   });
 
+  test("a failed phone fit still applies its readable bounded viewport", async () => {
+    const root = suppliedCanvas(40);
+    const localViewport = { x: 0, y: 0, zoom: 1 };
+    const flow = { getViewport: () => localViewport, setViewport: vi.fn((next) => { Object.assign(localViewport, next); return Promise.resolve(true); }) };
+    expect(await compactSuppliedGraph(flow, root, { shrink: true })).toBe(false);
+    expect(root.dataset.fit).toBe("false");
+    expect(flow.setViewport).toHaveBeenCalledTimes(1);
+    expect(flow.setViewport.mock.calls[0][0].zoom).toBeGreaterThanOrEqual(0.85);
+    root.remove();
+  });
+
+  test("a compact-phone shrink replaces the stale tall viewport without clipping actor text", async () => {
+    const root = document.createElement("div");
+    Object.defineProperties(root, { clientWidth: { value: 530 }, clientHeight: { value: 240 } });
+    root.getBoundingClientRect = () => ({ left: 0, top: 0, width: 530, height: 240 });
+    const pane = document.createElement("div"); pane.className = "react-flow";
+    Object.defineProperties(pane, { clientWidth: { value: 530 }, clientHeight: { value: 200 } });
+    pane.getBoundingClientRect = () => ({ left: 0, top: 0, width: 530, height: 200 }); root.append(pane);
+    const initial = { x: 110, y: 262.588, zoom: 1 };
+    // Reflow has committed the actual two-column phone geometry. The measured
+    // pane is 200px high; the stale 720px vertical centre must not survive it.
+    const boxes = [[0, 0], [140, 0], [140, 108], [0, 108]];
+    for (const [x, y] of boxes) {
+      const node = document.createElement("div"); node.className = "react-flow__node";
+      const name = document.createElement("span"); name.className = "tp-node__name"; name.style.fontSize = "13px"; name.textContent = "Actor"; node.append(name);
+      node.getBoundingClientRect = () => ({ left: x * initial.zoom + initial.x, top: y * initial.zoom + initial.y, width: 140, height: 70 }); root.append(node);
+    }
+    const route = document.createElementNS("http://www.w3.org/2000/svg", "path"); route.classList.add("react-flow__edge-path");
+    route.getBBox = () => ({ x: 0, y: -100, width: 280, height: 308 }); root.append(route);
+    const flow = { getViewport: () => initial, setViewport: vi.fn((next) => { Object.assign(initial, next); return Promise.resolve(true); }) };
+    expect(await compactSuppliedGraph(flow, root, { shrink: true })).toBe(false);
+    expect(root.dataset.fit).toBe("false");
+    for (const [x, y] of boxes) {
+      expect(x + initial.x).toBeGreaterThanOrEqual(0);
+      expect(x + 140 + initial.x).toBeLessThanOrEqual(530);
+      expect(y + initial.y).toBeGreaterThanOrEqual(0);
+      expect(y + 70 + initial.y).toBeLessThanOrEqual(200);
+    }
+    expect(initial.zoom).toBe(1);
+    root.remove();
+  });
+
+  test("a pannable supplied canvas applies the same overlay reservations before and after reflow", async () => {
+    const root = document.createElement("div");
+    Object.defineProperties(root, { clientWidth: { value: 530 }, clientHeight: { value: 234 } });
+    root.getBoundingClientRect = () => ({ left: 0, top: 0, width: 530, height: 200 });
+    const pane = document.createElement("div"); pane.className = "react-flow";
+    Object.defineProperties(pane, { clientWidth: { value: 530 }, clientHeight: { value: 200 } });
+    pane.getBoundingClientRect = () => ({ left: 0, top: 0, width: 530, height: 200 }); root.append(pane);
+    const initial = { x: 110, y: 262.588, zoom: 1 };
+    const boxes = [[0, 0], [140, 0], [140, 108], [0, 108]];
+    for (const [x, y] of boxes) {
+      const node = document.createElement("div"); node.className = "react-flow__node";
+      const name = document.createElement("span"); name.className = "tp-node__name"; name.style.fontSize = "13px"; name.textContent = "Actor"; node.append(name);
+      node.getBoundingClientRect = () => ({ left: x * initial.zoom + initial.x, top: y * initial.zoom + initial.y, width: 140, height: 70 }); root.append(node);
+    }
+    const route = document.createElementNS("http://www.w3.org/2000/svg", "path"); route.classList.add("react-flow__edge-path");
+    route.getBBox = () => ({ x: 0, y: -100, width: 280, height: 308 }); root.append(route);
+    const empty = document.createElement("p"); empty.className = "console-empty";
+    empty.getBoundingClientRect = () => ({ left: 0, top: 162, right: 530, bottom: 200 });
+    const parent = document.createElement("div"); parent.append(root, empty); document.body.append(parent);
+    const write = async () => {
+      const flow = { getViewport: () => initial, setViewport: vi.fn((next) => { Object.assign(initial, next); return Promise.resolve(true); }) };
+      expect(await compactSuppliedGraph(flow, root, { shrink: true })).toBe(false);
+      for (const [x, y] of boxes.slice(0, 2)) {
+        expect(y + initial.y).toBeGreaterThanOrEqual(0);
+        expect(y + 70 + initial.y).toBeLessThanOrEqual(150);
+      }
+      // There is no complete actor fit above this bottom caption. The pannable
+      // window still starts with an unobstructed, readable first row.
+    };
+    await write();
+    // Simulate the previous stale tall viewport after ordinary reflow has already
+    // changed the actor geometry. An explicit Fit must use the same safe window.
+    initial.x = 110; initial.y = 262.588;
+    await write();
+    expect(root.dataset.fit).toBe("false");
+    parent.remove();
+  });
+
   test("a superseded supplied-graph fit cannot report success after its viewport write", async () => {
     const root = document.createElement("div");
     Object.defineProperties(root, { clientWidth: { value: 400 }, clientHeight: { value: 240 } });
@@ -2308,6 +2388,50 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
       const bottom = top + 70 * viewport.zoom;
       expect(top >= 40 || bottom <= 0, `row ${row}, column ${column} must not hide behind the guide`).toBe(true);
     }
+    root.remove();
+  });
+
+  test("the header-label fallback cannot bypass an actor's 13px font floor", async () => {
+    const root = document.createElement("div");
+    Object.defineProperties(root, { clientWidth: { value: 560 }, clientHeight: { value: 180 } });
+    root.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    const flow = { ...rf, getViewport: () => ({ x: 0, y: 0, zoom: 1 }), setViewport: vi.fn(() => Promise.resolve(true)) };
+    const node = document.createElement("div"); node.className = "react-flow__node";
+    const name = document.createElement("span"); name.className = "tp-node__name"; name.textContent = "Actor"; name.style.fontSize = "12px"; node.append(name);
+    node.getBoundingClientRect = () => ({ left: 0, top: 0, width: 240, height: 70 }); root.append(node);
+    const label = document.createElement("div"); label.className = "dk-label"; label.textContent = "Route";
+    label.getBoundingClientRect = () => ({ left: 0, top: -24, width: 80, height: 24 }); root.append(label);
+    const guide = document.createElement("div"); guide.className = "console-flow-legend";
+    guide.getBoundingClientRect = () => ({ left: 0, top: 0, width: 560, height: 40 }); root.append(guide);
+    const route = document.createElementNS("http://www.w3.org/2000/svg", "path"); route.classList.add("react-flow__edge-path");
+    route.getBBox = () => ({ x: -500, y: -500, width: 1500, height: 1500 }); root.append(route);
+    expect(await fitConsoleRoutes(flow, root, { expectedPaths: 1 })).toBe(false);
+    expect(flow.setViewport.mock.calls.at(-1)[0].zoom * 12).toBeGreaterThanOrEqual(13);
+    root.remove();
+  });
+
+  test("a top-label fallback never prefers its overlapping actor candidate", async () => {
+    const root = document.createElement("div");
+    Object.defineProperties(root, { clientWidth: { value: 560 }, clientHeight: { value: 180 } });
+    root.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    const flow = { ...rf, getViewport: () => ({ x: 0, y: 0, zoom: 1 }), setViewport: vi.fn(() => Promise.resolve(true)) };
+    for (const x of [0, 120]) {
+      const node = document.createElement("div"); node.className = "react-flow__node";
+      const name = document.createElement("span"); name.className = "tp-node__name"; name.textContent = "Actor"; node.append(name);
+      node.getBoundingClientRect = () => ({ left: x, top: 0, width: 240, height: 70 }); root.append(node);
+    }
+    const label = document.createElement("div"); label.className = "dk-label"; label.textContent = "Route"; label.style.fontSize = "13px";
+    label.getBoundingClientRect = () => ({ left: 0, top: -24, width: 80, height: 24 }); root.append(label);
+    const guide = document.createElement("div"); guide.className = "console-flow-legend";
+    guide.getBoundingClientRect = () => ({ left: 0, top: 0, width: 560, height: 40 }); root.append(guide);
+    const route = document.createElementNS("http://www.w3.org/2000/svg", "path"); route.classList.add("react-flow__edge-path");
+    route.getBBox = () => ({ x: -500, y: -500, width: 1500, height: 1500 }); root.append(route);
+    expect(await fitConsoleRoutes(flow, root, { expectedPaths: 1 })).toBe(false);
+    const viewport = flow.setViewport.mock.calls.at(-1)[0];
+    // Uniform panning cannot separate these supplied actors. The invalid header
+    // candidate must not be returned as the preferred readable fallback.
+    expect(viewport).not.toEqual({ x: 100, y: 67, zoom: 1 });
+    expect(viewport.zoom).toBe(1);
     root.remove();
   });
 
@@ -3094,6 +3218,12 @@ describe("stacked Chat measured sizing", () => {
 describe("Console audit fixes", () => {
   const css = () => readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
   const phoneCss = () => { const all = css(); return all.slice(all.indexOf("@media (max-width: 600px) {")); };
+
+  test("a supplied phone graph's evidence caption sits below its controls instead of over the actors", () => {
+    expect(phoneCss()).toMatch(/\.console-diagram__canvas\[data-empty="true"\]:not\(\[data-compact-idle="true"\]\) \{ margin-bottom: 86px; \}/);
+    expect(phoneCss()).toMatch(/\.console-diagram__canvas\[data-empty="true"\]:not\(\[data-compact-idle="true"\]\) > \.console-empty \{ top: calc\(100% \+ 32px\); right: 0; bottom: auto; left: 0; \}/);
+    expect(phoneCss()).toMatch(/:not\(\[data-compact-idle="true"\]\):has\(\.console-flow-legend\[open\]\) \{ margin-bottom: 198px; \}/);
+  });
 
   test("no Console text is smaller than 13px", () => {
     const small = [...css().matchAll(/font(?:-size)?:\s*[^;{}]*?(\d*\.?\d+)(px|rem)/g)].filter(([, n, unit]) => Number(n) * (unit === "rem" ? 16 : 1) < 13);
