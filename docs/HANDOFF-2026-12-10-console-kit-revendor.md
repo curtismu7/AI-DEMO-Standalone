@@ -19,7 +19,7 @@ GitHub account curtismu7 only, no AI attribution, explicit staging, never force-
 ## 0. What "done" means
 
 1. For each lab in section 2: one PR from branch `chore/console-kit-1210`, with `web/src/agent-run` byte-identical to `shared/agent-run` on current main (every file in `agent-run.sha256`, plus that file).
-2. The lab's full tests and CI pass, with counts in the PR. A Console screenshot at 1600px shows prompts, then Chat, Agent activity and Token chain at 2:3:2, and the diagram's arrows inside the canvas after a reload.
+2. The lab's full tests and CI pass, with counts in the PR. A Console screenshot at 1600px shows prompts, then Chat, Agent activity and Token chain at 2:3:2, all four filling the screen to the bottom, and the diagram's arrows inside the canvas after a reload.
 3. Independent review done, status rows updated, nothing merged without the owner's `merge N`.
 
 ## 1. Rules that never bend
@@ -58,7 +58,7 @@ opencode does not load `~/.claude/CLAUDE.md` or Claude Code skills, and Claude s
 
 ## 2. The work
 
-Already done, do not touch: `privilege-a2a-anthropic-demo-LAB` (#110, #111) and `idjag-runner-LAB` (#35). `ai-control-LAB` had another session on its column widths on 2026-12-10: check its merged main before doing anything.
+Already done, do not touch: `privilege-a2a-anthropic-demo-LAB` (#110, #111, #113) and `idjag-runner-LAB` (#35, #36); both also carry the full-height kit (#1247). `ai-control-LAB` had another session on its column widths on 2026-12-10: check its merged main before doing anything.
 
 | Lab | Kit files that differed on 2026-12-10 | Note |
 |---|---|---|
@@ -110,6 +110,7 @@ Keep these in every handoff:
 - **Drafts block the merge.** The PingAir batch 2 PRs were left as drafts, so the owner's "merge N" was refused by the merge gate until each was marked ready. Mark a PR ready when it is finished.
 
 - **A handoff committed to a lab can fail that lab's attribution test.** Labs scan their tracked text for the literal attribution phrases, so a rule that quotes them fails CI (q4-targets-LAB #11, 2026-12-09). Describe the rule in other words, as rule 6 above does.
+- Picked presets now type into the box. A lab test that expects an instant fill needs a reduced-motion `matchMedia` stub, as in `shared/agent-run/ConsoleViews.test.jsx` (idjag-runner `console-flow.test.jsx`, 2026-12-10). Never change the kit copy for it.
 - Two fits exist: a lab that supplies its own graph uses `compactSuppliedGraph`; test the diagram in the lab, not only in the harness.
 - `air-test` on a loaded Air can time out single tests that pass in CI (privilege-a2a story replay, idjag-runner web tests, 2026-12-10). Re-run the one test alone before changing code.
 - `web/src/agent-run` kit default widths changed twice on 2026-12-10; copy from current `origin/main`, not from another lab.
