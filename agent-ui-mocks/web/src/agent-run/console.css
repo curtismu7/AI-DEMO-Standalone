@@ -370,7 +370,7 @@
   /* A bounded Chat owns the small transcript's scrolling; its header and Send stay
      visible after restoring a run. Match the child selector's specificity so the
      base min-height:0 cannot collapse this intentionally reserved phone Chat. */
-  .console-grid > .console-chat { height: 160px; min-height: 160px; flex: none; }
+  .console-grid > .console-chat { height: var(--console-chat-height, 200px); min-height: var(--console-chat-floor, 200px); flex: none; }
   .console-view [data-flow="console"] .agentcol { flex: 1 1 0%; min-height: 0; }
   .console-grid:not([data-seven-tracks]) > .console-prompts { order: 2; }
   .console-grid:not([data-seven-tracks]) > .console-chat { order: 1; }
