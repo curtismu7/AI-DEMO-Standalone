@@ -1,0 +1,29 @@
+# Console Agent activity sizing spec
+
+**Status:** draft   **Owner:** owner request 2026-12-10
+
+## Goal
+Give Console visitors a smaller default Agent/Chat column and independently adjustable Agent activity column, matching the narrow-column reference instead of spending most of the working row on the agent window. Correct this once in the canonical shared kit and re-vendor ID-JAG Runner without changing its run evidence.
+
+## Acceptance criteria
+1. At a 1400px-wide Console working grid with no saved sizes, the supplier column remains 260px, Agent/Chat is narrower than each evidence column, and Agent activity and Active Tokens divide the remaining space evenly.
+2. The separator between Chat and Agent activity persists an exact Chat width. The separator between Agent activity and Active Tokens persists their split. Both work by pointer and keyboard, expose accessible values, and do not change the supplier column.
+3. Existing valid saved widths win over the new default. Double-click/reset restores the new default rather than retaining an obsolete large default.
+4. A short desktop and a stacked phone retain their established minimum reading widths and existing stacked behavior; no horizontal overflow is introduced.
+5. ID-JAG Runner re-vendors only canonical merged shared-kit bytes with matching pins. Existing supplied routes, passports, reveal gating, refusal precedence and placement tests remain unchanged and green.
+6. Chromium inspection of initial and supplied run/refusal states at desktop and phone sizes in light and dark confirms the proportions and both resize interactions without signing in or calling a live PingFederate.
+
+## Unhappy paths
+- Invalid or unavailable local storage falls back to the new default and resizing still works for the mounted page.
+- A saved Chat width is clamped so both evidence panels retain their minimum widths at narrower sizes.
+- Collapsed evidence panels do not expose an enabled split control; expanding restores independent resizing.
+- No graph fit, geometry or evidence record is changed merely to adjust the column dimensions.
+
+## Out of scope
+- No changes to supplied node/edge data, geometry, graph fitting, run revelation or protocol behavior.
+- No redesign of typography, colors, panel content, Console/Details navigation or the floating Details agent.
+- No live sign-in, Acts 2–4 automation, PingFederate/tenant changes or credentials.
+- No fleet-wide re-vendor, unrelated lab restart or changes to other running containers.
+
+## Verification and publication
+Canonical shared-kit regression tests, build/tests, browser evidence and an independent exact-diff review precede publication. A separate Runner PR contains only the canonical re-vendor/pins and its verification. Deployment or submodule-pin changes require separate owner authorization; the current running lab remains available meanwhile.
