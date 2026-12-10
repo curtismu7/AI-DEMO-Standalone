@@ -9,11 +9,17 @@ import { AgentSlot } from "./AgentSlot";
 import AgentColumn from "./AgentColumn";
 import AgentRunLayout from "./AgentRunLayout";
 import ShellBar from "../top-menu/ShellBar";
+import useAutoStory from "../story/useAutoStory.js";
 import TopologyView, { compactConsoleLayout, compactRouteClear, compactSuppliedGraph, consoleLegend, consoleRoute, diagramCaption, fitConsoleRoutes, graphWithRunHops, phoneLabelAt, topologyForConsole, ConsoleRouteFit } from "./TopologyView";
 import { tokensOf } from "./tokenChain";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+vi.mock("../story/useAutoStory.js", async (load) => {
+  const mod = await load();
+  return { default: vi.fn(mod.default) };
+});
 
 const rf = vi.hoisted(() => ({ fitView: vi.fn(() => Promise.resolve(true)), setViewport: vi.fn(() => Promise.resolve(true)), getViewport: () => ({ x: 0, y: 0, zoom: 1 }), getNodes: () => [], remeasure: vi.fn() }));
 const media = vi.hoisted(() => ({ compact: false, reduced: true, short: false }));
@@ -111,7 +117,7 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
   test("Console opens first, query overrides it, and the last view is remembered per lab", () => {
     expect(startConsoleViewOf("/console-test/", undefined, "")).toBe("console");
     expect(startConsoleViewOf("/console-test/", undefined, "?details=1")).toBe("details");
-    expect(startConsoleViewOf("/console-test/", undefined, "?story=1")).toBe("details");
+    expect(startConsoleViewOf("/console-test/", undefined, "?story=1")).toBe("console");
     expect(startConsoleViewOf("/console-test/", undefined, "?story=0")).toBe("console");
     for (const search of ["?classic=1", "?full=1", "?consumer=1", "?site=1"]) expect(startConsoleViewOf("/console-test/", undefined, search)).toBe("console");
     sessionStorage.setItem("agentRun.console:/console-test/", "details");
@@ -119,7 +125,7 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     expect(startConsoleViewOf("/console-test/", undefined, "")).toBe("details");
     for (const env of ["classic", "full", "consumer", "site"]) {
       expect(startConsoleViewOf(`/query-${env}/`, env, "?details")).toBe("details");
-      expect(startConsoleViewOf(`/story-${env}/`, env, "?story=1")).toBe("details");
+      expect(startConsoleViewOf(`/story-${env}/`, env, "?story=1")).toBe("console");
       expect(startConsoleViewOf(`/console-${env}/`, "details", `?${env}`)).toBe("console");
       sessionStorage.setItem(`agentRun.console:/saved-${env}/`, "details");
       expect(startConsoleViewOf(`/saved-${env}/`, env, "")).toBe("details");
@@ -180,13 +186,13 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
   test("an external shell preserves its own controls and never nests its emitted destination switches", async () => {
     function ExternalShell() {
       const [current, setCurrent] = useState({ view: "console", extra: null });
-      const [story, setStory] = useState("demo");
       const [locked, setLocked] = useState(false);
-      const onViewChange = useCallback((view, extra) => setCurrent({ view, extra }), []);
+      const onViewChange = useCallback((view, extra, demoStory) => setCurrent({ view, extra, demoStory }), []);
       const labExtra = useMemo(() => ({ node: <button onClick={() => setLocked((v) => !v)}>Lab control {locked ? "locked" : "open"}</button>, sheet: <span>Phone lab control {locked ? "locked" : "open"}</span> }), [locked]);
-      const demoStory = { value: story, onChange: setStory, disabledReason: locked ? "Lab workflow locked Story" : undefined };
-      return <><ShellBar extra={{ node: <>{labExtra.node}{current.extra?.node}</>, sheet: <>{labExtra.sheet}{current.extra?.sheet}</> }} brand={{ mark: "CT", name: "External Console test" }} demoStory={current.view === "details" ? demoStory : undefined} />
-        <ConsoleViews externalHeader onViewChange={onViewChange} labId="/external-console/" prompts={[]} agent={<Agent turns={[]} />}
+      const demoStory = { ...current.demoStory, disabledReason: locked ? "Lab workflow locked Story" : undefined };
+      return <><ShellBar extra={{ node: <>{labExtra.node}{current.extra?.node}</>, sheet: <>{labExtra.sheet}{current.extra?.sheet}</> }} brand={{ mark: "CT", name: "External Console test" }} demoStory={demoStory} />
+        <ConsoleViews externalHeader onViewChange={onViewChange} labId="/external-console/" prompts={[{ id: "refund", text: "refund $120", outcome: "allowed" }]} agent={<Agent turns={[]} />}
+          story={{ mode: "mock", modeKnown: true, runHops: () => [], answerHold: () => {}, overrides: null }}
           shellBar={{ brand: { mark: "CT", name: "External Console test" } }} layoutProps={{ onStartOver: vi.fn(), evidence: <aside>Evidence</aside> }}
           details={(slot) => <main data-testid="unchanged-details">Unchanged details{slot}</main>} run={{ hops: [], shown: [], mode: "mock", JsonView: Json }} /> </>;
     }
@@ -195,7 +201,7 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     expect(await screen.findByRole("button", { name: "Lab control open" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     expect(screen.getByText("Phone lab control open")).toBeTruthy();
-    expect(screen.queryByTestId("story-toggle-demo")).toBeNull();
+    expect(screen.getByTestId("story-toggle-demo")).toBeInTheDocument();
     screen.getByTestId("extra-view-switch-sheet").focus();
     fireEvent.click(screen.getByTestId("extra-view-switch-sheet"));
     expect(screen.queryByTestId("menu-sheet")).toBeNull();
@@ -217,7 +223,7 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     expect(screen.queryByTestId("menu-sheet")).toBeNull();
     await screen.findByRole("button", { name: "Show details" });
     expect(screen.queryByRole("button", { name: "Console view" })).toBeNull();
-    expect(screen.queryByTestId("story-toggle-demo")).toBeNull();
+    expect(screen.getByTestId("story-toggle-demo")).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("button", { name: "Lab control locked" })).toBeTruthy();
   });
 
