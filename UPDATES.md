@@ -11,4 +11,4 @@ To clear the notice: empty the file (or delete everything after the marker) and 
 
 <!-- SHELF NOTICE BELOW — text after this marker is shown to users -->
 
-3.38: path-hosted labs can supply their explicit Shelf endpoint to the shared TopMenu. Native Docker discovery remains `/api/shelf`. Run update to pick it up.
+3.39: new lab ai-control-LAB (AI Control, formerly PingOne Privilege: fourteen features in one PingAir chat). Run update to pick it up.
