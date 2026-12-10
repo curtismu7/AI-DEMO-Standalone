@@ -1,7 +1,7 @@
 # Console first-screen and four-column regression
 
-**Status:** Tier 2 implementation  
-**Owner request:** 2026-12-10  
+**Status:** Tier 2 implementation
+**Owner request:** 2026-12-10
 **Scope:** canonical shared Console kit, its mirror, browser regression checker and documentation; no lab CSS, live Real, tenant, deployment, pin PR or merge.
 
 ## What and for whom

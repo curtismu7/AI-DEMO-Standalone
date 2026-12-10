@@ -328,7 +328,7 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     // The same persistent host matches while Console and surrenders every Chat-only
     // rule in Details; the transparent wrapper and detached controls remain covered.
     expect(compact.every((s) => s.startsWith('[data-flow="console"]') || s.startsWith(".console-view "))).toBe(true); // includes the moved host, its Chat slot, phone-sheet detach and outer Story
-    expect(selectors.filter((s) => /(^|\s)\.console-agent(?:\s|$|[:.[])/.test(s))).toEqual([".console-agent"]);
+    expect(selectors.filter((s) => /(^|\s)\.console-agent(?:\s|$|[:.[])/.test(s))).toEqual([".console-agent", ".console-view .console-chat > .ca-slot [data-flow=\"console\"] > .console-agent"]);
   });
 
   test("System dark uses the explicit Dark palette, including nested Chat and evidence", () => {
@@ -752,6 +752,11 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(css).toMatch(/\.console-diagram__canvas > \.tp-canvas \{ position: absolute; inset: 0;/);
     expect(css).toMatch(/console-flow-legend \{ position: absolute;/);
     expect(css).toMatch(/\.console-diagram > \.console-empty \{ margin: 0;/);
+    // Phone helper text shares the control reservation; it must not reserve a
+    // second 34px below the canvas and evict Send from the initial viewport.
+    expect(css).toContain('.console-diagram { position: relative; margin-bottom: 2px; }');
+    expect(css).toContain('.console-diagram__canvas[data-empty="true"] { margin-bottom: 0; }');
+    expect(css).toContain('.console-diagram__canvas[data-empty="true"] + .console-empty { position: absolute; z-index: 3; bottom: 0;');
   });
 
   test("the collapsed legend does not intercept the Reset control, while its summary still expands", () => {
@@ -1044,12 +1049,12 @@ describe("Console flow, details and adjustable working widths", () => {
     // jsdom has no layout: make this first fixture explicitly wide, like its production desktop counterpart.
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? 1180 : 0; });
     fixture();
-    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "120");
+    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "240");
     expect(document.querySelector(".console-grid").style.getPropertyValue("--console-workspace-height")).toBe("420px");
     media.compact = true;
     cleanup();
     fixture();
-    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "120");
+    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "200");
     expect(screen.getByRole("separator", { name: "Resize Agent activity height" })).toHaveAttribute("aria-valuenow", "600");
   });
 
@@ -1329,7 +1334,7 @@ describe("Console flow, details and adjustable working widths", () => {
     // No clipped overflow or fixed dock maximum: Jump to latest stays visible (#1143).
     expect(rule).not.toMatch(/(?:^|;)\s*max-height:\s*(?!none)/);
     expect(rule).not.toMatch(/(?:^|;)\s*overflow(?:-x|-y)?:\s*(?!visible)/);
-    expect(body).toMatch(/flex: 1 1 min\(10rem, 20%\)/);
+    expect(body).toMatch(/flex: 1 1 0/);
     expect(body).toMatch(/overflow-anchor: none/);
     expect(body).toMatch(/min-height: 0/);
     expect(parked).toMatch(/flex: 0 1 auto/);
@@ -1339,8 +1344,14 @@ describe("Console flow, details and adjustable working widths", () => {
     // A real content box is required: the old 0%/zero-basis tracks kept overflowing
     // unscrollable buttons across Conversation, evidence and the next phone card.
     expect(parked).not.toMatch(/flex:\s*0\s+0\s+auto/);
+    const now = css.match(/\.console-view \[data-flow="console"\] \.agentcol__now \{([^}]*)\}/)?.[1] || "";
+    expect(now).toContain("flex-wrap: nowrap");
+    expect(css).toContain('.console-view [data-flow="console"] .agentcol__now > :last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }');
+    // A receipt is supplementary content too; neither its intrinsic height nor
+    // the transcript may evict the composer from the fixed-height Chat.
+    expect(css).toContain('.console-view [data-flow="console"] .agentcol__dock > .agentcol__foot { flex: 0 1 auto; min-height: 0; max-height: 80px; overflow-y: auto;');
     const scroll = css.match(/\.console-view \[data-flow="console"\] \.agentcol__scroll \{([^}]*)\}/)?.[1] || "";
-    expect(scroll).toMatch(/flex: 1 1 auto/);
+    expect(scroll).toMatch(/flex: 1 1 0/);
     expect(scroll).toMatch(/min-height: 0/);
   });
 
@@ -1404,7 +1415,8 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(css).toContain('.console-collapsible--collapsed > .console-label > .console-collapse { width: 44px; height: 44px; margin: 0; }');
     expect(css).toMatch(/\.console-collapsible--collapsed > \.console-label > \.console-label__title,\s*\.console-collapsible--collapsed > \.console-label > \.console-label__metadata \{ display: none; \}/);
     expect(css).toContain('.console-collapsible--collapsed > .console-height-resize { display: none; }');
-    expect(css).toContain('.console-view .console-chat > .ca-slot > [data-flow="console"] { flex: 1 1 0; height: auto; min-height: 0; overflow: hidden; }');
+    expect(css).toContain('.console-view .console-chat > .ca-slot [data-flow="console"] > .console-agent { display: flex; flex: 1 1 0; min-width: 0; min-height: 0; }');
+    expect(css).toContain('.console-view .console-chat > .ca-slot [data-flow="console"] .agentcol:not(.agentcol--floating):not(.agentcol--window) { height: 100%; min-height: 0; }');
     // The duplicated full prompt-chip list must not cover panel/Chapter controls or Send.
     expect(css).toContain('.console-view [data-flow="console"] .agentcol__dock > .agentcol__foot:has(.wtt__groups, .wtt__list) { display: none; }');
     // Consumers may supply classic ungrouped Chips (ai-control) instead of Poppy's grouped
@@ -1431,24 +1443,24 @@ describe("Console flow, details and adjustable working widths", () => {
     const f = fixture();
     const agent = screen.getByTestId("one-agent");
     const height = screen.getByRole("separator", { name: "Diagram height" });
-    expect(screen.getByTestId("console-diagram-canvas").style.height).toBe("120px");
+    expect(screen.getByTestId("console-diagram-canvas").style.height).toBe("240px");
     fireEvent.keyDown(height, { key: "ArrowUp" });
-    expect(height).toHaveAttribute("aria-valuenow", "120");
+    expect(height).toHaveAttribute("aria-valuenow", "200");
     fireEvent.keyDown(height, { key: "ArrowDown" });
-    expect(height).toHaveAttribute("aria-valuenow", "160");
+    expect(height).toHaveAttribute("aria-valuenow", "240");
     fireEvent.keyDown(height, { key: "End" });
     expect(height).toHaveAttribute("aria-valuenow", "720");
     fireEvent.keyDown(height, { key: "Home" });
-    expect(height).toHaveAttribute("aria-valuenow", "120");
-    expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "120px" });
+    expect(height).toHaveAttribute("aria-valuenow", "160");
+    expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "160px" });
     fireEvent.keyDown(height, { key: "ArrowUp" });
-    expect(height).toHaveAttribute("aria-valuenow", "120");
+    expect(height).toHaveAttribute("aria-valuenow", "160");
     height.setPointerCapture = vi.fn();
     fireEvent(height, new MouseEvent("pointerdown", { bubbles: true, button: 0, clientY: 500 }));
     fireEvent(window, new MouseEvent("pointermove", { bubbles: true, clientY: 640 }));
     fireEvent.pointerUp(window, { clientY: 640 });
-    expect(height).toHaveAttribute("aria-valuenow", "260");
-    expect(screen.getByTestId("console-diagram-canvas").style.height).toBe("260px");
+    expect(height).toHaveAttribute("aria-valuenow", "300");
+    expect(screen.getByTestId("console-diagram-canvas").style.height).toBe("300px");
     for (const [name, evidenceTestId] of [["Agent activity", "console-trace-1"], ["Active Tokens", `console-token-${tokensOf(hops)[0].idx}`]]) {
       const panel = screen.getByRole("region", { name });
       fireEvent.click(within(panel).getByRole("button", { name: `Collapse ${name}` }));
@@ -2627,15 +2639,33 @@ describe("a short laptop window keeps the prompt box and Send on the first scree
   afterEach(() => { media.short = false; });
   test("on a wide, short window the working row compacts without changing the agreed diagram", () => {
     media.short = true; open();
-    expect(canvasHeight()).toBe(120);
+    expect(canvasHeight()).toBe(240);
     expect(workspaceHeight()).toBe("300px");
     expect(evidenceHeight()).toBe("300px");
   });
   test("a tall window keeps the agreed compact diagram and evidence default", () => {
     open();
-    expect(canvasHeight()).toBe(120);
+    expect(canvasHeight()).toBe(240);
     expect(workspaceHeight()).toBe("420px"); // the retained 420px panel exceeds the 340px Chat floor
     expect(evidenceHeight()).toBe("420px");
+  });
+
+  test.each([
+    { name: "a small remaining gap on a short laptop", short: true, top: 586, viewport: 900, expected: "270px" },
+    { name: "more than the old unsaved cap on a tall display", short: false, top: 500, viewport: 1600, expected: "1056px" },
+    { name: "the available bottom rather than the old Chat floor", short: false, top: 500, viewport: 900, expected: "356px" },
+  ])("unsaved evidence fills $name", ({ short, top, viewport, expected }) => {
+    media.short = short;
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? 1400 : 0; });
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function () {
+      const rect = { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {} };
+      return this.classList?.contains("console-grid") ? { ...rect, top, right: 1400, width: 1400, height: 400, y: top } : rect;
+    });
+    window.innerHeight = viewport;
+    open();
+    expect(screen.getByRole("separator", { name: "Resize Agent activity height" })).toHaveAttribute("aria-valuenow", String(viewport - top - 44));
+    expect(workspaceHeight()).toBe(expected);
+    expect(evidenceHeight()).toBe(expected);
   });
 });
 

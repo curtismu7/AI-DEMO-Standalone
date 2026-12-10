@@ -180,8 +180,8 @@ export function useEvidenceHeight(labId, panel, collapsed, fill = 0) {
   const key = `agentRun.console-height:${labId}:${panel}`;
   const stacked = useMediaQuery("(max-width: 1100px)");
   const short = useShortScreen();
-  // Owner 2026-12-09: on a taller window the unsized panels reach the bottom of the page; a saved height wins.
-  const initialHeight = stacked ? 600 : Math.min(900, Math.max(short ? 300 : 420, fill));
+  // The measured bottom gap wins for unsaved panels, below the nominal minimum and above the manual cap.
+  const initialHeight = stacked ? 600 : fill > 0 ? fill : short ? 300 : 420;
   const [saved, setSaved] = useState(() => {
     try { const value = Number(localStorage.getItem(key)); return value >= 200 && value <= 900 ? value : null; } catch { return null; }
   });
@@ -228,19 +228,20 @@ export function useEvidenceHeight(labId, panel, collapsed, fill = 0) {
 export function useDiagramHeight(labId) {
   const phone = useMediaQuery("(max-width: 1100px)");
   const key = `agentRun.console-diagram-height:${labId}`;
-  const initial = phone ? 120 : 120;
+  // Preserve the Console defaults; the existing saved 120px/manual minimum remains valid.
+  const initial = phone ? 200 : 240;
   const [height, setHeight] = useState(() => {
     try { const value = Number(localStorage.getItem(key)); return value >= 120 && value <= 720 ? value : initial; } catch { return initial; }
   });
   const stopDrag = useRef(() => {});
   useEffect(() => () => stopDrag.current(), []);
   const resize = (next) => {
-    const value = Math.max(120, Math.min(720, Math.round(next)));
+    const value = Math.max(160, Math.min(720, Math.round(next)));
     setHeight(value);
     try { localStorage.setItem(key, String(value)); } catch { /* page only */ }
   };
   const onKeyDown = (event) => {
-    const steps = { ArrowUp: -40, ArrowDown: 40, Home: 120, End: 720 };
+    const steps = { ArrowUp: -40, ArrowDown: 40, Home: 160, End: 720 };
     if (!(event.key in steps)) return;
     event.preventDefault();
     resize(event.key === "ArrowUp" || event.key === "ArrowDown" ? height + steps[event.key] : steps[event.key]);
@@ -273,7 +274,7 @@ export function useFillHeight(gridRef, active) {
     if (!active) { setFill(0); return undefined; }
     const measure = () => {
       const element = gridRef.current;
-      if (!element || !element.getBoundingClientRect().width) return; // not laid out yet
+      if (!element || !element.getBoundingClientRect().width) return; // not laid out yet; retain the last real measurement
       setFill(Math.max(0, Math.floor(window.innerHeight - (element.getBoundingClientRect().top + window.scrollY) - 44)));
     };
     measure();

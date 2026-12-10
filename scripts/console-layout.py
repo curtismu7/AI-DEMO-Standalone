@@ -17,6 +17,7 @@ import tempfile
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
 from urllib.parse import urlsplit, urlunsplit
 
+
 MEASURE = """() => {
   const box = (selector) => {
     const element = document.querySelector(selector);
@@ -35,6 +36,11 @@ MEASURE = """() => {
     page: { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight,
       scrollX, scrollY },
     diagram: box('[data-testid="console-diagram-canvas"]'),
+    emptyDiagram: box('[data-testid="console-diagram-canvas"][data-empty="true"]'),
+    diagramBlock: box('.console-diagram'),
+    diagramBorderBottom: parseFloat(getComputedStyle(document.querySelector('.console-diagram')).borderBottomWidth),
+    diagramResize: box('.console-diagram__resize'),
+    emptyHelp: box('[data-testid="console-empty-run"]'),
     grid: box('.console-grid'),
     prompts: box('.console-prompts'), chat: box('.console-chat'),
     activity: box('.console-trace'), tokens: box('.console-tokens'),
@@ -60,7 +66,8 @@ def inspect(page, case, checks, *, phone=False):
     def record(check, passed, detail):
         checks.append(Result(case, check, bool(passed), str(detail)))
     inside = lambda box, outer: box and box["left"] >= outer["left"] - 0.5 and box["right"] <= outer["right"] + 0.5 and box["top"] >= outer["top"] - 0.5 and box["bottom"] <= outer["bottom"] + 0.5
-    visible = all(inside(box, {"left": 0, "right": data["viewport"]["width"], "top": 0, "bottom": data["viewport"]["height"]})
+    viewport = {"left": 0, "right": data["viewport"]["width"], "top": 0, "bottom": data["viewport"]["height"]}
+    visible = all(inside(box, viewport)
                   for box in (data["composer"], data["send"]))
     record("whole composer and Send are inside the initial viewport", visible,
            {"composer": data["composer"], "send": data["send"]})
@@ -73,6 +80,12 @@ def inspect(page, case, checks, *, phone=False):
     expected_diagram = 200 if phone else 240
     record("default diagram canvas height", abs(data["diagram"]["height"] - expected_diagram) <= 1,
            f'{data["diagram"]["height"]}px, expected {expected_diagram}px')
+    if phone and data["emptyDiagram"]:
+        padding_bottom = data["diagramBlock"]["bottom"] - data["diagramBorderBottom"]
+        reserved = {"left": data["emptyDiagram"]["left"], "right": data["emptyDiagram"]["right"],
+                    "top": padding_bottom - 38, "bottom": padding_bottom}
+        record("empty diagram helper stays inside its reserved area", inside(data["emptyHelp"], reserved),
+               {"helper": data["emptyHelp"], "reserved": reserved})
     if phone:
         record("Chat precedes secondary panels", data["stackedOrder"] == ["Chat", "Preset prompts", "Agent activity", "Active Tokens"],
                data["stackedOrder"])
@@ -80,7 +93,7 @@ def inspect(page, case, checks, *, phone=False):
         widths = [round(value, 2) for value in (data["prompts"]["width"], data["chat"]["width"],
                   data["activity"]["width"], data["tokens"]["width"])]
         record("four-panel horizontal containment", all(
-            inside(box, data["grid"])
+            box["left"] >= data["grid"]["left"] - 0.5 and box["right"] <= data["grid"]["right"] + 0.5
             for box in (data["prompts"], data["chat"], data["activity"], data["tokens"])),
             {"prompts": data["prompts"], "chat": data["chat"], "activity": data["activity"], "tokens": data["tokens"]})
         record("fixed Preset prompts width", abs(widths[0] - 260) <= 1, f"{widths[0]}px")
@@ -90,11 +103,22 @@ def inspect(page, case, checks, *, phone=False):
         # At 1280px the 300px Chat floor necessarily overtakes the nominal 0.8fr track.
         record("unsaved Chat / activity / tokens are 2:3:2 when the Chat floor does not clamp", all(abs(actual - expected) <= 0.03 for actual, expected in zip(ratios, [2, 3, 2])) if widths[1] > 300.5 else True,
                {"widths": widths, "ratios": ratios, "clamped": widths[1] <= 300.5})
-        record("unsaved working row reaches the available page bottom", abs(data["grid"]["bottom"] - (data["viewport"]["height"] - 10)) <= 2,
-               f'grid bottom {data["grid"]["bottom"]}px / expected {data["viewport"]["height"] - 10}px')
+        record("unsaved working row reaches the available page bottom", abs(data["grid"]["bottom"] - (data["viewport"]["height"] - 44)) <= 2,
+               f'grid bottom {data["grid"]["bottom"]}px / expected {data["viewport"]["height"] - 44}px')
         record("four working columns share one row", len({round(data[name]["top"], 1) for name in ("prompts", "chat", "activity", "tokens")}) == 1,
                {name: data[name]["top"] for name in ("prompts", "chat", "activity", "tokens")})
     return data
+
+
+
+def record_result(checks, case, check, passed, detail):
+    checks.append(Result(case, check, bool(passed), str(detail)))
+
+
+def operate(page, action):
+    action()
+    # React's discrete update must commit before a subsequent control/geometry lookup.
+    page.evaluate("new Promise(requestAnimationFrame)")
 
 
 def scenario_url(url, scenario):
@@ -111,98 +135,124 @@ def main():
     checks = []
     measurements = []
     browser_errors = []
+
+    def scenario(name, action):
+        try:
+            action()
+        except (PlaywrightTimeoutError, AssertionError) as error:
+            checks.append(Result(name, "browser scenario completes", False, str(error).splitlines()[0]))
+            print(f"FAIL: {name}: {error}", file=sys.stderr)
+
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
+        def viewport_case(width, height, scheme):
+            context = browser.new_context(viewport={"width": width, "height": height}, reduced_motion="reduce", color_scheme=scheme)
+            page = context.new_page()
+            page.set_default_timeout(5000)
+            page.on("pageerror", lambda error: browser_errors.append(str(error)))
+            case = f"{width}x{height}-{scheme}"
+            page.goto(scenario_url(args.url, "empty"), wait_until="networkidle")
+            # System Dark is part of the matrix; explicit Light pairs share stored widths only inside this context.
+            if scheme == "light":
+                page.get_by_test_id("menu-button" if width <= 600 else "view-menu").click()
+                page.get_by_test_id("sheet-theme-light" if width <= 600 else "view-theme-light").click()
+            measurements.append({"case": case, "initial": inspect(page, case, checks, phone=width <= 1100)})
+            if width <= 600 and page.get_by_test_id("menu-button").get_attribute("aria-expanded") == "false":
+                page.get_by_test_id("menu-button").click()
+            (page.get_by_test_id("reset") if width > 600 else page.get_by_test_id("sheet-reset")).click()
+            page.wait_for_function("document.querySelector('[data-testid=\"console-empty-run\"]')")
+            measurements.append({"case": case, "reset": inspect(page, case + " after Reset", checks, phone=width <= 1100)})
+            page.screenshot(path=args.out / f"{case}-initial.png", full_page=True)
+            if width == 1280 and scheme == "light":
+                page.get_by_test_id("console-prompt-bal").click()
+                page.wait_for_function("document.querySelector('[data-testid=\"composer-input\"]').value === \"Show Alex's account balance\"")
+                checks.append(Result("preset typing", "preset fills the real composer before sending", page.evaluate("document.querySelectorAll('.turn__said').length") == 0, "600ms reduced-motion fill completed without an early send"))
+                page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+                page.get_by_test_id("composer-send").click()
+                page.wait_for_function("document.querySelectorAll('.console-trace__list > li').length > 0")
+                page.evaluate("window.scrollTo(0, 0)")
+                inspect(page, "completed preset run", checks)
+                page.screenshot(path=args.out / "1280x800-completed.png", full_page=True)
+            context.close()
+
         for width, height in ((1280, 800), (1600, 1000), (2400, 1200), (375, 812)):
             for scheme in (["light", "dark"] if width in (1280, 375) else ["light"]):
-                context = browser.new_context(viewport={"width": width, "height": height}, reduced_motion="reduce", color_scheme=scheme)
-                page = context.new_page()
-                page.set_default_timeout(5000)
-                page.on("pageerror", lambda error: browser_errors.append(str(error)))
-                case = f"{width}x{height}-{scheme}"
-                page.goto(scenario_url(args.url, "empty"), wait_until="networkidle")
-                # System Dark is part of the matrix; explicit Light pairs share stored widths only inside this context.
-                if scheme == "light":
-                    page.get_by_test_id("menu-button" if width <= 600 else "view-menu").click()
-                    page.get_by_test_id("sheet-theme-light" if width <= 600 else "view-theme-light").click()
-                measurements.append({"case": case, "initial": inspect(page, case, checks, phone=width <= 1100)})
-                if width <= 600:
-                    page.get_by_test_id("menu-button").click()
-                (page.get_by_test_id("reset") if width > 600 else page.get_by_test_id("sheet-reset")).click()
-                page.wait_for_function("document.querySelector('[data-testid=\"console-empty-run\"]')")
-                measurements.append({"case": case, "reset": inspect(page, case + " after Reset", checks, phone=width <= 1100)})
-                page.screenshot(path=args.out / f"{case}-initial.png", full_page=True)
-                if width == 1280 and scheme == "light":
-                    page.get_by_test_id("console-prompt-bal").click()
-                    page.wait_for_function("document.querySelector('[data-testid=\"composer-input\"]').value === \"Show Alex's account balance\"")
-                    checks.append(Result("preset typing", "preset fills the real composer before sending", page.evaluate("document.querySelectorAll('.turn__said').length") == 0, "600ms reduced-motion fill completed without an early send"))
-                    page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
-                    page.get_by_test_id("composer-send").click()
-                    page.wait_for_function("document.querySelectorAll('.console-trace__list > li').length > 0")
-                    page.evaluate("window.scrollTo(0, 0)")
-                    inspect(page, "completed preset run", checks)
-                    page.screenshot(path=args.out / "1280x800-completed.png", full_page=True)
-                context.close()
+                scenario(f"{width}x{height}-{scheme}", lambda w=width, h=height, s=scheme: viewport_case(w, h, s))
         # Manual dimensions survive reload; the built-in resizers restore unsaved defaults.
-        context = browser.new_context(viewport={"width": 1600, "height": 1000}, reduced_motion="reduce")
-        page = context.new_page()
-        page.on("pageerror", lambda error: browser_errors.append(str(error)))
-        page.goto(scenario_url(args.url, "empty"), wait_until="networkidle")
-        page.get_by_role("separator", name="Resize Chat and Agent activity", exact=True).focus()
-        page.keyboard.press("ArrowRight")
-        page.reload(wait_until="networkidle")
-        checks.append(Result("saved width", "manual Chat width survives reload", page.get_by_role("separator", name="Resize Chat and Agent activity", exact=True).get_attribute("aria-valuenow") != "300", page.get_by_role("separator", name="Resize Chat and Agent activity", exact=True).get_attribute("aria-valuenow")))
-        page.get_by_role("separator", name="Resize Chat and Agent activity", exact=True).dblclick()
-        inspect(page, "Chat width double-click Reset", checks)
-        page.get_by_role("button", name="Collapse Agent activity", exact=True).click()
-        checks.append(Result("collapse", "Agent activity collapses without removing Chat", page.locator(".console-trace").get_attribute("data-collapsed") == "true" and page.locator(".console-chat").is_visible(), page.locator(".console-trace").get_attribute("data-collapsed")))
-        page.get_by_role("button", name="Expand Agent activity", exact=True).click()
-        inspect(page, "expanded evidence", checks)
-        page.get_by_test_id("extra-view-switch").click()
-        page.get_by_role("button", name="Console view", exact=True).click()
-        inspect(page, "Details and back", checks)
-        context.close()
-        context = browser.new_context(viewport={"width": 1280, "height": 800}, reduced_motion="reduce")
-        page = context.new_page()
-        page.on("pageerror", lambda error: browser_errors.append(str(error)))
-        page.goto(args.url, wait_until="networkidle")
-        page.get_by_test_id("view-menu").click()
-        page.get_by_test_id("view-theme-light").click()
-        light = inspect(page, "explicit Light", checks)
-        page.screenshot(path=args.out / "1280x800-light.png", full_page=True)
-        page.get_by_test_id("view-menu").click()
-        page.get_by_test_id("view-theme-dark").click()
-        page.wait_for_function("getComputedStyle(document.querySelector('.console-view')).backgroundColor === 'rgb(11, 34, 56)'")
-        dark = inspect(page, "explicit Dark", checks)
-        page.screenshot(path=args.out / "1280x800-dark.png", full_page=True)
-        checks.append(Result("theme toggle", "Light and Dark change the rendered palette",
-                             light["theme"] == "light" and dark["theme"] == "dark" and light["background"] != dark["background"],
-                             {"light": light["background"], "dark": dark["background"]}))
-        context.close()
-        # The same theme control must work from the phone Menu and preserve first-screen chat.
-        context = browser.new_context(viewport={"width": 375, "height": 812}, reduced_motion="reduce")
-        page = context.new_page()
-        page.on("pageerror", lambda error: browser_errors.append(str(error)))
-        page.goto(scenario_url(args.url, "empty"), wait_until="networkidle")
-        page.get_by_test_id("menu-button").click()
-        page.get_by_test_id("sheet-theme-dark").click()
-        page.get_by_test_id("menu-button").click()
-        page.wait_for_function("getComputedStyle(document.querySelector('.console-view')).backgroundColor === 'rgb(11, 34, 56)'")
-        inspect(page, "phone explicit Dark", checks, phone=True)
-        page.screenshot(path=args.out / "375x812-dark.png", full_page=True)
-        context.close()
+        def interactions():
+            context = browser.new_context(viewport={"width": 1600, "height": 1000}, reduced_motion="reduce")
+            page = context.new_page()
+            page.on("pageerror", lambda error: browser_errors.append(str(error)))
+            page.goto(scenario_url(args.url, "empty"), wait_until="networkidle")
+            page.get_by_role("separator", name="Resize Chat and Agent activity", exact=True).focus()
+            page.keyboard.press("ArrowRight")
+            page.reload(wait_until="networkidle")
+            checks.append(Result("saved width", "manual Chat width survives reload", page.get_by_role("separator", name="Resize Chat and Agent activity", exact=True).get_attribute("aria-valuenow") != "300", page.get_by_role("separator", name="Resize Chat and Agent activity", exact=True).get_attribute("aria-valuenow")))
+            page.get_by_role("separator", name="Resize Chat and Agent activity", exact=True).dblclick()
+            inspect(page, "Chat width double-click Reset", checks)
+            page.get_by_role("button", name="Collapse Agent activity", exact=True).click()
+            checks.append(Result("collapse", "Agent activity collapses without removing Chat", page.locator(".console-trace").get_attribute("data-collapsed") == "true" and page.locator(".console-chat").is_visible(), page.locator(".console-trace").get_attribute("data-collapsed")))
+            page.get_by_role("button", name="Expand Agent activity", exact=True).click()
+            inspect(page, "expanded evidence", checks)
+            page.get_by_test_id("extra-view-switch").click()
+            page.get_by_role("button", name="Console view", exact=True).click()
+            inspect(page, "Details and back", checks)
+            context.close()
+        scenario("resizing, collapse and Details", interactions)
+
+        def desktop_themes():
+            context = browser.new_context(viewport={"width": 1280, "height": 800}, reduced_motion="reduce")
+            page = context.new_page()
+            page.on("pageerror", lambda error: browser_errors.append(str(error)))
+            page.goto(scenario_url(args.url, "empty"), wait_until="networkidle")
+            page.get_by_test_id("view-menu").click()
+            page.get_by_test_id("view-theme-light").click()
+            light = inspect(page, "explicit Light", checks)
+            page.screenshot(path=args.out / "1280x800-light.png", full_page=True)
+            if page.get_by_test_id("view-menu").get_attribute("aria-expanded") == "false":
+                page.get_by_test_id("view-menu").click()
+            operate(page, lambda: page.get_by_test_id("view-theme-dark").click())
+            page.wait_for_function("getComputedStyle(document.querySelector('.console-view')).backgroundColor === 'rgb(11, 34, 56)'")
+            dark = inspect(page, "explicit Dark", checks)
+            page.screenshot(path=args.out / "1280x800-dark.png", full_page=True)
+            checks.append(Result("theme toggle", "Light and Dark change the rendered palette",
+                                 light["theme"] == "light" and dark["theme"] == "dark" and light["background"] != dark["background"],
+                                 {"light": light["background"], "dark": dark["background"]}))
+            context.close()
+        scenario("desktop theme toggle", desktop_themes)
+
+        def phone_theme():
+            context = browser.new_context(viewport={"width": 375, "height": 812}, reduced_motion="reduce")
+            page = context.new_page()
+            page.on("pageerror", lambda error: browser_errors.append(str(error)))
+            page.goto(scenario_url(args.url, "empty"), wait_until="networkidle")
+            page.get_by_test_id("menu-button").click()
+            page.get_by_test_id("sheet-theme-dark").click()
+            page.get_by_test_id("menu-button").click()
+            page.wait_for_function("getComputedStyle(document.querySelector('.console-view')).backgroundColor === 'rgb(11, 34, 56)'")
+            inspect(page, "phone explicit Dark", checks, phone=True)
+            page.screenshot(path=args.out / "375x812-dark.png", full_page=True)
+            context.close()
+        scenario("phone theme toggle", phone_theme)
+
+        def stress(width, height, name):
+            context = browser.new_context(viewport={"width": width, "height": height}, reduced_motion="reduce", color_scheme="light")
+            page = context.new_page()
+            page.on("pageerror", lambda error: browser_errors.append(str(error)))
+            page.goto(scenario_url(args.url, name), wait_until="networkidle")
+            inspect(page, f"{name} {width}x{height}", checks, phone=width <= 600)
+            page.screenshot(path=args.out / f"{name}-{width}x{height}.png", full_page=True)
+            if name == "approval":
+                approve = page.get_by_test_id("beat-approve")
+                approve.evaluate("(button) => button.closest('.agentcol__beat').scrollTop = button.offsetTop")
+                checks.append(Result(f"approval {width}x{height}", "approval action is operable inside its own scroll slot", approve.is_visible(), str(approve.bounding_box())))
+                approve.click()
+                page.get_by_test_id("mock-beat-receipt").wait_for()
+                inspect(page, f"approved long request {width}x{height}", checks, phone=width <= 600)
+            context.close()
         for width, height in ((1280, 800), (375, 812)):
-            for scenario in ("history", "approval"):
-                context = browser.new_context(viewport={"width": width, "height": height}, reduced_motion="reduce", color_scheme="light")
-                page = context.new_page()
-                page.on("pageerror", lambda error: browser_errors.append(str(error)))
-                page.goto(scenario_url(args.url, scenario), wait_until="networkidle")
-                inspect(page, f"{scenario} {width}x{height}", checks, phone=width <= 600)
-                page.screenshot(path=args.out / f"{scenario}-{width}x{height}.png", full_page=True)
-                if scenario == "approval":
-                    page.get_by_test_id("beat-approve").click()
-                    inspect(page, f"approved long request {width}x{height}", checks, phone=width <= 600)
-                context.close()
+            for name in ("history", "approval"):
+                scenario(f"{name} {width}x{height}", lambda w=width, h=height, n=name: stress(w, h, n))
         browser.close()
     failed = [check for check in checks if not check.passed]
     for check in checks:
