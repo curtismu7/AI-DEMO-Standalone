@@ -142,6 +142,8 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
   const short = useShortScreen();
   const workspaceHeight = Math.max(rowHeight, agent ? (sizing.wide ? (short ? 300 : 340) : 200) : 44);
   const diagram = useDiagramHeight(labId);
+  const compactIdle = !hops.length && !graph?.nodes?.length && !evidenceUnavailable;
+  const diagramHeight = compactIdle ? 60 : diagram.height;
   // Every advertised height is the actual canvas height; fitting owns readability at the 160px minimum.
   const [traceExpanded, setTraceExpanded] = useState(null);
   const [expanded, setExpanded] = useState(null); // { kind, id }
@@ -202,13 +204,15 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
       <ConsoleIntro intro={intro} />
       <section className="console-diagram console-card" aria-label="Request flow">
         <h2 className="console-label">How your agent works</h2>
-        {refusal && <p className="console-refusal" role="status" data-testid="console-refusal"><strong>Refused at {refusal.hop.to}</strong>: {refusal.reason}</p>}
-        {!!hops.length && !evidenceUnavailable && (() => { const p = runProgress({ hops, shown, decision: run?.decision }); return <p className="sr-only" role="status" data-testid="console-progress-status" data-state={p.state}>{p.accessible}</p>; })()}
-        <div className="console-diagram__canvas" data-testid="console-diagram-canvas" data-empty={!hops.length ? "true" : undefined} style={{ height: diagram.height }}>
+        {!!hops.length && !evidenceUnavailable && (() => { const p = runProgress({ hops, shown, decision: run?.decision }); const expectedRefusal = p.outcome === "PERMIT" && refusal; return <>
+          <p className={`console-progress console-progress--${p.state}`} role="status" data-testid="console-progress-status" data-state={p.state} data-outcome={p.outcome}><strong>Overall run: {p.state === "running" ? "In progress" : p.stateLabel}</strong><span>{p.status}</span><span className="sr-only">{p.accessible}</span></p>
+          {refusal && <p className="console-refusal" role="status" data-testid="console-refusal" data-expected={expectedRefusal ? "true" : undefined}><strong>{expectedRefusal ? "One recorded step was refused as expected; see its evidence below" : `Refused at ${refusal.hop.to}`}</strong>: {refusal.reason}</p>}
+        </>; })()}
+        <div className="console-diagram__canvas" data-testid="console-diagram-canvas" data-empty={!hops.length ? "true" : undefined} data-compact-idle={compactIdle ? "true" : undefined} style={{ height: diagramHeight }}>
           {hasDiagram && !evidenceUnavailable ? <TopologyView hops={hops} shown={shown} selected={run?.selected} onSelect={select} graph={graph} JsonView={run?.JsonView} runKey={run?.runKey} futureEdges fitRoutes poppyFlow={poppyFlow} explain={intro?.node} /> : evidenceUnavailable ? evidenceState("Reading the run’s evidence. The request flow will appear when it is ready.") : null}
+          {!hops.length && !evidenceUnavailable && <p className="console-empty" data-testid="console-empty-run">Ask the agent a question. Only the steps the run actually reports will appear here.</p>}
         </div>
-        {!hops.length && !evidenceUnavailable && <p className="console-empty" data-testid="console-empty-run">Ask the agent a question. Only the steps the run actually reports will appear here.</p>}
-        <div className="console-diagram__resize" role="separator" tabIndex={0} aria-label="Diagram height" aria-orientation="horizontal" aria-valuemin={160} aria-valuemax={720} aria-valuenow={diagram.height} aria-valuetext={`${diagram.height} pixel diagram height`} title="Drag or use arrow keys to resize the diagram" onKeyDown={diagram.onKeyDown} onPointerDown={diagram.onPointerDown}><span aria-hidden="true" /></div>
+        <div className="console-diagram__resize" role="separator" tabIndex={0} aria-label="Diagram height" aria-orientation="horizontal" aria-valuemin={160} aria-valuemax={720} aria-valuenow={diagramHeight} aria-valuetext={`${diagramHeight} pixel diagram height`} title="Drag or use arrow keys to resize the diagram" onKeyDown={diagram.onKeyDown} onPointerDown={diagram.onPointerDown}><span aria-hidden="true" /></div>
       </section>
       <section className="console-grid console-card" ref={sizing.grid} style={sizing.wide ? { gridTemplateColumns: sizing.template, "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px` } : { "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px` }} data-seven-tracks={sizing.wide ? "" : undefined} aria-label="Agent run console">
         <section className="console-prompts console-side" aria-label="Preset prompts">

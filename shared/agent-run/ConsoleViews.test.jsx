@@ -425,6 +425,20 @@ describe("Console optional props, held runs and neutral actors", () => {
     expect(screen.getByTestId("console-diagram-canvas")).toContainElement(screen.getByRole("button", { name: "Travel agent: show details" }));
   });
 
+  test("an unconfigured idle or Reset diagram uses one compact 60px actor row, without changing supplied or run sizing", () => {
+    fixture({ run: fixtureRun({ hops: [], shown: [] }) });
+    expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "60px" });
+    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "60");
+    expect(screen.queryByRole("button", { name: /show details/ })).toBeNull();
+    expect(screen.getByTestId("console-diagram-canvas")).toContainElement(screen.getByTestId("console-empty-run"));
+    cleanup();
+    fixture({ graph: { nodes: [{ id: "agent", label: "Travel agent" }], edges: [] }, run: fixtureRun({ hops: [], shown: [] }) });
+    expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "240px" });
+    cleanup();
+    fixture({ run: fixtureRun() });
+    expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "240px" });
+  });
+
   test("a supplied graph draws its neutral default before a run, after Start over and across mode changes", () => {
     const graph = {
       nodes: [{ id: "browser", label: "Customer" }, { id: "agent", label: "Travel agent" }, { id: "idp", label: "Sign-in service" }, { id: "api", label: "Trips service" }],
@@ -687,9 +701,11 @@ describe("Console route placement", () => {
   test("a desktop contract keeps the whole teaching intro compact without hiding any copy", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
     const compact = css.match(/@media \(min-width: 1101px\) \{([\s\S]*?)\n\}/)?.[1] || "";
-    expect(compact).toContain('grid-template-areas: "intro summary" "journey guide"');
+    expect(compact).toContain('grid-template-areas: "intro intro" "summary summary" "journey journey" "guide guide"');
     expect(compact).toContain("grid-template-columns: minmax(0, 1fr) minmax(300px, .75fr)");
-    expect(compact).toContain(".console-journey { grid-area: journey; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; }");
+    const wide = css.match(/@media \(min-width: 1550px\) \{([\s\S]*?)\n\}/)?.[1] || "";
+    expect(wide).toContain('grid-template-areas: "intro intro" "summary summary" "journey journey" "guide guide"');
+    expect(compact).toContain(".console-journey { grid-area: journey; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 8px; }");
     expect(compact).toContain("font-size: 24px");
     expect(compact).toContain(".console-summary, .console-api-guide { align-self: start; margin: 0; border: 0; padding: 0; }");
     expect(css).not.toMatch(/\.console-journey span\s*\{[^}]*display:\s*none/);
@@ -839,6 +855,25 @@ describe("Console flow, details and adjustable working widths", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show details" }));
   });
 
+  test("18 intact supplied hop edges group their repeated directed routes without losing trace steps", () => {
+    const repeated = Array.from({ length: 18 }, (_, i) => ({
+      n: i + 1, kind: i % 2 ? "response" : "request",
+      from: i % 2 ? "mcp" : "agent", to: i % 2 ? "agent" : "mcp",
+      verdict: "ok", title: i % 2 ? "Tool result" : "Tool call",
+    }));
+    const graph = {
+      nodes: [{ id: "agent", label: "Teaching agent" }, { id: "mcp", label: "Teaching server" }],
+      edges: repeated.map((hop) => ({ source: hop.from, target: hop.to, label: hop.title })),
+    };
+    fixture({ graph, run: fixtureRun({ hops: repeated, shown: repeated }) });
+    expect(screen.getByTestId("console-edges").textContent.split(",").filter(Boolean)).toHaveLength(2);
+    expect(screen.getAllByTestId(/^dk-label-/)).toHaveLength(2);
+    expect(screen.getByTestId("dk-label-hdefault-0")).toHaveTextContent("Tool call · steps 1, 3, 5, 7, 9, 11, 13, 15, 17");
+    expect(screen.getByTestId("dk-label-hdefault-1")).toHaveTextContent("Tool result · steps 2, 4, 6, 8, 10, 12, 14, 16, 18");
+    expect(screen.getByTestId("console-trace-18")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Teaching server: show details" })).toBeInTheDocument();
+  });
+
   test("grouped Console routes keep operation names and pending hops truthful without changing Details", () => {
     media.compact = true;
     const flow = [
@@ -897,29 +932,26 @@ describe("Console flow, details and adjustable working widths", () => {
     for (const call of calls) expect(screen.getByTestId("node-passport")).toHaveTextContent(call.title);
   });
 
-  test("a fully matching supplied graph keeps its original three edges and geometry", () => {
+  test("a fully matching supplied graph groups repeated routes around its original first edge and geometry", () => {
     const calls = [1, 2, 3].map((n) => ({ n, from: "app", to: "as1", title: `Matching record ${n}`, verdict: "ok" }));
     const graph = { nodes: [{ id: "app", label: "The protocol app" }, { id: "as1", label: "Enterprise issuer" }], edges: calls.map((hop) => ({ id: `request-${hop.n}`, source: "app", target: "as1", label: `Static ${hop.n}`, sourceHandle: "s-l", targetHandle: "t-r", sag: 70 + hop.n })) };
     const f = fixture({ graph, run: fixtureRun({ hops: calls, shown: calls }) });
-    expect(screen.getByTestId("console-edge-classes").textContent.split(",").filter(Boolean)).toHaveLength(3);
-    expect(screen.getAllByTestId(/^dk-label-/)).toHaveLength(3);
-    for (const call of calls) {
-      expect(screen.getByTestId("console-edge-classes").textContent).toContain(`request-${call.n}:`);
-      expect(screen.getByTestId("console-edges").textContent).toContain(`request-${call.n}:s-l>t-r:${70 + call.n}`);
-      expect(screen.getByTestId(`dk-label-request-${call.n}`)).toHaveTextContent(`Static ${call.n}`);
-    }
-    fireEvent.click(screen.getByTestId("dk-label-request-2"));
-    expect(f.run.onSelect).toHaveBeenCalledWith(2);
+    expect(screen.getByTestId("console-edge-classes").textContent.split(",").filter(Boolean)).toHaveLength(1);
+    expect(screen.getAllByTestId(/^dk-label-/)).toHaveLength(1);
+    expect(screen.getByTestId("console-edge-classes").textContent).toContain("request-1:");
+    expect(screen.getByTestId("console-edges").textContent).toContain("request-1:s-l>t-r:71");
+    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("Static 1 / Static 2 / Static 3 · steps 1, 2, 3");
+    for (const call of calls) expect(screen.getByTestId(`console-trace-${call.n}`)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("dk-label-request-1"));
+    expect(f.run.onSelect).toHaveBeenCalledWith(1);
     f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, selected: 2 }} />);
     fireEvent.click(screen.getByRole("button", { name: "The protocol app: show details" }));
     fireEvent.click(screen.getByTestId("passport-close-fit"));
-    for (const call of calls) {
-      expect(screen.getByTestId(`dk-label-request-${call.n}`)).toHaveTextContent(`Static ${call.n}`);
-      expect(screen.getByTestId("console-edges").textContent).toContain(`request-${call.n}:s-l>t-r:${70 + call.n}`);
-    }
+    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("Static 1 / Static 2 / Static 3 · steps 1, 2, 3");
+    expect(screen.getByTestId("console-edges").textContent).toContain("request-1:s-l>t-r:71");
     media.compact = true; media.phone = true;
     f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, selected: null }} />);
-    for (const call of calls) expect(screen.getByTestId(`dk-label-request-${call.n}`)).toHaveTextContent(`Static ${call.n}`);
+    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("Static 1 / Static 2 / Static 3 · steps 1, 2, 3");
   });
 
   test("an unmatched run route is retained beside the supplied actor names instead of disappearing", () => {
@@ -2281,6 +2313,15 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(css).toMatch(/^\.console-agent--standard \{ display: contents; \}/m);
   });
 
+  test("Sequence's root SVG paints its complete measured labels without disabling horizontal scrolling or shrinking text", () => {
+    const css = readFileSync(join(process.cwd(), "src/agent-run/agent-run.css"), "utf8");
+    expect(css).toMatch(/\.evcol__panel\[data-view="sequence"\] \.sq-svg \{ overflow: visible; \}/);
+    expect(css).not.toMatch(/\[data-view="sequence"\] \.sq-scroll \{[^}]*overflow:\s*visible/);
+    const evidence = readFileSync(join(process.cwd(), "src/evidence/evidence.css"), "utf8");
+    expect(evidence).toMatch(/\.sq-scroll \{ overflow-x: auto;/);
+    expect(evidence).toMatch(/\.sq-al \{ fill: var\(--text\); font: 600 max\(/);
+  });
+
   test("Details keeps Agent and Evidence side by side at desktop widths and its dock has no height cap", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/agent-run.css"), "utf8");
     expect(css).toMatch(/@media \(min-width: 900px\)[^{]*\{[^@]*\.work\s*\{[^}]*flex-wrap:\s*nowrap;/);
@@ -2314,7 +2355,29 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     fixture({ run: fixtureRun({ hops: expectedRefusal, shown: expectedRefusal, decision: { outcome: "PERMIT" } }) });
     expect(screen.getByTestId("console-progress-status")).toHaveAttribute("data-state", "complete");
     expect(screen.getByTestId("console-progress-status")).toHaveTextContent("Run complete · 2 of 2 steps");
+    expect(screen.getByTestId("console-progress-status")).toHaveClass("console-progress");
+    expect(screen.getByTestId("console-progress-status")).not.toHaveClass("sr-only");
+    expect(screen.getByTestId("console-progress-status")).toHaveTextContent("Overall run: Complete");
+    expect(screen.getByTestId("console-progress-status")).toHaveAttribute("data-outcome", "PERMIT");
+    expect(screen.getByTestId("console-refusal")).toHaveTextContent("One recorded step was refused as expected; see its evidence below");
     expect(screen.getByTestId("console-refusal")).toHaveTextContent("Blocked call correctly rejected");
+  });
+
+  test("the visible overall result retains running, held and overall-denied states", () => {
+    const hopsToCheck = [
+      { n: 1, from: "agent", to: "mcp", verdict: "ok", title: "First call" },
+      { n: 2, from: "mcp", to: "agent", verdict: "deny", title: "Refused reply" },
+    ];
+    fixture({ run: fixtureRun({ hops: hopsToCheck, shown: hopsToCheck.slice(0, 1), decision: { outcome: "PERMIT" } }) });
+    expect(screen.getByTestId("console-progress-status")).toHaveAttribute("data-state", "running");
+    expect(screen.getByTestId("console-progress-status")).toHaveTextContent("Overall run: In progress");
+    expect(screen.queryByTestId("console-refusal")).toBeNull();
+    cleanup();
+    fixture({ run: fixtureRun({ hops: hopsToCheck, shown: hopsToCheck, decision: { outcome: "DENY" } }) });
+    expect(screen.getByTestId("console-progress-status")).toHaveAttribute("data-state", "refused");
+    expect(screen.getByTestId("console-progress-status")).toHaveTextContent("Overall run: Refused");
+    expect(screen.getByTestId("console-progress-status")).not.toHaveTextContent("One recorded step was refused as expected");
+    expect(screen.getByTestId("console-refusal")).toHaveTextContent("Refused reply");
   });
 
   test("Console actor defaults come from the neutral actor registry, not a specific lab", () => {

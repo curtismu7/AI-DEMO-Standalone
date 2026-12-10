@@ -132,6 +132,7 @@
    the progress bar and the selected-row band use the neutral border and accent tints, not full green / red. */
 .evcol .sq-lbox { stroke-width: 3; } /* actor boxes: 3 px so the lane colour reads (owner, 2026-12-06; evidence.css) */
 .evcol .sq-life { opacity: 0.4; }
+.evcol__panel[data-view="sequence"] .sq-svg { overflow: visible; }
 .evcol .sq-prog span[data-state="done"] { background: color-mix(in oklab, var(--status-ok) 40%, var(--surface-2)); border-color: transparent; }
 .evcol .sq-prog span[data-state="on"] { background: color-mix(in oklab, var(--accent) 55%, var(--surface-2)); border-color: transparent; }
 .evcol .sq-row[data-on="true"] .sq-hit { fill: var(--surface-2); stroke: var(--border); }

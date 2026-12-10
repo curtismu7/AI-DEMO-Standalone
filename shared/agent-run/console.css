@@ -146,9 +146,14 @@
 .console-prompt[aria-disabled="true"][aria-pressed="true"] { border-color: color-mix(in srgb, var(--console-link) 45%, var(--console-border)); background: var(--console-primary-soft); color: var(--console-text); }
 .console-empty { color: var(--console-muted); margin: auto; padding: 20px 4px; line-height: 1.5; overflow-wrap: anywhere; }
 .console-diagram > .console-empty { margin: 0; padding: 4px; font-size: 0.8125rem; text-align: center; }
-.console-refusal { background: var(--console-guard-soft); color: var(--console-guard); padding: 7px 10px; margin: 8px 0 0; border: 1px solid var(--console-guard); border-radius: 6px; line-height: 1.5; overflow-wrap: anywhere; }
-/* Run progress remains derived and announced, without a second visual completion strip. */
-/* Request-flow progress stays neutral. Actor and route colours are drawn by React Flow. */
+.console-progress { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0 0 8px; padding: 7px 10px; border: 1px solid var(--console-border); border-radius: 6px; background: var(--console-page); line-height: 1.4; }
+.console-progress > span:not(.sr-only) { color: var(--console-muted); }
+.console-progress--complete { border-color: var(--console-success); background: var(--console-success-soft); color: var(--console-success); }
+.console-progress--refused { border-color: var(--console-guard); background: var(--console-guard-soft); color: var(--console-guard); }
+.console-progress--held { border-color: var(--lane-idp); }
+.console-refusal { background: var(--console-guard-soft); color: var(--console-guard); padding: 7px 10px; margin: 8px 0; border: 1px solid var(--console-guard); border-radius: 6px; line-height: 1.5; overflow-wrap: anywhere; }
+.console-refusal[data-expected="true"] { border-color: var(--console-border); background: var(--console-page); color: var(--console-muted); }
+/* Overall progress is primary; an expected individual refusal remains secondary evidence. */
 .console-diagram .dk-label { max-width: 190px; padding: 2px 6px; border-color: var(--console-border); background: var(--console-card); color: var(--console-text); font-size: 0.8125rem; line-height: 1.25; }
 .console-diagram .dk-label--on { border-color: var(--console-link); color: var(--console-text); box-shadow: 0 1px 4px #0000001a; }
 .console-chat { display: flex; flex-direction: column; min-height: 0; background: var(--console-card); }
@@ -327,10 +332,10 @@
 :root[data-theme="dark"] .console-modal { color-scheme: dark; }
 @media (min-width: 1101px) {
   .console-view { padding-top: 10px; padding-bottom: 10px; }
-  .console-intro { display: grid; grid-template-areas: "intro summary" "journey guide"; grid-template-columns: minmax(0, 1fr) minmax(300px, .75fr); gap: 6px 24px; margin-bottom: 8px; }
+  .console-intro { display: grid; grid-template-areas: "intro intro" "summary summary" "journey journey" "guide guide"; grid-template-columns: minmax(0, 1fr) minmax(300px, .75fr); gap: 6px 24px; margin-bottom: 8px; }
   .console-intro__head { grid-area: intro; }
   .console-title { font-size: 24px; }
-  .console-journey { grid-area: journey; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; }
+  .console-journey { grid-area: journey; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 8px; }
   .console-journey li { padding-top: 4px; padding-bottom: 4px; }
   .console-journey li::before { top: 4px; }
   .console-summary { grid-area: summary; }
@@ -347,7 +352,7 @@
   .console-flow-legend:not([open]) { width: 100%; }
 }
 @media (min-width: 1550px) {
-  .console-intro { grid-template-areas: "intro journey" "summary guide"; grid-template-columns: minmax(230px, .45fr) minmax(0, 1fr); column-gap: 16px; row-gap: 4px; }
+  .console-intro { grid-template-areas: "intro intro" "summary summary" "journey journey" "guide guide"; grid-template-columns: minmax(230px, .45fr) minmax(0, 1fr); column-gap: 16px; row-gap: 4px; }
   .console-intro__head { padding-bottom: 0; }
   .console-journey { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 6px; }
   .console-journey li { display: block; min-height: 0; padding-top: 3px; padding-bottom: 3px; }
@@ -454,6 +459,8 @@
 /* A phone canvas is too small to carry its own controls: the legend and Reset positions sit just under it (owner, 2026-12-10). */
 @media (max-width: 600px) {
   .console-diagram__canvas { margin-bottom: 34px; }
+  /* No graph means no canvas controls: keep the explanation in the compact row. */
+  .console-diagram__canvas[data-compact-idle="true"] { margin-bottom: 0; }
   .console-diagram__canvas:has(.console-flow-legend[open]) { margin-bottom: 110px; }
   .console-flow-legend, .console-flow-reset { position: absolute; z-index: 3; top: 100%; }
   .console-flow-legend { left: 0; max-width: calc(100% - 130px); }
