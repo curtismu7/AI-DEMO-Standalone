@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -48,6 +48,9 @@
   .tg input:checked+.sw{background:var(--ok)}.tg input:checked+.sw::after{left:16px}
   .tg input:focus-visible+.sw{outline:2px solid var(--human);outline-offset:2px}
   .strip[hidden]{display:none}
+  .theme{background:var(--bg);color:var(--text);padding:14px 16px 4px;border-radius:12px;margin:0 0 18px}
+  .theme h2{margin:0 0 10px;font-size:15px}
+  body{background:#dfe4ea}
   .head{align-items:center}
   /* A: chip strip */
   .strip{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:8px}
@@ -74,15 +77,24 @@
 </style>
 </head>
 <body>
-<header><h1>Diagram standard: mock A with a steps toggle</h1><span class="sp"></span><button id="theme">Dark / light</button></header>
+<header><h1>Console diagram standard: light and dark</h1><span class="sp"></span></header>
 <main>
-  <section id="A">
-    <div class="head"><b>Flow</b><span class="sp" style="flex:1"></span><label class="tg"><input type="checkbox" id="showSteps"><span class="sw"></span>Show steps and API calls</label></div>
-    <div class="canvas"><svg data-variant="A"></svg></div>
-    <div class="strip" id="stripA" hidden></div>
-  </section>
+  <div class="themes">
+    <div class="theme" data-theme="light"><h2>Light</h2>
+  <section class="A">
+    <div class="head"><b>Flow</b><span class="sp" style="flex:1"></span><label class="tg"><input type="checkbox" class="showSteps" checked><span class="sw"></span>Show steps and API calls</label></div>
+    <div class="canvas"><svg data-variant="L"></svg></div>
+    <div class="strip"></div>
+  </section></div>
+    <div class="theme" data-theme="dark"><h2>Dark</h2>
+  <section class="A">
+    <div class="head"><b>Flow</b><span class="sp" style="flex:1"></span><label class="tg"><input type="checkbox" class="showSteps" checked><span class="sw"></span>Show steps and API calls</label></div>
+    <div class="canvas"><svg data-variant="D"></svg></div>
+    <div class="strip"></div>
+  </section></div>
+  </div>
 
-  <p class="note">Steps are off by default so the Console stays simple: the labelled lines tell the story. Turn on the toggle for the five steps with their API calls. Mock data from hitl-mfa-lab (synthetic ids).</p>
+  <p class="note">In the Console the steps are off by default so it stays simple (shown on here so you can see them): the labelled lines tell the story. Turn on the toggle for the five steps with their API calls. Mock data from hitl-mfa-lab (synthetic ids).</p>
 </main>
 <script>
 const C = { agent:'--agent', authz:'--authz', human:'--human', tool:'--tool' };
@@ -141,9 +153,9 @@ function draw(svg, variant, active){
   });
 }
 function chips(){
-  document.getElementById('stripA').innerHTML=steps.map(s=>`<div class="chip" style="border-left-color:${col(s.c)}" title="${N[s.from].t} → ${N[s.to].t}">
+  document.querySelectorAll('.strip').forEach(el=>el.innerHTML=steps.map(s=>`<div class="chip" style="border-left-color:${col(s.c)}" title="${N[s.from].t} → ${N[s.to].t}">
    <div class="r1"><span class="num" style="color:${col(s.c)}">${s.n}</span><span class="ti">${s.title}</span><span class="ok">done</span></div>
-   <div class="api">${s.api}</div></div>`).join('');
+   <div class="api">${s.api}</div></div>`).join(''));
 }
 let activeC=3;
 function stepper(){
@@ -154,9 +166,7 @@ function stepper(){
   document.getElementById('detail').innerHTML=`<div><h4>Request · ${N[s.from].t} → ${N[s.to].t}</h4><pre>${s.req}</pre></div><div><h4>Response</h4><pre>${s.res}</pre></div>`;
 }
 function render(){document.querySelectorAll('svg[data-variant]').forEach(s=>draw(s,s.dataset.variant,null));chips()}
-document.getElementById('showSteps').onchange=e=>{document.getElementById('stripA').hidden=!e.target.checked};
-document.getElementById('theme').onclick=()=>{const r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark';render()};
-if(location.hash==='#dark')document.documentElement.dataset.theme='dark';
+document.querySelectorAll('.showSteps').forEach(i=>i.onchange=e=>{e.target.closest('section').querySelector('.strip').hidden=!e.target.checked});
 render();
 </script>
 </body>

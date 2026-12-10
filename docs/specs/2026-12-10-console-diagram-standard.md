@@ -4,7 +4,7 @@
 
 Owner's words, 2026-12-10: "use this diagram as the basis for a new diagram standard"; "I like the 5 boxes below image showing result but must be much shorter way less screen space. Also add text to the lines and make sure there is spacing for them. Make them short description of what is happening. The 5 boxes should show API calls as well"; "Mock A. but make it collapsable with toggle (remember simplicity in console ui)"; "Make boxes with white background and colored borders"; "this is the new standard for all console Diagrams".
 
-Visual reference: `docs/console-diagram-standard/mock.html` (open in a browser; the header button switches theme, `#dark` opens dark). Screenshots of the target, with the toggle on: `docs/console-diagram-standard/light.png` and `dark.png`. The data in the mock is hitl-mfa-lab's five-step refund run.
+Visual reference: `docs/console-diagram-standard/mock.html` (open in a browser; it shows the light and dark diagram together, each with its own steps toggle, shown on). Screenshots of the target, with the toggle on: `docs/console-diagram-standard/light.png` and `dark.png`. The data in the mock is hitl-mfa-lab's five-step refund run.
 
 ## Goal
 Every Console diagram (the `Request flow` panel that `ConsoleViews` draws with the shared `TopologyView`) reads as a short story without any extra clicks: white actor boxes with coloured borders, and on every line a short label that says what happens. The step-by-step results with their API calls sit in a single compact row that is hidden by default and shown with one toggle, so the Console stays simple.
