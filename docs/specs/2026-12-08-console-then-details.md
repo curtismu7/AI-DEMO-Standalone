@@ -42,7 +42,7 @@ Owner check, 2026-12-08: the title and one-line explanation, the four steps, the
 - Prove this with real Chromium geometry and inspected screenshots at both widths and both themes, not CSS assertions alone. Measure actor bounds and font sizes, prompt/Send containment, horizontal overflow and phone ordering; then exercise complete and refused runs, Console → Details on the same agent/draft/run, the lab's complete editable Step-through/token workbench, and Mock/stubbed-Real behavior.
 
 
-Unchanged: `docs/UI-STANDARD-START-HERE.md` and criteria 24 to 28.
+Unchanged: `docs/UI-STANDARD-START-HERE.md` and criteria 24 to 28. `scripts/check-agent-standard.mjs` adds static `29.console` evidence for a rendered, vendored kit ConsoleViews and rejects a rendered ConsumerViews; without the agent kit it is N/A. It cannot see first-screen rules or what renders first: browser landing-order, first-viewport and full Console acceptance remain mandatory. Its findings use the existing enforced-list / `--enforce` behavior and are advisory otherwise (see `2026-12-10-check-console-first.md` for the CI effect).
 
 ## Kit
 

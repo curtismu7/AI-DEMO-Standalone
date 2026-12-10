@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 /**
- * Final UI standard criteria 24 to 28, checked statically per lab
- * (specs: docs/specs/2026-12-06-standards-checks-24-27.md; criterion 28: docs/specs/2026-12-06-top-menu-standard.md §9).
+ * Final UI standard criteria 24 to 29, checked statically per lab
+ * (specs: docs/specs/2026-12-06-standards-checks-24-27.md; criterion 28: docs/specs/2026-12-06-top-menu-standard.md §9;
+ * criterion 29: docs/specs/2026-12-08-console-then-details.md and 2026-12-10-check-console-first.md).
  *
  *   node scripts/check-agent-standard.mjs [--root <dir of labs>] [--lab <dir or name>]... [--enforce]
  *                                         [--enforced <file>] [--require-checkout] [--json]
  *
- * For each lab: 24 to 28 each PASS, FAIL or N/A, with file:line for every finding.
- *   - 24-26 are N/A when the lab has no shared agent kit (no AgentColumn.jsx / AgentRunLayout.jsx under web/src).
+ * For each lab: 24 to 29 each PASS, FAIL or N/A, with file:line for every finding.
+ *   - 24-26 and 29 are N/A when the lab has no shared agent kit (no AgentColumn.jsx / AgentRunLayout.jsx under web/src).
+ *   - 29.console requires a rendered, vendored kit ConsoleViews and rejects every rendered, vendored kit ConsumerViews.
+ *     This reuses 24.layout's statically resolved imports; it cannot see what the browser renders first, so browser proof of
+ *     landing order, first-screen geometry and full Console behavior is still required. It does not claim those things.
  *   - 27 is N/A when the lab has no TopMenu.jsx under web/src.
  *   - 28 is N/A until the lab vendors ShellBar.jsx (a lab is held to it from the sweep PR that moves it to ShellBar).
  * 24.layout follows a lab's resolved ConsoleViews / ConsumerViews import into the vendored kit, and requires that
@@ -557,6 +561,33 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
     criteria['27'] = { status: roll(r27), rows: r27 };
   }
   criteria['28'] = check28(lab, kitDirs['top-menu'], ownJs, ownCss, history, meta, kitDirs['agent-run']);
+  if (!hasAgent) criteria['29'] = { status: 'N/A', rows: [{ status: 'N/A', check: '29.console', msg: 'no shared agent kit under web/src' }] };
+  else {
+    const renderedViews = [];
+    for (const view of ['ConsoleViews', 'ConsumerViews']) {
+      const vf = kitFile(view);
+      const lf = kitFile('AgentRunLayout');
+      if (!fs.existsSync(vf) || !fs.existsSync(lf) || !vendored.has(vf) || !vendored.has(lf)) continue;
+      const kitText = blankComments(fs.readFileSync(vf, 'utf8'));
+      if (!kitImports(vf, kitText, lf).some((local) => jsxTags(kitText, local).length)) continue;
+      for (const { f, text } of ownJs) {
+        const clean = blankComments(text);
+        renderedViews.push(...kitImports(f, clean, vf).flatMap((local) => jsxTags(clean, local)
+          .filter((tag) => renderedConsoleTag({ ...tag, text })).map((tag) => ({ ...tag, f, view }))));
+      }
+    }
+    const calls = (view) => renderedViews.filter((t) => t.view === view);
+
+    const consoleCalls = calls('ConsoleViews');
+    const consumerCalls = calls('ConsumerViews');
+    const r29 = consumerCalls.map((t) => ({ status: 'FAIL', check: '29.console', where: `${rel(lab, t.f)}:${t.line}`,
+      msg: 'must not render the vendored kit ConsumerViews: a lab with an agent uses ConsoleViews, with Agent + Evidence under Show details' }));
+    if (!consoleCalls.length) r29.push({ status: 'FAIL', check: '29.console',
+      msg: 'does not render the vendored kit ConsoleViews (the required Console component); a direct AgentRunLayout cannot prove the Console-first composition' });
+    else r29.push({ status: 'PASS', check: '29.console', where: `${rel(lab, consoleCalls[0].f)}:${consoleCalls[0].line}`,
+      msg: 'renders the vendored kit ConsoleViews; static import proof only: browser landing order, first-screen geometry and full Console behavior still need browser acceptance' });
+    criteria['29'] = { status: roll(r29), rows: r29 };
+  }
   return { lab: name, dir: lab, criteria };
 }
 
@@ -700,7 +731,7 @@ export function main(argv = process.argv.slice(2), log = console.log) {
   for (const n of history.notes) log(`note  ${n}`);
   const checked = results.filter((r) => !r.skipped);
   const failing = checked.filter((r) => Object.values(r.criteria).some((c) => c.status === 'FAIL'));
-  log(`agent standard 24-28: ${checked.length} lab(s) checked, ${failing.length} with a FAIL, ${failing.filter(held).length} of them held; exit ${code}`);
+  log(`agent standard 24-29: ${checked.length} lab(s) checked, ${failing.length} with a FAIL, ${failing.filter(held).length} of them held; exit ${code}`);
   return code;
 }
 
