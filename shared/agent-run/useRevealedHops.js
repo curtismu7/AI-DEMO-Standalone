@@ -71,7 +71,8 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
     if (justReset.current) { justReset.current = false; return; }
     // A manual stop on a hold behaves like every other hold stop: its unchanged record seals
     // later hops, but answering that hold releases the stop and resumes the returned remainder.
-    if ((!paused.current && revealed === 0 && !hops.length) || held || (deliberateStop.current && !paused.current) || sameHops(skippedHops.current, hops)) return;
+    // Pause/Prev/Next at a hold can be released by answering it, just as an automatic hold can.
+    if ((!paused.current && revealed === 0 && !hops.length) || held || (deliberateStop.current && !(paused.current && hops[revealed - 1]?.verdict !== "held")) || sameHops(skippedHops.current, hops)) return;
     paused.current = false; skippedHops.current = null;
     if (instant()) { const h = holdAt(hops.slice(revealed)); setRevealed(h >= 0 ? revealed + h + 1 : hops.length); paused.current = h >= 0; return; }
     if (revealed < hops.length) setPlaying(true);
@@ -129,7 +130,7 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
     setRevealed(at.current);
   }, [hops.length]);
   const stepForward = useCallback(() => {
-    stop(); deliberateStop.current = true; skippedHops.current = null; setPlaying(false);
+    stop(); deliberateStop.current = true; skippedHops.current = null; paused.current = false; setPlaying(false);
     if (!hops.length) return;
     if (held) { paused.current = true; return; }
     at.current = stepTo(hops, at.current, pauseRef.current);

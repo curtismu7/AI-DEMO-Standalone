@@ -28,6 +28,7 @@ Reference (layout and behaviour only; copy no names, hosts or branding): `~/Deve
 - **29.7 Step** reveals one entry at a time and sends nothing.
 - **29.8 Start over, reload, mode honesty** as before: Start over clears chat and server history; a reload keeps shown text only and re-runs nothing in Real; the mode badge is the mode that runs.
 - **29.9 Fits.** Light and dark, 1600px and 375px (columns stack), shared tokens only, red only for the primary action and a deny.
+- **29.10 Fills the screen** (owner, 2026-12-10: "4 columns not going to bottom of screen"). On a wide window with no saved panel height, all four columns of the working row reach the bottom of the screen (the page's own bottom padding, 44px, is the only gap). No empty band below the columns. Known limits of today's kit: the fill applies only while both evidence panels are open, and a panel stops at 900px, so a very tall screen still shows a gap. A saved panel height wins; short laptops keep their minimum heights and may scroll; stacked layouts are unchanged. Comes from the shared kit (`useFillHeight` in `shared/agent-run/useConsoleWidths.js`), never from lab CSS. Check in a real browser at a tall window (1600x1000 or larger) with `localStorage` cleared: `.console-grid`'s bottom edge is within 44px of the window height.
 
 ## 2a. Look: same colours and style as the reference (owner, 2026-12-07: "the same color as video", "same style, but leave the decision page UI alone")
 

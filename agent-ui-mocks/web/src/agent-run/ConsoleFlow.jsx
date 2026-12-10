@@ -21,7 +21,6 @@ export function runProgress({ hops = [], shown = [], decision = null } = {}) {
   const state = refused ? "refused" : held ? "held" : complete ? "complete" : "running";
   const status = refused ? `Run stopped at step ${refusalPosition} of ${steps.length}` : complete ? `Run complete · ${steps.length} of ${steps.length} steps` : `Step ${position} of ${steps.length}`;
   const stateLabel = refused ? "Refused" : held ? waitingLabel : complete ? "Complete" : position < steps.length ? `Up next · step ${position + 1}` : "In progress";
-  const next = position < steps.length ? seen.has(steps[position]?.n) ? steps[position]?.title || `step ${position + 1}` : `step ${position + 1}` : null;
-  const accessible = `${status} · ${refused ? "Refused" : held ? waitingLabel : complete ? "Complete" : next ? `Up next: ${next}` : "In progress"}`;
+  const accessible = `${status} · ${refused ? "Refused" : held ? waitingLabel : complete ? "Complete" : position < steps.length ? `Up next: ${steps[position]?.title || `step ${position + 1}`}` : "In progress"}`;
   return { state, status, stateLabel, accessible, operation: currentHop?.title || "", position, total: steps.length };
 }

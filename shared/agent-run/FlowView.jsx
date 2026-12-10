@@ -15,12 +15,10 @@ const nodeTypes = { flow: (props) => <Box {...props} type="flow" /> };
 
 // A hidden/inline/full-screen transition changes the canvas box, not the run or the visitor's arrangement.
 // React Flow sizes the pane, while this refits only its viewport after the new dimensions are observable.
-export const useContainerFit = (fitView, onResize) => {
+export const useContainerFit = (fitView) => {
   const root = useRef(null);
   const fitNow = useRef(fitView);
-  const resizeNow = useRef(onResize);
   fitNow.current = fitView;
-  resizeNow.current = onResize;
   useLayoutEffect(() => {
     const node = root.current;
     if (!node) return undefined;
@@ -32,10 +30,7 @@ export const useContainerFit = (fitView, onResize) => {
       const nextWidth = entry.contentRect.width, nextHeight = entry.contentRect.height;
       // An actor-only supplied graph has no route effect to trigger its first fit.
       // Fit the first measured canvas too, then retain the change-only behavior.
-      if (width === undefined || width !== nextWidth || height !== nextHeight) {
-        resizeNow.current?.(nextWidth);
-        fit();
-      }
+      if (width === undefined || width !== nextWidth || height !== nextHeight) fit();
       width = nextWidth; height = nextHeight;
     });
     observer.observe(node);
@@ -76,7 +71,7 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
   const latest = seenSteps.at(-1);
   const currentStep = latest ? steps.findIndex((hop) => hop.n === latest.n) : -1;
   const tone = toneOf(latest);
-  const positions = useMemo(() => positionsForFlow(cast, narrow), [cast, narrow]);
+  const positions = useMemo(() => positionsForFlow(cast, narrow, steps), [cast, narrow]); // eslint-disable-line react-hooks/exhaustive-deps -- cast changes when an actor joins
   // The names are part of the key: the next run can have the same actors and be Mock where this one was Real, or the other way round.
   const names = cast.map((id) => actorLabel(id, ranReal(hops, id))).join("\0");
   const initialNodes = useMemo(() => cast.map((id) => ({
