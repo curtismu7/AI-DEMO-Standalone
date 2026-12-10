@@ -2,11 +2,12 @@ import { act, cleanup, render, screen, fireEvent, waitFor } from "@testing-libra
 import { afterEach, describe, expect, it, vi } from "vitest";
 const fitView = vi.hoisted(() => vi.fn());
 const nodeEvents = vi.hoisted(() => []);
+const edgeEvents = vi.hoisted(() => []);
 vi.mock("@xyflow/react", async (load) => {
   const actual = await load();
-  return { ...actual, useReactFlow: () => ({ fitView }), ReactFlow: ({ children, nodes, onNodesChange, ...props }) => {
-    nodeEvents.push({ nodes, onNodesChange });
-    return <actual.ReactFlow nodes={nodes} onNodesChange={onNodesChange} {...props}>{children}</actual.ReactFlow>;
+  return { ...actual, useReactFlow: () => ({ fitView }), ReactFlow: ({ children, nodes, edges, onNodesChange, ...props }) => {
+    nodeEvents.push({ nodes, onNodesChange }); edgeEvents.push(edges);
+    return <actual.ReactFlow nodes={nodes} edges={edges} onNodesChange={onNodesChange} {...props}>{children}</actual.ReactFlow>;
   } };
 });
 import FlowView from "./FlowView";
@@ -16,6 +17,27 @@ const hops = [{ n: 1, from: "agent", to: "gateway", verdict: "held", title: "App
 const controls = () => ({ revealed: 1, total: 3, speed: 650, toggle: vi.fn(), replay: vi.fn(), stepBack: vi.fn(), stepForward: vi.fn(), setSpeed: vi.fn() });
 afterEach(cleanup);
 describe("Flow view", () => {
+  it("shares successful route lines on a long run, with separate red refusals and every hop in the rail", async () => {
+    const run = Array.from({ length: 30 }, (_, i) => ({ n: i + 1, from: i % 2 ? "gateway" : "agent", to: i % 2 ? "agent" : "gateway", verdict: "ok", title: i % 2 ? "Reply" : "Call the tool" }));
+    run.push({ n: 31, from: "agent", to: "gateway", verdict: "deny", title: "Blocked" });
+    const onSelect = vi.fn();
+    const { container } = render(<FlowView hops={run} shown={run} controls={controls()} onSelect={onSelect} />);
+    await waitFor(() => expect(container.querySelectorAll(".react-flow__edge").length).toBe(3));
+    expect(screen.getByRole("button", { name: /1–29 · ×15/ })).toBeInTheDocument();
+    expect(container.querySelector("#evpanel, .flow-rail"));
+    fireEvent.click(screen.getByRole("button", { name: /1–29 · ×15/ }));
+    expect(onSelect).toHaveBeenCalledWith(29);
+  });
+  it("counts noncontiguous repetitions honestly and never selects an unrevealed hop", () => {
+    const run = [{ n: 1, from: "agent", to: "gateway", verdict: "ok", title: "Call" }, { n: 2, from: "gateway", to: "mcp", verdict: "ok", title: "Read" }, { n: 3, from: "agent", to: "gateway", verdict: "ok", title: "Call" }];
+    const onSelect = vi.fn();
+    render(<FlowView hops={run} shown={run.slice(0, 2)} controls={controls()} onSelect={onSelect} />);
+    expect(screen.getByRole("button", { name: "1… · ×2" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "1… · ×2" }));
+    expect(onSelect).toHaveBeenCalledWith(1);
+    fireEvent.click(screen.getByRole("button", { name: "2" }));
+    expect(onSelect).toHaveBeenCalledWith(2);
+  });
   it("draws only the run's actual actors, takes hops from the given reveal slice and keeps one selected step", () => {
     render(<FlowView hops={hops} shown={hops} controls={controls()} onSelect={vi.fn()} />);
     expect(screen.getByTestId("tp-node-agent")).toBeTruthy();

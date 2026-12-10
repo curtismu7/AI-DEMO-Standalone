@@ -8,7 +8,7 @@ import { actorOf, laneOf, laneStroke, ranReal, stepStroke } from "../evidence/la
 import MovieReel from "../evidence/MovieReel";
 import StepDetailPanel from "../evidence/StepDetailPanel";
 import FlowControls, { useMediaQuery } from "./FlowControls";
-import { actorsForFlow, actorLabel, nodeStates, positionsForFlow, stepsOf, toneOf } from "./flowSteps";
+import { actorsForFlow, actorLabel, nodeStates, positionsForFlow, routesForFlow, stepsOf, toneOf } from "./flowSteps";
 import { Box } from "./TopologyView";
 
 const nodeTypes = { flow: (props) => <Box {...props} type="flow" /> };
@@ -66,9 +66,9 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
   const [replaySignal, setReplaySignal] = useState(0);
   const seenSteps = useMemo(() => stepsOf(hops, shown.length), [hops, shown.length]);
   const cast = useMemo(() => actorsForFlow(seenSteps), [seenSteps.map((s) => s.n).join("\0")]);
-  const steps = seenSteps;
+  const steps = useMemo(() => routesForFlow(hops), [hops]);
   const latest = seenSteps.at(-1);
-  const currentStep = latest ? steps.findIndex((hop) => hop.n === latest.n) : -1;
+  const currentStep = latest ? steps.findIndex((hop) => hop.hops.some((candidate) => candidate.n === latest.n)) : -1;
   const tone = toneOf(latest);
   const positions = useMemo(() => positionsForFlow(cast, narrow, steps), [cast, narrow]); // eslint-disable-line react-hooks/exhaustive-deps -- cast changes when an actor joins
   // The names are part of the key: the next run can have the same actors and be Mock where this one was Real, or the other way round.
@@ -106,8 +106,11 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
     if (hop) onSelect?.(hop.n);
   }, [shown, onSelect]);
   const selectHop = useCallback((id) => {
-    setOpen(null); onSelect?.(Number(String(id).replace(/^h/, "")));
-  }, [onSelect]);
+    const route = steps.find((candidate) => candidate.n === Number(String(id).replace(/^h/, "")));
+    const hop = route?.hops.findLast?.((candidate) => seenSteps.some((seenHop) => seenHop.n === candidate.n));
+    setOpen(null);
+    if (hop) onSelect?.(hop.n);
+  }, [onSelect, steps, seenSteps]);
 
   const nodes = flowNodes.map((node) => ({
     ...node, zIndex: node.id === open ? 10 : undefined,
@@ -123,9 +126,10 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
       return previous ? { ...node, position: previous.position } : node;
     }));
   }, [initialNodes, setFlowNodes]);
-  const edges = steps.map((hop, index) => {
-    const seen = seenSteps.some((candidate) => candidate.n === hop.n);
-    const current = latest?.n === hop.n;
+  const edges = steps.map((route, index) => {
+    const hop = route.hops.find((candidate) => seenSteps.some((seenHop) => seenHop.n === candidate.n)) || route.last;
+    const seen = route.hops.some((candidate) => seenSteps.some((seenHop) => seenHop.n === candidate.n));
+    const current = route.hops.some((candidate) => candidate.n === latest?.n);
     let [source, target] = positions[hop.from] && positions[hop.to] ? chooseSides(positions[hop.from], positions[hop.to]) : ["r", "l"];
     if (reply(steps, index)) [source, target] = source === "l" || source === "r" ? ["b", "b"] : ["r", "r"];
     // Every step in its SENDER's lane colour, as in every other view (owner, 2026-12-06: "Fix both now"); a refusal is --status-deny and a
@@ -136,10 +140,10 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
       className: `flow-edge flow-edge--${seen ? "seen" : "idle"}${current ? " flow-edge--now" : ""}${hopTone === "deny" ? " flow-edge--deny" : hopTone === "wait" ? " flow-edge--warn" : ""}`,
       markerEnd: { type: MarkerType.ArrowClosed, color }, style: { stroke: color } };
   });
-  const labels = steps.map((hop, index) => ({ id: `h${hop.n}`, text: String(hop.n), source: hop.from, target: hop.to,
-    sourceHandle: edges[index].sourceHandle, targetHandle: edges[index].targetHandle, active: hop.n === latest?.n,
-    dim: !seenSteps.some((candidate) => candidate.n === hop.n), selected: selectedHop?.n === hop.n,
-    style: { "--lane": stepStroke(hop) }, prefer: reply(steps, index) ? 16 : hasReply(steps, index) ? -16 : 0 }));
+  const labels = steps.map((route, index) => ({ id: `h${route.n}`, text: route.count > 1 ? (route.last.n - route.n + 1 === route.count ? `${route.n}–${route.last.n} · ×${route.count}` : `${route.first}… · ×${route.count}`) : String(route.n), source: route.from, target: route.to,
+    sourceHandle: edges[index].sourceHandle, targetHandle: edges[index].targetHandle, active: route.hops.some((hop) => hop.n === latest?.n),
+    dim: !route.hops.some((hop) => seenSteps.some((candidate) => candidate.n === hop.n)), selected: route.hops.some((hop) => selectedHop?.n === hop.n),
+    style: { "--lane": stepStroke(route.last) }, prefer: reply(steps, index) ? 16 : hasReply(steps, index) ? -16 : 0 }));
   const actions = useMemo(() => ({
     open: (id) => openActor(id), close: () => { setOpen(null); setSelectedActor(null); },
     link: (id) => { const url = new URL(window.location.href); url.searchParams.set("box", id); return url.toString(); },
@@ -163,7 +167,7 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
             <EdgeLabels items={labels} pointFor={(box, handle) => sidePoint(box, String(handle).split("-")[1])} fallback={{ w: 150, h: 64 }} onSelect={(item) => selectHop(item.id)} />
             {active && <ArrowAnimation steps={seenSteps} step={currentStep} tone={tone} colorFor={(index) => stepStroke(seenSteps[index])} stepMs={speed} replaySignal={replaySignal}
               runKey={runKey} cancelKey={resetKey} hidePacket={!!open} playing={playing}
-              edgeSelector={(index) => `.react-flow__edge[data-id="h${seenSteps[index]?.n}"] path.react-flow__edge-path`}
+              edgeSelector={(index) => `.react-flow__edge[data-id="h${steps.find((route) => route.hops.some((hop) => hop.n === seenSteps[index]?.n))?.n}"] path.react-flow__edge-path`}
               boxSelector={(id) => `[data-testid="tp-node-${id}"]`} />}
             <FitOpen open={open} closePadding={FIT.padding} />
           </ReactFlow>
