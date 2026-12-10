@@ -69,7 +69,9 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
   // The same run, new hops: an adapter response schedules its paced reveal; an answered hold carries on.
   useEffect(() => {
     if (justReset.current) { justReset.current = false; return; }
-    if ((!paused.current && revealed === 0 && !hops.length) || held || deliberateStop.current || sameHops(skippedHops.current, hops)) return;
+    // A manual stop on a hold behaves like every other hold stop: its unchanged record seals
+    // later hops, but answering that hold releases the stop and resumes the returned remainder.
+    if ((!paused.current && revealed === 0 && !hops.length) || held || (deliberateStop.current && !paused.current) || sameHops(skippedHops.current, hops)) return;
     paused.current = false; skippedHops.current = null;
     if (instant()) { const h = holdAt(hops.slice(revealed)); setRevealed(h >= 0 ? revealed + h + 1 : hops.length); paused.current = h >= 0; return; }
     if (revealed < hops.length) setPlaying(true);

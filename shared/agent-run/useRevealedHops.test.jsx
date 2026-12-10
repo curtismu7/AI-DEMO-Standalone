@@ -149,6 +149,28 @@ describe("manual stepping", () => {
     expect(r.current.last.n).toBe(1);
   });
 
+  it("Prev then Next controls onto a hold stays stopped until answering it resumes later hops", () => {
+    vi.useFakeTimers(); vi.stubEnv("MODE", "production");
+    const { result, rerender } = automatic();
+    act(() => result.current.stepBack());
+    act(() => result.current.stepForward()); // skipped hop
+    act(() => result.current.stepForward()); // hold
+    expect(result.current.revealed).toBe(3);
+    expect(result.current.held).toBe(true);
+    expect(result.current.playing).toBe(false);
+    const same = hops.map((hop) => ({ ...hop }));
+    rerender({ hops: same, runKey: "run-1", intervalMs: 100 });
+    expect(result.current.revealed).toBe(3);
+    expect(result.current.playing).toBe(false);
+    const answered = same.map((hop) => hop.n === 3 ? { ...hop, verdict: "ok" } : hop);
+    rerender({ hops: answered, runKey: "run-1", intervalMs: 100 });
+    expect(result.current.revealed).toBe(3);
+    expect(result.current.playing).toBe(true);
+    act(() => { vi.advanceTimersByTime(100); });
+    expect(result.current.shown.map((hop) => hop.n)).toEqual([1, 2, 3, 4, 5]);
+    expect(result.current.playing).toBe(false);
+  });
+
   it("no-ops at boundaries", () => {
     const { result } = renderHook((props) => useRevealedHops(props), { initialProps: { hops: [], runKey: "empty", animate: false } });
     expect(result.current.revealed).toBe(0);
