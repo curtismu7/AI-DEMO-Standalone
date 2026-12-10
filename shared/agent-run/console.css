@@ -4,6 +4,10 @@
 /* The persistent .work host carries Console scope while AgentSlot relocates it.
    Its transparent Console wrapper must not become the flex parent. */
 .console-agent { display: contents; }
+/* A lab's generic .page, .wrap, .container, main or card max-width must not
+   cap the Console. Target containing boxes, not Console's descendants: its
+   modal, passport, disclosure and token surfaces retain their own caps. */
+*:has(> .console-view), main:has(.console-view), .page:has(.console-view), .wrap:has(.console-view), .container:has(.console-view), body:has(.console-view) { max-width: none; }
 .console-view {
   --console-text: #051727;
   --console-fill: #16232e;
@@ -331,30 +335,30 @@
 }
 :root[data-theme="dark"] .console-modal { color-scheme: dark; }
 @media (min-width: 1101px) {
-  .console-view { padding-top: 10px; padding-bottom: 10px; }
-  .console-intro { display: grid; grid-template-areas: "intro intro" "summary summary" "journey journey" "guide guide"; grid-template-columns: minmax(0, 1fr) minmax(300px, .75fr); gap: 6px 24px; margin-bottom: 8px; }
+  .console-view { padding: 10px 16px 0; }
+  .console-intro { display: grid; grid-template-areas: "intro" "summary" "journey" "guide"; grid-template-columns: minmax(0, 1fr); gap: 3px 24px; margin-bottom: 8px; }
   .console-intro__head { grid-area: intro; }
   .console-title { font-size: 24px; }
-  .console-journey { grid-area: journey; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 8px; }
+  .console-journey { grid-area: journey; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 8px; }
   .console-journey li { padding-top: 4px; padding-bottom: 4px; }
   .console-journey li::before { top: 4px; }
   .console-summary { grid-area: summary; }
   .console-api-guide { grid-area: guide; }
   .console-summary, .console-api-guide { align-self: start; margin: 0; border: 0; padding: 0; }
-  .console-diagram { padding: 4px 10px; margin-bottom: 10px; }
+  .console-diagram { padding: 4px 10px; margin-bottom: 4px; }
   .console-diagram__resize { min-height: 16px; margin: 0 -10px -4px; }
-  .console-intro__head { padding-bottom: 20px; }
-  .console-journey li { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: baseline; column-gap: 6px; }
+  .console-intro__head { padding-bottom: 0; }
+  .console-journey li { display: block; }
   .console-journey li::before { top: 4px; }
   .console-summary, .console-api-guide { font-size: 14px; line-height: 1.4; }
-  .console-journey strong { grid-column: 2; grid-row: 1; }
-  .console-journey span { grid-column: 2; grid-row: 2; margin-top: 0; }
+  .console-journey strong, .console-journey span { display: inline; }
+  .console-journey strong::after { content: " · "; }
   .console-flow-legend:not([open]) { width: 100%; }
 }
 @media (min-width: 1550px) {
-  .console-intro { grid-template-areas: "intro intro" "summary summary" "journey journey" "guide guide"; grid-template-columns: minmax(230px, .45fr) minmax(0, 1fr); column-gap: 16px; row-gap: 4px; }
+  .console-intro { grid-template-areas: "intro" "summary" "journey" "guide"; grid-template-columns: minmax(0, 1fr); column-gap: 16px; row-gap: 4px; }
   .console-intro__head { padding-bottom: 0; }
-  .console-journey { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 6px; }
+  .console-journey { grid-area: journey; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 6px; }
   .console-journey li { display: block; min-height: 0; padding-top: 3px; padding-bottom: 3px; }
   .console-journey li::before { top: 3px; }
   .console-journey strong { font-size: 0.8125rem; }
@@ -423,7 +427,7 @@
   .console-diagram .tp-node[data-console="true"].dk-open { max-width: 300px; padding: 10px 14px; }
   .console-diagram .tp-node[data-console="true"] .tp-node__name { font-size: 0.8125rem; }
   .console-title { font-size: 19px; }
-  .console-summary { font-size: 0.8125rem; line-height: 1.3; margin: 3px 0 5px; }
+  .console-summary { font-size: 0.8125rem; line-height: 1.3; margin: 2px 0 3px; }
   .console-intro { margin-bottom: 4px; }
   .console-journey { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
   .console-journey li { padding: 3px 4px 3px 20px; }
@@ -467,8 +471,8 @@
   .console-flow-legend:not([open]) { width: auto; }
   .console-flow-reset { right: 0; padding-top: 2px; }
   /* At 13px, two columns of explanations are too tall to leave Send on the first screen: one column, title run into its text. */
-  .console-view .console-journey { grid-template-columns: minmax(0, 1fr); gap: 2px; }
-  .console-view .console-journey li { display: block; padding: 2px 4px 2px 20px; }
+  .console-view .console-journey { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .console-view .console-journey li { display: block; padding: 0 4px 1px 20px; }
   .console-view .console-journey li::before { top: 2px; }
   .console-view .console-journey strong, .console-view .console-journey span { display: inline; font-size: 0.8125rem; line-height: 1.2; }
   .console-view .console-journey strong::after { content: " · "; }
