@@ -43,11 +43,16 @@ function useConsoleView(labId) {
 }
 
 // A banner quotes the run, never a guessed policy. Different protocol adapters record this at their own hop.
+function recordedTextReason(hop) {
+  if (typeof hop.response?.text !== "string") return undefined;
+  return hop.response.text.match(/(?:^|\r?\n)[ \t]*reason:[ \t]+([^\r\n]+)/)?.[1].trim() || undefined;
+}
+
 export function refusalOf(hops = []) {
   const hop = hops.find((h) => h?.verdict === "deny");
   if (!hop) return null;
   const body = hop.response?.body && typeof hop.response.body === "object" ? hop.response.body : {};
-  const reason = hop.decision?.reasons?.filter(Boolean).join("; ") || body.error_description || body.reason || hop.label || hop.narrative;
+  const reason = hop.decision?.reasons?.filter(Boolean).join("; ") || body.error_description || body.reason || recordedTextReason(hop) || hop.label || hop.narrative;
   const policy = hop.decision?.by || hop.policy || body.policy;
   const bodyReason = body.error_description || body.reason;
   const detailedReason = [reason, bodyReason && !reason?.includes(bodyReason) ? bodyReason : null].filter(Boolean).join("; ");
