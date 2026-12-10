@@ -1,6 +1,6 @@
 # Console diagram standard spec
 
-**Status:** agreed  **Owner:** curtismu7
+**Status:** approved (owner approved the light and dark mocks, 2026-12-10: "I approve mocks")  **Owner:** curtismu7
 
 Owner's words, 2026-12-10: "use this diagram as the basis for a new diagram standard"; "I like the 5 boxes below image showing result but must be much shorter way less screen space. Also add text to the lines and make sure there is spacing for them. Make them short description of what is happening. The 5 boxes should show API calls as well"; "Mock A. but make it collapsable with toggle (remember simplicity in console ui)"; "Make boxes with white background and colored borders"; "this is the new standard for all console Diagrams".
 

@@ -113,6 +113,8 @@ Read the baseline from step 0 only to learn where to look: it reads `origin/main
 
 **2g. Audit the finished page, not just its shared packages.** Inspect computed text/fill pairs on lab-filled diagram boxes in both themes and re-run axe on the entire composed page, including host ARIA roles/landmarks (standard §11.19 and §11.20). Repair lab-owned CSS only; a shared defect gets its own canonical fix. Leave tests requiring the supported semantics and keep the browser/keyboard evidence.
 
+**2h. Presets type, Mock pauses (criterion 21, owner 2026-12-10).** Clicking a preset types it into the box and then sends it; a Mock run answers after about 0.9 s; Real has no added delay. Check both in a real browser, not only in tests.
+
 **Check:** the `cmp` loop all equal; the pin tests pass; `check-css.sh`, `check-ui-standard.sh` and the lab's tests pass or are no worse than the baseline; `check-ui-patterns` has no more DRIFT than the baseline. Do not edit `scripts/ui-pattern-converted.txt`; list the pages you believe are ready for it in the PR.
 
 ### Step 3. Header
