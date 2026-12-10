@@ -28,7 +28,7 @@ Canonical edits are limited to `shared/agent-run`, its byte-identical mirror in 
 
 Add failing-first component/topology regressions before implementation. Prove numeric geometry and inspect screenshots for every relevant initial/run/Reset state at all three viewport sizes in light and dark, using CIMD Mock only and the teaching-server preset. Run focused and complete kit tests/builds, the pin checks and the design detector. Obtain an independent review of the exact diff, then publish a draft PR and mark ready only after exact-head green CI.
 
-### Measured limitations at head `e0bfe51b` — not accepted
+### Measured limitations — not accepted
 
 CIMD Mock at 375×812 does **not** satisfy criterion 6 in either theme: initial and Reset preset bottom 1197.828px, prompt-input bottom 1103.094px and Send bottom 1105.094px versus the 812px viewport, with document width 425px versus 375px. Desktop initial/Reset containment and page widths pass at the two target desktop sizes. The supplied consumer stays unchanged; this records the unresolved phone layout rather than hiding content.
 
