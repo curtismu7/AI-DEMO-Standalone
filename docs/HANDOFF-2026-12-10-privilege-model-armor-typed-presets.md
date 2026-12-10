@@ -63,7 +63,7 @@ Context: the lab already has no chips and a drop-down in `web/src/pages/AgentPag
 
 Steps, one commit each, tests first:
 
-1. **Claim and check clashes.** `git -C /Users/cmuir/Development/AI-DEMO-Standalone/standalone/privilege-model-armor-LAB fetch origin`, `git worktree list`, `gh pr list`. Two older PRs are open and are NOT yours: #34 (touches `AgentPage.jsx`, `chatAgent.js`, hand-edited kit and top-menu files) and #37 (`App.jsx`, `app.css`). Do not build on them or change them. Build on `main`, keep your diff to the picker, the pause and the kit copy, and list in the PR which files will conflict with each.
+1. **Claim and check clashes.** `git -C /Users/cmuir/Development/AI-DEMO-Standalone/standalone/privilege-model-armor-LAB fetch origin`, `git worktree list`, `gh pr list`. #34 and #37 are merged: start from the latest `origin/main`. #34 added a Travel prompt group and `server/src/travelData.js`; keep them working.
 2. **Copy the kit.** Copy `shared/agent-run/` from AI-DEMO-Standalone `main` into `web/src/agent-run/` as a whole, with its pin file, plus the sibling shared folders it imports. Restore any lab file the copy overwrites by accident (a root `README.md` was, once). Never edit a vendored file. If the copy removes a control or needs a decision, write BLOCKED. Fix only what the copy broke in the lab's own files.
 3. **Use the kit's typing.** Set `fillInput: true`, delete the lab's own pick timer, state and `onPick`, and keep one handler for typed and picked text. Check "Show me my bookings" still returns the bookings.
 4. **Mock pause.** Add it in the lab, after the reference. Real gets none; the bookings answer in Real is the lab's own sample data and still gets none.
