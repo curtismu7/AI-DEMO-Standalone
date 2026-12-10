@@ -22,7 +22,8 @@ jobs:
         run: node --test test/*.test.mjs scripts/*.test.mjs
 
   mocks:
-    runs-on: ubuntu-latest
+    # Playwright 1.60 cannot provision Chromium on ubuntu26.04 (now ubuntu-latest).
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
