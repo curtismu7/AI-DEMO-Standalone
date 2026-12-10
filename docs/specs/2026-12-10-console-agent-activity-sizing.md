@@ -1,6 +1,8 @@
 # Console Agent activity sizing spec
 
-**Status:** draft   **Owner:** owner request 2026-12-10
+**Status:** superseded by `2026-12-10-console-reference-sizing.md`   **Owner:** owner request 2026-12-10
+
+The existing reference mock explicitly specifies a flexible `2.4fr` Chat, not the narrow fixed/default Chat first inferred here. Preserved for the earlier decision history; use the reference-sizing spec for the current contract.
 
 ## Goal
 Give Console visitors a smaller default Agent/Chat column and independently adjustable Agent activity column, matching the narrow-column reference instead of spending most of the working row on the agent window. Correct this once in the canonical shared kit and re-vendor ID-JAG Runner without changing its run evidence.

@@ -163,8 +163,9 @@ export default function useConsoleWidths(labId, { traceCollapsed = false, tokens
   // The fr unit is required: Chrome rejects a unitless minmax() maximum.
   const traceTrack = traceCollapsed ? "48px" : tokensCollapsed ? "minmax(220px, 1fr)" : `minmax(220px, ${share / 50}fr)`;
   const tokenTrack = tokensCollapsed ? "48px" : traceCollapsed ? "minmax(220px, 1fr)" : `minmax(220px, ${(100 - share) / 50}fr)`;
-  // An explicit or default Chat width is an exact track: both evidence panels keep the remaining space.
-  const chatTrack = `${chat ?? MIN_CHAT}px`;
+  // The unsaved Console follows the reference's 2.4:1:1 proportions. Once a visitor
+  // chooses a Chat width it is exact, and both evidence panels keep the remaining space.
+  const chatTrack = chat == null ? "minmax(240px, 2.4fr)" : `${chat}px`;
   const template = `260px 12px ${chatTrack} 12px ${traceTrack} 12px ${tokenTrack}`;
   return { grid, handles, template, wide };
 }
