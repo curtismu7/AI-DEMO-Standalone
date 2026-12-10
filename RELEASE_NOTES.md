@@ -20,6 +20,12 @@ whenever you bump VERSION; never edit an old entry.
 
 <!-- SHELF RELEASES BELOW — newest first, one "## version" heading per release -->
 
+## 3.39 (2026-12-10)
+
+**New labs**
+
+- ai-control-LAB (D157): AI Control (formerly PingOne Privilege) in one PingAir chat, fourteen features: MCP doors, Cedar, A2A, federated identity, intent, AI Guard, DLP and Slack-style human approval. Opens on the Console; Show details opens Agent + Evidence. Mock is offline; Real is owner-run. Proxy: `/ai-control/`.
+
 ## 3.38 (2026-12-06)
 
 **Fixed**
