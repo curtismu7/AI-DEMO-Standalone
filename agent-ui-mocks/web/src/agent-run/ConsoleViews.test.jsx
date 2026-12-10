@@ -1003,6 +1003,45 @@ describe("Console flow, details and adjustable working widths", () => {
     for (const hop of calls) expect(screen.getByTestId(`console-trace-${hop.n}`)).toBeInTheDocument();
   });
 
+  test("graphWithRunHops preserves a recorded group behind a supplied pending placeholder", () => {
+    const calls = [1, 2, 3].map((n) => ({ n, from: "app", to: "as1", title: `Recorded call ${n}`, verdict: "ok" }));
+    const graph = { nodes: [{ id: "app" }, { id: "as1" }], edges: [{ id: "request-pending", source: "app", target: "as1" }, ...calls.map((hop) => ({ id: `h${hop.n}`, source: hop.from, target: hop.to }))] };
+    expect(graphWithRunHops(graph, calls).edges.map((edge) => `${edge.id}:${edge.hop.n}:${Boolean(edge.pending)}`)).toEqual(["request-pending:default-0:true", "h1:1:false", "h2:2:false", "h3:3:false"]);
+  });
+
+  test("a revealed supplied group after an unmatched pending edge preserves its own identity and evidence", () => {
+    const calls = [1, 2, 3].map((n, i) => ({ n, from: "app", to: "as1", title: `Recorded call ${n}`, verdict: i === 2 ? "deny" : "ok" }));
+    const graph = { nodes: [{ id: "app", label: "The protocol app" }, { id: "as1", label: "Enterprise issuer" }], edges: [{ id: "request-pending", source: "app", target: "as1", label: "Static pending" }, ...calls.map((hop) => ({ id: `h${hop.n}`, source: hop.from, target: hop.to, label: `Static ${hop.n}`, sourceHandle: "s-l", targetHandle: "t-r", sag: 70 + hop.n }))] };
+    const f = fixture({ graph, run: fixtureRun({ hops: calls, shown: calls.slice(0, 2) }) });
+    // The two recorded members group with the remaining future edge; that keeps one bounded route.
+    expect(screen.getAllByTestId(/^dk-label-/)).toHaveLength(1);
+    expect(screen.getByTestId("dk-label-h1")).toHaveTextContent("2 operations · steps 1, 2");
+    expect(screen.getByTestId("dk-label-h1")).toHaveAttribute("data-state", "complete");
+    expect(screen.getByTestId("dk-label-h1")).not.toHaveTextContent(/Static pending|Static 3/);
+    expect(screen.queryByTestId("dk-label-request-pending")).toBeNull();
+    expect(screen.getByTestId("console-edges").textContent).toContain("h1:s-l>t-r:71");
+    expect(screen.getByTestId("console-edge-classes").textContent).not.toContain("h1:tp-edge tp-edge--console tp-edge--future");
+    for (const call of calls.slice(0, 2)) expect(screen.getByTestId(`console-trace-${call.n}`)).toBeInTheDocument();
+    expect(screen.queryByTestId("console-trace-3")).not.toBeInTheDocument();
+    f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, shown: calls, live: { ...f.run.live, shown: calls } }} />);
+    expect(screen.getAllByTestId(/^dk-label-/)).toHaveLength(1);
+    expect(screen.getByTestId("dk-label-h1")).toHaveTextContent("3 operations · steps 1, 2, 3");
+    expect(screen.getByTestId("dk-label-h1")).toHaveAttribute("data-lane", "var(--console-guard)");
+    for (const call of calls) expect(screen.getByTestId(`console-trace-${call.n}`)).toBeInTheDocument();
+  });
+
+  test("four distinct narrative captions use a bounded summary even with the same request kind", () => {
+    const calls = [1, 2, 3, 4].map((n) => ({ n, kind: n === 1 ? "request" : undefined, from: "app", to: "as1", title: `Recorded narrative ${n}`, verdict: "ok" }));
+    const graph = { nodes: [{ id: "app" }, { id: "as1" }], edges: calls.map((hop) => ({ id: `request-${hop.n}`, source: "app", target: "as1", label: `Long narrative caption ${hop.n}` })) };
+    const f = fixture({ graph, run: fixtureRun({ hops: calls, shown: calls.slice(0, 2) }) });
+    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("2 operations · steps 1, 2");
+    expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("Long narrative caption");
+    f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, shown: calls, live: { ...f.run.live, shown: calls } }} />);
+    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("4 operations · steps 1, 2, 3, 4");
+    expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("Long narrative caption");
+    for (const call of calls) expect(screen.getByTestId(`console-trace-${call.n}`)).toHaveTextContent(call.title);
+  });
+
   test("one or two revealed same-kind supplied operations retain their accurate call count", () => {
     const calls = [1, 2, 3].map((n) => ({ n, kind: "request", from: "agent", to: "mcp", title: `Matching record ${n}`, verdict: "ok" }));
     const graph = { nodes: [{ id: "agent", label: "Agent" }, { id: "mcp", label: "Server" }], edges: calls.map((hop) => ({ id: `request-${hop.n}`, source: "agent", target: "mcp", label: "tools/list" })) };

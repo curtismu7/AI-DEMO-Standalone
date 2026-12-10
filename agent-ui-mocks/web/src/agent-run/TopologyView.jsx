@@ -441,19 +441,22 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
     // The label is read from the current graph: the node state is kept across runs with the same boxes, and the names can differ.
     data: { ...node.data, id: node.id, explanation: explain?.(node.id), accessibleLabel: g.nodes.find((n) => n.id === node.id)?.label ?? node.data.accessibleLabel, label: (fitRoutes ? consoleActorLabel(node.id, ranReal(hops, node.id), Boolean(graph), poppyFlow) : null) ?? g.nodes.find((n) => n.id === node.id)?.label ?? actorOf(node.id, ranReal(hops, node.id)).label, console: fitRoutes ? "true" : undefined, sub: fitRoutes ? (Array.isArray(g.nodes.find((n) => n.id === node.id)?.sub) ? g.nodes.find((n) => n.id === node.id).sub.join(" · ") : g.nodes.find((n) => n.id === node.id)?.sub) ?? consoleActorRole(node.id, poppyFlow) : undefined, lane: laneStroke(node.id), laneName: laneOf(node.id), on: !!sel && (sel.from === node.id || sel.to === node.id), state: deniedAt === node.id ? "deny" : !reached.has(node.id) ? "idle" : undefined, refused: deniedAt === node.id, main: fitRoutes && node.id === "agent", endpoint: fitRoutes && ["api", "mcp", "llm"].includes(node.id), toggle: () => setOpen((o) => (o === node.id ? null : node.id)), passport: node.id === open ? boxPassport(passportGraph, node.id) : null, JsonView },
   }));
-  // Group repeated intact supplied routes around their first original edge. Pending and recorded
-  // entries never share a group: a static future route cannot conceal a revealed hop's state.
+  // Group repeated intact supplied routes around their first original edge. Once a hop is revealed,
+  // that recorded member leads: a placeholder's pending flag or static caption must not hide evidence.
   const groupedSupplied = fitRoutes && suppliedDrawn ? (() => {
     const groups = new Map();
     for (const entry of suppliedDrawn) {
-      const key = `${entry.h.from}>${entry.h.to}>${Boolean(entry.supplied.pending)}`;
+      const key = `${entry.h.from}>${entry.h.to}`;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(entry);
     }
+    // The mapper attaches leftover hops by direction, so its pending flag cannot select a leader.
+    // Choose the first revealed member in supplied order, keeping step order and this edge's geometry.
     return suppliedDrawn.flatMap((entry) => {
-      const members = groups.get(`${entry.h.from}>${entry.h.to}>${Boolean(entry.supplied.pending)}`);
+      const members = groups.get(`${entry.h.from}>${entry.h.to}`);
       if (members.length < 3) return [entry];
-      if (members[0] !== entry) return [];
+      const lead = futureEdges ? members.find((member) => seenSet.has(member.h.n)) || members[0] : members[0];
+      if (lead !== entry) return [];
       return [{ ...entry, groupHops: members.map((member) => member.h), groupSupplied: members }];
     });
   })() : null;
@@ -481,12 +484,14 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
     // neighbour's side or detour when it appears (the browser moves, returns and later calls share pairs).
     return (fitRoutes && consoleRoute(h, compact, steps, phone, poppyFlow)) || routeArrows(drawEntries.slice(0, k + 1).map(({ h: step }) => step), livePositions).at(-1);
   });
-  const edges = drawEntries.map(({ h, groupHops, supplied }, k) => {
+  const edges = drawEntries.map(({ h, groupHops, groupSupplied, supplied }, k) => {
     const { s: a, t: b } = routes[k];
     const sag = supplied?.sag ?? routes[k].sag, straight = supplied?.straight ?? routes[k].straight;
     const sourceHandle = supplied?.sourceHandle ?? `s-${a}`, targetHandle = supplied?.targetHandle ?? `t-${b}`;
     const members = groupHops || [h];
-    const revealed = (!futureEdges || !supplied?.pending) && members.some((hop) => seenSet.has(hop.n));
+    // Leadership above already selects an actually revealed supplied member, not a stale pending flag.
+    const pendingGroup = supplied?.pending;
+    const revealed = (!futureEdges || !pendingGroup) && members.some((hop) => seenSet.has(hop.n));
     const shownMembers = revealed ? members.filter((hop) => seenSet.has(hop.n)) : [];
     const shownRefusal = shownMembers.find((hop) => ["deny", "error"].includes(hop.verdict));
     const shownHold = shownMembers.find((hop) => ["held", "obligation"].includes(hop.verdict));
@@ -525,7 +530,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
     const narrativeSummary = `${operationHops.length} operation${operationHops.length === 1 ? "" : "s"} · ${stepLabel}`;
     // Four different narrative titles are a tall list of evidence, not a legible route caption.
     // Keep every title in Activity; shorter groups and shared API operation labels retain their wording.
-    const groupedText = !commonKind && groupHops?.length >= 4 ? narrativeSummary : `${commonKind && ["request", "response"].includes(operationHops[0].kind) && captions.length === 1 && labelShared ? `${captions[0]} · ${count}` : groupHasSuppliedLabels ? captions.join(" / ") : summary}${operationHops.length ? ` · ${stepLabel}` : ""}`;
+    const groupedText = (!commonKind || captions.length > 1) && groupHops?.length >= 4 ? narrativeSummary : `${commonKind && ["request", "response"].includes(operationHops[0].kind) && captions.length === 1 && labelShared ? `${captions[0]} · ${count}` : groupHasSuppliedLabels ? captions.join(" / ") : summary}${operationHops.length ? ` · ${stepLabel}` : ""}`;
     const text = !hops.length ? "" : groupSupplied ? groupedText : supplied && !supplied.evidenceOnly ? supplied.label ?? (shownHops.length ? diagramCaption(h, shortHopLabels) : "") : !shownHops.length ? "" : repeated && operationHops.length > 1 ? `${captions.length === 1 && commonKind && operationHops[0].kind === "request" ? `${operationHops.length} calls` : captions.length === 1 && commonKind && operationHops[0].kind === "response" ? `${operationHops.length} responses` : captions.join(" / ")} · steps ${operationHops.map((hop) => hop.n).join(", ")}` : fitRoutes ? diagramCaption(revealedHops[0] || h, shortHopLabels) : `${h.n}. ${h.title}`;
     const visualHop = shownHops.find((hop) => ["deny", "error"].includes(hop.verdict)) || shownHops.find((hop) => ["held", "obligation"].includes(hop.verdict)) || (shownHops.length ? shownHops[0] : { ...h, verdict: undefined });
     const sag = supplied?.sag ?? routes[k].sag;
