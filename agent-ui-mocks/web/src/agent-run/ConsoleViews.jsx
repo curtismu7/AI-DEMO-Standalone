@@ -1,7 +1,7 @@
 import { Children, isValidElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ShellBar from "../top-menu/ShellBar.jsx";
-import { AgentPresetContext, AgentSlotProvider, AgentSlot } from "./AgentSlot";
+import { AgentHoldContext, AgentPresetContext, AgentSlotProvider, AgentSlot } from "./AgentSlot";
 import { ConsumerViewContext } from "./consumerView";
 import StepDetailPanel from "../evidence/StepDetailPanel.jsx";
 import AgentRunLayout from "./AgentRunLayout";
@@ -146,7 +146,8 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
   const [traceExpanded, setTraceExpanded] = useState(null);
   const [expanded, setExpanded] = useState(null); // { kind, id }
   const shown = run?.shown ?? run?.live?.shown ?? hops;
-  const held = run?.live?.held ?? (shown.filter(Boolean).at(-1)?.verdict === "held");
+  // Evidence redaction never unlocks prompts while a real approval is outstanding, including legacy hop-only runs.
+  const held = run?.live?.held ?? ["held", "obligation"].includes(shown.filter(Boolean).at(-1)?.verdict);
   const shownIds = new Set(shown.filter(Boolean).map((h) => h.n));
   const shownKey = [...shownIds].join(",");
   // Only the diagram sees the full run, for its grey future-edge geometry. Evidence can never outrun the reveal.
@@ -279,6 +280,9 @@ function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, a
   const [view, go] = useConsoleView(labId);
   const [preset, setPreset] = useState(null);
   const presetId = useRef(0);
+  const shown = run?.shown ?? run?.live?.shown ?? run?.hops ?? [];
+  const held = run?.live?.held ?? ["held", "obligation"].includes(shown.filter(Boolean).at(-1)?.verdict);
+  const hold = useMemo(() => held ? { reason: "Answer the pending approval before starting another run." } : null, [held]);
   const requestPreset = (text) => setPreset({ id: ++presetId.current, text });
   const finishPreset = (id) => setPreset((current) => current?.id === id ? null : current);
   const presetRequest = useMemo(() => preset && {
@@ -289,10 +293,10 @@ function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, a
   useEffect(() => {
     if (!preset) return;
     const cancel = () => finishPreset(preset.id);
-    if (busy) cancel();
+    if (busy || held) cancel();
     window.addEventListener("lab:top-menu-reset", cancel);
     return () => window.removeEventListener("lab:top-menu-reset", cancel);
-  }, [busy, preset]);
+  }, [busy, held, preset]);
   const [host] = useState(() => {
     if (typeof document === "undefined") return null;
     const el = document.createElement("div");
@@ -322,6 +326,7 @@ function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, a
   useLayoutEffect(() => { if (externalHeader) onViewChange?.(view, extra); }, [externalHeader, onViewChange, view, extra]);
   const layout = <AgentRunLayout {...layoutProps} labId={layoutProps.labId ?? labId} view={view} evidence={view === "details" ? layoutProps.evidence : null} agent={placedAgent} />;
   return <ConsumerViewContext.Provider value={{ view, consumer: false, skin: "details" }}>
+    <AgentHoldContext.Provider value={hold}>
     <AgentPresetContext.Provider value={presetRequest}>
     <AgentSlotProvider value={attach}>
       {!externalHeader && <ShellBar {...brandedShell} extra={extra} />}
@@ -333,5 +338,6 @@ function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, a
       {overlays}
     </AgentSlotProvider>
     </AgentPresetContext.Provider>
+    </AgentHoldContext.Provider>
   </ConsumerViewContext.Provider>;
 }
