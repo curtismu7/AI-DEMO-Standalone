@@ -10,6 +10,8 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const shared = path.join(root, "shared");
 const src = path.join(root, "agent-ui-mocks", "web", "src");
 const packages = [["agent-run", "agent-run"], ["diagram-kit", "diagram-kit"], ["evidence", "evidence"], ["floating-dialog", "floating-dialog"], ["json", "components"], ["error-boundary", "error-boundary"], ["story", "story"], ["mode-modal", "mode-modal"]];
+// Harness integration only: it composes the vendored Console, ShellBar and Story, so it cannot belong to any one pinned package.
+const integrationOnly = new Set(["components/consoleStory.test.jsx"]);
 const files = (dir, prefix = "") => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
   const name = prefix ? `${prefix}/${entry.name}` : entry.name;
   return entry.isDirectory() ? files(path.join(dir, entry.name), name) : [name];
@@ -19,7 +21,7 @@ test("each shared component used by the mocks is synchronized byte for byte", ()
   for (const [pkg, dest] of packages) {
     const names = files(path.join(shared, pkg));
     for (const name of names) assert.ok(fs.existsSync(path.join(src, dest, name)), `missing ${dest}/${name}`);
-    assert.deepEqual(files(path.join(src, dest)).sort(), names.sort(), `${dest}: stray or missing vendored files`);
+    assert.deepEqual(files(path.join(src, dest)).filter((name) => !integrationOnly.has(`${dest}/${name}`)).sort(), names.sort(), `${dest}: stray or missing vendored files`);
     for (const name of names) assert.deepEqual(fs.readFileSync(path.join(src, dest, name)), fs.readFileSync(path.join(shared, pkg, name)), `${dest}/${name}: copy from shared/, never edit the mock copy`);
   }
   assert.deepEqual(fs.readFileSync(path.join(src, "standalone-ui.css")), fs.readFileSync(path.join(shared, "standalone-ui.css")), "standalone-ui.css: synchronize the mock");

@@ -265,6 +265,68 @@ test('autoHost: a hold is answered for the viewer in Mock Play only; Real waits 
   }
 });
 
+test('autoHost: refreshing a held run keeps the hold step whose action is pending', async () => {
+  const p = page('details');
+  const made = createAutoHost({ api: () => p.api, site: SITE, prompts: PROMPTS, root: p.root, isVisible: () => true });
+  made.attach({ state: () => ({ index: made.steps.findIndex((s) => s.key === 'hold-2') }), exit() {} });
+  made.host.prefill({ prompt: { text: PROMPTS[2].text }, ask: 1 });
+  p.s.busy = false; made.update();
+  p.s.busy = true; made.update();
+  p.s.held = true;
+  p.s.hops = HELD_RUN;
+  made.update();
+  assert.equal(made.state().runs[1].length, HELD_RUN.length, 'the hold belongs to the second prompt');
+  p.api.answerHold = async (approved) => {
+    p.calls.answerHold.push(approved);
+    p.s.busy = true;
+    made.update();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    p.s.busy = false;
+    p.s.hops = [...HELD_RUN, { n: 7, kind: 'gateway', label: 'Approved call', from: 'hitl', to: 'gateway', verdict: 'ok' }];
+    // The accepted hold deliberately remains held until the one retry lands.
+    p.s.held = true; made.update();
+  };
+  const hold = made.steps.find((s) => s.key === 'hold-2');
+  assert.equal(hold.target(), null, 'a closed Beat waiting for its retry does not spotlight an older answer');
+  assert.equal(hold.actionTarget?.(), undefined, 'a former approval button is not pressed again');
+  await made.host.send(hold);
+  assert.equal(made.steps.some((s) => s.key === 'hold-2'), true, 'the current hold send is never rebuilt away');
+  assert.equal(made.state().runs[1].length, 7, 'the retry updates the held run even while the adapter stays held');
+  assert.equal(made.state().ends, 1, 'only the busy-to-idle retry is a completed run');
+  assert.equal(made.state().starts, 1, 'the retry does not invent another start');
+  const beforeUnchanged = made.state().runs[1];
+  p.s.hops = [...beforeUnchanged, { n: 8, kind: 'gateway', label: 'Same run, finished reveal', from: 'hitl', to: 'gateway', verdict: 'ok' }];
+  made.update();
+  assert.equal(made.state().runs[1].length, 8, 'an idle render refreshes only the currently held run');
+  p.s.held = false; made.update();
+  assert.equal(hold.target(), null, 'an already-completed hold without its Beat or answer is skipped');
+  assert.deepEqual(p.calls.answerHold, [true]);
+});
+
+test('autoHost: an approved hold waiting for its retry never spotlights the previous turn answer', async () => {
+  const p = page('details');
+  let currentAnswer = false;
+  let beatOpen = true;
+  const previousAnswer = { name: 'previous-answer', tagName: 'DIV', getBoundingClientRect: () => ({ bottom: 64 }) };
+  const pendingBeat = { name: 'current-beat', tagName: 'DIV', getBoundingClientRect: () => ({ bottom: 64 }) };
+  p.root.querySelectorAll = (css) => css.split(',').map((x) => x.trim()).flatMap((x) =>
+    x === '[data-testid="turn-answer"]' ? [previousAnswer, ...(currentAnswer ? [{ name: 'current-answer' }] : [])] : x === '[data-testid="beat"]' && beatOpen ? [pendingBeat] : []);
+  p.root.querySelector = (css) => p.root.querySelectorAll(css)[0] || null;
+  const made = createAutoHost({ api: () => p.api, site: SITE, prompts: PROMPTS, root: p.root, isVisible: () => true });
+  made.attach({ state: () => ({ index: made.steps.findIndex((s) => s.key === 'hold-2') }), exit() {} });
+  made.host.prefill({ prompt: { text: PROMPTS[1].text }, ask: 0 });
+  p.s.hops = UC1_RUN; p.s.busy = false; made.update();
+  made.host.prefill({ prompt: { text: PROMPTS[2].text }, ask: 1 });
+  p.s.hops = HELD_RUN; p.s.held = true; made.update();
+  const hold = made.steps.find((s) => s.key === 'hold-2');
+  assert.equal(hold.target()?.name, 'current-beat', 'the open approval Beat is the hold target');
+  p.api.answerHold = async () => { beatOpen = false; }; // the accepted retry has not produced its own answer yet
+  await made.host.send(hold);
+  assert.equal(hold.target(), null, 'the previous turn answer is not the accepted hold target');
+  currentAnswer = true;
+  assert.equal(hold.target()?.name, 'current-answer', 'once it exists, this turn answer is the target');
+});
+
 test('autoHost rebuilds a declined or dismissed hold as not approved instead of leaving it waiting', async () => {
   for (const resolution of ['declined', 'dismissed']) {
     const p = page('details');
