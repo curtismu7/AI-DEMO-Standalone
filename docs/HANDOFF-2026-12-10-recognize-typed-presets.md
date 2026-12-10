@@ -8,6 +8,8 @@ Written for: the building agent (Kimi Pro in opencode). You work alone and canno
 
 **The contract:** `docs/specs/2026-11-29-final-ui-standard.md` on `main`, criterion 21: the bullets "The visitor watches it being typed", "Mock pauses before it answers" and "Where the code lives". The reference for the pause is `pingair-airline-LAB` `web/src/typing.js` (`MOCK_THINK_MS`, its PR 68). The typing is in the shared kit composer (meta PR 1247). Where this page and the spec disagree, the spec wins and you write BLOCKED.
 
+**Known kit bug (do not fix it here):** a click, Escape or an arrow key while a pick is typing does not cancel the send in the shared kit. Report it, do not block on it, never edit the vendored kit.
+
 ## The prompt the owner pastes
 
 ```
