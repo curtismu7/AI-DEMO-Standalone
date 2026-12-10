@@ -126,7 +126,9 @@ function ConsoleIntro({ intro }) {
 }
 
 // Reserve the actual composer and a transcript row rather than pinning a stacked Chat to 160px.
-export const stackedContentHeight = (head, dock, transcript = 76) => Math.min(320, Math.max(200, Math.ceil(head + dock + transcript)));
+// The transcript needs 76px of content plus its 10px top/bottom padding. Include
+// the whole border box so a shrinkable dock cannot consume 20px of that allowance.
+export const stackedContentHeight = (head, dock, transcript = 96) => Math.min(320, Math.max(200, Math.ceil(head + dock + transcript)));
 function Console({ prompts = [], busy = false, presetPending = false, onPreset, agent, labId, run, graph, intro, poppyFlow = false, usedPrompts = [] }) {
   const hops = run?.hops || [];
   // An explicit error outranks residual hops from the previous request; explicit false means evidence is deferred.
@@ -158,23 +160,42 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
     if (sizing.wide || !agent || !chat.current) return;
     const head = chat.current.querySelector('.console-chat__head');
     const dock = chat.current.querySelector('.agentcol__dock');
-    if (!dock) { setStackedChatHeight(200); return; }
+    if (!dock) { chat.current.style.removeProperty('--console-dock-height'); setStackedChatHeight(200); return; }
     const height = [...dock.children].reduce((sum, child) => {
       const style = getComputedStyle(child);
       if (style.position === 'absolute' || style.display === 'none') return sum;
       return sum + child.getBoundingClientRect().height + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
     }, 0);
+    // Bound the dock at its natural content height, before Conversation allocation
+    // constrains it. A tall form + picker + composer then scroll together in the
+    // dock rather than feeding repeatedly shrunken children back into this height.
+    chat.current.style.setProperty('--console-dock-height', `${height}px`);
     setStackedChatHeight(stackedContentHeight(head?.getBoundingClientRect().height || 0, height));
   }, [sizing.wide, agent]);
   useLayoutEffect(() => {
     measureStackedChat();
     const win = chat.current?.ownerDocument.defaultView;
     if (!win || sizing.wide) return undefined;
+    const Observer = win.ResizeObserver || globalThis.ResizeObserver;
+    const Mutations = win.MutationObserver || globalThis.MutationObserver;
+    let observer = null;
+    const observeChildren = () => {
+      observer?.disconnect();
+      observer = Observer ? new Observer(measureStackedChat) : null;
+      const dock = chat.current?.querySelector('.agentcol__dock');
+      if (dock) { observer?.observe(dock); for (const child of dock.children) observer?.observe(child); }
+    };
     win.addEventListener('resize', measureStackedChat);
-    const observer = win.ResizeObserver ? new win.ResizeObserver(measureStackedChat) : null;
+    observeChildren();
     const dock = chat.current?.querySelector('.agentcol__dock');
-    if (dock) { observer?.observe(dock); for (const child of dock.children) observer?.observe(child); }
-    return () => { win.removeEventListener('resize', measureStackedChat); observer?.disconnect(); };
+    const mutations = Mutations && dock ? new Mutations(() => { observeChildren(); measureStackedChat(); }) : null;
+    mutations?.observe(dock, { childList: true });
+    return () => {
+      win.removeEventListener('resize', measureStackedChat);
+      observer?.disconnect();
+      mutations?.disconnect();
+      chat.current?.style.removeProperty('--console-dock-height');
+    };
   }, [measureStackedChat, run?.runKey]);
   const workspaceHeight = Math.max(rowHeight, sizing.wide ? chatFloor : stackedChatHeight);
   const diagram = useDiagramHeight(labId);
