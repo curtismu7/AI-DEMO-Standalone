@@ -1,6 +1,6 @@
 # Console diagram standard spec
 
-**Status:** approved (owner approved the light and dark mocks, 2026-12-10: "I approve mocks")  **Owner:** curtismu7
+**Status:** approved (owner approved the light and dark mocks, 2026-12-10: "I approve mocks"; numbered-line and step-strip clarification: "Update the diagram standard every line needs numbers for steps. and I do not see the boxes (steps) below the diagram that we added to the standard (is it it there?)", 2026-12-10)  **Owner:** curtismu7
 
 Owner's words, 2026-12-10: "use this diagram as the basis for a new diagram standard"; "I like the 5 boxes below image showing result but must be much shorter way less screen space. Also add text to the lines and make sure there is spacing for them. Make them short description of what is happening. The 5 boxes should show API calls as well"; "Mock A. but make it collapsable with toggle (remember simplicity in console ui)"; "Make boxes with white background and colored borders"; "this is the new standard for all console Diagrams".
 
@@ -11,12 +11,14 @@ Every Console diagram (the `Request flow` panel that `ConsoleViews` draws with t
 
 ## The standard
 1. **Actor boxes:** white fill (`#fff`) in light **and** dark theme, a 2.5 px border in the actor's lane colour (the existing lane colours: agent amber, authorize/gateway green, human blue, etc.), dark text (`#14202c`), the actor's short code or role under the name in the mono font, 9 px corner radius, a faint shadow. The dark theme keeps the dark canvas; only the boxes are white.
-2. **Labels on every line:** each revealed line carries a pill: the step number in a circle in the line's colour, then a **short description of what happens** in plain English (at most about 28 characters, e.g. "refund $300", "over $250: needs a person", "hold, ask a person", "approved", "retry with the receipt"). Not the protocol name, not the API path.
+2. **A numbered step label on every line (owner clarification, 2026-12-10):** each revealed non-skip step carries its own visible pill: the step number in a circle in the line's colour, then a **short description of what happens** in plain English (at most about 28 characters, e.g. "refund $300", "over $250: needs a person", "hold, ask a person", "approved", "retry with the receipt"). Not the protocol name, not the API path.
+   - **Every reported step number is visible on its own line label.** If two steps use the same pair of actors, draw separate parallel lines and separate numbered labels: never collapse them into one line or a combined label such as `steps 2, 4`. A self-loop also carries its own number and label.
    - Each pill has a coloured 1.2 px border in the line's colour and the canvas-label background (`--surface` light, `--surface-2` dark).
    - **Spacing:** at least 12 px clear between any pill and any actor box, and between two pills. Routes and actor positions leave room for the pill; a pill never sits on a box or on another pill (the existing `EdgeLabels` collision handling, plus wider actor gaps where needed). A self-loop (an actor checking itself, e.g. "Ask the policy") draws as a loop above the box with its pill above the loop.
-   - Lines not yet revealed stay grey without a pill, as today.
-3. **Step strip ("Show steps and API calls"):** a toggle switch at the right of the diagram's header row, labelled **Show steps and API calls**. **Off by default** on load, after Start over and after a mode change; the visitor's choice is remembered per lab in `localStorage` like the diagram height.
-   - When on, one row of chips appears directly under the canvas, one chip per **revealed** step (never a step the run did not report).
+   - Routes not yet revealed stay grey without a number or result: the diagram never invents a step or outcome. Once a step is reported, its own line gets its actual number and caption.
+3. **Required step boxes below the diagram ("Show steps and API calls"):** a toggle switch at the right of the diagram's header row, labelled **Show steps and API calls**. **Off by default** on load, after Start over and after a mode change; the visitor's choice is remembered per lab in `localStorage` like the diagram height. These are the numbered result boxes from the approved mock, not the existing Activity list or an optional replacement for it.
+   - When on, the numbered result boxes appear **directly below the diagram canvas and its controls**, one per **revealed** step (never a step the run did not report). The same step numbers appear on both the line pills and these boxes.
+   - When off, the numbered line pills remain visible; only the result/API-call strip is hidden. On first load the visitor can see the toggle and knows where the result boxes will appear.
    - A chip: a left border in the step's colour; row 1 = the numbered circle, the step's plain-English title, and its status as a word plus a shape (`✓ done`, `◷ held`, `✕ refused`, `… working`); row 2 = the step's API call in the mono font, from the hop's own request line (method and path, JSON-RPC method and tool, or function call), cut with an ellipsis, the full text in the chip's tooltip and accessible name.
    - Chip height at most 56 px. Desktop: the chips share one row (minimum 180 px each); more chips than fit scroll sideways inside the row, never wrap to a second row. Phone (< 600 px): one chip per line.
    - Clicking a chip selects that step everywhere, exactly like clicking its line label.
@@ -27,10 +29,10 @@ Every Console diagram (the `Request flow` panel that `ConsoleViews` draws with t
 
 ## Acceptance criteria (each one a runnable check)
 1. Kit unit test: with a supplied graph and revealed hops, every actor node renders with a white fill and a border in its lane colour, in light and dark theme.
-2. Kit unit test: every revealed non-skip hop gets a label whose text is the hop's short caption (`hop.caption`, else the kit's existing short caption), with its number; unrevealed hops get none.
-3. Kit unit test: the toggle is present, labelled "Show steps and API calls", unchecked on first render, after Start over and after a Mock/Real switch; checking it shows one chip per revealed hop with the hop's title, status word and request line; unchecking hides the strip; the state survives a remount through `localStorage`.
-4. Kit unit test: a hop without a request line renders a chip with no API row (no placeholder text).
-5. Browser geometry (1600×1000, 1440×900, 375×812; light and dark; after a full run): no pill rectangle intersects an actor box or another pill (≥ 12 px gap); every pill and box is inside the canvas; minimum computed font size in the diagram panel ≥ 13 px; with the toggle on, the chip row height ≤ 56 px at desktop widths.
+2. Kit unit test: every revealed non-skip hop gets its own visible line and label whose text is the hop's short caption (`hop.caption`, else the kit's existing short caption), with its own number; unrevealed hops get no number or label. A repeated route tests that two reported steps produce two separate lines and labels, not a combined route label.
+3. Kit unit test: the toggle is present, labelled "Show steps and API calls", unchecked on first render, after Start over and after a Mock/Real switch; checking it shows the required result boxes **below the canvas**, one per revealed non-skip hop with the same step number, title, status word and request line; unchecking hides only the strip and keeps the numbered line pills; the state survives a remount through `localStorage`. A skipped hop gets neither a numbered line pill nor a result box.
+4. Kit unit test: a revealed non-skip hop without a request line renders a chip with no API row (no placeholder text).
+5. Browser geometry (1600×1000, 1440×900, 375×812; light and dark; after a full run): no pill rectangle intersects an actor box or another pill (≥ 12 px gap); every pill and box is inside the canvas; minimum computed font size in the diagram panel ≥ 13 px; with the toggle on, the numbered result boxes are directly below the canvas, are visibly present, share numbers with their line pills, and the chip row height ≤ 56 px at desktop widths. Include a repeated-actor route and assert every reported line number, not just the number of unique actor pairs.
 6. First-viewport check from `2026-12-08-console-then-details.md` still passes with the toggle off.
 7. A Real-mode run with every upstream stubbed shows the same labels and chips, with token values redacted in the API row.
 
@@ -40,7 +42,11 @@ Every Console diagram (the `Request flow` panel that `ConsoleViews` draws with t
 - A held step: `◷ held` until the approval resolves; the strip updates in place.
 - A very long caption supplied by a lab: cut at about 28 characters with an ellipsis, full text in the tooltip; the lab is asked (section 2 of the handoff) to supply a shorter caption.
 - Many steps (> 8): the chip row scrolls sideways; the diagram does not grow taller.
-- A run that repeats the same pair of actors: the existing repeated-route rule stays ("· steps 2, 4"); the strip still lists each step.
+- A run that repeats the same pair of actors: separate parallel lines and separate numbered pills preserve every step; the strip also lists each step. No combined `steps 2, 4` shortcut is acceptable even if it is the older behavior.
+
+## Current gap
+
+As confirmed on 2026-12-10, the current shared Console renders neither the **Show steps and API calls** toggle nor the numbered result boxes below the canvas. Those boxes exist in the approved visual mock, not in the shipped shared component. The previous repeated-route aggregate (`steps 2, 4`) also must not substitute for one visible number per reported step line. A diagram-standard implementation is not complete while either gap remains.
 
 ## Out of scope
 The Details view (Sequence, Movie reel, Topology, Tokens, Flow), the Flow view's own step cards, actor layout algorithms beyond what spacing needs, new colours, lab chapter content other than short captions, live Real runs.
