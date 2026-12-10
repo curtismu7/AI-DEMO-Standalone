@@ -9,7 +9,7 @@ Give labs the required shared Console-first shell without replacing the current 
 ## Acceptance criteria (owner update, 2026-12-08)
 
 1. Console starts with the title and explanation, four numbered steps, the collapsed API guide, Request flow, Preset prompts, Chat with **Step beside Send**, Agent activity and Active tokens.
-2. A preset invokes `onFill(text)` then `onAsk(text)` immediately; used presets remain highlighted. A typed prompt runs only when the visitor presses Send.
+2. A preset invokes `onFill(text)` then `onAsk(text)` immediately; used presets remain highlighted. (Amended 2026-12-10: the visitor must see the words typed before the send, criterion 21 of the final UI standard. Until the kit types, a lab passes no `onFill` and types inside `onAsk`.) A typed prompt runs only when the visitor presses Send.
 3. **Show details** opens the unchanged Agent + Evidence with all five evidence views and the Decision; one slot and persistent agent host preserve mounted agent, conversation, draft and run.
 4. `composer.step` calls only the lab's existing reveal controller: an ordinary paused run reveals exactly one entry and sends nothing. Playing, completed, missing and held runs cannot step; trailing skips alone do not enable it.
 5. Activity has separately labelled Request and Response sections/disclosures. Activity and token panels collapse and resize by keyboard and pointer; the existing diagram and column resizing remain intact.
