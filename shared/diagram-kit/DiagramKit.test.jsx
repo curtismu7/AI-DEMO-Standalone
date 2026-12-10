@@ -3,8 +3,9 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ReactFlow, ReactFlowProvider, useReactFlow } from "@xyflow/react";
-import { ArrowNoLabel, EdgeLabels, FitOpen, Passport, PassportActions } from "./DiagramKit.jsx";
-import { boxPassport, sidePoint } from "./diagramKit.js";
+import * as Kit from "./DiagramKit.jsx";
+const { ArrowNoLabel, EdgeLabels, FitOpen, Passport, PassportActions } = Kit;
+import { boxPassport, labelHasBoxClearance, sidePoint } from "./diagramKit.js";
 
 // React Flow fits the view on a short timer; let it finish before the page is torn down, or it fires into a closed window.
 afterEach(async () => { await act(async () => { await new Promise((r) => setTimeout(r, 120)); }); cleanup(); vi.restoreAllMocks(); });
@@ -47,6 +48,28 @@ describe("EdgeLabels", () => {
     mount();
     for (const [id, text] of [["e0", "first"], ["e1", "second"], ["e2", "third"]]) { expect(label(id)).toHaveTextContent(text); expect(document.querySelector(".react-flow__viewport-portal").contains(label(id))).toBe(true); }
     expect(screen.queryByTestId("dk-label-e3")).toBeNull(); // no text, no label
+  });
+  it("feeds fractional label measurements into Console clearance placement", () => {
+    const originalObserver = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(callback) { this.callback = callback; }
+      observe(element) { this.callback([{ target: element }]); }
+      unobserve() {}
+      disconnect() {}
+    };
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 100.375, height: 24.25 });
+    try {
+      mount({ items: items.slice(0, 1).map((item) => ({ ...item, clearance: 12 })) });
+      // With that fractional label, the old rounded-height layout left too little air.
+      expect(labelHasBoxClearance(new Map([["e0", { x: 350, y: 30 + 24 / 2 + 12 + 24.25 / 2, w: 100.375, h: 24.25 }]]), [{ x: 0, y: 0, w: 180, h: 60 }], 12)).toBe(true);
+      expect(labelHasBoxClearance(new Map([["e0", { x: 220, y: 30 + 24 / 2 + 12 - 8.48 + 24.25 / 2, w: 100.375, h: 24.25 }]]), [{ x: 0, y: 0, w: 180, h: 60 }], 12)).toBe(false);
+    } finally { globalThis.ResizeObserver = originalObserver; }
+  });
+  it("renders the number in a separate circle and exposes the full caption in the tooltip", () => {
+    mount({ items: [{ ...items[0], text: "over $250: needs a person", fullText: "over $250: needs a person, with the full explanation", number: 3 }] });
+    expect(label("e0").querySelector(".dk-label__number")).toHaveTextContent("3");
+    expect(label("e0").querySelector(".dk-label__caption")).toHaveTextContent("over $250: needs a person");
+    expect(label("e0")).toHaveAttribute("title", "over $250: needs a person, with the full explanation");
   });
   it("marks the active arrow's label and raises it; dim and selected are marked too", () => {
     mount();

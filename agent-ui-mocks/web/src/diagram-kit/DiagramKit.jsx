@@ -45,7 +45,8 @@ export function EdgeLabels({ items, pointFor, present = false, onSelect, fallbac
     observer.current = new ResizeObserver((entries) => setSizes((prev) => {
       let next = null;
       for (const { target: el } of entries) {
-        const w = el.offsetWidth; const h = el.offsetHeight; const old = prev.get(el.dataset.labelId);
+        const rect = el.getBoundingClientRect();
+        const w = rect.width; const h = rect.height; const old = prev.get(el.dataset.labelId);
         if (w > 0 && h > 0 && (!old || old.w !== w || old.h !== h)) { next ||= new Map(prev); next.set(el.dataset.labelId, { w, h }); }
       }
       return next || prev;
@@ -60,7 +61,7 @@ export function EdgeLabels({ items, pointFor, present = false, onSelect, fallbac
       const from = a && pointFor(a, e.sourceHandle); const to = b && pointFor(b, e.targetHandle);
       return from && to && e.text ? [{ id: e.id, text: e.text, from, to, prefer: e.prefer ?? 0, sag: e.sag, size: sizes.get(e.id) }] : [];
     });
-    return placeLabels({ edges: input, boxes, fontPx: present ? 14 : 11 });
+    return placeLabels({ edges: input, boxes, fontPx: present ? 14 : 11, clearance: items.find((item) => item.clearance != null)?.clearance });
   }, [boxes, items, present, sizes, pointFor]);
   for (const item of items) {
     // A caller-supplied centre is exact (for example, a phone's tested clear corridor); other labels avoid boxes.
@@ -70,10 +71,10 @@ export function EdgeLabels({ items, pointFor, present = false, onSelect, fallbac
     <ViewportPortal>
       {items.filter((e) => placed.has(e.id)).map((e) => {
         const at = placed.get(e.id);
-        const cls = `dk-label${e.active ? " dk-label--on" : ""}${e.dim ? " dk-label--dim" : ""}${e.selected ? " dk-label--sel" : ""}${onSelect ? " dk-label--click" : ""}`;
+        const cls = `dk-label${e.active ? " dk-label--on" : ""}${e.dim ? " dk-label--dim" : ""}${e.selected ? " dk-label--sel" : ""}${onSelect && !e.pendingPlaceholder ? " dk-label--click" : ""}`;
         return (
-          <div key={e.id} ref={(el) => { if (el) { els.current.set(e.id, el); observer.current?.observe(el); } else els.current.delete(e.id); }} data-label-id={e.id} data-testid={`dk-label-${e.id}`}
-            className={cls} style={{ ...e.style, transform: `translate(-50%, -50%) translate(${at.x}px, ${at.y}px)`, zIndex: e.active ? 3 : 1 }} onClick={onSelect ? () => onSelect(e) : undefined}>{e.text}</div>
+          <div key={e.id} ref={(el) => { if (el) { els.current.set(e.id, el); observer.current?.observe(el); } else els.current.delete(e.id); }} data-label-id={e.id} data-testid={`dk-label-${e.id}`} data-label-placeholder={e.pendingPlaceholder ? "true" : undefined} data-label-number={e.number ?? undefined} data-state={e.dim ? "pending" : e.state} data-lane={e.style?.["--lane"]} hidden={e.pendingPlaceholder || undefined}
+            className={cls} title={e.fullText || undefined} style={{ ...e.style, transform: `translate(-50%, -50%) translate(${at.x}px, ${at.y}px)`, zIndex: e.active ? 3 : 1 }} onClick={onSelect && !e.pendingPlaceholder ? () => onSelect(e) : undefined}>{e.number != null && <span className="dk-label__number" aria-hidden="true">{e.number}</span>}<span className="dk-label__caption">{e.text}</span></div>
         );
       })}
     </ViewportPortal>

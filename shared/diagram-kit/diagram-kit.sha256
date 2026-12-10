@@ -1,6 +1,6 @@
-# sha256 of the files apps copy unchanged into web/src/diagram-kit/. Re-pin: shasum -a 256 DiagramKit.jsx DiagramKit.test.jsx diagram-kit.css diagramKit.js diagramKit.test.js
-ae88de9c60d0f91ad7f2b3ba79fae5dbeea93a5a9611bc27e2524b4384f051a0  DiagramKit.jsx
-042650bf8c8b1cdae671bd542ed1acf44be757d8df58ce74326c1ee3fd1d7b59  DiagramKit.test.jsx
+# sha256 of the files apps copy unchanged; 5 entries
+27edff3b8969a4e0f47335cc2e69d28d7e7ddc8d486efe374b28f951593587b6  DiagramKit.jsx
+88882f9dc713f945c120ed0fe46f15dd51bcbd014a7562cbf8f2359ddf5ba5c0  DiagramKit.test.jsx
 0114ce07b6d335d730258cc408bc099f6010bc49e38dc5706db92c2f77342cf9  diagram-kit.css
-9301f07474c4a3ca22fc2096f6b2b0de24746cf42a819be1f90338ad924e2871  diagramKit.js
-28b765797e2490e55680242b866568a6477e7e5a443a6f2577654093d91b9d2f  diagramKit.test.js
+e9142f51d60cdb654491f5fa4d80c36ee1689279dbd540a5043cf5e87c81c135  diagramKit.js
+dcce52dd951dee59545065024a9a5fef3d4176211e042583fb9dded808db85aa  diagramKit.test.js

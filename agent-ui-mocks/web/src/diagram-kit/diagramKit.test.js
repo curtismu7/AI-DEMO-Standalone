@@ -152,6 +152,18 @@ describe("placing the labels", () => {
     expect(labelOverlaps(placeLabels({ edges: [edge("e0", "POST /users"), { id: "e1", text: "201 Created", from: sidePoint(b, "l"), to: sidePoint(a, "r") }], boxes: [a, b] }))).toBe(0);
     expect(labelOverlaps(placeLabels({ edges: Array.from({ length: 6 }, (_, i) => edge(`e${i}`, `request number ${i}`)), boxes: [a, b] }))).toBe(0);
   });
+  it("keeps 12px of air from actors and other labels rather than merely avoiding intersection", () => {
+    const wall = box(290, -20, 120, 100);
+    const placed = placeLabels({ edges: [edge("e0", "refund $300", { size: { w: 150, h: 28 } }), { id: "e1", text: "needs a person", size: { w: 150, h: 28 }, from: sidePoint(a, "r"), to: sidePoint(b, "l") }], boxes: [a, b, wall], clearance: 12 });
+    for (const at of placed.values()) {
+      const r = { x: at.x - at.w / 2, y: at.y - at.h / 2, w: at.w, h: at.h };
+      for (const actor of [a, b, wall]) expect(r.x - (actor.x + actor.w) >= 12 || actor.x - (r.x + r.w) >= 12 || r.y - (actor.y + actor.h) >= 12 || actor.y - (r.y + r.h) >= 12).toBe(true);
+    }
+    const labels = [...placed.values()];
+    const a0 = labels[0], b0 = labels[1];
+    expect(a0.x - a0.w / 2 - (b0.x + b0.w / 2) >= 12 || b0.x - b0.w / 2 - (a0.x + a0.w / 2) >= 12 || a0.y - a0.h / 2 - (b0.y + b0.h / 2) >= 12 || b0.y - b0.h / 2 - (a0.y + a0.h / 2) >= 12).toBe(true);
+  });
+
   it("a label moves out of the way of a box on its arrow, and uses the measured size when given", () => {
     const wall = box(290, -20, 120, 100);
     const at = placeLabels({ edges: [edge("e0", "token", { size: { w: 150, h: 40 } })], boxes: [a, b, wall] }).get("e0");

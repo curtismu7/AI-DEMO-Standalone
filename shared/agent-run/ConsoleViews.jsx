@@ -9,6 +9,7 @@ import FullScreen from "./FullScreen";
 import ViewSwitch from "./ViewSwitch";
 import { runProgress } from "./ConsoleFlow";
 import TopologyView from "./TopologyView";
+import ConsoleStepStrip from "./ConsoleStepStrip.jsx";
 import useConsoleWidths, { useDiagramHeight, useEvidenceHeight, useFillHeight, useShortScreen } from "./useConsoleWidths";
 import { useMediaQuery } from "./FlowControls";
 import TokensView, { RawToken } from "./TokensView";
@@ -170,13 +171,14 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
     const next = tokenTokens.find((t) => t.seen.some((s) => s.n === n));
     if (next) setExpanded({ kind: "token", idx: next.idx });
   };
-  useEffect(() => { setTraceExpanded(null); setExpanded(null); }, [run?.runKey, evidenceUnavailable]);
+  useEffect(() => { setTraceExpanded(null); setExpanded(null); stepsReset.current?.(); }, [run?.runKey, evidenceUnavailable]);
   useEffect(() => {
     if (traceExpanded != null && !shownIds.has(traceExpanded)) setTraceExpanded(null);
     if (expanded?.kind === "trace" && !shownIds.has(expanded.id)) setExpanded(null);
     if (expanded?.kind === "token" && !tokensOf(evidenceHops).some((t) => t.idx === expanded.idx)) setExpanded(null);
   }, [shownKey]); // eslint-disable-line react-hooks/exhaustive-deps -- only the revealed run's identity set, not a fresh equivalent array
   const select = (n) => run?.onSelect?.(n);
+  const stepsReset = useRef(null);
   // Step is an optional lab wiring on the real composer (composer.step), beside Send.
   // The kit does not own a second reveal controller or render a second chat implementation.
   const categories = [...new Set(prompts.map((p) => p.category).filter(Boolean))];
@@ -204,7 +206,7 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
     <main className="console-view" id="main" data-testid="console-view">
       <ConsoleIntro intro={intro} />
       <section className="console-diagram console-card" aria-label="Request flow">
-        <h2 className="console-label">How your agent works</h2>
+        <ConsoleStepStrip shown={evidenceUnavailable ? [] : shown.filter(Boolean)} hops={evidenceHops} live={run?.live} labId={labId} runKey={run?.runKey} mode={run?.mode} onSelect={select} resetRef={stepsReset}>
         {!!hops.length && !evidenceUnavailable && (() => { const p = runProgress({ hops, shown, decision: run?.decision }); const expectedRefusal = p.outcome === "PERMIT" && refusal; return <>
           <p className={`console-progress console-progress--${p.state}`} role="status" data-testid="console-progress-status" data-state={p.state} data-outcome={p.outcome}><strong>Overall run: {p.state === "running" ? "In progress" : p.stateLabel}</strong><span>{p.status}</span><span className="sr-only">{p.accessible}</span></p>
           {refusal && <p className="console-refusal" role="status" data-testid="console-refusal" data-expected={expectedRefusal ? "true" : undefined}><strong>{expectedRefusal ? "One recorded step was refused as expected; see its evidence below" : `Refused at ${refusal.hop.to}`}</strong>: {refusal.reason}</p>}
@@ -216,6 +218,8 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
         {compactIdle
           ? <div className="console-diagram__resize" aria-hidden="true"><span aria-hidden="true" /></div>
           : <div className="console-diagram__resize" role="separator" tabIndex={0} aria-label="Diagram height" aria-orientation="horizontal" aria-valuemin={160} aria-valuemax={720} aria-valuenow={diagramHeight} aria-valuetext={`${diagramHeight} pixel diagram height`} title="Drag or use arrow keys to resize the diagram" onKeyDown={diagram.onKeyDown} onPointerDown={diagram.onPointerDown}><span aria-hidden="true" /></div>}
+        {hops.length > 0 && !graph && <p className="console-flow-pan">Scroll the request flow to see every actor and line.</p>}
+        </ConsoleStepStrip>
       </section>
       <section className="console-grid console-card" ref={sizing.grid} style={sizing.wide ? { gridTemplateColumns: sizing.template, "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px` } : { "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px` }} data-seven-tracks={sizing.wide ? "" : undefined} aria-label="Agent run console">
         <section className="console-prompts console-side" aria-label="Preset prompts">

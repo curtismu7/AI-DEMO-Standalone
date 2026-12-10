@@ -5,7 +5,7 @@ export function runProgress({ hops = [], shown = [], decision = null } = {}) {
   const explicitPass = ["permit", "allow", "allowed", "ok", "pass", "passed", "complete", "completed", "success"].includes(outcome);
   const seen = new Set(shown.filter(Boolean).map((hop) => hop.n));
   const latest = shown.at(-1)?.n;
-  const steps = hops.filter((hop) => hop && hop.from !== hop.to && hop.verdict !== "skip");
+  const steps = hops.filter((hop) => hop && hop.from !== hop.to && !["skip", "pending", "running"].includes(hop.verdict));
   const position = Math.max(1, steps.findIndex((hop) => hop.n === latest) + 1);
   // A refusal can sit on a self-hop (a policy check), which is not a step of its own but still stops the run.
   const refusedHop = hops.find((hop) => hop && hop.verdict !== "skip" && seen.has(hop.n) && (hop.verdict === "deny" || hop.verdict === "error"));
@@ -22,5 +22,5 @@ export function runProgress({ hops = [], shown = [], decision = null } = {}) {
   const status = refused ? `Run stopped at step ${refusalPosition} of ${steps.length}` : complete ? `Run complete · ${steps.length} of ${steps.length} steps` : `Step ${position} of ${steps.length}`;
   const stateLabel = refused ? "Refused" : held ? waitingLabel : complete ? "Complete" : position < steps.length ? `Up next · step ${position + 1}` : "In progress";
   const accessible = `${status} · ${refused ? "Refused" : held ? waitingLabel : complete ? "Complete" : position < steps.length ? `Up next: ${steps[position]?.title || `step ${position + 1}`}` : "In progress"}`;
-  return { state, status, stateLabel, accessible, operation: currentHop?.title || "", outcome: explicitRefusal ? "DENY" : explicitPass ? "PERMIT" : "", position, total: steps.length };
+  return { state, status, stateLabel, accessible, complete, operation: currentHop?.title || "", outcome: explicitRefusal ? "DENY" : explicitPass ? "PERMIT" : "", position, total: steps.length };
 }

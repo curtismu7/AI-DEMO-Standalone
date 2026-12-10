@@ -116,8 +116,8 @@ describe("Topology", () => {
     const onSelect = vi.fn();
     const shown = [];
     const rendered = render(<TopologyView graph={graph} hops={[]} shown={shown} futureEdges fitRoutes runKey="phone-supplied" onSelect={onSelect} />);
-    await waitFor(() => expect(pos()).toEqual({ app: { x: 0, y: 0 }, as1: { x: 163, y: 0 }, as2: { x: 163, y: 108 }, mcp: { x: 0, y: 108 } }));
-    await waitFor(() => expect(document.querySelector(".tp-canvas")?.dataset.fit).toBe("true"));
+    await waitFor(() => expect(pos()).toEqual({ app: { x: 0, y: 0 }, as1: { x: 0, y: 136 }, as2: { x: 0, y: 272 }, mcp: { x: 0, y: 408 } }));
+    await waitFor(() => expect(document.querySelector(".tp-canvas")?.dataset.fit).toBe("false"));
     expect(rf.last.edges.map((edge) => edge.id)).toEqual(["request"]);
     expect(rf.last.edges[0]).toMatchObject({ sourceHandle: "s-l", targetHandle: "t-r", data: { sag: 77 } });
     expect(document.querySelectorAll(".dk-label")).toHaveLength(0); // no revelation from supplied labels
