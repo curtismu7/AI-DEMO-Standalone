@@ -22,6 +22,7 @@ Every Console diagram (the `Request flow` panel that `ConsoleViews` draws with t
    - Clicking a chip selects that step everywhere, exactly like clicking its line label.
    - No API call is invented: a hop with no request line shows its title only.
 4. **Text size:** nothing under 13 px at zoom 1 (Console criterion 10). Diagram text may scale with the canvas zoom as today.
+   **4a. Box size (owner, 2026-12-10: "diagram way to large", with a reference of about 155×65 px boxes):** an actor box is drawn at its own size, about 190×70 CSS px with a 14 px name, and never larger. Every fit is at most 1:1. A taller canvas (dragged, or filling the screen) adds space around the graph; it never enlarges boxes, lines or labels. A narrow or short canvas may still draw them smaller.
 5. **Unchanged:** the default (not yet run) diagram, the 240 px desktop / 200 px phone default canvas height and its resize handle, the first-viewport rule (prompt and Send visible at 1600×1000, about 800 high and 375×812), lane colours, Details/Evidence views, Mock and Real behaviour. With the strip off, the Console's height is what it is today; with it on, the diagram panel grows by the strip only.
 
 ## Acceptance criteria (each one a runnable check)
