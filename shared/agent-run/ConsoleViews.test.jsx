@@ -717,11 +717,11 @@ describe("Console route placement", () => {
 
   test("a desktop contract keeps the whole teaching intro compact, left aligned and independent of API height", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
-    for (const width of [1101, 1550]) {
+    for (const [width, columns] of [[1101, 2], [1550, 4]]) {
       const compact = css.match(new RegExp(`@media \\(min-width: ${width}px\\) \\{([\\s\\S]*?)\\n\\}`))?.[1] || "";
       expect(compact).toContain('grid-template-areas: "intro" "summary" "journey" "guide"');
       expect(compact).toContain("grid-template-columns: minmax(0, 1fr)");
-      expect(compact).toContain(".console-journey { grid-area: journey; grid-template-columns: repeat(4, minmax(0, 1fr));");
+      expect(compact).toContain(`.console-journey { grid-area: journey; grid-template-columns: repeat(${columns}, minmax(0, 1fr));`);
     }
     const compact = css.match(/@media \(min-width: 1101px\) \{([\s\S]*?)\n\}/)?.[1] || "";
     expect(compact).toContain("font-size: 24px");

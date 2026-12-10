@@ -715,17 +715,42 @@ describe("Console route placement", () => {
     expect(screen.getByTestId("console-edges").textContent).toContain("h3:s-t>t-t:68");
   });
 
-  test("a desktop contract keeps the whole teaching intro compact without hiding any copy", () => {
+  test("a desktop contract keeps the whole teaching intro compact, left aligned and independent of API height", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
+    for (const [width, columns] of [[1101, 2], [1550, 4]]) {
+      const compact = css.match(new RegExp(`@media \\(min-width: ${width}px\\) \\{([\\s\\S]*?)\\n\\}`))?.[1] || "";
+      expect(compact).toContain('grid-template-areas: "intro" "summary" "journey" "guide"');
+      expect(compact).toContain("grid-template-columns: minmax(0, 1fr)");
+      expect(compact).toContain(`.console-journey { grid-area: journey; grid-template-columns: repeat(${columns}, minmax(0, 1fr));`);
+    }
     const compact = css.match(/@media \(min-width: 1101px\) \{([\s\S]*?)\n\}/)?.[1] || "";
-    expect(compact).toContain('grid-template-areas: "intro intro" "summary summary" "journey journey" "guide guide"');
-    expect(compact).toContain("grid-template-columns: minmax(0, 1fr) minmax(300px, .75fr)");
-    const wide = css.match(/@media \(min-width: 1550px\) \{([\s\S]*?)\n\}/)?.[1] || "";
-    expect(wide).toContain('grid-template-areas: "intro intro" "summary summary" "journey journey" "guide guide"');
-    expect(compact).toContain(".console-journey { grid-area: journey; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 8px; }");
     expect(compact).toContain("font-size: 24px");
     expect(compact).toContain(".console-summary, .console-api-guide { align-self: start; margin: 0; border: 0; padding: 0; }");
     expect(css).not.toMatch(/\.console-journey span\s*\{[^}]*display:\s*none/);
+    // A long multiline example occupies the guide row, never a shared step-card row.
+    expect(css).toMatch(/\.console-intro \{[^}]*"journey" "guide"[^}]*grid-template-columns: minmax\(0, 1fr\)/);
+    expect(css).toMatch(/\.console-api-guide \{ grid-area: guide; \}/);
+  });
+
+  test("an opened multiline API guide is after every journey step and never changes their equal-card content", () => {
+    fixture({ intro: { apis: [{ term: "A long operation", description: "A detailed explanation", example: "GET /a/long/operation\n  Authorization: Bearer …\n  Content-Type: application/json\n\n{\"query\":\"a deliberately long multiline example\"}" }] } });
+    const intro = document.querySelector(".console-intro");
+    const journey = intro.querySelector(".console-journey");
+    const guide = intro.querySelector(".console-api-guide");
+    expect(journey.compareDocumentPosition(guide) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const before = [...journey.children].map((step) => step.innerHTML);
+    fireEvent.click(screen.getByText("Understand the APIs"));
+    expect([...journey.children].map((step) => step.innerHTML)).toEqual(before);
+    expect(guide.querySelector("code").textContent).toContain("Content-Type: application/json");
+  });
+
+  test("one scoped rule releases only ancestors of Console, not unrelated cards or dialogs", () => {
+    const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
+    expect(css).toMatch(/\*:has\(> \.console-view\), main:has\(\.console-view\), \.page:has\(\.console-view\), \.wrap:has\(\.console-view\), \.container:has\(\.console-view\), body:has\(\.console-view\) \{ max-width: none; \}/);
+    const unrelated = css.match(/\*:has\(> \.console-view\), [^{]+ \{([^}]*)\}/)?.[1];
+    expect(unrelated).not.toMatch(/(?:^|;)\s*width:/);
+    expect(css).toMatch(/\.console-modal \{[^}]*max-width: calc\(100vw - 32px\)/);
+    expect(css).not.toMatch(/\.console-view \* \{ max-width: none/);
   });
 });
 
@@ -740,10 +765,21 @@ describe("Console flow, details and adjustable working widths", () => {
     });
   });
 
+  test("six desktop actors use the full available width with readable cards instead of a compressed two-row grid", () => {
+    const cast = ["browser", "bff", "idp", "gateway", "authorize", "mcp"];
+    const placed = compactConsoleLayout(cast, false, false, false, 1514);
+    expect(new Set(Object.values(placed).map((point) => point.y))).toEqual(new Set([0]));
+    expect(placed.browser).toEqual({ x: 0, y: 0 });
+    expect(placed.mcp).toEqual({ x: 1200, y: 0 });
+    expect(placed.mcp.x + 190).toBeLessThanOrEqual(1514);
+    // A narrow consumer's measured fit cannot change the agreed actor centres.
+    expect(new Set(Object.values(compactConsoleLayout(cast, false, false, false, 700)).map((point) => point.y))).toEqual(new Set([0]));
+  });
+
   test("desktop and compact supplied casts use the agreed compact actor geometry", () => {
     const cast = ["browser", "bff", "idp", "gateway", "authorize", "mcp"];
-    expect(Object.values(compactConsoleLayout(cast)).map((p) => p.y)).toEqual([0, 0, 0, 88, 88, 88]);
-    expect(Object.values(compactConsoleLayout(cast)).map((p) => p.x)).toEqual([0, 240, 480, 480, 240, 0]);
+    expect(Object.values(compactConsoleLayout(cast)).map((p) => p.y)).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(Object.values(compactConsoleLayout(cast)).map((p) => p.x)).toEqual([0, 240, 480, 720, 960, 1200]);
     expect(Object.values(compactConsoleLayout(cast, true, true)).map((p) => p.y)).toEqual([0, 0, 0, 96, 96, 96]);
     expect(Object.values(compactConsoleLayout(cast, true, true)).map((p) => p.x)).toEqual([0, 100, 200, 200, 100, 0]);
     expect(Object.values(compactConsoleLayout(cast, true)).some((p) => p.y > 0)).toBe(true);
@@ -1833,6 +1869,39 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(60 * viewport.zoom + viewport.y).toBeLessThanOrEqual(540);
   });
 
+  test("three supplied actors and a long route caption fit beside an open legend without top clipping or collisions", async () => {
+    const root = document.createElement("div");
+    Object.defineProperties(root, { clientWidth: { value: 1200 }, clientHeight: { value: 240 } });
+    root.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    for (const x of [0, 240, 480]) {
+      const node = document.createElement("div"); node.className = "react-flow__node";
+      node.getBoundingClientRect = () => ({ left: x + 60, top: 64, width: 190, height: 74 }); root.append(node);
+    }
+    const route = document.createElementNS("http://www.w3.org/2000/svg", "path"); route.classList.add("react-flow__edge-path");
+    route.getBBox = () => ({ x: 0, y: -80, width: 670, height: 144 }); root.append(route);
+    const label = document.createElement("div"); label.className = "dk-label";
+    label.getBoundingClientRect = () => ({ left: 560, top: -80, width: 360, height: 36 }); root.append(label);
+    const legend = document.createElement("details"); legend.open = true;
+    legend.getBoundingClientRect = () => ({ left: 0, top: 0, width: 500, height: 64 });
+    // jsdom has no layout: make the canvas's parent explicit for its sibling reservations.
+    const parent = document.createElement("div"); parent.append(root, legend); document.body.append(parent);
+    const flow = { getViewport: () => ({ x: 0, y: 0, zoom: 1 }), setViewport: vi.fn(() => Promise.resolve(true)) };
+    expect(await compactSuppliedGraph(flow, root)).toBe(true);
+    const viewport = flow.setViewport.mock.calls[0][0];
+    expect(-80 * viewport.zoom + viewport.y).toBeGreaterThanOrEqual(0);
+    expect(64 * viewport.zoom + viewport.y).toBeGreaterThanOrEqual(64);
+    const bounds = [...root.querySelectorAll(".react-flow__node, .dk-label")].map((el) => {
+      const b = el.getBoundingClientRect();
+      return { left: b.left * viewport.zoom + viewport.x, right: (b.left + b.width) * viewport.zoom + viewport.x, top: b.top * viewport.zoom + viewport.y, bottom: (b.top + b.height) * viewport.zoom + viewport.y };
+    });
+    for (const b of bounds) {
+      expect(b.left).toBeGreaterThanOrEqual(0); expect(b.right).toBeLessThanOrEqual(1200);
+      expect(b.top).toBeGreaterThanOrEqual(0); expect(b.bottom).toBeLessThanOrEqual(240);
+      expect(b.bottom <= 0 || b.top >= 64 || b.right <= 0 || b.left >= 500).toBe(true);
+    }
+    parent.remove(); legend.remove();
+  });
+
   test("a canvas too short for a readable fit still shrinks the graph into view", async () => {
     const root = suppliedCanvas(40);
     const flow = { getViewport: () => ({ x: 0, y: 0, zoom: 1 }), setViewport: vi.fn(() => Promise.resolve(true)) };
@@ -2473,6 +2542,8 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
   test("Sequence's root SVG paints its complete measured labels without disabling horizontal scrolling or shrinking text", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/agent-run.css"), "utf8");
     expect(css).toMatch(/\.evcol__panel\[data-view="sequence"\] \.sq-svg \{ overflow: visible; \}/);
+    expect(css).not.toMatch(/\.sq-svg\[data-zoom="fit"\]\s*\{[^}]*min-width:\s*0/);
+    expect(css).not.toMatch(/\.sq-svg\[data-zoom="fit"\]\s*\{[^}]*max-width:\s*none/);
     expect(css).not.toMatch(/\[data-view="sequence"\] \.sq-scroll \{[^}]*overflow:\s*visible/);
     const evidence = readFileSync(join(process.cwd(), "src/evidence/evidence.css"), "utf8");
     expect(evidence).toMatch(/\.sq-scroll \{ overflow-x: auto;/);
