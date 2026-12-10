@@ -196,7 +196,7 @@ export function jsxTags(text, name) {
         if (c === '/' && text[i + 1] === '/') { while (i < text.length && text[i] !== '\n') i += 1; continue; }
         if (c === '/' && text[i + 1] === '*') { const e = text.indexOf('*/', i + 2); i = e < 0 ? text.length : e + 2; continue; }
         // A quote opens a string only where an expression can start, so the apostrophe in JSX text ("Don't") is not one.
-        if (c === '`' || ((c === '"' || c === "'") && /[\s(,=:[!&|?{}+;]/.test(text[i - 1] || ' '))) { skipStr(c); continue; }
+        if (c === '`' || ((c === '"' || c === "'") && opensSourceString(text, i))) { skipStr(c); continue; }
         if (c === '{') depth += 1;
         else if (c === '}') { depth -= 1; if (depth === 0) { i += 1; return text.slice(start, i); } }
         i += 1;
@@ -219,7 +219,7 @@ export function jsxTags(text, name) {
       }
       attrs.push({ name: nm[0], value, line: lineOf(text, at) });
     }
-    out.push({ line: lineOf(text, m.index), attrs, spread, selfClosing: text.startsWith('/>', i), end: text.startsWith('/>', i) ? i + 1 : i });
+    out.push({ line: lineOf(text, m.index), start: m.index, attrs, spread, selfClosing: text.startsWith('/>', i), end: text.startsWith('/>', i) ? i + 1 : i });
     re.lastIndex = i;
   }
   return out;
@@ -297,23 +297,39 @@ export function objectKey(value, name) {
   return null;
 }
 
-// jsxTags also recognises JSX-looking text in a string. Criterion 24's established route/output stays untouched;
-// criterion 25 must not promote one of those strings to a real component receiving layoutProps.
+// A quote opens JavaScript source text where an expression can start, including a returned value or array item.
+// The narrower predecessor list alone would mistake an apostrophe in JSX text for a string's opening quote.
+const opensSourceString = (text, i) => /[\s([\],=:[!&|?{}+;]/.test(text[i - 1] || ' ')
+  || /(?:=>|\b(?:default|return|throw|case|yield|await|else|do|typeof|void|delete|new|in|of|instanceof))\s*$/.test(text.slice(0, i));
+
+// jsxTags deliberately also sees JSX-looking text in strings/templates. Classify the original opening offset without
+// transforming source: masking props can change the general parser's later tag boundaries. Comments are already blanked.
 function renderedConsoleTag(t) {
-  let text = '';
+  const text = blankComments(t.text);
+  if (text[t.start] !== '<') return false;
+  let i = 0;
   let quote = '';
-  for (let i = 0; i < t.text.length; i += 1) {
-    const c = t.text[i];
+  const templates = [];
+  let braces = 0;
+  while (i < t.start) {
+    const c = text[i];
     if (quote) {
-      text += c === '\n' ? '\n' : ' ';
-      if (c === '\\' && quote !== '`') { text += ' '; i += 1; }
-      else if (c === quote) quote = '';
+      if (c === '\\') { i += 2; continue; }
+      if (quote === '`' && text.startsWith('${', i)) { i += 2; templates.push(0); braces = 0; quote = ''; continue; }
+      if (c === quote) { quote = ''; i += 1; continue; }
+      i += 1;
       continue;
     }
-    if (c === '`' || ((c === '"' || c === "'") && /[\s(,=:[!&|?{}+;]/.test(t.text[i - 1] || ' '))) { quote = c; text += ' '; continue; }
-    text += c;
+    if (c === '`' || ((c === '"' || c === "'") && opensSourceString(text, i))) { quote = c; i += 1; continue; }
+    if (templates.length && c === '{') { braces += 1; templates[templates.length - 1] = braces; i += 1; continue; }
+    if (templates.length && c === '}') {
+      if (braces) { braces -= 1; templates[templates.length - 1] = braces; } else { templates.pop(); quote = '`'; }
+      i += 1;
+      continue;
+    }
+    i += 1;
   }
-  return jsxTags(blankComments(text), t.local).some((tag) => tag.line === t.line && tag.end === t.end);
+  return !quote;
 }
 
 // The local names under which `file` imports the default export of `kitFile` (resolved, so a lab's own component
@@ -412,7 +428,7 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
     .map((s) => ({ status: 'FAIL', check, msg: `${why}: \`${s.sel.replace(/\s+/g, ' ').slice(0, 90)}\``, where: `${rel(lab, f)}:${s.line}` })));
   const kitFile = (n) => kitDirs['agent-run'] && path.join(kitDirs['agent-run'], `${n}.jsx`);
   const tags = (comp) => ownJs.flatMap(({ f, text }) => kitImports(f, text, kitFile(comp))
-    .flatMap((local) => jsxTags(text, local).map((t) => ({ ...t, f, text }))));
+    .flatMap((local) => jsxTags(text, local).map((t) => ({ ...t, f, text, local }))));
 
   const criteria = {};
   const hasAgent = Boolean(kitDirs['agent-run']);
@@ -438,11 +454,13 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
       });
       layouts.push(...calls);
     }
-    const route24 = layouts.find((t) => t.view) || layouts[0];
+    // A lab's direct call keeps its established row and location even when a wrapper is also rendered.
+    // Only rendered tags count: an imported name appearing in a string, template or comment is not layout proof.
+    const route24 = [...labLayouts.filter(renderedConsoleTag), ...layouts.filter((t) => t.view && renderedConsoleTag(t))][0];
     const r24 = [kit24,
-      layouts.length ? { status: 'PASS', check: '24.layout', where: `${rel(lab, route24.f)}:${route24.line}`,
+      route24 ? { status: 'PASS', check: '24.layout', where: `${rel(lab, route24.f)}:${route24.line}`,
         msg: route24.view ? `renders the kit AgentRunLayout through the vendored kit ${route24.view}` : 'renders the kit AgentRunLayout' }
-        : { status: 'FAIL', check: '24.layout', msg: 'no lab file renders <AgentRunLayout> imported from the kit, directly or through vendored ConsoleViews / ConsumerViews: no resize, float, own window or Put back' },
+        : { status: 'FAIL', check: '24.layout', msg: 'no lab file renders <AgentRunLayout> imported from the kit: no resize, float, own window or Put back' },
       ...cssHits('24.css', CSS_24, 'lab CSS restyles the agent placement UI')];
     if (!r24.some((r) => r.check === '24.css')) r24.push({ status: 'PASS', check: '24.css', msg: 'no lab CSS on the placement UI' });
     // The kit's ConsumerViews imports ../story/useAutoStory.js (auto Story, A4): a lab that vendors agent-run without shared/story fails its build.
@@ -552,7 +570,7 @@ export function blankComments(text) {
     const c = text[i];
     if (c === '/' && text[i + 1] === '/') { const e = text.indexOf('\n', i); const end = e < 0 ? text.length : e; blank(i, end); i = end; continue; }
     if (c === '/' && text[i + 1] === '*') { const e = text.indexOf('*/', i + 2); const end = e < 0 ? text.length : e + 2; blank(i, end); i = end; continue; }
-    if (c === '`' || ((c === '"' || c === "'") && /[\s(,=:[!&|?{}+;]/.test(text[i - 1] || ' '))) {
+    if (c === '`' || ((c === '"' || c === "'") && opensSourceString(text, i))) {
       i += 1;
       while (i < text.length && text[i] !== c) { if (text[i] === '\\') i += 1; if (c !== '`' && text[i] === '\n') break; i += 1; }
       i += 1;

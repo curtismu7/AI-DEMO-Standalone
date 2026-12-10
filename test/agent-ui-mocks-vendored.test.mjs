@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkLab } from "../scripts/check-agent-standard.mjs";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const shared = path.join(root, "shared");
@@ -27,6 +28,13 @@ test("each shared component used by the mocks is synchronized byte for byte", ()
   if (fs.existsSync(path.join(src, "mode-modal/mode-modal.css"))) {
     assert.deepEqual(fs.readFileSync(path.join(src, "mode-modal/mode-modal.css")), fs.readFileSync(path.join(shared, "mode-modal/mode-modal.css")), "mode-modal.css: synchronize the mock");
   }
+});
+
+test("the real mock preserves its direct layout row ahead of ConsoleViews and later direct tags", () => {
+  const result = checkLab(path.join(root, "agent-ui-mocks"));
+  assert.deepEqual(result.criteria["24"].rows.filter((row) => row.check === "24.layout"), [{
+    status: "PASS", check: "24.layout", msg: "renders the kit AgentRunLayout", where: "web/src/mocks/ChatMock.jsx:62",
+  }]);
 });
 
 test("the mock harness runs every included component suite and supplies browser API stubs", () => {
