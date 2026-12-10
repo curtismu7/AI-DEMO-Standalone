@@ -147,7 +147,7 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
   // Saved/larger evidence still takes its requested height.
   // The upstream Chat floor is bounded by the retained evidence panels.
   const short = useShortScreen();
-  const workspaceHeight = Math.max(rowHeight, agent ? (sizing.wide ? (short ? 300 : 340) : 200) : 44);
+  const workspaceHeight = Math.max(rowHeight, agent ? (sizing.wide ? (fill > 0 ? fill : short ? 300 : 340) : 200) : 44);
   const diagram = useDiagramHeight(labId);
   // Every advertised height is the actual canvas height; fitting owns readability at the 160px minimum.
   const [traceExpanded, setTraceExpanded] = useState(null);

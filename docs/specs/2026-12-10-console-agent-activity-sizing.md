@@ -1,15 +1,15 @@
 # Console Agent activity sizing spec
 
-**Status:** superseded by `2026-12-10-console-reference-sizing.md`   **Owner:** owner request 2026-12-10
+**Status:** verified; `2026-12-10-console-reference-sizing.md` records the remaining height repair   **Owner:** owner request 2026-12-10
 
-The existing reference mock explicitly specifies a flexible `2.4fr` Chat, not the narrow fixed/default Chat first inferred here. Preserved for the earlier decision history; use the reference-sizing spec for the current contract.
+The merged Console retains the owner's fixed 260px Preset prompts and **2:3:2** Chat / Agent activity / Token chain shares. The earlier proposed 2.4fr/equal-evidence alternative was not adopted; `main` commit `4d4c75a2` already repaired the squeezed 240px Chat.
 
 ## The four column widths (owner reference, 2026-12-10; replaces the 240px Chat and equal evidence split below)
 The Console working row has **four** columns. The owner's wide-screen reference is Preset prompts about 265px, Chat 480px, Agent activity 730px, Token chain 500px.
 Unsaved defaults: Preset prompts stays a fixed **260px**; Chat, Agent activity and Token chain share the rest **2 : 3 : 2**. Chat starts no narrower than 300px so its type box, Step and Send stay usable, and a visitor can still drag it down to 240px. The Chat splitter's double-click restores 2 : 3 : 2; the evidence splitter's restores 60 / 40.
 
 ## Column height: fill the screen (owner, 2026-12-10)
-All four columns reach the bottom of the screen on a wide window with no saved height (console-first standard 29.10). The 420px evidence height below is the **minimum** on a tall window, not the default: the unsaved height is the larger of 420px (300px on short laptops) and the room down to the page's bottom padding, capped at 900px. So on a window taller than that cap allows, a gap remains.
+All four columns reach the bottom of the screen on a wide window with no saved height (console-first standard 29.10). The unsaved height is the room down to the page's bottom padding whenever that measured room is positive. The 420px evidence height (300px on short laptops) is a fallback only before the grid has been laid out; neither those nominal values nor the manual 900px saving cap may leave an unintended gap.
 
 ## Goal
 Give Console visitors a smaller default Agent/Chat column and independently adjustable Agent activity column, matching the narrow-column reference instead of spending most of the working row on the agent window. Correct this once in the canonical shared kit and re-vendor ID-JAG Runner without changing its run evidence.

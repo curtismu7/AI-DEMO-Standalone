@@ -180,8 +180,9 @@ export function useEvidenceHeight(labId, panel, collapsed, fill = 0) {
   const key = `agentRun.console-height:${labId}:${panel}`;
   const stacked = useMediaQuery("(max-width: 1100px)");
   const short = useShortScreen();
-  // Owner 2026-12-09: on a taller window the unsized panels reach the bottom of the page; a saved height wins.
-  const initialHeight = stacked ? 600 : Math.min(900, Math.max(short ? 300 : 420, fill));
+  // Once laid out, the exact available-bottom measurement wins, below the nominal minimum
+  // and above the manual resize cap alike; 300/420px are only pre-layout fallbacks.
+  const initialHeight = stacked ? 600 : fill > 0 ? fill : short ? 300 : 420;
   const [saved, setSaved] = useState(() => {
     try { const value = Number(localStorage.getItem(key)); return value >= 200 && value <= 900 ? value : null; } catch { return null; }
   });
@@ -273,7 +274,7 @@ export function useFillHeight(gridRef, active) {
     if (!active) { setFill(0); return undefined; }
     const measure = () => {
       const element = gridRef.current;
-      if (!element || !element.getBoundingClientRect().width) return; // not laid out yet
+      if (!element || !element.getBoundingClientRect().width) return; // not laid out yet; retain the last real measurement
       setFill(Math.max(0, Math.floor(window.innerHeight - (element.getBoundingClientRect().top + window.scrollY) - 44)));
     };
     measure();

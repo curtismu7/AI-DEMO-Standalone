@@ -1011,6 +1011,7 @@ describe("Console flow, details and adjustable working widths", () => {
   });
 
   test("on a taller window the unsized panels reach the page bottom; a saved height wins and double-click returns to the fill", () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? 1400 : 0; });
     const rect = Element.prototype.getBoundingClientRect;
     Element.prototype.getBoundingClientRect = function () { return this.classList?.contains("console-grid") ? { top: 500, bottom: 900, left: 0, right: 1400, width: 1400, height: 400, x: 0, y: 500, toJSON() {} } : rect.call(this); };
     const inner = window.innerHeight;
@@ -2636,6 +2637,24 @@ describe("a short laptop window keeps the prompt box and Send on the first scree
     expect(canvasHeight()).toBe(240);
     expect(workspaceHeight()).toBe("420px"); // the retained 420px panel exceeds the 340px Chat floor
     expect(evidenceHeight()).toBe("420px");
+  });
+
+  test.each([
+    { name: "a small remaining gap on a short laptop", short: true, top: 586, viewport: 900, expected: "270px" },
+    { name: "more than the old unsaved cap on a tall display", short: false, top: 500, viewport: 1600, expected: "1056px" },
+    { name: "the available bottom rather than the old Chat floor", short: false, top: 500, viewport: 900, expected: "356px" },
+  ])("unsaved evidence fills $name", ({ short, top, viewport, expected }) => {
+    media.short = short;
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? 1400 : 0; });
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function () {
+      const rect = { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {} };
+      return this.classList?.contains("console-grid") ? { ...rect, top, right: 1400, width: 1400, height: 400, y: top } : rect;
+    });
+    window.innerHeight = viewport;
+    open();
+    expect(screen.getByRole("separator", { name: "Resize Agent activity height" })).toHaveAttribute("aria-valuenow", String(viewport - top - 44));
+    expect(workspaceHeight()).toBe(expected);
+    expect(evidenceHeight()).toBe(expected);
   });
 });
 
