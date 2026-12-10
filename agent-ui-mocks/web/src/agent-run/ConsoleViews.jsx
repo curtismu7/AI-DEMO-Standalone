@@ -19,10 +19,10 @@ import { norm } from "./tryNext.js";
 import "./console.css";
 
 export const consoleViewKey = (labId) => `agentRun.console:${labId}`;
-export function startConsoleViewOf(labId, env, search = globalThis.location?.search || "") {
+export function startConsoleViewOf(labId, env, search = globalThis.location?.search || "", autoStory = false) {
   try {
     const q = new URLSearchParams(search);
-    if (q.has("details")) return "details";
+    if (q.has("details") || (q.get("story") === "1" && !autoStory)) return "details";
     if (q.get("story") === "1") return "console";
     if (["classic", "full", "consumer", "site"].some((key) => q.has(key))) return "console";
   } catch { /* no address bar */ }
@@ -33,9 +33,9 @@ export function startConsoleViewOf(labId, env, search = globalThis.location?.sea
   } catch { /* no storage, or an older plain-text value */ }
   return ["classic", "full", "consumer", "site"].includes(env) ? "console" : ["console", "details"].includes(env) ? env : "console";
 }
-function useConsoleView(labId) {
+function useConsoleView(labId, autoStory) {
   const [view, setView] = useState(() => {
-    try { return startConsoleViewOf(labId, import.meta.env?.VITE_START_VIEW); } catch { return startConsoleViewOf(labId); }
+    try { return startConsoleViewOf(labId, import.meta.env?.VITE_START_VIEW, globalThis.location?.search || "", autoStory); } catch { return startConsoleViewOf(labId, undefined, "", autoStory); }
   });
   const go = useCallback((next) => {
     if (!["console", "details"].includes(next)) return;
@@ -318,7 +318,7 @@ export default function ConsoleViews(props) {
 }
 
 function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, agent, layoutProps = {}, details, overlays, run, graph, intro, poppyFlow = false, externalHeader = false, onViewChange = null, site = {}, story = null }) {
-  const [view, go] = useConsoleView(labId);
+  const [view, go] = useConsoleView(labId, Boolean(story));
   const [preset, setPreset] = useState(null);
   const presetId = useRef(0);
   const shown = run?.shown ?? run?.live?.shown ?? run?.hops ?? [];

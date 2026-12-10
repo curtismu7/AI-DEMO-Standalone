@@ -117,7 +117,8 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
   test("Console opens first, query overrides it, and the last view is remembered per lab", () => {
     expect(startConsoleViewOf("/console-test/", undefined, "")).toBe("console");
     expect(startConsoleViewOf("/console-test/", undefined, "?details=1")).toBe("details");
-    expect(startConsoleViewOf("/console-test/", undefined, "?story=1")).toBe("console");
+    expect(startConsoleViewOf("/console-test/", undefined, "?story=1")).toBe("details");
+    expect(startConsoleViewOf("/console-test/", undefined, "?story=1", true)).toBe("console");
     expect(startConsoleViewOf("/console-test/", undefined, "?story=0")).toBe("console");
     for (const search of ["?classic=1", "?full=1", "?consumer=1", "?site=1"]) expect(startConsoleViewOf("/console-test/", undefined, search)).toBe("console");
     sessionStorage.setItem("agentRun.console:/console-test/", "details");
@@ -125,7 +126,8 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     expect(startConsoleViewOf("/console-test/", undefined, "")).toBe("details");
     for (const env of ["classic", "full", "consumer", "site"]) {
       expect(startConsoleViewOf(`/query-${env}/`, env, "?details")).toBe("details");
-      expect(startConsoleViewOf(`/story-${env}/`, env, "?story=1")).toBe("console");
+      expect(startConsoleViewOf(`/story-${env}/`, env, "?story=1")).toBe("details");
+      expect(startConsoleViewOf(`/story-${env}/`, env, "?story=1", true)).toBe("console");
       expect(startConsoleViewOf(`/console-${env}/`, "details", `?${env}`)).toBe("console");
       sessionStorage.setItem(`agentRun.console:/saved-${env}/`, "details");
       expect(startConsoleViewOf(`/saved-${env}/`, env, "")).toBe("details");
