@@ -1,5 +1,5 @@
 import { test, expect } from "vitest";
-import { UC1_RUN } from "./fixtures.js";
+import { UC1_RUN, UC1_DENY_RUN } from "./fixtures.js";
 
 // Pin the mock token-endpoint calls to the PingOne documentation so the evidence screens show
 // the real wire shape, even in Mock mode.
@@ -39,4 +39,13 @@ test("token-exchange response matches the Ping-documented shape", () => {
   expect(b.issued_token_type).toBe("urn:ietf:params:oauth:token-type:access_token");
   expect(b.token_type).toBe("Bearer");
   expect(b.scope).toBe("accounts:read");
+});
+
+test("the refused run requests and receives only openid before its insufficient_scope refusal", () => {
+  const deniedExchange = UC1_DENY_RUN.find((hop) => hop.kind === "token-exchange");
+  expect(deniedExchange.request.body.scope).toBe("openid");
+  expect(deniedExchange.response.body.scope).toBe("openid");
+  expect(deniedExchange.claimDiff.after.scope).toBe("openid");
+  expect(deniedExchange.request.body.requested_token_type).toBe("urn:ietf:params:oauth:token-type:access_token");
+  expect(UC1_DENY_RUN.find((hop) => hop.kind === "gateway-check").response.body.error).toBe("insufficient_scope");
 });

@@ -122,7 +122,7 @@ export const UC1_RUN = [
 // server failed to redact, to prove the screens mask it anyway.
 export const UC1_DENY_RUN = [
   ...head.slice(0, 3),
-  { ...head[3], fact: "act +concierge-agent", claimDiff: { before: USER, after: { ...DELEGATED, scope: "openid" }, changed: ["aud", "scope", "client_id", "act", "azp"] }, kv: [["grant_type", "token-exchange"]] },
+  { ...head[3], fact: "act +concierge-agent", request: { ...head[3].request, body: { ...head[3].request.body, scope: "openid" } }, response: { ...head[3].response, body: { ...head[3].response.body, scope: "openid" } }, claimDiff: { before: USER, after: { ...DELEGATED, scope: "openid" }, changed: ["aud", "scope", "client_id", "act", "azp"] }, kv: [["grant_type", "token-exchange"]] },
   {
     ...gatewayOk, verdict: "deny", fact: "denied", narrative: "The gateway refuses the call: the token does not carry accounts:read.",
     response: { status: 403, headers: { "www-authenticate": 'Bearer error="insufficient_scope"' }, body: { error: "insufficient_scope" } },

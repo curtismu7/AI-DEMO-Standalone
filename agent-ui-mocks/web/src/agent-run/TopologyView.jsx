@@ -129,14 +129,26 @@ async function elkLayout(nodes, edges) {
 // Console cards remain readable at the fixed phone scale; ordinary Evidence uses BOX above.
 const CONSOLE_ACTOR = Object.freeze({ width: 240, height: 70 });
 const CONSOLE_MAX_ZOOM = 1.25;
+const readableFonts = (root, zoom) => ![...root.querySelectorAll(".react-flow__node .tp-node__name, .react-flow__node .tp-node__sub, .dk-label")]
+  .filter((text) => text.textContent.trim())
+  .map((text) => Number.parseFloat(getComputedStyle(text).fontSize)).filter(Number.isFinite)
+  .some((font) => font * zoom < 13 - 0.00001);
+const actorBounds = (box, candidate) => ({ left: box.x * candidate.zoom + candidate.x, right: (box.x + box.width) * candidate.zoom + candidate.x, top: box.y * candidate.zoom + candidate.y, bottom: (box.y + box.height) * candidate.zoom + candidate.y });
+const actorsOverlap = (a, b, candidate) => {
+  const one = actorBounds(a, candidate), two = actorBounds(b, candidate);
+  return one.left < two.right && one.right > two.left && one.top < two.bottom && one.bottom > two.top;
+};
+const collidingActors = (actors, candidate) => actors.some((actor, index) => actors.slice(index + 1).some((other) => actorsOverlap(actor, other, candidate)));
 // Snake layout: the cast in order of first appearance, left to right, then the next row right to left, so neighbours in the chain stay neighbours.
 function layout(cast, columns = null, compactWidth = null, phone = false, pitch = 240) {
   // A narrow Console gets two readable actors per row, not a desktop-wide graph shrunk to tiny text.
   const cols = columns || (cast.length <= 4 ? cast.length : Math.ceil(cast.length / 2));
   const compact = columns === 2;
   const phoneGrid = columns === 3 && phone;
-  const xpitch = phoneGrid ? 100 : compact && compactWidth ? Math.min(170, Math.max(133, compactWidth - 150)) : compact ? 170 : pitch;
-  return Object.fromEntries(cast.map((id, i) => { const row = Math.floor(i / cols), c = i % cols; return [id, { x: (row % 2 ? cols - 1 - c : c) * xpitch, y: row * (phoneGrid || (compact && phone) ? 96 : compact ? 60 : 88) }]; }));
+  // Non-phone compact actors are the same 240px width as desktop actors. Keep
+  // their centres at least one card apart; phone keeps its established grid.
+  const xpitch = phoneGrid ? 100 : compact && phone && compactWidth ? Math.min(170, Math.max(133, compactWidth - 150)) : compact && phone ? 170 : pitch;
+  return Object.fromEntries(cast.map((id, i) => { const row = Math.floor(i / cols), c = i % cols; return [id, { x: (row % 2 ? cols - 1 - c : c) * xpitch, y: row * (phoneGrid || (compact && phone) ? 96 : 88) }]; }));
 }
 
 // The Console follows the owner-approved request-flow reference: spacious actor cards, secondary actors below,
@@ -160,9 +172,9 @@ export function compactConsoleLayout(cast, compact = false, phone = false, poppy
   // Other actor counts use the neutral balanced layout rather than pretending they implement Poppy.
   const poppy = poppyFlow && cast.length === 4 && ["browser", "agent", "idp", "api"].every((id) => cast.includes(id));
   if (!poppy) return layout(cast, compact ? (phone && (cast.length === 5 || cast.length === 6) ? 3 : 2) : cast.length > 4 ? Math.ceil(cast.length / 2) : null, compactWidth, phone, shortHopLabels ? 240 : 320);
-  // Full-size compact actors need 200px centers; only the phone's narrower cards use 140px.
-  // A 140px phone card preserves the established compact route corridor.
-  const x = phone ? 140 : 200;
+  // Only the phone's narrower cards use 140px centres; the 240px non-phone
+  // cards need at least their full width between centres.
+  const x = phone ? 140 : 240;
   if (compact) return { browser: { x: 0, y: 0 }, agent: { x, y: 0 }, idp: { x: 0, y: 150 }, api: { x, y: 150 } };
   return { browser: { x: 0, y: 0 }, agent: { x: 300, y: 0 }, idp: { x: 225, y: 170 }, api: { x: 600, y: 0 } };
 }
@@ -318,7 +330,9 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
     // A within-agent answer note is not another network participant. Keep actual
     // external actors and routes; Activity and Details still receive every hop.
     const external = new Set(hops.filter((hop) => hop.from !== hop.to && hop.verdict !== "skip").flatMap((hop) => [hop.from, hop.to]));
-    return all.filter((id) => external.has(id));
+    // A self-only record still has an actor and may itself be the refusal. Never
+    // erase the entire cast merely because no external route was recorded.
+    return external.size ? all.filter((id) => external.has(id)) : all;
   }, [graph, fitRoutes, hops]);
   const diagramCast = cast;
   const actorCount = diagramCast.length || graph?.nodes?.length || 0;
@@ -832,9 +846,12 @@ function routeViewport(flow, root, svgBoxes, options) {
   })).filter((control) => control.right > control.left && control.bottom > control.top && control.right > 0 && control.bottom > 0 && control.left < viewportWidth && control.top < viewportHeight);
   // A successful fit means the complete painted bounds are contained at the caller's
   // supported scale and no fixed control covers an actor. Padding remains a preference.
-  const minimumZoom = options.minZoom ?? CONSOLE_FIT_ZOOM;
+  const fontSizes = [...root.querySelectorAll(".react-flow__node .tp-node__name, .react-flow__node .tp-node__sub, .dk-label")]
+    .filter((text) => text.textContent.trim())
+    .map((text) => Number.parseFloat(getComputedStyle(text).fontSize)).filter(Number.isFinite);
+  const minimumZoom = Math.max(options.minZoom ?? CONSOLE_FIT_ZOOM, ...fontSizes.map((fontSize) => 13 / fontSize));
   const padding = options.padding ?? 0.12;
-  const cap = Math.min(options.maxZoom ?? CONSOLE_MAX_ZOOM, zoomCap(root));
+  const cap = Math.max(minimumZoom, Math.min(options.maxZoom ?? CONSOLE_MAX_ZOOM, zoomCap(root)));
   const actors = boxes.filter((box) => box.actor);
   const contains = (candidate, bounds = rect) => [candidate?.x, candidate?.y, candidate?.zoom].every(Number.isFinite)
     && bounds.x * candidate.zoom + candidate.x >= -0.00001
@@ -845,7 +862,8 @@ function routeViewport(flow, root, svgBoxes, options) {
     && (box.x + box.width) * candidate.zoom + candidate.x > control.left
     && box.y * candidate.zoom + candidate.y < control.bottom
     && (box.y + box.height) * candidate.zoom + candidate.y > control.top;
-  const clear = (candidate) => contains(candidate)
+  const clear = (candidate) => contains(candidate) && readableFonts(root, candidate?.zoom)
+    && !collidingActors(actors, candidate)
     && !actors.some((actor) => controls.some((control) => actorOverlap(actor, control, candidate)));
   const centered = (zoom) => ({ x: (viewportWidth - rect.width * zoom) / 2 - rect.x * zoom, y: (viewportHeight - rect.height * zoom) / 2 - rect.y * zoom, zoom });
 
@@ -866,7 +884,7 @@ function routeViewport(flow, root, svgBoxes, options) {
     for (const x of [...new Set(xs)].filter((value) => value >= minimumX && value <= maximumX)) {
       for (const y of [...new Set(ys)].filter((value) => value >= minimumY && value <= maximumY)) {
         const candidate = { x, y, zoom };
-        if (!contains(candidate, bounds) || actors.some((actor) => controls.some((control) => actorOverlap(actor, control, candidate)))) continue;
+        if (!contains(candidate, bounds) || !readableFonts(root, candidate.zoom) || collidingActors(actors, candidate) || actors.some((actor) => controls.some((control) => actorOverlap(actor, control, candidate)))) continue;
         const nextCost = Math.abs(x - middle.x) + Math.abs(y - middle.y);
         if (nextCost < cost) { result = candidate; cost = nextCost; }
       }
@@ -890,7 +908,7 @@ function routeViewport(flow, root, svgBoxes, options) {
   // readable size; explicit low-zoom support may instead contain every box.
   const bounded = getViewportForBounds(rect, viewportWidth, viewportHeight, minimumZoom, cap, 0);
   if (contains(bounded)) {
-    const contained = controlPlacement(bounded.zoom) || (controls.length ? null : bounded);
+    const contained = controlPlacement(bounded.zoom) || (!controls.length && clear(bounded) ? bounded : null);
     if (contained) return { viewport: contained, fits: true };
   }
   const actorContained = (actor, candidate) => actor.x * candidate.zoom + candidate.x >= -0.00001
@@ -907,8 +925,9 @@ function routeViewport(flow, root, svgBoxes, options) {
     if (maximumX - minimumX <= viewportWidth && maximumY - minimumY <= viewportHeight) {
       const centeredX = (viewportWidth - (maximumX - minimumX)) / 2 - minimumX;
       const centeredY = (viewportHeight - (maximumY - minimumY)) / 2 - minimumY;
+      const headerYs = [...new Set([centeredY, -minimumY, viewportHeight - maximumY, ...actors.flatMap((actor) => controls.map((control) => control.bottom - actor.y))])];
       const candidates = [];
-      for (const y of [...new Set([centeredY, -minimumY, viewportHeight - maximumY, ...actors.flatMap((actor) => controls.flatMap((control) => [control.bottom - minimumY, control.top - actor.height - actor.y]))])].filter((y) => y >= -minimumY && y <= viewportHeight - maximumY)) {
+      for (const y of headerYs) {
         const candidate = { x: centeredX, y, zoom: 1 };
         if (actors.every((actor) => actorContained(actor, candidate)) && !actors.some((actor) => controls.some((control) => actorOverlap(actor, control, candidate)))) candidates.push(candidate);
       }
@@ -916,10 +935,7 @@ function routeViewport(flow, root, svgBoxes, options) {
       if (candidates[0]) return { viewport: candidates[0], fits: false };
     }
   }
-  const fontSizes = [...root.querySelectorAll(".react-flow__node .tp-node__name, .react-flow__node .tp-node__sub, .dk-label")]
-    .filter((text) => text.textContent.trim())
-    .map((text) => Number.parseFloat(getComputedStyle(text).fontSize)).filter(Number.isFinite);
-  const readableZoom = Math.min(cap, Math.max(minimumZoom, 0.85, ...fontSizes.map((fontSize) => 13 / fontSize)));
+  const readableZoom = Math.min(cap, Math.max(minimumZoom, 0.85));
   const extent = actors.length ? actors : boxes;
   const readableMinX = Math.min(...extent.map((box) => box.x));
   const readableMaxX = Math.max(...extent.map((box) => box.x + box.width));
@@ -953,27 +969,34 @@ function routeViewport(flow, root, svgBoxes, options) {
     const fullSize = controlPlacement(1, actorRect);
     if (fullSize) return { viewport: fullSize, fits: false };
   }
-  const readableClear = (candidate) => !actors.some((actor) => controls.some((control) => actorOverlap(actor, control, candidate)))
-    && actors.every((actor) => completeActors ? actorContained(actor, candidate) : actor.x * readableZoom + candidate.x < viewportWidth
-      && (actor.x + actor.width) * readableZoom + candidate.x > 0
-      && actor.y * readableZoom + candidate.y < viewportHeight
-      && (actor.y + actor.height) * readableZoom + candidate.y > 0);
-  let fallback = readableClear(viewport) ? viewport : null, cost = fallback ? 0 : Infinity;
+  const visibleActors = (candidate) => actors.filter((actor) => actor.x * candidate.zoom + candidate.x < viewportWidth
+    && (actor.x + actor.width) * candidate.zoom + candidate.x > 0
+    && actor.y * candidate.zoom + candidate.y < viewportHeight
+    && (actor.y + actor.height) * candidate.zoom + candidate.y > 0);
+  const readableClear = (candidate, wholeVisibleRows = false, everyActor = false) => {
+    const visible = visibleActors(candidate);
+    // Off-screen rows are exactly what panning reaches. Keep fixed controls off
+    // every visible actor; when the cast fits across the frame, prefer rows whole.
+    return visible.length > 0 && (!everyActor || visible.length === actors.length)
+      && !collidingActors(actors, candidate)
+      && !visible.some((actor) => controls.some((control) => actorOverlap(actor, control, candidate)))
+      && (!wholeVisibleRows || visible.every((actor) => actorContained(actor, candidate)));
+  };
   // Edge candidates alone are insufficient: an interior control can leave the
   // central actor position valid. Sample within the box as well as at its edges.
   for (const xi of Array.from({ length: 17 }, (_, i) => i / 16)) for (const yi of Array.from({ length: 17 }, (_, i) => i / 16)) {
     xs.push(minimumX + (maximumX - minimumX) * xi);
     ys.push(minimumY + (maximumY - minimumY) * yi);
   }
-  for (const x of [...new Set(xs)].filter(Number.isFinite)) {
-    for (const y of [...new Set(ys)].filter(Number.isFinite)) {
-      const candidate = { x, y, zoom: readableZoom };
-      if (!readableClear(candidate)) continue;
-      const nextCost = Math.abs(x - viewport.x) + Math.abs(y - viewport.y);
-      if (nextCost < cost) { fallback = candidate; cost = nextCost; }
-    }
-  }
-
+  // A short two-row grid can keep both rows partly reachable. A taller compact
+  // cast instead starts on complete readable rows below its guide. Maximise actor
+  // coverage before falling back to that narrower, pannable starting window.
+  const candidates = [...new Set(xs)].filter(Number.isFinite).flatMap((x) => [...new Set(ys)].filter(Number.isFinite).map((y) => ({ x, y, zoom: readableZoom })));
+  const nearest = (predicate) => candidates.filter((candidate) => predicate(candidate)).sort((a, b) => Math.abs(a.x - viewport.x) + Math.abs(a.y - viewport.y) - Math.abs(b.x - viewport.x) - Math.abs(b.y - viewport.y))[0];
+  let fallback = nearest((candidate) => readableClear(candidate, false, true))
+    || nearest((candidate) => readableClear(candidate, true))
+    || nearest(readableClear)
+    || (readableClear(viewport, true) ? viewport : null);
   if (![viewport.x, viewport.y, viewport.zoom, minY, maxY, readableZoom].every(Number.isFinite)) return {};
   // Nothing here authorizes a successful sub-floor fit: this remains pannable.
   return { viewport: fallback || viewport, fits: false };

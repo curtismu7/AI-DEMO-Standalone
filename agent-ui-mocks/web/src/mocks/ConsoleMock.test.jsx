@@ -199,6 +199,16 @@ describe("recorded Console request wiring", () => {
     await waitFor(() => expect(screen.getByText("Show that a refused request never reaches the banking tool", { selector: ".turn__said" })).toBeInTheDocument());
   });
 
+  test("the scope-refusal preset describes the balance read in its recorded transcript", async () => {
+    render(<ConsoleMock />);
+    fireEvent.change(screen.getByLabelText("Category"), { target: { value: "Refusals and controls" } });
+    expect(screen.getByTestId("console-prompt-deny")).toHaveTextContent("Try a balance read that the token's scope refuses");
+    fireEvent.click(screen.getByTestId("console-prompt-deny"));
+    await waitFor(() => expect(screen.getByText("The gateway refused this balance read. Nothing reached the banking tool.")).toBeInTheDocument());
+    expect(screen.getByTestId("console-trace-5")).toHaveTextContent("Gateway");
+    expect(screen.queryByText(/refused this transfer/)).toBeNull();
+  });
+
   test("the recorded later arrival supplies an agent-only turn through the real composer", () => {
     render(<ConsoleMock stress />);
     fireEvent.click(screen.getByTestId("beat-approve"));

@@ -1224,8 +1224,9 @@ describe("Console flow, details and adjustable working widths", () => {
     const geometry = compactConsoleLayout(["browser", "agent", "idp", "api"], true, true, true);
     const tablet = compactConsoleLayout(["browser", "agent", "idp", "api"], true, false, true);
     expect(tablet).toEqual({
-      browser: { x: 0, y: 0 }, agent: { x: 200, y: 0 }, idp: { x: 0, y: 150 }, api: { x: 200, y: 150 },
+      browser: { x: 0, y: 0 }, agent: { x: 240, y: 0 }, idp: { x: 0, y: 150 }, api: { x: 240, y: 150 },
     });
+    expect(tablet.agent.x - tablet.browser.x).toBeGreaterThanOrEqual(240);
     for (const stepsToCheck of [steps, steps.map((step) => ({ ...step, n: step.n + 7 }))]) {
       for (const hop of stepsToCheck) {
         const route = consoleRoute(hop, true, stepsToCheck, true, true) || { s: "r", t: "l" };
@@ -1764,9 +1765,9 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(screen.getAllByTestId(/dk-label-h/)).toHaveLength(4);
     expect(screen.getByTestId("dk-label-h4")).toHaveTextContent("Signed call");
     expect(screen.getByTestId("console-nodes")).toHaveTextContent("browser:0,0");
-    expect(screen.getByTestId("console-nodes")).toHaveTextContent("agent:170,0");
-    expect(screen.getByTestId("console-nodes")).toHaveTextContent("idp:170,60");
-    expect(screen.getByTestId("console-nodes")).toHaveTextContent("api:0,60");
+    expect(screen.getByTestId("console-nodes")).toHaveTextContent("agent:320,0");
+    expect(screen.getByTestId("console-nodes")).toHaveTextContent("idp:320,88");
+    expect(screen.getByTestId("console-nodes")).toHaveTextContent("api:0,88");
   });
 
   test("inline Trace keeps request and response independently disclosed; its pop-out keeps full evidence", () => {
@@ -2197,6 +2198,7 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     // At the default readable floor this route remains intentionally pannable.
     // Keep every actor in the canvas and clear of Reset, but never claim a fit.
     expect(viewport.zoom).toBeGreaterThanOrEqual(0.85);
+    // Every actor remains at least partly reachable on the short canvas.
     for (const [x, y, width, height] of nodes) {
       const box = { left: x * viewport.zoom + viewport.x, top: y * viewport.zoom + viewport.y, right: (x + width) * viewport.zoom + viewport.x, bottom: (y + height) * viewport.zoom + viewport.y };
       const overlapX = Math.max(0, Math.min(box.right, 293) - Math.max(box.left, 186.5));
@@ -2254,23 +2256,73 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
 
   test("a supported short Console canvas still fits every painted actor and route", async () => {
     const root = document.createElement("div");
-    Object.defineProperties(root, { clientWidth: { value: 400 }, clientHeight: { value: 160 } });
+    Object.defineProperties(root, { clientWidth: { value: 950 }, clientHeight: { value: 180 } });
     root.getBoundingClientRect = () => ({ left: 0, top: 0 });
-    for (const [x, y, width] of [[-20, 0, 120], [140, 0, 120], [-20, 150, 120], [140, 150, 140]]) {
+    const initial = { x: 0, y: -80, zoom: 1 };
+    const flow = { ...rf, getViewport: () => initial, setViewport: vi.fn((next) => { Object.assign(initial, next); return Promise.resolve(true); }) };
+    const boxes = [{ x: 0, y: 0, width: 200, height: 70 }, { x: 400, y: 0, width: 200, height: 70 }, { x: 0, y: 90, width: 200, height: 70 }, { x: 400, y: 90, width: 200, height: 70 }];
+    for (const box of boxes) {
       const node = document.createElement("div"); node.className = "react-flow__node";
-      node.getBoundingClientRect = () => ({ left: x, top: y, width, height: 56 }); root.append(node);
+      const name = document.createElement("span"); name.className = "tp-node__name"; name.textContent = "Actor"; node.append(name);
+      node.getBoundingClientRect = () => ({ left: box.x, top: box.y + initial.y, width: box.width, height: box.height }); root.append(node);
     }
     const route = document.createElementNS("http://www.w3.org/2000/svg", "path"); route.classList.add("react-flow__edge-path");
-    route.getBBox = vi.fn(() => ({ x: -20, y: 0, width: 300, height: 206 })); root.append(route);
-    expect(await fitConsoleRoutes(rf, root, { expectedPaths: 1, minZoom: 0.2 })).toBe(true);
-    const viewport = rf.setViewport.mock.calls.at(-1)[0];
-    expect(viewport.zoom).toBeLessThan(0.85);
-    for (const box of [{ x: -20, y: 0, width: 300, height: 206 }]) {
+    route.getBBox = vi.fn(() => ({ x: 0, y: 0, width: 600, height: 160 })); root.append(route);
+    expect(await fitConsoleRoutes(flow, root, { expectedPaths: 1, minZoom: 0.2, padding: 0 })).toBe(true);
+    const viewport = flow.setViewport.mock.calls.at(-1)[0];
+    expect(viewport.zoom).toBeLessThanOrEqual(1);
+    expect(viewport.zoom).toBeGreaterThanOrEqual(13 / 14);
+    for (const box of [...boxes, { x: 0, y: 0, width: 600, height: 160 }]) {
       expect(box.x * viewport.zoom + viewport.x).toBeGreaterThanOrEqual(0);
       expect(box.y * viewport.zoom + viewport.y).toBeGreaterThanOrEqual(0);
-      expect((box.x + box.width) * viewport.zoom + viewport.x).toBeLessThanOrEqual(400.01);
-      expect((box.y + box.height) * viewport.zoom + viewport.y).toBeLessThanOrEqual(160.01);
+      expect((box.x + box.width) * viewport.zoom + viewport.x).toBeLessThanOrEqual(950.01);
+      expect((box.y + box.height) * viewport.zoom + viewport.y).toBeLessThanOrEqual(180.01);
     }
+  });
+
+  test("an unfittable tall compact cast can pan below the guide without clipping a readable actor under it", async () => {
+    const root = document.createElement("div");
+    Object.defineProperties(root, { clientWidth: { value: 560 }, clientHeight: { value: 180 } });
+    root.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    const initial = { x: 0, y: 0, zoom: 1 };
+    const flow = { ...rf, getViewport: () => initial, setViewport: vi.fn((next) => { Object.assign(initial, next); return Promise.resolve(true); }) };
+    for (const [id, position] of Object.entries(compactConsoleLayout(["browser", "agent", "idp", "api", "gateway", "mcp"], true))) {
+      const node = document.createElement("div"); node.className = "react-flow__node"; node.dataset.actor = id;
+      const name = document.createElement("span"); name.className = "tp-node__name"; name.textContent = id; name.style.fontSize = "14px"; node.append(name);
+      node.getBoundingClientRect = () => ({ left: position.x, top: position.y, width: 240, height: 70 }); root.append(node);
+    }
+    const route = document.createElementNS("http://www.w3.org/2000/svg", "path"); route.classList.add("react-flow__edge-path");
+    route.getBBox = () => ({ x: -500, y: -500, width: 1500, height: 1500 }); root.append(route);
+    const renderer = document.createElement("div"); renderer.className = "react-flow"; root.append(renderer);
+    Object.defineProperties(renderer, { clientWidth: { value: 560 }, clientHeight: { value: 180 } });
+    renderer.getBoundingClientRect = () => ({ left: 0, top: 0, right: 560, bottom: 180 });
+    const guide = document.createElement("div"); guide.className = "console-flow-legend";
+    guide.getBoundingClientRect = () => ({ left: 0, top: 0, right: 560, bottom: 40, width: 560, height: 40 }); root.append(guide);
+    const routeLabel = document.createElement("div"); routeLabel.className = "dk-label"; routeLabel.textContent = "Ask"; routeLabel.style.fontSize = "13px";
+    routeLabel.getBoundingClientRect = () => ({ left: 0, top: -18, width: 80, height: 18 }); root.append(routeLabel);
+    expect(await fitConsoleRoutes(flow, root, { expectedPaths: 1, minZoom: 0.742, maxZoom: 1, controlOutside: false })).toBe(false);
+    const viewport = flow.setViewport.mock.calls.at(-1)[0];
+    expect(viewport.y).toBeGreaterThanOrEqual(40);
+    for (const [row, column] of [[0, 0], [0, 1], [1, 1], [1, 0], [2, 0], [2, 1]]) {
+      const top = row * 88 * viewport.zoom + viewport.y;
+      const bottom = top + 70 * viewport.zoom;
+      expect(top >= 40 || bottom <= 0, `row ${row}, column ${column} must not hide behind the guide`).toBe(true);
+    }
+    root.remove();
+  });
+
+  test("a native fit never succeeds with sub-13px actor text", async () => {
+    const root = document.createElement("div");
+    Object.defineProperties(root, { clientWidth: { value: 400 }, clientHeight: { value: 160 } });
+    root.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    const node = document.createElement("div"); node.className = "react-flow__node";
+    node.getBoundingClientRect = () => ({ left: 0, top: 0, width: 120, height: 56 });
+    const name = document.createElement("span"); name.className = "tp-node__name"; name.textContent = "Actor"; name.style.fontSize = "14px"; node.append(name); root.append(node);
+    const route = document.createElementNS("http://www.w3.org/2000/svg", "path"); route.classList.add("react-flow__edge-path");
+    route.getBBox = vi.fn(() => ({ x: -500, y: -500, width: 1000, height: 500 })); root.append(route);
+    expect(await fitConsoleRoutes(rf, root, { expectedPaths: 1, minZoom: 0.2 })).toBe(false);
+    expect(rf.setViewport.mock.calls.at(-1)[0].zoom).toBeGreaterThanOrEqual(13 / 14);
+    root.remove();
   });
 
   test("mixed prompt categories keep uncategorized lab prompts visible without inventing a category", () => {
@@ -2716,6 +2768,13 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(screen.getByTestId("console-nodes")).toHaveTextContent(/mcp:[^:]+:deny:[^,]*:refused/);
   });
 
+  test("a self-only agent reply refusal retains its actor and its refused state", () => {
+    const self = { n: 1, kind: "agent-reply", from: "agent", to: "agent", title: "The answer is refused", verdict: "deny" };
+    fixture({ run: fixtureRun({ hops: [self], shown: [self] }) });
+    expect(screen.getByTestId("console-refusal")).toHaveTextContent("Refused at agent");
+    expect(screen.getByTestId("console-nodes")).toHaveTextContent(/agent:[^:]+:deny:[^,]*:refused/);
+  });
+
   test("a refusal on a self-hop is reported as refused, never as Run complete", () => {
     const run = [
       { n: 1, from: "agent", to: "gateway", verdict: "ok" },
@@ -3069,7 +3128,9 @@ describe("Console audit fixes: review follow-up", () => {
   test("phone rows are far enough apart for a card with a two-line subtitle", () => {
     const four = compactConsoleLayout(["a", "b", "c", "d"], true, true, false, 289);
     expect(new Set(Object.values(four).map((p) => p.y))).toEqual(new Set([0, 96]));
-    expect(compactConsoleLayout(["a", "b", "c", "d"], true, false, false, 700).c.y).toBe(60);
+    expect(compactConsoleLayout(["a", "b", "c", "d"], true, false, false, 700).c.y).toBe(88);
+    const tablet = compactConsoleLayout(["a", "b", "c", "d"], true, false, false, 700);
+    expect(new Set(Object.values(tablet).map((position) => position.x))).toEqual(new Set([0, 320]));
   });
 
   test("five or six actors get the narrow cards even when the lab asks for the Poppy flow", () => {
