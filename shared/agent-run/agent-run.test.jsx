@@ -589,7 +589,7 @@ describe("Topology calls", () => {
     const graph = graphWithRunHops({ nodes: [{ id: "app", label: "ID-JAG Runner (this app)", group: "app" }, { id: "as1", label: "PingFederate · IdP", group: "as1" }], edges: [{ source: "app", target: "as1" }] }, calls);
     expect(graph.nodes.map((node) => node.id)).toEqual(["app", "as1", "bff", "idp"]);
     expect(graph.nodes[0]).toEqual({ id: "app", label: "ID-JAG Runner (this app)", group: "app" });
-    expect(graph.edges.map((edge) => edge.hop?.n)).toEqual([1, 2, 3, 4]);
+    expect(graph.edges.map((edge) => edge.hop?.n)).toEqual(["default-0", 1, 2, 3, 4]);
     expect(graph.edges.at(-1).hop.verdict).toBe("deny");
   });
   test("an unmatched actor is added for evidence instead of hiding its route", () => {
@@ -755,11 +755,15 @@ describe("5. the copy button", () => {
   test("it clears its timer when it goes away", async () => {
     vi.useFakeTimers();
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: () => Promise.resolve() } });
+    // The button's own timer, not a count of every pending one: a stray timer from an earlier test made the count flaky in CI.
+    const set = vi.spyOn(globalThis, "setTimeout"), clear = vi.spyOn(globalThis, "clearTimeout");
     const { unmount } = render(<CopyButton text="x" />);
     await act(async () => { fireEvent.click(screen.getByTestId("copy-btn")); });
-    expect(vi.getTimerCount()).toBe(1); // the Copied -> Copy timer is pending
+    const own = set.mock.calls.findIndex(([, delay]) => delay === 1500);
+    expect(own).toBeGreaterThanOrEqual(0); // the Copied -> Copy timer is pending
     unmount();
-    expect(vi.getTimerCount()).toBe(0); // and it is cleared with the button
+    expect(clear).toHaveBeenCalledWith(set.mock.results[own].value); // and it is cleared with the button
+    set.mockRestore(); clear.mockRestore();
   });
   test("the button on a reply copies that reply's words and nothing else", async () => {
     const write = vi.fn(() => Promise.resolve());

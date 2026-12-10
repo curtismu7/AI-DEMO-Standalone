@@ -1,38 +1,29 @@
-# Console first viewport spec
+# Console progressive diagram and content height spec
 
-**Status:** agreed (owner, 2026-12-09) · **Owner:** curtismu7
+**Status:** agreed through owner decisions 2026-12-10; integration;
+**Owner:** curtismu7
+**Scope:** AI-DEMO-Standalone PR #1235 only; Tier 2. Merge current `origin/main` by ordinary merge commit, without rebasing or force-pushing. The Claude session performs the eventual merge.
 
 ## Goal
+Keep PR #1235's still-missing truthful progressive diagram behavior: show a supplied graph at idle, reveal only returned routes, and size the diagram to its contained routes. The diagram remains **on top and full width**, using main's single-column Console and its newer sizing, larger boxes, and placement behavior.
 
-The request flow explains the agent without consuming the starting viewport. Compact actor boxes and the default diagram/introduction leave the actual Chat prompt and Send button visible on first load. Use available width for readable labels rather than shrinking a graph to tiny text.
+## Acceptance criteria
+1. Current `origin/main` is merged with no rebase or force-push. Overlapping layout, fill-to-page-bottom, actor-placement, and larger-box behavior comes from main.
+2. Diagram precedes Chat at every width and spans the full Console width. The paired `Diagram and Chat workspace`, its grid placement, and the narrow-screen Chat-first reorder are absent. The persistent mounted agent/draft/run and main's working tracks remain.
+3. An idle supplied graph keeps all its neutral actors/routes and authored captions without manufacturing evidence. Revealed returned hops progressively replace matching neutral routes; unrevealed evidence stays sealed and aliases affect geometry, never evidence identity or sender color.
+4. Deliberate Pause/Previous/Next/Skip stops survive equivalent records. Answered holds and new same-run responses continue as specified without manufacturing automatic completion.
+5. Diagram height uses contained actor and route geometry, including straight, joined and detoured routes, while main's page-bottom column behavior, explicit resize choice, Reset positions and fitting remain operable.
+6. The generic nine-actor mock retains its neutral-to-progressive-to-Reset behavior at 375px. Browser proof at 1600×1000 and 375px includes measured diagram/Chat ordering, diagram full width, visible prompt/Send, contained routes, and light/dark screenshots.
+7. Canonical and mirrored mock sources/test pins agree. Complete shared/root tests and production build, required guards, an independent full-diff review, and green GitHub CI pass before marking the PR ready.
 
-## Acceptance criteria (each one a runnable check)
-
-1. Shared `ConsoleViews` defaults to a 240 px desktop and 200 px phone diagram canvas; existing visitor height choices are retained and the 160 px minimum remains.
-2. The required title, summary, four numbered steps and Understand the APIs remain. Desktop introduction uses two rows and no duplicate rendering; phone keeps the four numbered headings in a compact wrap while their explanations remain available in compact two-column cards with all explanations visible. This requires no disclosure clicks, preserves the native reading and focus order, and keeps all four explanations in the accessibility tree. The first-viewport acceptance is binding before a run and after Reset in both light and dark.
-3. Desktop six-actor supplied graphs use three columns at 240 px spacing with 88 px row pitch. Explicit compact-phone supplied graphs use three columns at 100 px pitch and 96 px row pitch, keeping all six labels separated. Measured phone actor names are at least 10 px after fitting (0.85 zoom floor) and painted actor cards cannot overlap. The supplied graph's content-bearing labels are part of its refit transaction key. Below the readable fit floor the UI reports `data-fit="false"` rather than claiming success or reducing text further. A 160 px reduced graph can honestly report that failure; acceptance restores the normal 200 px height afterward. Long supplied subtitles use lab data to reduce verbose role copy without concatenating lines.
-4. Meridian opens with the heading, four readable guide explanations, six actors, idle explanation, whole Chat composer and Send inside the initial 1600×1000 viewport and the initial 375×812 viewport, in light and dark, with scroll offset zero. Compact desktop uses 2×2 guide cards with a 6px row gap; ≥1550px uses all four in one row beside the API guide. The supplied graph remains at its standard 240/200px height. Its retained-run notice is one compact phone line with 4px/8px padding, bounded Chat uses 160px height with local transcript scrolling, and the lab-owned external phone ShellBar retains its menu while hiding redundant brand/nav chrome. The phone simulation disclosure stays visible in a compact flex layout. Remove obsolete 400/360px diagram minima and duplicate nested Console padding. Do not resize a visitor's retained diagram preference.
-5. Browser proof checks initial empty state, a complete run, a refusal and Console→Show details→the same evidence. Actor names remain legible and within the canvas; each visible actor has its own width and no overlapping subtitle text. Step through keeps all seven editable hops and raw educational tokens. Mock and stubbed Real remain truthful.
-6. Tests fail against the preceding height/layout and text wiring. Run canonical and Meridian local gates, real Chromium geometry/screenshots, and an independent exact-diff review before publishing. Merge and local deployment were authorized separately by the owner on 2026-12-09, after this spec was agreed.
-
-## Unhappy paths (each needs a check too)
-
-- Empty state: retains actors/paths and no invented evidence; no canvas overflow.
-- The compact Console never auto-scrolls the document through the AgentColumn's legacy sticky-dock `keepInWindow`. Transcript scrolling remains local; preserve that page-follow behavior only in the tall non-Console layout. Reset returns the same mounted Console to scroll offset zero.
-- Visitor resizes/drags boxes: no automatic shrink or overwritten position/height on a later run.
-- Long actor names and subtitles: wrap within the actor, list roles with visible separators, no horizontal page overflow.
-- Refusal: only reported refusals change the diagram/evidence; smaller layout does not discard steps.
-- Phone menu/keyboard: all four journey explanations remain visible and Show details remains accessible; no focus trap or reading-order inversion.
-- Resolved non-2xx Reset preserves the existing draft, completed evidence and announcement. A failed in-flight Reset releases the turn as cancelled so a new prompt can start; Step through shows the same reset error. Once Reset succeeds, an unavailable catalog refresh leaves all three views reset and must not falsely claim evidence preservation.
-
-## Out of scope
-
-No new UI/workbench, conversion of Details, live tenants, unrelated token/evidence work, fleet source edits, or submodule pin. Deployment and merge are authorized only for the two scoped PRs and the Mock-mode local Docker compose deployment on existing port 7720, per the separate owner authorization on 2026-12-09. Other labs adopt the merged standard through their own reviewed re-vendor.
+## Unhappy paths
+- Denied, held, failed and skipped outcomes stay truthful; no route or token appears before its evidence is revealed.
+- Previous/Next reaches a hold: equivalent records stay stopped; answering that hold releases it. Other deliberate stops do not auto-resume merely because new records arrive.
+- Missing/one-dimensional SVG routes and changing content cannot clip routes or leave a stale fitted height.
+- Main's fill-height layout must not cover Chat, prompt/Send, evidence panels, or mobile controls.
 
 ## Protected / must not break
-
-The single mounted agent/draft/run across Console and Details, redacted Console/Details, editable seven-hop Step through, Mock/stubbed Real behavior, run observability, gateway traces, resizable diagram, Reset and selector accessibility.
+Main's current Console appearance and behavior except for the retained idle/progressive/content-height changes; single mounted Chat; story, branding, authentication, Real gates, trace/token evidence, preset-fill/Send timing, resizing, sender lanes and ERROR/DENY/HOLD/PERMIT outcomes. No ID-JAG work, other lab integration, deployment, live-tenant action, or merge.
 
 ## Verification plan
-
-Focused shared and consumer regressions; full gates; real Chromium at 1600×1000 and 375×812 light/dark with measured prompt/Send/actor geometry and inspected screenshots; independent exact-diff review of the canonical and consumer commits. Publication is allowed for separate draft PRs; merge/deployment requires later owner authorization.
+Inspect merged main against branch behavior before resolving. Run focused regressions and complete local gates on the Air when reachable, build, mocked light/dark desktop/phone browser checks with inspected screenshots, independent review of the exact merge result, then push and wait for green CI. Remove obsolete paired-workspace tests/spec wording rather than renaming them to imply coverage they no longer exercise.

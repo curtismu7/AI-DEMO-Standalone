@@ -6,7 +6,7 @@ Written for: the building agent (Kimi Pro, GLM or a Claude agent). You work alon
 
 **Tier 2.** Colleagues present these Consoles: tests first, the lab's local gate pasted in the PR, an independent review of the diff, merge only when the owner says "merge N".
 
-**The contract:** `docs/specs/2026-12-10-console-diagram-standard.md` (on AI-DEMO-Standalone `main`), with the visual reference `docs/console-diagram-standard/mock.html`, `light.png` and `dark.png`. Where this page and the spec disagree, the spec wins, and you write BLOCKED.
+**The contract:** `docs/specs/2026-12-10-console-diagram-standard.md` and `docs/specs/2026-12-10-console-presenter-guidance.md` (owner, 2026-12-10: "all 3": labelled presets, a Talk track toggle, the result card on the Console) (on AI-DEMO-Standalone `main`), with the visual reference `docs/console-diagram-standard/mock.html`, `light.png` and `dark.png`. Where this page and the spec disagree, the spec wins, and you write BLOCKED.
 
 ## The prompt the owner pastes
 
@@ -18,8 +18,8 @@ GitHub account curtismu7 only, no AI attribution, explicit staging, never force-
 
 ## 0. What "done" means
 
-1. **Phase 1:** one draft-then-ready PR in AI-DEMO-Standalone that changes only `shared/agent-run` (and `shared/diagram-kit` if the label pill lives there), with the spec's acceptance criteria 1–5 and 7 as tests, kit pins updated, `agent-ui-mocks` re-copied byte for byte, browser screenshots read, independent review in the PR. Then stop and report.
-2. **Phase 2 (only after the owner merged phase 1):** one PR per Console lab from `feat/console-diagram-standard` that re-vendors the merged kit, supplies short line captions where the lab's are longer than about 28 characters, passes the lab's full tests, the first-viewport check and the spec's browser geometry, with light/dark desktop/phone screenshots read. Status rows updated.
+1. **Phase 1:** one draft-then-ready PR in AI-DEMO-Standalone that changes only `shared/agent-run` (and `shared/diagram-kit` if the label pill lives there), with the diagram spec's acceptance criteria 1–5 and 7 and the presenter-guidance spec's criteria 1–4 as tests, kit pins updated, `agent-ui-mocks` re-copied byte for byte, browser screenshots read, independent review in the PR. Then stop and report.
+2. **Phase 2 (only after the owner merged phase 1):** one PR per Console lab from `feat/console-diagram-standard` that re-vendors the merged kit, supplies short line captions where the lab's are longer than about 28 characters and the presenter-guidance data (title, Shows line, talk-track lines) for every preset, passes the lab's full tests, the first-viewport check and the spec's browser geometry, with light/dark desktop/phone screenshots read. Status rows updated.
 3. Every PR is ready (not draft), green, unmerged and reported.
 
 ## 1. Rules that never bend
@@ -68,22 +68,24 @@ opencode does not load `~/.claude/CLAUDE.md` or Claude Code skills, and Claude s
 4. **Actor boxes** (spec 1): in Console mode (`fitRoutes`) only, white fill, lane-coloured border, dark text, in both themes. Use tokens in `console.css`; no literal colours outside the token block, no purple, no `!important`.
 5. **Line labels** (spec 2): the pill with the numbered circle and the short description. Caption source: `hop.caption` when a lab supplies it, else the existing `diagramCaption` short form; cut at about 28 characters with an ellipsis, full text in `title`. Keep the existing collision handling and add the 12 px clearance; widen actor spacing in the Console layout if pills cannot fit. Self-loops draw above the box.
 6. **Step strip** (spec 3): a new `shared/agent-run/ConsoleStepStrip.jsx` (+ CSS in `console.css`) rendered under the canvas inside the `console-diagram` section, with the toggle in the diagram header row. Default off; `localStorage` key `console-steps:<labId>` like `useDiagramHeight`. Chips from the revealed hops (`shown`), title from `hop.title`, status word plus shape from `hop.verdict`, API row from the hop's request first line as the Activity column already shows it (redacted the same way). Clicking a chip calls the same `select` as a label click.
-7. Re-copy the changed kit files byte for byte into `agent-ui-mocks/web/src/agent-run/` and update every kit pin manifest (`agent-run.sha256`, and `diagram-kit` pins if touched). Run `bash scripts/check-pins.sh` on the mocks.
-8. Browser proof (section 5) on `agent-ui-mocks` or any Console lab served from your worktree, with a full run.
-9. Commit with the test counts, push, open a **draft** PR titled "Console diagram standard: white boxes, labelled lines, steps toggle", run the reviewer subagent on the saved diff, put its verdict in the PR, `gh pr ready`. Tell the owner in your report that phase 2 waits for their `merge N`. **Stop.**
+7. **Presenter guidance** (`docs/specs/2026-12-10-console-presenter-guidance.md`, its criteria 1–4, tests first): the preset card's title and Shows lines, the Talk track toggle through `TopMenu` `talkTrack` with its compact panel above Chat, and the result card under the diagram header from the same decision as the Evidence column. Build the result card on the diagram banner as #1274 leaves it (it follows `runProgress` and the decision, so a PERMIT with expected refusals is not shown as refused), never on the older refusal-only banner; #1274 changes no preset card and adds no result card or talk track (5c, 2026-12-10). Same PR.
+8. Re-copy the changed kit files byte for byte into `agent-ui-mocks/web/src/agent-run/` and update every kit pin manifest (`agent-run.sha256`, and `diagram-kit` pins if touched). Run `bash scripts/check-pins.sh` on the mocks.
+9. Browser proof (section 5) on `agent-ui-mocks` or any Console lab served from your worktree, with a full run.
+10. Commit with the test counts, push, open a **draft** PR titled "Console diagram standard and presenter guidance", run the reviewer subagent on the saved diff, put its verdict in the PR, `gh pr ready`. Tell the owner in your report that phase 2 waits for their `merge N`. **Stop.**
 
 ### Phase 2: every Console lab (one PR per lab, only after phase 1 is merged)
 
 Starting list (labs whose copy of `shared/agent-run` includes `ConsoleViews.jsx`): `a2a-lab-LAB`, `ai-control-LAB`, `id-jag-standalone-LAB`, `intent-purpose-behaviour-LAB`, `privilege-a2a-anthropic-demo-LAB`, `recognize-LAB`, and per another session also `idjag-runner-LAB` and `pingair-airline-LAB`. Confirm the list yourself: for each lab under `/Users/cmuir/Development/AI-DEMO-Standalone/standalone/`, `git -C <lab> fetch origin` and `git -C <lab> ls-tree -r --name-only origin/main | grep -c 'agent-run/ConsoleViews.jsx'`. Add any lab you find; write the final list in your report.
 
 For each lab, one at a time:
-1. Clash check: `gh pr list --repo curtismu7/<lab>` and the In flight board. **ai-control-LAB:** session ce has PR #3 (`fix/real-unlock-console-fill`) open, which re-vendors `shared/agent-run`; if it is still open, base on its branch only if the In flight board says so, otherwise write `BLOCKED: ai-control-LAB waits for PR #3` and move on. Never touch container 7854.
+1. Clash check: `gh pr list --repo curtismu7/<lab>` and the In flight board. **ai-control-LAB:** session ce's PRs #3 and #4 are merged (main 5383418 or later); base on the lab's current `origin/main`. If another ai-control-LAB PR that touches `web/src/agent-run` is open, write `BLOCKED: ai-control-LAB waits for PR <n>` and move on. Never touch container 7854 (ce's).
 2. Worktree from the lab's `origin/main` on `feat/console-diagram-standard`.
 3. Re-vendor `shared/agent-run` (and `diagram-kit` if phase 1 changed it) from the merged commit, byte for byte, and re-pin. Never edit a vendored file.
-4. Captions: where a lab's hop captions are longer than about 28 characters or are protocol names, add short plain-English `caption` fields to the lab's own hop data (server or mock/real chapter adapters), the same text in Mock and Real.
-5. Full lab tests, the first-viewport check and the spec's browser geometry (section 5), light and dark, 1600×1000, about 1440×900 and 375×812, after a full run with the toggle on and off.
-6. Real path: a stubbed Real-mode run must show the same labels and chips (section 3).
-7. Draft PR, reviewer subagent on the saved diff, `gh pr ready`, update the lab's row in `~/Development/UI-STANDARD-STATUS.md`. Never open a pin PR.
+4. Presenter guidance data: `title`, `shows` and talk-track lines on every preset (presenter-guidance spec, criterion 5). For ai-control-LAB write them from its `docs/talk-track.md` and the chapter titles in `server/src/chapters/definitions.js`, one per chapter C1–C14.
+5. Captions: where a lab's hop captions are longer than about 28 characters or are protocol names, add short plain-English `caption` fields to the lab's own hop data (server or mock/real chapter adapters), the same text in Mock and Real.
+6. Full lab tests, the first-viewport check and the spec's browser geometry (section 5), light and dark, 1600×1000, about 1440×900 and 375×812, after a full run with the toggle on and off.
+7. Real path: a stubbed Real-mode run must show the same labels and chips (section 3).
+8. Draft PR, reviewer subagent on the saved diff, `gh pr ready`, update the lab's row in `~/Development/UI-STANDARD-STATUS.md`. Never open a pin PR.
 
 ## 3. Privilege doors and Real mode
 

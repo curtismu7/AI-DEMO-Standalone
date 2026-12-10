@@ -116,11 +116,12 @@ describe("Topology", () => {
     const onSelect = vi.fn();
     const shown = [];
     const rendered = render(<TopologyView graph={graph} hops={[]} shown={shown} futureEdges fitRoutes runKey="phone-supplied" onSelect={onSelect} />);
-    await waitFor(() => expect(pos()).toEqual({ app: { x: 0, y: 0 }, as1: { x: 0, y: 136 }, as2: { x: 0, y: 272 }, mcp: { x: 0, y: 408 } }));
-    await waitFor(() => expect(document.querySelector(".tp-canvas")?.dataset.fit).toBe("false"));
+    const centered = (width) => Object.fromEntries(wide.map((node, i) => [node.id, { x: (width - 190) / 2, y: i * 136 }]));
+    await waitFor(() => expect(pos()).toEqual(centered(313)));
+    await waitFor(() => expect(document.querySelector(".tp-canvas")?.dataset.fit).toBe("scroll"));
     expect(rf.last.edges.map((edge) => edge.id)).toEqual(["request"]);
     expect(rf.last.edges[0]).toMatchObject({ sourceHandle: "s-l", targetHandle: "t-r", data: { sag: 77 } });
-    expect(document.querySelectorAll(".dk-label")).toHaveLength(0); // no revelation from supplied labels
+    expect(document.querySelectorAll(".dk-label:not([hidden])")).toHaveLength(0); // no visible revelation from supplied labels
     const recorded = { n: 1, from: "app", to: "as1", verdict: "ok", title: "Recorded password grant" };
     const revealed = <TopologyView graph={graph} hops={[recorded]} shown={[recorded]} futureEdges fitRoutes runKey="phone-supplied" onSelect={onSelect} />;
     const pending = <TopologyView graph={graph} hops={[recorded]} shown={[]} futureEdges fitRoutes runKey="phone-supplied" onSelect={onSelect} />;
@@ -142,7 +143,7 @@ describe("Topology", () => {
     expect(rf.last.edges[0]).toMatchObject({ sourceHandle: "s-l", targetHandle: "t-r", data: { sag: 77 } });
     act(() => { rf.last.onNodesChange([{ type: "position", id: "app", dragging: true, position: { x: 8, y: 10 } }]); });
     fireEvent.click(rendered.getByRole("button", { name: "Reset positions" }));
-    expect(pos().app).toEqual({ x: 0, y: 0 });
+    expect(pos().app).toEqual({ x: 61.5, y: 0 });
     expect(rf.last.edges.map((edge) => edge.id)).toEqual(["request"]);
     cleanup();
     const idless = { ...graph, edges: [
@@ -289,7 +290,7 @@ describe("Topology", () => {
     await flush();
     expect(rf.last.fitViewOptions.maxZoom).toBe(1);
     expect(rf.last.zoomOnScroll).toBe(false);
-    expect(rf.last.preventScrolling).toBe(false);
+    expect(rf.last.preventScrolling).toBe(true); // the ordinary graph does not hijack page scrolling
   });
 });
 
