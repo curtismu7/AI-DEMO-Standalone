@@ -20,6 +20,12 @@ whenever you bump VERSION; never edit an old entry.
 
 <!-- SHELF RELEASES BELOW — newest first, one "## version" heading per release -->
 
+## 3.40 (2026-12-10)
+
+**New labs**
+
+- graphql-field-access-LAB (D158, Demo, port 7853): a scripted PingAir agent and editable three-layer GraphQL field policy. Compare measured refusal wording with explicitly labelled lab-view layer attribution in Console, Agent and Evidence. Mock is offline; Real is owner-run and UNVERIFIED. Proxy: `/graphql-field-access/`.
+
 ## 3.39 (2026-12-10)
 
 **New labs**
