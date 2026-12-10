@@ -1037,6 +1037,8 @@ describe("Console flow, details and adjustable working widths", () => {
       fixture();
       const trace = screen.getByRole("separator", { name: "Resize Agent activity height" });
       expect(trace).toHaveAttribute("aria-valuenow", "656"); // 1200 - 500 - 44
+      expect(Number(trace.getAttribute("aria-valuemin"))).toBeLessThanOrEqual(Number(trace.getAttribute("aria-valuenow")));
+      expect(Number(trace.getAttribute("aria-valuemax"))).toBeGreaterThanOrEqual(Number(trace.getAttribute("aria-valuenow")));
       fireEvent.keyDown(trace, { key: "ArrowUp" });
       expect(trace).toHaveAttribute("aria-valuenow", "616");
       fireEvent.doubleClick(trace);
@@ -1069,6 +1071,38 @@ describe("Console flow, details and adjustable working widths", () => {
     fixture();
     expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "200");
     expect(screen.getByRole("separator", { name: "Resize Agent activity height" })).toHaveAttribute("aria-valuenow", "600");
+  });
+
+  test("automatic height outside the manual limits still has an accessible range; a visitor's resize uses 200–900", () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? 1180 : 0; });
+    const rect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () { return this.classList?.contains("console-grid") ? { top: 500, bottom: 900, left: 0, right: 1400, width: 1400, height: 400, x: 0, y: 500, toJSON() {} } : rect.call(this); };
+    const inner = window.innerHeight;
+    const wasShort = media.short;
+    window.innerHeight = 1600;
+    try {
+      fixture();
+      const height = screen.getByRole("separator", { name: "Resize Agent activity height" });
+      expect(height).toHaveAttribute("aria-valuenow", "1056");
+      expect(height).toHaveAttribute("aria-valuemax", "1056");
+      fireEvent.keyDown(height, { key: "ArrowUp" });
+      expect(height).toHaveAttribute("aria-valuenow", "900");
+      expect(height).toHaveAttribute("aria-valuemax", "900");
+      fireEvent.doubleClick(height);
+      cleanup();
+      // Below the old 300px floor, automatic fill remains valid and accessible too.
+      media.short = true;
+      window.innerHeight = 700;
+      fixture();
+      const shortHeight = screen.getByRole("separator", { name: "Resize Agent activity height" });
+      expect(shortHeight).toHaveAttribute("aria-valuenow", "156");
+      expect(shortHeight).toHaveAttribute("aria-valuemin", "156");
+      expect(shortHeight).toHaveAttribute("aria-valuemax", "900");
+    } finally {
+      Element.prototype.getBoundingClientRect = rect;
+      window.innerHeight = inner;
+      media.short = wasShort;
+    }
   });
 
   test("an unchanged initial measurement still applies the first desktop template", () => {
@@ -1494,6 +1528,7 @@ describe("Console flow, details and adjustable working widths", () => {
     fixture();
     expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "120px" });
     expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "120");
+    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuemin", "120");
     cleanup();
     fixture();
     expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "120px" });

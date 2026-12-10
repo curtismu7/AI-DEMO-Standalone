@@ -200,7 +200,11 @@ export function useEvidenceHeight(labId, panel, collapsed, fill = 0) {
   const handle = {
     className: "console-height-resize", role: "separator", tabIndex: collapsed ? -1 : 0,
     "aria-label": `Resize ${panel} height`, "aria-orientation": "horizontal", "aria-disabled": collapsed ? "true" : undefined,
-    "aria-valuemin": 200, "aria-valuemax": 900, "aria-valuenow": height, "aria-valuetext": `${height} pixel ${panel} height`,
+    // Automatic fill can be taller than 900px (or shorter than 200px); keep its
+    // current value inside the advertised range. Subsequent manual resizing still clamps to 200–900.
+    "aria-valuemin": saved == null ? Math.min(200, height) : 200,
+    "aria-valuemax": saved == null ? Math.max(900, height) : 900,
+    "aria-valuenow": height, "aria-valuetext": `${height} pixel ${panel} height`,
     title: `Drag or use arrow keys to resize ${panel}`, onDoubleClick: () => { if (!collapsed) reset(); },
     onKeyDown: (event) => {
       if (collapsed) return;
