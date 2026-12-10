@@ -140,7 +140,7 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
       className: `flow-edge flow-edge--${seen ? "seen" : "idle"}${current ? " flow-edge--now" : ""}${hopTone === "deny" ? " flow-edge--deny" : hopTone === "wait" ? " flow-edge--warn" : ""}`,
       markerEnd: { type: MarkerType.ArrowClosed, color }, style: { stroke: color } };
   });
-  const labels = steps.map((route, index) => ({ id: `h${route.n}`, text: route.count > 1 ? (route.last.n - route.n + 1 === route.count ? `${route.n}–${route.last.n} · ×${route.count}` : `${route.first}… · ×${route.count}`) : String(route.n), source: route.from, target: route.to,
+  const labels = steps.map((route, index) => ({ id: `h${route.n}`, text: route.count > 1 ? (route.last.n - route.n + 1 === route.count ? `${route.n}–${route.last.n} · ×${route.count}` : `${route.n}… · ×${route.count}`) : String(route.n), source: route.from, target: route.to,
     sourceHandle: edges[index].sourceHandle, targetHandle: edges[index].targetHandle, active: route.hops.some((hop) => hop.n === latest?.n),
     dim: !route.hops.some((hop) => seenSteps.some((candidate) => candidate.n === hop.n)), selected: route.hops.some((hop) => selectedHop?.n === hop.n),
     style: { "--lane": stepStroke(route.last) }, prefer: reply(steps, index) ? 16 : hasReply(steps, index) ? -16 : 0 }));

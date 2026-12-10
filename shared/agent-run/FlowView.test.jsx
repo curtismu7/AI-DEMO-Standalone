@@ -10,6 +10,11 @@ vi.mock("@xyflow/react", async (load) => {
     return <actual.ReactFlow nodes={nodes} edges={edges} onNodesChange={onNodesChange} {...props}>{children}</actual.ReactFlow>;
   } };
 });
+// jsdom has no measured SVG geometry; test the grouping props and selection, not pixel placement.
+vi.mock("../diagram-kit/DiagramKit.jsx", async (load) => ({ ...await load(),
+  FitOpen: ({ fitView }) => { fitView?.(); return null; },
+  EdgeLabels: ({ items, onSelect }) => <>{items.map((item) => <button key={item.id} type="button" onClick={() => onSelect(item)}>{item.text}</button>)}</>,
+}));
 import FlowView from "./FlowView";
 import FlowControls, { factorOf } from "./FlowControls";
 
@@ -22,10 +27,10 @@ describe("Flow view", () => {
     run.push({ n: 31, from: "agent", to: "gateway", verdict: "deny", title: "Blocked" });
     const onSelect = vi.fn();
     const { container } = render(<FlowView hops={run} shown={run} controls={controls()} onSelect={onSelect} />);
-    await waitFor(() => expect(container.querySelectorAll(".react-flow__edge").length).toBe(3));
-    expect(screen.getByRole("button", { name: /1–29 · ×15/ })).toBeInTheDocument();
+    await waitFor(() => expect(edgeEvents.at(-1)).toHaveLength(3));
+    expect(screen.getByRole("button", { name: /1… · ×15/ })).toBeInTheDocument();
     expect(container.querySelector("#evpanel, .flow-rail"));
-    fireEvent.click(screen.getByRole("button", { name: /1–29 · ×15/ }));
+    fireEvent.click(screen.getByRole("button", { name: /1… · ×15/ }));
     expect(onSelect).toHaveBeenCalledWith(29);
   });
   it("counts noncontiguous repetitions honestly and never selects an unrevealed hop", () => {
