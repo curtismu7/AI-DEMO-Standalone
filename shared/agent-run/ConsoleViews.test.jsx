@@ -3,7 +3,7 @@
 import { StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import ConsoleViews, { nextConsoleStep, refusalOf, startConsoleViewOf } from "./ConsoleViews";
+import ConsoleViews, { nextConsoleStep, refusalOf, startConsoleViewOf, stackedContentHeight } from "./ConsoleViews";
 import { runProgress } from "./ConsoleFlow";
 import { AgentSlot } from "./AgentSlot";
 import AgentColumn from "./AgentColumn";
@@ -695,6 +695,19 @@ describe("Console route placement", () => {
     expect(screen.getByTestId("console-edges").textContent).toContain("h3:s-t>t-t:68");
   });
 
+  test("the teaching summary is visibly emphasized", () => {
+    const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
+    expect(css).toMatch(/\.console-summary \{[^}]*font-weight: 700;/);
+  });
+
+  test("a collapsed stacked evidence panel is 44px without inheriting its sibling's expanded height", () => {
+    const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
+    const compact = css.match(/@media \(max-width: 1100px\) \{([\s\S]*?)\n\}/)?.[1] || "";
+    expect(compact).toContain('.console-grid:not([data-seven-tracks]) > .console-collapsible[data-collapsed="true"] { height: 44px; }');
+    expect(compact).not.toContain('height: max(44px, var(--console-row-height, 44px))');
+    expect(css).toContain('.console-grid > .console-collapsible[data-collapsed="true"] { height: 44px; }');
+  });
+
   test("a desktop contract keeps the whole teaching intro compact without hiding any copy", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
     const compact = css.match(/@media \(min-width: 1101px\) \{([\s\S]*?)\n\}/)?.[1] || "";
@@ -1012,9 +1025,9 @@ describe("Console flow, details and adjustable working widths", () => {
   });
 
 
-  test("a title-only supplied route keeps its neutral caption sealed before a run", () => {
+  test("a title-only supplied route keeps its authored neutral caption before a run", () => {
     fixture({ graph: { nodes: [{ id: "agent" }, { id: "api" }], edges: [{ source: "agent", target: "api", title: "Call the protected API" }] }, run: { hops: [], shown: [], live: { shown: [], done: true, playing: false }, runKey: "titled-neutral" } });
-    expect(screen.getByTestId("dk-label-hdefault-0")).toBeEmptyDOMElement();
+    expect(screen.getByTestId("dk-label-hdefault-0")).toHaveTextContent("Call the protected API");
     expect(screen.getByTestId("dk-label-hdefault-0")).toHaveAttribute("data-state", "pending");
   });
 
@@ -1051,12 +1064,12 @@ describe("Console flow, details and adjustable working widths", () => {
   test("the default diagram height comes from complete generic route bounds and remains adjustable", () => {
     const oneRow = diagramContentHeight(compactConsoleLayout(["agent", "mcp"]), [], []);
     const twoRows = diagramContentHeight(compactConsoleLayout(["browser", "agent", "idp", "api"], true), [], []);
-    expect(oneRow).toBeGreaterThanOrEqual(160);
+    expect(oneRow).toBeGreaterThanOrEqual(120);
     expect(twoRows).toBeGreaterThan(oneRow);
     expect(diagramContentHeight(compactConsoleLayout(["agent", "mcp"]), [{ from: "agent", to: "mcp" }], [])).toBeLessThanOrEqual(420);
     const { result, ...props } = fixture({ graph: { nodes: [{ id: "agent" }, { id: "mcp" }], edges: [{ source: "agent", target: "mcp" }] }, run: { hops: [], shown: [], live: { shown: [], done: true, playing: false }, runKey: "generic-height" } });
     const height = screen.getByRole("separator", { name: "Diagram height" });
-    const supplied = graphWithRunHops({ nodes: [{ id: "agent" }, { id: "mcp" }], edges: [{ source: "agent", target: "mcp" }] }, [], {}, true).edges;
+    const supplied = graphWithRunHops({ nodes: [{ id: "agent" }, { id: "mcp" }], edges: [{ id: "hdefault-0", source: "agent", target: "mcp" }] }, [], {}, true).edges;
     const expected = diagramContentHeight({ agent: { x: 0, y: 0 }, mcp: { x: 240, y: 0 } }, supplied.map((edge) => ({ ...edge.hop, from: edge.source, to: edge.target })), supplied);
     expect(Number(height.getAttribute("aria-valuenow"))).toBe(expected);
     fireEvent.keyDown(height, { key: "ArrowDown" });
@@ -1072,7 +1085,7 @@ describe("Console flow, details and adjustable working widths", () => {
     const graph = { nodes: [{ id: "agent" }, { id: "api" }], edges: [{ source: "agent", target: "api" }] };
     const { result, ...props } = fixture({ graph, run: { hops: [], shown: [], live: { shown: [], done: true, playing: false }, runKey: "height" }, labId: "route-review-regressions" });
     const height = () => Number(screen.getByRole("separator", { name: "Diagram height" }).getAttribute("aria-valuenow"));
-    expect(height()).toBe(160);
+    expect(height()).toBe(120);
     const first = { n: 9, from: "agent", to: "api", kind: "request", verdict: "ok", title: "Measured returned request" };
     const second = { ...first, n: 10, title: "Measured returned detour" };
     result.rerender(<ConsoleViews {...props} run={{ hops: [first, second], shown: [first, second], live: { shown: [first, second], done: true, playing: false }, runKey: "height" }} />);
@@ -1084,6 +1097,17 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(diagramContentHeight({ agent: { x: 0, y: 0 }, api: { x: 240, y: 0 } }, [first, second], [])).toBe(196);
     expect(height()).toBe(196);
   });
+
+  test("a mixed-handle supplied route keeps its ordinary bezier and does not invent a bottom detour", () => {
+    const positions = { app: { x: 0, y: 0 }, as1: { x: 240, y: 0 } };
+    const call = { n: 1, from: "app", to: "as1", verdict: "ok", title: "Mixed handles" };
+    const graph = { nodes: [{ id: "app" }, { id: "as1" }], edges: [{ id: "h1", source: "app", target: "as1", sourceHandle: "s-b", targetHandle: "t-r", sag: 44 }] };
+    const supplied = graphWithRunHops(graph, [call], {}, true).edges;
+    expect(diagramContentHeight(positions, [call], supplied)).toBe(120);
+    fixture({ graph, run: fixtureRun({ hops: [call], shown: [call] }) });
+    expect(screen.getByTestId("console-edges")).toHaveTextContent("h1:s-b>t-r:44");
+  });
+
 
   test("a fully matching supplied graph keeps its original three edges and geometry", () => {
     const calls = [1, 2, 3].map((n) => ({ n, from: "app", to: "as1", title: `Matching record ${n}`, verdict: "ok" }));
@@ -1108,6 +1132,17 @@ describe("Console flow, details and adjustable working widths", () => {
     media.compact = true; media.phone = true;
     f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, selected: null }} />);
     for (const call of calls) expect(screen.getByTestId(`dk-label-request-${call.n}`)).toHaveTextContent(`Static ${call.n}`);
+  });
+
+  test("an appended aliased evidence route preserves its original sender in both arrow and caption", () => {
+    const graph = { nodes: [{ id: "app", label: "Protocol app" }, { id: "as1", label: "Issuer" }, { id: "other", label: "Other supplied actor" }], edges: [{ source: "app", target: "other", label: "Nominal unrelated route" }] };
+    const returned = { n: 1, from: "bff", to: "idp", title: "Original sender evidence", verdict: "ok" };
+    fixture({ graph, actorAliases: { bff: "app", idp: "as1" }, run: fixtureRun({ hops: [returned], shown: [returned] }) });
+    expect(screen.getByTestId("console-edge-classes").textContent.split(",").filter(Boolean)).toHaveLength(2);
+    expect(screen.getByTestId("console-edge-endpoints")).toHaveTextContent("h1:app>as1");
+    expect(screen.getByTestId("console-edge-styles")).toHaveTextContent("h1:var(--sq-stroke-bff, var(--lane-bff)):var(--sq-stroke-bff, var(--lane-bff))");
+    expect(screen.getByTestId("dk-label-h1")).toHaveAttribute("data-lane", "var(--sq-stroke-bff, var(--lane-bff))").toHaveTextContent("Original sender evidence");
+    expect(screen.getByTestId("console-trace-1")).toHaveTextContent("Original sender evidence");
   });
 
   test("an unmatched run route is retained beside the supplied actor names instead of disappearing", () => {
@@ -1221,12 +1256,12 @@ describe("Console flow, details and adjustable working widths", () => {
     // jsdom has no layout: make this first fixture explicitly wide, like its production desktop counterpart.
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? 1180 : 0; });
     fixture();
-    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "240");
+    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "120");
     expect(document.querySelector(".console-grid").style.getPropertyValue("--console-workspace-height")).toBe("420px");
     media.compact = true;
     cleanup();
     fixture();
-    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "200");
+    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "120");
     expect(screen.getByRole("separator", { name: "Resize Agent activity height" })).toHaveAttribute("aria-valuenow", "600");
   });
 
@@ -1559,8 +1594,8 @@ describe("Console flow, details and adjustable working widths", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
     const stacked = css.slice(css.indexOf("@media (max-width: 1100px) {"), css.indexOf("/* Actor surfaces stay opaque"));
     const chat = stacked.match(/\.console-grid > \.console-chat \{([^}]*)\}/)?.[1] || "";
-    expect(chat).toMatch(/(?:^|;)\s*height:\s*160px\s*;/);
-    expect(chat).toMatch(/(?:^|;)\s*min-height:\s*160px\s*;/);
+    expect(chat).toContain("height: var(--console-chat-height, 200px)");
+    expect(chat).toContain("min-height: var(--console-chat-floor, 200px)");
     expect(stacked).toContain("> .console-chat { order: 1; }");
     expect(chat).not.toMatch(/align-self:\s*start/);
   });
@@ -1608,24 +1643,24 @@ describe("Console flow, details and adjustable working widths", () => {
     const f = fixture();
     const agent = screen.getByTestId("one-agent");
     const height = screen.getByRole("separator", { name: "Diagram height" });
-    expect(screen.getByTestId("console-diagram-canvas").style.height).toBe("240px");
+    expect(screen.getByTestId("console-diagram-canvas").style.height).toBe("120px");
     fireEvent.keyDown(height, { key: "ArrowUp" });
-    expect(height).toHaveAttribute("aria-valuenow", "200");
+    expect(height).toHaveAttribute("aria-valuenow", "120");
     fireEvent.keyDown(height, { key: "ArrowDown" });
-    expect(height).toHaveAttribute("aria-valuenow", "240");
+    expect(height).toHaveAttribute("aria-valuenow", "160");
     fireEvent.keyDown(height, { key: "End" });
     expect(height).toHaveAttribute("aria-valuenow", "720");
     fireEvent.keyDown(height, { key: "Home" });
-    expect(height).toHaveAttribute("aria-valuenow", "160");
-    expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "160px" });
+    expect(height).toHaveAttribute("aria-valuenow", "120");
+    expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "120px" });
     fireEvent.keyDown(height, { key: "ArrowUp" });
-    expect(height).toHaveAttribute("aria-valuenow", "160");
+    expect(height).toHaveAttribute("aria-valuenow", "120");
     height.setPointerCapture = vi.fn();
     fireEvent(height, new MouseEvent("pointerdown", { bubbles: true, button: 0, clientY: 500 }));
     fireEvent(window, new MouseEvent("pointermove", { bubbles: true, clientY: 640 }));
     fireEvent.pointerUp(window, { clientY: 640 });
-    expect(height).toHaveAttribute("aria-valuenow", "300");
-    expect(screen.getByTestId("console-diagram-canvas").style.height).toBe("300px");
+    expect(height).toHaveAttribute("aria-valuenow", "260");
+    expect(screen.getByTestId("console-diagram-canvas").style.height).toBe("260px");
     for (const [name, evidenceTestId] of [["Agent activity", "console-trace-1"], ["Active Tokens", `console-token-${tokensOf(hops)[0].idx}`]]) {
       const panel = screen.getByRole("region", { name });
       fireEvent.click(within(panel).getByRole("button", { name: `Collapse ${name}` }));
@@ -2804,13 +2839,13 @@ describe("a short laptop window keeps the prompt box and Send on the first scree
   afterEach(() => { media.short = false; });
   test("on a wide, short window the working row compacts without changing the agreed initial diagram", () => {
     media.short = true; open();
-    expect(canvasHeight()).toBe(160);
+    expect(canvasHeight()).toBe(120);
     expect(workspaceHeight()).toBe("300px");
     expect(evidenceHeight()).toBe("300px");
   });
   test("a tall window keeps the agreed initial diagram and evidence default", () => {
     open();
-    expect(canvasHeight()).toBe(160);
+    expect(canvasHeight()).toBe(120);
     expect(workspaceHeight()).toBe("420px"); // the retained 420px panel exceeds the 340px Chat floor
     expect(evidenceHeight()).toBe("420px");
   });
@@ -2836,6 +2871,14 @@ describe("a short laptop window keeps the prompt box and Send on the first scree
     expect(workspaceHeight()).toBe("300px");
     fireEvent.click(screen.getByRole("button", { name: "Expand Agent activity" }));
     expect(workspaceHeight()).toBe("300px");
+  });
+});
+
+describe("stacked Chat measured sizing", () => {
+  test("reserves the actual composer plus a transcript row between 200 and 320px", () => {
+    expect(stackedContentHeight(70, 110)).toBe(256);
+    expect(stackedContentHeight(0, 0)).toBe(200);
+    expect(stackedContentHeight(400, 400)).toBe(320);
   });
 });
 

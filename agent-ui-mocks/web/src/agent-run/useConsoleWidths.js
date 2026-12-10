@@ -228,26 +228,26 @@ export function useEvidenceHeight(labId, panel, collapsed, fill = 0) {
 export function useDiagramHeight(labId, { fitContent = false } = {}) {
   const phone = useMediaQuery("(max-width: 1100px)");
   const key = `agentRun.console-diagram-height:${labId}`;
-  const initial = phone ? 200 : 240;
+  const initial = phone ? 120 : 120;
   const [height, setHeight] = useState(() => {
-    try { const value = Number(localStorage.getItem(key)); return value >= 160 && value <= 720 ? value : null; } catch { return null; }
+    try { const value = Number(localStorage.getItem(key)); return value >= 120 && value <= 720 ? value : null; } catch { return null; }
   });
   const [measured, setMeasured] = useState(initial);
   const onMeasure = useCallback((next) => {
-    const value = Math.max(160, Math.min(720, Math.round(next || 160)));
+    const value = Math.max(120, Math.min(720, Math.round(next || 120)));
     setMeasured((old) => old === value ? old : value);
   }, []);
   const stopDrag = useRef(() => {});
   useEffect(() => () => stopDrag.current(), []);
   const resize = (next) => {
-    const value = next == null ? null : Math.max(160, Math.min(720, Math.round(next)));
+    const value = next == null ? null : Math.max(120, Math.min(720, Math.round(next)));
     setHeight(value);
     try { value == null ? localStorage.removeItem(key) : localStorage.setItem(key, String(value)); } catch { /* page only */ }
   };
   const currentHeight = height ?? (fitContent ? measured : initial);
   const onKeyDown = (event) => {
-    if (event.key === "Enter") { event.preventDefault(); resize(null); return; }
-    const steps = { ArrowUp: -40, ArrowDown: 40, Home: 160, End: 720 };
+    if (event.key === "Enter" || event.key === "Delete") { event.preventDefault(); resize(null); return; }
+    const steps = { ArrowUp: -40, ArrowDown: 40, Home: 120, End: 720 };
     if (!(event.key in steps)) return;
     event.preventDefault();
     resize(event.key === "ArrowUp" || event.key === "ArrowDown" ? currentHeight + steps[event.key] : steps[event.key]);
