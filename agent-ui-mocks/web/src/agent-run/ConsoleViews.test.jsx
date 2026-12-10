@@ -714,6 +714,12 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(css).toMatch(/\.console-diagram > \.console-empty \{ margin: 0;/);
   });
 
+  test("the collapsed legend does not intercept the Reset control, while its summary still expands", () => {
+    const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
+    expect(css).toContain(".console-flow-legend:not([open]) { pointer-events: none; }");
+    expect(css).toContain(".console-flow-legend:not([open]) > summary { pointer-events: auto; }");
+  });
+
   test("the expanded agent passport stays readable instead of inheriting the collapsed actor width", () => {
     fixture();
     const actor = screen.getByTestId("tp-node-agent");
