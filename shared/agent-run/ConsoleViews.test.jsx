@@ -938,6 +938,21 @@ describe("Console flow, details and adjustable working widths", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show details" }));
   });
 
+  test("generic aliases keep grouped routes connected without changing evidence sender colours", () => {
+    const flow = [
+      { n: 1, kind: "request", from: "bff", to: "mcp-as", verdict: "ok", title: "List tools" },
+      { n: 2, kind: "request", from: "bff", to: "mcp-as", verdict: "ok", title: "Call a tool" },
+      { n: 3, kind: "request", from: "bff", to: "mcp-as", verdict: "ok", title: "Check another tool" },
+    ];
+    fixture({ actorAliases: { bff: "mockapi", "mcp-as": "as" }, run: fixtureRun({ hops: flow, shown: flow }) });
+    expect(screen.getByTestId("console-edge-endpoints")).toHaveTextContent("h1:mockapi>as");
+    expect(screen.getByTestId("console-edges")).toHaveTextContent("h1:s-r>t-l:0");
+    expect(screen.getByTestId("label-endpoints")).toHaveTextContent("h1:mockapi>as");
+    expect(screen.getByTestId("dk-label-h1")).toHaveTextContent("List tools / Call a tool / Check another tool · steps 1, 2, 3");
+    expect(screen.getByTestId("console-edge-styles")).toHaveTextContent("h1:var(--sq-stroke-bff, var(--lane-bff)):var(--sq-stroke-bff, var(--lane-bff))");
+    expect(screen.getByTestId("dk-label-h1")).toHaveAttribute("data-lane", "var(--sq-stroke-bff, var(--lane-bff))");
+  });
+
   test("grouped Console routes keep operation names and pending hops truthful without changing Details", () => {
     media.compact = true;
     const flow = [

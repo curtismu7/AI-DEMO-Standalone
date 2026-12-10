@@ -422,7 +422,11 @@ function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView
     // The label is read from the current graph: the node state is kept across runs with the same boxes, and the names can differ.
     data: { ...node.data, id: node.id, explanation: explain?.(node.id), accessibleLabel: g.nodes.find((n) => n.id === node.id)?.label ?? node.data.accessibleLabel, label: (fitRoutes ? consoleActorLabel(node.id, ranReal(hops, node.id), Boolean(graph), poppyFlow) : null) ?? g.nodes.find((n) => n.id === node.id)?.label ?? actorOf(node.id, ranReal(hops, node.id)).label, console: fitRoutes ? "true" : undefined, sub: fitRoutes ? (Array.isArray(g.nodes.find((n) => n.id === node.id)?.sub) ? g.nodes.find((n) => n.id === node.id).sub.join(" · ") : g.nodes.find((n) => n.id === node.id)?.sub) ?? consoleActorRole(node.id, poppyFlow) : undefined, lane: laneStroke(node.id), laneName: laneOf(node.id), on: !!sel && (sel.from === node.id || sel.to === node.id), state: deniedAt === node.id ? "deny" : !reached.has(node.id) ? "idle" : undefined, refused: deniedAt === node.id, main: fitRoutes && node.id === "agent", endpoint: fitRoutes && ["api", "mcp", "llm"].includes(node.id), toggle: () => setOpen((o) => (o === node.id ? null : node.id)), passport: node.id === open ? boxPassport(passportGraph, node.id) : null, JsonView },
   }));
-  const grouped = fitRoutes && !graph ? groupConsoleRoutes(hops) : null;
+  // Group the same aliased records used for actors and route geometry. Their copied evidence
+  // hops keep the original sender IDs, so captions and lane colours remain lab-owned evidence.
+  const grouped = fitRoutes && !graph ? groupConsoleRoutes(aliased).map(({ h, ...entry }) => ({
+    h, ...entry, evidenceHop: hops.find((hop) => hop.n === h.n) || null,
+  })) : null;
   // Supplied routes stay visible in graph order. A matching revealed hop replaces its neutral
   // route; hidden future hops have no edge, label, passport or selectable outcome.
   const suppliedDrawn = fitRoutes && graph
