@@ -1552,6 +1552,12 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(screen.queryByTestId("step-detail")).toBeNull();
   });
 
+  test("a textual response reason is quoted verbatim, not replaced with the hop name", () => {
+    fixture({ run: { hops: [{ n: 3, kind: "verdict", from: "authorize", to: "agent", verdict: "deny", title: "The policy refuses", response: { text: "decision: DENY\nreason: Above the hard ceiling.\nno receipt, no MFA, no approval can clear it" } }] } });
+    expect(screen.getByTestId("console-refusal")).toHaveTextContent("Refused at agent: Above the hard ceiling.");
+    expect(screen.getByTestId("console-refusal")).not.toHaveTextContent("The policy refuses");
+  });
+
   test("future step routes are dim and not labelled; the refuser and its exact policy reason are named", () => {
     const g = topologyForConsole(hops, [hops[0]]);
     expect(g.edges.map((e) => e.id)).toEqual(["h1", "h2"]);
