@@ -372,3 +372,6 @@
 [submodule "standalone/ai-control-LAB"]
 	path = standalone/ai-control-LAB
 	url = https://github.com/curtismu7/ai-control-LAB.git
+[submodule "standalone/graphql-field-access-LAB"]
+	path = standalone/graphql-field-access-LAB
+	url = https://github.com/curtismu7/graphql-field-access-LAB.git
