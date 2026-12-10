@@ -7,7 +7,7 @@ The Console working row has **four** columns. The owner's wide-screen reference 
 Unsaved defaults: Preset prompts stays a fixed **260px**; Chat, Agent activity and Token chain share the rest **2 : 3 : 2**. Chat starts no narrower than 300px so its type box, Step and Send stay usable, and a visitor can still drag it down to 240px. The Chat splitter's double-click restores 2 : 3 : 2; the evidence splitter's restores 60 / 40.
 
 ## Column height: fill the screen (owner, 2026-12-10)
-All four columns reach the bottom of the screen on a wide window with no saved height (console-first standard 29.10). The 420px evidence height below is the **minimum** on a tall window, not the default: the unsaved height is the larger of 420px (300px on short laptops) and the room down to the page's bottom padding, capped at 900px. So on a window taller than that cap allows, a gap remains.
+All four columns reach the bottom of the screen on a wide window with no saved height (console-first standard 29.10). The measured room down to the page's bottom padding wins for unsaved panels, including below the old 300/420px floors and above the old 900px cap. Those values are only pre-layout fallbacks. A saved manual height remains authoritative; manual resizing retains its existing 200–900px bounds.
 
 ## Goal
 Give Console visitors a smaller default Agent/Chat column and independently adjustable Agent activity column, matching the narrow-column reference instead of spending most of the working row on the agent window. Correct this once in the canonical shared kit and re-vendor ID-JAG Runner without changing its run evidence.

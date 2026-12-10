@@ -42,7 +42,7 @@ describe("recorded Console request wiring", () => {
   test.each(["mock", "real"])("%s: one visible preset fill precedes each available send, including busy bursts, switching and remount", async (mode) => {
     vi.useFakeTimers();
     const first = render(<ConsoleMock />);
-    fireEvent.click(screen.getByTestId("beat-approve")); // this test covers composed requests, not the recorded approval
+    expect(screen.queryByTestId("beat")).toBeNull();
     if (mode === "real") fireEvent.click(screen.getByTestId("mode-real"));
     // A repeated press cannot manufacture a second pick or engine request.
     act(() => { preset().click(); preset().click(); });
@@ -89,7 +89,7 @@ describe("recorded Console request wiring", () => {
     expect(sent()).toHaveLength(0);
     first.unmount();
     render(<ConsoleMock />);
-    fireEvent.click(screen.getByTestId("beat-approve"));
+    expect(screen.queryByTestId("beat")).toBeNull();
     expect(sent()).toHaveLength(0);
     expect(screen.getByTestId("composer-input")).toHaveValue("");
     act(() => { preset().click(); preset().click(); });
@@ -100,7 +100,7 @@ describe("recorded Console request wiring", () => {
   });
 
   test("preset requests wait for the pending recorded approval", async () => {
-    render(<ConsoleMock />);
+    render(<ConsoleMock initialApproval="pending" />);
     expect(preset()).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(preset());
     expect(sent()).toHaveLength(0);
@@ -113,7 +113,7 @@ describe("recorded Console request wiring", () => {
 
   test("editing a visible preset preserves the edited draft and cancels automatic Send", async () => {
     vi.useFakeTimers();
-    render(<ConsoleMock />);
+    render(<ConsoleMock initialApproval="pending" />);
     fireEvent.click(screen.getByTestId("beat-approve"));
     fireEvent.click(preset());
     fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "Show Alex's edited balance request" } });
@@ -126,7 +126,7 @@ describe("recorded Console request wiring", () => {
 
   test.each(["Reset", "Show details", "unmount"])("%s cancels a visible preset before its automatic Send", async (action) => {
     vi.useFakeTimers();
-    const page = render(<ConsoleMock />);
+    const page = render(<ConsoleMock initialApproval="pending" />);
     fireEvent.click(screen.getByTestId("beat-approve"));
     fireEvent.click(preset());
     expect(screen.getByTestId("composer-input")).toHaveValue("Show Alex's account balance");
@@ -147,7 +147,7 @@ describe("recorded Console request wiring", () => {
   });
 
   test.each(["approve", "deny"])("a recorded %s releases the hold, keeps its receipt and restores Send", async (decision) => {
-    render(<ConsoleMock />);
+    render(<ConsoleMock initialApproval="pending" />);
     fireEvent.click(screen.getByTestId(`beat-${decision}`));
     expect(screen.getByTestId("mock-beat-receipt")).toHaveTextContent(decision === "deny" ? "denied" : "approved");
     expect(screen.queryByTestId("beat")).toBeNull();
@@ -166,7 +166,7 @@ describe("recorded Console request wiring", () => {
   });
 
   test("Chapter controls use the supported panel without dispatching a chat turn", () => {
-    render(<ConsoleMock />);
+    render(<ConsoleMock showPanel />);
     fireEvent.click(screen.getByTestId("chapter-next"));
     expect(screen.getByTestId("chapter-receipt")).toHaveTextContent("Next selected chapter 7.");
     fireEvent.click(screen.getByTestId("chapter-previous"));
@@ -176,7 +176,7 @@ describe("recorded Console request wiring", () => {
   });
 
   test("the recorded later arrival supplies an agent-only turn through the real composer", () => {
-    render(<ConsoleMock />);
+    render(<ConsoleMock initialApproval="pending" initialTurns={12} />);
     fireEvent.click(screen.getByTestId("beat-approve"));
     expect(screen.getAllByText(/Recorded answer 1\./)).toHaveLength(1);
     fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "A " } });

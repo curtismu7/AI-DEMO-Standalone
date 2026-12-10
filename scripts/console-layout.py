@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""Real-Chromium Console first-screen and column regression checks.
+
+Usage: scripts/console-layout.py [--url URL] [--out DIR]
+The canonical mock harness must be served first. CI does this automatically.
+No screenshots or reports are written inside the repository.
+"""
+
+from argparse import ArgumentParser
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import sys
+import tempfile
+
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
+from urllib.parse import urlsplit, urlunsplit
+
+MEASURE = """() => {
+  const box = (selector) => {
+    const element = document.querySelector(selector);
+    if (!element) return null;
+    const rect = element.getBoundingClientRect();
+    return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom,
+      width: rect.width, height: rect.height };
+  };
+  const order = [...document.querySelector('.console-grid').children]
+    .filter((element) => getComputedStyle(element).order !== '0' || element.tagName === 'SECTION')
+    .filter((element) => element.tagName === 'SECTION')
+    .sort((a, b) => Number(getComputedStyle(a).order) - Number(getComputedStyle(b).order))
+    .map((element) => element.getAttribute('aria-label'));
+  return {
+    viewport: { width: innerWidth, height: innerHeight },
+    page: { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight,
+      scrollX, scrollY },
+    diagram: box('[data-testid="console-diagram-canvas"]'),
+    grid: box('.console-grid'),
+    prompts: box('.console-prompts'), chat: box('.console-chat'),
+    activity: box('.console-trace'), tokens: box('.console-tokens'),
+    composer: box('[data-testid="composer-input"]'), send: box('[data-testid="composer-send"]'),
+    theme: document.documentElement.dataset.theme || 'auto',
+    background: getComputedStyle(document.querySelector('.console-view')).backgroundColor,
+    columns: getComputedStyle(document.querySelector('.console-grid')).gridTemplateColumns.split(' '),
+    stackedOrder: order,
+  };
+}"""
+
+
+@dataclass
+class Result:
+    case: str
+    check: str
+    passed: bool
+    detail: str
+
+
+def inspect(page, case, checks, *, phone=False):
+    data = page.evaluate(MEASURE)
+    def record(check, passed, detail):
+        checks.append(Result(case, check, bool(passed), str(detail)))
+    inside = lambda box, outer: box and box["left"] >= outer["left"] - 0.5 and box["right"] <= outer["right"] + 0.5 and box["top"] >= outer["top"] - 0.5 and box["bottom"] <= outer["bottom"] + 0.5
+    visible = all(inside(box, {"left": 0, "right": data["viewport"]["width"], "top": 0, "bottom": data["viewport"]["height"]})
+                  for box in (data["composer"], data["send"]))
+    record("whole composer and Send are inside the initial viewport", visible,
+           {"composer": data["composer"], "send": data["send"]})
+    record("composer and Send are not clipped by Chat", all(inside(box, data["chat"]) for box in (data["composer"], data["send"])),
+           {"chat": data["chat"], "composer": data["composer"], "send": data["send"]})
+    record("no horizontal document overflow", data["page"]["width"] <= data["viewport"]["width"],
+           f'document {data["page"]["width"]}px / viewport {data["viewport"]["width"]}px')
+    record("no initial document scroll", data["page"]["scrollY"] == 0 and data["page"]["scrollX"] == 0,
+           {"x": data["page"]["scrollX"], "y": data["page"]["scrollY"]})
+    expected_diagram = 200 if phone else 240
+    record("default diagram canvas height", abs(data["diagram"]["height"] - expected_diagram) <= 1,
+           f'{data["diagram"]["height"]}px, expected {expected_diagram}px')
+    if phone:
+        record("Chat precedes secondary panels", data["stackedOrder"] == ["Chat", "Preset prompts", "Agent activity", "Active Tokens"],
+               data["stackedOrder"])
+    else:
+        widths = [round(value, 2) for value in (data["prompts"]["width"], data["chat"]["width"],
+                  data["activity"]["width"], data["tokens"]["width"])]
+        record("four-panel horizontal containment", all(
+            inside(box, data["grid"])
+            for box in (data["prompts"], data["chat"], data["activity"], data["tokens"])),
+            {"prompts": data["prompts"], "chat": data["chat"], "activity": data["activity"], "tokens": data["tokens"]})
+        record("fixed Preset prompts width", abs(widths[0] - 260) <= 1, f"{widths[0]}px")
+        record("unsaved Chat width is at least 300px", widths[1] >= 299.5, f"{widths[1]}px")
+        usable = sum(widths[1:])
+        ratios = [round(width / usable * 7, 3) for width in widths[1:]]
+        # At 1280px the 300px Chat floor necessarily overtakes the nominal 0.8fr track.
+        record("unsaved Chat / activity / tokens are 2:3:2 when the Chat floor does not clamp", all(abs(actual - expected) <= 0.03 for actual, expected in zip(ratios, [2, 3, 2])) if widths[1] > 300.5 else True,
+               {"widths": widths, "ratios": ratios, "clamped": widths[1] <= 300.5})
+        record("unsaved working row reaches the available page bottom", abs(data["grid"]["bottom"] - (data["viewport"]["height"] - 10)) <= 2,
+               f'grid bottom {data["grid"]["bottom"]}px / expected {data["viewport"]["height"] - 10}px')
+        record("four working columns share one row", len({round(data[name]["top"], 1) for name in ("prompts", "chat", "activity", "tokens")}) == 1,
+               {name: data[name]["top"] for name in ("prompts", "chat", "activity", "tokens")})
+    return data
+
+
+def scenario_url(url, scenario):
+    parts = urlsplit(url)
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, parts.query, "console" if scenario == "empty" else f"console-{scenario}"))
+
+
+def main():
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--url", default="http://127.0.0.1:5597/#console")
+    parser.add_argument("--out", type=Path, default=Path(tempfile.gettempdir()) / "console-layout")
+    args = parser.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    checks = []
+    measurements = []
+    browser_errors = []
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        for width, height in ((1280, 800), (1600, 1000), (2400, 1200), (375, 812)):
+            for scheme in (["light", "dark"] if width in (1280, 375) else ["light"]):
+                context = browser.new_context(viewport={"width": width, "height": height}, reduced_motion="reduce", color_scheme=scheme)
+                page = context.new_page()
+                page.set_default_timeout(5000)
+                page.on("pageerror", lambda error: browser_errors.append(str(error)))
+                case = f"{width}x{height}-{scheme}"
+                page.goto(scenario_url(args.url, "empty"), wait_until="networkidle")
+                # System Dark is part of the matrix; explicit Light pairs share stored widths only inside this context.
+                if scheme == "light":
+                    page.get_by_test_id("menu-button" if width <= 600 else "view-menu").click()
+                    page.get_by_test_id("sheet-theme-light" if width <= 600 else "view-theme-light").click()
+                measurements.append({"case": case, "initial": inspect(page, case, checks, phone=width <= 1100)})
+                if width <= 600:
+                    page.get_by_test_id("menu-button").click()
+                (page.get_by_test_id("reset") if width > 600 else page.get_by_test_id("sheet-reset")).click()
+                page.wait_for_function("document.querySelector('[data-testid=\"console-empty-run\"]')")
+                measurements.append({"case": case, "reset": inspect(page, case + " after Reset", checks, phone=width <= 1100)})
+                page.screenshot(path=args.out / f"{case}-initial.png", full_page=True)
+                if width == 1280 and scheme == "light":
+                    page.get_by_test_id("console-prompt-bal").click()
+                    page.wait_for_function("document.querySelector('[data-testid=\"composer-input\"]').value === \"Show Alex's account balance\"")
+                    checks.append(Result("preset typing", "preset fills the real composer before sending", page.evaluate("document.querySelectorAll('.turn__said').length") == 0, "600ms reduced-motion fill completed without an early send"))
+                    page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+                    page.get_by_test_id("composer-send").click()
+                    page.wait_for_function("document.querySelectorAll('.console-trace__list > li').length > 0")
+                    page.evaluate("window.scrollTo(0, 0)")
+                    inspect(page, "completed preset run", checks)
+                    page.screenshot(path=args.out / "1280x800-completed.png", full_page=True)
+                context.close()
+        # Manual dimensions survive reload; the built-in resizers restore unsaved defaults.
+        context = browser.new_context(viewport={"width": 1600, "height": 1000}, reduced_motion="reduce")
+        page = context.new_page()
+        page.on("pageerror", lambda error: browser_errors.append(str(error)))
+        page.goto(scenario_url(args.url, "empty"), wait_until="networkidle")
+        page.get_by_role("separator", name="Resize Chat and Agent activity", exact=True).focus()
+        page.keyboard.press("ArrowRight")
+        page.reload(wait_until="networkidle")
+        checks.append(Result("saved width", "manual Chat width survives reload", page.get_by_role("separator", name="Resize Chat and Agent activity", exact=True).get_attribute("aria-valuenow") != "300", page.get_by_role("separator", name="Resize Chat and Agent activity", exact=True).get_attribute("aria-valuenow")))
+        page.get_by_role("separator", name="Resize Chat and Agent activity", exact=True).dblclick()
+        inspect(page, "Chat width double-click Reset", checks)
+        page.get_by_role("button", name="Collapse Agent activity", exact=True).click()
+        checks.append(Result("collapse", "Agent activity collapses without removing Chat", page.locator(".console-trace").get_attribute("data-collapsed") == "true" and page.locator(".console-chat").is_visible(), page.locator(".console-trace").get_attribute("data-collapsed")))
+        page.get_by_role("button", name="Expand Agent activity", exact=True).click()
+        inspect(page, "expanded evidence", checks)
+        page.get_by_test_id("extra-view-switch").click()
+        page.get_by_role("button", name="Console view", exact=True).click()
+        inspect(page, "Details and back", checks)
+        context.close()
+        context = browser.new_context(viewport={"width": 1280, "height": 800}, reduced_motion="reduce")
+        page = context.new_page()
+        page.on("pageerror", lambda error: browser_errors.append(str(error)))
+        page.goto(args.url, wait_until="networkidle")
+        page.get_by_test_id("view-menu").click()
+        page.get_by_test_id("view-theme-light").click()
+        light = inspect(page, "explicit Light", checks)
+        page.screenshot(path=args.out / "1280x800-light.png", full_page=True)
+        page.get_by_test_id("view-menu").click()
+        page.get_by_test_id("view-theme-dark").click()
+        page.wait_for_function("getComputedStyle(document.querySelector('.console-view')).backgroundColor === 'rgb(11, 34, 56)'")
+        dark = inspect(page, "explicit Dark", checks)
+        page.screenshot(path=args.out / "1280x800-dark.png", full_page=True)
+        checks.append(Result("theme toggle", "Light and Dark change the rendered palette",
+                             light["theme"] == "light" and dark["theme"] == "dark" and light["background"] != dark["background"],
+                             {"light": light["background"], "dark": dark["background"]}))
+        context.close()
+        # The same theme control must work from the phone Menu and preserve first-screen chat.
+        context = browser.new_context(viewport={"width": 375, "height": 812}, reduced_motion="reduce")
+        page = context.new_page()
+        page.on("pageerror", lambda error: browser_errors.append(str(error)))
+        page.goto(scenario_url(args.url, "empty"), wait_until="networkidle")
+        page.get_by_test_id("menu-button").click()
+        page.get_by_test_id("sheet-theme-dark").click()
+        page.get_by_test_id("menu-button").click()
+        page.wait_for_function("getComputedStyle(document.querySelector('.console-view')).backgroundColor === 'rgb(11, 34, 56)'")
+        inspect(page, "phone explicit Dark", checks, phone=True)
+        page.screenshot(path=args.out / "375x812-dark.png", full_page=True)
+        context.close()
+        for width, height in ((1280, 800), (375, 812)):
+            for scenario in ("history", "approval"):
+                context = browser.new_context(viewport={"width": width, "height": height}, reduced_motion="reduce", color_scheme="light")
+                page = context.new_page()
+                page.on("pageerror", lambda error: browser_errors.append(str(error)))
+                page.goto(scenario_url(args.url, scenario), wait_until="networkidle")
+                inspect(page, f"{scenario} {width}x{height}", checks, phone=width <= 600)
+                page.screenshot(path=args.out / f"{scenario}-{width}x{height}.png", full_page=True)
+                if scenario == "approval":
+                    page.get_by_test_id("beat-approve").click()
+                    inspect(page, f"approved long request {width}x{height}", checks, phone=width <= 600)
+                context.close()
+        browser.close()
+    failed = [check for check in checks if not check.passed]
+    for check in checks:
+        print(f'{"PASS" if check.passed else "FAIL"}: {check.case}: {check.check}: {check.detail}')
+    report = {"url": args.url, "timestamp": datetime.now(timezone.utc).isoformat(),
+              "total": len(checks), "failed": len(failed), "checks": [asdict(check) for check in checks],
+              "browserErrors": browser_errors, "measurements": measurements}
+    (args.out / "measurements.json").write_text(json.dumps(report, indent=2) + "\n")
+    print(f'SUMMARY: {len(checks) - len(failed)} passed, {len(failed)} failed; report: {args.out / "measurements.json"}')
+    return 1 if failed or browser_errors else 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (PlaywrightTimeoutError, AssertionError) as error:
+        print(f"FAIL: browser scenario: {error}", file=sys.stderr)
+        raise SystemExit(1)
