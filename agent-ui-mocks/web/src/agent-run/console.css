@@ -459,4 +459,10 @@
   .console-flow-legend { left: 0; max-width: calc(100% - 130px); }
   .console-flow-legend:not([open]) { width: auto; }
   .console-flow-reset { right: 0; padding-top: 2px; }
+  /* At 13px, two columns of explanations are too tall to leave Send on the first screen: one column, title run into its text. */
+  .console-view .console-journey { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .console-view .console-journey li { display: block; padding: 2px 4px 2px 20px; }
+  .console-view .console-journey li::before { top: 2px; }
+  .console-view .console-journey strong, .console-view .console-journey span { display: inline; font-size: 0.8125rem; line-height: 1.2; }
+  .console-view .console-journey strong::after { content: " · "; }
 }
