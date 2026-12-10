@@ -100,7 +100,7 @@ test('29.console: an agent lab passes with kit ConsoleViews and fails without Co
   const consumerOnly = res(lab(({ app }) => app(() => consumer)));
   assert.equal(status(consumerOnly, '29.console'), 'FAIL');
   assert.equal(rows(consumerOnly, '29.console')[0].where, 'web/src/App.jsx:2');
-  const besideConsole = res(lab(({ app }) => app(() => `${consoleApp}${consumer}`)));
+  const besideConsole = res(lab(({ app }) => app(() => 'import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nimport ConsumerViews from "./agent-run/ConsumerViews.jsx";\nexport default () => <><ConsoleViews /><ConsumerViews /></>;\n')));
   assert.equal(status(besideConsole, '29.console'), 'FAIL');
   assert.match(rows(besideConsole, '29.console')[0].msg, /must not render/);
 });
