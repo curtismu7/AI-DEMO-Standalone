@@ -14,6 +14,8 @@ export function routesForFlow(hops = []) {
       latest.hops.push(hop); latest.count += 1; latest.last = hop;
       sequence.set(key, latest.count);
     } else {
+      // A denial/error remains its own hop and interrupts the previous successful run of this same route.
+      if (hop.verdict !== "ok") successful.delete(key);
       const route = { ...hop, hops: [hop], count: 1, last: hop, first: (sequence.get(key) ?? 0) + 1 };
       routes.push(route);
       if (hop.verdict === "ok") { successful.set(key, route); sequence.set(key, route.first); }

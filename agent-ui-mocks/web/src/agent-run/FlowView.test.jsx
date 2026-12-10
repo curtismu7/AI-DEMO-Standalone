@@ -3,6 +3,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const fitView = vi.hoisted(() => vi.fn());
 const nodeEvents = vi.hoisted(() => []);
 const edgeEvents = vi.hoisted(() => []);
+const animationEvents = vi.hoisted(() => []);
+vi.mock("../diagram-kit/animation/ArrowAnimation.jsx", async (load) => {
+  const { default: RealAnimation } = await load();
+  return { default: (props) => { animationEvents.push(props); return <RealAnimation {...props} />; } };
+});
 vi.mock("@xyflow/react", async (load) => {
   const actual = await load();
   return { ...actual, useReactFlow: () => ({ fitView }), ReactFlow: ({ children, nodes, edges, onNodesChange, ...props }) => {
@@ -29,9 +34,24 @@ describe("Flow view", () => {
     const { container } = render(<FlowView hops={run} shown={run} controls={controls()} onSelect={onSelect} />);
     await waitFor(() => expect(edgeEvents.at(-1)).toHaveLength(3));
     expect(screen.getByRole("button", { name: /1… · ×15/ })).toBeInTheDocument();
-    expect(container.querySelector("#evpanel, .flow-rail"));
+    expect(container.querySelectorAll(".flow-rail [data-hop-index]")).toHaveLength(31);
     fireEvent.click(screen.getByRole("button", { name: /1… · ×15/ }));
     expect(onSelect).toHaveBeenCalledWith(29);
+  });
+  it("maps every revealed repeated hop to its grouped edge for animation", async () => {
+    const run = [{ n: 1, from: "agent", to: "gateway", verdict: "ok", title: "Call" }, { n: 2, from: "agent", to: "gateway", verdict: "ok", title: "Call" }, { n: 3, from: "gateway", to: "agent", verdict: "ok", title: "Reply" }];
+    const { rerender } = render(<FlowView hops={run} shown={run.slice(0, 2)} controls={controls()} />);
+    const second = animationEvents.at(-1);
+    expect(second.step).toBe(1);
+    expect(second.steps[1]).toMatchObject({ n: 2 });
+    expect(second.edgeSelector(1)).toContain('data-id="h1"');
+    expect(second.signature(second.steps)).toContain(":2");
+    rerender(<FlowView hops={run} shown={run} revealed={3} controls={controls()} />);
+    const third = animationEvents.at(-1);
+    expect(third.step).toBe(2);
+    expect(third.steps[2]).toMatchObject({ n: 3 });
+    expect(third.edgeSelector(2)).toContain('data-id="h3"');
+    expect(third.signature(third.steps)).toContain(":3");
   });
   it("counts noncontiguous repetitions honestly and never selects an unrevealed hop", () => {
     const run = [{ n: 1, from: "agent", to: "gateway", verdict: "ok", title: "Call" }, { n: 2, from: "gateway", to: "mcp", verdict: "ok", title: "Read" }, { n: 3, from: "agent", to: "gateway", verdict: "ok", title: "Call" }];

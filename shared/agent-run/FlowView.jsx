@@ -68,7 +68,8 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
   const cast = useMemo(() => actorsForFlow(seenSteps), [seenSteps.map((s) => s.n).join("\0")]);
   const steps = useMemo(() => routesForFlow(hops), [hops]);
   const latest = seenSteps.at(-1);
-  const currentStep = latest ? steps.findIndex((hop) => hop.hops.some((candidate) => candidate.n === latest.n)) : -1;
+  // The player walks revealed drawable hops; its selectors resolve each hop to the grouped route. These must use one index space.
+  const currentHop = seenSteps.length - 1;
   const tone = toneOf(latest);
   const positions = useMemo(() => positionsForFlow(cast, narrow, steps), [cast, narrow]); // eslint-disable-line react-hooks/exhaustive-deps -- cast changes when an actor joins
   // The names are part of the key: the next run can have the same actors and be Mock where this one was Real, or the other way round.
@@ -165,7 +166,7 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
             <Background variant={BackgroundVariant.Dots} gap={18} />
             <Controls key={resetKey} showInteractive={false} fitViewOptions={FIT} onZoomIn={() => { moved.current = true; }} onZoomOut={() => { moved.current = true; }} />
             <EdgeLabels items={labels} pointFor={(box, handle) => sidePoint(box, String(handle).split("-")[1])} fallback={{ w: 150, h: 64 }} onSelect={(item) => selectHop(item.id)} />
-            {active && <ArrowAnimation steps={seenSteps} step={currentStep} tone={tone} colorFor={(index) => stepStroke(seenSteps[index])} stepMs={speed} replaySignal={replaySignal}
+            {active && <ArrowAnimation steps={seenSteps} step={currentHop} tone={tone} colorFor={(index) => stepStroke(seenSteps[index])} stepMs={speed} replaySignal={replaySignal} signature={(items) => items.map((hop) => `${hop.from}>${hop.to}:${hop.n}`).join("|")}
               runKey={runKey} cancelKey={resetKey} hidePacket={!!open} playing={playing}
               edgeSelector={(index) => `.react-flow__edge[data-id="h${steps.find((route) => route.hops.some((hop) => hop.n === seenSteps[index]?.n))?.n}"] path.react-flow__edge-path`}
               boxSelector={(id) => `[data-testid="tp-node-${id}"]`} />}

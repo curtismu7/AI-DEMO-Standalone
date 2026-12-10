@@ -70,5 +70,7 @@ describe("one readable Flow wire per repeated route", () => {
       .toEqual([[1, 1, 1, "ok"], [2, 1, 1, "deny"], [3, 1, 1, "ok"]]);
     expect(routesForFlow([hop(1, { title: "Call" }), hop(2, { title: "Call" }), hop(3, { verdict: "error" }), hop(4)]).map((route) => [route.n, route.count, route.first, route.verdict]))
       .toEqual([[1, 2, 1, "ok"], [3, 1, 1, "error"], [4, 1, 1, "ok"]]);
+    const identical = [hop(1, { title: "Call API" }), hop(2, { title: "Call API", verdict: "deny" }), hop(3, { title: "Call API" })];
+    expect(routesForFlow(identical).map((route) => [route.n, route.count, route.first, route.verdict])).toEqual([[1, 1, 1, "ok"], [2, 1, 2, "deny"], [3, 1, 2, "ok"]]);
   });
 });
