@@ -98,7 +98,7 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
   // Preserve the actor through a skip/self-hop so the detail does not disappear while its rail frame is selected.
   const selectedHop = shown.find((hop) => hop.n === selected) || shown.findLast?.((hop) => hop.n <= selected) || shown.at(-1);
   const [selectedActor, setSelectedActor] = useState(null);
-  useEffect(() => { setSelectedActor(null); }, [runKey]);
+  useEffect(() => { setSelectedActor(null); setOpen(null); }, [runKey]);
 
   const openActor = useCallback((id) => {
     const hop = [...shown].reverse().find((candidate) => candidate.from === id || candidate.to === id);

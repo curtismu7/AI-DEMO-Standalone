@@ -49,6 +49,15 @@ describe("Flow view", () => {
     expect(await screen.findByTestId("dk-passport-sent")).toBeTruthy();
     expect(screen.getByTestId("flow-detail")).toHaveTextContent("POST /mock/transfer amount=300");
   });
+  it("closes the old run's actor evidence when a new run starts", async () => {
+    const calls = [{ ...hops[0], request: { body: { amount: 300 } }, response: { body: { decision: "HITL" } } }];
+    const { rerender } = render(<FlowView hops={calls} shown={calls} runKey="run-one" controls={controls()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Agent: show details" }));
+    expect(await screen.findByTestId("dk-passport-sent")).toBeTruthy();
+    rerender(<FlowView hops={calls} shown={calls} runKey="run-two" controls={controls()} />);
+    await waitFor(() => expect(screen.queryByTestId("dk-passport-sent")).toBeNull());
+    // The passport itself is the owned actor state; ArrowAnimation owns the packet's opacity after Reset.
+  });
   it("passes the real hop and the lab JsonPane to an expanded box", async () => {
     const JsonView = ({ value, label }) => <div data-testid={`flow-json-${label}`}>{JSON.stringify(value)}</div>;
     const calls = [{ ...hops[0], title: "Check grant", request: { body: { grant: "limited" } }, response: { body: { allowed: true } } }];
