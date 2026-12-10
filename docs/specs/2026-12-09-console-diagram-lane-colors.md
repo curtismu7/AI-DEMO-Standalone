@@ -7,6 +7,9 @@ The shared Console request-flow diagram must follow the established diagram pale
 
 **Agreed scope addition (owner: "it is not filling in the prompt like a user would type it, and then autosubmitting", 2026-12-09):** a Console preset must visibly fill the actual chat input and then automatically submit that exact text through the existing composer Send path. The narrow-screen stacking of Preset prompts is expected, so the standard panel order does not change.
 
+**Exact-diff review additions (2026-12-09):** if a supplied static graph cannot represent every recorded run hop, derive all evidence routes from the hops while retaining its actor identities and descriptions; an empty run retains the neutral supplied graph. An evidence hold that arrives during the 600 ms fill cancels automatic Send without erasing its draft, and blocks ordinary typed Send without hiding ordinary send-busy state. Clearing the hold does not re-arm the cancelled request. These are evidence-preservation and gating repairs, not a layout or palette change.
+
+Unhappy paths: an unmatched hop must not disappear from route labels or actor passports. A refused repeated route keeps its red denial and every revealed request/response. A held composer explains the outstanding approval, accepts neither preset nor native submission, and never resubmits when the hold is answered.
 ## Acceptance criteria
 1. A regression test fails against the pre-fix Console styling and edge data. Actor outlines use the existing lane palette with readable neutral text, not a dark agent fill or one-pixel neutral border: 3px for ordinary actors and the existing 4px light / 3px dark agent treatment.
 2. Before a run, after Reset and across mode changes, supplied routes are dashed in their sender's lane. Dashed—not grey—communicates pending; no route implies a successful call, hop label or token that was not reported.

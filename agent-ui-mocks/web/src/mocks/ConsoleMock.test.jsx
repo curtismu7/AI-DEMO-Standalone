@@ -35,8 +35,9 @@ const preset = () => screen.getByTestId("console-prompt-bal");
 const sent = () => screen.queryAllByText("Show Alex's account balance", { selector: ".turn__said" });
 
 describe("recorded Console request wiring", () => {
-  beforeEach(() => { sessionStorage.clear(); localStorage.clear(); });
-  afterEach(() => { cleanup(); vi.useRealTimers(); });
+  // A picked prompt types itself unless reduced motion is asked for; these tests read an instant fill (the kit's chatControls tests the typing).
+  beforeEach(() => { sessionStorage.clear(); localStorage.clear(); vi.stubGlobal("matchMedia", (query) => ({ matches: /reduced-motion/.test(query), media: query, addEventListener() {}, removeEventListener() {} })); });
+  afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
   test.each(["mock", "real"])("%s: one visible preset fill precedes each available send, including busy bursts, switching and remount", async (mode) => {
     vi.useFakeTimers();

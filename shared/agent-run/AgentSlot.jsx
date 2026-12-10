@@ -4,9 +4,6 @@ import { createContext, useContext, useLayoutEffect, useRef } from "react";
 // ConsoleViews also publishes its preset requests here: the mounted AgentColumn resolves
 // them through its existing fillInput -> requestSubmit path, not a second send engine.
 export const AgentPresetContext = createContext(null);
-// The mounted AgentColumn advertises a real text composer; opaque lab wrappers
-// must not be mistaken for a missing composer by inspecting their element props.
-export const AgentComposerContext = createContext(null);
 // Console evidence holds cross the persistent host into its call-site-controlled composer.
 // They are not placement/modal blockers; ordinary send-busy remains composer's own state.
 export const AgentHoldContext = createContext(null);

@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 /**
- * Final UI standard criteria 24 to 28, checked statically per lab
- * (specs: docs/specs/2026-12-06-standards-checks-24-27.md; criterion 28: docs/specs/2026-12-06-top-menu-standard.md §9).
+ * Final UI standard criteria 24 to 29, checked statically per lab
+ * (specs: docs/specs/2026-12-06-standards-checks-24-27.md; criterion 28: docs/specs/2026-12-06-top-menu-standard.md §9;
+ * criterion 29: docs/specs/2026-12-08-console-then-details.md and 2026-12-10-check-console-first.md).
  *
  *   node scripts/check-agent-standard.mjs [--root <dir of labs>] [--lab <dir or name>]... [--enforce]
  *                                         [--enforced <file>] [--require-checkout] [--json]
  *
- * For each lab: 24 to 28 each PASS, FAIL or N/A, with file:line for every finding.
- *   - 24-26 are N/A when the lab has no shared agent kit (no AgentColumn.jsx / AgentRunLayout.jsx under web/src).
+ * For each lab: 24 to 29 each PASS, FAIL or N/A, with file:line for every finding.
+ *   - 24-26 and 29 are N/A when the lab has no shared agent kit (no AgentColumn.jsx / AgentRunLayout.jsx under web/src).
+ *   - 29.console requires a rendered, vendored kit ConsoleViews and rejects every rendered, vendored kit ConsumerViews.
+ *     This reuses 24.layout's statically resolved imports; it cannot see what the browser renders first, so browser proof of
+ *     landing order, first-screen geometry and full Console behavior is still required. It does not claim those things.
  *   - 27 is N/A when the lab has no TopMenu.jsx under web/src.
  *   - 28 is N/A until the lab vendors ShellBar.jsx (a lab is held to it from the sweep PR that moves it to ShellBar).
  * 24.layout follows a lab's resolved ConsoleViews / ConsumerViews import into the vendored kit, and requires that
@@ -196,7 +200,7 @@ export function jsxTags(text, name) {
         if (c === '/' && text[i + 1] === '/') { while (i < text.length && text[i] !== '\n') i += 1; continue; }
         if (c === '/' && text[i + 1] === '*') { const e = text.indexOf('*/', i + 2); i = e < 0 ? text.length : e + 2; continue; }
         // A quote opens a string only where an expression can start, so the apostrophe in JSX text ("Don't") is not one.
-        if (c === '`' || ((c === '"' || c === "'") && /[\s(,=:[!&|?{}+;]/.test(text[i - 1] || ' '))) { skipStr(c); continue; }
+        if (c === '`' || ((c === '"' || c === "'") && opensSourceString(text, i))) { skipStr(c); continue; }
         if (c === '{') depth += 1;
         else if (c === '}') { depth -= 1; if (depth === 0) { i += 1; return text.slice(start, i); } }
         i += 1;
@@ -219,7 +223,7 @@ export function jsxTags(text, name) {
       }
       attrs.push({ name: nm[0], value, line: lineOf(text, at) });
     }
-    out.push({ line: lineOf(text, m.index), attrs, spread, selfClosing: text.startsWith('/>', i), end: text.startsWith('/>', i) ? i + 1 : i });
+    out.push({ line: lineOf(text, m.index), start: m.index, attrs, spread, selfClosing: text.startsWith('/>', i), end: text.startsWith('/>', i) ? i + 1 : i });
     re.lastIndex = i;
   }
   return out;
@@ -297,23 +301,39 @@ export function objectKey(value, name) {
   return null;
 }
 
-// jsxTags also recognises JSX-looking text in a string. Criterion 24's established route/output stays untouched;
-// criterion 25 must not promote one of those strings to a real component receiving layoutProps.
+// A quote opens JavaScript source text where an expression can start, including a returned value or array item.
+// The narrower predecessor list alone would mistake an apostrophe in JSX text for a string's opening quote.
+const opensSourceString = (text, i) => /[\s([\],=:[!&|?{}+;]/.test(text[i - 1] || ' ')
+  || /(?:=>|\b(?:default|return|throw|case|yield|await|else|do|typeof|void|delete|new|in|of|instanceof))\s*$/.test(text.slice(0, i));
+
+// jsxTags deliberately also sees JSX-looking text in strings/templates. Classify the original opening offset without
+// transforming source: masking props can change the general parser's later tag boundaries. Comments are already blanked.
 function renderedConsoleTag(t) {
-  let text = '';
+  const text = blankComments(t.text);
+  if (text[t.start] !== '<') return false;
+  let i = 0;
   let quote = '';
-  for (let i = 0; i < t.text.length; i += 1) {
-    const c = t.text[i];
+  const templates = [];
+  let braces = 0;
+  while (i < t.start) {
+    const c = text[i];
     if (quote) {
-      text += c === '\n' ? '\n' : ' ';
-      if (c === '\\' && quote !== '`') { text += ' '; i += 1; }
-      else if (c === quote) quote = '';
+      if (c === '\\') { i += 2; continue; }
+      if (quote === '`' && text.startsWith('${', i)) { i += 2; templates.push(0); braces = 0; quote = ''; continue; }
+      if (c === quote) { quote = ''; i += 1; continue; }
+      i += 1;
       continue;
     }
-    if (c === '`' || ((c === '"' || c === "'") && /[\s(,=:[!&|?{}+;]/.test(t.text[i - 1] || ' '))) { quote = c; text += ' '; continue; }
-    text += c;
+    if (c === '`' || ((c === '"' || c === "'") && opensSourceString(text, i))) { quote = c; i += 1; continue; }
+    if (templates.length && c === '{') { braces += 1; templates[templates.length - 1] = braces; i += 1; continue; }
+    if (templates.length && c === '}') {
+      if (braces) { braces -= 1; templates[templates.length - 1] = braces; } else { templates.pop(); quote = '`'; }
+      i += 1;
+      continue;
+    }
+    i += 1;
   }
-  return jsxTags(blankComments(text), t.local).some((tag) => tag.line === t.line && tag.end === t.end);
+  return !quote;
 }
 
 // The local names under which `file` imports the default export of `kitFile` (resolved, so a lab's own component
@@ -412,7 +432,7 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
     .map((s) => ({ status: 'FAIL', check, msg: `${why}: \`${s.sel.replace(/\s+/g, ' ').slice(0, 90)}\``, where: `${rel(lab, f)}:${s.line}` })));
   const kitFile = (n) => kitDirs['agent-run'] && path.join(kitDirs['agent-run'], `${n}.jsx`);
   const tags = (comp) => ownJs.flatMap(({ f, text }) => kitImports(f, text, kitFile(comp))
-    .flatMap((local) => jsxTags(text, local).map((t) => ({ ...t, f, text }))));
+    .flatMap((local) => jsxTags(text, local).map((t) => ({ ...t, f, text, local }))));
 
   const criteria = {};
   const hasAgent = Boolean(kitDirs['agent-run']);
@@ -438,11 +458,13 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
       });
       layouts.push(...calls);
     }
-    const route24 = layouts.find((t) => t.view) || layouts[0];
+    // A lab's direct call keeps its established row and location even when a wrapper is also rendered.
+    // Only rendered tags count: an imported name appearing in a string, template or comment is not layout proof.
+    const route24 = [...labLayouts.filter(renderedConsoleTag), ...layouts.filter((t) => t.view && renderedConsoleTag(t))][0];
     const r24 = [kit24,
-      layouts.length ? { status: 'PASS', check: '24.layout', where: `${rel(lab, route24.f)}:${route24.line}`,
+      route24 ? { status: 'PASS', check: '24.layout', where: `${rel(lab, route24.f)}:${route24.line}`,
         msg: route24.view ? `renders the kit AgentRunLayout through the vendored kit ${route24.view}` : 'renders the kit AgentRunLayout' }
-        : { status: 'FAIL', check: '24.layout', msg: 'no lab file renders <AgentRunLayout> imported from the kit, directly or through vendored ConsoleViews / ConsumerViews: no resize, float, own window or Put back' },
+        : { status: 'FAIL', check: '24.layout', msg: 'no lab file renders <AgentRunLayout> imported from the kit: no resize, float, own window or Put back' },
       ...cssHits('24.css', CSS_24, 'lab CSS restyles the agent placement UI')];
     if (!r24.some((r) => r.check === '24.css')) r24.push({ status: 'PASS', check: '24.css', msg: 'no lab CSS on the placement UI' });
     // The kit's ConsumerViews imports ../story/useAutoStory.js (auto Story, A4): a lab that vendors agent-run without shared/story fails its build.
@@ -514,11 +536,12 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
       const i = text.indexOf('cal.ev.record');
       if (i >= 0) r26.push({ status: 'FAIL', check: '26.record', msg: 'lab code touches the Run record toggle key (it is off by default and only the visitor turns it on)', where: `${rel(lab, f)}:${lineOf(text, i)}` });
     }
+    const pkgRel = fs.existsSync(path.join(lab, 'web', 'package.json')) ? 'web/package.json' : 'package.json';
     let pkg = null;
-    try { pkg = JSON.parse(fs.readFileSync(path.join(lab, 'web', 'package.json'), 'utf8')); } catch { /* none */ }
+    try { pkg = JSON.parse(fs.readFileSync(path.join(lab, pkgRel), 'utf8')); } catch { /* none */ }
     const elk = pkg && ({ ...pkg.devDependencies, ...pkg.dependencies }).elkjs;
-    r26.push(elk === '0.12.2' ? { status: 'PASS', check: '26.elkjs', msg: 'web/package.json pins elkjs 0.12.2' }
-      : { status: 'FAIL', check: '26.elkjs', msg: `web/package.json must pin "elkjs": "0.12.2" exactly (has ${elk ? JSON.stringify(elk) : 'none'})`, where: 'web/package.json' });
+    r26.push(elk === '0.12.2' ? { status: 'PASS', check: '26.elkjs', msg: `${pkgRel} pins elkjs 0.12.2`, where: pkgRel }
+      : { status: 'FAIL', check: '26.elkjs', msg: `${pkgRel} must pin "elkjs": "0.12.2" exactly (has ${elk ? JSON.stringify(elk) : 'none'})`, where: pkgRel });
     const noticeFiles = [lab, path.join(lab, 'web')].flatMap((d) => { try { return fs.readdirSync(d).filter((n) => /^(README|NOTICE|THIRD[-_]PARTY|LICENSE)/i.test(n)).map((n) => path.join(d, n)); } catch { return []; } });
     const notice = noticeFiles.find((f) => { const t = fs.readFileSync(f, 'utf8'); return /elkjs/i.test(t) && /EPL-2\.0|Eclipse Public License/i.test(t); });
     r26.push(notice ? { status: 'PASS', check: '26.notice', msg: 'elkjs EPL-2.0 notice', where: rel(lab, notice) }
@@ -539,6 +562,33 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
     criteria['27'] = { status: roll(r27), rows: r27 };
   }
   criteria['28'] = check28(lab, kitDirs['top-menu'], ownJs, ownCss, history, meta, kitDirs['agent-run']);
+  if (!hasAgent) criteria['29'] = { status: 'N/A', rows: [{ status: 'N/A', check: '29.console', msg: 'no shared agent kit under web/src' }] };
+  else {
+    const renderedViews = [];
+    for (const view of ['ConsoleViews', 'ConsumerViews']) {
+      const vf = kitFile(view);
+      const lf = kitFile('AgentRunLayout');
+      if (!fs.existsSync(vf) || !fs.existsSync(lf) || !vendored.has(vf) || !vendored.has(lf)) continue;
+      const kitText = blankComments(fs.readFileSync(vf, 'utf8'));
+      if (!kitImports(vf, kitText, lf).some((local) => jsxTags(kitText, local).length)) continue;
+      for (const { f, text } of ownJs) {
+        const clean = blankComments(text);
+        renderedViews.push(...kitImports(f, clean, vf).flatMap((local) => jsxTags(clean, local)
+          .filter((tag) => renderedConsoleTag({ ...tag, text })).map((tag) => ({ ...tag, f, view }))));
+      }
+    }
+    const calls = (view) => renderedViews.filter((t) => t.view === view);
+
+    const consoleCalls = calls('ConsoleViews');
+    const consumerCalls = calls('ConsumerViews');
+    const r29 = consumerCalls.map((t) => ({ status: 'FAIL', check: '29.console', where: `${rel(lab, t.f)}:${t.line}`,
+      msg: 'must not render the vendored kit ConsumerViews: a lab with an agent uses ConsoleViews, with Agent + Evidence under Show details' }));
+    if (!consoleCalls.length) r29.push({ status: 'FAIL', check: '29.console',
+      msg: 'does not render the vendored kit ConsoleViews (the required Console component); a direct AgentRunLayout cannot prove the Console-first composition' });
+    else r29.push({ status: 'PASS', check: '29.console', where: `${rel(lab, consoleCalls[0].f)}:${consoleCalls[0].line}`,
+      msg: 'renders the vendored kit ConsoleViews; static import proof only: browser landing order, first-screen geometry and full Console behavior still need browser acceptance' });
+    criteria['29'] = { status: roll(r29), rows: r29 };
+  }
   return { lab: name, dir: lab, criteria };
 }
 
@@ -552,7 +602,7 @@ export function blankComments(text) {
     const c = text[i];
     if (c === '/' && text[i + 1] === '/') { const e = text.indexOf('\n', i); const end = e < 0 ? text.length : e; blank(i, end); i = end; continue; }
     if (c === '/' && text[i + 1] === '*') { const e = text.indexOf('*/', i + 2); const end = e < 0 ? text.length : e + 2; blank(i, end); i = end; continue; }
-    if (c === '`' || ((c === '"' || c === "'") && /[\s(,=:[!&|?{}+;]/.test(text[i - 1] || ' '))) {
+    if (c === '`' || ((c === '"' || c === "'") && opensSourceString(text, i))) {
       i += 1;
       while (i < text.length && text[i] !== c) { if (text[i] === '\\') i += 1; if (c !== '`' && text[i] === '\n') break; i += 1; }
       i += 1;
@@ -682,7 +732,7 @@ export function main(argv = process.argv.slice(2), log = console.log) {
   for (const n of history.notes) log(`note  ${n}`);
   const checked = results.filter((r) => !r.skipped);
   const failing = checked.filter((r) => Object.values(r.criteria).some((c) => c.status === 'FAIL'));
-  log(`agent standard 24-28: ${checked.length} lab(s) checked, ${failing.length} with a FAIL, ${failing.filter(held).length} of them held; exit ${code}`);
+  log(`agent standard 24-29: ${checked.length} lab(s) checked, ${failing.length} with a FAIL, ${failing.filter(held).length} of them held; exit ${code}`);
   return code;
 }
 
