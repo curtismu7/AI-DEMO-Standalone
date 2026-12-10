@@ -288,6 +288,8 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
   });
 
   test("Chat-only agent overrides never follow its shared host into Details, the phone sheet or outer Story", async () => {
+    // The shared harness is narrow by default; only a desktop Details dock gets the two-column rule.
+    window.matchMedia = (query) => ({ matches: query === "(min-width: 900px)", media: query, addEventListener() {}, removeEventListener() {} });
     fixture({ composerStep: true });
     const host = await waitFor(() => {
       const attached = document.querySelector(".console-agent");
@@ -301,14 +303,17 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     // The layout it is moved into must carry the scope, and surrender it in Details.
     expect(host.closest(".console-view")).toBe(screen.getByTestId("agent-run"));
     expect(screen.getByTestId("agent-run")).toHaveAttribute("data-flow", "console");
+    expect(screen.getByTestId("agent-run")).not.toHaveClass("agent-run--two-column");
     expect(host.querySelector(".agentcol__dock").matches('[data-flow="console"] *')).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Show details" }));
     expect(host.closest(".console-view")).toBeNull();
     expect(screen.getByTestId("agent-run")).toHaveAttribute("data-flow", "details");
     expect(screen.getByTestId("agent-run")).not.toHaveClass("console-view");
+    expect(screen.getByTestId("agent-run")).toHaveClass("agent-run--two-column");
     expect(host.querySelector(".agentcol__dock").matches('[data-flow="console"] *')).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Console view" }));
     expect(host.closest(".console-view")).toBe(screen.getByTestId("agent-run"));
+    expect(screen.getByTestId("agent-run")).not.toHaveClass("agent-run--two-column");
     expect(host.closest(".work")).toBe(screen.getByTestId("agent-run"));
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, " ");
     const selectors = [...css.matchAll(/([^{}]+)\{[^{}]*\}/g)].flatMap((m) => m[1].split(",").map((s) => s.trim()));
@@ -2283,8 +2288,9 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
 
   test("Details keeps Agent and Evidence side by side at desktop widths and its dock has no height cap", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/agent-run.css"), "utf8");
-    expect(css).toMatch(/@media \(min-width: 900px\)[^{]*\{[^@]*\.work\s*\{[^}]*flex-wrap:\s*nowrap;/);
-    expect(css).toMatch(/@media \(min-width: 900px\)[^{]*\{[^@]*\.evcol\s*\{[^}]*flex:\s*1 1 0;/);
+    expect(css).toMatch(/@media \(min-width: 900px\)[^{]*\{[^@]*\.agent-run--two-column\s*\{[^}]*flex-wrap:\s*nowrap;/);
+    expect(css).toMatch(/@media \(min-width: 900px\)[^{]*\{[^@]*\.agent-run--two-column:has\(> \.agentcol-note\)\s*\{[^}]*flex-wrap:\s*wrap;/);
+    expect(css).toMatch(/@media \(min-width: 900px\)[^{]*\{[^@]*\.agent-run--two-column \.evcol\s*\{[^}]*flex:\s*1 1 0;/);
     expect(css).toContain('.agentcol__dock:not([data-flow="console"] *) { z-index: 2; display: flex; flex-direction: column; flex: 0 1 auto; flex-basis: auto; }');
   });
 

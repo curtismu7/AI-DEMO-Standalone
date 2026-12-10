@@ -42,6 +42,16 @@ test("agent-run CSS has readable type, neutral selected states and no secondary 
   assert.match(read("../../shared/standalone-ui.css"), /\.step-num\s*\{[^}]*color: var\(--on-box\)/);
 });
 
+test("desktop Agent : Evidence defaults to 1:2 with a bounded Agent height; phone and floating rules stay intact", () => {
+  const css = read("agent-run.css");
+  assert.match(css, /\.work\s*\{[^}]*--agent-gap:\s*var\(--s-3\)/);
+  assert.match(css, /\.agentcol\s*\{[^}]*flex:\s*0\s+1\s+var\(--agent-w,\s*clamp\(320px,\s*calc\(\(100% - var\(--agent-gap, var\(--s-3\)\)\) \/ 3\),\s*760px\)\)/);
+  assert.match(css, /\.agent-run--two-column:has\(> \.agentcol-note\)\s*\{\s*flex-wrap:\s*wrap;/);
+  assert.match(css, /@media \(min-width: 900px\)[\s\S]*?\.work\[data-agent-place="dock"\]:not\(\.console-view\)\s+\.agentcol:not\(\.agentcol--folded\):not\(\.agentcol--floating\):not\(\.agentcol--window\)\s*\{[^}]*height:\s*min\(760px,\s*calc\(100dvh - 2 \* var\(--s-4\)\)\)/);
+  assert.match(css, /@media \(max-width: 899px\)[\s\S]*?\.agentcol\s*\{[^}]*height:\s*auto/);
+  assert.doesNotMatch(css, /clamp\(340px, 30vw, 460px\)/);
+});
+
 test("PingSpinner uses a relative default asset path under a lab prefix", () => {
   assert.match(read("PingSpinner.jsx"), /src = "branding\/ping-logo\.png"/);
   assert.doesNotMatch(read("PingSpinner.jsx"), /src = "\/branding\//);
