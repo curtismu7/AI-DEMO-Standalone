@@ -38,6 +38,17 @@ describe("Flow view", () => {
     expect(screen.getByRole("button", { name: "Reset positions" }).closest(".flow-view__controls")).toBeTruthy();
     await waitFor(() => expect(fitView).toHaveBeenCalled());
   });
+  it("keeps the selected hop's request and response without the redundant Hop / Box selector", async () => {
+    const selected = [{ ...hops[0], request: { text: "POST /mock/transfer amount=300" }, response: { body: { decision: "HITL" } } }];
+    const BoxEvidence = ({ value, label }) => <div data-testid={`flow-evidence-${label}`}>{JSON.stringify(value)}</div>;
+    render(<FlowView hops={selected} shown={selected} selected={1} controls={controls()} JsonView={BoxEvidence} />);
+    expect(screen.getByTestId("flow-detail")).toHaveTextContent("POST /mock/transfer amount=300");
+    expect(screen.getByTestId("flow-evidence-Step 1 response")).toHaveTextContent("HITL");
+    expect(screen.queryByRole("group", { name: "Flow detail" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Agent: show details" }));
+    expect(await screen.findByTestId("dk-passport-sent")).toBeTruthy();
+    expect(screen.getByTestId("flow-detail")).toHaveTextContent("POST /mock/transfer amount=300");
+  });
   it("passes the real hop and the lab JsonPane to an expanded box", async () => {
     const JsonView = ({ value, label }) => <div data-testid={`flow-json-${label}`}>{JSON.stringify(value)}</div>;
     const calls = [{ ...hops[0], title: "Check grant", request: { body: { grant: "limited" } }, response: { body: { allowed: true } } }];
