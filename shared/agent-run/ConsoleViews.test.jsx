@@ -78,7 +78,7 @@ function fixture(overrides = {}) {
 }
 beforeEach(() => {
   localStorage.clear(); sessionStorage.clear(); media.compact = false; media.phone = false; media.reduced = true;
-  rf.fitView.mockClear(); rf.setViewport.mockClear(); rf.remeasure.mockClear(); rf.getNodes = () => [];
+  rf.fitView.mockClear(); rf.setViewport.mockReset(); rf.setViewport.mockImplementation(() => Promise.resolve(true)); rf.remeasure.mockClear(); rf.getNodes = () => [];
   window.history.replaceState(null, "", "/console-test/");
   vi.stubGlobal("fetch", vi.fn());
 });
