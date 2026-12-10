@@ -109,7 +109,8 @@ describe("Topology", () => {
     const widths = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
     const heights = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight");
     const computedStyle = window.getComputedStyle;
-    vi.spyOn(window, "getComputedStyle").mockImplementation(function (...args) { const style = computedStyle.apply(this, args); if (!args[0]?.classList.contains("tp-node__name")) return style; return new Proxy(style, { get(target, property) { return property === "fontSize" ? "12px" : target[property]; } }); });
+    // This fixture asserts a successful readable reflow, so its simulated names meet the 13px contract.
+    vi.spyOn(window, "getComputedStyle").mockImplementation(function (...args) { const style = computedStyle.apply(this, args); if (!args[0]?.classList.contains("tp-node__name")) return style; return new Proxy(style, { get(target, property) { return property === "fontSize" ? "14px" : target[property]; } }); });
     const wide = [{ id: "app", x: 0, y: 220 }, { id: "as1", x: 520, y: 0 }, { id: "as2", x: 520, y: 440 }, { id: "mcp", x: 1040, y: 440 }];
     const graph = { nodes: wide, edges: [{ id: "request", source: "app", target: "as1", label: "Password grant", sourceHandle: "s-l", targetHandle: "t-r", sag: 77 }] };
     const onSelect = vi.fn();

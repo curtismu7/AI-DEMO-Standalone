@@ -317,7 +317,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
     const isCurrent = () => sequence === fitSequence.current && key === routeKey.current && expectedPaths === routeCount.current;
     return (async () => {
       if (suppliedGraph) {
-        const fitted = await compactSuppliedGraph(flow, canvasRoot.current, { ...options, isCurrent, shrink: !phone });
+        const fitted = await compactSuppliedGraph(flow, canvasRoot.current, { ...options, isCurrent, shrink: phone });
         if (!fitted && !reflow && phone && isCurrent()) setReflow(true);
         return fitted;
       }
@@ -448,8 +448,8 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
     // The label is read from the current graph: the node state is kept across runs with the same boxes, and the names can differ.
     data: { ...node.data, id: node.id, explanation: explain?.(node.id), accessibleLabel: g.nodes.find((n) => n.id === node.id)?.label ?? node.data.accessibleLabel, label: (fitRoutes ? consoleActorLabel(node.id, ranReal(hops, node.id), Boolean(graph), poppyFlow) : null) ?? g.nodes.find((n) => n.id === node.id)?.label ?? actorOf(node.id, ranReal(hops, node.id)).label, console: fitRoutes ? "true" : undefined, sub: fitRoutes ? (Array.isArray(g.nodes.find((n) => n.id === node.id)?.sub) ? g.nodes.find((n) => n.id === node.id).sub.join(" · ") : g.nodes.find((n) => n.id === node.id)?.sub) ?? consoleActorRole(node.id, poppyFlow) : undefined, lane: laneStroke(node.id), laneName: laneOf(node.id), on: !!sel && (sel.from === node.id || sel.to === node.id), state: deniedAt === node.id ? "deny" : !reached.has(node.id) ? "idle" : undefined, refused: deniedAt === node.id, main: fitRoutes && node.id === "agent", endpoint: fitRoutes && ["api", "mcp", "llm"].includes(node.id), toggle: () => setOpen((o) => (o === node.id ? null : node.id)), passport: node.id === open ? boxPassport(passportGraph, node.id) : null, JsonView },
   }));
-  // Group repeated intact supplied routes around their first original edge. Once a hop is revealed,
-  // that recorded member leads: a placeholder's pending flag or static caption must not hide evidence.
+  // The first recorded supplied member owns the corridor, independently of reveal order.
+  // Visible evidence and selection are derived separately from the currently revealed records.
   const groupedSupplied = fitRoutes && suppliedDrawn ? (() => {
     const groups = new Map();
     for (const entry of suppliedDrawn) {
@@ -457,12 +457,12 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(entry);
     }
-    // The mapper attaches leftover hops by direction, so its pending flag cannot select a leader.
-    // Choose the first revealed member in supplied order, keeping step order and this edge's geometry.
     return suppliedDrawn.flatMap((entry) => {
       const members = groups.get(`${entry.h.from}>${entry.h.to}`);
       if (members.length < 3) return [entry];
-      const lead = futureEdges ? members.find((member) => seenSet.has(member.h.n)) || members[0] : members[0];
+      const lead = members.find((member) => !member.supplied.pending && !String(member.h.n).startsWith("default-"))
+        || members.find((member) => !String(member.h.n).startsWith("default-"))
+        || (futureEdges && members.find((member) => seenSet.has(member.h.n))) || members[0];
       if (lead !== entry) return [];
       return [{ ...entry, groupHops: members.map((member) => member.h), groupSupplied: members }];
     });
@@ -496,8 +496,8 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
     const sag = supplied?.sag ?? routes[k].sag, straight = supplied?.straight ?? routes[k].straight;
     const sourceHandle = supplied?.sourceHandle ?? `s-${a}`, targetHandle = supplied?.targetHandle ?? `t-${b}`;
     const members = groupHops || [h];
-    // Leadership above already selects an actually revealed supplied member, not a stale pending flag.
-    const pendingGroup = supplied?.pending;
+    // The stable geometry leader is recorded, but visible evidence still comes only from the run.
+    const pendingGroup = groupSupplied?.find((entry) => entry.h === h)?.supplied.pending ?? supplied?.pending;
     const revealed = (!futureEdges || !pendingGroup) && members.some((hop) => seenSet.has(hop.n));
     const shownMembers = revealed ? members.filter((hop) => seenSet.has(hop.n)) : [];
     const shownRefusal = shownMembers.find((hop) => ["deny", "error"].includes(hop.verdict));
@@ -518,7 +518,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
   });
   const labels = drawEntries.map(({ h, i, groupHops, groupSupplied, supplied }, k) => {
     const revealedHops = (groupHops || [h]).filter((hop) => seenSet.has(hop.n));
-    const shownHops = revealedHops.filter((hop) => !futureEdges || !supplied?.pending);
+    const shownHops = groupSupplied ? revealedHops : revealedHops.filter((hop) => !futureEdges || !supplied?.pending);
     const repeated = groupHops?.length > 1;
     const revealedSupplied = (groupSupplied || []).filter((entry) => shownHops.some((hop) => hop.n === entry.h.n));
     // An intact static group can span several revealed calls. Its future captions are not evidence:
@@ -532,16 +532,18 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
     const labelShared = revealedSupplied.length > 0 && revealedSupplied.every((entry) => entry.supplied.label && entry.supplied.label === captions[0]);
     const countKind = operationHops[0]?.kind === "response" ? "response" : labelShared ? "call" : "request";
     const count = `${operationHops.length} ${countKind}${operationHops.length === 1 ? "" : "s"}`;
-    const summary = captions.length === 1 && commonKind && ["request", "response"].includes(operationHops[0].kind) ? count : captions.join(" / ");
+    const summary = groupHasSuppliedLabels && captions.length === 1 && commonKind && ["request", "response"].includes(operationHops[0].kind) ? count : captions.join(" / ");
     const stepLabel = `step${operationHops.length === 1 ? "" : "s"} ${operationHops.map((hop) => hop.n).join(", ")}`;
     const narrativeSummary = `${operationHops.length} operation${operationHops.length === 1 ? "" : "s"} · ${stepLabel}`;
-    // Four different narrative titles are a tall list of evidence, not a legible route caption.
-    // Keep every title in Activity; shorter groups and shared API operation labels retain their wording.
-    const groupedText = (!commonKind || captions.length > 1) && groupHops?.length >= 4 ? narrativeSummary : `${commonKind && ["request", "response"].includes(operationHops[0].kind) && captions.length === 1 && labelShared ? `${captions[0]} · ${count}` : groupHasSuppliedLabels ? captions.join(" / ") : summary}${operationHops.length ? ` · ${stepLabel}` : ""}`;
+    // Four different narrative titles, or three abnormally long ones, are evidence rather
+    // than a legible route caption. Keep every title in Activity; ordinary shared API labels
+    // and short groups retain their exact operation wording.
+    const tallCaption = captions.length > 1 && captions.join(" / ").length > 180;
+    const groupedText = (!commonKind || captions.length > 1) && (groupHops?.length >= 4 || tallCaption) ? narrativeSummary : `${commonKind && ["request", "response"].includes(operationHops[0].kind) && captions.length === 1 && labelShared ? `${captions[0]} · ${count}` : groupHasSuppliedLabels ? captions.join(" / ") : summary}${operationHops.length ? ` · ${stepLabel}` : ""}`;
     const text = !hops.length ? "" : groupSupplied ? groupedText : supplied && !supplied.evidenceOnly ? supplied.label ?? (shownHops.length ? diagramCaption(h, shortHopLabels) : "") : !shownHops.length ? "" : repeated && operationHops.length > 1 ? `${captions.length === 1 && commonKind && operationHops[0].kind === "request" ? `${operationHops.length} calls` : captions.length === 1 && commonKind && operationHops[0].kind === "response" ? `${operationHops.length} responses` : captions.join(" / ")} · steps ${operationHops.map((hop) => hop.n).join(", ")}` : fitRoutes ? diagramCaption(revealedHops[0] || h, shortHopLabels) : `${h.n}. ${h.title}`;
     const visualHop = shownHops.find((hop) => ["deny", "error"].includes(hop.verdict)) || shownHops.find((hop) => ["held", "obligation"].includes(hop.verdict)) || (shownHops.length ? shownHops[0] : { ...h, verdict: undefined });
     const sag = supplied?.sag ?? routes[k].sag;
-    return { id: edges[k].id, hop: h, text, source: edges[k].source, target: edges[k].target, sourceHandle: edges[k].sourceHandle, targetHandle: edges[k].targetHandle, sag, active: (!futureEdges || revealedHops.length > 0) && (groupHops || [h]).some((hop) => nowN === hop.n), dim: futureEdges && !revealedHops.length, style: { "--lane": fitRoutes ? consoleStroke(visualHop, compact) : stepStroke(visualHop) }, at: phone && fitRoutes && !repeated ? phoneLabelAt(h, steps, hasSuppliedPositions, poppyFlow) : undefined, prefer: sag ? 0 : i < steps.length ? isReply(steps, i) ? 16 : hasReply(steps, i) ? -16 : 0 : 0 };
+    return { id: edges[k].id, hop: groupSupplied ? revealedHops[0] || h : h, text, source: edges[k].source, target: edges[k].target, sourceHandle: edges[k].sourceHandle, targetHandle: edges[k].targetHandle, sag, active: (!futureEdges || revealedHops.length > 0) && (groupHops || [h]).some((hop) => nowN === hop.n), dim: futureEdges && !revealedHops.length, style: { "--lane": fitRoutes ? consoleStroke(visualHop, compact) : stepStroke(visualHop) }, at: phone && fitRoutes && !repeated ? phoneLabelAt(h, steps, hasSuppliedPositions, poppyFlow) : undefined, prefer: sag ? 0 : i < steps.length ? isReply(steps, i) ? 16 : hasReply(steps, i) ? -16 : 0 : 0 };
   });
   const actions = useMemo(() => ({
     open: (id) => setOpen(id), close: () => setOpen(null),
@@ -651,11 +653,11 @@ function suppliedViewport(flow, root, shrink = false) {
   const height = root.clientHeight - compass;
   // A small overlay control is not a graph actor: preserve the actual actor font
   // instead of subtracting compass margins from every edge as well.
-  const actorFont = Math.min(...[...root.querySelectorAll(".react-flow__node .tp-node__name")].map((name) => Number.parseFloat(getComputedStyle(name).fontSize)).filter(Number.isFinite), 14);
-  const readableZoom = 10 / actorFont;
-  const fitFloor = Math.max(readableZoom, 0.85);
-  // A repeating scaleX such as 5/6 can paint a 12px name at 9.999996px.
-  // Quantise the fallback to 0.85 rather than accepting a sub-10px float.
+  const textFonts = [...root.querySelectorAll(".react-flow__node .tp-node__name, .react-flow__node .tp-node__sub, .dk-label")]
+    .filter((text) => text.textContent.trim()).map((text) => Number.parseFloat(getComputedStyle(text).fontSize)).filter(Number.isFinite);
+  // The 0.85 aesthetic floor is not a readable-text floor. Every visible actor
+  // description and route caption must also paint at the required 13px.
+  const fitFloor = Math.max(0.85, ...textFonts.map((font) => 13 / font));
   const fitExtent = (extent) => {
   const minX = Math.min(...extent.map((box) => box.x));
   const maxX = Math.max(...extent.map((box) => box.x + box.width));
@@ -665,8 +667,8 @@ function suppliedViewport(flow, root, shrink = false) {
   const scaleY = height / Math.max(1, maxY - minY);
   let nextZoom = Math.max(fitFloor, Math.min(1, scaleX, scaleY));
   let xOffset = (width - (maxX - minX) * nextZoom) / 2 - minX * nextZoom;
-  let yOffset = (root.clientHeight - (maxY - minY) * nextZoom) / 2 - minY * nextZoom;
-  const inside = (b) => !(b.x * nextZoom + xOffset < 0 || (b.x + b.width) * nextZoom + xOffset > width || b.y * nextZoom + yOffset < 0 || (b.y + b.height) * nextZoom + yOffset > root.clientHeight);
+  let yOffset = (height - (maxY - minY) * nextZoom) / 2 - minY * nextZoom;
+  const inside = (b) => !(b.x * nextZoom + xOffset < 0 || (b.x + b.width) * nextZoom + xOffset > width || b.y * nextZoom + yOffset < 0 || (b.y + b.height) * nextZoom + yOffset > height);
   const overlaps = (b, reserved) => {
     if (!inside(b)) return false;
     const left = b.x * nextZoom + xOffset, right = left + b.width * nextZoom;
@@ -682,7 +684,7 @@ function suppliedViewport(flow, root, shrink = false) {
   };
   const yCandidate = (offset) => {
     const minimum = -minY * nextZoom;
-    const maximum = root.clientHeight - maxY * nextZoom;
+    const maximum = height - maxY * nextZoom;
     return [...new Set([offset, minimum, maximum, ...reservations.flatMap((b) => [b.bottom - minY * nextZoom, b.top - maxY * nextZoom, ...boxes.flatMap((box) => [b.bottom - (box.y + box.height) * nextZoom, b.top - box.y * nextZoom])])])].filter((y) => y >= minimum && y <= maximum);
   };
   const clear = (xChoices, yChoices) => {
@@ -698,21 +700,20 @@ function suppliedViewport(flow, root, shrink = false) {
         const bLeft = b.x * nextZoom + xOffset, bTop = b.y * nextZoom + yOffset;
         return aLeft < bLeft + b.width * nextZoom && aLeft + a.width * nextZoom > bLeft && aTop < bTop + b.height * nextZoom && aTop + a.height * nextZoom > bTop;
       }))) continue;
-      const nextCost = Math.abs(nextX - ((width - (maxX - minX) * nextZoom) / 2 - minX * nextZoom)) + Math.abs(nextY - ((root.clientHeight - (maxY - minY) * nextZoom) / 2 - minY * nextZoom));
+      const nextCost = Math.abs(nextX - ((width - (maxX - minX) * nextZoom) / 2 - minX * nextZoom)) + Math.abs(nextY - ((height - (maxY - minY) * nextZoom) / 2 - minY * nextZoom));
       if (nextCost < cost) { best = { x: nextX, y: nextY, zoom: nextZoom }; cost = nextCost; }
     }
     return best;
   };
   let viewport = clear(xCandidate(xOffset), yCandidate(yOffset));
   if (!viewport) {
-    // Preserve the fitting floor even when the three phone rows share the
-    // canvas with the legend and reset/fit controls. Use the actual CSS font:
-    // phone actor names are 12px, not the desktop's 14px.
+    // Preserve both the fitting floor and the measured 13px text floor even
+    // when phone rows share the canvas with the legend and fit/reset controls.
     const minimum = fitFloor;
     for (let zoom = nextZoom * 0.95; zoom >= minimum; zoom = Math.max(minimum, zoom * 0.95)) {
       nextZoom = zoom;
       xOffset = (width - (maxX - minX) * zoom) / 2 - minX * zoom;
-      yOffset = (root.clientHeight - (maxY - minY) * zoom) / 2 - minY * zoom;
+      yOffset = (height - (maxY - minY) * zoom) / 2 - minY * zoom;
       viewport = clear(xCandidate(xOffset), yCandidate(yOffset));
       if (viewport) break;
       if (zoom === minimum) break;
@@ -720,14 +721,15 @@ function suppliedViewport(flow, root, shrink = false) {
   }
   return viewport;
   };
-  // A canvas too short for the arcs at a readable size keeps the actors and captions fitted, as before.
+  // Fit the arcs too when the canvas has enough room at the readable floor.
   let viewport = fitExtent([...boxes, ...routes]) || (routes.length ? fitExtent(boxes) : null);
   if (!viewport && shrink) {
-    // Too short for a readable fit: show the whole graph small rather than keep an old (possibly 2x, panned) view.
+    // The explicit non-fitting fallback may show an unresolvable layout small,
+    // but it never sets data-fit=true or claims readable containment.
     const all = [...boxes, ...routes];
     const x = Math.min(...all.map((b) => b.x)), y = Math.min(...all.map((b) => b.y));
     const rect = { x, y, width: Math.max(...all.map((b) => b.x + b.width)) - x, height: Math.max(...all.map((b) => b.y + b.height)) - y };
-    return { viewport: getViewportForBounds(rect, width, root.clientHeight, CONSOLE_FIT_ZOOM, 1, 0.05), fits: false };
+    return { viewport: getViewportForBounds(rect, width, root.clientHeight, fitFloor, 1, 0.05), fits: false };
   }
   if (!viewport) return {};
   return Number.isFinite(viewport.x) && Number.isFinite(viewport.y) ? { viewport, fits: true } : {};

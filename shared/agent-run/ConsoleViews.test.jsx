@@ -1024,6 +1024,30 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(screen.getByTestId("console-edges").textContent).toContain("request-1:s-l>t-r:71");
   });
 
+  test("an out-of-order partial reveal retains the first matched supplied route identity and geometry", () => {
+    const calls = [1, 2, 3].map((n) => ({ n, from: "app", to: "as1", title: `Matching record ${n}`, verdict: "ok" }));
+    const graph = { nodes: [{ id: "app", label: "The protocol app" }, { id: "as1", label: "Enterprise issuer" }], edges: calls.map((hop) => ({ id: `h${hop.n}`, source: "app", target: "as1", label: `Static ${hop.n}`, sourceHandle: "s-l", targetHandle: "t-r", sag: 70 + hop.n })) };
+    const f = fixture({ graph, run: fixtureRun({ hops: calls, shown: [calls[1]] }) });
+    expect(screen.getByTestId("dk-label-h1")).toHaveTextContent("Static 2 · step 2");
+    expect(screen.getByTestId("console-edges").textContent).toContain("h1:s-l>t-r:71");
+    fireEvent.click(screen.getByTestId("dk-label-h1"));
+    expect(f.run.onSelect).toHaveBeenCalledWith(2);
+    f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, shown: calls.slice(0, 2), live: { ...f.run.live, shown: calls.slice(0, 2) } }} />);
+    expect(screen.getByTestId("dk-label-h1")).toHaveTextContent("Static 1 / Static 2 · steps 1, 2");
+    expect(screen.getByTestId("dk-label-h1")).not.toHaveTextContent("Static 3");
+    expect(screen.getByTestId("console-edges").textContent).toContain("h1:s-l>t-r:71");
+  });
+
+  test("an unlabeled supplied request group falls back to its revealed operation captions", () => {
+    const calls = [1, 2, 3].map((n) => ({ n, kind: "request", from: "app", to: "as1", title: `Recorded operation ${n}`, verdict: "ok" }));
+    const graph = { nodes: [{ id: "app" }, { id: "as1" }], edges: calls.map((hop) => ({ id: `request-${hop.n}`, source: "app", target: "as1" })) };
+    const f = fixture({ graph, run: fixtureRun({ hops: calls, shown: calls.slice(0, 2) }) });
+    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("Recorded operation 1 / Recorded operation 2 · steps 1, 2");
+    expect(screen.getByTestId("dk-label-request-1").textContent.trim()).toBe("Recorded operation 1 / Recorded operation 2 · steps 1, 2");
+    f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, shown: calls, live: { ...f.run.live, shown: calls } }} />);
+    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("Recorded operation 1 / Recorded operation 2 / Recorded operation 3 · steps 1, 2, 3");
+  });
+
   test("a large narrative supplied group summarizes revealed operations instead of growing a clipped caption", () => {
     const calls = Array.from({ length: 18 }, (_, i) => ({ n: i + 1, from: "client", to: "authorization-server", title: `Narrative operation ${i + 1}`, verdict: i === 2 ? "deny" : "ok" }));
     const graph = {
@@ -1086,6 +1110,58 @@ describe("Console flow, details and adjustable working widths", () => {
     fixture({ graph, run: fixtureRun({ hops: calls, shown: calls.slice(0, 1) }) });
     expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("tools/list · 1 call · step 1");
     expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent(/3 calls|steps 1, 2, 3/);
+  });
+
+  test("three unusually long supplied operations use a bounded caption and stay readable at 1440px", () => {
+    const calls = [1, 2, 3].map((n) => ({ n, from: "gateway", to: "mcp", title: `The complete operation narrative for a recorded door decision ${n}`, verdict: n === 2 ? "deny" : "ok" }));
+    const graph = { nodes: ["agent", "privilege", "gateway", "mcp", "llm", "hitl"].map((id) => ({ id })), edges: calls.map((hop) => ({ id: `request-${hop.n}`, source: "gateway", target: "mcp", label: hop.title })) };
+    fixture({ graph, run: fixtureRun({ hops: calls, shown: calls }) });
+    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("3 operations · steps 1, 2, 3");
+    expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("complete operation narrative");
+  });
+
+  test("six readable actors and a bounded supplied caption fit the 1440px supporting canvas", async () => {
+    const root = document.createElement("div");
+    Object.defineProperties(root, { clientWidth: { value: 1354 }, clientHeight: { value: 240 } });
+    root.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    const placed = compactConsoleLayout(["agent", "privilege", "gateway", "mcp", "llm", "hitl"]);
+    for (const [index, id] of ["agent", "privilege", "gateway", "mcp", "llm", "hitl"].entries()) {
+      const node = document.createElement("div"); node.className = "react-flow__node";
+      node.getBoundingClientRect = () => ({ left: placed[id].x, top: 110, width: index === 0 || index === 5 ? 190 : 150, height: 74 }); root.append(node);
+      const name = document.createElement("span"); name.className = "tp-node__name"; name.textContent = id; node.append(name);
+    }
+    const label = document.createElement("div"); label.className = "dk-label";
+    label.getBoundingClientRect = () => ({ left: 480, top: -40, width: 190, height: 36 }); root.append(label);
+    const flow = { getViewport: () => ({ x: 0, y: 0, zoom: 1 }), setViewport: vi.fn(() => Promise.resolve(true)) };
+    // A bounded caption may fit only above the measured 13/14 zoom floor.
+    const unfittedCaption = label.getBoundingClientRect;
+    label.getBoundingClientRect = () => ({ left: 480, top: -120, width: 920, height: 140 });
+    expect(await compactSuppliedGraph(flow, root)).toBe(false);
+    expect(flow.setViewport).not.toHaveBeenCalled();
+    label.getBoundingClientRect = unfittedCaption;
+    expect(await compactSuppliedGraph(flow, root)).toBe(true);
+    const viewport = flow.setViewport.mock.calls[0][0];
+    expect(viewport.zoom).toBeGreaterThanOrEqual(13 / 14);
+    root.remove();
+  });
+
+  test("a supplied fit never reports success with sub-13px actor text", async () => {
+    const root = document.createElement("div");
+    Object.defineProperties(root, { clientWidth: { value: 1270 }, clientHeight: { value: 240 } });
+    root.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    const placed = compactConsoleLayout(["agent", "privilege", "gateway", "mcp", "llm", "hitl"]);
+    for (const id of ["agent", "privilege", "gateway", "mcp", "llm", "hitl"]) {
+      const node = document.createElement("div"); node.className = "react-flow__node";
+      node.getBoundingClientRect = () => ({ left: placed[id].x, top: 110, width: 190, height: 74 }); root.append(node);
+      const name = document.createElement("span"); name.className = "tp-node__name"; name.textContent = id; name.style.fontSize = "14px"; node.append(name);
+    }
+    const label = document.createElement("div"); label.className = "dk-label";
+    label.getBoundingClientRect = () => ({ left: 480, top: -40, width: 190, height: 36 }); root.append(label);
+    const flow = { getViewport: () => ({ x: 0, y: 0, zoom: 1 }), setViewport: vi.fn(() => Promise.resolve(true)) };
+    // 1270px would fit at 0.8734 zoom: names would be only 12.23px at the old 0.85 floor.
+    expect(await compactSuppliedGraph(flow, root)).toBe(false);
+    expect(flow.setViewport).not.toHaveBeenCalled();
+    root.remove();
   });
 
   test("an unmatched run route is retained beside the supplied actor names instead of disappearing", () => {
@@ -1901,13 +1977,36 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     parent.remove(); legend.remove();
   });
 
-  test("a canvas too short for a readable fit still shrinks the graph into view", async () => {
+  test("a tall supplied route caption reserves the compass space instead of clipping at the bottom", async () => {
+    const root = document.createElement("div");
+    Object.defineProperties(root, { clientWidth: { value: 1200 }, clientHeight: { value: 240 } });
+    root.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    for (const [left, top, width, height, className] of [
+      [100, 105, 180, 74, "react-flow__node"],
+      [500, 105, 180, 74, "react-flow__node"],
+      [900, 105, 180, 74, "react-flow__node"],
+      [500, 175, 190, 68, "dk-label"],
+      [100, 75, 190, 37, "dk-label"],
+    ]) {
+      const box = document.createElement("div"); box.className = className;
+      box.getBoundingClientRect = () => ({ left, top, width, height }); root.append(box);
+    }
+    const route = document.createElementNS("http://www.w3.org/2000/svg", "path"); route.classList.add("react-flow__edge-path");
+    route.getBBox = () => ({ x: 100, y: 50, width: 980, height: 115 }); root.append(route);
+    const flow = { getViewport: () => ({ x: 0, y: 0, zoom: 1 }), setViewport: vi.fn(() => Promise.resolve(true)) };
+    expect(await compactSuppliedGraph(flow, root)).toBe(true);
+    const viewport = flow.setViewport.mock.calls[0][0];
+    expect(243 * viewport.zoom + viewport.y).toBeLessThanOrEqual(240 - 28);
+    root.remove();
+  });
+
+  test("an unresolvable short canvas keeps readable text and reports no fit", async () => {
     const root = suppliedCanvas(40);
     const flow = { getViewport: () => ({ x: 0, y: 0, zoom: 1 }), setViewport: vi.fn(() => Promise.resolve(true)) };
-    expect(await compactSuppliedGraph(flow, root, { shrink: true })).toBe(false); // shown, but not claimed as a readable fit
+    expect(await compactSuppliedGraph(flow, root, { shrink: true })).toBe(false);
+    // No geometry-correct solution exists: even an explicit phone fallback is never a successful fit.
     const viewport = flow.setViewport.mock.calls[0][0];
-    expect(-90 * viewport.zoom + viewport.y).toBeGreaterThanOrEqual(0);
-    expect(60 * viewport.zoom + viewport.y).toBeLessThanOrEqual(40);
+    expect(viewport.zoom).toBeGreaterThanOrEqual(0.85);
   });
 
   test("a superseded supplied-graph fit cannot report success after its viewport write", async () => {
