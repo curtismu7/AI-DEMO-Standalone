@@ -488,6 +488,7 @@ describe("Console optional props, held runs and neutral actors", () => {
     fixture({ run: { hops: held, shown: held, live: { shown: held, done: true, playing: false }, mode: "mock", runKey: "outcome-lanes" } });
     expect(screen.getByTestId("console-edge-styles")).toHaveTextContent("h1:var(--lane-idp):var(--lane-idp)");
     expect(screen.getByTestId("console-edge-styles")).toHaveTextContent("h2:var(--console-guard):var(--console-guard)");
+    expect(readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8")).toMatch(/\.console-diagram \.tp-edge\.tp-edge--deny \.react-flow__edge-path \{ stroke: var\(--console-guard\); \}/);
   });
 
   test("an expanded failed Activity row outranks the generic expanded-row success color", () => {

@@ -119,6 +119,8 @@
 .console-diagram .tp-node[data-console="true"][data-state="idle"] { border-style: dashed; }
 .console-diagram .tp-node[data-console="true"][data-state="deny"],
 .console-diagram .tp-node[data-console="true"][data-refused="true"] { border-color: var(--console-guard); background: var(--console-guard-soft); }
+/* Match the marker's Console refusal color even though generic Topology status rules load later. */
+.console-diagram .tp-edge.tp-edge--deny .react-flow__edge-path { stroke: var(--console-guard); }
 .console-diagram .tp-edge--warn .react-flow__edge-path { stroke: var(--lane-idp) !important; }
 .console-diagram .tp-node[data-state="deny"], .console-diagram .tp-node[data-refused="true"] { border: 2px solid var(--console-guard); background: var(--console-guard-soft); }
 .console-diagram .tp-edge--future path, .console-diagram .tp-edge--future .react-flow__edge-path { stroke: var(--lane); stroke-dasharray: 4 4; }
