@@ -98,6 +98,10 @@ Each lab below lists the extra names it wants.
   `RECOGNIZE_SIGNIN_USERNAME` (pi.flow sign-in), `RECOGNIZE=1`, `RECOGNIZE_CUSTOMER`, `RECOGNIZE_SERVICE_URL`,
   `RECOGNIZE_JWKS_URL` in the lab's own `.env`. Any placeholder keeps Real off and names the missing setting. The
   agent, rules and tools stay simulated. UNVERIFIED until that run. README "Mock and Real", `.env.example`.
+- `ai-control-LAB`: owner-run Real, per chapter, against the Privilege gateway: `PGC_GW_URL` and the three door keys
+  `PGC_GW_KEY_LAB_AICONTROL_FULL`, `_LIMITED`, `_BLOCKED` in the lab's own `.env`, plus the PingFederate, AWS agent
+  and LLM settings the chapters name. A chapter without its settings stays Mock and says which setting is missing.
+  UNVERIFIED until that run. README "Mock and Real", `.env.example`.
 - **NOT YET STANDALONE: owner-run Real.** `pingcli-LAB`, `pingone-events-LAB` read `PINGONE_CLIENT_ID` and
   `PINGONE_CLIENT_SECRET`, but `scripts/pingone-setup.sh` writes `PINGONE_WORKER_CLIENT_ID` and
   `PINGONE_WORKER_CLIENT_SECRET`, so a colleague's setup does not fill them. Fill the lab's `.env` by hand from the
