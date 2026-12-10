@@ -4,11 +4,18 @@
 
 The existing reference mock explicitly specifies a flexible `2.4fr` Chat, not the narrow fixed/default Chat first inferred here. Preserved for the earlier decision history; use the reference-sizing spec for the current contract.
 
+## The four column widths (owner reference, 2026-12-10; replaces the 240px Chat and equal evidence split below)
+The Console working row has **four** columns. The owner's wide-screen reference is Preset prompts about 265px, Chat 480px, Agent activity 730px, Token chain 500px.
+Unsaved defaults: Preset prompts stays a fixed **260px**; Chat, Agent activity and Token chain share the rest **2 : 3 : 2**. Chat starts no narrower than 300px so its type box, Step and Send stay usable, and a visitor can still drag it down to 240px. The Chat splitter's double-click restores 2 : 3 : 2; the evidence splitter's restores 60 / 40.
+
+## Column height: fill the screen (owner, 2026-12-10)
+All four columns reach the bottom of the screen on a wide window with no saved height (console-first standard 29.10). The 420px evidence height below is the **minimum** on a tall window, not the default: the unsaved height is the larger of 420px (300px on short laptops) and the room down to the page's bottom padding, capped at 900px. So on a window taller than that cap allows, a gap remains.
+
 ## Goal
 Give Console visitors a smaller default Agent/Chat column and independently adjustable Agent activity column, matching the narrow-column reference instead of spending most of the working row on the agent window. Correct this once in the canonical shared kit and re-vendor ID-JAG Runner without changing its run evidence.
 
 ## Acceptance criteria
-1. At a 1400px-wide Console working grid with no saved sizes, the supplier column remains 260px, Agent/Chat is narrower than each evidence column, and Agent activity and Active Tokens divide the remaining space evenly.
+1. At a 1400px-wide Console working grid with no saved sizes, the supplier column remains 260px, Agent activity is the widest of the three working columns, and Chat and Active Tokens are equal.
 2. The separator between Chat and Agent activity persists an exact Chat width. The separator between Agent activity and Active Tokens persists their split. Both work by pointer and keyboard, expose accessible values, and do not change the supplier column.
 3. Existing valid saved widths win over the new default. Double-click/reset restores the new default rather than retaining an obsolete large default.
 4. A short desktop and a stacked phone retain their established minimum reading widths and existing stacked behavior; no horizontal overflow is introduced.

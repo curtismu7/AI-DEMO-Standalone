@@ -24,6 +24,7 @@ One agent, conversation and run across both: switching never re-runs or loses it
   - **The diagram section as short as possible**: its height follows the diagram it draws, with nothing clipped at its edge. It stays resizable.
   - **The prompt box and Send are fully visible without scrolling**, on first load and after Reset (check 1600×1000, a laptop height of about 800, and 375 px). Compact the mode banners if they push the chat down.
   - The diagram is on screen from load and lights up step by step during a run, not only after it finishes.
+  - **Boxes, line labels and the steps toggle** (owner, 2026-12-10: "this is the new standard for all console Diagrams"): white actor boxes with lane-coloured borders, a short what-happens label on every line with room around it, and a "Show steps and API calls" toggle (off by default) for one compact row of step chips with their API calls. Contract: `docs/specs/2026-12-10-console-diagram-standard.md`.
 - Only hops, tokens and refusals the run reported. Tokens a lab does not have are stated, never faked.
 - Active tokens use the shared token viewer (`TokensView` / `RawToken` from `shared/agent-run`), the same one Details uses (owner, 2026-12-08: "use standard standalone Token viewer"). A lab never ships its own token viewer.
 - Activity rows have separate Request and Response disclosures and a pop-out. Columns and diagram resize; activity and tokens collapse; stacked at narrow widths. Start over in the header.

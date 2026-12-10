@@ -536,11 +536,12 @@ export function checkLab(lab, { meta = META_DEFAULT, history = makeHistory(meta)
       const i = text.indexOf('cal.ev.record');
       if (i >= 0) r26.push({ status: 'FAIL', check: '26.record', msg: 'lab code touches the Run record toggle key (it is off by default and only the visitor turns it on)', where: `${rel(lab, f)}:${lineOf(text, i)}` });
     }
+    const pkgRel = fs.existsSync(path.join(lab, 'web', 'package.json')) ? 'web/package.json' : 'package.json';
     let pkg = null;
-    try { pkg = JSON.parse(fs.readFileSync(path.join(lab, 'web', 'package.json'), 'utf8')); } catch { /* none */ }
+    try { pkg = JSON.parse(fs.readFileSync(path.join(lab, pkgRel), 'utf8')); } catch { /* none */ }
     const elk = pkg && ({ ...pkg.devDependencies, ...pkg.dependencies }).elkjs;
-    r26.push(elk === '0.12.2' ? { status: 'PASS', check: '26.elkjs', msg: 'web/package.json pins elkjs 0.12.2' }
-      : { status: 'FAIL', check: '26.elkjs', msg: `web/package.json must pin "elkjs": "0.12.2" exactly (has ${elk ? JSON.stringify(elk) : 'none'})`, where: 'web/package.json' });
+    r26.push(elk === '0.12.2' ? { status: 'PASS', check: '26.elkjs', msg: `${pkgRel} pins elkjs 0.12.2`, where: pkgRel }
+      : { status: 'FAIL', check: '26.elkjs', msg: `${pkgRel} must pin "elkjs": "0.12.2" exactly (has ${elk ? JSON.stringify(elk) : 'none'})`, where: pkgRel });
     const noticeFiles = [lab, path.join(lab, 'web')].flatMap((d) => { try { return fs.readdirSync(d).filter((n) => /^(README|NOTICE|THIRD[-_]PARTY|LICENSE)/i.test(n)).map((n) => path.join(d, n)); } catch { return []; } });
     const notice = noticeFiles.find((f) => { const t = fs.readFileSync(f, 'utf8'); return /elkjs/i.test(t) && /EPL-2\.0|Eclipse Public License/i.test(t); });
     r26.push(notice ? { status: 'PASS', check: '26.notice', msg: 'elkjs EPL-2.0 notice', where: rel(lab, notice) }
