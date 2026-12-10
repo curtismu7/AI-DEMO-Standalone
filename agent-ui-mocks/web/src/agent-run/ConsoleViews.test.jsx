@@ -234,6 +234,22 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     expect(screen.getByTestId("one-agent")).toBe(agent);
   });
 
+  test("Show details gives the persistent portal Agent its measured one-third width beside Evidence", async () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("work") ? 1600 : 0; });
+    vi.stubGlobal("matchMedia", (query) => ({ matches: query.includes("min-width") || query.includes("reduced-motion"), media: query, addEventListener() {}, removeEventListener() {} }));
+    fixture({ composerStep: true });
+    fireEvent.click(screen.getByRole("button", { name: "Show details" }));
+    const work = screen.getByTestId("agent-run");
+    const agent = screen.getByTestId("agent-column");
+    await waitFor(() => expect(agent.closest(".console-agent--standard")).not.toBeNull());
+    await waitFor(() => expect(Number.parseFloat(work.style.getPropertyValue("--agent-w"))).toBe(529));
+    expect(work).toHaveClass("agent-run--two-column");
+    expect(work).toHaveAttribute("data-agent-sized");
+    const css = readFileSync(join(process.cwd(), "src/agent-run/agent-run.css"), "utf8");
+    expect(css).toContain(".agent-run--two-column .agentcol:not(.agentcol--floating):not(.agentcol--window) { flex: 0 1 var(--agent-w,");
+    expect(screen.getByTestId("details-evidence")).toBeTruthy();
+  });
+
   test("legacy element Details wrapper receives one full persistent placement layout", () => {
     const legacy = <main data-testid="legacy-details"><AgentSlot /></main>;
     fixture({ details: legacy });

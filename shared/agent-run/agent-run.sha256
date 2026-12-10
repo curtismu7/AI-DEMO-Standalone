@@ -1,5 +1,5 @@
 # sha256 of the files apps copy unchanged into web/src/agent-run/. Re-pin in shared/agent-run: shasum -a 256 $(tail -n +2 agent-run.sha256 | sed "s/^.*  //")
-c64d803268e54d92b5a1dd21c9b8786fd918708915309d6793eaf53db0d9f935  agent-run.css
+33b5db89bf59c922b6eb0f4edacd936802d1b5c4a2c9c878f138a9f069fa3eb5  agent-run.css
 282974fb6cb1e97679b4471c5691bb43dcfce91780863e9d766fa81aaf898035  agent-run.test.jsx
 160d27c235f21683650dec261fbbbac9e61327e0bb7fbd6cf3fd50a3ac8236fc  agentColumnMoves.test.jsx
 a787935451540ec298e4b088535e95667e22144b252df399dc604b3ee02886a9  agentPlacement.js
@@ -61,4 +61,4 @@ ec06e1ac458d9e32f6915dbc72ccf518437780d983f7cd93473b2da4c81868f4  top-menu-start
 51a2c370c0e78f962adbf4e819b8af20b3066214324287e4502eaf4dfb6d305e  useStartView.js
 0ad09d24977b8c0f7987c100a1ebc7077882745d06e5830d988b11570c30855f  ViewSwitch.jsx
 5ce2f01f902f4be11bff7d48d5dce3354714358573afc293f3d20f5265aee0db  AgentColumn.jsx
-9eddad617d202159d0a95498ebd45e066622a166eff6e0375fe71500b2daf5c6  ConsoleViews.test.jsx
+cf652f2854d2397d88da27b2f0e4d9d81daba4990bbfc10350f2735fabfd0baf  ConsoleViews.test.jsx
