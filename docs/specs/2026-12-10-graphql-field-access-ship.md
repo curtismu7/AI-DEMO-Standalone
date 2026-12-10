@@ -12,7 +12,7 @@ Wire the public GraphQL field access demo into AI-DEMO-Standalone for colleagues
 - The companion demo-shelf registration must merge before this release is published; the announcement does not supply a shelf card or a submodule itself.
 
 ## Unhappy paths
-- Until the lab PR is merged, the first pin is `BLOCKED: owner`; do not point the submodule at an unmerged branch or the older unsafe commit.
+- Until the lab PR is merged, the first pin is `BLOCKED: owner`; do not point the submodule at an unmerged branch or the older unsafe commit. Separately merged #1294 supplied that incompatible initial pin before this routing/release PR; this PR does not change `.gitmodules`, the pointer or its prerequisite note. A later owner-approved repin must use the first safe lab `main`.
 - If the lab's owner-secret CI job is unavailable, keep its PR blocked and report it; never define or reveal the secret list.
 - No live Real, tenant calls, credential generation, shelf rebuild, shared proxy/container change or hosted deployment.
 
