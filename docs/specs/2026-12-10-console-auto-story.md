@@ -17,6 +17,7 @@ Give the shared Console-first kit the canonical generated Story walk, without sp
 - `/api/info` not read: `modeKnown:false` prevents startup.
 - Real mode: Play never approves a hold; a mode change exits.
 - A view switch or exit: no prompt or approval is replayed.
+- An adapter keeps an accepted approval held through its one retry: refresh that run's resolved hops on busy-to-idle, and keep the pending hold prompt targetable after its approval Beat closes; do not count another run or fall back once the hold is released.
 
 ## Protected / out of scope
 No diagram implementation or styling change, no change to the real gateway path, no lab-specific decision logic in the kit, no legacy handwritten Story adapter. Shared files are edited only in their canonical package, then pinned and re-vendored.

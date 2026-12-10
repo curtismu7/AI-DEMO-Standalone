@@ -125,6 +125,8 @@ function ConsoleIntro({ intro }) {
   </header>;
 }
 
+// Reserve the actual composer and a transcript row rather than pinning a stacked Chat to 160px.
+export const stackedContentHeight = (head, dock, transcript = 76) => Math.min(320, Math.max(200, Math.ceil(head + dock + transcript)));
 function Console({ prompts = [], busy = false, presetPending = false, onPreset, agent, labId, run, graph, intro, poppyFlow = false, usedPrompts = [] }) {
   const hops = run?.hops || [];
   // An explicit error outranks residual hops from the previous request; explicit false means evidence is deferred.
@@ -149,9 +151,34 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
   // Saved/larger evidence still takes its requested height.
   // The upstream Chat floor is bounded by the retained evidence panels.
   const short = useShortScreen();
-  const workspaceHeight = Math.max(rowHeight, agent ? (sizing.wide ? (short ? 300 : 340) : 200) : 44);
+  const chatFloor = agent ? (sizing.wide ? (short ? 300 : 340) : 200) : 44;
+  const chat = useRef(null);
+  const [stackedChatHeight, setStackedChatHeight] = useState(chatFloor);
+  const measureStackedChat = useCallback(() => {
+    if (sizing.wide || !agent || !chat.current) return;
+    const head = chat.current.querySelector('.console-chat__head');
+    const dock = chat.current.querySelector('.agentcol__dock');
+    if (!dock) { setStackedChatHeight(200); return; }
+    const height = [...dock.children].reduce((sum, child) => {
+      const style = getComputedStyle(child);
+      if (style.position === 'absolute' || style.display === 'none') return sum;
+      return sum + child.getBoundingClientRect().height + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
+    }, 0);
+    setStackedChatHeight(stackedContentHeight(head?.getBoundingClientRect().height || 0, height));
+  }, [sizing.wide, agent]);
+  useLayoutEffect(() => {
+    measureStackedChat();
+    const win = chat.current?.ownerDocument.defaultView;
+    if (!win || sizing.wide) return undefined;
+    win.addEventListener('resize', measureStackedChat);
+    const observer = win.ResizeObserver ? new win.ResizeObserver(measureStackedChat) : null;
+    const dock = chat.current?.querySelector('.agentcol__dock');
+    if (dock) { observer?.observe(dock); for (const child of dock.children) observer?.observe(child); }
+    return () => { win.removeEventListener('resize', measureStackedChat); observer?.disconnect(); };
+  }, [measureStackedChat, run?.runKey]);
+  const workspaceHeight = Math.max(rowHeight, sizing.wide ? chatFloor : stackedChatHeight);
   const diagram = useDiagramHeight(labId);
-  // Every advertised height is the actual canvas height; fitting owns readability at the 160px minimum.
+  // Every advertised height is the actual canvas height; fitting owns readability at the 120px minimum.
   const [traceExpanded, setTraceExpanded] = useState(null);
   const [expanded, setExpanded] = useState(null); // { kind, id }
   const shown = run?.shown ?? run?.live?.shown ?? hops;
@@ -220,9 +247,9 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
           {hasDiagram && !evidenceUnavailable ? <TopologyView hops={hops} shown={shown} selected={run?.selected} onSelect={select} graph={graph} JsonView={run?.JsonView} runKey={run?.runKey} futureEdges fitRoutes poppyFlow={poppyFlow} explain={intro?.node} /> : evidenceUnavailable ? evidenceState("Reading the run’s evidence. The request flow will appear when it is ready.") : null}
         </div>
         {!hops.length && !evidenceUnavailable && <p className="console-empty" data-testid="console-empty-run">Ask the agent a question. Only the steps the run actually reports will appear here.</p>}
-        <div className="console-diagram__resize" role="separator" tabIndex={0} aria-label="Diagram height" aria-orientation="horizontal" aria-valuemin={160} aria-valuemax={720} aria-valuenow={diagram.height} aria-valuetext={`${diagram.height} pixel diagram height`} title="Drag or use arrow keys to resize the diagram" onKeyDown={diagram.onKeyDown} onPointerDown={diagram.onPointerDown}><span aria-hidden="true" /></div>
+        <div className="console-diagram__resize" role="separator" tabIndex={0} aria-label="Diagram height" aria-orientation="horizontal" aria-valuemin={120} aria-valuemax={720} aria-valuenow={diagram.height} aria-valuetext={`${diagram.height} pixel diagram height`} title="Drag or use arrow keys to resize the diagram" onKeyDown={diagram.onKeyDown} onPointerDown={diagram.onPointerDown}><span aria-hidden="true" /></div>
       </section>
-      <section className="console-grid console-card" ref={sizing.grid} style={sizing.wide ? { gridTemplateColumns: sizing.template, "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px` } : { "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px` }} data-seven-tracks={sizing.wide ? "" : undefined} aria-label="Agent run console">
+      <section className="console-grid console-card" ref={(node) => { sizing.grid.current = node; chat.current = node; }} style={sizing.wide ? { gridTemplateColumns: sizing.template, "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px` } : { "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px`, "--console-chat-height": `${stackedChatHeight}px`, "--console-chat-floor": `${chatFloor}px` }} data-seven-tracks={sizing.wide ? "" : undefined} aria-label="Agent run console">
         <section className="console-prompts console-side" aria-label="Preset prompts">
           <h2 className="console-label">Preset prompts</h2>
           {categories.length > 1 && <label className="console-category-select"><span className="console-label">Category</span><select aria-label="Category" value={category} onChange={(e) => setSelectedCategory(e.target.value)}>{categories.map((name) => <option value={name} key={name}>{name}</option>)}</select></label>}

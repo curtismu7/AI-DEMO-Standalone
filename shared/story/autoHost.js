@@ -18,6 +18,8 @@ const val = (x) => (typeof x === 'function' ? x() : x);
 const SETTLE_MS = 60;   // a view switch re-renders the page before the next target is looked for
 const HOP_MARKS = '[data-hop-index], .react-flow__edge[data-id^="h"]';
 const EVIDENCE = { css: '[data-testid="evidence-column"]' };   // a hop on a view that marks no hop points here
+const HOLD_OR_ANSWER = { css: '[data-testid="beat"], [data-testid="approval"], [data-testid="turn-answer"]', last: true };
+const last = (desc) => desc?.last ? desc : { ...desc, last: true };
 export const RUN_TIMEOUT_REASON = 'The run did not finish in time. Press Next to carry on, or Exit.';
 
 // The page is laid out (a browser) when an element has boxes; jsdom has none, so tests pass their own isVisible.
@@ -111,7 +113,11 @@ export function createAutoHost({ api, site, prompts, overrides = null, names = {
   const landedFor = (i) => { const m = askedAt[i]; return !!m && (st.ends > m.ends || (st.held && !m.held)); };
   const toEngine = (s) => ({
     ...s,
-    target: !s.target ? undefined : s.target.hop !== undefined ? () => q(s.target) || (hopsMarked() ? null : q(EVIDENCE)) : s.trigger === 'run-done' && Number.isInteger(s.ask) ? () => (landedFor(s.ask) ? q(s.target) : null) : () => q(s.target),
+    // An accepted hold closes its Beat before the retry lands. Keep that hold
+    // on its recorded answer until the adapter releases the hold; a completed
+    // hold without a Beat or answer still skips normally.
+    target: !s.target ? undefined : s.target.hop !== undefined ? () => q(s.target) || (hopsMarked() ? null : q(EVIDENCE))
+      : s.prompt?.hold ? () => q(last(s.target)) || (val(api().held) ? q(HOLD_OR_ANSWER) : null) : s.trigger === 'run-done' && Number.isInteger(s.ask) ? () => (landedFor(s.ask) ? q(s.target) : null) : () => q(s.target),
     before: s.view || s.waitMs || s.prompt ? prepare(s) : undefined,
     live: s.live === 'answer' ? answerText : undefined,
   });
@@ -136,9 +142,9 @@ export function createAutoHost({ api, site, prompts, overrides = null, names = {
   };
   const notify = () => subs.forEach((f) => { try { f(); } catch { /* a listener must not stop the story */ } });
 
-  let ended = false;
+  let storyEnded = false;
   function update() {
-    if (engine && !ended && modeNow() !== mode) { ended = true; try { engine.exit(); } catch { /* the walk is over either way */ } return; }   // Mock <-> Real: end the Story, never carry on in the other mode
+    if (engine && !storyEnded && modeNow() !== mode) { storyEnded = true; try { engine.exit(); } catch { /* the walk is over either way */ } return; }   // Mock <-> Real: end the Story, never carry on in the other mode
     const a = api(); const busy = !!val(a.busy); const held = !!val(a.held);
     let changed = false;
     if (busy && !st.busy) { st.starts += 1; changed = true; }
@@ -151,7 +157,11 @@ export function createAutoHost({ api, site, prompts, overrides = null, names = {
       st.holdApproved[st.asking] = approved === false ? false : undefined;
     }
     st.busy = busy; st.held = held;
-    if ((!busy && changed && !held) || reachedHold) landed();
+    // Some adapters keep `held` true from the first reveal until their one
+    // approved retry has landed. A held run may therefore expose more hops on
+    // an idle render without a new busy cycle. Refresh its current run only;
+    // there is no additional send, start, end or target press.
+    if ((!busy && (changed || st.held)) || reachedHold) landed();
     if (changed) { notify(); settle(); }
   }
 
