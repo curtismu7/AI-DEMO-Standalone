@@ -896,7 +896,8 @@ describe("Console flow, details and adjustable working widths", () => {
     fixture({ graph, run: fixtureRun({ hops: calls, shown: calls }) });
     expect(screen.getByTestId("console-edge-classes")).toHaveTextContent("h1:");
     expect(screen.getByTestId("console-edge-classes")).toHaveTextContent("tp-edge--deny");
-    expect(screen.getByTestId("console-edge-classes")).not.toHaveTextContent("hdefault-0");
+    expect(screen.getByTestId("dk-label-hdefault-0")).toHaveTextContent("The nominal flow");
+    expect(screen.getByTestId("dk-label-hdefault-0")).toHaveAttribute("data-state", "pending");
     expect(screen.getByTestId("dk-label-h1")).toHaveTextContent("Recorded protocol call 1 / Recorded protocol call 2 / Recorded protocol call 3 / Refusal returned · steps 1, 2, 3, 4");
     expect(screen.getByTestId("dk-label-h1")).toHaveAttribute("data-lane", "var(--console-guard)");
     expect(screen.getByTestId("console-nodes")).toHaveTextContent("as1:");
@@ -957,8 +958,10 @@ describe("Console flow, details and adjustable working widths", () => {
       { n: 2, kind: "response", from: "idp", to: "agent", verdict: "ok", title: "Response" },
     ];
     act(() => { fixture({ graph, run: { hops: returned, shown: returned, live: { shown: returned, done: false, playing: false }, runKey: "return" } }); });
-    expect(screen.getByTestId("console-edges").textContent).toContain("h1:s-r>t-l:0");
-    expect(screen.getByTestId("console-edges").textContent).toContain("h2:s-b>t-b:44");
+    expect(screen.getByTestId("console-edges").textContent).toContain("hdefault-0:s-r>t-l:0");
+    expect(screen.getByTestId("console-edges").textContent).toContain("hdefault-1:s-b>t-b:44");
+    expect(screen.getByTestId("dk-label-hdefault-0")).toHaveTextContent("Request");
+    expect(screen.getByTestId("dk-label-hdefault-1")).toHaveTextContent("Response");
     const positions = compactConsoleLayout(["agent", "idp", "browser"], false);
     // Three wide actors put the reply on the second row: 96 actor bottom + 44 detour + 36 arrow clearance + 36 padding = 212px.
     expect(diagramContentHeight(positions, [...graphWithRunHops(graph, returned, {}, true).edges].map((edge) => edge.hop ? { ...edge.hop, from: edge.source, to: edge.target } : { from: edge.source, to: edge.target }), [], false)).toBe(212);
@@ -1051,7 +1054,7 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(oneRow).toBeGreaterThanOrEqual(160);
     expect(twoRows).toBeGreaterThan(oneRow);
     expect(diagramContentHeight(compactConsoleLayout(["agent", "mcp"]), [{ from: "agent", to: "mcp" }], [])).toBeLessThanOrEqual(420);
-    const { result, ...props } = fixture({ graph: { nodes: [{ id: "agent" }, { id: "mcp" }], edges: [{ source: "agent", target: "mcp" }] } });
+    const { result, ...props } = fixture({ graph: { nodes: [{ id: "agent" }, { id: "mcp" }], edges: [{ source: "agent", target: "mcp" }] }, run: { hops: [], shown: [], live: { shown: [], done: true, playing: false }, runKey: "generic-height" } });
     const height = screen.getByRole("separator", { name: "Diagram height" });
     const supplied = graphWithRunHops({ nodes: [{ id: "agent" }, { id: "mcp" }], edges: [{ source: "agent", target: "mcp" }] }, [], {}, true).edges;
     const expected = diagramContentHeight({ agent: { x: 0, y: 0 }, mcp: { x: 240, y: 0 } }, supplied.map((edge) => ({ ...edge.hop, from: edge.source, to: edge.target })), supplied);

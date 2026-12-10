@@ -1,7 +1,7 @@
 # Console progressive diagram and content height spec
 
 **Status:** agreed through owner decisions 2026-12-10; integration;
-**Owner:** curtismu7  
+**Owner:** curtismu7
 **Scope:** AI-DEMO-Standalone PR #1235 only; Tier 2. Merge current `origin/main` by ordinary merge commit, without rebasing or force-pushing. The Claude session performs the eventual merge.
 
 ## Goal
