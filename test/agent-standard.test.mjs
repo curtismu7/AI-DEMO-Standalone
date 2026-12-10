@@ -378,6 +378,42 @@ test('26.elkjs and 26.notice: a range or no notice fails', () => {
   assert.equal(status(GOOD, '26.notice'), 'PASS');
 });
 
+test('26.elkjs: a root-only package with the exact pin passes and names package.json', () => {
+  const r = res(lab(({ rm, w }) => {
+    rm('web/package.json');
+    w('package.json', JSON.stringify({ dependencies: { elkjs: '0.12.2' } }));
+  }));
+  assert.equal(status(r, '26.elkjs'), 'PASS');
+  assert.deepEqual(rows(r, '26.elkjs'), [{ status: 'PASS', check: '26.elkjs', msg: 'package.json pins elkjs 0.12.2', where: 'package.json' }]);
+});
+
+test('26.elkjs: a root-only package with the wrong version fails and names package.json', () => {
+  const r = res(lab(({ rm, w }) => {
+    rm('web/package.json');
+    w('package.json', JSON.stringify({ dependencies: { elkjs: '^0.12.2' } }));
+  }));
+  assert.equal(status(r, '26.elkjs'), 'FAIL');
+  assert.equal(rows(r, '26.elkjs')[0].msg, 'package.json must pin "elkjs": "0.12.2" exactly (has "^0.12.2")');
+  assert.equal(rows(r, '26.elkjs')[0].where, 'package.json');
+});
+
+test('26.elkjs: web/package.json wins when both files exist', () => {
+  const goodWeb = res(lab(({ w }) => w('package.json', JSON.stringify({ dependencies: { elkjs: '^0.11.0' } }))));
+  assert.deepEqual(rows(goodWeb, '26.elkjs'), [{ status: 'PASS', check: '26.elkjs', msg: 'web/package.json pins elkjs 0.12.2', where: 'web/package.json' }]);
+  const badWeb = res(lab(({ w }) => {
+    w('package.json', JSON.stringify({ dependencies: { elkjs: '0.12.2' } }));
+    w('web/package.json', JSON.stringify({ dependencies: { elkjs: '^0.12.2' } }));
+  }));
+  assert.equal(status(badWeb, '26.elkjs'), 'FAIL');
+  assert.equal(rows(badWeb, '26.elkjs')[0].msg, 'web/package.json must pin "elkjs": "0.12.2" exactly (has "^0.12.2")');
+  assert.equal(rows(badWeb, '26.elkjs')[0].where, 'web/package.json');
+});
+
+test('26.elkjs: with neither package file the root fallback reports none', () => {
+  const r = res(lab(({ rm }) => rm('web/package.json')));
+  assert.deepEqual(rows(r, '26.elkjs'), [{ status: 'FAIL', check: '26.elkjs', msg: 'package.json must pin "elkjs": "0.12.2" exactly (has none)', where: 'package.json' }]);
+});
+
 test('27.kit: TopMenu without pageScroll.js fails', () => {
   const r = res(lab(({ rm }) => rm('web/src/top-menu/pageScroll.js')));
   assert.equal(status(r, '27.kit'), 'FAIL');
