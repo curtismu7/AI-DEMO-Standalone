@@ -1489,6 +1489,17 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(f.stepForward).not.toHaveBeenCalled();
   });
 
+  test("a legacy saved 120px diagram remains at 120 after remount", () => {
+    localStorage.setItem("agentRun.console-diagram-height:/console-test/", "120");
+    fixture();
+    expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "120px" });
+    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "120");
+    cleanup();
+    fixture();
+    expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "120px" });
+    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "120");
+  });
+
   test("a saved width is bounded and a drag never sends or expands evidence", () => {
     localStorage.setItem("agentRun.console-widths:/console-test/", JSON.stringify({ chat: 99999, trace: -4, tokens: null }));
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? 1400 : 0; });

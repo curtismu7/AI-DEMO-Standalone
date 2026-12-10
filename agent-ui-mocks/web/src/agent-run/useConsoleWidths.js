@@ -35,6 +35,7 @@ export default function useConsoleWidths(labId, { traceCollapsed = false, tokens
   const key = consoleWidthsKey(labId);
   const [widths, setWidths] = useState(() => readWidths(key));
   const [total, setTotal] = useState(1180);
+  const [measuredChat, setMeasuredChat] = useState(null);
   const grid = useRef(null);
   const stopDrag = useRef(() => {});
   useEffect(() => () => stopDrag.current(), []);
@@ -42,7 +43,13 @@ export default function useConsoleWidths(labId, { traceCollapsed = false, tokens
     const element = grid.current;
     if (!element) return undefined;
     // Grid tracks live inside the border, not in the border-box rectangle.
-    const measure = () => setTotal(element.clientWidth || element.getBoundingClientRect().width);
+    const measure = () => {
+      setTotal(element.clientWidth || element.getBoundingClientRect().width);
+      // An unsaved flex track rounds to a computed pixel width; expose that exact size
+      // to keyboard users instead of reporting the 300px floor or the 240px jsdom fallback.
+      const actual = Number.parseFloat(getComputedStyle(element).gridTemplateColumns.split(" ")[2]);
+      setMeasuredChat(Number.isFinite(actual) ? actual : null);
+    };
     measure();
     if (typeof ResizeObserver !== "function") { window.addEventListener("resize", measure); return () => window.removeEventListener("resize", measure); }
     const observer = new ResizeObserver(measure);
@@ -72,11 +79,7 @@ export default function useConsoleWidths(labId, { traceCollapsed = false, tokens
   const max = Math.min(75, 100 - min);
   const share = Math.min(max, Math.max(min, widths.share));
   const split = (next) => update("share", Math.min(max, Math.max(min, Math.round(next))));
-  const renderedChat = () => {
-    if (chat != null) return chat;
-    const measured = grid.current ? Number.parseFloat(getComputedStyle(grid.current).gridTemplateColumns.split(" ")[2]) : NaN;
-    return Math.max(MIN_CHAT, Math.min(maxChat, Math.round(measured || MIN_CHAT)));
-  };
+  const renderedChat = () => chat ?? Math.max(MIN_CHAT, Math.min(maxChat, Math.round(measuredChat || MIN_CHAT)));
   const splitter = {
     className: "console-resize console-evidence-splitter", role: "separator", tabIndex: narrow ? -1 : 0,
     "aria-label": "Resize Agent activity and Token chain", "aria-orientation": "vertical",

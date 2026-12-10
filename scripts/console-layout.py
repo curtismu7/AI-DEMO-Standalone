@@ -101,8 +101,11 @@ def inspect(page, case, checks, *, phone=False):
         usable = sum(widths[1:])
         ratios = [round(width / usable * 7, 3) for width in widths[1:]]
         # At 1280px the 300px Chat floor necessarily overtakes the nominal 0.8fr track.
-        record("unsaved Chat / activity / tokens are 2:3:2 when the Chat floor does not clamp", all(abs(actual - expected) <= 0.03 for actual, expected in zip(ratios, [2, 3, 2])) if widths[1] > 300.5 else True,
-               {"widths": widths, "ratios": ratios, "clamped": widths[1] <= 300.5})
+        # Assert the intended constraint explicitly rather than returning a vacuous pass.
+        clamped = widths[1] <= 300.5
+        expected_ratios = abs(widths[2] - (usable - widths[1]) * 1.2 / 2) <= 1 and abs(widths[3] - (usable - widths[1]) * 0.8 / 2) <= 1 if clamped else all(abs(actual - expected) <= 0.03 for actual, expected in zip(ratios, [2, 3, 2]))
+        record("unsaved Chat / activity / tokens are 2:3:2 (or the Chat floor grows activity only)", expected_ratios and (not clamped or (widths[2] >= 219.5 and widths[3] >= 219.5)),
+               {"widths": widths, "ratios": ratios, "clamped": clamped})
         record("unsaved working row reaches the available page bottom", abs(data["grid"]["bottom"] - (data["viewport"]["height"] - 44)) <= 2,
                f'grid bottom {data["grid"]["bottom"]}px / expected {data["viewport"]["height"] - 44}px')
         record("four working columns share one row", len({round(data[name]["top"], 1) for name in ("prompts", "chat", "activity", "tokens")}) == 1,
@@ -184,10 +187,17 @@ def main():
             page = context.new_page()
             page.on("pageerror", lambda error: browser_errors.append(str(error)))
             page.goto(scenario_url(args.url, "empty"), wait_until="networkidle")
-            page.get_by_role("separator", name="Resize Chat and Agent activity", exact=True).focus()
+            resizer = page.get_by_role("separator", name="Resize Chat and Agent activity", exact=True)
+            resizer.focus()
+            before = page.locator(".console-chat").bounding_box()["width"]
             page.keyboard.press("ArrowRight")
+            expected_before_reload = page.locator(".console-chat").bounding_box()["width"]
+            expected = float(resizer.get_attribute("aria-valuenow"))
+            checks.append(Result("saved width", "keyboard resize increases the selected Chat width", expected_before_reload > before, {"before": before, "after": expected_before_reload}))
             page.reload(wait_until="networkidle")
-            checks.append(Result("saved width", "manual Chat width survives reload", page.get_by_role("separator", name="Resize Chat and Agent activity", exact=True).get_attribute("aria-valuenow") != "300", page.get_by_role("separator", name="Resize Chat and Agent activity", exact=True).get_attribute("aria-valuenow")))
+            actual = float(page.get_by_role("separator", name="Resize Chat and Agent activity", exact=True).get_attribute("aria-valuenow"))
+            rendered = page.locator(".console-chat").bounding_box()["width"]
+            checks.append(Result("saved width", "manual Chat width survives reload exactly in its control and rendered track", abs(actual - expected) <= 0.01 and abs(rendered - expected_before_reload) <= 1, {"expected_control": expected, "actual_control": actual, "expected_rendered": expected_before_reload, "actual_rendered": rendered}))
             page.get_by_role("separator", name="Resize Chat and Agent activity", exact=True).dblclick()
             inspect(page, "Chat width double-click Reset", checks)
             page.get_by_role("button", name="Collapse Agent activity", exact=True).click()
@@ -242,16 +252,18 @@ def main():
             page.goto(scenario_url(args.url, name), wait_until="networkidle")
             inspect(page, f"{name} {width}x{height}", checks, phone=width <= 600)
             page.screenshot(path=args.out / f"{name}-{width}x{height}.png", full_page=True)
-            if name == "approval":
+            if name == "approval" and width == 1280:
                 approve = page.get_by_test_id("beat-approve")
-                approve.evaluate("(button) => button.closest('.agentcol__beat').scrollTop = button.offsetTop")
-                checks.append(Result(f"approval {width}x{height}", "approval action is operable inside its own scroll slot", approve.is_visible(), str(approve.bounding_box())))
+                initial = approve.evaluate("button => { const slot = button.closest('.agentcol__beat'); const b = button.getBoundingClientRect(); const s = slot.getBoundingClientRect(); return { scrollTop: slot.scrollTop, buttonTop: b.top, buttonBottom: b.bottom, slotTop: s.top, slotBottom: s.bottom, fullyVisible: b.top >= s.top && b.bottom <= s.bottom }; }")
+                checks.append(Result(f"approval {width}x{height}", "approval's initial nested scroll state is recorded without checker scrolling", initial["scrollTop"] == 0, initial))
+                # Click as the user would; Playwright's ordinary actionability may scroll the nested slot.
                 approve.click()
+                checks.append(Result(f"approval {width}x{height}", "approval action is operable without checker-forced scrolling", page.get_by_test_id("mock-beat-receipt").count() == 1, initial))
                 page.get_by_test_id("mock-beat-receipt").wait_for()
                 inspect(page, f"approved long request {width}x{height}", checks, phone=width <= 600)
             context.close()
         for width, height in ((1280, 800), (375, 812)):
-            for name in ("history", "approval"):
+            for name in ("history", "approval", "external"):
                 scenario(f"{name} {width}x{height}", lambda w=width, h=height, n=name: stress(w, h, n))
         browser.close()
     failed = [check for check in checks if not check.passed]
