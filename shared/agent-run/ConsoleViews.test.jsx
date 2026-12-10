@@ -27,6 +27,7 @@ vi.mock("../story/useAutoStory.js", async (load) => {
 const viewport = vi.hoisted(() => ({ x: 0, y: 0, zoom: 1 }));
 const rf = vi.hoisted(() => ({ fitView: vi.fn(() => Promise.resolve(true)), setViewport: vi.fn((next) => { Object.assign(viewport, next); return Promise.resolve(true); }), getViewport: () => viewport, getNodes: () => [], remeasure: vi.fn() }));
 const media = vi.hoisted(() => ({ compact: false, reduced: true, short: false, width: 1180 }));
+const flowMoveStart = vi.hoisted(() => ({ current: null }));
 
 vi.mock("@xyflow/react", async (importOriginal) => {
   const actual = await importOriginal();
@@ -35,7 +36,7 @@ vi.mock("@xyflow/react", async (importOriginal) => {
   return {
     Background: () => null, BackgroundVariant: { Dots: "dots" }, Controls: () => <span data-testid="inherited-zoom-controls" />, getBezierPath: actual.getBezierPath, getViewportForBounds: actual.getViewportForBounds,
     Handle: () => null, MarkerType: { ArrowClosed: "arrow" }, Panel: ({ children }) => <div>{children}</div>, Position: { Top: "top", Bottom: "bottom", Left: "left", Right: "right" },
-    ReactFlow: ({ nodes = [], edges = [], nodeTypes, children, onMoveStart }) => <div data-testid="console-topology-mock" onPointerDown={(event) => onMoveStart?.(event)}><div><svg>{children}</svg></div><span data-testid="console-edge-classes">{edges.map((e) => `${e.id}:${e.className}`).join(",")}</span><span data-testid="console-nodes">{nodes.map((n) => `${n.id}:${n.position.x},${n.position.y}:${n.data?.state || "seen"}:${n.data?.sub || ""}:${n.data?.refused ? "refused" : ""}:${n.data?.on ? "selected" : ""}`).join(",")}</span><span data-testid="console-edges">{edges.map((e) => `${e.id}:${e.sourceHandle}>${e.targetHandle}:${e.data?.sag || 0}:${e.className || ""}`).join(",")}</span><span data-testid="console-edge-endpoints">{edges.map((e) => `${e.id}:${e.source}>${e.target}`).join(",")}</span><span data-testid="console-edge-styles">{edges.map((e) => `${e.id}:${e.style["--lane"]}:${e.markerEnd?.color || ""}`).join(",")}</span>{nodes.map((n) => { const Node = nodeTypes[n.type]; return <div key={n.id}><Node data={n.data} /></div>; })}</div>,
+    ReactFlow: ({ nodes = [], edges = [], nodeTypes, children, onMoveStart }) => { flowMoveStart.current = onMoveStart; return <div data-testid="console-topology-mock" onPointerDown={(event) => onMoveStart?.(event)}><div><svg>{children}</svg><span data-testid="console-edge-classes">{edges.map((e) => `${e.id}:${e.className}`).join(",")}</span><span data-testid="console-nodes">{nodes.map((n) => `${n.id}:${n.position.x},${n.position.y}:${n.data?.state || "seen"}:${n.data?.sub || ""}:${n.data?.refused ? "refused" : ""}:${n.data?.on ? "selected" : ""}`).join(",")}</span><span data-testid="console-edges">{edges.map((e) => `${e.id}:${e.sourceHandle}>${e.targetHandle}:${e.data?.sag || 0}:${e.className || ""}`).join(",")}</span><span data-testid="console-edge-endpoints">{edges.map((e) => `${e.id}:${e.source}>${e.target}`).join(",")}</span><span data-testid="console-edge-styles">{edges.map((e) => `${e.id}:${e.style["--lane"]}:${e.markerEnd?.color || ""}`).join(",")}</span>{nodes.map((n) => { const Node = nodeTypes[n.type]; return <div key={n.id}><Node data={n.data} /></div>; })}</div></div>; },
     ReactFlowProvider: provider, useNodesInitialized: () => true, useNodesState: (initial) => useState(initial), useReactFlow: () => rf, useUpdateNodeInternals: () => rf.remeasure,
   };
 });
@@ -89,7 +90,7 @@ function fixture(overrides = {}) {
 beforeEach(() => {
   // A picked prompt types itself unless reduced motion is asked for; these tests read an instant fill (chatControls tests the typing).
   vi.stubGlobal("matchMedia", (query) => ({ matches: /reduced-motion/.test(query), media: query, addEventListener() {}, removeEventListener() {} }));
-  localStorage.clear(); sessionStorage.clear(); media.compact = false; media.phone = false; media.reduced = true; media.width = 1180;
+  localStorage.clear(); sessionStorage.clear(); media.compact = false; media.phone = false; media.reduced = true; media.width = 1180; flowMoveStart.current = null;
   Object.assign(viewport, { x: 0, y: 0, zoom: 1 });
   rf.fitView.mockClear(); rf.setViewport.mockReset(); rf.setViewport.mockImplementation((next) => { Object.assign(viewport, next); return Promise.resolve(true); }); rf.remeasure.mockClear(); rf.getNodes = () => []; rf.getViewport = () => viewport;
   window.history.replaceState(null, "", "/console-test/");
@@ -2176,6 +2177,37 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(before).not.toEqual(viewport);
   });
 
+  test("a programmatic phone fit does not masquerade as a visitor's pan and block reflow fitting", async () => {
+    // React Flow passes no browser event for a zero-duration setViewport. Its
+    // onMoveStart callback is nevertheless fired by the first failed phone fit.
+    media.phone = true;
+    const graph = { nodes: [{ id: "browser" }, { id: "agent" }], edges: [{ id: "ask", source: "browser", target: "agent" }] };
+    const f = fixture({ graph, run: { hops: [], shown: [], live: { shown: [], done: false, playing: false }, runKey: "programmatic-phone-fit" } });
+    const root = screen.getByTestId("topology-canvas");
+    for (const [id, x] of [["browser", 0], ["agent", 300]]) {
+      const node = document.createElement("div"); node.className = "react-flow__node";
+      node.getBoundingClientRect = () => ({ left: x + viewport.x, top: viewport.y, width: 140, height: 70 }); node.title = id; root.append(node);
+    }
+    const pane = document.createElement("div"); pane.className = "react-flow";
+    Object.defineProperties(pane, { clientWidth: { value: 305 }, clientHeight: { value: 284 } }); pane.getBoundingClientRect = () => ({ left: 0, top: 0 }); root.append(pane);
+    Object.defineProperties(root, { clientWidth: { value: 305 }, clientHeight: { value: 296 } }); root.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    await waitFor(() => expect(rf.setViewport).toHaveBeenCalledOnce());
+    expect(flowMoveStart.current).toBeTypeOf("function");
+    act(() => { flowMoveStart.current(undefined, viewport); });
+    rf.setViewport.mockClear();
+    await act(async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); });
+    // This is the new graph's automatic supplied fit, disabled by the old pan latch.
+    expect(rf.setViewport).toHaveBeenCalled();
+    rf.setViewport.mockClear();
+    fireEvent.pointerDown(screen.getByTestId("console-topology-mock"));
+    Object.assign(viewport, { x: 39, y: 17, zoom: 1 });
+    const first = { n: 1, from: "browser", to: "agent", verdict: "ok", title: "Ask" };
+    f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, hops: [first], shown: [first], live: { ...f.run.live, shown: [first] } }} />);
+    await act(async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); });
+    expect(rf.setViewport).not.toHaveBeenCalled();
+    expect(viewport).toEqual({ x: 39, y: 17, zoom: 1 });
+  });
+
   test("a later future hop on the same actor pair invalidates an already completed route fit", async () => {
     const fit = vi.fn(() => Promise.resolve(true));
     const remeasure = vi.fn();
@@ -2373,6 +2405,36 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(root.dataset.fit).toBe("false");
     expect(flow.setViewport).toHaveBeenCalledTimes(1);
     expect(flow.setViewport.mock.calls[0][0].zoom).toBeGreaterThanOrEqual(0.85);
+    root.remove();
+  });
+
+  test("an unfitted supplied phone centres its contained actors, not oversized routes", async () => {
+    const root = document.createElement("div");
+    Object.defineProperties(root, { clientWidth: { value: 305 }, clientHeight: { value: 296 } });
+    root.getBoundingClientRect = () => ({ left: 0, top: 0, width: 305, height: 296 });
+    const pane = document.createElement("div"); pane.className = "react-flow";
+    Object.defineProperties(pane, { clientWidth: { value: 305 }, clientHeight: { value: 296 } });
+    pane.getBoundingClientRect = () => ({ left: 0, top: 0, width: 305, height: 296 }); root.append(pane);
+    const initial = { x: 0, y: 0, zoom: 1 };
+    const boxes = [[0, 0], [155, 0], [0, 108], [155, 108]];
+    for (const [x, y] of boxes) {
+      const node = document.createElement("div"); node.className = "react-flow__node";
+      const name = document.createElement("span"); name.className = "tp-node__name"; name.style.fontSize = "13px"; name.textContent = "Actor"; node.append(name);
+      node.getBoundingClientRect = () => ({ left: x * initial.zoom + initial.x, top: y * initial.zoom + initial.y, width: 140, height: 70 }); root.append(node);
+    }
+    const route = document.createElementNS("http://www.w3.org/2000/svg", "path"); route.classList.add("react-flow__edge-path");
+    route.getBBox = () => ({ x: -10, y: 10, width: 320, height: 190 }); root.append(route);
+    const flow = { getViewport: () => initial, setViewport: vi.fn((next) => { Object.assign(initial, next); return Promise.resolve(true); }) };
+    expect(await compactSuppliedGraph(flow, root, { shrink: true })).toBe(false);
+    expect(root.dataset.fit).toBe("false");
+    expect(initial.x).toBe(5);
+    for (const [x, y] of boxes) {
+      expect(x + initial.x).toBeGreaterThanOrEqual(0);
+      expect(x + 140 + initial.x).toBeLessThanOrEqual(305);
+      expect(y + initial.y).toBeGreaterThanOrEqual(0);
+      expect(y + 70 + initial.y).toBeLessThanOrEqual(296);
+    }
+    expect(initial.zoom).toBe(1);
     root.remove();
   });
 

@@ -680,7 +680,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView
       {fitRoutes && !offCanvas && <div className="console-flow-guide">{legend}{controls}</div>}
       <PassportActions.Provider value={actions}>
         <ReactFlow zoomOnScroll={false} preventScrolling={false} nodes={nodes} edges={edges} onNodesChange={onNodesChange} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView={!fitRoutes} fitViewOptions={FIT} nodesConnectable={false} nodesFocusable={false}
-          onNodeClick={(_, n) => setOpen((o) => (o === n.id ? null : n.id))} onPaneClick={() => setOpen(null)} onMoveStart={fitRoutes ? () => { manualViewport.current = true; } : undefined} proOptions={{ hideAttribution: true }} minZoom={fitRoutes ? (suppliedGraph ? 0.2 : phone ? CONSOLE_FIT_ZOOM : 0.2) : 0.3}>
+          onNodeClick={(_, n) => setOpen((o) => (o === n.id ? null : n.id))} onPaneClick={() => setOpen(null)} onMoveStart={fitRoutes ? (event) => { /* Programmatic zero-duration fits have no DOM event; do not mistake one for a visitor's pan. */ if (event) manualViewport.current = true; } : undefined} proOptions={{ hideAttribution: true }} minZoom={fitRoutes ? (suppliedGraph ? 0.2 : phone ? CONSOLE_FIT_ZOOM : 0.2) : 0.3}>
           <Background variant={BackgroundVariant.Dots} gap={18} />
           {!fitRoutes && <>
             <Controls showInteractive={false} fitViewOptions={FIT} />
@@ -888,8 +888,11 @@ function suppliedViewport(flow, root, shrink = false) {
     // A complete readable route fit is impossible in this short canvas. Prefer
     // the readable actor window; nothing below may report that as a complete fit.
     const all = boxes.filter((box) => !box.actor || box.width <= width && box.height <= height);
-    const x = Math.min(...all.map((b) => b.x)), y = Math.min(...all.map((b) => b.y));
-    const rect = { x, y, width: Math.max(...all.map((b) => b.x + b.width)) - x, height: Math.max(...all.map((b) => b.y + b.height)) - y };
+    // The route can be wider than the readable actor grid. Centering every label
+    // and arc in that case pushes contained actors beyond the canvas edge.
+    const extent = all.some((box) => box.actor) ? all.filter((box) => box.actor) : all;
+    const x = Math.min(...extent.map((b) => b.x)), y = Math.min(...extent.map((b) => b.y));
+    const rect = { x, y, width: Math.max(...extent.map((b) => b.x + b.width)) - x, height: Math.max(...extent.map((b) => b.y + b.height)) - y };
     // React Flow's default minimum zoom (0.5) can reject a getViewportForBounds result below it.
     // Compute the tiny-canvas fallback at the same zoom this component also exposes through minZoom.
     const minZoom = 0.2;

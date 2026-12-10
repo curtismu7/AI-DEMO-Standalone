@@ -404,7 +404,9 @@
   .console-view [data-flow="console"] .agentcol__head { padding: 4px 12px; }
   .console-view [data-flow="console"] .agentcol__who { font-size: 0.8125rem; }
   .console-view [data-flow="console"] .agentcol__dock { border-top-width: 0; }
-  .console-diagram__canvas { overflow: hidden; }
+  /* React Flow clips its own actor plane. The outer canvas must not also clip
+     the phone guide rendered just below it by TopologyView. */
+  .console-diagram__canvas { overflow: visible; }
   .console-view [data-flow="console"] .agentcol__compose { padding: 8px 12px; }
   .console-view [data-flow="console"] .agentcol__foot { padding: 8px 12px; }
   .console-category-select { padding-top: 6px; }
