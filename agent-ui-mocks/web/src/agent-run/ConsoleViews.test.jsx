@@ -9,7 +9,7 @@ import { AgentSlot } from "./AgentSlot";
 import AgentColumn from "./AgentColumn";
 import AgentRunLayout from "./AgentRunLayout";
 import ShellBar from "../top-menu/ShellBar";
-import TopologyView, { compactConsoleLayout, compactRouteClear, compactSuppliedGraph, consoleLegend, consoleRoute, diagramCaption, fitConsoleRoutes, graphWithRunHops, phoneLabelAt, topologyForConsole, ConsoleRouteFit } from "./TopologyView";
+import TopologyView, { compactConsoleLayout, compactRouteClear, compactSuppliedGraph, consoleLegend, consoleRoute, diagramCaption, fitConsoleRoutes, graphWithRunHops, phoneLabelAt, PHONE_LABELS, topologyForConsole, ConsoleRouteFit } from "./TopologyView";
 import { tokensOf } from "./tokenChain";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -649,7 +649,7 @@ describe("Console route placement", () => {
     expect(first).toBeUndefined();
     expect(second).toBeUndefined();
     expect(phoneLabelAt(steps[1], steps, true, true)).toBeUndefined();
-    expect(phoneLabelAt(steps[0], steps, false, true)).toEqual({ x: 286, y: 74 });
+    expect(phoneLabelAt(steps[0], steps, false, true)).toEqual({ x: 208, y: 108 });
     expect(phoneLabelAt(steps[0], steps)).toBeUndefined();
   });
 
@@ -659,21 +659,21 @@ describe("Console route placement", () => {
     expect(consoleRoute(reply, true, [reply], true)).toEqual({ s: "l", t: "r", straight: true });
     const ordinary = [{ n: 1, kind: "request", from: "agent", to: "browser" }, reply];
     expect(consoleRoute(reply, true, ordinary, true)).toEqual({ s: "l", t: "r", straight: true }); // Existing named route ordering wins.
-    expect(consoleRoute(reply, true, [reply], true, true)).toEqual({ s: "t", t: "t", sag: 68 });
-    expect(consoleRoute(signIn, true, [signIn], true, true)).toEqual({ s: "l", t: "l", sag: 72 });
+    expect(consoleRoute(reply, true, [reply], true, true)).toEqual({ s: "l", t: "r", straight: true });
+    expect(consoleRoute(signIn, true, [signIn], true, true)).toEqual({ s: "l", t: "l", sag: 20 });
     // Canonical already had these named routes; the flag adds the phone detours, not a new generic map.
     const named = [
-      { hop: { n: 3, kind: "poppy-session-call", from: "agent", to: "api" }, route: { s: "r", t: "r", sag: 16 } },
+      { hop: { n: 3, kind: "poppy-session-call", from: "agent", to: "api" }, route: { s: "r", t: "r", sag: 16 }, poppyRoute: { s: "r", t: "r", sag: 10 } },
       { hop: { n: 4, kind: "par", from: "agent", to: "idp" }, route: { s: "l", t: "r", straight: true } },
     ];
-    for (const { hop, route } of named) {
+    for (const { hop, route, poppyRoute = route } of named) {
       expect(consoleRoute(hop, true, [hop], true)).toEqual(route);
-      expect(consoleRoute(hop, true, [hop], true, true)).toEqual(route);
+      expect(consoleRoute(hop, true, [hop], true, true)).toEqual(poppyRoute);
     }
-    expect(consoleRoute(reply, true, [reply, signIn], true, true)).toEqual({ s: "t", t: "t", sag: 68 });
+    expect(consoleRoute(reply, true, [reply, signIn], true, true)).toEqual({ s: "l", t: "r", straight: true });
     expect(consoleRoute(ordinary[1], true, ordinary, true)).toEqual({ s: "l", t: "r", straight: true });
-    expect(consoleRoute(ordinary[1], true, ordinary, true, true)).toEqual({ s: "t", t: "t", sag: 68 });
-    expect(consoleRoute(signIn, true, [reply, signIn], true, true)).toEqual({ s: "l", t: "l", sag: 72 });
+    expect(consoleRoute(ordinary[1], true, ordinary, true, true)).toEqual({ s: "l", t: "r", straight: true });
+    expect(consoleRoute(signIn, true, [reply, signIn], true, true)).toEqual({ s: "l", t: "l", sag: 20 });
     const generic = [
       { n: 1, kind: "request", from: "agent", to: "api" },
       { n: 2, kind: "response", from: "api", to: "agent" },
@@ -708,11 +708,11 @@ describe("Console route placement", () => {
     cleanup();
     fixture({ run, poppyFlow: true });
     expect(screen.getAllByTestId("dk-label-h3")[0]).toHaveTextContent("Answer");
-    expect(phoneLabelAt(steps[2], steps, false, true)).toEqual({ x: 130, y: -58 });
+    expect(phoneLabelAt(steps[2], steps, false, true)).toEqual({ x: 60, y: 82 });
     expect(screen.getByRole("button", { name: "You: show details" })).toBeInTheDocument();
     expect(screen.getByTestId("tp-node-agent")).toHaveAttribute("data-role", "Poppy · your agent");
-    expect(screen.getByTestId("console-edges").textContent).toContain("h2:s-l>t-l:72");
-    expect(screen.getByTestId("console-edges").textContent).toContain("h3:s-t>t-t:68");
+    expect(screen.getByTestId("console-edges").textContent).toContain("h2:s-l>t-l:20");
+    expect(screen.getByTestId("console-edges").textContent).toContain("h3:s-l>t-r");
   });
 
   test("a desktop contract keeps the whole teaching intro compact, left aligned and independent of API height", () => {
@@ -755,6 +755,113 @@ describe("Console route placement", () => {
 });
 
 describe("Console flow, details and adjustable working widths", () => {
+  const readableRoot = (width, height) => {
+    const root = document.createElement("div");
+    Object.defineProperties(root, { clientWidth: { value: width }, clientHeight: { value: height } });
+    root.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    return root;
+  };
+
+  test("Poppy's revealed route fitting keeps actor names readable", async () => {
+    const root = readableRoot(1354, 240);
+    root.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    rf.getViewport = () => ({ x: 0, y: 0, zoom: 1.3 });
+    for (const [x, y, width] of [[0, 0, 150], [300, 0, 150], [225, 170, 150], [600, 0, 181.5]]) {
+      const node = document.createElement("div"); node.className = "react-flow__node";
+      node.getBoundingClientRect = () => ({ left: x * 1.3, top: y * 1.3, width: width * 1.3, height: 56 * 1.3 }); root.append(node);
+    }
+    const labelName = document.createElement("span"); labelName.className = "tp-node__name"; labelName.textContent = "Personal agent";
+    root.querySelector(".react-flow__node").append(labelName);
+    const computedStyle = window.getComputedStyle;
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, ...args) => element === labelName ? { fontSize: "14px" } : computedStyle(element, ...args));
+    const route = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    route.classList.add("react-flow__edge-path");
+    route.getBBox = () => ({ x: 0, y: -44, width: 750, height: 271 }); root.append(route);
+    // This is the actual generic-route fitting entry point reached when Poppy replaces
+    // its neutral supplied graph with run hops. readable is its opt-in contract.
+    expect(await fitConsoleRoutes(rf, root, { expectedPaths: 1, readable: true })).toBe(true);
+    const fitted = rf.setViewport.mock.calls.at(-1)[0];
+    expect(fitted.zoom).toBeGreaterThanOrEqual(10 / 14); // The actual actor-name floor wins over the preferred 0.85.
+    expect(fitted.zoom).toBeLessThan(1.3);
+  root.remove();
+  });
+
+  test("Poppy's readable live fit keeps phone captions and overlay controls inside their own canvas", async () => {
+    const root = readableRoot(320, 200);
+    const parent = document.createElement("div");
+    parent.append(root);
+    document.body.append(parent);
+    const fitControl = document.createElement("div"); fitControl.className = "react-flow__controls";
+    fitControl.getBoundingClientRect = () => ({ left: 12, top: 164, right: 44, bottom: 196, width: 32, height: 32 });
+    parent.append(fitControl);
+    for (const [className, rect] of [
+      ["console-flow-legend", { left: 0, top: 200, right: 190, bottom: 237.6875, width: 190, height: 37.6875 }],
+      ["tp-reset-panel", { left: 205.15625, top: 208, right: 312, bottom: 234.84375, width: 106.84375, height: 26.84375 }],
+    ]) {
+      const control = document.createElement("div"); control.className = className;
+      control.getBoundingClientRect = () => rect; parent.append(control);
+    }
+    // Exact browser-derived graph-space geometry, not an invented route node.
+    rf.getViewport = () => ({ x: 0, y: 0, zoom: 1.3 });
+    const bounds = [[0, 0, 128, 49.5], [140, 0, 128, 67.75], [140, 150, 128, 65.75], [0, 150, 128, 49.5]];
+    const captions = Object.values(PHONE_LABELS).map(({ x, y }, i) => {
+      const [width, height] = [[36.28125, 22.25], [66.734375, 22.25], [44, 22.25], [54.9375, 22.25], [50.03125, 22.25], [80.265625, 22.25], [64.59375, 24.25]][i];
+      return [x - width / 2, y - height / 2, width, height];
+    });
+    for (const [className, boxes] of [["react-flow__node", bounds], ["dk-label", captions]]) for (const [x, y, width, height] of boxes) {
+      const node = document.createElement("div"); node.className = className;
+      node.getBoundingClientRect = () => ({ left: x * 1.3, top: y * 1.3, width: width * 1.3, height: height * 1.3 }); root.append(node);
+    }
+    const labelName = document.createElement("span"); labelName.className = "tp-node__name"; labelName.textContent = "Personal agent";
+    root.querySelector(".react-flow__node").append(labelName);
+    const computedStyle = window.getComputedStyle;
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, ...args) => element === labelName ? { fontSize: "13px" } : computedStyle(element, ...args));
+    const routes = [
+      [128, 24.75, 13, 9.125], [267, 33.875, 10.515625, 149], [128, 33.875, 13, 140.875],
+      [-20, 24.75, 20, 150], [64, 33.875, 77, 116.125], [267, 33.875, 16.515625, 149], [128, 24.75, 13, 9.125],
+    ];
+    for (const [x, y, width, height] of routes) {
+      const route = document.createElementNS("http://www.w3.org/2000/svg", "path"); route.classList.add("react-flow__edge-path");
+      route.getBBox = () => ({ x, y, width, height }); root.append(route);
+    }
+    expect(await fitConsoleRoutes(rf, root, { expectedPaths: routes.length, readable: true })).toBe(true);
+    const fitted = rf.setViewport.mock.calls.at(-1)[0];
+    expect(fitted.zoom).toBeGreaterThanOrEqual(10 / 13);
+    expect(fitted.zoom * 13).toBeGreaterThanOrEqual(10);
+    for (const [x, y, width, height] of [...bounds, ...captions, ...routes]) {
+      expect(x * fitted.zoom + fitted.x).toBeGreaterThanOrEqual(0);
+      expect((x + width) * fitted.zoom + fitted.x).toBeLessThanOrEqual(320);
+      expect(y * fitted.zoom + fitted.y).toBeGreaterThanOrEqual(0);
+      expect((y + height) * fitted.zoom + fitted.y).toBeLessThanOrEqual(200);
+    }
+    // Exercise the real in-canvas reservation, not just root containment: dropping
+    // the controls selector must make this geometry assertion fail.
+    const control = fitControl.getBoundingClientRect();
+    for (const [x, y, width, height] of [...bounds, ...captions]) {
+      const box = { left: x * fitted.zoom + fitted.x, right: (x + width) * fitted.zoom + fitted.x, top: y * fitted.zoom + fitted.y, bottom: (y + height) * fitted.zoom + fitted.y };
+      expect(box.left >= control.right || box.right <= control.left || box.top >= control.bottom || box.bottom <= control.top).toBe(true);
+    }
+    root.remove(); parent.remove();
+  });
+
+  test("Poppy rejects a fit that would clip rather than shrinking below the actor font floor", async () => {
+    const root = readableRoot(320, 200);
+    const parent = document.createElement("div"); parent.append(root); document.body.append(parent);
+    rf.getViewport = () => ({ x: 0, y: 0, zoom: 1.3 });
+    const node = document.createElement("div"); node.className = "react-flow__node";
+    node.getBoundingClientRect = () => ({ left: 0, top: 0, width: 128 * 1.3, height: 49.5 * 1.3 }); root.append(node);
+    const label = document.createElement("div"); label.className = "dk-label";
+    label.getBoundingClientRect = () => ({ left: 0, top: 0, width: 320 * 1.3, height: 400 * 1.3 }); root.append(label);
+    const name = document.createElement("span"); name.className = "tp-node__name"; node.append(name);
+    const computedStyle = window.getComputedStyle;
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, ...args) => element === name ? { fontSize: "13px" } : computedStyle(element, ...args));
+    const route = document.createElementNS("http://www.w3.org/2000/svg", "path"); route.classList.add("react-flow__edge-path");
+    route.getBBox = () => ({ x: 0, y: 0, width: 320, height: 400 }); root.append(route);
+    expect(await fitConsoleRoutes(rf, root, { expectedPaths: 1, readable: true })).toBe(false);
+    expect(rf.setViewport).not.toHaveBeenCalled();
+    parent.remove();
+  });
+
   test("Poppy's approved request-flow geometry requires the opt-in; defaults stay balanced", () => {
     const cast = ["browser", "agent", "idp", "api"];
     expect(compactConsoleLayout(cast, false, false, true)).toEqual({
@@ -1213,9 +1320,9 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(screen.getByTestId("console-nodes")).toHaveTextContent("agent:140,0");
     expect(screen.getByTestId("console-nodes")).toHaveTextContent("idp:0,150");
     expect(screen.getByTestId("console-nodes")).toHaveTextContent("api:140,150");
-    expect(screen.getByTestId("console-edges")).toHaveTextContent("h2:s-r>t-r:16");
-    expect(screen.getByTestId("console-edges")).toHaveTextContent("h6:s-r>t-r:24");
-    expect(screen.getByTestId("console-edges")).toHaveTextContent("h7:s-t>t-t:68");
+    expect(screen.getByTestId("console-edges")).toHaveTextContent("h2:s-r>t-r:10");
+    expect(screen.getByTestId("console-edges")).toHaveTextContent("h6:s-r>t-r:16");
+    expect(screen.getByTestId("console-edges")).toHaveTextContent("h7:s-l>t-r");
     expect(screen.queryByTestId("inherited-zoom-controls")).toBeNull();
     expect(screen.getAllByRole("button", { name: "Fit View" })).toHaveLength(1);
     const geometry = compactConsoleLayout(["browser", "agent", "idp", "api"], true, true, true);
@@ -1231,6 +1338,7 @@ describe("Console flow, details and adjustable working widths", () => {
         expect(compactRouteClear(route, at(hop.from), at(hop.to), { width: 140, height: 58.25 }, actors), `${hop.kind} must miss every phone actor`).toBe(true);
       }
     }
+    expect(phoneLabelAt(steps[2], steps, false, true)).toEqual({ x: 124, y: 108 });
     // The full seven-route loop above rejects route interiors crossing any actor, including
     // unrelated cards and bent endpoints that bounding-box-only fitting would miss.
     const atTablet = (name) => ({ ...tablet[name], width: 150, height: 58.25 });

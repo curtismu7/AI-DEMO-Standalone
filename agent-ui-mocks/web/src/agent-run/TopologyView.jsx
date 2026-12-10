@@ -176,13 +176,15 @@ export function consoleLegend(hops) {
 // A phone has room for its seven short captions between the actors. Keep each hop's label
 // in a clear graph-space corridor; the arrows themselves still use their own SVG geometry.
 export const PHONE_LABELS = {
-  prompt: { x: 130, y: -24 },
-  "poppy-discovery": { x: 286, y: 74 },
-  par: { x: 120, y: 118 },
-  "redirect-sign-in": { x: 28, y: 84 },
-  "code-exchange": { x: 28, y: 118 },
-  "poppy-session-call": { x: 294, y: 104 },
-  "agent-reply": { x: 130, y: -58 },
+  // Three middle rows fit beside the compact routes, without crossing
+  // the token exchange or asking the phone fit to shrink below 10px.
+  prompt: { x: 134, y: -12 },
+  "poppy-discovery": { x: 208, y: 108 },
+  par: { x: 124, y: 108 },
+  "redirect-sign-in": { x: 28, y: 108 },
+  "code-exchange": { x: 38, y: 136 },
+  "poppy-session-call": { x: 200, y: 136 },
+  "agent-reply": { x: 60, y: 82 },
 };
 
 // Only a unique known Poppy hop gets a reserved corridor. A repeated operation or supplied graph
@@ -199,14 +201,15 @@ export function consoleRoute(hop, compact, steps = [], phone = false, poppyFlow 
     // actors, never from top to bottom through the Personal agent. Distinct detours preserve calls.
     if (pair === "agent>api" && ["poppy-discovery", "poppy-session-call"].includes(kind)) {
       const earlier = steps.filter((step) => step.n < hop.n && `${step.from}>${step.to}` === pair && ["poppy-discovery", "poppy-session-call"].includes(step.kind)).length;
-      return { s: "r", t: "r", sag: (phone ? 16 : 60) + earlier * (phone ? 8 : 32) };
+      return { s: "r", t: "r", sag: (phone && poppyFlow ? 10 : phone ? 16 : 60) + earlier * (phone && poppyFlow ? 6 : phone ? 8 : 32) };
     }
     // Adjacent compact actors are closer than a generic cubic's bend. Straight horizontal
     // arrows keep Ask and Answer above the cards; issuer traffic enters from the sides
     // instead of approaching Company API from an unrelated top handle.
     if (pair === "browser>agent" && kind === "prompt") return { s: "r", t: "l", straight: true };
-    if (pair === "agent>browser" && kind === "agent-reply" && poppyFlow && phone) return { s: "t", t: "t", sag: 68 };
-    if (pair === "browser>idp" && kind === "redirect-sign-in" && poppyFlow && phone) return { s: "l", t: "l", sag: 72 };
+    // Poppy's issuer operations keep a short left-side corridor rather than
+    // cutting diagonally through unrelated middle-row captions.
+    if (pair === "browser>idp" && kind === "redirect-sign-in" && poppyFlow && phone) return { s: "l", t: "l", sag: 20 };
     if (pair === "agent>browser" && kind === "agent-reply") return { s: "l", t: "r", straight: true };
     if (pair === "agent>idp" && kind === "par") return { s: "l", t: "r", straight: true };
     if (pair === "agent>idp" && kind === "code-exchange") return { s: "l", t: "t", straight: true };
@@ -323,7 +326,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
       }
       // A later fit (actors joined the run) animates from where the viewport is; only the first fit is instant.
       if (!(options.duration > 0)) await flow.fitView({ padding: 0.12, duration: 0, maxZoom: 1, minZoom: CONSOLE_FIT_ZOOM });
-      const fitted = await fitConsoleRoutes(flow, canvasRoot.current, { minZoom: CONSOLE_FIT_ZOOM, ...options, expectedPaths, isCurrent });
+      const fitted = await fitConsoleRoutes(flow, canvasRoot.current, { minZoom: CONSOLE_FIT_ZOOM, ...options, expectedPaths, isCurrent, readable: poppyFlow });
       if (canvasRoot.current && isCurrent()) canvasRoot.current.dataset.fit = String(fitted);
       return fitted;
     })();
@@ -616,6 +619,15 @@ export async function fitConsoleRoutes(flow, root, options = {}) {
       const current = JSON.stringify(geometry);
       if (current === snapshot) {
         const control = root.querySelector(".tp-reset-panel")?.getBoundingClientRect();
+        if (options.readable) {
+          // An opted-in neutral Poppy graph and its live hops must use the same readable
+          // fit. suppliedViewport measures the actual actors/captions and reserves every
+          // overlay, rather than shrinking the live graph behind large generic insets.
+          const readable = suppliedViewport(flow, root, false, true);
+          if (!readable.viewport) return false;
+          await flow.setViewport(readable.viewport, { duration: options.duration ?? 0 });
+          return Boolean(readable.fits) && !(options.isCurrent && !options.isCurrent());
+        }
         const { viewport, fits = true } = routeViewport(flow, root, geometry, { ...options, control });
         if (!viewport) return false;
         await flow.setViewport(viewport, { duration: options.duration ?? 0 });
@@ -630,7 +642,7 @@ export async function fitConsoleRoutes(flow, root, options = {}) {
 
 // A canvas the visitor drags taller than its default may draw the graph larger; unset (and at the default) a fit stays at most 1:1.
 
-function suppliedViewport(flow, root, shrink = false) {
+function suppliedViewport(flow, root, shrink = false, readableZoomFloor = false) {
   if (!root || !root.clientWidth || !root.clientHeight) return {};
   const rootRect = root.getBoundingClientRect();
   const { x, y, zoom } = flow.getViewport();
@@ -650,20 +662,27 @@ function suppliedViewport(flow, root, shrink = false) {
   // painted surfaces, so they take no part in the control-overlap tests below. getBBox is already graph geometry.
   const routes = [...root.querySelectorAll(".react-flow__edge-path")].map(pathGeometry).filter((b) => b && (b.width || b.height));
   const width = root.clientWidth;
-  const height = root.clientHeight - compass;
+  // The phone legend and Reset sit outside this canvas; do not deduct another
+  // compass strip from Poppy's live fit. Its in-canvas Fit control is measured above.
+  const height = root.clientHeight - (readableZoomFloor ? 0 : compass);
   // A small overlay control is not a graph actor: preserve the actual actor font
   // instead of subtracting compass margins from every edge as well.
   const textFonts = [...root.querySelectorAll(".react-flow__node .tp-node__name, .react-flow__node .tp-node__sub, .dk-label")]
     .filter((text) => text.textContent.trim()).map((text) => Number.parseFloat(getComputedStyle(text).fontSize)).filter(Number.isFinite);
   // The 0.85 aesthetic floor is not a readable-text floor. Every visible actor
-  // description and route caption must also paint at the required 13px.
-  const fitFloor = Math.max(0.85, ...textFonts.map((font) => 13 / font));
+  // description and route caption in a supplied graph must paint at 13px. Poppy's
+  // opt-in live graph instead keeps its measured actor names at at least 10px.
+  const actorFont = Math.min(...[...root.querySelectorAll(".react-flow__node .tp-node__name")]
+    .filter((text) => text.textContent.trim()).map((text) => Number.parseFloat(getComputedStyle(text).fontSize)).filter(Number.isFinite), 14);
+  const fitFloor = readableZoomFloor ? 10 / actorFont : Math.max(0.85, ...textFonts.map((font) => 13 / font));
   const fitExtent = (extent) => {
   const minX = Math.min(...extent.map((box) => box.x));
   const maxX = Math.max(...extent.map((box) => box.x + box.width));
   const minY = Math.min(...extent.map((box) => box.y));
   const maxY = Math.max(...extent.map((box) => box.y + box.height));
-  const scaleX = (width - compass * 2) / Math.max(1, maxX - minX);
+  // Poppy reserves the real controls above; the ordinary supplied fit keeps its
+  // extra horizontal compass allowance. Do not reserve that allowance twice.
+  const scaleX = (width - (readableZoomFloor ? 0 : compass * 2)) / Math.max(1, maxX - minX);
   const scaleY = height / Math.max(1, maxY - minY);
   let nextZoom = Math.max(fitFloor, Math.min(1, scaleX, scaleY));
   let xOffset = (width - (maxX - minX) * nextZoom) / 2 - minX * nextZoom;
