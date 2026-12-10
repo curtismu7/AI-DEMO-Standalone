@@ -310,13 +310,19 @@ export function graphWithRunHops(graph, hops) {
   return { ...graph, edges: joined, runRouteFallback: false };
 }
 
-function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges = false, fitRoutes = false, poppyFlow = false, explain = null }) {
+function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges = false, fitRoutes = false, poppyFlow = false, explain = null, runKey = 0 }) {
   const [open, setOpen] = useState(null);
   const suppliedGraph = Boolean(graph);
   const flow = useReactFlow();
   const canvasRoot = useRef(null);
   const fitSequence = useRef(0);
   const routeCount = useRef(0);
+  const manualViewport = useRef(false);
+  const viewportRun = useRef(runKey);
+  if (viewportRun.current !== runKey) {
+    viewportRun.current = runKey;
+    manualViewport.current = false;
+  }
   const routeKey = useRef("");
   const fittedRouteKey = useRef("");
   const canvasSize = useRef("");
@@ -347,6 +353,9 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
     canvasSize.current = `${canvasRoot.current?.clientWidth || 0}x${canvasRoot.current?.clientHeight || 0}`;
     const isCurrent = () => sequence === fitSequence.current && key === routeKey.current && expectedPaths === routeCount.current;
     return (async () => {
+      // A later revealed route must not undo a visitor-driven pan, regardless of
+      // motion preference. Only Fit View, Reset, or a new run resumes fitting.
+      if (manualViewport.current && !options.fitExplicit) return false;
       if (suppliedGraph) {
         const fitted = await compactSuppliedGraph(flow, canvasRoot.current, { ...options, isCurrent, shrink: true });
         if (!fitted && !reflow && phone && isCurrent()) setReflow(true);
@@ -589,9 +598,11 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
   const pick = useCallback((item) => onSelect?.(item.hop?.n), [onSelect]);
   const pickIfRevealed = (item) => onSelect && seenSet.has(item.hop?.n) && pick(item);
   const offCanvas = fitRoutes && phone;
+  const fitViewExplicit = () => { manualViewport.current = false; fit({ ...FIT, duration: 0, fitExplicit: true }); };
+  const resetExplicit = () => { manualViewport.current = false; resetPositions(); };
 
   const legend = <details className="console-flow-legend"><summary>How to read this request flow</summary><div aria-label="Request flow legend">{consoleLegend(shown.filter((hop) => hop.from !== hop.to && hop.verdict !== "skip")).map((item) => <span key={item.id} data-kind={item.id}>{item.label}</span>)}</div></details>;
-  const controls = <span className="tp-reset-panel console-flow-reset"><button type="button" className="react-flow__controls-button react-flow__controls-fitview" title="Fit View" aria-label="Fit View" onClick={() => fitView(FIT)}><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 30"><path d="M3.692 4.63c0-.53.4-.938.939-.938h5.215V0H4.708C2.13 0 0 2.054 0 4.63v5.216h3.692V4.631zM27.354 0h-5.2v3.692h5.17c.53 0 .984.4.984.939v5.215H32V4.631A4.624 4.624 0 0027.354 0zm.954 24.83c0 .532-.4.94-.939.94h-5.215v3.768h5.215c2.577 0 4.631-2.13 4.631-4.707v-5.139h-3.692v5.139zm-23.677.94c-.531 0-.939-.4-.939-.94v-5.138H0v5.139c0 2.577 2.13 4.707 4.708 4.707h5.138V25.77H4.631z" /></svg></button><button type="button" className="tp-reset" onClick={resetPositions}>Reset positions</button></span>;
+  const controls = <span className="tp-reset-panel console-flow-reset" data-fit-control><button type="button" className="react-flow__controls-button react-flow__controls-fitview" title="Fit View" aria-label="Fit View" onClick={fitViewExplicit}><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 30"><path d="M3.692 4.63c0-.53.4-.938.939-.938h5.215V0H4.708C2.13 0 0 2.054 0 4.63v5.216h3.692V4.631zM27.354 0h-5.2v3.692h5.17c.53 0 .984.4.984.939v5.215H32V4.631A4.624 4.624 0 0027.354 0zm.954 24.83c0 .532-.4.94-.939.94h-5.215v3.768h5.215c2.577 0 4.631-2.13 4.631-4.707v-5.139h-3.692v5.139zm-23.677.94c-.531 0-.939-.4-.939-.94v-5.138H0v5.139c0 2.577 2.13 4.707 4.708 4.707h5.138V25.77H4.631z" /></svg></button><button type="button" className="tp-reset" onClick={resetExplicit}>Reset positions</button></span>;
 
   return (
     <>
@@ -599,7 +610,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
       {fitRoutes && !offCanvas && <div className="console-flow-guide">{legend}{controls}</div>}
       <PassportActions.Provider value={actions}>
         <ReactFlow zoomOnScroll={false} preventScrolling={false} nodes={nodes} edges={edges} onNodesChange={onNodesChange} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView={!fitRoutes} fitViewOptions={FIT} nodesConnectable={false} nodesFocusable={false}
-          onNodeClick={(_, n) => setOpen((o) => (o === n.id ? null : n.id))} onPaneClick={() => setOpen(null)} proOptions={{ hideAttribution: true }} minZoom={fitRoutes ? (suppliedGraph ? 0.2 : phone ? CONSOLE_FIT_ZOOM : 0.2) : 0.3}>
+          onNodeClick={(_, n) => setOpen((o) => (o === n.id ? null : n.id))} onPaneClick={() => setOpen(null)} onMoveStart={fitRoutes ? () => { manualViewport.current = true; } : undefined} proOptions={{ hideAttribution: true }} minZoom={fitRoutes ? (suppliedGraph ? 0.2 : phone ? CONSOLE_FIT_ZOOM : 0.2) : 0.3}>
           <Background variant={BackgroundVariant.Dots} gap={18} />
           {!fitRoutes && <>
             <Controls showInteractive={false} fitViewOptions={FIT} />
@@ -1058,5 +1069,5 @@ export function centerCompactPaths(positions, hops) {
 
 export default function TopologyView({ runKey = 0, ...props }) {
   if (!props.hops.length && !props.graph?.nodes?.length) return <p className="empty-state" data-testid="topology-empty">Run a use case to draw who talks to whom.</p>;
-  return <ReactFlowProvider key={runKey}><Canvas {...props} onSelect={props.hops.length ? props.onSelect : undefined} /></ReactFlowProvider>;
+  return <ReactFlowProvider key={runKey}><Canvas {...props} runKey={runKey} onSelect={props.hops.length ? props.onSelect : undefined} /></ReactFlowProvider>;
 }
