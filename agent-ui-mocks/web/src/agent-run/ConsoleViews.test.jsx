@@ -417,7 +417,7 @@ describe("Console optional props, held runs and neutral actors", () => {
   });
 
   test("the ordinary transition keeps the existing balanced phone arrangement", () => {
-    expect(compactConsoleLayout(["app", "as1", "as2", "mcp"], true, true, false, 313)).toEqual({ app: { x: 0, y: 0 }, as1: { x: 163, y: 0 }, as2: { x: 163, y: 60 }, mcp: { x: 0, y: 60 } });
+    expect(compactConsoleLayout(["app", "as1", "as2", "mcp"], true, true, false, 313)).toEqual({ app: { x: 0, y: 0 }, as1: { x: 163, y: 0 }, as2: { x: 163, y: 96 }, mcp: { x: 0, y: 96 } });
   });
 
   test("the diagram retains its supplied actors in the resizable canvas before a run", () => {
@@ -2565,5 +2565,18 @@ describe("Console audit fixes", () => {
     expect(reset.closest(".tp-reset-panel")).toHaveClass("console-flow-reset");
     expect(phoneCss()).toMatch(/\.console-flow-legend, \.console-flow-reset \{[^}]*top: 100%;/);
     expect(phoneCss()).toMatch(/\.console-diagram__canvas \{ margin-bottom: \d+px;/);
+  });
+});
+
+describe("Console audit fixes: review follow-up", () => {
+  test("phone rows are far enough apart for a card with a two-line subtitle", () => {
+    const four = compactConsoleLayout(["a", "b", "c", "d"], true, true, false, 289);
+    expect(new Set(Object.values(four).map((p) => p.y))).toEqual(new Set([0, 96]));
+    expect(compactConsoleLayout(["a", "b", "c", "d"], true, false, false, 700).c.y).toBe(60);
+  });
+
+  test("five or six actors get the narrow cards even when the lab asks for the Poppy flow", () => {
+    const src = readFileSync(join(process.cwd(), "src/agent-run/TopologyView.jsx"), "utf8");
+    expect(src).not.toMatch(/!poppyFlow && \(g\.nodes\.length/);
   });
 });
