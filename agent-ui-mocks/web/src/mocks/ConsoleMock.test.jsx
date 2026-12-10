@@ -174,7 +174,8 @@ describe("recorded Console request wiring", () => {
     expect(INITIAL_GRAPH.edges.map((edge) => [edge.source, edge.target])).toEqual(groupConsoleRoutes(UC1_RUN).map(({ h }) => [h.from, h.to]));
     expect(graphWithRunHops(INITIAL_GRAPH, []).edges.every((edge) => edge.pending)).toBe(true);
     expect(document.querySelectorAll(".tp-edge--now, .tp-edge--deny")).toHaveLength(0);
-    expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "240px" });
+    // The supplied graph's measured route bounds are 260px, not the unconfigured 240px default.
+    expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "260px" });
     expect(screen.queryByTestId("console-progress-status")).toBeNull();
     expect(screen.queryByTestId("console-refusal")).toBeNull();
     expect(screen.getByTestId("tokens-empty")).toHaveTextContent("No token has been carried yet");

@@ -205,9 +205,15 @@
 [data-flow="console"] > .agentcol-fold > button, [data-flow="console"] > .agentcol-away > button { max-width: 100%; min-height: 44px; }
 [data-flow="console"] > .agentcol-away > button { writing-mode: horizontal-tb; }
 .console-view [data-flow="console"] .agentcol__body { flex: 1 1 min(10rem, 20%); min-height: 0; overflow-anchor: none; }
-.console-view [data-flow="console"] .agentcol__body:has(.starters) { display: none; }
+/* The empty Chat greets in place; its supporting explanation yields to the first-viewport prompt. */
+.console-view [data-flow="console"] .agentcol__body:has(.starters) { flex: 0 0 auto; min-height: 0; }
 .console-view [data-flow="console"] .agentcol__scroll { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; padding: 10px 12px; overflow-y: auto; }
-.console-view [data-flow="console"] .agentcol__scroll > .starters { margin: auto; }
+.console-view [data-flow="console"] .agentcol__scroll:has(> .starters) { min-height: 0; }
+.console-view [data-flow="console"] .agentcol__scroll > .starters { margin: 0; padding: 0; text-align: left; }
+.console-view [data-flow="console"] .agentcol__scroll > .starters > .avatar,
+.console-view [data-flow="console"] .agentcol__scroll > .starters .step-num,
+.console-view [data-flow="console"] .agentcol__scroll > .starters > p { display: none; }
+.console-view [data-flow="console"] .agentcol__scroll > .starters .starters__title { margin: 0; font-size: var(--fs-2, 1rem); line-height: 1.4; }
 .console-view [data-flow="console"] .agentcol__scroll > .turns { margin: auto 0; }
 .console-view [data-flow="console"] .turn { gap: 14px; }
 .console-view [data-flow="console"] .turn__you, .console-view [data-flow="console"] .turn__agent { display: block; }
@@ -411,6 +417,14 @@
   .console-view .console-chat > .ca-slot { flex: 1 1 0; min-height: 0; }
   .console-view .console-chat > .ca-slot > [data-flow="console"] { flex: 1 1 0; height: auto; min-height: 0; overflow: hidden; }
   .console-view .console-chat > .ca-slot > [data-flow="console"] .agentcol:not(.agentcol--floating):not(.agentcol--window) { height: 100%; min-height: 0; }
+  /* Reserve the padded transcript row in the flex parent too: tall approvals scroll
+     inside their dock instead of covering the 76px Conversation content allowance. */
+  .console-view .console-chat [data-flow="console"] .agentcol__body { min-height: 96px; }
+  .console-view .console-chat [data-flow="console"] .agentcol__scroll { min-height: 96px; }
+  .console-view .console-chat [data-flow="console"] .agentcol__dock { max-height: var(--console-dock-height, none); overflow-y: auto; overscroll-behavior: contain; }
+  .console-view .console-chat [data-flow="console"] .agentcol__beat, .console-view .console-chat [data-flow="console"] .agentcol__panel { flex: 0 0 auto; min-height: 44px; max-height: none; overflow-y: visible; }
+  .console-view .console-chat [data-flow="console"] .agentcol__compose { flex-shrink: 0; }
+  .console-view .console-chat [data-flow="console"] .agentcol__jump { position: sticky; bottom: 0; z-index: 1; }
 }
 /* Actor surfaces stay opaque in every theme; luminous page text on a pale lane fill is unreadable. */
 @media (prefers-color-scheme: dark) {
@@ -452,6 +466,8 @@
   .console-step { min-height: 36px; min-width: 54px; }
   .console-view [data-flow="console"] .turn__body { max-width: 96%; }
   .console-view .console-chat__hint { display: none; }
+  .console-view [data-flow="console"] .agentcol__scroll:has(> .starters) { padding: 4px 12px; }
+  .console-view [data-flow="console"] .agentcol__scroll > .starters .starters__title { font-size: var(--fs-sm, 0.8125rem); line-height: 1.3; }
 }
 /* The caller's brand never bypasses the shared header's responsive guard. */
 /* A phone canvas is too small to carry its own controls: the legend and Reset positions sit just under it (owner, 2026-12-10). */
