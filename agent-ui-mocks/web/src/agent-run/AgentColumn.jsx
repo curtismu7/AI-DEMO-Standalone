@@ -152,7 +152,8 @@ function Composer({ composer, turns, inputRef, beatOpen = false, blockedReason =
   const shown = composer.value !== undefined ? composer.value : own;
   const previousPreset = useRef(null);
   const typing = useRef(null);
-  const stopTyping = () => { clearTimeout(typing.current); typing.current = null; };
+  const typingGeneration = useRef(0);
+  const stopTyping = () => { typingGeneration.current += 1; clearTimeout(typing.current); typing.current = null; };
   useEffect(() => {
     // Releasing Console's pending request also cancels its already filled pick. The picked
     // timer must not restart as an ordinary picker fill when the preset context disappears.
@@ -188,7 +189,11 @@ function Composer({ composer, turns, inputRef, beatOpen = false, blockedReason =
         setPicked(null);
         const step = Math.max(1, Math.ceil(value.length / TYPE_TICKS));
         let typed = 0;
+        const generation = typingGeneration.current;
         const tick = () => {
+          // A tick already on the stack must not re-arm after input, history,
+          // reset or leaving Console cancels this fill.
+          if (generation !== typingGeneration.current) return;
           typed = Math.min(value.length, typed + step);
           setText(value.slice(0, typed));
           if (typed < value.length) typing.current = setTimeout(tick, TYPE_TICK_MS);
@@ -244,6 +249,7 @@ function Composer({ composer, turns, inputRef, beatOpen = false, blockedReason =
     }
     if (e.key === "ArrowUp" && history.length) {
       e.preventDefault();
+      stopTyping(); pickerCancel.current?.(); setPicked(null); preset?.cancel?.();
       const next = pos == null ? history.length - 1 : Math.max(0, pos - 1);
       if (pos == null) draft.current = text;
       setPos(next); setText(history[next]);
