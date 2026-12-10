@@ -551,6 +551,22 @@ describe("Topology calls", () => {
     expect(await screen.findByTestId("json-request")).toHaveTextContent("limited");
   });
 
+  test("a within-agent reply note does not add a network actor to the native Console", () => {
+    const external = UC1_RUN.filter((hop) => hop.from !== hop.to);
+    render(<TopologyView hops={UC1_RUN} shown={UC1_RUN} fitRoutes futureEdges JsonView={JsonView} />);
+    expect(screen.getAllByTestId(/^tp-node-/)).toHaveLength(6);
+    expect(screen.queryByTestId("tp-node-agent")).toBeNull();
+    // Ordinary Details retains its actor and its within-agent passport evidence.
+    cleanup();
+    render(<TopologyView hops={UC1_RUN} shown={UC1_RUN} JsonView={JsonView} />);
+    expect(screen.getByTestId("tp-node-agent")).toBeInTheDocument();
+    expect(screen.getAllByTestId(/^tp-node-/)).toHaveLength(7);
+    // An externally connected actor is never filtered away with the self-note.
+    cleanup();
+    render(<TopologyView hops={[...external, { ...UC1_RUN.at(-1), from: "agent", to: "mcp" }]} shown={UC1_RUN} fitRoutes futureEdges JsonView={JsonView} />);
+    expect(screen.getByTestId("tp-node-agent")).toBeInTheDocument();
+  });
+
   test("an explicit graph keeps the run hop evidence attached to its edges", async () => {
     const calls = [
       { ...UC1_RUN[0], n: 1, from: "browser", to: "agent", title: "Outgoing check", request: { body: { grant: "limited" } } },
@@ -755,11 +771,15 @@ describe("5. the copy button", () => {
   test("it clears its timer when it goes away", async () => {
     vi.useFakeTimers();
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: () => Promise.resolve() } });
+    // The button's own timer, not a count of every pending one: a stray timer from an earlier test made the count flaky in CI.
+    const set = vi.spyOn(globalThis, "setTimeout"), clear = vi.spyOn(globalThis, "clearTimeout");
     const { unmount } = render(<CopyButton text="x" />);
     await act(async () => { fireEvent.click(screen.getByTestId("copy-btn")); });
-    expect(vi.getTimerCount()).toBe(1); // the Copied -> Copy timer is pending
+    const own = set.mock.calls.findIndex(([, delay]) => delay === 1500);
+    expect(own).toBeGreaterThanOrEqual(0); // the Copied -> Copy timer is pending
     unmount();
-    expect(vi.getTimerCount()).toBe(0); // and it is cleared with the button
+    expect(clear).toHaveBeenCalledWith(set.mock.results[own].value); // and it is cleared with the button
+    set.mockRestore(); clear.mockRestore();
   });
   test("the button on a reply copies that reply's words and nothing else", async () => {
     const write = vi.fn(() => Promise.resolve());
@@ -1912,9 +1932,14 @@ describe("the Console route fit keeps a small diagram large (the Reset control's
   };
   test("a 1500 x 179 canvas with its Reset control fits a two-actor diagram at a readable zoom, never the 0.2 floor", async () => {
     const written = [];
-    const flow = { getViewport: () => ({ x: 0, y: 0, zoom: 1 }), setViewport: async (viewport) => { written.push(viewport); } };
-    const fitted = await fitConsoleRoutes(flow, fakeCanvas(1500, 179), { expectedPaths: 1, minZoom: 0.2 });
-    expect(fitted).toBe(true);
-    expect(written.at(-1).zoom).toBeGreaterThan(0.5);
+    vi.useFakeTimers();
+    try {
+      const current = { x: 0, y: 0, zoom: 1 };
+      const flow = { getViewport: () => current, setViewport: async (viewport) => { Object.assign(current, viewport); written.push(viewport); } };
+      const fitting = fitConsoleRoutes(flow, fakeCanvas(1500, 179), { expectedPaths: 1, minZoom: 0.2 });
+      await vi.advanceTimersByTimeAsync(50);
+      expect(await fitting).toBe(true);
+      expect(written.at(-1).zoom).toBeGreaterThan(0.5);
+    } finally { vi.useRealTimers(); }
   });
 });
