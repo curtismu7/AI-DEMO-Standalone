@@ -1,4 +1,4 @@
-// scripts/check-agent-standard.mjs: criteria 24 to 27, one passing and one failing fixture lab per check.
+// scripts/check-agent-standard.mjs: criteria 24 to 29, fixture labs for each check including Console-first.
 // The passing lab copies the kits from this checkout's shared/ (so it is always the current version).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -83,6 +83,47 @@ test('no agent kit: 24-26 are N/A, 27 still checked', () => {
   const r = res(lab(({ dir, app }) => { fs.rmSync(path.join(dir, 'web/src/agent-run'), { recursive: true }); app(() => ''); }));
   for (const c of ['24', '25', '26']) assert.equal(r.criteria[c].status, 'N/A');
   assert.equal(r.criteria['27'].status, 'PASS');
+});
+
+test('29.console: an agent lab passes with kit ConsoleViews and fails without Console, with ConsumerViews, or beside it', () => {
+  const consoleApp = 'import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nexport default () => <ConsoleViews />;\n';
+  const passing = res(lab(({ app }) => app(() => consoleApp)));
+  assert.equal(status(passing, '29.console'), 'PASS');
+  assert.match(rows(passing, '29.console')[0].msg, /renders the vendored kit ConsoleViews/);
+  assert.equal(rows(passing, '29.console')[0].where, 'web/src/App.jsx:2');
+
+  const noConsole = res(lab());
+  assert.equal(status(noConsole, '29.console'), 'FAIL');
+  assert.match(rows(noConsole, '29.console')[0].msg, /does not render/);
+
+  const consumer = 'import ConsumerViews from "./agent-run/ConsumerViews.jsx";\nexport default () => <ConsumerViews />;\n';
+  const consumerOnly = res(lab(({ app }) => app(() => consumer)));
+  assert.equal(status(consumerOnly, '29.console'), 'FAIL');
+  assert.equal(rows(consumerOnly, '29.console')[0].where, 'web/src/App.jsx:2');
+  const besideConsole = res(lab(({ app }) => app(() => 'import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nimport ConsumerViews from "./agent-run/ConsumerViews.jsx";\nexport default () => <><ConsoleViews /><ConsumerViews /></>;\n')));
+  assert.equal(status(besideConsole, '29.console'), 'FAIL');
+  assert.match(rows(besideConsole, '29.console')[0].msg, /must not render/);
+});
+
+test('29.console: N/A without the agent kit; unresolved, edited, local or non-rendered wrappers cannot pass', () => {
+  const noKit = res(lab(({ dir, app }) => { fs.rmSync(path.join(dir, 'web/src/agent-run'), { recursive: true }); app(() => ''); }));
+  assert.equal(noKit.criteria['29'].status, 'N/A');
+  assert.equal(status(noKit, '29.console'), 'N/A');
+  assert.equal(rows(GOOD, '29.console')[0].status, 'FAIL');
+
+  for (const [label, text] of [
+    ['commented', '// import ConsoleViews from "./agent-run/ConsoleViews.jsx";\n/* <ConsoleViews /> */\nexport default () => null;\n'],
+    ['string', 'import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nconst example = "<ConsoleViews />";\nexport default () => null;\n'],
+    ['local', 'import ConsoleViews from "./ConsoleViews.jsx";\nexport default () => <ConsoleViews />;\n'],
+  ]) {
+    const r = res(lab(({ app, w }) => { if (label === 'local') w('web/src/ConsoleViews.jsx', 'export default () => null;\n'); app(() => text); }));
+    assert.equal(status(r, '29.console'), 'FAIL', label);
+  }
+  const edited = res(lab(({ app, w }) => {
+    w('web/src/agent-run/ConsoleViews.jsx', 'export default () => null;\n');
+    app(() => 'import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nexport default () => <ConsoleViews />;\n');
+  }));
+  assert.equal(status(edited, '29.console'), 'FAIL');
 });
 
 test('no TopMenu: 27 is N/A; no web/src: skipped', () => {
@@ -375,7 +416,10 @@ test('main: advisory exits 0, --enforce and the enforced list exit 1, --require-
   fs.writeFileSync(list, '# none\n');
   assert.equal(main(['--lab', bad, '--enforced', list], log), 0);
   assert.equal(main(['--lab', bad, '--enforce'], log), 1);
-  assert.equal(main(['--lab', GOOD.dir, '--enforce'], log), 0);
+  assert.equal(main(['--lab', GOOD.dir, '--enforced', list], log), 0, '29.console is advisory by default');
+  assert.equal(main(['--lab', GOOD.dir, '--enforce'], log), 1, '--enforce holds a ConsoleViews-only failure');
+  const consoleGood = lab(({ app }) => app((a) => `${a}\nimport ConsoleViews from "./agent-run/ConsoleViews.jsx";\nexport const Console = () => <ConsoleViews />;\n`));
+  assert.equal(main(['--lab', consoleGood, '--enforce'], log), 0);
   fs.writeFileSync(list, 'bad-LAB\n');
   assert.equal(main(['--root', TMP, '--lab', 'bad-LAB', '--enforced', list], log), 1);
   fs.writeFileSync(list, 'not-here-LAB\n');
