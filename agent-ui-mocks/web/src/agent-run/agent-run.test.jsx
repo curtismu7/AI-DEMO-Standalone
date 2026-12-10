@@ -83,13 +83,17 @@ describe("AgentColumn", () => {
     fireEvent.click(screen.getByRole("button", { name: "Array prompt" }));
     expect(pick).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId("starters")).toBeNull();
-    render(<AgentColumn agent={agent} starter={<>{createPortal(<><h2>{STARTUP_GREETING}</h2><button onClick={pick}>Portal prompt</button></>, host)}</>} turns={[]} />);
-    fireEvent.click(within(host).getByRole("button", { name: "Portal prompt" }));
+    rerender(<AgentColumn agent={agent} starter={createPortal(<button onClick={pick}>Direct portal prompt</button>, host)} turns={[]} />);
+    fireEvent.click(within(host).getByRole("button", { name: "Direct portal prompt" }));
     expect(pick).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId("starters")).toBeNull();
+    rerender(<AgentColumn agent={agent} starter={<>{createPortal(<><h2>{STARTUP_GREETING}</h2><button onClick={pick}>Portal prompt</button></>, host)}</>} turns={[]} />);
+    fireEvent.click(within(host).getByRole("button", { name: "Portal prompt" }));
+    expect(pick).toHaveBeenCalledTimes(3);
     expect(screen.queryByTestId("starters")).toBeNull();
     rerender(<AgentColumn agent={agent} starter={new Set([<h2 key="greeting">{STARTUP_GREETING}</h2>, <button key="prompt" onClick={pick}>Iterable prompt</button>])} turns={[]} />);
     fireEvent.click(screen.getByRole("button", { name: "Iterable prompt" }));
-    expect(pick).toHaveBeenCalledTimes(3);
+    expect(pick).toHaveBeenCalledTimes(4);
     expect(screen.queryByTestId("starters")).toBeNull();
     host.remove();
   });
@@ -645,7 +649,7 @@ describe("Topology calls", () => {
     const graph = graphWithRunHops({ nodes: [{ id: "app", label: "ID-JAG Runner (this app)", group: "app" }, { id: "as1", label: "PingFederate · IdP", group: "as1" }], edges: [{ source: "app", target: "as1" }] }, calls);
     expect(graph.nodes.map((node) => node.id)).toEqual(["app", "as1", "bff", "idp"]);
     expect(graph.nodes[0]).toEqual({ id: "app", label: "ID-JAG Runner (this app)", group: "app" });
-    expect(graph.edges.map((edge) => edge.hop?.n)).toEqual([1, 2, 3, 4]);
+    expect(graph.edges.map((edge) => edge.hop?.n)).toEqual(["default-0", 1, 2, 3, 4]);
     expect(graph.edges.at(-1).hop.verdict).toBe("deny");
   });
   test("an unmatched actor is added for evidence instead of hiding its route", () => {

@@ -757,7 +757,7 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
       <div className="agentcol__body">
         <div className="agentcol__scroll" ref={box} role="region" aria-label="Conversation, scrollable" tabIndex={0} onScroll={onScroll} data-testid="conversation">
           {start ? (
-            !starter || (Object.getPrototypeOf(Object(starter)) === Object.prototype && !isValidElement(starter)) ? (
+            !starter || (Object.getPrototypeOf(Object(starter)) === Object.prototype && !isValidElement(starter) && starter.$$typeof !== Symbol.for("react.portal")) ? (
               <div className="starters" data-testid="starters">
                 <Mark big />
                 <h2 className="starters__title"><span className="step-num" aria-hidden="true">1</span>{starter?.greeting === false ? starter.title : STARTUP_GREETING}</h2>
