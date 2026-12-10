@@ -437,15 +437,21 @@ describe("Console optional props, held runs and neutral actors", () => {
   test("an unconfigured idle or Reset diagram uses one compact 60px actor row, without changing supplied or run sizing", () => {
     fixture({ run: fixtureRun({ hops: [], shown: [] }) });
     expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "60px" });
-    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "60");
+    // There is no actor canvas to resize: do not expose a keyboard control whose minimum is 160px.
+    expect(screen.queryByRole("separator", { name: "Diagram height" })).toBeNull();
+    expect(document.querySelector(".console-diagram__resize")).toHaveAttribute("aria-hidden", "true");
+    expect(document.querySelector(".console-diagram__resize")).not.toHaveAttribute("tabindex");
+    expect(document.querySelector(".console-diagram__resize")).not.toHaveAttribute("aria-valuenow");
     expect(screen.queryByRole("button", { name: /show details/ })).toBeNull();
     expect(screen.getByTestId("console-diagram-canvas")).toContainElement(screen.getByTestId("console-empty-run"));
     cleanup();
     fixture({ graph: { nodes: [{ id: "agent", label: "Travel agent" }], edges: [] }, run: fixtureRun({ hops: [], shown: [] }) });
     expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "240px" });
+    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuemin", "160");
     cleanup();
     fixture({ run: fixtureRun() });
     expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "240px" });
+    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuemin", "160");
   });
 
   test("a supplied graph draws its neutral default before a run, after Start over and across mode changes", () => {
@@ -877,9 +883,9 @@ describe("Console flow, details and adjustable working widths", () => {
     fixture({ graph, run: fixtureRun({ hops: repeated, shown: repeated }) });
     expect(screen.getByTestId("console-edges").textContent.split(",").filter(Boolean)).toHaveLength(2);
     expect(screen.getAllByTestId(/^dk-label-/)).toHaveLength(2);
-    expect(screen.getByTestId("dk-label-hdefault-0")).toHaveTextContent("Tool call · steps 1, 3, 5, 7, 9, 11, 13, 15, 17");
-    expect(screen.getByTestId("dk-label-hdefault-1")).toHaveTextContent("Tool result · steps 2, 4, 6, 8, 10, 12, 14, 16, 18");
-    expect(screen.getByTestId("console-trace-18")).toBeInTheDocument();
+    expect(screen.getByTestId("dk-label-hdefault-0")).toHaveTextContent("Tool call · 9 calls · steps 1, 3, 5, 7, 9, 11, 13, 15, 17");
+    expect(screen.getByTestId("dk-label-hdefault-1")).toHaveTextContent("Tool result · 9 responses · steps 2, 4, 6, 8, 10, 12, 14, 16, 18");
+    for (const hop of repeated) expect(screen.getByTestId(`console-trace-${hop.n}`)).toHaveTextContent(hop.title);
     expect(screen.getByRole("button", { name: "Teaching server: show details" })).toBeInTheDocument();
   });
 
@@ -961,6 +967,48 @@ describe("Console flow, details and adjustable working widths", () => {
     media.compact = true; media.phone = true;
     f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, selected: null }} />);
     expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("Static 1 / Static 2 / Static 3 · steps 1, 2, 3");
+  });
+
+  test("a partially revealed intact supplied group captions only its revealed operations", () => {
+    const calls = [1, 2, 3].map((n) => ({ n, from: "app", to: "as1", title: `Matching record ${n}`, verdict: "ok" }));
+    const graph = { nodes: [{ id: "app", label: "The protocol app" }, { id: "as1", label: "Enterprise issuer" }], edges: calls.map((hop) => ({ id: `request-${hop.n}`, source: "app", target: "as1", label: `Static ${hop.n}`, sourceHandle: "s-l", targetHandle: "t-r", sag: 70 + hop.n })) };
+    const f = fixture({ graph, run: fixtureRun({ hops: calls, shown: calls.slice(0, 2) }) });
+    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("Static 1 / Static 2 · steps 1, 2");
+    expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("Static 3");
+    expect(screen.getByTestId("console-edges").textContent).toContain("request-1:s-l>t-r:71");
+    f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, shown: calls.slice(0, 1), live: { ...f.run.live, shown: calls.slice(0, 1) } }} />);
+    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("Static 1 · step 1");
+    expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("Static 2");
+    expect(screen.getByTestId("console-edges").textContent).toContain("request-1:s-l>t-r:71");
+    f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, shown: calls.slice(0, 2), live: { ...f.run.live, shown: calls.slice(0, 2) } }} />);
+    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("Static 1 / Static 2 · steps 1, 2");
+    expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("Static 3");
+    expect(screen.getByTestId("console-edges").textContent).toContain("request-1:s-l>t-r:71");
+  });
+
+  test("a large narrative supplied group summarizes revealed operations instead of growing a clipped caption", () => {
+    const calls = Array.from({ length: 18 }, (_, i) => ({ n: i + 1, from: "client", to: "authorization-server", title: `Narrative operation ${i + 1}`, verdict: i === 2 ? "deny" : "ok" }));
+    const graph = {
+      nodes: [{ id: "client", label: "CIMD client" }, { id: "authorization-server", label: "Teaching authorization server" }],
+      edges: calls.map((hop) => ({ id: `request-${hop.n}`, source: "client", target: "authorization-server", label: `Static operation ${hop.n}` })),
+    };
+    const f = fixture({ graph, run: fixtureRun({ hops: calls, shown: calls.slice(0, 2) }) });
+    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("2 operations · steps 1, 2");
+    expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("Static operation");
+    expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("18 operations");
+    for (const hop of calls.slice(0, 2)) expect(screen.getByTestId(`console-trace-${hop.n}`)).toBeInTheDocument();
+    f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, shown: calls, live: { ...f.run.live, shown: calls } }} />);
+    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("18 operations · steps 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18");
+    expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("Static operation");
+    for (const hop of calls) expect(screen.getByTestId(`console-trace-${hop.n}`)).toBeInTheDocument();
+  });
+
+  test("one or two revealed same-kind supplied operations retain their accurate call count", () => {
+    const calls = [1, 2, 3].map((n) => ({ n, kind: "request", from: "agent", to: "mcp", title: `Matching record ${n}`, verdict: "ok" }));
+    const graph = { nodes: [{ id: "agent", label: "Agent" }, { id: "mcp", label: "Server" }], edges: calls.map((hop) => ({ id: `request-${hop.n}`, source: "agent", target: "mcp", label: "tools/list" })) };
+    fixture({ graph, run: fixtureRun({ hops: calls, shown: calls.slice(0, 1) }) });
+    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("tools/list · 1 call · step 1");
+    expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent(/3 calls|steps 1, 2, 3/);
   });
 
   test("an unmatched run route is retained beside the supplied actor names instead of disappearing", () => {
@@ -2378,6 +2426,11 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(screen.getByTestId("console-progress-status")).toHaveAttribute("data-state", "running");
     expect(screen.getByTestId("console-progress-status")).toHaveTextContent("Overall run: In progress");
     expect(screen.queryByTestId("console-refusal")).toBeNull();
+    cleanup();
+    const waiting = { ...hopsToCheck[1], verdict: "held", title: "Approval required" };
+    fixture({ run: fixtureRun({ hops: [hopsToCheck[0], waiting], shown: [hopsToCheck[0], waiting], live: { shown: [hopsToCheck[0], waiting], done: false, playing: false, held: true } }) });
+    expect(screen.getByTestId("console-progress-status")).toHaveAttribute("data-state", "held");
+    expect(screen.getByTestId("console-progress-status")).toHaveTextContent("Overall run: Waiting for approval");
     cleanup();
     fixture({ run: fixtureRun({ hops: hopsToCheck, shown: hopsToCheck, decision: { outcome: "DENY" } }) });
     expect(screen.getByTestId("console-progress-status")).toHaveAttribute("data-state", "refused");

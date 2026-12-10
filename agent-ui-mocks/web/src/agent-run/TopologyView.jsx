@@ -508,14 +508,25 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
     const revealedHops = (groupHops || [h]).filter((hop) => seenSet.has(hop.n));
     const shownHops = revealedHops.filter((hop) => !futureEdges || !supplied?.pending);
     const repeated = groupHops?.length > 1;
-    const captions = [...new Set((groupSupplied || shownHops).map((entry) => groupSupplied ? entry.supplied.label ?? diagramCaption(entry.h, shortHopLabels) : diagramCaption(entry, shortHopLabels)).filter(Boolean))];
+    const revealedSupplied = (groupSupplied || []).filter((entry) => shownHops.some((hop) => hop.n === entry.h.n));
+    // An intact static group can span several revealed calls. Its future captions are not evidence:
+    // select only the revealed supplied records, preserving their static operation wording.
+    const captions = [...new Set((groupSupplied ? revealedSupplied : shownHops).map((entry) => groupSupplied ? entry.supplied.label ?? diagramCaption(entry.h, shortHopLabels) : diagramCaption(entry, shortHopLabels)).filter(Boolean))];
     // Numeric placeholders represent still-pending supplied geometry, not revealed operations.
     // Ignore their captions when a partially or wholly unmatched run retains only that geometry.
-    const groupHasSuppliedLabels = Boolean(groupSupplied?.some((entry) => entry.supplied.label && (!entry.supplied.pending || !String(entry.h.n).startsWith("default-"))));
+    const groupHasSuppliedLabels = revealedSupplied.some((entry) => entry.supplied.label && !String(entry.h.n).startsWith("default-"));
     const operationHops = shownHops.filter((hop) => !String(hop.n).startsWith("default-"));
-    const commonKind = operationHops.length > 2 && new Set(operationHops.map((hop) => hop.kind)).size === 1;
-    const summary = captions.length === 1 && commonKind && operationHops[0].kind === "request" ? `${operationHops.length} calls` : captions.length === 1 && commonKind && operationHops[0].kind === "response" ? `${operationHops.length} responses` : captions.join(" / ");
-    const text = !hops.length ? "" : groupSupplied ? `${groupHasSuppliedLabels ? captions.join(" / ") : summary}${operationHops.length ? ` · steps ${operationHops.map((hop) => hop.n).join(", ")}` : ""}` : supplied && !supplied.evidenceOnly ? supplied.label ?? (shownHops.length ? diagramCaption(h, shortHopLabels) : "") : !shownHops.length ? "" : repeated ? `${summary} · steps ${shownHops.map((hop) => hop.n).join(", ")}` : fitRoutes ? diagramCaption(h, shortHopLabels) : `${h.n}. ${h.title}`;
+    const commonKind = operationHops.length > 0 && operationHops.every((hop) => hop.kind) && new Set(operationHops.map((hop) => hop.kind)).size === 1;
+    const labelShared = revealedSupplied.length > 0 && revealedSupplied.every((entry) => entry.supplied.label && entry.supplied.label === captions[0]);
+    const countKind = operationHops[0]?.kind === "response" ? "response" : labelShared ? "call" : "request";
+    const count = `${operationHops.length} ${countKind}${operationHops.length === 1 ? "" : "s"}`;
+    const summary = captions.length === 1 && commonKind && ["request", "response"].includes(operationHops[0].kind) ? count : captions.join(" / ");
+    const stepLabel = `step${operationHops.length === 1 ? "" : "s"} ${operationHops.map((hop) => hop.n).join(", ")}`;
+    const narrativeSummary = `${operationHops.length} operation${operationHops.length === 1 ? "" : "s"} · ${stepLabel}`;
+    // Four different narrative titles are a tall list of evidence, not a legible route caption.
+    // Keep every title in Activity; shorter groups and shared API operation labels retain their wording.
+    const groupedText = !commonKind && groupHops?.length >= 4 ? narrativeSummary : `${commonKind && ["request", "response"].includes(operationHops[0].kind) && captions.length === 1 && labelShared ? `${captions[0]} · ${count}` : groupHasSuppliedLabels ? captions.join(" / ") : summary}${operationHops.length ? ` · ${stepLabel}` : ""}`;
+    const text = !hops.length ? "" : groupSupplied ? groupedText : supplied && !supplied.evidenceOnly ? supplied.label ?? (shownHops.length ? diagramCaption(h, shortHopLabels) : "") : !shownHops.length ? "" : repeated && operationHops.length > 1 ? `${captions.length === 1 && commonKind && operationHops[0].kind === "request" ? `${operationHops.length} calls` : captions.length === 1 && commonKind && operationHops[0].kind === "response" ? `${operationHops.length} responses` : captions.join(" / ")} · steps ${operationHops.map((hop) => hop.n).join(", ")}` : fitRoutes ? diagramCaption(revealedHops[0] || h, shortHopLabels) : `${h.n}. ${h.title}`;
     const visualHop = shownHops.find((hop) => ["deny", "error"].includes(hop.verdict)) || shownHops.find((hop) => ["held", "obligation"].includes(hop.verdict)) || (shownHops.length ? shownHops[0] : { ...h, verdict: undefined });
     const sag = supplied?.sag ?? routes[k].sag;
     return { id: edges[k].id, hop: h, text, source: edges[k].source, target: edges[k].target, sourceHandle: edges[k].sourceHandle, targetHandle: edges[k].targetHandle, sag, active: (!futureEdges || revealedHops.length > 0) && (groupHops || [h]).some((hop) => nowN === hop.n), dim: futureEdges && !revealedHops.length, style: { "--lane": fitRoutes ? consoleStroke(visualHop, compact) : stepStroke(visualHop) }, at: phone && fitRoutes && !repeated ? phoneLabelAt(h, steps, hasSuppliedPositions, poppyFlow) : undefined, prefer: sag ? 0 : i < steps.length ? isReply(steps, i) ? 16 : hasReply(steps, i) ? -16 : 0 : 0 };
