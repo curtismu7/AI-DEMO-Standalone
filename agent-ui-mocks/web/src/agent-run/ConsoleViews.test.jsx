@@ -15,6 +15,7 @@ import { tokensOf } from "./tokenChain";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { STARTUP_GREETING } from "./startupGreeting";
 
 vi.mock("../story/useAutoStory.js", async (load) => {
   const mod = await load();
@@ -112,6 +113,31 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     fireEvent.click(screen.getByRole("button", { name: "Console view" }));
     expect(screen.queryByText("Console test")).toBeNull();
     expect(screen.getAllByTestId("shell-bar")).toHaveLength(1);
+  });
+
+  test("the empty Console chat greets, resets its draft with the existing handler and keeps Details' explanation", async () => {
+    const clear = vi.fn();
+    function Chat() {
+      const [draft, setDraft] = useState("");
+      const [messages, setMessages] = useState([]);
+      const starter = { title: "Task-specific fixture", blurb: "Keep this educational explanation." };
+      return <ConsoleViews labId="/greeting-console/" prompts={prompts} agent={<AgentColumn agent={{ name: "Console agent" }} turns={messages} starter={starter} composer={{ kind: "chat", value: draft, onChange: setDraft, onSubmit: () => { setMessages([{ id: 1, you: draft, text: "Unchanged answer" }]); setDraft(""); } }} />} shellBar={{ brand: { mark: "CT", name: "Greeting Console" }, onReset: () => { clear(); setMessages([]); } }} layoutProps={{ onStartOver: () => { clear(); setMessages([]); }, evidence: <aside>Evidence</aside> }} details={(slot) => <main>{slot}</main>} run={{ hops: [], shown: [], mode: "mock", JsonView: Json }} />;
+    }
+    render(<Chat />);
+    expect(screen.getByTestId("starters")).toHaveTextContent(STARTUP_GREETING);
+    expect(screen.getByTestId("starters")).toHaveTextContent("Keep this educational explanation.");
+    const consoleCss = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
+    expect(consoleCss).toContain(".console-view [data-flow=\"console\"] .agentcol__body:has(.starters) { flex: 0 0 auto; min-height: 0; }");
+    expect(consoleCss).toContain(".console-view [data-flow=\"console\"] .agentcol__scroll:has(> .starters) { min-height: 0; }");
+    fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "Where is my order?" } });
+    fireEvent.click(screen.getByTestId("composer-send"));
+    expect(screen.queryByTestId("starters")).toBeNull();
+    expect(screen.getByTestId("turn-answer-text")).toHaveTextContent("Unchanged answer");
+    fireEvent.click(screen.getByTestId("reset"));
+    await waitFor(() => expect(clear).toHaveBeenCalled());
+    expect(screen.getByTestId("starters")).toHaveTextContent(STARTUP_GREETING);
+    fireEvent.click(screen.getByTestId("extra-view-switch"));
+    expect(screen.getByTestId("starters")).toHaveTextContent("Keep this educational explanation.");
   });
 
   test("Console opens first, query overrides it, and the last view is remembered per lab", () => {
