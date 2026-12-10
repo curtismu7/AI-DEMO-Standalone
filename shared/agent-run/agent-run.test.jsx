@@ -572,6 +572,31 @@ describe("Topology calls", () => {
     const graph = graphWithRunHops({ nodes: [{ id: "x" }, { id: "y" }], edges: [{ id: "legacy", source: "x", target: "y", hop: supplied }] }, []);
     expect(graph.edges[0].hop).toBe(supplied);
   });
+  test("an unmatched hop replaces static routes with every run record and retains actor descriptions", () => {
+    const calls = [1, 2, 3, 4].map((n) => ({ n, from: "app", to: "as1", title: `Recorded ${n}`, verdict: n === 4 ? "deny" : "ok" }));
+    const graph = graphWithRunHops({ nodes: [{ id: "app", label: "Supplied app", sub: ["Its own role"] }, { id: "as1", label: "Supplied issuer" }], edges: [{ source: "app", target: "as1", label: "Static caption" }] }, calls);
+    expect(graph.nodes).toEqual([{ id: "app", label: "Supplied app", sub: ["Its own role"] }, { id: "as1", label: "Supplied issuer" }]);
+    expect(graph.edges.map((edge) => edge.hop)).toEqual(calls);
+    expect(graph.edges.every((edge) => edge.source === "app" && edge.target === "as1")).toBe(true);
+    expect(graph.edges.some((edge) => edge.label === "Static caption")).toBe(false);
+    const idle = graphWithRunHops({ nodes: [{ id: "app", label: "Supplied app" }], edges: [{ source: "app", target: "app", label: "Static caption" }] }, []);
+    expect(idle.edges[0].label).toBe("Static caption");
+  });
+  test("semantic app and issuer actors retain every repeated call and final refusal", () => {
+    const calls = [1, 2, 3, 4].map((n) => ({ n, from: "bff", to: "idp", title: `Act ${n}`, verdict: n === 4 ? "deny" : "ok" }));
+    const graph = graphWithRunHops({ nodes: [{ id: "app", label: "ID-JAG Runner (this app)", group: "app" }, { id: "as1", label: "PingFederate · IdP", group: "as1" }], edges: [{ source: "app", target: "as1" }] }, calls);
+    expect(graph.nodes.map((node) => node.id)).toEqual(["app", "as1", "bff", "idp"]);
+    expect(graph.nodes[0]).toEqual({ id: "app", label: "ID-JAG Runner (this app)", group: "app" });
+    expect(graph.edges.map((edge) => edge.hop?.n)).toEqual([1, 2, 3, 4]);
+    expect(graph.edges.at(-1).hop.verdict).toBe("deny");
+  });
+  test("an unmatched actor is added for evidence instead of hiding its route", () => {
+    const hop = { n: 1, from: "app", to: "recorded-issuer", title: "Recorded route" };
+    const graph = graphWithRunHops({ nodes: [{ id: "app", label: "Supplied app" }], edges: [] }, [hop]);
+    expect(graph.edges[0].hop).toBe(hop);
+    expect(graph.nodes.map((node) => node.id)).toEqual(["app", "recorded-issuer"]);
+    expect(graph.nodes[0].label).toBe("Supplied app");
+  });
   test("repeated reordered routes consume each request/response once, in run order when ids are absent", () => {
     const calls = [1, 2, 3].map((n) => ({ n, from: "a", to: "b", title: n === 2 ? "Response" : "Request" }));
     const graph = graphWithRunHops({ nodes: [{ id: "a" }, { id: "b" }], edges: [

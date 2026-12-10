@@ -258,7 +258,19 @@ export function graphWithRunHops(graph, hops) {
     available.delete(hop);
     return { ...edge, hop };
   });
-  return { ...graph, edges: joined };
+  const unmatched = steps.filter((hop) => available.has(hop));
+  if (unmatched.length) {
+    // Semantic actors need not be hop endpoints (ID-JAG's bff/idp inside its app). Static diagram
+    // edges are not evidence containers: use all run hops, never discard the last refusal or a passport.
+    const known = new Set(graph.nodes.map((node) => node.id));
+    const nodes = [...graph.nodes];
+    for (const hop of steps) for (const id of [hop.from, hop.to]) if (!known.has(id)) {
+      known.add(id);
+      nodes.push({ id, label: actorOf(id, ranReal(hops, id)).label, group: actorOf(id).lane });
+    }
+    return { ...graph, nodes, edges: steps.map((hop) => ({ source: hop.from, target: hop.to, hop })), runRouteFallback: true };
+  }
+  return { ...graph, edges: joined, runRouteFallback: false };
 }
 
 function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges = false, fitRoutes = false, poppyFlow = false, explain = null }) {
@@ -376,7 +388,11 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
     // The label is read from the current graph: the node state is kept across runs with the same boxes, and the names can differ.
     data: { ...node.data, id: node.id, explanation: explain?.(node.id), accessibleLabel: g.nodes.find((n) => n.id === node.id)?.label ?? node.data.accessibleLabel, label: (fitRoutes ? consoleActorLabel(node.id, ranReal(hops, node.id), Boolean(graph), poppyFlow) : null) ?? g.nodes.find((n) => n.id === node.id)?.label ?? actorOf(node.id, ranReal(hops, node.id)).label, console: fitRoutes ? "true" : undefined, sub: fitRoutes ? (Array.isArray(g.nodes.find((n) => n.id === node.id)?.sub) ? g.nodes.find((n) => n.id === node.id).sub.join(" · ") : g.nodes.find((n) => n.id === node.id)?.sub) ?? consoleActorRole(node.id, poppyFlow) : undefined, lane: laneStroke(node.id), laneName: laneOf(node.id), on: !!sel && (sel.from === node.id || sel.to === node.id), state: deniedAt === node.id ? "deny" : !reached.has(node.id) ? "idle" : undefined, refused: deniedAt === node.id, main: fitRoutes && node.id === "agent", endpoint: fitRoutes && ["api", "mcp", "llm"].includes(node.id), toggle: () => setOpen((o) => (o === node.id ? null : node.id)), passport: node.id === open ? boxPassport(passportGraph, node.id) : null, JsonView },
   }));
-  const grouped = fitRoutes && !graph ? groupConsoleRoutes(hops) : null;
+  // Group fallback evidence routes as well: four calls over one semantic static edge must share
+  // one labelled corridor, while an intact supplied graph keeps its original per-edge geometry.
+  const grouped = fitRoutes && (!graph || g.runRouteFallback) ? groupConsoleRoutes(hops) : null;
+  // Use the group's first hop for geometry and identity, never the latest hop's number: a later
+  // reveal cannot add a new arrow or move an already painted request corridor.
   const drawn = grouped || (futureEdges ? steps.map((h, i) => ({ h, i })) : steps.map((h, i) => ({ h, i })).filter(({ h }) => seenSet.has(h.n)));
   const drawnForLayout = futureEdges ? steps.filter((h) => seenSet.has(h.n)) : drawn.map(({ h }) => h);
   drawnCount.current = drawnForLayout.length;
