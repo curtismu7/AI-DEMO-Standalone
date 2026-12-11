@@ -22,7 +22,7 @@ No supplied graph must retain truthful empty/refusal evidence and ordinary suppl
 
 ## Merge-conflict record
 
-The three merges produced eight conflict groups: three canonical/Mock groups for #1274, two submodule pointers in the earlier `main` merge, and eight path groups (15 files including Mock mirrors) in the current `main` merge. Resolutions are listed below. Canonical/Mock pairs were kept byte-identical and their pins regenerated from final canonical bytes.
+The merges produced these conflict groups: three canonical/Mock groups for #1274, two submodule pointers in the earlier `main` merge, and continued `main` merge path groups including composer and pin conflicts. The next ordinary `main` merge's exact list follows below. Canonical/Mock pairs are kept byte-identical and their pins regenerated from the current canonical bytes; a second ordinary merge carries main's newer composer-ordering regression into the maintained controlled-value publisher.
 
 ### #1274 `fd2b93bb` (`604f0f7e`): six files, three canonical/Mock pairs
 
@@ -39,7 +39,7 @@ The three merges produced eight conflict groups: three canonical/Mock groups for
 | `standalone/ai-control-LAB` | Kept `main`'s `b9911d13`, rejecting the stale incoming `21afd825`; no pointer advancement by this integration. |
 | `standalone/privilege-a2a-anthropic-demo-LAB` | Kept `main`'s `db285de4`, rejecting the stale incoming `e945c3e7`; no pointer advancement by this integration. |
 
-### Current `main` `57207bdb` (`10f7ec0f`): 15 files, including five Mock mirrors
+### `main` `63b515343e` (merge continuation from `bc368f04`): 15 files, including Mock mirrors
 
 | Path(s) | Resolution |
 | --- | --- |
@@ -56,7 +56,7 @@ The branch already carried a `standalone/pingair-airline-LAB` pointer difference
 
 ## Verification evidence
 
-The results below are historical for this integration. Current reconciliation is uncommitted, the focused gate is not yet green, and the manifests, browser matrices and disposable-consumer evidence must all be regenerated from the final stable bytes. Do not cite this section as acceptance until that rerun is recorded here.
+The results below are historical for this integration. Reconciliation is still in progress, and the full suite, browser matrices and disposable-consumer evidence must all be regenerated from the response stable bytes. Do not cite this section as acceptance until those reruns are recorded here.
 
 This section is updated from executed commands, not inferred from earlier PR heads. Historical Poppy, CIMD and AI Control results are not treated as acceptance of this integration.
 

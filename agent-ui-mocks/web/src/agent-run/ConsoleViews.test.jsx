@@ -2963,6 +2963,12 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(within(dialog).queryByRole("cell", { name: /^casey$/ })).toBeNull();
   });
 
+  test("an explicit no-token explanation replaces only the settled empty-token default", async () => {
+    fixture({ labId: "/direct-no-tokens/", busy: false, run: fixtureRun({ hops: [{ n: 1, from: "agent", to: "mcp", verdict: "ok", title: "Permitted call" }], emptyTokens: "This direct guard path uses no OAuth/OBO tokens." }) });
+    expect(screen.getByTestId("tokens-empty")).toHaveTextContent("This direct guard path uses no OAuth/OBO tokens.");
+  });
+
+
   test.each(["mock", "real"])("a %s preset visibly fills then uses the existing composer Send without a duplicate", async (mode) => {
     const dispatch = vi.fn();
     function Host() {
@@ -3231,6 +3237,28 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(screen.getByTestId("console-progress-status")).toHaveAttribute("data-state", "complete");
     expect(screen.getByTestId("console-progress-status")).toHaveTextContent("Run complete · 2 of 2 steps");
     expect(screen.getByTestId("console-refusal")).toHaveTextContent("Blocked call correctly rejected");
+  });
+
+  test("DENIED, ERRORED and an unknown final outcome stay within the final call", () => {
+    const trace = [
+      { n: 1, from: "agent", to: "mcp", verdict: "deny", title: "Earlier call refused" },
+      { n: 2, from: "mcp", to: "agent", verdict: "ok", title: "Earlier call answered" },
+      { n: 3, from: "agent", to: "mcp", verdict: "ok", title: "Final call answered" },
+    ];
+    for (const outcome of ["DENIED", "ERRORED", "unknown"]) {
+      fixture({ run: fixtureRun({ hops: trace, shown: trace, decision: { outcome, callStart: 3 } }) });
+      expect(screen.queryByTestId("console-refusal")).toBeNull();
+      expect(screen.getByTestId("console-progress-status")).toHaveTextContent(outcome === "unknown" ? "Run complete" : "Run stopped");
+      expect(document.querySelector('[data-testid="tp-node-idp"][data-state="deny"]')).toBeNull();
+      expect(runProgress({ hops: trace, shown: trace, decision: { outcome, callStart: 3 } }).state).toBe(outcome === "unknown" ? "complete" : "refused");
+      cleanup();
+    }
+  });
+
+  test("a failed later request retains its preceding run as preceding evidence", () => {
+    fixture({ run: fixtureRun({ retainedError: "Nothing new ran; this is the preceding run." }) });
+    expect(screen.getByTestId("console-retained-error")).toHaveTextContent("preceding run");
+    expect(screen.getByTestId("console-progress-status")).not.toHaveAttribute("role", "status");
   });
 
   test("Console actor defaults come from the neutral actor registry, not a specific lab", () => {
@@ -4062,6 +4090,18 @@ describe("Console audit fixes", () => {
     expect(new Set(Object.values(five).map((p) => p.y))).toEqual(new Set([0, 96]));
     const card = Number(phoneCss().match(/\.tp-node\[data-console="true"\] \{ width: (\d+)px;/)[1]);
     expect(card).toBeLessThanOrEqual(133); // the smallest two-column pitch compactConsoleLayout uses
+  });
+
+  test("Reset restores a supplied graph's declared positions after a failed phone fit", async () => {
+    media.compact = true; media.phone = true;
+    fixture({ graph: { nodes: [{ id: "page", label: "Page", x: 20, y: 20 }, { id: "agent", label: "Agent", x: 420, y: 160 }], edges: [] }, run: { hops: [], shown: [], live: { shown: [], done: true }, runKey: "declared-coordinates" } });
+    const positions = () => Object.fromEntries([...screen.getByTestId("console-nodes").textContent.matchAll(/(?:^|,)([a-z]+):(-?\d+,-?\d+):/g)].map(([, id, position]) => [id, position]));
+    expect(positions()).toEqual({ page: "20,20", agent: "420,160" });
+    // Start directly from the emergency reflow layout: Reset, not the mocked
+    // Fit View button, is the behavior under test.
+    fireEvent.click(screen.getByRole("button", { name: "Reset positions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset positions" }));
+    await waitFor(() => expect(positions()).toEqual({ page: "20,20", agent: "420,160" }));
   });
 
   test("on a phone Reset positions and the legend sit under the diagram, not on it", () => {

@@ -141,7 +141,7 @@ const TYPE_TICK_MS = 25;
 const TYPE_TICKS = 48;
 const typesPicks = () => window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === false;
 
-function Composer({ composer, turns, inputRef, promptRevision, resetRevisionRef, restorePromptRef, resetPending, resetPendingRef, consumedPresetId, beatOpen = false, liveHold = false, blockedReason = "", evidenceHold = null, preset = null, onCancelPreset = null }) {
+function Composer({ composer, turns, inputRef, promptRevision, resetRevisionRef, restorePromptRef, resetPending, resetPendingRef, consumedPresetId, beatOpen = false, liveHold = false, blockedReason = "", evidenceHold = null, preset = null, onCancelPreset = null, onDraftChange = null }) {
   const hintId = useId();
   const busy = resetPending || preset?.busy || busyOf(composer, turns) || beatOpen || liveHold || Boolean(blockedReason) || Boolean(evidenceHold);
   const [own, setOwn] = useState("");
@@ -159,6 +159,7 @@ function Composer({ composer, turns, inputRef, promptRevision, resetRevisionRef,
   };
   const [picked, setPicked] = useState(null); // a picked prompt waiting in the input to be sent
   const shown = composer.value !== undefined ? composer.value : own;
+  useEffect(() => { onDraftChange?.(shown); }, [onDraftChange, shown]);
   const previousPreset = useRef(null);
   const retainedSendCancelled = useRef(false);
   const failedResetPreset = useRef(null);
@@ -714,17 +715,10 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
   }, [windowDoc]); // eslint-disable-line react-hooks/exhaustive-deps
   const ownInputRef = useRef(null);
   const inputRef = suppliedInputRef || ownInputRef;
-  // Console's persistent native-DOM portal is not this section's React ancestor.
-  // Its selected-Prompt state therefore follows the actual composer through this
-  // optional callback, including programmatic fills that do not dispatch input.
-  useEffect(() => { onDraftChange?.(inputRef.current?.value); });
-  useEffect(() => {
-    const input = inputRef.current;
-    if (!onDraftChange || !input) return undefined;
-    const update = () => onDraftChange(input.value ?? composer?.value);
-    input.addEventListener("input", update);
-    return () => input.removeEventListener("input", update);
-  }, [onDraftChange, inputRef, composer?.kind, composer?.multiLine]);
+  // Console's native-DOM portal keeps the section outside that tree, so its
+  // selected-Prompt mirror arrives through Composer's rendered controlled value.
+  // Appending a DOM listener here would publish the previous value during input
+  // bubbling and restore an empty controlled input before React's own onChange.
   const beatDock = useRef(null);
   const hadBeat = useRef(false);
   useEffect(() => {
@@ -1002,7 +996,7 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
         {panel && <div className="agentcol__panel" data-testid="agent-panel-slot">{panel}</div>}
         {foot ? <div className="agentcol__foot">{foot}</div> : chips && chips.items.length > 0 && <Chips chips={chips} used={used} busy={promptsBusy} focusInput={composer && composer.kind !== "run" ? focusInput : null} />}
         {picker && <Picker picker={picker} used={used} busy={promptsBusy} focusInput={composer && composer.kind !== "run" ? focusInput : null} fillInput={fillInput} />}
-        {composer && <div className="agentcol__compose"><Composer composer={{ ...composer, pickerRef: fillPicker }} turns={turns} inputRef={inputRef} promptRevision={promptRevision} resetRevisionRef={resetRevisionRef} restorePromptRef={restorePromptRef} resetPending={effectiveResetPending} resetPendingRef={resetPendingRef} consumedPresetId={consumedPresetId} beatOpen={Boolean(beat)} liveHold={holdLive} blockedReason={modalWhy} evidenceHold={evidenceHold?.reason} preset={pendingPreset} onCancelPreset={onCancelPreset} /></div>}
+        {composer && <div className="agentcol__compose"><Composer composer={{ ...composer, pickerRef: fillPicker }} turns={turns} inputRef={inputRef} promptRevision={promptRevision} resetRevisionRef={resetRevisionRef} restorePromptRef={restorePromptRef} resetPending={effectiveResetPending} resetPendingRef={resetPendingRef} consumedPresetId={consumedPresetId} beatOpen={Boolean(beat)} liveHold={holdLive} blockedReason={modalWhy} evidenceHold={evidenceHold?.reason} preset={pendingPreset} onCancelPreset={onCancelPreset} onDraftChange={onDraftChange} /></div>}
       </div>
     </section>
   );
