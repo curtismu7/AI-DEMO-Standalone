@@ -78,7 +78,10 @@ function blockMap(source) {
   darks.forEach((matched, i) => assert.ok(matched.length >= 1, `dark block missing: ${DARK_SEL[i]}`));
   const others = splitRules.filter((r) => r.selector !== ':root' && !DARK_SEL.includes(r.selector));
   assert.equal(others.length, 0, `unexpected :root-scoped block(s): ${[...new Set(others.map((r) => r.selector))].join(', ')}`);
-  return { light, darks: darks.map((matched) => tokenMaps(matched).dark) };
+  // Dark parity concerns declarations in each dark block, not tokens inherited from
+  // :root. Audit resolves the inherited tokens separately for its contrast checks.
+  const ownTokens = (rules) => new Map(rules.flatMap((rule) => rule.decls.filter((d) => d.prop.startsWith('--')).map((d) => [d.prop, d.value])));
+  return { light, darks: darks.map((matched) => tokenMaps(matched).dark), darkOwns: darks.map(ownTokens) };
 }
 
 const COLOUR_RE = /#|rgb|hsl|color-mix|light-dark/;
@@ -95,6 +98,9 @@ const PAIRS = [
   ['--border', '--surface', 'ui'], ['--focus', '--surface', 'ui'],
   ['--on-box', '--box-dark', 'text'], ['--on-box', '--box-blue', 'text'], ['--on-box', '--box-grey', 'text'], ['--on-box', '--box-red', 'text'],
   ['--text', '--bg', 'text'], ['--muted', '--bg', 'text'],
+  // Selected Console Preset Prompts (2026-12-10): an information-blue surface, not the red denial fill.
+  ['--text', '--selected-prompt-bg', 'text'],
+  ['--selected-prompt-border', '--surface', 'ui'], ['--selected-prompt-border', '--selected-prompt-bg', 'ui'],
   ['--on-accent', '--accent', 'text'], ['--on-accent', '--accent-deep', 'text'],
   ['--on-accent-border', '--accent', 'ui'], ['--on-accent-border', '--accent-deep', 'ui'],
   ['--danger-text', '--accent-soft', 'text'],
