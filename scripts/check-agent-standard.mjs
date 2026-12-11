@@ -633,15 +633,18 @@ function check28(lab, dir, ownJs, ownCss, history, meta, agentDir) {
   const tagsOf = (file) => code.flatMap(({ f, text }) => kitImports(f, text, path.join(dir, file))
     .flatMap((local) => jsxTags(text, local).map((t) => ({ ...t, f, text, local }))));
   const bars = tagsOf('ShellBar.jsx');
-  // A consumer-first lab (criterion 29) draws its views with the kit's ConsumerViews, which draws the one ShellBar for it.
-  const views = agentDir ? code.flatMap(({ f, text }) => kitImports(f, text, path.join(agentDir, 'ConsumerViews.jsx'))
-    .flatMap((local) => jsxTags(text, local).map((t) => ({ ...t, f, text, local })))) : [];
+  // Kit-owned views draw their one ShellBar. Criterion 29 separately requires
+  // ConsoleViews when the agent has the Console flow; recognizing its internal
+  // bar here does not make a standalone ConsumerViews satisfy criterion 29.
+  const viewImports = ['ConsumerViews.jsx', 'ConsoleViews.jsx'];
+  const views = agentDir ? code.flatMap(({ f, text }) => viewImports.flatMap((view) => kitImports(f, text, path.join(agentDir, view))
+    .flatMap((local) => jsxTags(text, local).map((t) => ({ ...t, f, text, local }))))) : [];
   const at = (t, a) => `${rel(lab, t.f)}:${a ? a.line : t.line}`;
   rows.push(bars.length ? { status: 'PASS', check: '28.bar', msg: 'draws the bar with the kit ShellBar', where: at(bars[0]) }
-    : views.length ? { status: 'PASS', check: '28.bar', msg: 'draws the bar through the kit ConsumerViews (it renders ShellBar)', where: at(views[0]) }
-    : { status: 'FAIL', check: '28.bar', msg: 'no lab file renders <ShellBar> (or <ConsumerViews>) imported from the kit' });
-  // ConsumerViews draws the one bar itself: a lab ShellBar beside it is a second bar.
-  if (views.length && bars.length) for (const t of bars) rows.push({ status: 'FAIL', check: '28.bar', msg: 'a second bar: <ConsumerViews> already draws the ShellBar; pass its props as shellBar', where: at(t) });
+    : views.length ? { status: 'PASS', check: '28.bar', msg: 'draws the bar through the kit views (they render ShellBar)', where: at(views[0]) }
+    : { status: 'FAIL', check: '28.bar', msg: 'no lab file renders <ShellBar> (or kit-owned ConsumerViews/ConsoleViews) imported from the kit' });
+  // Either owned view already draws its bar; an extra lab bar would be a second.
+  if (views.length && bars.length) for (const t of bars) rows.push({ status: 'FAIL', check: '28.bar', msg: 'a second bar: the kit-owned view already draws the ShellBar; pass its props as shellBar', where: at(t) });
   for (const t of tagsOf('TopMenu.jsx')) rows.push({ status: 'FAIL', check: '28.bar', msg: 'renders TopMenu directly: draw the bar with ShellBar (brand, nav, tools)', where: at(t) });
   for (const t of bars) {
     const emptyClose = new RegExp(`^\\s*<\\/${t.local}\\s*>`).test(t.text.slice(t.end + 1));

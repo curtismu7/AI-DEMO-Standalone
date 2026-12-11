@@ -462,12 +462,14 @@ test('main: advisory exits 0, --enforce and the enforced list exit 1, --require-
   const consoleFixture = 'import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nimport EvidenceColumn from "./agent-run/EvidenceColumn.jsx";\nconst evidence = <EvidenceColumn onSelect={() => {}} />;\nexport default () => <ConsoleViews evidence={evidence} layoutProps={{ onStartOver: () => {} }} />;\n';
   // A working-tree Console integration has no committed pin history yet. Build
   // one temporary snapshot with every current shared byte for both fixture and
-  // version detection: mixing HEAD's layout checks with this kit gives a false
-  // result, and copying an uncommitted test alone must not whitewash it either.
+  // version detection. Include every fixture kit dependency (including top-menu),
+  // so a valid Console cannot trip unrelated vendoring or cursor failures. Mixing
+  // HEAD's layout checks with this kit gives a false result, and copying an
+  // uncommitted test alone must not whitewash it either.
   const consoleSnapshot = path.join(TMP, 'console-snapshot');
   fs.mkdirSync(consoleSnapshot);
   execFileSync('git', ['--work-tree', consoleSnapshot, 'checkout', 'HEAD', '--', 'shared'], { cwd: META, stdio: 'ignore' });
-  for (const pkg of ['agent-run', 'evidence', 'diagram-kit']) {
+  for (const pkg of ['agent-run', 'evidence', 'diagram-kit', 'top-menu']) {
     const files = fs.readdirSync(path.join(META, 'shared', pkg), { recursive: true }).filter((file) => fs.statSync(path.join(META, 'shared', pkg, file)).isFile());
     for (const file of files) {
       const to = path.join(consoleSnapshot, 'shared', pkg, file); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(path.join(META, 'shared', pkg, file), to);
@@ -476,7 +478,7 @@ test('main: advisory exits 0, --enforce and the enforced list exit 1, --require-
   const consoleFixtureDir = lab(({ app }) => app(() => consoleFixture));
   // Its kit comes from this working tree too; no check mixes an older fixture
   // with newer checker code and kit bytes.
-  for (const pkg of ['agent-run', 'evidence', 'diagram-kit']) {
+  for (const pkg of ['agent-run', 'evidence', 'diagram-kit', 'top-menu']) {
     fs.rmSync(path.join(consoleFixtureDir, 'web/src', pkg), { recursive: true, force: true });
     fs.cpSync(path.join(META, 'shared', pkg), path.join(consoleFixtureDir, 'web/src', pkg), { recursive: true });
   }
@@ -631,14 +633,23 @@ export default function App({ s }) {
   const kit = ({ w }) => { w('web/src/agent-run/AgentColumn.jsx', 'export default function AgentColumn() { return null; }\n'); w('web/src/agent-run/ConsumerViews.jsx', 'export default function ConsumerViews() { return null; }\n'); };
   const viaViews = lab28((x) => { kit(x); x.app(() => CV_APP); });
   assert.equal(status(viaViews, '28.bar'), 'PASS', JSON.stringify(rows(viaViews, '28.bar')));
-  assert.match(rows(viaViews, '28.bar')[0].msg, /ConsumerViews/);
+  assert.match(rows(viaViews, '28.bar')[0].msg, /kit views.*ShellBar/);
   // a lab's own ConsumerViews (not the kit's file) does not count
   const own = lab28((x) => { kit(x); x.app(() => CV_APP.replace('./agent-run/ConsumerViews.jsx', './views/ConsumerViews.jsx')); x.w('web/src/views/ConsumerViews.jsx', 'export default () => null;\n'); });
   assert.equal(status(own, '28.bar'), 'FAIL');
   // a lab that draws ConsumerViews AND its own ShellBar has two bars (4b review item 15)
   const both = lab28((x) => { kit(x); x.app(() => `import ShellBar from "./top-menu/ShellBar.jsx";\n${CV_APP}export const Extra = () => <ShellBar brand={{ mark: "X", name: "X" }} />;\n`); });
   assert.equal(status(both, '28.bar'), 'FAIL');
-  assert.match(rows(both, '28.bar').find((r) => r.status === 'FAIL').msg, /second bar|ConsumerViews already/);
+  assert.match(rows(both, '28.bar').find((r) => r.status === 'FAIL').msg, /second bar|already draws/);
+  // ConsoleViews owns the same single kit bar; recognizing it never permits a second one.
+  const consoleApp = CV_APP.replaceAll('ConsumerViews', 'ConsoleViews');
+  const consoleKit = (x) => { kit(x); x.w('web/src/agent-run/ConsoleViews.jsx', 'export default function ConsoleViews() { return null; }\n'); };
+  const viaConsole = lab28((x) => { consoleKit(x); x.app(() => consoleApp); });
+  assert.equal(status(viaConsole, '28.bar'), 'PASS');
+  assert.match(rows(viaConsole, '28.bar')[0].msg, /kit views/);
+  const consoleBoth = lab28((x) => { consoleKit(x); x.app(() => `import ShellBar from "./top-menu/ShellBar.jsx";\n${consoleApp}export const Extra = () => <ShellBar brand={{ mark: "X", name: "X" }} />;\n`); });
+  assert.equal(status(consoleBoth, '28.bar'), 'FAIL');
+  assert.match(rows(consoleBoth, '28.bar').find((r) => r.status === 'FAIL').msg, /second bar|already draws/);
 });
 
 test('28.extra: an allowlisted extra passes; a banned, unlisted, select or primary extra fails; children fail', () => {
