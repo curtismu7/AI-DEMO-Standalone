@@ -1217,7 +1217,7 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(screen.getByTestId("console-edges")).toHaveTextContent("h10:s-t>t-t:44");
     expect(screen.getByTestId("dk-label-hdefault-0")).toHaveTextContent("Measured returned request");
     expect(diagramContentHeight({ agent: { x: 0, y: 0 }, api: { x: 240, y: 0 } }, [first, second], [])).toBe(196);
-    expect(height()).toBe(196);
+    expect(height()).toBe(240);
   });
 
   test("a mixed-handle supplied route keeps its ordinary bezier and does not invent a bottom detour", () => {

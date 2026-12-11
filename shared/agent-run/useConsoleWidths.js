@@ -356,14 +356,19 @@ export function useDiagramHeight(labId, { fitContent = false, empty = false, com
     const value = Math.max(initial, Math.min(720, Math.round(next || initial)));
     setMeasured((old) => old === value ? old : value);
   }, [initial]);
+  // A synchronous measurement after a breakpoint change still uses that
+  // breakpoint's floor; do not wait for another observer notification.
+  const measuredInitial = useRef(initial);
+  const renderedMeasured = measuredInitial.current === initial ? measured : initial;
   const resizedInitial = useRef(initial);
   // A breakpoint change restores the unsaved responsive default in the same
   // render; it does not discard a visitor's deliberate saved override.
   const breakpointChanged = resizedInitial.current !== initial;
   if (breakpointChanged) resizedInitial.current = initial;
-  const responsiveMeasured = breakpointChanged && saved == null ? initial : measured;
+  const responsiveMeasured = breakpointChanged && saved == null ? initial : renderedMeasured;
   const height = saved;
   const stopDrag = useRef(() => {});
+  useEffect(() => { measuredInitial.current = initial; }, [initial]);
   useEffect(() => () => stopDrag.current(), []);
   const resize = (next) => {
     const value = next == null ? null : Math.max(minimum, Math.min(720, Math.round(next)));
