@@ -650,6 +650,15 @@ export default function App({ s }) {
   const consoleBoth = lab28((x) => { consoleKit(x); x.app(() => `import ShellBar from "./top-menu/ShellBar.jsx";\n${consoleApp}export const Extra = () => <ShellBar brand={{ mark: "X", name: "X" }} />;\n`); });
   assert.equal(status(consoleBoth, '28.bar'), 'FAIL');
   assert.match(rows(consoleBoth, '28.bar').find((r) => r.status === 'FAIL').msg, /second bar|already draws/);
+  // An explicit external header suppresses the kit bar, so the surrounding lab must supply it.
+  const externalView = consoleApp.replace('<ConsoleViews ', '<ConsoleViews externalHeader onViewChange={s.publish} ');
+  const external = lab28((x) => { consoleKit(x); x.app(() => `import ShellBar from "./top-menu/ShellBar.jsx";\n${externalView}export const Header = ({ s }) => <ShellBar brand={{ mark: "X", name: "X" }} />;\n`); });
+  assert.equal(status(external, '28.bar'), 'PASS', JSON.stringify(rows(external, '28.bar')));
+  const externalWithoutBar = lab28((x) => { consoleKit(x); x.app(() => externalView); });
+  assert.equal(status(externalWithoutBar, '28.bar'), 'FAIL');
+  // Explicit false retains the normal internal bar.
+  const internal = lab28((x) => { consoleKit(x); x.app(() => consoleApp.replace('<ConsoleViews ', '<ConsoleViews externalHeader={false} ')); });
+  assert.equal(status(internal, '28.bar'), 'PASS');
 });
 
 test('28.extra: an allowlisted extra passes; a banned, unlisted, select or primary extra fails; children fail', () => {
