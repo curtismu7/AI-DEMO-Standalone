@@ -1879,12 +1879,12 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(css).toContain('.console-grid:not([data-seven-tracks]) > .console-collapsible:not([data-collapsed="true"]) { height: var(--console-panel-height, 600px); }');
     expect(css).toContain('.console-grid:not([data-seven-tracks]) > .console-collapsible[data-collapsed="true"] { height: 44px; }');
     expect(css).toContain('.console-collapsible > .console-panel-body { flex: 1 1 auto; min-height: 0; }');
-    expect(css).toContain('.console-collapsible--collapsed { align-self: start; height: 44px; flex: 0 0 44px; }');
-    // A collapsed desktop track is only 48px wide. Retaining the expanded vertical
-    // title or count/badge row grows its min-content track and clips Expand.
-    expect(css).toContain('.console-collapsible--collapsed > .console-label { padding: 0; border-bottom: 0; }');
-    expect(css).toContain('.console-collapsible--collapsed > .console-label > .console-collapse { width: 44px; height: 44px; margin: 0; }');
-    expect(css).toMatch(/\.console-collapsible--collapsed > \.console-label > \.console-label__title,\s*\.console-collapsible--collapsed > \.console-label > \.console-label__metadata \{ display: none; \}/);
+    expect(css).toContain('.console-collapsible--collapsed { align-self: start; height: 44px; flex: 0 0 44px; overflow: hidden; }');
+    // A collapsed desktop track is only 48px wide. Retaining any expanded header
+    // sibling grows its min-content track or leaves count/mode metadata exposed.
+    expect(css).toContain('.console-collapsible--collapsed > .console-label { padding: 0; overflow: hidden; border-bottom: 0; }');
+    expect(css).toContain('.console-collapsible--collapsed > .console-label > .console-collapse { width: 44px; height: 44px; margin: 0; outline-offset: -3px; }');
+    expect(css).toContain('.console-collapsible--collapsed > .console-label > :not(.console-collapse) { display: none; }');
     expect(css).toContain('.console-collapsible--collapsed > .console-height-resize { display: none; }');
     expect(css).toContain('.console-view .console-chat > .ca-slot > [data-flow="console"] { flex: 1 1 0; height: auto; min-height: 0; overflow: hidden; }');
     // The duplicated full prompt-chip list must not cover panel/Chapter controls or Send.
@@ -1906,6 +1906,40 @@ describe("Console flow, details and adjustable working widths", () => {
     for (const panel of [trace, tokens]) {
       expect(panel).toHaveAttribute("data-collapsed", "true");
       expect(panel.style.getPropertyValue("--console-panel-height")).toBe("420px");
+    }
+  });
+
+  test("collapsed evidence hides every non-toggle header element, including its token count and mode badge", () => {
+    const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
+    // Media blocks are invalid as global jsdom CSS, so isolate these standalone declarations.
+    const start = css.indexOf(".console-collapsible--collapsed {");
+    const end = css.indexOf(".console-grid > .console-collapsible {");
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThan(start);
+    const collapsedRule = document.createElement("style");
+    collapsedRule.textContent = css.slice(start, end);
+    document.head.append(collapsedRule);
+    try {
+      fixture();
+      for (const name of ["Agent activity", "Active Tokens"]) {
+        const panel = screen.getByRole("region", { name });
+        if (name === "Active Tokens") {
+          expect(within(panel).getByLabelText("1 active tokens")).toBeVisible();
+          expect(within(panel).getByText("MOCK")).toBeVisible();
+        }
+        fireEvent.click(within(panel).getByRole("button", { name: `Collapse ${name}` }));
+        const children = [...panel.querySelector(":scope > .console-label").children];
+        expect(children).toHaveLength(name === "Active Tokens" ? 4 : 2);
+        for (const child of children) {
+          if (child.matches(".console-collapse")) expect(child).toBeVisible();
+          else expect(child).not.toBeVisible();
+        }
+        const toggle = within(panel).getByRole("button", { name: `Expand ${name}` });
+        expect(toggle).toBeVisible();
+        expect(getComputedStyle(toggle).outlineOffset).toBe("-3px");
+      }
+    } finally {
+      collapsedRule.remove();
     }
   });
 
