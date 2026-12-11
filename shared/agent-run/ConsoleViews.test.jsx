@@ -4286,7 +4286,7 @@ describe("diagram responsive defaults and Reset", () => {
   });
 });
 
-  test("typing with no picked request preserves the controlled draft", async () => {
+test("typing with no picked request preserves the controlled draft", async () => {
   function Host() {
     const [draft, setDraft] = useState("");
     return <ConsoleViews labId="/no-picked-request/" prompts={prompts} graph={{ nodes: [], edges: [] }}
@@ -4298,5 +4298,4 @@ describe("diagram responsive defaults and Reset", () => {
   fireEvent.input(input, { target: { value: "Write this request" } });
   await vi.waitFor(() => expect(input.value).toBe("Write this request"));
 });
-
 
