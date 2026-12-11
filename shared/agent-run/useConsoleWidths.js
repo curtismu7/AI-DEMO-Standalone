@@ -225,12 +225,14 @@ export function useEvidenceHeight(labId, panel, collapsed, fill = 0) {
   return { height, handle };
 }
 
-export function useDiagramHeight(labId, { fitContent = false, runContent = false, contentKey = "" } = {}) {
+export function useDiagramHeight(labId, { fitContent = false, runContent = false, contentKey = "", phoneScroll = false, measuredRun = false } = {}) {
   const phone = useMediaQuery("(max-width: 1100px)");
   const narrowGraph = useMediaQuery("(max-width: 600px)");
   const key = `agentRun.console-diagram-height:${labId}`;
-  const initial = phone ? 120 : 120;
-  const automatic = fitContent || (runContent && narrowGraph);
+  const initial = phone ? 200 : 240;
+  // Runs reserve the routes their full-size actors and numbered captions need.
+  // Idle graphs and the generated phone's vertical scroller retain their pane.
+  const automatic = fitContent || (!phoneScroll && (measuredRun || runContent && narrowGraph));
   const max = automatic && narrowGraph ? 1200 : 720;
   const [height, setHeight] = useState(() => {
     try { const value = Number(localStorage.getItem(key)); return value >= 120 && value <= 720 ? value : null; } catch { return null; }
@@ -252,10 +254,10 @@ export function useDiagramHeight(labId, { fitContent = false, runContent = false
     setHeight(value);
     try { value == null ? localStorage.removeItem(key) : localStorage.setItem(key, String(value)); } catch { /* page only */ }
   };
-  const currentHeight = height ?? (automatic ? measured : initial);
+  const currentHeight = height ?? (automatic ? Math.min(max, measured) : initial);
   const onKeyDown = (event) => {
     if (event.key === "Enter" || event.key === "Delete") { event.preventDefault(); resize(null); return; }
-    const steps = { ArrowUp: -40, ArrowDown: 40, Home: 120, End: 720 };
+    const steps = { ArrowUp: -40, ArrowDown: 40, Home: 120, End: max };
     if (!(event.key in steps)) return;
     event.preventDefault();
     resize(event.key === "ArrowUp" || event.key === "ArrowDown" ? currentHeight + steps[event.key] : steps[event.key]);
@@ -278,7 +280,8 @@ export function useDiagramHeight(labId, { fitContent = false, runContent = false
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
   };
-  return { height: currentHeight, max, onMeasure, onKeyDown, onPointerDown, onDoubleClick: () => resize(null) };
+  // A taller pane gives the diagram more room; actor fitting itself stays 1:1.
+  return { height: currentHeight, max: max, measuredRun, onMeasure, onKeyDown, onPointerDown, onDoubleClick: () => resize(null) };
 }
 
 // The room between the top of the Console grid and the bottom of the page (44px: the padding below the grid).

@@ -126,7 +126,10 @@ const PAD_X = 7; const PAD_Y = 3;
  *  `sag` is a same-side detour's depth (see arrowPath). */
 export function curveOf(from, to, sag) {
   const path = arrowPath({ sourceX: from[0], sourceY: from[1], sourcePosition: from[2], targetX: to[0], targetY: to[1], targetPosition: to[2], sag });
-  const n = path.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g).map(Number);
+  const n = path?.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g)?.map(Number);
+  // A not-yet-measured or custom edge must not break the whole diagram. Use the
+  // straight segment between its handles until a real Bezier is available.
+  if (typeof path !== "string" || !n || n.length < 8) return [[from[0], from[1]], [from[0], from[1]], [to[0], to[1]], [to[0], to[1]]];
   return [[n[0], n[1]], [n[2], n[3]], [n[4], n[5]], [n[6], n[7]]];
 }
 

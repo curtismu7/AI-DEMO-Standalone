@@ -200,8 +200,11 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
   }, [measureStackedChat, run?.runKey]);
   const workspaceHeight = Math.max(rowHeight, sizing.wide ? chatFloor : stackedChatHeight);
   const compactIdle = !hops.length && !graph?.nodes?.length && !evidenceUnavailable;
-  const hasDiagram = hops.length > 0 || Boolean(graph?.nodes?.length);
-  const diagram = useDiagramHeight(labId, { fitContent: Boolean(graph), runContent: !graph && hops.length > 0, contentKey: `${run?.runKey ?? "idle"}:${labId}:${graph?.nodes?.map((node) => node.id).join(",") ?? ""}` });
+  const phone = useMediaQuery("(max-width: 600px)");
+  const phoneScroll = phone && !poppyFlow && !graph?.nodes?.some((node) => node.x != null && node.y != null);
+  // An idle supplied graph keeps the established phone pane. Its active
+  // corridors may grow to their measured height; the actor plane pans inside.
+  const diagram = useDiagramHeight(labId, { fitContent: Boolean(graph) && (!phoneScroll || hops.length > 0), runContent: !graph && hops.length > 0, measuredRun: !graph && hops.some((hop) => hop.from === hop.to), contentKey: `${run?.runKey ?? "idle"}:${labId}:${graph?.nodes?.map((node) => node.id).join(",") ?? ""}`, phoneScroll });
   const diagramHeight = compactIdle ? 60 : diagram.height;
   // A prompt-only idle explanation keeps its compact row; actual graph content owns its measured height.
   const [traceExpanded, setTraceExpanded] = useState(null);
@@ -258,6 +261,7 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
   const awaiting = !evidenceFailed && !held && Boolean(busy || presetPending || run?.live?.playing);
   const waiting = (label) => <div className="console-evidence-wait"><PingSpinner size={56} label={label} /></div>;
   const explain = typeof intro?.step === "function" ? intro.step : () => null;
+  const hasDiagram = hops.length > 0 || Boolean(graph?.nodes?.length);
   const popToken = selectedToken && <TokensView shown={evidenceHops} selectedTokenId={selectedToken.id} onSelectToken={selectTokenId} selected={selectedToken.seen[0]?.n} onSelect={selectTokenStep} JsonView={run?.JsonView} expectAct={run?.expectAct} />;
   return (
     <>
@@ -269,7 +273,7 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
           <p className={`console-progress console-progress--${p.state}`} role="status" data-testid="console-progress-status" data-state={p.state} data-outcome={p.outcome}><strong>Overall run: {p.state === "running" ? "In progress" : p.stateLabel}</strong><span>{p.status}</span><span className="sr-only">{p.accessible}</span></p>
           {refusal && <p className="console-refusal" role="status" data-testid="console-refusal" data-expected={expectedRefusal ? "true" : undefined}><strong>{expectedRefusal ? "One recorded step was refused as expected; see its evidence below" : `Refused at ${refusal.hop.to}`}</strong>: {refusal.reason}</p>}
         </>; })()}
-        <div className="console-diagram__canvas" data-testid="console-diagram-canvas" data-empty={!hops.length ? "true" : undefined} data-compact-idle={compactIdle ? "true" : undefined} data-max-zoom={diagram.maxZoom} style={{ height: diagramHeight }}>
+        <div className="console-diagram__canvas" data-testid="console-diagram-canvas" data-empty={!hops.length ? "true" : undefined} data-compact-idle={compactIdle ? "true" : undefined} data-height-mode={diagram.measuredRun ? "measured" : undefined} style={{ height: diagramHeight }}>
           {hasDiagram && !evidenceUnavailable ? <TopologyView hops={hops} shown={shown} selected={run?.selected} onSelect={select} graph={graph} actorAliases={actorAliases} JsonView={run?.JsonView} runKey={run?.runKey} futureEdges fitRoutes poppyFlow={poppyFlow} explain={intro?.node} onGeometryChange={diagram.onMeasure} /> : evidenceUnavailable ? evidenceState("Reading the run’s evidence. The request flow will appear when it is ready.") : null}
           {!hops.length && !evidenceUnavailable && <p className="console-empty" data-testid="console-empty-run">Ask the agent a question. Only the steps the run actually reports will appear here.</p>}
         </div>
@@ -390,7 +394,7 @@ function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, a
   const demoStory = useMemo(() => storyEnabled ? { value: autoView, onChange: autoChoose } : shellBar.demoStory, [storyEnabled, autoView, autoChoose, shellBar.demoStory]);
   // Preserve the legacy Details-only control only for a lab that has not supplied auto Story.
   const brandedShell = view === "console"
-    ? { ...shellBar, brand: { ...shellBar.brand, logo: { src: "./branding/ping-identity.svg", alt: "Ping Identity", width: 138, height: 24 } }, demoStory: story ? demoStory : undefined }
+    ? { ...shellBar, demoStory: story ? demoStory : undefined }
     : { ...shellBar, demoStory };
   // An external lab shell composes its current lab controls itself, before these kit-only switches.
   // Feeding the emitted controls back into lab extras would recursively retain stale destinations.

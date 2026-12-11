@@ -89,7 +89,74 @@ describe("Topology", () => {
     expect(pos()).toEqual(before);
   });
 
-  it("reflows only after a measured supplied phone fit fails, preserving edge identity and explicit Reset", async () => {
+  it("uses a centered full-size one-column pan only for a generated phone graph", async () => {
+    phoneViewport = true;
+    const hops = [H(1, "agent", "gateway"), H(2, "gateway", "mcp")];
+    render(<TopologyView hops={hops} shown={hops} futureEdges fitRoutes runKey="phone-generated" />);
+    await flush();
+    expect(screen.getByText("Drag or scroll vertically to see the full request flow.")).toBeInTheDocument();
+    expect(rf.last.panOnScroll).toBe(true);
+    // React Flow otherwise disables dragging when scroll-panning is enabled.
+    expect(rf.last.panOnDrag).toBe(true);
+    expect(rf.last.nodes.map((node) => node.position)).toEqual([{ x: 92.5, y: 0 }, { x: 92.5, y: 158 }, { x: 92.5, y: 316 }]);
+  });
+
+  it("gives an unpositioned supplied phone graph a deterministic full-size grid and vertical pan", async () => {
+    phoneViewport = true;
+    const hops = [H(1, "agent", "gateway"), H(2, "gateway", "mcp")];
+    const graph = { nodes: [{ id: "agent" }, { id: "gateway" }, { id: "mcp" }], edges: [{ id: "h1", source: "agent", target: "gateway" }] };
+    render(<TopologyView graph={graph} hops={hops} shown={hops} futureEdges fitRoutes runKey="phone-scroll" />);
+    await flush();
+    expect(screen.getByText("Drag or scroll vertically to see the full request flow.")).toBeInTheDocument();
+    expect(rf.last.panOnScroll).toBe(true);
+    expect(rf.last.nodes.every((node) => node.width === 190 && node.height === 70)).toBe(true);
+    expect(rf.last.nodes.map((node) => node.position)).toEqual([{ x: 0, y: 0 }, { x: 240, y: 0 }, { x: 240, y: 158 }]);
+    expect(rf.last.fitViewOptions.maxZoom).toBe(1);
+  });
+
+  it("keeps authored supplied phone coordinates intact", async () => {
+    phoneViewport = true;
+    const hops = [H(1, "agent", "gateway")];
+    const graph = { nodes: [{ id: "agent", x: 0, y: 0 }, { id: "gateway", x: 240, y: 0 }], edges: [{ id: "h1", source: "agent", target: "gateway" }] };
+    render(<TopologyView graph={graph} hops={hops} shown={hops} futureEdges fitRoutes runKey="authored-phone" />);
+    await flush();
+    expect(screen.queryByText("Drag or scroll vertically to see the full request flow.")).not.toBeInTheDocument();
+    expect(rf.last.panOnScroll).toBe(false);
+    expect(rf.last.nodes.map((node) => node.position)).toEqual([{ x: 0, y: 0 }, { x: 240, y: 0 }]);
+  });
+
+  it("recomputes automatic supplied-graph height after dragging an actor in either direction", () => {
+    const graph = { nodes: [{ id: "app", x: 0, y: 0 }, { id: "as1", x: 300, y: 0 }], edges: [{ id: "request", source: "app", target: "as1", straight: true }] };
+    const onGeometryChange = vi.fn();
+    render(<TopologyView graph={graph} hops={[]} shown={[]} futureEdges fitRoutes runKey="drag-supplied-height" onGeometryChange={onGeometryChange} />);
+    const initial = onGeometryChange.mock.calls.at(-1)[0];
+    expect(initial).toBe(120);
+    act(() => { rf.last.onNodesChange([{ type: "position", id: "app", dragging: true, position: { x: 8, y: 1000 } }]); });
+    // A dragged desktop actor can grow the automatic canvas to its established 420px cap.
+    expect(onGeometryChange.mock.calls.at(-1)[0]).toBe(420);
+    act(() => { rf.last.onNodesChange([{ type: "position", id: "app", dragging: false, position: { x: 8, y: 0 } }]); });
+    expect(onGeometryChange.mock.calls.at(-1)[0]).toBe(initial);
+  });
+
+  it("publishes automatic height when revealing an appended supplied detour at unchanged actor positions", () => {
+    const graph = { nodes: [{ id: "app" }, { id: "api" }], edges: [{ source: "app", target: "api" }] };
+    const first = H(1, "app", "api");
+    const second = H(2, "app", "api");
+    const onGeometryChange = vi.fn();
+    const props = { graph, futureEdges: true, fitRoutes: true, runKey: "reveal-height", onGeometryChange };
+    const rendered = render(<TopologyView {...props} hops={[first, second]} shown={[]} />);
+    expect(onGeometryChange).toHaveBeenLastCalledWith(120);
+    rendered.rerender(<TopologyView {...props} hops={[first, second]} shown={[first]} />);
+    // The first record joins the neutral supplied straight route; no detour has been revealed yet.
+    expect(rf.last.edges).toHaveLength(1);
+    expect(onGeometryChange).toHaveBeenLastCalledWith(120);
+    rendered.rerender(<TopologyView {...props} hops={[first, second]} shown={[first, second]} />);
+    expect(rf.last.edges).toHaveLength(2);
+    expect(rf.last.edges[1]).toMatchObject({ id: "h2", sourceHandle: "s-t", targetHandle: "t-t", data: { sag: 44 } });
+    expect(onGeometryChange).toHaveBeenLastCalledWith(196);
+  });
+
+  it("keeps authored supplied phone positions and edge identity through reveal and explicit Reset", async () => {
     phoneViewport = true;
     class MeasuredResize { constructor(callback) { this.callback = callback; } observe(element) { this.callback([{ target: element, contentRect: { width: 313, height: 360 } }]); } unobserve() {} disconnect() {} }
     vi.stubGlobal("ResizeObserver", MeasuredResize);
@@ -114,14 +181,18 @@ describe("Topology", () => {
     const wide = [{ id: "app", x: 0, y: 220 }, { id: "as1", x: 520, y: 0 }, { id: "as2", x: 520, y: 440 }, { id: "mcp", x: 1040, y: 440 }];
     const graph = { nodes: wide, edges: [{ id: "request", source: "app", target: "as1", label: "Password grant", sourceHandle: "s-l", targetHandle: "t-r", sag: 77 }] };
     const onSelect = vi.fn();
+    const onGeometryChange = vi.fn();
     const shown = [];
-    const rendered = render(<TopologyView graph={graph} hops={[]} shown={shown} futureEdges fitRoutes runKey="phone-supplied" onSelect={onSelect} />);
-    const centered = (width) => Object.fromEntries(wide.map((node, i) => [node.id, { x: (width - 190) / 2, y: i * 158 }]));
-    await waitFor(() => expect(pos()).toEqual(centered(313)));
-    await waitFor(() => expect(document.querySelector(".tp-canvas")?.dataset.fit).toBe("scroll"));
+    const rendered = render(<TopologyView graph={graph} hops={[]} shown={shown} futureEdges fitRoutes runKey="phone-supplied" onSelect={onSelect} onGeometryChange={onGeometryChange} />);
+    expect(pos()).toEqual(Object.fromEntries(wide.map(({ id, x, y }) => [id, { x, y }])));
+    // Authored graph bounds remain the height source, not a narrower fallback grid.
+    expect(onGeometryChange).toHaveBeenLastCalledWith(420);
+    await waitFor(() => expect(document.querySelector(".tp-canvas")?.dataset.fit).toBe("false"));
     expect(rf.last.edges.map((edge) => edge.id)).toEqual(["request"]);
     expect(rf.last.edges[0]).toMatchObject({ sourceHandle: "s-l", targetHandle: "t-r", data: { sag: 77 } });
-    expect(document.querySelectorAll(".dk-label:not([hidden])")).toHaveLength(0); // no visible revelation from supplied labels
+    // Authored neutral geometry is described even before a run; no returned evidence is invented.
+    expect(screen.getByTestId("dk-label-request")).toHaveTextContent("Password grant");
+    expect(rf.last.edges[0].className).toMatch(/tp-edge--future/);
     const recorded = { n: 1, from: "app", to: "as1", verdict: "ok", title: "Recorded password grant" };
     const revealed = <TopologyView graph={graph} hops={[recorded]} shown={[recorded]} futureEdges fitRoutes runKey="phone-supplied" onSelect={onSelect} />;
     const pending = <TopologyView graph={graph} hops={[recorded]} shown={[]} futureEdges fitRoutes runKey="phone-supplied" onSelect={onSelect} />;
@@ -143,7 +214,7 @@ describe("Topology", () => {
     expect(rf.last.edges[0]).toMatchObject({ sourceHandle: "s-l", targetHandle: "t-r", data: { sag: 77 } });
     act(() => { rf.last.onNodesChange([{ type: "position", id: "app", dragging: true, position: { x: 8, y: 10 } }]); });
     fireEvent.click(rendered.getByRole("button", { name: "Reset positions" }));
-    expect(pos().app).toEqual({ x: 61.5, y: 0 });
+    expect(pos().app).toEqual({ x: 0, y: 220 });
     expect(rf.last.edges.map((edge) => edge.id)).toEqual(["request"]);
     cleanup();
     const idless = { ...graph, edges: [
@@ -290,7 +361,7 @@ describe("Topology", () => {
     await flush();
     expect(rf.last.fitViewOptions.maxZoom).toBe(1);
     expect(rf.last.zoomOnScroll).toBe(false);
-    expect(rf.last.preventScrolling).toBe(true); // the ordinary graph does not hijack page scrolling
+    expect(rf.last.preventScrolling).toBe(false);
   });
 });
 
