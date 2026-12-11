@@ -197,11 +197,16 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
       chat.current?.style.removeProperty('--console-dock-height');
     };
   }, [measureStackedChat, run?.runKey]);
-  const workspaceHeight = Math.max(rowHeight, sizing.wide ? chatFloor : stackedChatHeight);
-  const diagram = useDiagramHeight(labId, { fitContent: Boolean(graph) });
+  // display:contents on a phone participates in the outer flow: Chat, request
+  // flow, then the remaining panels. A fixed height would leave a blank grid.
+  const phone = useMediaQuery("(max-width: 600px)");
+  const workspaceHeight = phone ? null : Math.max(rowHeight, sizing.wide ? chatFloor : stackedChatHeight);
+  // Poppy and a genuinely grouped supplied route can grow around their measured
+  // captions. Ordinary supplied phones keep their 200px default; saved heights win.
+  const diagram = useDiagramHeight(labId, { fitContent: (poppyFlow && phone) || Boolean(graph), fitPhoneContent: poppyFlow || Boolean(graph && graph.edges?.length >= 3) });
   const compactIdle = !hops.length && !graph?.nodes?.length && !evidenceUnavailable;
   const diagramHeight = compactIdle ? 60 : diagram.height;
-  // Every advertised height is the actual canvas height; the shared 120px minimum keeps fitting readable.
+  // Every advertised height is the actual canvas height; the shared 160px minimum keeps fitting readable.
   const [traceExpanded, setTraceExpanded] = useState(null);
   const [expanded, setExpanded] = useState(null); // { kind, id }
   const shown = run?.shown ?? run?.live?.shown ?? hops;
@@ -274,7 +279,7 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
         </div>
         {compactIdle
           ? <div className="console-diagram__resize" aria-hidden="true"><span aria-hidden="true" /></div>
-          : <div className="console-diagram__resize" role="separator" tabIndex={0} aria-label="Diagram height" aria-orientation="horizontal" aria-valuemin={120} aria-valuemax={720} aria-valuenow={diagram.height} aria-valuetext={`${diagram.height} pixel diagram height`} title="Drag or use arrow keys to resize the diagram; double-click to reset" onKeyDown={diagram.onKeyDown} onPointerDown={diagram.onPointerDown} onDoubleClick={diagram.onDoubleClick}><span aria-hidden="true" /></div>}
+          : <div className="console-diagram__resize" role="separator" tabIndex={0} aria-label="Diagram height" aria-orientation="horizontal" aria-valuemin={160} aria-valuemax={720} aria-valuenow={diagram.height} aria-valuetext={`${diagram.height} pixel diagram height`} title="Drag or use arrow keys to resize the diagram; double-click to reset" onKeyDown={diagram.onKeyDown} onPointerDown={diagram.onPointerDown} onDoubleClick={diagram.onDoubleClick}><span aria-hidden="true" /></div>}
       </section>
       <section className="console-grid console-card" ref={(node) => { sizing.grid.current = node; chat.current = node; }} style={sizing.wide ? { gridTemplateColumns: sizing.template, "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px` } : { "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px`, "--console-chat-height": `${stackedChatHeight}px`, "--console-chat-floor": `${chatFloor}px` }} data-seven-tracks={sizing.wide ? "" : undefined} aria-label="Agent run console">
         <section className="console-prompts console-side" aria-label="Preset prompts">

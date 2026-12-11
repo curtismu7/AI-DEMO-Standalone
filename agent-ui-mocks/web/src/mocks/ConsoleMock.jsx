@@ -105,7 +105,7 @@ export default function ConsoleMock({ externalHeader = false, stress = false }) 
   const step = nextConsoleStep({ hops: live.hops, live: liveControl });
   const evidence = <EvidenceColumn JsonView={Json} working={live.running} onReplay={live.replay} saveTurns={turns.slice(-1)} hops={live.hops.length ? live.hops : UC1_RUN} shown={live.shown} started={live.started} selected={live.selected} onSelect={live.setSelected} runKey={live.runKey} flowControls={liveControl}
     decision={reply && { outcome: reply.outcome, text: reply.outcome === "PERMIT" ? "The delegated token carried the right scope; the gateway passed; the policy permitted at call time." : "The gateway refused the tool call. Nothing reached the banking tool." }} />;
-  const shellBar = { brand: { mark: "AC", name: externalHeader ? "External Console shell" : "Agent Console kit" }, mode: { value: mode, onChange: setMode }, onReset: reset,
+  const shellBar = { brand: { mark: "AC", name: externalHeader ? "External Console shell" : "Agent Console kit" }, mode: { value: mode, onChange: setMode }, ...(externalHeader ? {} : { onReset: reset }),
     demoStory: { value: story, onChange: setStory },
     ...(externalHeader ? { returnTo: { href: "https://example.invalid/return", label: "Other lab" } } : {}) };
   const labExtra = { node: <span className="tbtn tbtn--squeeze hide-sm" title="External shell lab control">Lab control</span>, sheet: <span className="tbtn">Lab control</span> };
@@ -118,7 +118,7 @@ export default function ConsoleMock({ externalHeader = false, stress = false }) 
     starter={{ title: "Ask the banking agent", blurb: "Pick a preset to fill Chat, watch it, then let it send; or type and Send. Step reveals one entry of a paused run." }} turns={turns} scrollKey={turns.map((t) => (t.working ? 1 : 0)).join("")}
     composer={{ kind: "chat", value: draft, onChange: setDraft, onSubmit: () => submit(draft), running: busy, maxLength: 400, placeholder: "Ask about Alex's account", history, step: { disabled: !step, onStep: () => { if (step) live.stepForward(); }, title: step ? "Reveal one entry from the current run; sends nothing" : live.held ? "The current step is held; answer its approval before revealing another entry" : "Available while an existing run is paused with another entry to reveal" } }} />;
   return <>
-    {externalHeader && <ShellBar {...shellBar} demoStory={consoleView === "details" ? shellBar.demoStory : undefined}
+    {externalHeader && <ShellBar {...shellBar} onReset={() => { if (headerExtra?.onReset) return headerExtra.onReset(); window.dispatchEvent(new CustomEvent("lab:top-menu-reset")); return undefined; }} demoStory={consoleView === "details" ? shellBar.demoStory : undefined}
       extra={{ node: <>{labExtra.node}{headerExtra?.node}</>, sheet: <>{labExtra.sheet}{headerExtra?.sheet}</> }} />}
     <ConsoleViews labId="agent-ui-mocks-console" prompts={PROMPTS} usedPrompts={history} busy={busy} graph={INITIAL_GRAPH}
       externalHeader={externalHeader} onViewChange={onViewChange}

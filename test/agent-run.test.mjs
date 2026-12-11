@@ -5,6 +5,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { checkPin } from "../shared/agent-run/checkPin.mjs";
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "shared", "agent-run");
 const read = (f) => fs.readFileSync(path.join(dir, f), "utf8");
@@ -12,6 +15,11 @@ const read = (f) => fs.readFileSync(path.join(dir, f), "utf8");
 function pinnedFiles(pin) {
   return pin.split("\n").filter((line) => line && !line.startsWith("#")).map((line) => line.trim().split(/\s+/));
 }
+
+test("the agent-run package keeps exactly one manifest, under its vendored web tree", () => {
+  const extra = path.join("agent-ui-mocks", "scripts", "agent-run.sha256");
+  assert.equal(fs.existsSync(extra), false, `${extra}: an unused second manifest goes stale; keep only web/src/agent-run/agent-run.sha256`);
+});
 
 test("agent-run.sha256 pins every vendored file, including Flow and all behaviour tests", () => {
   const lines = read("agent-run.sha256").split("\n");
@@ -25,6 +33,15 @@ test("agent-run.sha256 pins every vendored file, including Flow and all behaviou
   for (const [hash, file] of pins) {
     assert.equal(createHash("sha256").update(fs.readFileSync(path.join(dir, file))).digest("hex"), hash, `${file}: regenerate agent-run.sha256`);
   }
+});
+
+test("the lab integrity checker refuses an empty manifest and a missing package tree", () => {
+  const lab = mkdtempSync(path.join(tmpdir(), "agent-run-pin-"));
+  const problems = checkPin(lab);
+  assert.ok(problems.length > 0, "a missing package is not a valid vendored kit");
+  mkdirSync(path.join(lab, "web/src/agent-run"), { recursive: true });
+  writeFileSync(path.join(lab, "web/src/agent-run/agent-run.sha256"), "# comment only\n");
+  assert.ok(checkPin(lab).length > 0, "an empty manifest cannot approve an empty package");
 });
 
 test("agent-run CSS has readable type, neutral selected states and no secondary inner scrollers", () => {

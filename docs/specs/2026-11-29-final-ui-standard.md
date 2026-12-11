@@ -1,6 +1,7 @@
 # Final UI standard: spec and implementation guide
 
 **Change log**
+- **2026-12-10 (selected Preset Prompts):** owner selected informational blue. Section 3.1 now names the light-blue/lavender fill, stronger blue edge/left indicator, bold text, retained dark selection/focus cues and **↻ Run again** for used prompts. It is a dedicated Console Prompt state, not a general tab/toggle change; existing labs receive it on their next ordinary re-vendor.
 - **2026-12-10 (a preset types itself; Mock pauses):** owner 2026-12-10, after "I did not see it type the prompt that I selected … like a user would" and "put in slight delay on mock so looks more real", then "make both these standards": criterion 21 now requires a picked preset to be typed into the box before it is sent, and Mock to pause before it answers. First built lab-side in `pingair-airline-LAB` (PR 68); the shared kit types from PR 1247, the Mock pause stays lab-side.
 - **2026-12-08 (a pick fills and sends):** owner 2026-12-08: criterion 21, a picked prompt lands in the type box and is sent at once, in Agent + Evidence as in the Console. Replaces the fill-only line below.
 - **2026-12-08 (Console first, then Agent + Evidence):** owner: "console is first and then when they hit 'Show details' they see Agent + Evidence. so all apps need both". Criterion 29 follows `docs/specs/2026-12-08-console-then-details.md`. The same day's "Agent + Evidence only" wording was wrong. The consumer view and the Agent + Decision panel stay superseded, and the old `29.default` check stays removed.
@@ -321,7 +322,7 @@ Every lab tells one run as a story a room can follow: the chat asks, the flow sh
 ## 2. Tokens (W1)
 
 ### 2.1 Where
-`shared/standalone-ui.css`, the `:root` block and the two dark blocks (`@media (prefers-color-scheme: dark) :root:not([data-theme="light"])` and `:root[data-theme="dark"]`).
+`shared/standalone-ui.css`, the `:root` block and the two dark blocks (`@media (prefers-color-scheme: dark) :root:not([data-theme="light"])` and `:root[data-theme="dark"]`). The two selected-Console-prompt aliases are the exception: `shared/agent-run/console.css` supplies them in the same light and dark palettes without changing the global sheet's version.
 
 - The `--th-*` labs get the new names through `shared/th-bridge/th-bridge.css` (one-palette branch). Add matching aliases there: `--th-ok` maps to `--status-ok`, `--th-deny` to `--status-deny`, `--th-status-warning` to `--status-warn`, and `--th-status-info` to `--status-info`.
 - Prerequisite: PR #741 (dark lift) and the three one-palette PRs are merged (owner go).
@@ -335,6 +336,8 @@ Every lab tells one run as a story a room can follow: the chat asks, the flow sh
 | `--status-deny` NEW alias | `var(--danger-text)` | same | Deny text, strokes and packet. Deny never uses `--accent`. |
 | `--ok-bg` NEW | `color-mix(in srgb, var(--status-ok) 8%, var(--surface))` | `color-mix(in srgb, var(--status-ok) 18%, var(--surface-2))` | Allow tint. Light 8% keeps ok text 4.8:1; dark: status 5.3, body 7.4 |
 | `--warn-bg` NEW | `var(--surface-2)` | `var(--surface-2)` | Wait state (owner 2026-11-29, option A): the column's own surface with a 1px `--status-warn` edge. The amber edge, icon, chip and word carry "waiting", and no tint can go muddy. Amber text 5.2 light / 7.6 dark; muted 5.6 / 6.4 |
+| `--selected-prompt-bg` NEW (Console kit, not the global sheet) | `var(--info-bg)` | `var(--info-bg)` | Selected Console Preset Prompt: light-blue/lavender fill, paired with `--text`; supplied by `shared/agent-run/console.css`. |
+| `--selected-prompt-border` NEW (Console kit, not the global sheet) | `var(--status-info)` | `var(--status-info)` | Selected Prompt blue edge and 4px left indicator; 3:1 on both the surrounding surface and selection fill; supplied by `shared/agent-run/console.css`. |
 | `--info-bg` NEW | 10% mix of `--status-info` over `--surface` | 18% over `--surface-2` | Info tint. Dark: status 5.0, body 7.5 |
 | `--deny-bg` NEW | `var(--accent-soft)` | `var(--accent-soft)` | Deny tint. A red mixed into navy turns violet (no-purple rule), so deny keeps the maroon. Dark: danger-text 8.7, body 12.7 |
 | `--shell-edge` NEW | `transparent` | 18% `--on-box` | 1px line under the navy shell bar, so it separates from the navy page in dark |
@@ -427,6 +430,7 @@ Exact markup and CSS are in the mock stylesheet, sections 5 to 13. Copy the rule
   }
   ```
   Apply the same pattern to the `.mode-toggle button[aria-pressed="true"]` rule, `.story__step[aria-pressed]`, top-menu nav `aria-current` (`--on-box-line` on the dark bar) and `agent-run.css`'s `.evcol` pressed chips (replace the `--accent-soft` tint plus bar with this neutral pattern).
+- **Selected Preset Prompt (owner, 2026-12-10):** the Console's `.console-prompt[aria-pressed="true"]` is a named exception to generic tab/toggle selection. It uses the shared informational-blue `--selected-prompt-bg` (the light-blue/lavender `--info-bg`) and `--selected-prompt-border` (`--status-info`), a blue full border plus 4px left indicator, bold type and `aria-pressed`. It keeps the existing dark-theme selected underline and the ordinary focus-visible ring, never the denial/primary red-soft fill. A used prompt displays a **↻ Run again** cue excluded from its accessible name; it remains rerunnable, including the typewriter/600ms and deliberate-Send lifecycle. Busy selected prompts keep this styling. The kit-owned `console.css` defines these semantic aliases in light, system-dark and explicit-dark palettes without changing the global `standalone-ui.css` version; they are paired for AA text and 3:1 edge contrast. Existing labs adopt the kit on their next ordinary re-vendor. Contract: `docs/specs/2026-12-10-selected-preset-highlight.md`.
 - **Checker P10** (`scripts/check-ui-patterns.mjs`):
   - "a pressed or selected button must not have an accent background" (`--accent`, `--accent-deep`, `--accent-gradient`, a literal `#d20e0f`, or a `color-mix()` of `--accent`)
   - add `--accent-line`, `--link`, `--hairline`, `--status-deny`, `--on-box-line`, `--on-box-mock` and `--on-box-real` to `SHARED_TOKENS`

@@ -428,6 +428,17 @@
   .console-view .console-chat [data-flow="console"] .agentcol__compose { flex-shrink: 0; }
   .console-view .console-chat [data-flow="console"] .agentcol__jump { position: sticky; bottom: 0; z-index: 1; }
 }
+/* A phone's first task is to ask the agent. Preserve every card and its React
+   identity, but participate in the outer flow: Chat, request flow, presets, then
+   evidence. Desktop/tablet geometry and the persistent agent host do not change. */
+@media (max-width: 600px) {
+  .console-view:has(> .console-diagram) { display: flex; flex-direction: column; }
+  .console-view > .console-grid { display: contents; }
+  .console-view > .console-grid > .console-chat { order: -1; }
+  .console-view > .console-grid > .console-prompts { order: 1; }
+  .console-view > .console-grid > .console-trace { order: 2; }
+  .console-view > .console-grid > .console-tokens { order: 3; }
+}
 /* Actor surfaces stay opaque in every theme; luminous page text on a pale lane fill is unreadable. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .console-view .console-diagram .tp-node[data-console="true"] { --console-actor-fill: #1b3450; }

@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import ConsoleMock, { INITIAL_GRAPH } from "./ConsoleMock.jsx";
+import ConsoleMock, { INITIAL_GRAPH, initialGraph } from "./ConsoleMock.jsx";
 import { groupConsoleRoutes, graphWithRunHops } from "../agent-run/TopologyView.jsx";
 import { UC1_RUN } from "../evidence/fixtures.js";
 
@@ -181,6 +181,14 @@ describe("recorded Console request wiring", () => {
     expect(screen.getByTestId("tokens-empty")).toHaveTextContent("No token has been carried yet");
     expect(screen.getByText("No trace entries yet. The run’s own requests and responses appear here.")).toBeInTheDocument();
     expect(document.querySelectorAll('[data-testid^="dk-label-"][data-state="complete"]')).toHaveLength(0);
+  });
+
+  test("the phone's supplied long route keeps its operation on a bounded outward corridor", () => {
+    const route = initialGraph(true).edges.find((edge) => edge.id === "h7");
+    // Desktop's 68px detour is preserved by INITIAL_GRAPH; b→l/sag 68 on the
+    // phone crossed the MCP actor and painted beyond the entire actor grid.
+    expect(route).toEqual({ id: "h7", source: "gateway", target: "mcp", sourceHandle: "s-t", targetHandle: "t-t", sag: 28 });
+    expect(initialGraph().edges.find((edge) => edge.id === "h7")?.sag).toBe(68);
   });
 
   test("the presenter starts with six supported prompts and no artificial stress fixtures", async () => {
