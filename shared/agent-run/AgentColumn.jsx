@@ -515,7 +515,7 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
   const onCancelPreset = consolePresetContext?.cancelPreset;
   const evidenceHold = useContext(AgentHoldContext);
   const finishReset = useContext(AgentResetContext);
-  const pendingPreset = pl?.view === "console" ? consolePreset : null;
+  const pendingPreset = pl?.view === "console" && consolePreset?.text ? consolePreset : null;
   const resetPreset = useRef(null); // captured before the lab can synchronously clear its request
   const currentPreset = useRef(pendingPreset);
   currentPreset.current = pendingPreset;
@@ -718,13 +718,11 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
   // Its selected-Prompt state therefore follows the actual composer through this
   // optional callback, including programmatic fills that do not dispatch input.
   useEffect(() => { onDraftChange?.(inputRef.current?.value); });
+  // Publish edits through the Composer's controlled value, never through a
+  // competing DOM listener that resets the native target before change dispatches.
   useEffect(() => {
-    const input = inputRef.current;
-    if (!onDraftChange || !input) return undefined;
-    const update = () => onDraftChange(input.value ?? composer?.value);
-    input.addEventListener("input", update);
-    return () => input.removeEventListener("input", update);
-  }, [onDraftChange, inputRef, composer?.kind, composer?.multiLine]);
+    onDraftChange?.(composer?.value ?? inputRef.current?.value);
+  }, [composer?.value, onDraftChange, inputRef, composer?.kind, composer?.multiLine]);
   const beatDock = useRef(null);
   const hadBeat = useRef(false);
   useEffect(() => {
