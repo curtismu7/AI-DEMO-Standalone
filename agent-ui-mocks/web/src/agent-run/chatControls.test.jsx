@@ -261,6 +261,55 @@ describe("Opt-in multi-line composer", () => {
     } finally { window.matchMedia = before; vi.useRealTimers(); }
   });
 
+  test.each(["Second request", "First request"])("a public fill replacing an animated hold remains cancellable: %s", (replacement) => {
+    vi.useFakeTimers();
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} });
+    try {
+      const send = vi.fn(), pickerRef = { current: null };
+      render(<AgentColumn agent={agent} turns={[]} composer={{ kind: "chat", onSubmit: send, pickerRef }} />);
+      act(() => {});
+      act(() => { pickerRef.current.fill("First request"); });
+      act(() => { vi.advanceTimersByTime(1300); });
+      expect(screen.getByTestId("composer-input")).toHaveValue("First request");
+      act(() => { pickerRef.current.fill(replacement); });
+      act(() => { vi.advanceTimersByTime(50); });
+      const partial = screen.getByTestId("composer-input").value;
+      expect(partial.length).toBeGreaterThan(0);
+      expect(partial.length).toBeLessThan(replacement.length);
+      fireEvent.keyDown(screen.getByTestId("composer-input"), { key: "Escape" });
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(screen.getByTestId("composer-input")).toHaveValue(partial);
+      expect(send).not.toHaveBeenCalled();
+    } finally { window.matchMedia = before; vi.useRealTimers(); }
+  });
+
+  test("an aborted pointer cancellation does not suppress the next keyboard Send", () => {
+    vi.useFakeTimers();
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} });
+    try {
+      const send = vi.fn();
+      render(<AgentColumn agent={agent} turns={[]} picker={{ label: "Prompts", fillInput: true, groups: [{ label: "Prompts", items: [{ id: "a", text: "Keep then send" }] }] }} composer={{ kind: "chat", onSubmit: send }} />);
+      fireEvent.change(screen.getByTestId("wtt-select"), { target: { value: "a" } });
+      act(() => { vi.advanceTimersByTime(50); });
+      const input = screen.getByTestId("composer-input");
+      const partial = input.value;
+      const button = screen.getByTestId("composer-send");
+      fireEvent.pointerDown(button);
+      fireEvent.pointerCancel(button); // dragged away: no Send click follows
+      const down = createEvent.keyDown(button, { key: "Enter" });
+      fireEvent(button, down);
+      if (!down.defaultPrevented) {
+        const click = createEvent.click(button, { detail: 0 });
+        fireEvent(button, click);
+        if (!click.defaultPrevented) fireEvent.submit(button.closest("form"));
+      }
+      expect(send).toHaveBeenCalledExactlyOnceWith(partial);
+      expect(input).toHaveValue(""); // a real subsequent Send has the ordinary clear-after-submit behavior
+    } finally { window.matchMedia = before; vi.useRealTimers(); }
+  });
+
   test("Space activation of Send cancels the pick without its native click submitting", () => {
     vi.useFakeTimers();
     const before = window.matchMedia;

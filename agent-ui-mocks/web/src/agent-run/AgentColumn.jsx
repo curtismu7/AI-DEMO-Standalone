@@ -186,6 +186,7 @@ function Composer({ composer, turns, inputRef, beatOpen = false, blockedReason =
     };
     const key = (event) => {
       cancelledKey.current = null;
+      pointerCancel.current?.(); // an aborted pointer gesture must not swallow a later keyboard Send
       if (!pickActive.current || event.isComposing || ["Alt", "Control", "Meta", "Shift", "CapsLock"].includes(event.key)) return;
       cancelledKey.current = event;
       cancelFill();
@@ -234,7 +235,7 @@ function Composer({ composer, turns, inputRef, beatOpen = false, blockedReason =
     if (!composer.pickerRef) return undefined;
     composer.pickerRef.current = {
       fill(value, keepDraft = false) {
-        stopTyping(); pickerCancel.current?.(); fillOnly.current = keepDraft; setPos(null); draft.current = value;
+        stopTyping(); pickerCancel.current?.(); setPicked(null); fillOnly.current = keepDraft; setPos(null); draft.current = value;
         pickActive.current = true;
         if (keepDraft || !typesPicks()) { setText(value); setPicked({ text: value, attempt: Symbol() }); return; }
         const step = Math.max(1, Math.ceil(value.length / TYPE_TICKS));

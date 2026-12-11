@@ -1,5 +1,5 @@
 # sha256 of the files apps copy unchanged into web/src/agent-run/. Re-pin in shared/agent-run: shasum -a 256 $(tail -n +2 agent-run.sha256 | sed "s/^.*  //")
-c37656e74322939bd5d6bcfca3e0867625b8dbaafadbaf2fbfeb0f285ab8251b  AgentColumn.jsx
+97231d4273e14b1a68fd79aae654d841b0e94a6ecb0c7651f2183700636811af  AgentColumn.jsx
 175f58f7736309fded84c039e018ce5cfe691e513d2e7504e8436fc918eda018  AgentRunLayout.jsx
 52822d15324754ad268875ceb7e45578bfce69e456846d13531420c8e536120b  AgentSlot.jsx
 4d8a442c056d5c59b1afb84fd456623116fd080648769a00d01b8ee437923b01  Beat.jsx
@@ -29,7 +29,7 @@ a787935451540ec298e4b088535e95667e22144b252df399dc604b3ee02886a9  agentPlacement
 7420e59c518a9333af1ce8ec37f372714f3a23c76178f2cc4d2b73ae1966842e  beat.test.jsx
 00b8c008e3f33d7d51622a9dbad7a0af1ea00d5697629e27b127cb93b6fe7505  beatHost.js
 62c0f68d596b2d26591ecfa89046be008e237eeebd40e89beab7360892eee78c  branding/ping-logo.png
-d18ff87c8b29da4ab1ebd4360491fa364955692c1ab27db8000362c6940c92ab  chatControls.test.jsx
+7970665539d0ea10c738de823b86700b2d863ad1d610463c8133b715eac67e6c  chatControls.test.jsx
 68b7ced5f11ef1867130cca33aaddeb719b3b12c55156a4219b3ef00c2a2afd9  chatResume.js
 cbfad826847a6edcbd882af288fe4b5df5030ec63948189f8efd53f206514d95  console.css
 a1415330568bd1a5ca9e10a921a01c68233d1e33195c8d197cd99ea816045bfb  consumer.css
