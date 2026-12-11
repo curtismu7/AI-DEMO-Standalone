@@ -4229,3 +4229,18 @@ describe("diagram responsive defaults and Reset", () => {
     expect(localStorage.getItem("agentRun.console-diagram-height:phone-diagram")).toBeNull();
   });
 });
+
+  test("typing with no picked request preserves the controlled draft", async () => {
+  function Host() {
+    const [draft, setDraft] = useState("");
+    return <ConsoleViews labId="/no-picked-request/" prompts={prompts} graph={{ nodes: [], edges: [] }}
+      agent={<AgentColumn agent={{ name: "Agent" }} composer={{ kind: "chat", value: draft, onChange: setDraft, multiLine: true, onSubmit: vi.fn(), running: false }} />}
+      layoutProps={{ evidence: <aside>Evidence</aside> }} run={{ hops: [], shown: [], mode: "mock" }} />;
+  }
+  render(<Host />);
+  const input = await screen.findByTestId("composer-input");
+  fireEvent.input(input, { target: { value: "Write this request" } });
+  await vi.waitFor(() => expect(input.value).toBe("Write this request"));
+});
+
+
