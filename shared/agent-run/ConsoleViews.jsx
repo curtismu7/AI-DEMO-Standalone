@@ -257,7 +257,8 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
   // manual-resize ceiling. Otherwise retain the installed 300/560px fallback;
   // saved evidence and the measured Chat floor may still require a taller row.
   const automaticFill = fill > 0;
-  const workspaceHeight = sizing.wide ? (automaticFill ? Math.max(fill, savedHeight) : Math.max(rowHeight, chatFloor)) : Math.max(stackedFloor, stackedChatHeight);
+  const bothCollapsed = traceCollapsed && tokensCollapsed;
+  const workspaceHeight = sizing.wide ? (bothCollapsed ? rowHeight : (automaticFill ? Math.max(fill, savedHeight) : Math.max(rowHeight, chatFloor))) : Math.max(stackedFloor, stackedChatHeight);
   const diagram = useDiagramHeight(labId, { fitContent: true, empty: !hasDiagram, compact: placeholder, resizeOnReset: true });
   // Every advertised height is the actual canvas height; fitting owns readability at the 160px minimum.
   const [traceExpanded, setTraceExpanded] = useState(null);
@@ -643,7 +644,7 @@ function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, a
     <AgentSlotProvider value={attach}>
       {!externalHeader && <ShellBar {...brandedShell} extra={extra} />}
       <div className="ca-view" data-ca-view={view}>
-        {view === "console" ? <Console prompts={prompts} usedPrompts={usedPrompts} busy={busy || resetPending} resetPending={resetPending} presetPending={Boolean(preset)} onPreset={requestPreset} labId={labId} agent={slot} agentAttachment={agentAttachment} agentProps={agentProps} composerDraft={composerDraft} run={run} graph={graph} actorAliases={actorAliases} intro={intro} poppyFlow={poppyFlow} />
+        {view === "console" ? <Console prompts={prompts} usedPrompts={usedPrompts} busy={busy || resetPending} resetPending={resetPending} presetPending={Boolean(preset)} onPreset={requestPreset} labId={labId} agent={slot} agentAttachment={agentAttachment} agentProps={agentProps} composerDraft={composerDraft} run={run} graph={graph} actorAliases={actorAliases} intro={intro} poppyFlow={poppyFlow} consoleEvidence={layoutProps.consoleEvidence} />
           : (typeof details === "function" ? details(slot) : details)}
       </div>
       {host && createPortal(layout, host)}

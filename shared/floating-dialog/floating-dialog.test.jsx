@@ -348,7 +348,7 @@ describe("pop-out", () => {
     document.head.appendChild(link);
     const st = document.createElement("style"); st.textContent = ".probe-rule{}"; document.head.appendChild(st);
     const fontLink = document.createElement("link"); fontLink.rel = "stylesheet"; fontLink.href = "./assets/fonts.css";
-    const fontSheet = document.createElement("style"); fontSheet.textContent = '@font-face { font-family: "Probe"; src: url("../fonts/probe.woff2") format("woff2"); }';
+    const fontSheet = document.createElement("style"); fontSheet.textContent = '@font-face { font-family: "Probe"; src: url("../fonts/probe.woff2") format("woff2"); } .literal::before { content: "url(icon.svg)"; }';
     document.head.appendChild(fontSheet);
     Object.defineProperty(fontLink, "sheet", { configurable: true, get: () => fontSheet.sheet });
     document.head.appendChild(fontLink);
@@ -370,6 +370,7 @@ describe("pop-out", () => {
     expect(copied).toContain(`${window.location.origin}/meridian-a2a-hop/fonts/probe.woff2`);
     expect(copied).not.toContain('url("../fonts/probe.woff2")');
     expect(copied).not.toContain('url(../fonts/probe.woff2)');
+    expect(copied).toContain('content: "url(icon.svg)"');
     fontLink.remove(); fontSheet.remove();
     expect(doc.head.querySelector('link[rel="stylesheet"]')).toBeNull();
     expect([...doc.head.querySelectorAll("style")].some((s) => s.textContent.includes(".probe-rule"))).toBe(true);
@@ -453,6 +454,20 @@ describe("pop-out", () => {
     expect(win.close).toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByTestId("fd-placeholder")).toBeNull();
+  });
+
+  test("popup CSS preserves comments and quoted text that only look like resource URLs", () => {
+    const sheet = document.createElement("style");
+    sheet.textContent = '/* url(comment.svg) */ .literal::before { content: "url(icon.svg)"; }';
+    document.head.appendChild(sheet);
+    const win = fakeWindow();
+    vi.spyOn(window, "open").mockReturnValue(win);
+    render(<Counter />);
+    fireEvent.click(screen.getByRole("button", { name: "Pop out to a new window" }));
+    const copied = [...win.document.head.querySelectorAll("style[data-fd-copy]")].map((style) => style.textContent).join("\n");
+    expect(copied).toContain('/* url(comment.svg) */');
+    expect(copied).toContain('content: "url(icon.svg)"');
+    sheet.remove();
   });
 
   test("a blocked popup keeps the dialog in the page and says so (no alert)", () => {

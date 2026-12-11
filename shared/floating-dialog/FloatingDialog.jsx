@@ -74,9 +74,13 @@ const absoluteCssUrl = (value, base, original) => {
   try { return new URL(value, base).href; } catch { return original; }
 };
 function popupCssUrls(rule, base = document.baseURI) {
-  // The quoted @import form contains no url() token. Resolve both CSS spellings.
-  const imports = rule.replace(/(@import\s+)(["'])([^"']+)\2/g, (all, prefix, quote, value) => `${prefix}${quote}${absoluteCssUrl(value, base, value)}${quote}`);
-  return imports.replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/g, (all, quote, value) => `url(${quote}${absoluteCssUrl(value, base, value)}${quote})`);
+  // Match complete strings and comments first: url(...) text in either is CSS
+  // content, not a resource. The quoted @import form remains a real resource.
+  return rule.replace(/(@import\s+)(["'])([^"']+)\2|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\/\*[\s\S]*?\*\/|url\(\s*(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|[^)]*)\)/gi, (token, prefix, quote, imported) => {
+    if (prefix) return `${prefix}${quote}${absoluteCssUrl(imported, base, imported)}${quote}`;
+    if (!/^url\(/i.test(token)) return token;
+    return token.replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/i, (all, quote, value) => `url(${quote}${absoluteCssUrl(value, base, value)}${quote})`);
+  });
 }
 
 // Fill a popup's document: this page's stylesheets and theme, and one empty root for PopOutPortal. Anything a

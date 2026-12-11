@@ -490,33 +490,34 @@ function Canvas({ hops, shown, decision, selected, onSelect, graph, actorAliases
     : positions, [g, positions, reflow, phone, canvasWidth]);
   const [flowNodes, setFlowNodes, onFlowNodesChange] = useNodesState(initialNodes);
   const layoutKey = initialNodes.map((node) => node.id).join("\0");
-  // A box the visitor moved, or an arrow already drawn, means a late layout must not move anything (criterion 26).
-  const dragged = useRef(false);
+  // A box the visitor moved retains its own position through automatic width
+  // reflows. Other actors still follow the new grid; an arrow already drawn or
+  // any visitor drag means a late asynchronous layout must not move anything.
+  const dragged = useRef(new Set());
   const onNodesChange = useCallback((changes) => {
-    if (changes.some((c) => c.type === "position" && c.dragging)) { dragged.current = true; fitInvalidation.current += 1; }
+    let moved = false;
+    for (const change of changes) {
+      if (change.type === "position" && change.dragging) { dragged.current.add(change.id); moved = true; }
+    }
+    if (moved) fitInvalidation.current += 1;
     onFlowNodesChange(changes);
   }, [onFlowNodesChange]);
   // Selection/passports keep controlled positions. A new cast or an arriving measured width recomputes
   // only automatic geometry; TopologyView remounts this canvas when EvidenceColumn's runKey changes.
   const nodePositionsKey = initialNodes.map((node) => `${node.id}:${node.position.x}:${node.position.y}`).join("\0");
-  const [previousLayout, setPreviousLayout] = useState(nodePositionsKey);
   const castKey = useRef(layoutKey);
-  if (previousLayout !== nodePositionsKey) {
-    setPreviousLayout(nodePositionsKey);
+  useLayoutEffect(() => {
+    // Reconcile controlled React Flow state after this render, never in a
+    // replayable render-phase updater. Capture the actors dragged at this
+    // layout boundary so a later visitor event cannot inherit an old grid.
     const castChanged = castKey.current !== layoutKey;
-    // Do not return here: the remaining React Flow hooks must always run.
-    // Visitor-moved actors retain their positions across a same-cast width reflow.
-    if (!dragged.current || castChanged) {
-      setFlowNodes((current) => {
-        const live = Object.fromEntries(current.map((node) => [node.id, node.position]));
-        return initialNodes.map((node) => live[node.id] ? { ...node, position: live[node.id] } : node);
-      });
-    }
-    if (castChanged) {
-      castKey.current = layoutKey;
-      dragged.current = false;
-    }
-  }
+    const preserved = new Set(dragged.current);
+    if (castChanged) { castKey.current = layoutKey; dragged.current.clear(); }
+    setFlowNodes((current) => {
+      const live = Object.fromEntries(current.map((node) => [node.id, node.position]));
+      return initialNodes.map((node) => !castChanged && preserved.has(node.id) && live[node.id] ? { ...node, position: live[node.id] } : node);
+    });
+  }, [nodePositionsKey]); // eslint-disable-line react-hooks/exhaustive-deps -- one reconciliation per measured actor grid/cast
   // Auto-layout once per cast: the run's own arrows decide where each box goes.
   const { fitView: fitNodes } = useReactFlow();
   const fitView = fitRoutes ? fit : fitNodes;
@@ -528,7 +529,7 @@ function Canvas({ hops, shown, decision, selected, onSelect, graph, actorAliases
     const key = elkKey;
     elkLayout(g.nodes, g.edges).then((pos) => {
       LAYOUTS.set(key, pos);
-      if (!live || drawnCount.current > 0 || dragged.current) return; // too late for this run: kept for the next one
+      if (!live || drawnCount.current > 0 || dragged.current.size) return; // too late for this run: kept for the next one
       setFlowNodes((ns) => ns.map((node) => (pos[node.id] ? { ...node, position: pos[node.id] } : node)));
       requestAnimationFrame(() => fitView({ ...FIT, duration: reduced ? 0 : 300 }));
     }).catch(() => { /* keep the snake */ });
@@ -542,14 +543,14 @@ function Canvas({ hops, shown, decision, selected, onSelect, graph, actorAliases
   const resetPositions = () => {
     const at = fitRoutes ? restorablePositions : LAYOUTS.get(elkKey) || restorablePositions;
     setOpen(null);
-    dragged.current = false;
+    dragged.current.clear();
     setReflow(false);
     fitInvalidation.current += 1;
     const mine = fitInvalidation.current;
     setFlowNodes((ns) => ns.map((node) => (at[node.id] ? { ...node, position: at[node.id] } : node)));
     // Both Reset and the failed fit that reflowed before it can still be waiting
     // on a frame; a visitor drag or another Reset supersedes this old fit.
-    setTimeout(() => { if (!dragged.current && mine === fitInvalidation.current) fitView({ ...FIT, readabilityFloor: true, duration: reduced ? 0 : 300, reset: true }); }, 0);
+    setTimeout(() => { if (!dragged.current.size && mine === fitInvalidation.current) fitView({ ...FIT, readabilityFloor: true, duration: reduced ? 0 : 300, reset: true }); }, 0);
   };
   const livePositions = Object.fromEntries(flowNodes.map((node) => [node.id, node.position]));
   const drawPositions = livePositions;

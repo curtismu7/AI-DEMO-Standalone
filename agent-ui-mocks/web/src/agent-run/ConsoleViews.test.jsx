@@ -23,7 +23,7 @@ vi.mock("../story/useAutoStory.js", async (load) => {
   return { default: vi.fn(mod.default) };
 });
 
-const rf = vi.hoisted(() => ({ statefulNodes: false, fitView: vi.fn(() => Promise.resolve(true)), setViewport: vi.fn(() => Promise.resolve(true)), getViewport: () => ({ x: 0, y: 0, zoom: 1 }), getNodes: () => [], remeasure: vi.fn() }));
+const rf = vi.hoisted(() => ({ fitView: vi.fn(() => Promise.resolve(true)), setViewport: vi.fn(() => Promise.resolve(true)), getViewport: () => ({ x: 0, y: 0, zoom: 1 }), getNodes: () => [], remeasure: vi.fn() }));
 const media = vi.hoisted(() => ({ compact: false, phone: false, reduced: true, modal: false, short: false, width: 1180 }));
 
 vi.mock("./useAgentPlacement", async (importOriginal) => {
@@ -38,11 +38,15 @@ vi.mock("@xyflow/react", async (importOriginal) => {
   return {
     Background: () => null, BackgroundVariant: { Dots: "dots" }, Controls: () => <span data-testid="inherited-zoom-controls" />, getBezierPath: actual.getBezierPath, getViewportForBounds: actual.getViewportForBounds,
     Handle: () => null, MarkerType: { ArrowClosed: "arrow" }, Panel: ({ children }) => <div>{children}</div>, Position: { Top: "top", Bottom: "bottom", Left: "left", Right: "right" },
-    ReactFlow: ({ nodes = [], edges = [], nodeTypes, children }) => <div data-testid="console-topology-mock"><div><svg>{children}</svg></div><span data-testid="console-edge-classes">{edges.map((e) => `${e.id}:${e.className}`).join(",")}</span><span data-testid="console-nodes">{nodes.map((n) => `${n.id}:${n.position.x},${n.position.y}:${n.data?.state || "seen"}:${n.data?.sub || ""}:${n.data?.refused ? "refused" : ""}:${n.data?.on ? "selected" : ""}`).join(",")}</span><span data-testid="console-edges">{edges.map((e) => `${e.id}:${e.sourceHandle}>${e.targetHandle}:${e.data?.sag || 0}:${e.className || ""}`).join(",")}</span><span data-testid="console-edge-endpoints">{edges.map((e) => `${e.id}:${e.source}>${e.target}`).join(",")}</span><span data-testid="console-edge-styles">{edges.map((e) => `${e.id}:${e.style["--lane"]}:${e.markerEnd?.color || ""}`).join(",")}</span>{nodes.map((n) => { const Node = nodeTypes[n.type]; return <div key={n.id}><Node data={n.data} /></div>; })}</div>,
+    ReactFlow: ({ nodes = [], edges = [], nodeTypes, children, onNodesChange }) => <div data-testid="console-topology-mock" onDoubleClick={() => { const node = nodes.find((n) => n.id === "agent"); if (node) onNodesChange?.([{ id: "agent", type: "position", dragging: true, position: { x: 311, y: 77 } }]); }}><div><svg>{children}</svg></div><span data-testid="console-edge-classes">{edges.map((e) => `${e.id}:${e.className}`).join(",")}</span><span data-testid="console-nodes">{nodes.map((n) => `${n.id}:${n.position.x},${n.position.y}:${n.data?.state || "seen"}:${n.data?.sub || ""}:${n.data?.refused ? "refused" : ""}:${n.data?.on ? "selected" : ""}`).join(",")}</span><span data-testid="console-edges">{edges.map((e) => `${e.id}:${e.sourceHandle}>${e.targetHandle}:${e.data?.sag || 0}:${e.className || ""}`).join(",")}</span><span data-testid="console-edge-endpoints">{edges.map((e) => `${e.id}:${e.source}>${e.target}`).join(",")}</span><span data-testid="console-edge-styles">{edges.map((e) => `${e.id}:${e.style["--lane"]}:${e.markerEnd?.color || ""}`).join(",")}</span>{nodes.map((n) => { const Node = nodeTypes[n.type]; return <div key={n.id}><Node data={n.data} /></div>; })}</div>,
     ReactFlowProvider: provider, useNodesInitialized: () => true,
     useNodesState: (initial) => {
       const [nodes, setNodes] = React.useState(initial);
-      return [nodes, rf.statefulNodes ? setNodes : vi.fn(), vi.fn()];
+      const onChange = React.useCallback((changes) => setNodes((current) => current.map((node) => {
+        const change = changes.find((item) => item.id === node.id);
+        return change?.type === "position" && change.position ? { ...node, position: change.position } : node;
+      })), []);
+      return [nodes, setNodes, onChange];
     }, useReactFlow: () => rf, useUpdateNodeInternals: () => rf.remeasure,
   };
 });
@@ -109,7 +113,7 @@ function fixture(overrides = {}) {
 beforeEach(() => {
   // A picked prompt types itself unless reduced motion is asked for; these tests read an instant fill (chatControls tests the typing).
   vi.stubGlobal("matchMedia", (query) => ({ matches: query.includes("reduced-motion") ? media.reduced : query.includes("max-height") ? media.short : query.includes("600px") ? media.phone : query.includes("max-width") ? media.compact : false, media: query, addEventListener() {}, removeEventListener() {} }));
-  localStorage.clear(); sessionStorage.clear(); media.compact = false; media.phone = false; media.reduced = true; media.modal = false; media.short = false; media.width = 1180; rf.statefulNodes = false;
+  localStorage.clear(); sessionStorage.clear(); media.compact = false; media.phone = false; media.reduced = true; media.modal = false; media.short = false; media.width = 1180;
   rf.fitView.mockClear(); rf.setViewport.mockReset(); rf.setViewport.mockImplementation(() => Promise.resolve(true)); rf.remeasure.mockClear(); rf.getNodes = () => [];
   window.history.replaceState(null, "", "/console-test/");
   vi.stubGlobal("fetch", vi.fn());
@@ -1346,6 +1350,34 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(consoleRoute({ kind: "code-exchange", from: "agent", to: "idp" }, true, steps)).toEqual({ s: "l", t: "t", straight: true });
   });
 
+  test("the public placeholder evidence option renders its deliberately empty panels", () => {
+    fixture({ consoleEvidence: "placeholder" });
+    expect(screen.getAllByTestId("console-placeholder")).toHaveLength(2);
+    expect(screen.getByRole("region", { name: "Agent activity" })).toHaveAttribute("data-placeholder", "true");
+    expect(screen.getByRole("region", { name: "Active Tokens" })).toHaveAttribute("data-placeholder", "true");
+    expect(screen.queryByLabelText("1 active tokens")).toBeNull();
+    expect(screen.getByRole("region", { name: "Agent run console" }).style.getPropertyValue("--console-row-height")).toBe("96px");
+  });
+
+  test("automatic actors follow a new measured grid, but a visitor's dragged actor stays put", () => {
+    let resize;
+    vi.stubGlobal("ResizeObserver", class { constructor(callback) { resize = callback; } observe() {} disconnect() {} });
+    const flow = [{ n: 1, from: "browser", to: "agent", verdict: "ok", title: "Ask" }, { n: 2, from: "agent", to: "idp", verdict: "ok", title: "Token" }];
+    fixture({ run: fixtureRun({ hops: flow, shown: flow }) });
+    expect(screen.getByTestId("console-nodes")).toHaveTextContent("agent:240,0");
+    expect(resize).toBeTypeOf("function");
+    const canvas = screen.getByTestId("topology-canvas");
+    Object.defineProperty(canvas, "clientWidth", { configurable: true, value: 400 });
+    act(() => resize());
+    expect(screen.getByTestId("console-nodes")).not.toHaveTextContent("agent:240,0");
+    // A visitor's drag retains its arrangement through later automatic reflows.
+    fireEvent.doubleClick(screen.getByTestId("console-topology-mock"));
+    Object.defineProperty(canvas, "clientWidth", { configurable: true, value: 700 });
+    act(() => resize());
+    expect(screen.getByTestId("console-nodes")).toHaveTextContent("agent:311,77");
+    expect(screen.getByTestId("console-nodes")).toHaveTextContent("idp:480,0");
+  });
+
   test("committed label measurements grow or shrink without replacing actor geometry", () => {
     const placements = new Map([["h1", { x: 95, y: 102, w: 190, h: 34 }], ["h2", { x: 95, y: -40, w: 190, h: 34 }]]);
     expect(diagramLabelContentHeight(120, placements)).toBe(212);
@@ -1896,6 +1928,7 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(trace).toHaveAttribute("aria-valuenow", "520");
     fireEvent.click(screen.getByRole("button", { name: "Collapse Active Tokens" }));
     expect(grid.style.getPropertyValue("--console-row-height")).toBe("44px");
+    expect(grid.style.getPropertyValue("--console-workspace-height")).toBe("44px");
     expect(screen.getByRole("region", { name: "Agent activity" }).getAttribute("data-collapsed")).toBe("true");
     expect(screen.getByRole("region", { name: "Active Tokens" }).getAttribute("data-collapsed")).toBe("true");
     expect(screen.getByRole("button", { name: "Expand Agent activity" })).toBeInTheDocument();
@@ -2000,7 +2033,7 @@ describe("Console flow, details and adjustable working widths", () => {
     fireEvent.click(screen.getByRole("button", { name: "Collapse Agent activity" }));
     fireEvent.click(screen.getByRole("button", { name: "Collapse Active Tokens" }));
     expect(grid.style.getPropertyValue("--console-row-height")).toBe("44px");
-    expect(grid.style.getPropertyValue("--console-workspace-height")).toBe("340px");
+    expect(grid.style.getPropertyValue("--console-workspace-height")).toBe("44px");
     for (const name of ["Agent activity", "Active Tokens"]) {
       expect(screen.getByRole("region", { name })).toHaveAttribute("data-collapsed", "true");
     }
@@ -3960,16 +3993,18 @@ describe("a short laptop window keeps the prompt box and Send on the first scree
     expect(canvasHeight()).toBe(Math.max(240, diagramContentHeight({ a: { x: 0, y: 0 }, b: { x: 240, y: 0 } }, [{ from: "a", to: "b" }], [])));
     expect(localStorage.getItem("agentRun.console-diagram-height:short-screen")).toBeNull();
   });
-  test("collapsed evidence retains main's Chat workspace floor", () => {
+  test("collapsed evidence releases its resized workspace", () => {
     media.short = true;
-    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1400);
+    localStorage.setItem("agentRun.console-height:short-screen:Agent activity", "700");
     open();
+    expect(workspaceHeight()).toBe("700px");
     fireEvent.click(screen.getByRole("button", { name: "Collapse Agent activity" }));
+    expect(workspaceHeight()).toBe("300px");
     fireEvent.click(screen.getByRole("button", { name: "Collapse Active Tokens" }));
     expect(evidenceHeight()).toBe("44px");
-    expect(workspaceHeight()).toBe("300px");
+    expect(workspaceHeight()).toBe("44px");
     fireEvent.click(screen.getByRole("button", { name: "Expand Agent activity" }));
-    expect(workspaceHeight()).toBe("300px");
+    expect(workspaceHeight()).toBe("700px");
   });
 });
 
