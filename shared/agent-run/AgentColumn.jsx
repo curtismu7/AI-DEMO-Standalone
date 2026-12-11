@@ -161,10 +161,20 @@ function Composer({ composer, turns, inputRef, promptRevision, resetRevisionRef,
   const shown = composer.value !== undefined ? composer.value : own;
   const previousPreset = useRef(null);
   const retainedSendCancelled = useRef(false);
+  // A rejected prerequisite may be in its final render while the retained pick's
+  // timer still owns the old request. Track disposal synchronously: preset
+  // removal and busy=false must not turn that already cancelled pick into a send.
+  const failedResetConsumed = useRef(false);
   const failedResetPreset = useRef(null);
   if (resetPending && preset && previousPreset.current !== preset) {
     retainResetPreset.current = true;
     retainedSendCancelled.current = false;
+    failedResetConsumed.current = false;
+  }
+  if (preset?.failedReset) {
+    failedResetConsumed.current = true;
+    retainedSendCancelled.current = true;
+    retainResetPreset.current = false;
   }
   const presetRef = useRef(preset);
   presetRef.current = preset;
@@ -185,7 +195,16 @@ function Composer({ composer, turns, inputRef, promptRevision, resetRevisionRef,
   useEffect(() => {
     if (!onCancelPreset) return undefined;
     onCancelPreset(() => {
-      stopTyping(); typingText.current = null; pickerCancel.current?.(); setPicked(null);
+      // Finish the selected words in the controlled host, but do not turn this
+      // cancellation into a fresh pick or restart its automatic Send timer.
+      if (typingText.current != null) {
+        stopTyping();
+        typingText.current = null;
+        setText(presetRef.current?.text ?? shown);
+      } else {
+        stopTyping(); typingText.current = null;
+      }
+      pickerCancel.current?.(); setPicked(null);
       retainedSendCancelled.current = true;
       retainResetPreset.current = false;
       resetPendingRef.current = false;
@@ -204,11 +223,10 @@ function Composer({ composer, turns, inputRef, promptRevision, resetRevisionRef,
     // Releasing Console's pending request also cancels its already filled pick. The picked
     // timer must not restart as an ordinary picker fill when the preset context disappears.
     if (previousPreset.current && !preset) {
-      // Reset deliberately retains the filled request until its asynchronous
-      // prerequisite resolves. Context removal while locked must not turn it
-      // back into an ordinary picker with a fresh Send timer. Context removal
-      // during a same-commit unsuccessful completion carries the same ownership.
-      if (retainResetPreset.current) { previousPreset.current = preset; return; }
+      // A failed Reset explicitly disposes of the request and unlocks in one
+      // coordinator commit. The retained typewriter still owns its selected words;
+      // releasing that request must not erase them or arm another Send timer.
+      if (retainResetPreset.current || retainedSendCancelled.current) { previousPreset.current = preset; return; }
       // Leaving Console during a typewriter fill cancels its Send, not the requested words.
       // A host who supplied fillInput=false animates no text to complete.
       const finished = interruptTyping();
@@ -218,6 +236,7 @@ function Composer({ composer, turns, inputRef, promptRevision, resetRevisionRef,
       previousPreset.current.cancel?.();
       if (finished !== null) setText(finished);
     }
+    if (preset && previousPreset.current !== preset && !preset.failedReset) failedResetConsumed.current = false;
     previousPreset.current = preset;
   }, [preset]);
   // Unlock does not mean failure: successful Reset deliberately releases the
@@ -243,7 +262,7 @@ function Composer({ composer, turns, inputRef, promptRevision, resetRevisionRef,
       pickerCancel.current = null;
       setPicked(null);
       preset?.done?.();
-      if (!fillOnly.current && !composer.preset?.fillOnly && !busy && !resetPendingRef.current && !retainedSendCancelled.current && !preset?.cancelled) form.current?.requestSubmit();
+      if (!fillOnly.current && !composer.preset?.fillOnly && !busy && !failedResetConsumed.current && !resetPendingRef.current && !retainedSendCancelled.current && !preset?.cancelled) form.current?.requestSubmit();
     }, PICK_SEND_MS);
     pickerCancel.current = () => { clearTimeout(timer); pickerCancel.current = null; };
     return () => { pickerCancel.current?.(); preset?.cancel?.(); };
