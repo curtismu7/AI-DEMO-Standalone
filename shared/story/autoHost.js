@@ -111,7 +111,8 @@ export function createAutoHost({ api, site, prompts, overrides = null, names = {
   // A step that waits for a run points at what THAT run produced: before it lands, an older answer on the page is not its target (otherwise the
   // engine would take the previous prompt's answer as this one's, sent early).
   const askedAt = [];
-  const landedFor = (i) => { const m = askedAt[i]; return !!m && (st.ends > m.ends || (st.held && !m.held)); };
+  const replied = (before) => Array.isArray(before) && st.held && !st.busy && answers().some((el) => !before.includes(el));
+  const landedFor = (i) => { const m = askedAt[i]; return !!m && (st.ends > m.ends || (st.held && !m.held) || replied(holdAnswers[i])); };
   const toEngine = (s) => ({
     ...s,
     // An accepted hold closes its Beat before the retry lands. Only this
@@ -139,7 +140,10 @@ export function createAutoHost({ api, site, prompts, overrides = null, names = {
   const settle = () => {
     const keep = [];
     for (const w of waiters) {
-      if ((st.ends > w.m.ends && !st.busy) || (st.held && !w.m.held)) { T.clearTimeout(w.timer); w.res({ ok: true }); } else keep.push(w);
+      // An adapter may retain `held` while its reveal catches up after the approved
+      // retry. Its NEW reply is proof this prompt's run ended; the hold marker's
+      // snapshot makes an old reply ineligible. No retry or approval is performed.
+      if ((st.ends > w.m.ends && !st.busy) || (st.held && !w.m.held) || (w.m.held && replied(w.m.answers))) { T.clearTimeout(w.timer); w.res({ ok: true }); } else keep.push(w);
     }
     waiters = keep;
   };
@@ -168,13 +172,14 @@ export function createAutoHost({ api, site, prompts, overrides = null, names = {
     // an idle render without a new busy cycle. Refresh its current run only;
     // there is no additional send, start, end or target press.
     if ((!busy && (changed || st.held)) || reachedHold) landed();
-    if (changed) { notify(); settle(); }
+    if (changed) notify();
+    settle();   // the retry's new answer can arrive without another busy/held transition
   }
 
   const host = {
     mode: modeNow,
     query: (sel) => q(sel),
-    mark: () => ({ starts: st.starts, ends: st.ends, held: st.held }),
+    mark: () => ({ starts: st.starts, ends: st.ends, held: st.held, answers: answers() }),
     runStarted: (m) => st.starts > (m?.starts ?? 0),
     runInFlight: () => st.busy && !st.held,
     onRun: (cb) => { subs.add(cb); return () => subs.delete(cb); },
