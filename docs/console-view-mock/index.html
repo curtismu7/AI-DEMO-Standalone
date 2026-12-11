@@ -4,6 +4,8 @@
 <style>
 /* Reference for criterion 29. Colours = spec section 2a. Dark is a proposal on shared dark tokens. */
 :root{--ink:#051727;--fill:#051727;--muted:#5a6b7d;--card:#fff;--page:#f3f5f6;--head:#f6f8fa;--line:#cbd4d9;--red:#b3282d;--red2:#8f1f24;--redsoft:#fdf0f0;--blue:#0369a1;--ok:#1a7f4b;--oksoft:#e8f5ee;--idle:#8794a2;--block:#9a3412;--blocksoft:#fff3e8}
+:root{--accent-line:var(--red)}
+:root[data-theme=dark]{--accent-line:#fca5a5}
 :root[data-theme=dark]{--ink:#eef4fa;--fill:#3b4149;--muted:#a9bacb;--card:#1b3450;--page:#0b2238;--head:#142c45;--line:#3a5570;--redsoft:#3a1f2a;--blue:#6cc3f0;--ok:#4cc68a;--oksoft:#143a2c;--idle:#7f93a8;--block:#f0996a;--blocksoft:#3a2a1c}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--page);color:var(--ink);font:14px/1.45 "DM Sans",system-ui,sans-serif}
 button,select,textarea{font:inherit;color:inherit}button{cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 12px}
@@ -35,13 +37,13 @@ select{width:100%;background:var(--card);border:1px solid var(--line);border-rad
 pre{margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.5 ui-monospace,monospace;color:var(--muted)}
 dialog{width:min(640px,92vw);border:0;border-top:3px solid var(--red);border-radius:8px;background:var(--card);color:var(--ink);padding:22px}dialog::backdrop{background:rgb(5 23 39/.55)}dialog pre{font-size:13px;color:var(--ink)}
 .note{color:var(--muted);font-size:12px}
-@media(max-width:1100px){.cols{grid-template-columns:1fr;height:auto}.col{border:0;border-top:1px solid var(--line);max-height:520px}.col.chat{height:520px}}
+@media(max-width:900px){.cols{grid-template-columns:1fr;height:auto}.col{border:0;border-top:1px solid var(--line);max-height:520px}.col.chat{height:520px}}
 h1{margin:0 0 2px;font-size:28px}.lede{margin:0 0 10px;color:var(--muted)}.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;list-style:none;padding:0;margin:0 0 10px;counter-reset:s}.steps li{counter-increment:s;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px 8px 34px;position:relative}.steps li::before{content:counter(s);position:absolute;left:12px;top:8px;color:var(--blue);font-weight:700}.steps span{display:block;font-size:12px;color:var(--muted)}.guide{margin-bottom:8px}.guide>summary{color:var(--blue);font-weight:700}
 .flow{resize:vertical;overflow:auto;min-height:160px;max-height:720px}
-.cols{--chat:2.4fr;--tr:1fr;--tk:1fr;grid-template-columns:260px 12px minmax(240px,var(--chat)) minmax(220px,var(--tr)) 12px minmax(220px,var(--tk))}.cols>.col:nth-child(4){grid-column:4}
+.cols{--chat:2fr;--tr:3fr;--tk:2fr;grid-template-columns:260px 12px minmax(300px,var(--chat)) minmax(220px,var(--tr)) 12px minmax(220px,var(--tk))}.cols>.col:nth-child(4){grid-column:4}
 .split{cursor:col-resize;background:var(--page);border-inline:1px solid var(--line);touch-action:none}
-.col.folded .body{display:none}.used{border-left:3px solid var(--blue);background:var(--head)}.sub{margin:4px 0}
-@media(max-width:1100px){.cols{grid-template-columns:1fr}.cols>.col:nth-child(4){grid-column:auto}.split{display:none}.steps{grid-template-columns:1fr 1fr}}
+.col.folded .body{display:none}.prompt.used{background:var(--head);color:var(--ink);font-weight:700;box-shadow:inset 0 -3px 0 var(--accent-line);border-color:var(--ink)}.sub{margin:4px 0}
+@media(max-width:900px){.cols{grid-template-columns:1fr}.cols>.col:nth-child(4){grid-column:auto}.split{display:none}.steps{grid-template-columns:1fr 1fr}}
 @media(max-width:600px){.steps{grid-template-columns:1fr}}
 </style></head><body>
 <header><span class="brand">■ PingIdentity</span><b>Lab name</b><span class="badge">Mock</span><span class="sp"></span>
@@ -52,7 +54,7 @@ h1{margin:0 0 2px;font-size:28px}.lede{margin:0 0 10px;color:var(--muted)}.steps
 grant_type=urn:ietf:params:oauth:grant-type:token-exchange&subject_token=&lt;user token&gt;&actor_token=&lt;agent token&gt;</pre><p>Hand the task to the worker agent.</p><pre>POST https://gateway.example/a2a
 {"method":"message/send"}</pre><p>Call a tool.</p><pre>POST https://gateway.example/mcp
 {"method":"tools/call","params":{"name":"list_entitlements"}}</pre></details>
-<p class="note">Reference mock for agents, made-up data. Copy layout, colours and behaviour, not the code. Matches the Poppy and A2A builds of 2026-12-08. Show details opens the existing Agent + Evidence page, unchanged.</p>
+<p class="note">Reference mock for agents, made-up data. Copy layout, colours and behaviour, not the code. The four unsaved working columns are prompts 260px, then Chat : Agent activity : Token chain = 2 : 3 : 2, with a 300px initial Chat floor. The owner-reference grid measures about 265 / 480 / 730 / 500; wider grids scale proportionally. Show details opens the existing Agent + Evidence page, unchanged.</p>
 <section class="card flow">
 <div class="label">Request flow</div>
 <div class="legend"><span><i style="background:var(--red)"></i>A2A handoff</span><span><i style="background:var(--blue)"></i>MCP call</span><span><i style="background:var(--ok)"></i>Response</span><span><i style="background:var(--block)"></i>AI Guard block</span></div>
@@ -109,7 +111,7 @@ function send(step){const p=$('in').value.trim();if(!p||run)return;const s=Objec
  used.add(p);$('cat').onchange();$('chat').querySelector('.empty')?.remove();$('chat').append(el('div','you',p));$('in').value='';$('banner').hidden=true;on=new Set(['up','signin']);tokens=[AT];paintTokens();$('trace').replaceChildren();run={s,i:0};reveal();while(!step&&run)reveal()}
 $('form').onsubmit=e=>{e.preventDefault();send(false)};$('step').onclick=()=>send(true);$('next').onclick=reveal;$('all').onclick=()=>{while(run)reveal()};$('over').onclick=()=>{run=null;used.clear();$('cat').onchange();$('chat').replaceChildren(el('div','empty','Ask an end-to-end access question or choose a preset prompt.'));$('trace').replaceChildren();$('banner').hidden=true;$('stepbar').hidden=true;tokens=[AT];paintTokens();draw()};
 for(const f of document.querySelectorAll('.fold'))f.onclick=()=>{const c=f.closest('.col').classList.toggle('folded');f.textContent=c?'+':'–';f.setAttribute('aria-expanded',!c)};
-for(const h of document.querySelectorAll('.split'))h.onpointerdown=e=>{const g=$('cols'),w=i=>g.children[i].getBoundingClientRect().width,x=e.clientX,chat=h.dataset.v==='chat',a=chat?w(2):w(3),b=w(5);h.setPointerCapture(e.pointerId);h.onpointermove=m=>{const d=m.clientX-x;if(chat)g.style.setProperty('--chat',Math.max(240,a-d)+'px');else{g.style.setProperty('--tr',Math.max(220,a+d)+'px');g.style.setProperty('--tk',Math.max(220,b-d)+'px')}};h.onpointerup=()=>h.onpointermove=null};
+for(const h of document.querySelectorAll('.split'))h.onpointerdown=e=>{const g=$('cols'),w=i=>g.children[i].getBoundingClientRect().width,x=e.clientX,chat=h.dataset.v==='chat',a=chat?w(2):w(3),b=w(5);h.setPointerCapture(e.pointerId);h.onpointermove=m=>{const d=m.clientX-x;if(chat)g.style.setProperty('--chat',Math.max(240,a+d)+'px');else{g.style.setProperty('--tr',Math.max(220,a+d)+'px');g.style.setProperty('--tk',Math.max(220,b-d)+'px')}};h.onpointerup=()=>h.onpointermove=null};
 $('cat').append(...Object.keys(C).map(k=>el('option',null,k)));
 $('cat').onchange=()=>$('prompts').replaceChildren(...C[$('cat').value].map(k=>{const b=el('button','prompt'+(S[k].block?' bad':''),S[k].p);b.onclick=()=>{if(run)return;$('in').value=S[k].p;$('in').focus();setTimeout(()=>send(false),400)};if(used.has(S[k].p))b.classList.add('used');return b}));
 $('theme').onclick=()=>{const r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'':'dark'};

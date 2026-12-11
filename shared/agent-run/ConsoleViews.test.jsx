@@ -42,7 +42,16 @@ vi.mock("../diagram-kit/DiagramKit.jsx", () => ({
 }));
 vi.mock("../diagram-kit/diagramKit.js", async (importOriginal) => ({ ...await importOriginal(), DETOUR_SAG: 44, sidePoint: () => ({ x: 0, y: 0 }) }));
 vi.mock("./FlowView", () => ({ useContainerFit: () => ({ current: null }) }));
-vi.mock("./FlowControls", () => ({ useMediaQuery: (query) => query.includes("max-height") ? media.short : query.includes("600px") ? media.phone : query.includes("max-width") ? media.compact : media.reduced }));
+vi.mock("./FlowControls", () => ({ useMediaQuery: (query) => {
+  if (query.includes("max-height")) return media.short;
+  if (query.includes("600px")) return media.phone;
+  if (query.includes("max-width")) {
+    const maximum = Number(query.match(/max-width:\s*(\d+)px/)?.[1]);
+    // Override compact cases explicitly, but keep distinct viewport queries distinct.
+    return media.compact || (Number.isFinite(maximum) && media.width <= maximum);
+  }
+  return media.reduced;
+} }));
 
 const b64 = (value) => btoa(JSON.stringify(value)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const TOKEN = [b64({ alg: "HS256", typ: "JWT" }), b64({ iss: "https://mock.example", aud: "orders", sub: "casey" }), "made-up-signature"].join(".");
@@ -66,6 +75,8 @@ function Agent({ turns, surface = "" }) {
 }
 const turns = [{ id: "one", you: "Where is my order?", text: "A long answer. ".repeat(30) }];
 function fixture(overrides = {}) {
+  const { initialWidths, ...propsOverrides } = overrides;
+  if (initialWidths) localStorage.setItem("agentRun.console-widths:/console-test/", JSON.stringify(initialWidths));
   const onAsk = vi.fn();
   const stepForward = vi.fn();
   const onSelect = vi.fn();
@@ -75,7 +86,7 @@ function fixture(overrides = {}) {
     agent: <Agent turns={turns} />, shellBar: { brand: { mark: "CT", name: "Console test" } },
     layoutProps: { onStartOver: vi.fn(), evidence: <aside data-testid="details-evidence">Evidence</aside> }, details: (slot) => <main data-testid="unchanged-details">Unchanged details{slot}</main>,
     run: { hops, shown: hops, live: { shown: hops, done: true, playing: false, stepForward }, selected: null, onSelect, onClose: vi.fn(), JsonView: Json, mode: "mock", runKey: "run-one" },
-    ...overrides,
+    ...propsOverrides,
   };
   const viewRun = props.run;
   const stepEnabled = nextConsoleStep({ hops: viewRun.hops, live: viewRun.live });
@@ -86,7 +97,7 @@ function fixture(overrides = {}) {
 beforeEach(() => {
   // A picked prompt types itself unless reduced motion is asked for; these tests read an instant fill (chatControls tests the typing).
   vi.stubGlobal("matchMedia", (query) => ({ matches: /reduced-motion/.test(query), media: query, addEventListener() {}, removeEventListener() {} }));
-  localStorage.clear(); sessionStorage.clear(); media.compact = false; media.phone = false; media.reduced = true; media.width = 1180;
+  localStorage.clear(); sessionStorage.clear(); media.compact = false; media.phone = false; media.reduced = true; media.width = 1180; media.short = false;
   rf.fitView.mockClear(); rf.setViewport.mockReset(); rf.setViewport.mockImplementation(() => Promise.resolve(true)); rf.remeasure.mockClear(); rf.getNodes = () => [];
   window.history.replaceState(null, "", "/console-test/");
   vi.stubGlobal("fetch", vi.fn());
@@ -313,24 +324,36 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? 1400 : 0; });
     fixture();
     expect(document.querySelector(".console-grid").style.gridTemplateColumns)
-      .toBe("260px 12px minmax(300px, 0.8fr) 12px minmax(220px, 1.2fr) 12px minmax(220px, 0.8fr)");
-    expect(screen.getByRole("separator", { name: "Resize Chat and Agent activity" })).toHaveAttribute("aria-valuenow", "240");
+      .toBe("260px 12px minmax(300px, 0.8fr) minmax(220px, 1.2fr) 12px minmax(220px, 0.8fr)");
+    expect(screen.getByRole("separator", { name: "Resize Chat and Agent activity" })).toHaveAttribute("aria-valuenow", "319");
     expect(screen.getByRole("separator", { name: "Resize Agent activity and Token chain" })).toHaveAttribute("aria-valuenow", "60");
   });
 
-  test("the reserved fourth track is a gap and seven tracks fit the grid's inner content box", () => {
+  test("the unsaved reference uses six tracks, the measured template owns legacy host tracks, and a saved width restores seven", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
-    // React emits an empty attribute for the desktop tracks and omits it in compact mode.
-    expect(css).toContain(".console-grid[data-seven-tracks=\"\"] > .console-trace { grid-column: 5; }");
-    expect(css).toContain(".console-grid[data-seven-tracks=\"\"] > .console-tokens { grid-column: 7; }");
+    // Only a measured desktop is marked; host tablet/phone projections stay in force.
+    expect(css).toContain(".console-grid[data-seven-tracks=\"\"] { grid-template-columns: var(--console-columns) !important; }");
+    expect(css).toContain(".console-grid[data-seven-tracks=\"\"] > .console-chat { grid-column: 3; }");
+    expect(css).toContain(".console-grid[data-seven-tracks=\"\"] > .console-trace { grid-column: var(--console-trace-column, 4); }");
+    expect(css).toContain(".console-grid[data-seven-tracks=\"\"] > .console-evidence-splitter { grid-column: -3; }");
+    expect(css).toContain(".console-grid[data-seven-tracks=\"\"] > .console-tokens { grid-column: -2; }");
     expect(css).toContain(".console-grid > .console-chat, .console-grid > .console-trace, .console-grid > .console-tokens { border-left: 1px solid var(--console-border); }");
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? 1400 : 0; });
     fixture();
     const grid = document.querySelector(".console-grid");
-    expect(grid.style.gridTemplateColumns).toBe("260px 12px minmax(300px, 0.8fr) 12px minmax(220px, 1.2fr) 12px minmax(220px, 0.8fr)");
+    expect(grid.style.gridTemplateColumns).toBe("260px 12px minmax(300px, 0.8fr) minmax(220px, 1.2fr) 12px minmax(220px, 0.8fr)");
     expect(grid.querySelectorAll(":scope > section")).toHaveLength(4);
     expect(grid.querySelectorAll(":scope > .console-resize")).toHaveLength(2);
     expect(document.querySelector(".console-resize-spacer")).toBeNull();
+    expect(grid.style.getPropertyValue("--console-columns")).toBe(grid.style.gridTemplateColumns);
+    expect(grid.style.getPropertyValue("--console-trace-column")).toBe("4");
+    cleanup();
+    fixture({ initialWidths: { chat: 480, share: 60 } });
+    const savedGrid = document.querySelector(".console-grid");
+    // Auto-placement would put Agent activity on track four, the 12px reserved gap.
+    expect(savedGrid.style.getPropertyValue("--console-trace-column")).toBe("5");
+    expect(savedGrid.style.gridTemplateColumns)
+      .toBe("260px 12px 480px 12px minmax(220px, 1.2fr) 12px minmax(220px, 0.8fr)");
   });
 
   test("a wide page keeps Agent activity the widest of the three working columns", () => {
@@ -339,7 +362,7 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get() { return this.classList.contains("console-grid") ? 2100 : 0; } });
     fixture();
     expect(document.querySelector(".console-grid").style.gridTemplateColumns)
-      .toBe("260px 12px minmax(300px, 0.8fr) 12px minmax(220px, 1.2fr) 12px minmax(220px, 0.8fr)");
+      .toBe("260px 12px minmax(300px, 0.8fr) minmax(220px, 1.2fr) 12px minmax(220px, 0.8fr)");
   });
 
   test("Chat-only agent overrides never follow its shared host into Details, the phone sheet or outer Story", async () => {
@@ -371,7 +394,7 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     expect(compact.length).toBeGreaterThan(30);
     // The same persistent host matches while Console and surrenders every Chat-only
     // rule in Details; the transparent wrapper and detached controls remain covered.
-    expect(compact.every((s) => s.startsWith('[data-flow="console"]') || s.startsWith(".console-view "))).toBe(true); // includes the moved host, its Chat slot, phone-sheet detach and outer Story
+    expect(compact.every((s) => s.startsWith('[data-flow="console"]') || s.startsWith(".console-view ") || s.startsWith('.console-grid[data-stacked="true"] '))).toBe(true); // includes the moved host, its Chat slot, phone-sheet detach and outer Story
     expect(selectors.filter((s) => /(^|\s)\.console-agent(?:\s|$|[:.[])/.test(s))).toEqual([".console-agent"]);
   });
 
@@ -746,10 +769,10 @@ describe("Console route placement", () => {
 
   test("a collapsed stacked evidence panel is 44px without inheriting its sibling's expanded height", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
-    const compact = css.match(/@media \(max-width: 1100px\) \{([\s\S]*?)\n\}/)?.[1] || "";
+    const compact = css.match(/@media \(max-width: 900px\) \{([\s\S]*?)\n\}/)?.[1] || "";
     expect(compact).toContain('.console-grid:not([data-seven-tracks]) > .console-collapsible[data-collapsed="true"] { height: 44px; }');
     expect(compact).not.toContain('height: max(44px, var(--console-row-height, 44px))');
-    expect(css).toContain('.console-grid > .console-collapsible[data-collapsed="true"] { height: 44px; }');
+    expect(css).toContain('.console-grid > .console-collapsible { height: min(var(--console-panel-height, 600px), var(--console-row-height, 600px)); }');
   });
 
   test("a desktop contract keeps the whole teaching intro compact without hiding any copy", () => {
@@ -1317,11 +1340,19 @@ describe("Console flow, details and adjustable working widths", () => {
     fixture();
     const grid = document.querySelector(".console-grid");
     expect(grid).toHaveAttribute("data-seven-tracks");
-    expect(grid.style.gridTemplateColumns).toBe("260px 12px minmax(300px, 0.8fr) 12px minmax(220px, 1.2fr) 12px minmax(220px, 0.8fr)");
+    expect(grid.style.gridTemplateColumns).toBe("260px 12px minmax(300px, 0.8fr) minmax(220px, 1.2fr) 12px minmax(220px, 0.8fr)");
     // The original symptom must exist before and after an identical size notification.
     act(() => { notify([]); });
     expect(grid).toHaveAttribute("data-seven-tracks");
-    expect(grid.style.gridTemplateColumns).toBe("260px 12px minmax(300px, 0.8fr) 12px minmax(220px, 1.2fr) 12px minmax(220px, 0.8fr)");
+    expect(grid.style.gridTemplateColumns).toBe("260px 12px minmax(300px, 0.8fr) minmax(220px, 1.2fr) 12px minmax(220px, 0.8fr)");
+  });
+
+  test("a saved 240px Chat retains its established desktop boundary while the unsaved row uses its own", async () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? 976 : 0; });
+    localStorage.setItem("agentRun.console-widths:/console-test/", JSON.stringify({ chat: 240, share: 60 }));
+    fixture();
+    await waitFor(() => expect(document.querySelector(".console-grid")).toHaveAttribute("data-seven-tracks"));
+    expect(screen.getByRole("separator", { name: "Resize Chat and Agent activity" })).toHaveAttribute("aria-valuenow", "240");
   });
 
   test("a direct resize through compact and stacked layouts keeps only row resizing active", async () => {
@@ -1358,11 +1389,148 @@ describe("Console flow, details and adjustable working widths", () => {
     media.compact = false;
   });
 
+  test.each([[900, true], [901, false], [1024, false], [1100, false]])("the viewport compact boundary is 900px: %ipx stacked=%s", async (width, stacked) => {
+    // Keep a container whose floors fit; vary only the viewport media query.
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? 1180 : 0; });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () { return { width: this.classList.contains("console-grid") ? 1180 : 0 }; });
+    media.width = width;
+    fixture();
+    const grid = document.querySelector(".console-grid");
+    if (stacked) expect(grid).toHaveAttribute("data-stacked", "true");
+    else expect(grid).not.toHaveAttribute("data-stacked");
+    for (const name of ["Resize Chat and Agent activity", "Resize Agent activity and Token chain"]) {
+      expect(screen.getByRole("separator", { name, hidden: true })).toHaveAttribute("tabindex", stacked ? "-1" : "0");
+    }
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "console.css"), "utf8");
+    expect(css).toContain("@media (max-width: 900px)");
+    const sizing = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "useConsoleWidths.js"), "utf8");
+    expect(sizing).toContain('const stacked = useMediaQuery("(max-width: 900px)")');
+    expect(sizing).toContain('const compactDefaults = useMediaQuery("(max-width: 1100px)")');
+  });
+
+  test("an unsaved row stacks until its 300px Chat and both evidence floors fit beside the 260px rail", async () => {
+    const measured = { width: 1000 };
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? measured.width : 0; });
+    vi.stubGlobal("ResizeObserver", undefined);
+    const resize = vi.spyOn(window, "addEventListener");
+    fixture();
+    await waitFor(() => expect(document.querySelector(".console-grid")).not.toHaveAttribute("data-seven-tracks"));
+    await waitFor(() => expect(screen.getByRole("separator", { name: "Resize Agent activity and Token chain", hidden: true })).toHaveAttribute("tabindex", "-1"));
+    measured.width = 1024;
+    await act(async () => { resize.mock.calls.filter(([name, fn]) => name === "resize" && String(fn).includes("setTotal")).at(-1)?.[1]?.(); });
+    await waitFor(() => expect(document.querySelector(".console-grid")).toHaveAttribute("data-seven-tracks"));
+    expect(screen.getByRole("separator", { name: "Resize Agent activity and Token chain" })).toHaveAttribute("tabindex", "0");
+  });
+
+  test("a narrow measured grid stacks its panels even when its viewport is wide", async () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? 1000 : 0; });
+    media.compact = false;
+    fixture();
+    const grid = document.querySelector(".console-grid");
+    await waitFor(() => expect(grid).toHaveAttribute("data-stacked", "true"));
+    expect(grid).not.toHaveAttribute("data-seven-tracks");
+    // This fixture is the geometry contract: Chrome asserts its actual final
+    // bounding boxes. Keep the source invariant here too; jsdom cannot lay it out.
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "console.css"), "utf8");
+    const stacked = css.slice(css.indexOf('.console-grid.console-card[data-stacked="true"] { grid-auto-rows'), css.indexOf("@media (max-width: 900px)"));
+    expect(stacked).toContain("height: auto");
+    expect(stacked).toContain("grid-template-rows: none");
+    expect(stacked).toContain("overflow: visible");
+    expect(stacked).toContain("grid-auto-rows: min-content");
+    expect(stacked).toContain('.console-grid[data-stacked="true"] > .console-collapsible[data-collapsed="true"] { height: 44px; }');
+    expect(stacked).not.toContain("height: max(44px");
+    fireEvent.click(screen.getByRole("button", { name: "Collapse Agent activity" }));
+    expect(screen.getByRole("region", { name: "Agent activity" })).toHaveAttribute("data-collapsed", "true");
+    expect(screen.getByRole("button", { name: "Expand Agent activity" })).toBeInTheDocument();
+    for (const name of ["Chat", "Agent activity", "Active Tokens"]) expect(screen.getByRole("region", { name })).toBeInTheDocument();
+  });
+
+  test.each([1024, 1030, 1035, 1036])("an unsaved %ipx row keeps rightward keyboard and pointer resizing directional at the boundary", async (width) => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? width : 0; });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+      return {
+        width: this.classList.contains("console-grid") ? width : 0,
+        height: this.classList.contains("console-chat__head") ? 27 : 0,
+      };
+    });
+    fixture();
+    const grid = document.querySelector(".console-grid");
+    await waitFor(() => expect(grid).toHaveAttribute("data-seven-tracks"));
+    const chat = screen.getByRole("separator", { name: "Resize Chat and Agent activity" });
+    const before = Number(chat.getAttribute("aria-valuenow"));
+    const activeMaximum = width - 260 - 24 - 440;
+    expect(before).toBe(300);
+    expect(chat).toHaveAttribute("aria-valuemax", String(activeMaximum));
+    chat.setPointerCapture = vi.fn();
+    fireEvent.keyDown(chat, { key: "ArrowRight" });
+    const afterKeyboard = JSON.parse(localStorage.getItem("agentRun.console-widths:/console-test/"))?.chat ?? 300;
+    const displayed = Number(chat.getAttribute("aria-valuenow"));
+    expect(afterKeyboard).toBeGreaterThanOrEqual(before);
+    expect(displayed).toBeGreaterThanOrEqual(before);
+    expect(displayed).toBeLessThanOrEqual(Number(chat.getAttribute("aria-valuemax")));
+    expect(grid).toHaveAttribute("data-seven-tracks");
+    const beforePointer = displayed;
+    fireEvent.pointerDown(chat, { button: 0, detail: 1, pointerId: 1, clientX: 0 });
+    fireEvent.pointerMove(window, { clientX: 100, pointerId: 1 });
+    fireEvent.pointerUp(window, { clientX: 100, pointerId: 1 });
+    expect(Number(chat.getAttribute("aria-valuenow"))).toBeGreaterThanOrEqual(beforePointer);
+    expect(Number(chat.getAttribute("aria-valuenow"))).toBeLessThanOrEqual(Number(chat.getAttribute("aria-valuemax")));
+  });
+
+  test("an evidence arrow step clamps to its physical minimum instead of refusing to move", () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? 1400 : 0; });
+    localStorage.setItem("agentRun.console-widths:/console-test/", JSON.stringify({ chat: null, share: 32.4 }));
+    fixture();
+    const boundary = screen.getByRole("separator", { name: "Resize Agent activity and Token chain" });
+    const previous = Number(boundary.getAttribute("aria-valuenow"));
+    fireEvent.keyDown(boundary, { key: "ArrowLeft" });
+    const saved = JSON.parse(localStorage.getItem("agentRun.console-widths:/console-test/")).share;
+    expect(saved).toBeGreaterThanOrEqual(Number(boundary.getAttribute("aria-valuemin")));
+    expect(saved).toBeLessThan(previous);
+    expect(Number(boundary.getAttribute("aria-valuenow"))).toBeCloseTo(saved, 8);
+  });
+
+  test("End on an already saved Chat uses the same maximum as pointer resizing", async () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? 1400 : 0; });
+    localStorage.setItem("agentRun.console-widths:/console-test/", JSON.stringify({ chat: 500, share: 60 }));
+    fixture();
+    const chat = screen.getByRole("separator", { name: "Resize Chat and Agent activity" });
+    expect(chat).toHaveAttribute("aria-valuemax", "664");
+    fireEvent.keyDown(chat, { key: "End" });
+    await waitFor(() => expect(JSON.parse(localStorage.getItem("agentRun.console-widths:/console-test/")).chat).toBe(664));
+    expect(chat).toHaveAttribute("aria-valuenow", "664");
+  });
+
   test("a narrower compact row keeps its panels and both splitters active", () => {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? 1068 : 0; });
     fixture();
     expect(document.querySelector(".console-grid")).toHaveAttribute("data-seven-tracks");
-    expect(document.querySelector(".console-grid").style.gridTemplateColumns).toBe("260px 12px minmax(300px, 0.8fr) 12px minmax(220px, 1.2fr) 12px minmax(220px, 0.8fr)");
+    // At 1068px the default is 300 / 264 / 220 (54.545 : 45.455 evidence).
+    expect(document.querySelector(".console-grid").style.gridTemplateColumns).toBe("260px 12px minmax(300px, 0.8fr) minmax(220px, 1.2fr) 12px minmax(220px, 0.8fr)");
+    const boundary = screen.getByRole("separator", { name: "Resize Agent activity and Token chain" });
+    expect(Number(boundary.getAttribute("aria-valuenow"))).toBeCloseTo(600 / 11);
+    expect(Number(boundary.getAttribute("aria-valuemin"))).toBeCloseTo(5500 / 121);
+    // Token chain's 220px floor already holds the physical maximum: a rightward
+    // step stops honestly; a leftward step starts at the rendered ratio, not 60%.
+    expect(Number(boundary.getAttribute("aria-valuemax"))).toBeCloseTo(600 / 11);
+    fireEvent.keyDown(boundary, { key: "ArrowRight" });
+    expect(JSON.parse(localStorage.getItem("agentRun.console-widths:/console-test/")).share).toBe(54.55);
+    expect(Number(boundary.getAttribute("aria-valuenow"))).toBeCloseTo(600 / 11);
+    fireEvent.keyDown(boundary, { key: "ArrowLeft" });
+    expect(JSON.parse(localStorage.getItem("agentRun.console-widths:/console-test/")).share).toBe(49.55);
+    expect(Number(boundary.getAttribute("aria-valuenow"))).toBeCloseTo(49.55);
+    fireEvent.keyDown(boundary, { key: "ArrowLeft" });
+    expect(JSON.parse(localStorage.getItem("agentRun.console-widths:/console-test/")).share).toBeCloseTo(500 / 11);
+    expect(Number(boundary.getAttribute("aria-valuenow"))).toBeCloseTo(500 / 11);
+    const evidenceFractions = () => Array.from(document.querySelector(".console-grid").style.gridTemplateColumns.matchAll(/minmax\(220px, ([\d.]+)fr\)/g), ([, value]) => Number(value));
+    fireEvent.keyDown(boundary, { key: "Home" });
+    let fractions = evidenceFractions();
+    expect(fractions[0]).toBeCloseTo(10 / 11);
+    expect(fractions[1]).toBeCloseTo(12 / 11);
+    fireEvent.keyDown(boundary, { key: "End" });
+    fractions = evidenceFractions();
+    expect(fractions[0]).toBeCloseTo(12 / 11);
+    expect(fractions[1]).toBeCloseTo(10 / 11);
     expect(screen.getByRole("separator", { name: "Resize Chat and Agent activity" })).toHaveAttribute("tabindex", "0");
     expect(screen.getByRole("separator", { name: "Resize Agent activity and Token chain" })).toHaveAttribute("tabindex", "0");
     expect(screen.getByRole("region", { name: "Chat" })).toBeInTheDocument();
@@ -1381,12 +1549,20 @@ describe("Console flow, details and adjustable working widths", () => {
 
   test("saved widths and a legacy Activity/Token split survive a remount", () => {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? 2000 : 0; });
-    localStorage.setItem("agentRun.console-widths:/console-test/", JSON.stringify({ chat: 520, share: 63 }));
+    localStorage.setItem("agentRun.console-widths:/console-test/", JSON.stringify({ chat: 240, share: 63 }));
     const f = fixture();
-    expect(screen.getByRole("separator", { name: "Resize Chat and Agent activity" })).toHaveAttribute("aria-valuenow", "520");
+    expect(screen.getByRole("separator", { name: "Resize Chat and Agent activity" })).toHaveAttribute("aria-valuenow", "240");
     fireEvent.keyDown(screen.getByRole("separator", { name: "Resize Agent activity and Token chain" }), { key: "ArrowRight" });
     expect(JSON.parse(localStorage.getItem("agentRun.console-widths:/console-test/")).share).toBe(68);
     f.result.unmount();
+    fixture();
+    expect(screen.getByRole("separator", { name: "Resize Chat and Agent activity" })).toHaveAttribute("aria-valuenow", "240");
+    expect(document.querySelector(".console-grid").style.gridTemplateColumns).toContain("260px 12px 240px 12px");
+    cleanup();
+    localStorage.setItem("agentRun.console-widths:/console-test/", JSON.stringify({ chat: 520, share: 68 }));
+    fixture();
+    expect(screen.getByRole("separator", { name: "Resize Chat and Agent activity" })).toHaveAttribute("aria-valuenow", "520");
+    cleanup();
     localStorage.setItem("agentRun.console-widths:/console-test/", JSON.stringify({ chat: 500, trace: 360, tokens: 240 }));
     fixture();
     expect(screen.getByRole("separator", { name: "Resize Chat and Agent activity" })).toHaveAttribute("aria-valuenow", "500");
@@ -1453,8 +1629,8 @@ describe("Console flow, details and adjustable working widths", () => {
   test("Chat and the shared evidence splitter resize from the keyboard; Preset prompts does not", async () => {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? 1400 : 0; });
     const f = fixture();
-    // Seven tracks remain, but A2A's pattern has one control between the two evidence panels.
-    await waitFor(() => expect(document.querySelector(".console-grid").style.gridTemplateColumns).toBe("260px 12px minmax(300px, 0.8fr) 12px minmax(220px, 1.2fr) 12px minmax(220px, 0.8fr)"));
+    // A2A's pattern has one control between the two evidence panels, without a reserved unsaved gap.
+    await waitFor(() => expect(document.querySelector(".console-grid").style.gridTemplateColumns).toBe("260px 12px minmax(300px, 0.8fr) minmax(220px, 1.2fr) 12px minmax(220px, 0.8fr)"));
     const chat = screen.getByRole("separator", { name: "Resize Chat and Agent activity" });
     const evidence = screen.getByRole("separator", { name: "Resize Agent activity and Token chain" });
     expect(screen.getAllByRole("separator").filter((e) => e.classList.contains("console-resize"))).toHaveLength(2);
@@ -1465,9 +1641,9 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(document.querySelector(".console-grid").style.gridTemplateColumns).toContain("minmax(220px, 1.3fr) 12px minmax(220px, 0.7fr)");
     expect(evidence).toHaveAttribute("aria-valuetext", "65% Agent activity, 35% Token chain");
     fireEvent.keyDown(evidence, { key: "Home" });
-    expect(evidence).toHaveAttribute("aria-valuenow", evidence.getAttribute("aria-valuemin"));
+    expect(Number(evidence.getAttribute("aria-valuenow"))).toBeCloseTo(Number(evidence.getAttribute("aria-valuemin")), 8);
     fireEvent.keyDown(evidence, { key: "End" });
-    expect(evidence).toHaveAttribute("aria-valuenow", evidence.getAttribute("aria-valuemax"));
+    expect(Number(evidence.getAttribute("aria-valuenow"))).toBeCloseTo(Number(evidence.getAttribute("aria-valuemax")), 8);
     fireEvent.doubleClick(evidence);
     expect(evidence).toHaveAttribute("aria-valuenow", "60");
     expect(f.onAsk).not.toHaveBeenCalled();
@@ -1496,7 +1672,7 @@ describe("Console flow, details and adjustable working widths", () => {
     const realComputedStyle = window.getComputedStyle.bind(window);
     vi.spyOn(window, "getComputedStyle").mockImplementation((element, ...args) => {
       const styles = realComputedStyle(element, ...args);
-      return element.classList.contains("console-grid") ? new Proxy(styles, { get: (target, property) => property === "gridTemplateColumns" ? "260px 12px 580px 12px 260px 12px 260px" : Reflect.get(target, property, target) }) : styles;
+      return element.classList.contains("console-grid") ? new Proxy(styles, { get: (target, property) => property === "gridTemplateColumns" ? "260px 12px 300px 480px 12px 336px" : Reflect.get(target, property, target) }) : styles;
     });
     const f = fixture();
     const splitter = screen.getByRole("separator", { name: "Resize Agent activity and Token chain" });
@@ -1505,14 +1681,18 @@ describe("Console flow, details and adjustable working widths", () => {
     // A2A listens on the window: a captured drag keeps working after it leaves the handle.
     fireEvent(window, new MouseEvent("pointermove", { bubbles: true, clientX: 152 }));
     fireEvent.pointerUp(window);
-    expect(splitter).toHaveAttribute("aria-valuenow", "60");
-    expect(splitter).toHaveAttribute("aria-valuetext", "60% Agent activity, 40% Token chain");
-    expect(JSON.parse(localStorage.getItem("agentRun.console-widths:/console-test/")).share).toBe(60);
+    // The measured initial tracks are 58.82 : 41.18; +52px makes 532 / 284 (65.2 : 34.8).
+    expect(splitter).toHaveAttribute("aria-valuenow", "65.2");
+    expect(splitter).toHaveAttribute("aria-valuetext", "65.2% Agent activity, 34.8% Token chain");
+    expect(JSON.parse(localStorage.getItem("agentRun.console-widths:/console-test/")).share).toBe(65.2);
     fireEvent(splitter, new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 100 }));
-    fireEvent(window, new MouseEvent("pointermove", { bubbles: true, clientX: 108 }));
+    // Bounds come from the unsaved row's margin and floor-redistributed Chat, not the incoming mock tracks.
+    // One unsaved separator is reserved for Chat; the other is excluded from the 800px evidence region.
+    fireEvent(window, new MouseEvent("pointermove", { bubbles: true, clientX: -1000 }));
     fireEvent.pointerUp(window);
-    expect(splitter).toHaveAttribute("aria-valuenow", "51.54");
-    expect(JSON.parse(localStorage.getItem("agentRun.console-widths:/console-test/")).share).toBe(51.54);
+    expect(Number(splitter.getAttribute("aria-valuenow"))).toBeCloseTo(Number(splitter.getAttribute("aria-valuemin")), 8);
+    expect(Number(splitter.getAttribute("aria-valuenow"))).toBeCloseTo(220 / (1116 - (1116 * 2 / 7)) * 100);
+    expect(JSON.parse(localStorage.getItem("agentRun.console-widths:/console-test/")).share).toBeCloseTo(27.598);
     fireEvent.doubleClick(splitter);
     expect(splitter).toHaveAttribute("aria-valuenow", "60");
     expect(f.onAsk).not.toHaveBeenCalled();
@@ -1602,28 +1782,43 @@ describe("Console flow, details and adjustable working widths", () => {
 
   test("a tall stacked approval preserves the measured 76px Conversation row", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
-    const compact = css.match(/@media \(max-width: 1100px\) \{([\s\S]*?)\n\}/)?.[1] || "";
+    const compact = css.slice(css.indexOf('.console-grid[data-stacked="true"] > .console-resize { display: none; }'), css.indexOf("/* Actor surfaces stay opaque"));
     // Production at 375px: two earlier answers plus a tall elicitation shrank this
     // transcript to 31px while the already-scrollable approval dock consumed the 320px cap.
     // Reserve the 76px content allowance plus 20px vertical padding on BOTH the
-    // allocated flex body and its real scroll child. The bounded dock, not the
-    // approval panel, scrolls tall form + picker + composer content; no repeated
-    // shrunken-child measurement can feed a smaller dock back into Chat sizing.
-    const body = compact.match(/\.console-view \.console-chat \[data-flow="console"\] \.agentcol__body \{([^}]*)\}/)?.[1] || "";
-    const scroll = compact.match(/\.console-view \.console-chat \[data-flow="console"\] \.agentcol__scroll \{([^}]*)\}/)?.[1] || "";
-    const dock = compact.match(/\.console-view \.console-chat \[data-flow="console"\] \.agentcol__dock \{([^}]*)\}/)?.[1] || "";
-    const beat = compact.match(/\.console-view \.console-chat \[data-flow="console"\] \.agentcol__beat, \.console-view \.console-chat \[data-flow="console"\] \.agentcol__panel \{([^}]*)\}/)?.[1] || "";
-    const compose = compact.match(/\.console-view \.console-chat \[data-flow="console"\] \.agentcol__compose \{([^}]*)\}/)?.[1] || "";
+    // allocated flex body and its real scroll child. A zero-minimum column keeps
+    // the bounded dock inside Chat; its independently scrollable approval/panel
+    // regions retain readable minima without shrinking the composer out of view.
+    // The dock uses its clipped border box for measurement, so oversized content
+    // cannot feed a smaller height back into Chat sizing.
+    const body = compact.match(/\.console-grid\[data-stacked="true"\] \.console-view \[data-flow="console"\] \.agentcol__body,\s*\.console-grid\[data-stacked="true"\] \.console-view \[data-flow="console"\] \.agentcol__scroll \{([^}]*)\}/)?.[1] || "";
+    const scroll = compact.match(/\.console-grid\[data-stacked="true"\] \.console-view \[data-flow="console"\] \.agentcol__scroll \{([^}]*)\}/)?.[1] || "";
+    const dock = compact.match(/\.console-grid\[data-stacked="true"\] \[data-flow="console"\] \.agentcol__dock \{([^}]*)\}/)?.[1] || "";
+    const beat = compact.match(/\.console-grid\[data-stacked="true"\] \[data-flow="console"\] \.agentcol__beat, \.console-grid\[data-stacked="true"\] \[data-flow="console"\] \.agentcol__panel \{([^}]*)\}/)?.[1] || "";
+    const compose = compact.match(/\.console-grid\[data-stacked="true"\] \[data-flow="console"\] \.agentcol__compose \{([^}]*)\}/)?.[1] || "";
     expect(body).toMatch(/min-height:\s*96px/);
     expect(scroll).toMatch(/min-height:\s*96px/);
+    expect(dock).toMatch(/display:\s*grid/);
+    expect(dock).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/);
+    expect(dock).toMatch(/grid-template-rows:\s*minmax\(0, auto\)/);
     expect(dock).toMatch(/max-height:\s*var\(--console-dock-height, none\)/);
     expect(dock).toMatch(/overflow-y:\s*auto/);
     expect(dock).toMatch(/overscroll-behavior:\s*contain/);
-    expect(beat).toMatch(/flex:\s*0 0 auto/);
+    expect(beat).toMatch(/flex:\s*0 1 auto/);
+    expect(beat).toMatch(/min-width:\s*0/);
     expect(beat).toMatch(/min-height:\s*44px/);
     expect(beat).toMatch(/max-height:\s*none/);
-    expect(beat).toMatch(/overflow-y:\s*visible/);
+    expect(beat).toMatch(/overflow-y:\s*auto/);
     expect(compose).toMatch(/flex-shrink:\s*0/);
+    const host = compact.match(/\.console-grid\[data-stacked="true"\] \.console-view \[data-flow="console"\] \.agentcol \{([^}]*)\}/)?.[1] || "";
+    const now = compact.match(/\.console-grid\[data-stacked="true"\] \[data-flow="console"\] \.agentcol__now \{([^}]*)\}/)?.[1] || "";
+    // The bounded dock may still end a fraction past its flex parent. Clip that
+    // already-scrollable agent subtree at Chat so its composer cannot overhang.
+    expect(host).toMatch(/overflow:\s*hidden/);
+    // The status jargon is repeated beside evidence. Let long wording wrap rather
+    // than consuming the complete remaining dock width and forcing Send sideways.
+    expect(now).toMatch(/white-space:\s*normal/);
+    expect(now).toMatch(/overflow-wrap:\s*anywhere/);
     expect(stackedContentHeight(35, 100)).toBe(231);
     expect(stackedContentHeight(35, 80)).toBe(211);
     expect(stackedContentHeight(35, 60)).toBe(200);
@@ -1667,7 +1862,7 @@ describe("Console flow, details and adjustable working widths", () => {
 
   test("stacked Chat keeps a bounded working workspace around a tall embedded approval", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
-    const stacked = css.slice(css.indexOf("@media (max-width: 1100px) {"), css.indexOf("/* Actor surfaces stay opaque"));
+    const stacked = css.slice(css.indexOf("@media (max-width: 900px) {"), css.indexOf("/* Actor surfaces stay opaque"));
     const chat = stacked.match(/\.console-grid > \.console-chat \{([^}]*)\}/)?.[1] || "";
     expect(chat).toContain("height: var(--console-chat-height, 200px)");
     expect(chat).toContain("min-height: var(--console-chat-floor, 200px)");
@@ -1765,39 +1960,102 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(f.onAsk).not.toHaveBeenCalled();
   });
 
-  test("an unsaved default Chat starts each keyboard step at its narrow track and can reach the maximum", () => {
+  test("without computed layout an unsaved Chat announces its actual ratio, never a stale 240px, and arrow right grows it", () => {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? 1400 : 0; });
     const f = fixture();
     const chat = screen.getByRole("separator", { name: "Resize Chat and Agent activity" });
-    expect(chat).toHaveAttribute("aria-valuenow", "240");
-    fireEvent.keyDown(chat, { key: "ArrowLeft" });
-    expect(JSON.parse(localStorage.getItem("agentRun.console-widths:/console-test/")).chat).toBe(240);
-    expect(chat).toHaveAttribute("aria-valuenow", "240");
+    // No browser track measurement: the fractional solver predicts Chat's unconstrained 318.86px, rounded for ARIA.
+    expect(chat).toHaveAttribute("aria-valuenow", "319");
+    fireEvent.keyDown(chat, { key: "ArrowRight" });
+    expect(JSON.parse(localStorage.getItem("agentRun.console-widths:/console-test/")).chat).toBe(343);
+    expect(chat).toHaveAttribute("aria-valuenow", "343");
     fireEvent.doubleClick(chat);
     fireEvent.keyDown(chat, { key: "End" });
     expect(chat).toHaveAttribute("aria-valuenow", "664");
-    // End expands the narrow default Chat to its maximum without changing the prompt rail.
+    // The saved value already accounts for the established third 12px track, rather than hiding a transient larger cap.
     expect(JSON.parse(localStorage.getItem("agentRun.console-widths:/console-test/")).chat).toBe(664);
     expect(f.onAsk).not.toHaveBeenCalled();
   });
 
-  test("an unsaved narrow Chat starts its drag at the default track, not its maximum", () => {
+  test("an unsaved six-track evidence drag starts from its actual tracks and retains keyboard resizing", () => {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? 1400 : 0; });
     const realComputedStyle = window.getComputedStyle.bind(window);
     vi.spyOn(window, "getComputedStyle").mockImplementation((element, ...args) => {
       const styles = realComputedStyle(element, ...args);
-      return element.classList.contains("console-grid") ? new Proxy(styles, { get: (target, property) => property === "gridTemplateColumns" ? "260px 12px 240px 12px 432px 12px 432px" : Reflect.get(target, property, target) }) : styles;
+      if (!element.classList.contains("console-grid")) return styles;
+      // Chat 300 + activity 480 + tokens 320: total 1100 plus prompts/separator = 1400.
+      return new Proxy(styles, { get: (target, property) => property === "gridTemplateColumns" ? "260px 12px 300px 480px 12px 320px" : Reflect.get(target, property, target) });
+    });
+    fixture();
+    const evidence = screen.getByRole("separator", { name: "Resize Agent activity and Token chain" });
+    expect(evidence).toHaveAttribute("aria-valuenow", "60");
+    expect(Number(evidence.getAttribute("aria-valuemin"))).toBeCloseTo((220 / (1116 - (1116 * 2 / 7))) * 100, 8);
+    evidence.setPointerCapture = vi.fn();
+    fireEvent(evidence, new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 700 }));
+    fireEvent(window, new MouseEvent("pointermove", { bubbles: true, clientX: 780 }));
+    fireEvent.pointerUp(window);
+    expect(JSON.parse(localStorage.getItem("agentRun.console-widths:/console-test/")).share).toBe(70);
+    fireEvent.keyDown(screen.getByRole("separator", { name: "Resize Chat and Agent activity" }), { key: "ArrowRight" });
+    expect(document.querySelector(".console-grid").style.gridTemplateColumns)
+      .toBe("260px 12px 324px 12px minmax(220px, 1.4fr) 12px minmax(220px, 0.6fr)");
+    fireEvent.doubleClick(screen.getByRole("separator", { name: "Resize Chat and Agent activity" }));
+    expect(JSON.parse(localStorage.getItem("agentRun.console-widths:/console-test/"))).toEqual({ chat: null, share: 60 });
+    // The Chat reset restores the complete 2:3:2 reference, including the evidence split.
+    expect(document.querySelector(".console-grid").style.gridTemplateColumns)
+      .toBe("260px 12px minmax(300px, 0.8fr) minmax(220px, 1.2fr) 12px minmax(220px, 0.8fr)");
+  });
+
+  test("the pointer-down from a reset double-click cannot start a new drag after the handle moves", () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? 1400 : 0; });
+    fixture();
+    const chat = screen.getByRole("separator", { name: "Resize Chat and Agent activity" });
+    fireEvent.keyDown(chat, { key: "ArrowRight" });
+    const evidence = screen.getByRole("separator", { name: "Resize Agent activity and Token chain" });
+    fireEvent.keyDown(evidence, { key: "ArrowRight" });
+    for (const [handle, name, expected] of [[chat, "chat", null], [evidence, "share", 60]]) {
+      handle.setPointerCapture = vi.fn();
+      // Native order: suppress the second DOWN, not a later DOWN after dblclick.
+      fireEvent(handle, new MouseEvent("pointerdown", { bubbles: true, button: 0, detail: 1, clientX: 100 }));
+      expect(handle.setPointerCapture).toHaveBeenCalledTimes(1);
+      fireEvent.pointerUp(window);
+      fireEvent(handle, new MouseEvent("pointerdown", { bubbles: true, button: 0, detail: 2, clientX: 100 }));
+      expect(handle.setPointerCapture).toHaveBeenCalledTimes(1);
+      fireEvent(window, new MouseEvent("pointermove", { bubbles: true, clientX: 200 }));
+      fireEvent.pointerUp(window);
+      fireEvent.doubleClick(handle, { detail: 2 });
+      expect(JSON.parse(localStorage.getItem("agentRun.console-widths:/console-test/"))[name]).toBe(expected);
+      // A distinct later press still owns normal drag behavior.
+      fireEvent(handle, new MouseEvent("pointerdown", { bubbles: true, button: 0, detail: 1, clientX: 100 }));
+      expect(handle.setPointerCapture).toHaveBeenCalledTimes(2);
+      fireEvent.pointerUp(window);
+    }
+  });
+
+  test("an unsaved default Chat starts its drag at the measured track, not its maximum or an obsolete 240px floor", () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? 1400 : 0; });
+    const realComputedStyle = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, ...args) => {
+      const styles = realComputedStyle(element, ...args);
+      return element.classList.contains("console-grid") ? new Proxy(styles, { get: (target, property) => property === "gridTemplateColumns" ? "260px 12px 320px 480px 12px 320px" : Reflect.get(target, property, target) }) : styles;
     });
     const f = fixture();
     const chat = screen.getByRole("separator", { name: "Resize Chat and Agent activity" });
-    expect(chat).toHaveAttribute("aria-valuenow", "240");
-    expect(chat).toHaveAttribute("aria-valuemax", "664");
+    expect(chat).toHaveAttribute("aria-valuenow", "320");
+    // The active six-track layout excludes its two 12px separators. The first
+    // saved position inserts the third track and owns the smaller 664px maximum.
+    expect(chat).toHaveAttribute("aria-valuemax", "676");
     chat.setPointerCapture = vi.fn();
     fireEvent(chat, new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 100 }));
     fireEvent(window, new MouseEvent("pointermove", { bubbles: true, clientX: 160 }));
     fireEvent.pointerUp(window);
-    expect(JSON.parse(localStorage.getItem("agentRun.console-widths:/console-test/")).chat).toBe(300);
-    expect(chat).toHaveAttribute("aria-valuenow", "300");
+    expect(JSON.parse(localStorage.getItem("agentRun.console-widths:/console-test/")).chat).toBe(380);
+    expect(chat).toHaveAttribute("aria-valuenow", "380");
+    fireEvent.doubleClick(chat);
+    fireEvent(chat, new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 100 }));
+    fireEvent(window, new MouseEvent("pointermove", { bubbles: true, clientX: 900 }));
+    fireEvent.pointerUp(window);
+    expect(JSON.parse(localStorage.getItem("agentRun.console-widths:/console-test/")).chat).toBe(664);
+    expect(chat).toHaveAttribute("aria-valuenow", "664");
     expect(f.onAsk).not.toHaveBeenCalled();
   });
 });
@@ -2101,10 +2359,14 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     }
     const route = document.createElementNS("http://www.w3.org/2000/svg", "path"); route.classList.add("react-flow__edge-path");
     route.getBBox = vi.fn(() => ({ x: 0, y: 0, width: 280.546875, height: 206 })); root.append(route);
-    expect(await fitConsoleRoutes(rf, root, { expectedPaths: 1, minZoom: 1 })).toBe(true);
-    const viewport = rf.setViewport.mock.calls.at(-1)[0];
-    // Even symmetric padding at zoom 1 centers fractional graph bounds in the full canvas.
-    expect(viewport).toEqual({ x: (305 - 280.546875) / 2 + 4, y: 51, zoom: 1 });
+    // The painted offsets above describe this exact current viewport. Keep that
+    // input local instead of inheriting another test's shared getViewport mock.
+    const flow = { getViewport: () => ({ x: 32, y: 122, zoom: 1 }), setViewport: vi.fn(() => Promise.resolve(true)) };
+    expect(await fitConsoleRoutes(flow, root, { expectedPaths: 1, minZoom: 1 })).toBe(true);
+    const viewport = flow.setViewport.mock.calls.at(-1)[0];
+    // Symmetric padding does not shrink a graph that already fits at zoom 1:
+    // subtract the 0..280.546875 by 0..206 graph bounds from the 305 by 450 canvas.
+    expect(viewport).toEqual({ x: (305 - 280.546875) / 2, y: (450 - 206) / 2, zoom: 1 });
     expect(140 + 140.546875 + viewport.x).toBeLessThanOrEqual(305);
   });
 
@@ -2227,6 +2489,14 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(f.onFill).not.toHaveBeenCalled();
     expect(f.onAsk).not.toHaveBeenCalled();
     expect(screen.getByTestId(`console-prompt-custom`)).toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("used presets use the standard neutral selection, including hover and busy", () => {
+    const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
+    const selected = ".console-prompt[aria-pressed=\"true\"]" + " { background: var(--surface-2); color: var(--text); font-weight: var(--w-bold); box-shadow: inset 0 -3px 0 var(--accent-line); border-color: var(--text); }";
+    const hovered = ".console-prompt[aria-pressed=\"true\"]:hover { background: var(--surface-2); color: var(--text); border-color: var(--text); }";
+    const busy = ".console-prompt[aria-disabled=\"true\"][aria-pressed=\"true\"] { background: var(--surface-2); color: var(--text); border-color: var(--text); }";
+    for (const rule of [selected, hovered, busy]) expect(css).toContain(rule);
   });
 
   test("used presets retain a subtle stateful highlight, including while busy, and remain rerunnable", () => {
@@ -2950,10 +3220,76 @@ describe("a short laptop window keeps the prompt box and Send on the first scree
 });
 
 describe("stacked Chat measured sizing", () => {
+  test("the winning stacked rule uses the measured Chat height, including above the phone boundary", () => {
+    const sheet = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
+    expect(sheet).toContain('.console-grid[data-stacked="true"] > .console-chat { order: 1; height: var(--console-chat-height, 200px); min-height: var(--console-chat-floor, 200px); flex: none; }');
+    expect(sheet).not.toContain('.console-grid[data-stacked="true"] > .console-chat { order: 1; height: 160px;');
+  });
+
+  test("a collapsed desktop evidence panel overrides its saved expanded height", () => {
+    const sheet = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
+    expect(sheet).toContain('.console-grid > .console-collapsible.console-collapsible--collapsed { height: 44px; min-height: 44px; }');
+  });
+
   test("reserves the actual composer plus the full padded transcript between 200 and 320px", () => {
     expect(stackedContentHeight(70, 110)).toBe(276);
     expect(stackedContentHeight(0, 0)).toBe(200);
     expect(stackedContentHeight(400, 400)).toBe(320);
+  });
+
+  test("a tall stacked approval cannot feed its overflowing scrollHeight back into Chat sizing", async () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(375);
+    const originalRect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () {
+      const rect = originalRect.call(this);
+      if (this.classList?.contains("console-chat__head")) return { ...rect, height: 27.1875 };
+      if (this.classList?.contains("agentcol__beat")) return { ...rect, height: 76 };
+      return rect;
+    };
+    const scroll = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(1832.796875);
+    try {
+      media.compact = true;
+      media.width = 375;
+      fixture({ agent: <AgentColumn agent={{ name: "Approval agent" }} beat={<div>Recorded long approval</div>} composer={{ kind: "chat", multiLine: true, value: "", onChange: vi.fn(), onSubmit: vi.fn() }} /> });
+      const grid = screen.getByRole("region", { name: "Agent run console" });
+      await act(async () => { window.dispatchEvent(new Event("resize")); });
+      const sheet = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
+      const dockRule = sheet.match(/\.console-grid\[data-stacked="true"\] \[data-flow="console"\] \.agentcol__dock \{([^}]*)\}/)?.[1] || "";
+      expect(dockRule).toContain("max-height: var(--console-dock-height, none)");
+      // Use the dock's clipped border box for this measurement, not a number
+      // produced by its own unbounded scroll contents (the real 900px failure).
+      await waitFor(() => expect(grid.style.getPropertyValue("--console-dock-height")).toBe("76px"));
+      expect(grid.style.getPropertyValue("--console-chat-height")).toBe("200px");
+      expect(scroll).toHaveBeenCalled();
+    } finally {
+      Element.prototype.getBoundingClientRect = originalRect;
+    }
+  });
+
+  test("a tall natural approval scrolls inside the remaining Chat height while Send stays in the dock", async () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(375);
+    const originalRect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () {
+      const rect = originalRect.call(this);
+      if (this.classList?.contains("console-chat__head")) return { ...rect, height: 27 };
+      if (this.classList?.contains("agentcol__beat")) return { ...rect, height: 626 };
+      return rect;
+    };
+    try {
+      media.compact = true;
+      media.width = 375;
+      fixture({ agent: <AgentColumn agent={{ name: "Approval agent" }} beat={<><div>Long approval</div><button type="button">Approve</button></>} composer={{ kind: "chat", multiLine: true, value: "", onChange: vi.fn(), onSubmit: vi.fn() }} panel={<button type="button">Approval fields</button>} /> });
+      const grid = screen.getByRole("region", { name: "Agent run console" });
+      await act(async () => { window.dispatchEvent(new Event("resize")); });
+      await waitFor(() => expect(grid.style.getPropertyValue("--console-dock-height")).toBe("197px"));
+      expect(grid.style.getPropertyValue("--console-chat-height")).toBe("320px");
+      const dock = grid.querySelector(".agentcol__dock");
+      expect(within(dock).getByTestId("composer-send")).toHaveTextContent("Approval required");
+      const sheet = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
+      expect(sheet).toContain(".console-grid[data-stacked=\"true\"] [data-flow=\"console\"] .agentcol__dock");
+    } finally {
+      Element.prototype.getBoundingClientRect = originalRect;
+    }
   });
 
   test("an approval inserted during the same run remeasures the dock and observes its new children", async () => {
@@ -2986,11 +3322,11 @@ describe("stacked Chat measured sizing", () => {
       beat.className = "agentcol__beat";
       beat.innerHTML = "<button>Approve the later form</button>";
       dock.appendChild(beat);
-      await waitFor(() => expect(mutationObservers.some((candidate) => candidate.observed.some(([element, options]) => element === dock && options.childList))).toBe(true));
-      const observer = mutationObservers.find((candidate) => candidate.observed.some(([element, options]) => element === dock && options.childList));
+      await waitFor(() => expect(mutationObservers.some((candidate) => candidate.observed.some(([element, options]) => element === screen.getByTestId('site-panel') && options.childList))).toBe(true));
+      const observer = mutationObservers.find((candidate) => candidate.observed.some(([element, options]) => element === screen.getByTestId('site-panel') && options.childList));
       const resizes = ResizeObserver.mock.instances.length;
       await act(async () => { observer.callback([]); });
-      await waitFor(() => expect(chat.style.getPropertyValue("--console-dock-height")).toBe("626px"));
+      await waitFor(() => expect(chat.style.getPropertyValue("--console-dock-height")).toBe("224px"));
       expect(chat.style.getPropertyValue("--console-chat-height")).toBe("320px");
       expect(ResizeObserver.mock.instances.length).toBeGreaterThan(resizes);
       const latest = ResizeObserver.mock.instances.at(-1);
@@ -3001,7 +3337,7 @@ describe("stacked Chat measured sizing", () => {
     }
   });
 
-  test("a tall dock publishes its natural content height once rather than a flex-shrunk measurement", async () => {
+  test("a tall dock publishes the remaining clipped height once rather than a flex-shrunk measurement", async () => {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList?.contains("console-grid") ? media.width : 375; });
     media.width = 375;
     vi.stubGlobal("ResizeObserver", class { constructor() {} observe() {} disconnect() {} });
@@ -3027,8 +3363,8 @@ describe("stacked Chat measured sizing", () => {
       // The persistent AgentSlot attaches after Console's layout effect; this
       // resize is the equivalent of the browser's subsequent natural-size change.
       await act(async () => { window.dispatchEvent(new Event("resize")); });
-      await waitFor(() => expect(chat.style.getPropertyValue("--console-dock-height")).toBe("771px"));
-      // 600 + 76 + 95 = 771. The test supplies no Now line or Jump action.
+      await waitFor(() => expect(chat.style.getPropertyValue("--console-dock-height")).toBe("197px"));
+      // 320 - 27 - 96 = 197. The test supplies no Now line or Jump action.
       expect(chat.style.getPropertyValue("--console-chat-height")).toBe("320px");
       expect(inner.getBoundingClientRect().height).toBe(0);
       Element.prototype.getBoundingClientRect = function () {
