@@ -232,7 +232,7 @@ export function useEvidenceHeight(labId, panel, collapsed, fill = 0) {
   return { height, handle };
 }
 
-export function useDiagramHeight(labId, { fitContent = false } = {}) {
+export function useDiagramHeight(labId, { fitContent = false, resizeOnReset = false } = {}) {
   const phone = useMediaQuery("(max-width: 1100px)");
   const key = `agentRun.console-diagram-height:${labId}`;
   // Preserve the Console defaults; the existing saved 120px/manual minimum remains valid.
@@ -247,11 +247,17 @@ export function useDiagramHeight(labId, { fitContent = false } = {}) {
   }, []);
   const stopDrag = useRef(() => {});
   useEffect(() => () => stopDrag.current(), []);
-  const resize = (next) => {
+  const resize = useCallback((next) => {
     const value = next == null ? null : Math.max(160, Math.min(720, Math.round(next)));
     setHeight(value);
     try { value == null ? localStorage.removeItem(key) : localStorage.setItem(key, String(value)); } catch { /* page only */ }
-  };
+  }, [key]);
+  useEffect(() => {
+    if (!resizeOnReset) return undefined;
+    const reset = () => resize(null);
+    window.addEventListener("lab:top-menu-reset", reset);
+    return () => window.removeEventListener("lab:top-menu-reset", reset);
+  }, [resizeOnReset, resize]);
   const currentHeight = height ?? (fitContent ? measured : initial);
   const onKeyDown = (event) => {
     if (event.key === "Enter" || event.key === "Delete") { event.preventDefault(); resize(null); return; }

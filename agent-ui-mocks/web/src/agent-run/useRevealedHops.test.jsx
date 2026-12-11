@@ -193,6 +193,25 @@ describe("automatic reveal", () => {
     expect(result.current.revealed).toBe(6);
     expect(result.current.playing).toBe(false);
   });
+  it("keeps an unanswered approval blocked while Prev inspects the run", () => {
+    vi.useFakeTimers(); vi.stubEnv("MODE", "production");
+    const { result, rerender } = renderHook((props) => useRevealedHops(props), { initialProps: { hops, runKey: "prev-hold", intervalMs: 100 } });
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(result.current.revealed).toBe(3);
+    expect(result.current.held).toBe(true);
+    act(() => result.current.stepBack());
+    expect(result.current.revealed).toBe(2);
+    expect(result.current.held).toBe(false);
+    expect(result.current.unresolvedHeld).toBe(true);
+    rerender({ hops: [...hops], runKey: "prev-hold", intervalMs: 100 });
+    expect(result.current.revealed).toBe(2);
+    act(() => result.current.stepForward());
+    expect(result.current.revealed).toBe(3);
+    expect(result.current.held).toBe(true);
+    expect(result.current.unresolvedHeld).toBe(true);
+    rerender({ hops: hops.map((hop, index) => index === 2 ? { ...hop, verdict: "ok" } : hop), runKey: "prev-hold", intervalMs: 100 });
+    expect(result.current.unresolvedHeld).toBe(false);
+  });
   it.each(["skip", "stepForward"])("keeps a pending approval blocked after %s until its verdict changes", (control) => {
     vi.useFakeTimers(); vi.stubEnv("MODE", "production");
     const { result, rerender } = renderHook((props) => useRevealedHops(props), { initialProps: { hops, runKey: "skip-hold", intervalMs: 100 } });

@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 //   - holds: "terminal" (default "pause"): a held hop is shown but nobody resumes it (the lab's simulated hold ends the run), so the reveal does not
 //     stop there, `held` stays false, and `done` / Replay / Save come at the end.
 //   - Hops with verdict "skip" (steps not in this run) are not paced: they appear in the same step as the hop before them.
-// Returns { shown, revealed, total, playing, done, held, last, toggle, replay, skip, stepBack, stepForward, speed, setSpeed }.
+// Returns { shown, revealed, total, playing, done, unresolvedHeld, held, last, toggle, replay, skip, stepBack, stepForward, speed, setSpeed }.
 const DEFAULT_MS = 650;
 const instant = () => {
   try {
@@ -52,6 +52,9 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
 
   at.current = revealed;
   const fresh = settled === runKey; // false only on the one render in which a new run starts, before the reset effect has run
+  // Reveal inspection moves the cursor only; it never answers an outstanding approval.
+  // Console consumes unresolvedHeld separately so Prev cannot unlock its composer.
+  const unresolvedHeld = pause && hops.some(isHold);
   const held = pause && !inspecting.current && fresh && revealed > 0 && isHold(hops[revealed - 1]);
 
   // A new run (or the first) plays from the first hop; a cleared run shows nothing.
@@ -174,7 +177,7 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
 
   // On the render in which a new run starts nothing of the run before is shown (no flash of all its hops, no stale Now line, no Replay / Save enabled).
   return {
-    shown: fresh ? hops.slice(0, revealed) : [], revealed: fresh ? revealed : 0, total: hops.length, playing: fresh && playing, held,
+    shown: fresh ? hops.slice(0, revealed) : [], revealed: fresh ? revealed : 0, total: hops.length, playing: fresh && playing, unresolvedHeld, held,
     done: fresh && hops.length > 0 && revealed >= hops.length && !held, last: fresh ? hops[revealed - 1] || null : null,
     toggle, replay, skip, stepBack, stepForward, speed, setSpeed,
   };

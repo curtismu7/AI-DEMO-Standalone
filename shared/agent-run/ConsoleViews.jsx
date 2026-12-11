@@ -161,11 +161,15 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
     const head = chat.current.querySelector('.console-chat__head');
     const dock = chat.current.querySelector('.agentcol__dock');
     if (!dock) { chat.current.style.removeProperty('--console-dock-height'); setStackedChatHeight(200); return; }
-    const height = [...dock.children].reduce((sum, child) => {
-      const style = getComputedStyle(child);
-      if (style.position === 'absolute' || style.display === 'none') return sum;
-      return sum + child.getBoundingClientRect().height + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
-    }, 0);
+    // Read intrinsic content, not the current track's flex-shrunk children.
+    // Measure in layout, invisibly, then remove the clone before publishing the cap.
+    const measure = dock.cloneNode(true);
+    measure.setAttribute('data-console-measure', '');
+    measure.style.cssText += ';position:absolute;visibility:hidden;max-height:none;height:auto;overflow:visible;contain:none;display:block;flex:none;';
+    for (const child of measure.children) child.style.cssText += ';max-height:none;height:auto;min-height:0;overflow:visible;display:block;position:static;flex:none;';
+    dock.parentNode.appendChild(measure);
+    let height = 0;
+    try { height = measure.scrollHeight; } finally { measure.remove(); }
     // Bound the dock at its natural content height, before Conversation allocation
     // constrains it. A tall form + picker + composer then scroll together in the
     // dock rather than feeding repeatedly shrunken children back into this height.
@@ -173,38 +177,48 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
     setStackedChatHeight(stackedContentHeight(head?.getBoundingClientRect().height || 0, height));
   }, [sizing.wide, agent]);
   useLayoutEffect(() => {
-    measureStackedChat();
     const win = chat.current?.ownerDocument.defaultView;
     if (!win || sizing.wide) return undefined;
     const Observer = win.ResizeObserver || globalThis.ResizeObserver;
     const Mutations = win.MutationObserver || globalThis.MutationObserver;
     let observer = null;
-    const observeChildren = () => {
+    let mutations = null;
+    const observeDock = () => {
       observer?.disconnect();
+      mutations?.disconnect();
       observer = Observer ? new Observer(measureStackedChat) : null;
+      mutations = Mutations ? new Mutations(() => { observeDock(); measureStackedChat(); }) : null;
       const dock = chat.current?.querySelector('.agentcol__dock');
-      if (dock) { observer?.observe(dock); for (const child of dock.children) observer?.observe(child); }
+      if (!dock) return;
+      observer?.observe(dock);
+      for (const child of dock.children) observer?.observe(child);
+      mutations.observe(dock, { childList: true, subtree: true });
     };
+    const watchDock = (records = []) => {
+      const changed = (nodes) => nodes.some((node) => !(node.nodeType === 1 && node.hasAttribute('data-console-measure')));
+      if (records.length && !records.some((record) => changed([...record.addedNodes, ...record.removedNodes]))) return;
+      observeDock(); measureStackedChat();
+    };
+    const attachment = Mutations && chat.current ? new Mutations(watchDock) : null;
+    attachment?.observe(chat.current, { childList: true, subtree: true });
     win.addEventListener('resize', measureStackedChat);
-    observeChildren();
-    const dock = chat.current?.querySelector('.agentcol__dock');
-    const mutations = Mutations && dock ? new Mutations(() => { observeChildren(); measureStackedChat(); }) : null;
-    mutations?.observe(dock, { childList: true });
+    watchDock();
     return () => {
       win.removeEventListener('resize', measureStackedChat);
+      attachment?.disconnect();
       observer?.disconnect();
       mutations?.disconnect();
       chat.current?.style.removeProperty('--console-dock-height');
     };
   }, [measureStackedChat, run?.runKey]);
   const workspaceHeight = Math.max(rowHeight, sizing.wide ? chatFloor : stackedChatHeight);
-  const diagram = useDiagramHeight(labId, { fitContent: Boolean(graph) });
+  const diagram = useDiagramHeight(labId, { fitContent: Boolean(graph), resizeOnReset: true });
   // Every advertised height is the actual canvas height; fitting owns readability at the manual 160px minimum.
   const [traceExpanded, setTraceExpanded] = useState(null);
   const [expanded, setExpanded] = useState(null); // { kind, id }
   const shown = run?.shown ?? run?.live?.shown ?? hops;
   // Evidence redaction never unlocks prompts while a real approval is outstanding, including legacy hop-only runs.
-  const held = run?.live?.held ?? ["held", "obligation"].includes(shown.filter(Boolean).at(-1)?.verdict);
+  const held = run?.live?.unresolvedHeld ?? run?.live?.held ?? ["held", "obligation"].includes(shown.filter(Boolean).at(-1)?.verdict);
   const shownIds = new Set(shown.filter(Boolean).map((h) => h.n));
   const shownKey = [...shownIds].join(",");
   // Only the diagram sees the full run, for its grey future-edge geometry. Evidence can never outrun the reveal.
@@ -343,7 +357,7 @@ function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, a
   const [preset, setPreset] = useState(null);
   const presetId = useRef(0);
   const shown = run?.shown ?? run?.live?.shown ?? run?.hops ?? [];
-  const held = run?.live?.held ?? ["held", "obligation"].includes(shown.filter(Boolean).at(-1)?.verdict);
+  const held = run?.live?.unresolvedHeld ?? run?.live?.held ?? ["held", "obligation"].includes(shown.filter(Boolean).at(-1)?.verdict);
   const hold = useMemo(() => held ? { reason: "Answer the pending approval before starting another run." } : null, [held]);
   const requestPreset = (text) => setPreset({ id: ++presetId.current, text });
   const finishPreset = (id) => setPreset((current) => current?.id === id ? null : current);

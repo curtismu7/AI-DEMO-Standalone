@@ -3016,6 +3016,18 @@ describe("a short laptop window keeps the prompt box and Send on the first scree
     expect(canvasHeight()).toBe(diagramContentHeight({ a: { x: 0, y: 0 }, b: { x: 240, y: 0 } }, [{ from: "a", to: "b" }], []));
     expect(localStorage.getItem("agentRun.console-diagram-height:short-screen")).toBeNull();
   });
+  test.each([
+    { name: "desktop", phone: false, initial: 240 },
+    { name: "phone", phone: true, initial: 200 },
+  ])("a successful $name Reset clears a manually resized empty diagram", ({ phone, initial }) => {
+    media.compact = phone;
+    open(false);
+    fireEvent.keyDown(screen.getByRole("separator", { name: "Diagram height" }), { key: "ArrowDown" });
+    expect(canvasHeight()).toBe(initial + 40);
+    fireEvent(window, new CustomEvent("lab:top-menu-reset"));
+    expect(canvasHeight()).toBe(initial);
+    expect(localStorage.getItem("agentRun.console-diagram-height:short-screen")).toBeNull();
+  });
   test("collapsed evidence retains main's Chat workspace floor", () => {
     media.short = true;
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1400);
@@ -3038,13 +3050,15 @@ describe("stacked Chat measured sizing", () => {
 
   test("an approval inserted during the same run remeasures the dock and observes its new children", async () => {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(375);
+    const observe = vi.spyOn(window.MutationObserver.prototype, "observe");
     const ResizeObserver = vi.fn(function (callback) { this.callback = callback; this.observe = vi.fn(); this.disconnect = vi.fn(); });
     const mutationObservers = [];
-    const MutationObserver = class { constructor(callback) { this.callback = callback; this.observed = []; mutationObservers.push(this); } observe(element, options) { this.observed.push([element, options]); } disconnect() {} };
+    const MutationObserver = class extends globalThis.MutationObserver { constructor(callback) { super(callback); this.callback = callback; this.observed = []; mutationObservers.push(this); } observe(element, options) { this.observed.push([element, options]); observe.call(this, element, options); } disconnect() { super.disconnect(); } };
     vi.stubGlobal("ResizeObserver", ResizeObserver);
     vi.stubGlobal("MutationObserver", MutationObserver);
     vi.spyOn(window, "ResizeObserver", "get").mockReturnValue(ResizeObserver);
     vi.spyOn(window, "MutationObserver", "get").mockReturnValue(MutationObserver);
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function () { return this.classList?.contains("agentcol__dock") ? 626 : 0; });
     const originalRect = Element.prototype.getBoundingClientRect;
     Element.prototype.getBoundingClientRect = function () {
       const rect = originalRect.call(this);
@@ -3054,14 +3068,13 @@ describe("stacked Chat measured sizing", () => {
     try {
       media.compact = true;
       media.width = 375;
-      const { result, ...props } = fixture({ agent: <AgentColumn agent={{ name: "Approval agent" }} composer={{ kind: "chat", multiLine: true, value: "", onChange: vi.fn(), onSubmit: vi.fn() }} /> });
+      const { result, ...props } = fixture({ agent: <AgentColumn agent={{ name: "Approval agent" }} beat={<div><button>Initially attached approval</button></div>} composer={{ kind: "chat", multiLine: true, value: "", onChange: vi.fn(), onSubmit: vi.fn() }} /> });
       const chat = screen.getByRole("region", { name: "Agent run console" });
-      await act(async () => { window.dispatchEvent(new Event("resize")); });
       const dock = chat.querySelector('.agentcol__dock');
-      await waitFor(() => expect(chat.style.getPropertyValue("--console-dock-height")).toBe("0px"));
+      await waitFor(() => expect(chat.style.getPropertyValue("--console-dock-height")).toBe("626px"));
       // Publish the attached agent once, without a new run. The following DOM
       // insertion occurs outside React: no later render or resize may repair it.
-      result.rerender(<ConsoleViews {...props} agent={<AgentColumn agent={{ name: "Approval agent" }} composer={{ kind: "chat", multiLine: true, value: "", onChange: vi.fn(), onSubmit: vi.fn() }} />} />);
+      result.rerender(<ConsoleViews {...props} agent={<AgentColumn agent={{ name: "Approval agent" }} beat={<div><button>Initially attached approval</button></div>} composer={{ kind: "chat", multiLine: true, value: "", onChange: vi.fn(), onSubmit: vi.fn() }} />} />);
       const beat = document.createElement("div");
       beat.className = "agentcol__beat";
       beat.innerHTML = "<button>Approve the later form</button>";
@@ -3085,9 +3098,11 @@ describe("stacked Chat measured sizing", () => {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList?.contains("console-grid") ? media.width : 375; });
     media.width = 375;
     vi.stubGlobal("ResizeObserver", class { constructor() {} observe() {} disconnect() {} });
+    const natural = { "console-chat__head": 27, agentcol__dock: 771 };
+    const heights = new WeakMap();
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function () { return heights.get(this) || natural[Object.keys(natural).find((name) => this.classList?.contains(name))] || 0; });
     const originalRect = Element.prototype.getBoundingClientRect;
-    const natural = {
-      "console-chat__head": 27,
+    const children = {
       agentcol__beat: 600,
       agentcol__now: 33,
       wtt__picker: 76,
@@ -3096,7 +3111,7 @@ describe("stacked Chat measured sizing", () => {
     };
     Element.prototype.getBoundingClientRect = function () {
       const rect = originalRect.call(this);
-      const entry = Object.entries(natural).find(([name]) => this.classList?.contains(name));
+      const entry = Object.entries(children).find(([name]) => this.classList?.contains(name));
       return entry ? { ...rect, height: entry[1] } : rect;
     };
     try {
@@ -3104,24 +3119,21 @@ describe("stacked Chat measured sizing", () => {
       fixture({ agent: <AgentColumn agent={{ name: "Approval agent" }} beat={<div><button>Approve the genuinely tall form</button></div>} picker={{ groups: [{ items: [{ id: "one", text: "One", onPick: vi.fn() }] }] }} composer={{ kind: "chat", multiLine: true, value: "", onChange: vi.fn(), onSubmit: vi.fn() }} /> });
       const chat = screen.getByRole("region", { name: "Agent run console" });
       const inner = document.querySelector(".console-chat");
-      // The persistent AgentSlot attaches after Console's layout effect; this
-      // resize is the equivalent of the browser's subsequent natural-size change.
-      await act(async () => { window.dispatchEvent(new Event("resize")); });
+      // AgentColumn attaches the persistent host in its layout effect. The
+      // Console must observe that insertion without a test-driven resize.
       await waitFor(() => expect(chat.style.getPropertyValue("--console-dock-height")).toBe("771px"));
-      // 600 + 76 + 95 = 771. The test supplies no Now line or Jump action.
+      // The clone's intrinsic scrollHeight includes all dock children without flex shrink.
       expect(chat.style.getPropertyValue("--console-chat-height")).toBe("320px");
       expect(inner.getBoundingClientRect().height).toBe(0);
       Element.prototype.getBoundingClientRect = function () {
         const rect = originalRect.call(this);
-        const shrunk = { ...natural, agentcol__beat: 12, agentcol__compose: 60 };
+        const shrunk = { agentcol__beat: 12, agentcol__compose: 60 };
         const entry = Object.entries(shrunk).find(([name]) => this.classList?.contains(name));
         return entry ? { ...rect, height: entry[1] } : rect;
       };
       await act(async () => { window.dispatchEvent(new Event("resize")); });
-      expect(chat.style.getPropertyValue("--console-dock-height")).toBe("148px");
-      // The old 76px allowance would produce a shorter 251px Chat here: it
-      // drops the Conversation's 20px vertical padding from the real calculation.
-      expect(chat.style.getPropertyValue("--console-chat-height")).toBe("271px");
+      expect(chat.style.getPropertyValue("--console-dock-height")).toBe("771px");
+      expect(chat.style.getPropertyValue("--console-chat-height")).toBe("320px");
     } finally {
       Element.prototype.getBoundingClientRect = originalRect;
     }

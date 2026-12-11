@@ -39,6 +39,7 @@ MEASURE = """() => {
     emptyDiagram: box('[data-testid="console-diagram-canvas"][data-empty="true"]'),
     diagramBlock: box('.console-diagram'),
     diagramBorderBottom: parseFloat(getComputedStyle(document.querySelector('.console-diagram')).borderBottomWidth),
+    diagramSavedHeight: localStorage.getItem('agentRun.console-diagram-height:agent-ui-mocks-console'),
     diagramResize: box('.console-diagram__resize'),
     emptyHelp: box('[data-testid="console-empty-run"]'),
     grid: box('.console-grid'),
@@ -80,6 +81,9 @@ def inspect(page, case, checks, *, phone=False):
     expected_diagram = 200 if phone else 240
     record("default diagram canvas height", abs(data["diagram"]["height"] - expected_diagram) <= 1,
            f'{data["diagram"]["height"]}px, expected {expected_diagram}px')
+    if case.endswith("after Reset"):
+        record("successful shell Reset removes the saved diagram dimension", data["diagramSavedHeight"] is None,
+               data["diagramSavedHeight"])
     if phone and data["emptyDiagram"]:
         padding_bottom = data["diagramBlock"]["bottom"] - data["diagramBorderBottom"]
         reserved = {"left": data["emptyDiagram"]["left"], "right": data["emptyDiagram"]["right"],
@@ -160,6 +164,12 @@ def main():
                 page.get_by_test_id("menu-button" if width <= 600 else "view-menu").click()
                 page.get_by_test_id("sheet-theme-light" if width <= 600 else "view-theme-light").click()
             measurements.append({"case": case, "initial": inspect(page, case, checks, phone=width <= 1100)})
+            diagram_resizer = page.get_by_role("separator", name="Diagram height", exact=True)
+            diagram_resizer.focus()
+            page.keyboard.press("ArrowDown")
+            expected_diagram = (200 if width <= 1100 else 240) + 40
+            actual_diagram = page.get_by_test_id("console-diagram-canvas").bounding_box()["height"]
+            checks.append(Result(case, "keyboard diagram resize changes the canvas", abs(actual_diagram - expected_diagram) <= 1, {"expected": expected_diagram, "actual": actual_diagram}))
             if width <= 600 and page.get_by_test_id("menu-button").get_attribute("aria-expanded") == "false":
                 page.get_by_test_id("menu-button").click()
             (page.get_by_test_id("reset") if width > 600 else page.get_by_test_id("sheet-reset")).click()
@@ -251,7 +261,18 @@ def main():
             page.on("pageerror", lambda error: browser_errors.append(str(error)))
             page.goto(scenario_url(args.url, name), wait_until="networkidle")
             inspect(page, f"{name} {width}x{height}", checks, phone=width <= 600)
-            page.screenshot(path=args.out / f"{name}-{width}x{height}.png", full_page=True)
+            if name == "approval" and width == 375:
+                dock_metrics = page.locator(".agentcol__dock").evaluate("dock => { const before = getComputedStyle(dock).maxHeight; const clone = dock.cloneNode(true); clone.style.cssText += ';position:absolute;visibility:hidden;max-height:none;height:auto;overflow:visible;contain:none;display:block;flex:none;'; for (const child of clone.children) child.style.cssText += ';max-height:none;height:auto;min-height:0;overflow:visible;display:block;position:static;flex:none;'; dock.parentNode.appendChild(clone); const natural = clone.scrollHeight; clone.remove(); return { natural, cap: before, rendered: dock.getBoundingClientRect().height }; }")
+                checks.append(Result(f"{name} {width}x{height}", "approval dock keeps its natural content cap rather than a shrunken height", abs(float(dock_metrics["cap"][:-2]) - dock_metrics["natural"]) <= 1, dock_metrics))
+                page.screenshot(path=args.out / f"{name}-{width}x{height}.png", full_page=True)
+                page.mouse.move(20, 20)
+                page.wait_for_timeout(100)
+                stable_cap = page.locator(".agentcol__dock").evaluate("dock => getComputedStyle(dock).maxHeight")
+                checks.append(Result(f"{name} {width}x{height}", "approval measurement does not retrigger itself", stable_cap == dock_metrics["cap"], {"before": dock_metrics["cap"], "after": stable_cap}))
+                transcript = page.locator("[data-flow='console'] .agentcol__scroll").evaluate("element => element.clientHeight")
+                checks.append(Result(f"{name} {width}x{height}", "stacked Conversation retains at least 76px", transcript >= 76, transcript))
+            else:
+                page.screenshot(path=args.out / f"{name}-{width}x{height}.png", full_page=True)
             if name == "approval" and width == 1280:
                 approve = page.get_by_test_id("beat-approve")
                 initial = approve.evaluate("button => { const slot = button.closest('.agentcol__beat'); const b = button.getBoundingClientRect(); const s = slot.getBoundingClientRect(); return { scrollTop: slot.scrollTop, buttonTop: b.top, buttonBottom: b.bottom, slotTop: s.top, slotBottom: s.bottom, fullyVisible: b.top >= s.top && b.bottom <= s.bottom }; }")
