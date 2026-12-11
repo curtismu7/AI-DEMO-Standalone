@@ -65,9 +65,9 @@ const prompts = [
   { id: "refused", text: "Try the refusal", category: "Stopping cases", outcome: "DENY" },
 ];
 const Json = ({ value, label }) => <pre aria-label={label}>{JSON.stringify(value)}</pre>;
-function MountedComposer({ onAsk, running = false }) {
+function MountedComposer({ onAsk, running = false, picker }) {
   const [draft, setDraft] = useState("");
-  return <AgentColumn agent={{ name: "Preset agent" }} composer={{ kind: "chat", running, value: draft, onChange: setDraft, onSubmit: () => { onAsk(draft); setDraft(""); } }} />;
+  return <AgentColumn agent={{ name: "Preset agent" }} picker={picker} composer={{ kind: "chat", running, value: draft, onChange: setDraft, onSubmit: () => { onAsk(draft); setDraft(""); } }} />;
 }
 function Agent({ turns, surface = "" }) {
   // The real AgentColumn is tested elsewhere. This stable sentinel proves ConsoleViews never moves it between React trees.
@@ -2788,6 +2788,20 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
       expect(input).toHaveValue(prompts[0].text);
       expect(dispatch).not.toHaveBeenCalled();
     } finally { vi.useRealTimers(); }
+  });
+
+  test("a chooser replaces a pending Console preset and sends only the replacement", async () => {
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} });
+    try {
+      const asked = vi.fn();
+      fixture({ agent: <MountedComposer onAsk={asked} picker={{ label: "Other prompts", fillInput: true, groups: [{ label: "Other prompts", items: [{ id: "replacement", text: "Chooser replacement" }] }] }} /> });
+      fireEvent.click(screen.getByTestId("console-prompt-order"));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      fireEvent.change(screen.getByLabelText("Other prompts"), { target: { value: "replacement" } });
+      await waitFor(() => expect(screen.getByRole("textbox")).toHaveValue("Chooser replacement"));
+      await waitFor(() => expect(asked).toHaveBeenCalledExactlyOnceWith("Chooser replacement"));
+    } finally { window.matchMedia = before; }
   });
 
   test("a Console preset auto-sends after a fill-only picker selection", async () => {

@@ -320,6 +320,27 @@ describe("Opt-in multi-line composer", () => {
     } finally { window.matchMedia = before; vi.useRealTimers(); }
   });
 
+  test("Shift+Enter on the single-line composer cancels without submitting", () => {
+    vi.useFakeTimers();
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} });
+    try {
+      const send = vi.fn();
+      render(<AgentColumn agent={agent} turns={[]} picker={{ label: "Prompts", fillInput: true, groups: [{ label: "Prompts", items: [{ id: "a", text: "Single line pick" }] }] }} composer={{ kind: "chat", onSubmit: send }} />);
+      const input = screen.getByTestId("composer-input");
+      fireEvent.change(screen.getByTestId("wtt-select"), { target: { value: "a" } });
+      act(() => { vi.advanceTimersByTime(50); });
+      const partial = input.value;
+      const event = createEvent.keyDown(input, { key: "Enter", shiftKey: true });
+      fireEvent(input, event);
+      expect(event.defaultPrevented).toBe(true);
+      if (!event.defaultPrevented) fireEvent.submit(input.closest("form")); // a native Shift+Enter can implicitly submit
+      act(() => { vi.advanceTimersByTime(2200); });
+      expect(input).toHaveValue(partial);
+      expect(send).not.toHaveBeenCalled();
+    } finally { window.matchMedia = before; vi.useRealTimers(); }
+  });
+
   test("a busy interruption during typing leaves normal controls and Enter active when idle returns", () => {
     vi.useFakeTimers();
     const before = window.matchMedia;

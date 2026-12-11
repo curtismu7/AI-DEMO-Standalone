@@ -142,7 +142,7 @@ const TYPE_TICK_MS = 25;
 const TYPE_TICKS = 48;
 const typesPicks = () => window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === false;
 
-function Composer({ composer, turns, inputRef, beatOpen = false, blockedReason = "", evidenceHold = null, preset = null }) {
+function Composer({ composer, turns, inputRef, beatOpen = false, blockedReason = "", evidenceHold = null, preset = null, ownerDocument = null }) {
   const hintId = useId();
   const busy = busyOf(composer, turns) || beatOpen || Boolean(blockedReason) || Boolean(evidenceHold);
   const [own, setOwn] = useState("");
@@ -165,7 +165,7 @@ function Composer({ composer, turns, inputRef, beatOpen = false, blockedReason =
   // Capture runs before the picker's bubble handler, so an initiating click or Enter still starts its fill.
   const cancelFill = () => { pickActive.current = false; stopTyping(); pickerCancel.current?.(); setPos(null); setPicked(null); presetRef.current?.cancel?.(); };
   useEffect(() => {
-    const doc = form.current?.ownerDocument || document;
+    const doc = ownerDocument || form.current?.ownerDocument || document;
     const preventSend = (event) => {
       // Only the Send whose pointerdown cancelled the pick is suppressed. Unrelated controls
       // keep their ordinary click behavior; a later pointerdown releases this one-shot guard.
@@ -190,15 +190,16 @@ function Composer({ composer, turns, inputRef, beatOpen = false, blockedReason =
       cancelledKey.current = event;
       cancelFill();
       // A cancelling unmodified Enter must not submit the preserved partial draft. A multiline
-      // Shift+Enter keeps its ordinary newline, just as an arrow keeps its native navigation.
-      if (event.key === "Enter" && !event.shiftKey && form.current?.contains(event.target)) event.preventDefault();
+      // Shift+Enter keeps its ordinary newline; single-line forms suppress its implicit submit too.
+      if (event.key === "Enter" && form.current?.contains(event.target) && (!event.shiftKey || !composer.multiLine)) event.preventDefault();
     };
     doc.addEventListener("pointerdown", pointer, true);
     doc.addEventListener("keydown", key, true);
     return () => { pointerCancel.current?.(); doc.removeEventListener("pointerdown", pointer, true); doc.removeEventListener("keydown", key, true); };
-  }, []);
+  }, [ownerDocument]);
   useEffect(() => {
     // Releasing Console's pending request also cancels its already filled pick. The picked
+    // timer must not restart as an ordinary picker fill when the preset context disappears.
     // timer must not restart as an ordinary picker fill when the preset context disappears.
     if (previousPreset.current && !preset) {
       pickerCancel.current?.();
@@ -211,19 +212,21 @@ function Composer({ composer, turns, inputRef, beatOpen = false, blockedReason =
   }, [preset]);
   useEffect(() => {
     if (picked === null) return undefined;
-    // A cancelled Console request may never re-arm when its run becomes idle again.
+    // A cancelled Console request    // A cancelled Console request may never re-arm when its run becomes idle again.
     if (busy) { pickActive.current = false; pickerCancel.current?.(); setPicked(null); preset?.cancel?.(); return undefined; }
     if (shown !== picked) { pickActive.current = false; pickerCancel.current?.(); setPicked(null); preset?.cancel?.(); return undefined; }
     // fillOnly is the explicit editable-draft opt-out; ordinary fillInput still uses Send's path and blocks.
     const timer = setTimeout(() => {
-      pickerCancel.current = null;
+      pickerCancel.current = null;      pickerCancel.current = null;
       pickActive.current = false;
       setPicked(null);
       preset?.done?.();
       if (!fillOnly.current && !busy) form.current?.requestSubmit();
     }, PICK_SEND_MS);
     pickerCancel.current = () => { clearTimeout(timer); pickerCancel.current = null; };
-    return () => { pickerCancel.current?.(); preset?.cancel?.(); };
+    // This effect sends only the pick that created it. A replacement may own a newer Console preset.
+    const sentPreset = preset;
+    return () => { pickerCancel.current?.(); if (presetRef.current === sentPreset) sentPreset?.cancel?.(); };
   }, [picked, shown, busy]);
   useEffect(() => {
     if (!composer.pickerRef) return undefined;
@@ -842,7 +845,7 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
         {panel && <div className="agentcol__panel" data-testid="agent-panel-slot">{panel}</div>}
         {foot ? <div className="agentcol__foot">{foot}</div> : chips && chips.items.length > 0 && <Chips chips={chips} used={used} busy={promptsBusy} focusInput={composer && composer.kind !== "run" ? focusInput : null} />}
         {picker && <Picker picker={picker} used={used} busy={promptsBusy} focusInput={composer && composer.kind !== "run" ? focusInput : null} fillInput={fillInput} />}
-        {composer && <div className="agentcol__compose"><Composer composer={{ ...composer, pickerRef: composer.pickerRef || fillPicker }} turns={turns} inputRef={inputRef} beatOpen={Boolean(beat)} blockedReason={modalWhy} evidenceHold={evidenceHold?.reason} preset={pendingPreset} /></div>}
+        {composer && <div className="agentcol__compose"><Composer composer={{ ...composer, pickerRef: composer.pickerRef || fillPicker }} turns={turns} inputRef={inputRef} beatOpen={Boolean(beat)} blockedReason={modalWhy} evidenceHold={evidenceHold?.reason} preset={pendingPreset} ownerDocument={windowDoc} /></div>}
       </div>
     </section>
   );
