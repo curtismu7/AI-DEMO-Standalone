@@ -49,6 +49,7 @@ MEASURE = """() => {
     theme: document.documentElement.dataset.theme || 'auto',
     background: getComputedStyle(document.querySelector('.console-view')).backgroundColor,
     columns: getComputedStyle(document.querySelector('.console-grid')).gridTemplateColumns.split(' '),
+    stacked: document.querySelector('.console-grid').dataset.stacked === 'true',
     stackedOrder: order,
   };
 }"""
@@ -64,6 +65,11 @@ class Result:
 
 def inspect(page, case, checks, *, phone=False):
     data = page.evaluate(MEASURE)
+    if not data["stacked"] and case.endswith("after Reset"):
+        # ResizeObserver runs after the reset click's frame. Assert only renderer
+        # state, not a relaxation of the 40px geometry invariant it must restore.
+        page.wait_for_function("Math.abs(document.querySelector('.console-grid').getBoundingClientRect().bottom - (innerHeight - 44)) <= 2")
+        data = page.evaluate(MEASURE)
     def record(check, passed, detail):
         checks.append(Result(case, check, bool(passed), str(detail)))
     inside = lambda box, outer: box and box["left"] >= outer["left"] - 0.5 and box["right"] <= outer["right"] + 0.5 and box["top"] >= outer["top"] - 0.5 and box["bottom"] <= outer["bottom"] + 0.5
@@ -93,7 +99,7 @@ def inspect(page, case, checks, *, phone=False):
     if phone:
         record("Chat precedes secondary panels", data["stackedOrder"] == ["Chat", "Preset prompts", "Agent activity", "Active Tokens"],
                data["stackedOrder"])
-    else:
+    if not data["stacked"]:
         widths = [round(value, 2) for value in (data["prompts"]["width"], data["chat"]["width"],
                   data["activity"]["width"], data["tokens"]["width"])]
         record("four-panel horizontal containment", all(
@@ -263,14 +269,19 @@ def main():
             inspect(page, f"{name} {width}x{height}", checks, phone=width <= 600)
             if name == "approval" and width == 375:
                 dock_metrics = page.locator(".agentcol__dock").evaluate("dock => { const before = getComputedStyle(dock).maxHeight; const clone = dock.cloneNode(true); clone.style.cssText += ';position:absolute;visibility:hidden;max-height:none;height:auto;overflow:visible;contain:none;display:block;flex:none;'; for (const child of clone.children) child.style.cssText += ';max-height:none;height:auto;min-height:0;overflow:visible;display:block;position:static;flex:none;'; dock.parentNode.appendChild(clone); const natural = clone.scrollHeight; clone.remove(); return { natural, cap: before, rendered: dock.getBoundingClientRect().height }; }")
-                checks.append(Result(f"{name} {width}x{height}", "approval dock keeps its natural content cap rather than a shrunken height", abs(float(dock_metrics["cap"][:-2]) - dock_metrics["natural"]) <= 1, dock_metrics))
+                checks.append(Result(f"{name} {width}x{height}", "natural approval remains scrollable inside its measured dock cap", dock_metrics["natural"] > dock_metrics["rendered"] and abs(dock_metrics["rendered"] - float(dock_metrics["cap"][:-2])) < 0.1, dock_metrics))
                 page.screenshot(path=args.out / f"{name}-{width}x{height}.png", full_page=True)
                 page.mouse.move(20, 20)
                 page.wait_for_timeout(100)
                 stable_cap = page.locator(".agentcol__dock").evaluate("dock => getComputedStyle(dock).maxHeight")
                 checks.append(Result(f"{name} {width}x{height}", "approval measurement does not retrigger itself", stable_cap == dock_metrics["cap"], {"before": dock_metrics["cap"], "after": stable_cap}))
-                transcript = page.locator("[data-flow='console'] .agentcol__scroll").evaluate("element => element.clientHeight")
-                checks.append(Result(f"{name} {width}x{height}", "stacked Conversation retains at least 76px", transcript >= 76, transcript))
+                scroll = page.locator(".agentcol__dock").evaluate("dock => { dock.scrollTop = dock.scrollHeight; return { scrollTop: dock.scrollTop, maximum: dock.scrollHeight - dock.clientHeight, markerVisible: (() => { const marker = Array.from(dock.querySelectorAll('p')).find((item) => item.textContent.includes('End of the recorded approval.')); if (!marker) return false; const mark = marker.getBoundingClientRect(), slot = dock.getBoundingClientRect(); return mark.bottom <= slot.bottom + 0.5 && mark.top >= slot.top - 0.5; })() }; }")
+                checks.append(Result(f"{name} {width}x{height}", "long approval scrolls to its explicit end inside the dock", scroll["scrollTop"] > 0 and scroll["scrollTop"] >= scroll["maximum"] - 1 and scroll["markerVisible"], scroll))
+                transcript = page.locator("[data-flow='console'] .agentcol__scroll").evaluate("element => ({ visible: element.getBoundingClientRect().height > 0, preMessage: element.querySelector('.turn') === null })")
+                checks.append(Result(f"{name} {width}x{height}", "pre-message approval suppresses only the empty Conversation region", not transcript["visible"] and transcript["preMessage"], transcript))
+            if name == "history" and width == 375:
+                transcript = page.locator("[data-flow='console'] .agentcol__scroll")
+                checks.append(Result(f"{name} {width}x{height}", "loaded stacked Conversation retains at least 76px", transcript.evaluate("element => element.clientHeight") >= 76 and transcript.locator(".turn").count() > 0, transcript.evaluate("element => ({ height: element.clientHeight, turns: element.querySelectorAll('.turn').length })")))
             else:
                 page.screenshot(path=args.out / f"{name}-{width}x{height}.png", full_page=True)
             if name == "approval" and width == 1280:

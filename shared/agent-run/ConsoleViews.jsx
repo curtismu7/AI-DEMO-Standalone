@@ -173,9 +173,25 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
     // Bound the dock at its natural content height, before Conversation allocation
     // constrains it. A tall form + picker + composer then scroll together in the
     // dock rather than feeding repeatedly shrunken children back into this height.
-    chat.current.style.setProperty('--console-dock-height', `${height}px`);
-    setStackedChatHeight(stackedContentHeight(head?.getBoundingClientRect().height || 0, height));
-  }, [sizing.wide, agent]);
+    // The callback publishes a clipped remaining-space cap below, not this sum.
+    const headHeight = head?.getBoundingClientRect().height || 0;
+    // The transcript's used height, including its flex-shrinking and hidden
+    // pre-message approval state, is authoritative. Loaded history reserves its
+    // 76px content + 20px padding; a zero-height wrapper reserves nothing.
+    const conversation = chat.current.querySelector('.agentcol__scroll');
+    const transcript = conversation?.getBoundingClientRect().height ?? 96;
+    // Without a Conversation, a pre-message approval owns a 200px Chat floor;
+    // its intrinsic length scrolls rather than pushing Send below the phone's
+    // first screen. Visible transcripts retain the measured 200–320px sizing.
+    const content = transcript === 0 ? Math.min(height, Math.max(0, chatFloor - headHeight)) : height;
+    const chatHeight = stackedContentHeight(headHeight, content, transcript);
+    // A scroll element's natural height can include its overflowing approval.
+    // Cap the dock at the space remaining beside the head and visible transcript;
+    // it scrolls, while Send stays inside Chat and cannot grow the measurement.
+    const dockHeight = Math.min(height, Math.max(0, chatHeight - headHeight - transcript));
+    chat.current.style.setProperty('--console-dock-height', `${dockHeight}px`);
+    setStackedChatHeight(chatHeight);
+  }, [sizing.wide, agent, chatFloor]);
   useLayoutEffect(() => {
     const win = chat.current?.ownerDocument.defaultView;
     if (!win || sizing.wide) return undefined;
@@ -188,7 +204,9 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
       mutations?.disconnect();
       observer = Observer ? new Observer(measureStackedChat) : null;
       mutations = Mutations ? new Mutations(() => { observeDock(); measureStackedChat(); }) : null;
-      const dock = chat.current?.querySelector('.agentcol__dock');
+      const card = chat.current?.querySelector('.console-chat');
+      const dock = card?.querySelector('.agentcol__dock');
+      observer?.observe(card);
       if (!dock) return;
       observer?.observe(dock);
       for (const child of dock.children) observer?.observe(child);
@@ -284,7 +302,7 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
         {!hops.length && !evidenceUnavailable && <p className="console-empty" data-testid="console-empty-run">Ask the agent a question. Only the steps the run actually reports will appear here.</p>}
         <div className="console-diagram__resize" role="separator" tabIndex={0} aria-label="Diagram height" aria-orientation="horizontal" aria-valuemin={Math.min(160, diagram.height)} aria-valuemax={720} aria-valuenow={diagram.height} aria-valuetext={`${diagram.height} pixel diagram height`} title="Drag or use arrow keys to resize; double-click for fitted height" onKeyDown={diagram.onKeyDown} onPointerDown={diagram.onPointerDown} onDoubleClick={diagram.onDoubleClick}><span aria-hidden="true" /></div>
       </section>
-      <section className="console-grid console-card" ref={(node) => { sizing.grid.current = node; chat.current = node; }} style={sizing.wide ? { gridTemplateColumns: sizing.template, "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px` } : { "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px`, "--console-chat-height": `${stackedChatHeight}px`, "--console-chat-floor": `${chatFloor}px` }} data-seven-tracks={sizing.wide ? "" : undefined} aria-label="Agent run console">
+      <section className="console-grid console-card" ref={(node) => { sizing.grid.current = node; chat.current = node; }} style={sizing.wide ? { gridTemplateColumns: sizing.template, "--console-columns": sizing.template, "--console-trace-column": sizing.evidenceColumn, "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px` } : { "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px`, "--console-chat-height": `${stackedChatHeight}px`, "--console-chat-floor": `${chatFloor}px` }} data-seven-tracks={sizing.wide ? "" : undefined} data-stacked={!sizing.wide ? "true" : undefined} aria-label="Agent run console">
         <section className="console-prompts console-side" aria-label="Preset prompts">
           <h2 className="console-label">Preset prompts</h2>
           {categories.length > 1 && <label className="console-category-select"><span className="console-label">Category</span><select aria-label="Category" value={category} onChange={(e) => setSelectedCategory(e.target.value)}>{categories.map((name) => <option value={name} key={name}>{name}</option>)}</select></label>}
