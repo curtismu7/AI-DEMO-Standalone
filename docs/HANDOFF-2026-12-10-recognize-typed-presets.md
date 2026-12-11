@@ -10,6 +10,8 @@ Written for: the building agent (Kimi Pro in opencode). You work alone and canno
 
 **Known kit bug (do not fix it here):** a click, Escape or an arrow key while a pick is typing does not cancel the send in the shared kit. Report it, do not block on it, never edit the vendored kit.
 
+**Update:** #7 is merged. Start from the latest `origin/main`; the earlier overlap stop no longer applies. Draft #6 is still not yours.
+
 ## The prompt the owner pastes
 
 ```
