@@ -4,6 +4,7 @@ import { StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, u
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import ConsoleViews, { nextConsoleStep, refusalOf, startConsoleViewOf, stackedContentHeight } from "./ConsoleViews";
+import ConsoleStepStrip from "./ConsoleStepStrip";
 import { runProgress } from "./ConsoleFlow";
 import { AgentSlot } from "./AgentSlot";
 import AgentColumn from "./AgentColumn";
@@ -1195,13 +1196,37 @@ describe("Console flow, details and adjustable working widths", () => {
   });
 
 
+  test("a lab switch restores only that lab's saved steps preference; reset and mode changes preserve it", async () => {
+    localStorage.setItem("console-steps:lab-b", "true");
+    const result = render(<ConsoleStepStrip labId="lab-a" runKey="run-one" mode="mock" />);
+    const toggle = () => screen.getByRole("switch", { name: "Show steps and API calls" });
+    expect(toggle()).not.toBeChecked();
+    fireEvent.click(toggle());
+    expect(localStorage.getItem("console-steps:lab-a")).toBe("true");
+    result.rerender(<ConsoleStepStrip labId="lab-b" runKey="run-one" mode="mock" />);
+    await waitFor(() => expect(toggle()).toBeChecked());
+    result.rerender(<ConsoleStepStrip labId="lab-a" runKey="run-one" mode="mock" />);
+    await waitFor(() => expect(toggle()).toBeChecked());
+    fireEvent(window, new Event("lab:top-menu-reset"));
+    await waitFor(() => expect(toggle()).not.toBeChecked());
+    expect(localStorage.getItem("console-steps:lab-a")).toBe("true");
+    result.rerender(<ConsoleStepStrip labId="lab-a" runKey="run-two" mode="real" />);
+    await waitFor(() => expect(toggle()).not.toBeChecked());
+    expect(localStorage.getItem("console-steps:lab-a")).toBe("true");
+    localStorage.setItem("console-steps:lab-a", "false");
+    result.rerender(<ConsoleStepStrip labId="lab-b" runKey="run-two" mode="real" />);
+    await waitFor(() => expect(toggle()).toBeChecked());
+  });
+
+
   test("a generated self-reply keeps its actor, eight numbered routes and their measured desktop room", () => {
+    const run = [...hops, { n: 3, from: "browser", to: "app", kind: "request", title: "App request" }, { n: 4, from: "app", to: "mcp", kind: "request", title: "Tool request" }];
     const self = { ...hops[0], n: 8, from: "agent", to: "agent", kind: "agent-reply", title: "Answer" };
-    fixture({ run: fixtureRun({ hops: [...hops, self], shown: [...hops, self] }) });
+    fixture({ run: fixtureRun({ hops: [...run, self], shown: [...run, self] }) });
     expect(screen.getByTestId("tp-node-agent")).toBeInTheDocument();
     expect(screen.getByTestId("dk-label-h8")).toHaveAttribute("data-label-number", "8");
     const positions = Object.fromEntries([...screen.getByTestId("console-nodes").textContent.matchAll(/(?:^|,)([\w-]+):(-?\d+),(-?\d+):/g)].map(([, id, x, y]) => [id, { x: Number(x), y: Number(y) }]));
-    const expected = diagramContentHeight(positions, [...hops, self], [], false, false, false, true);
+    const expected = diagramContentHeight(positions, [...run, self], [], false, false, false, true);
     expect(Object.keys(positions)).toHaveLength(5);
     expect(Number(screen.getByRole("separator", { name: "Diagram height" }).getAttribute("aria-valuenow"))).toBe(expected);
     expect(expected).toBeGreaterThan(240);

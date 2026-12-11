@@ -11,7 +11,7 @@ export const stepApiOf = (hop, hops) => {
   return { compact: callText(call, { compact: true }), full: typeof hop.request === "string" ? visible(recordedDetail(hop.request)) : [callText(call), call.request.headers, call.request.body == null ? "" : typeof call.request.body === "string" ? visible(call.request.body) : visible(JSON.stringify(call.request.body))].filter(Boolean).join("\n") };
 };
 
-// A preference is saved only by an explicit switch action. A fresh mount restores it,
+// A preference is saved only by an explicit switch action. A fresh mount or lab switch restores it,
 // while Start over and a Mock/Real change hide this run's strip without erasing that opt-in.
 export default function ConsoleStepStrip({ shown = [], hops = shown, live, labId, runKey, mode, onSelect, resetRef, children }) {
   const key = `console-steps:${labId}`;
@@ -22,9 +22,13 @@ export default function ConsoleStepStrip({ shown = [], hops = shown, live, labId
     saved.current = explicit;
     return explicit === "true";
   });
-  const previous = useRef({ runKey, mode });
+  const previous = useRef({ runKey, mode, key });
   useEffect(() => {
-    try { saved.current = localStorage.getItem(key); } catch { saved.current = null; }
+    if (previous.current.key !== key) {
+      previous.current.key = key;
+      try { saved.current = localStorage.getItem(key); } catch { saved.current = null; }
+      setOpen(saved.current === "true");
+    }
   }, [key]);
   useEffect(() => {
     if (previous.current.mode !== mode) {

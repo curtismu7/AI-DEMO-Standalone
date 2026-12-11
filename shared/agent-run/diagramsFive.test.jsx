@@ -99,6 +99,9 @@ describe("Topology", () => {
     // React Flow otherwise disables dragging when scroll-panning is enabled.
     expect(rf.last.panOnDrag).toBe(true);
     expect(rf.last.nodes.map((node) => node.position)).toEqual([{ x: 92.5, y: 0 }, { x: 92.5, y: 158 }, { x: 92.5, y: 316 }]);
+    act(() => { rf.viewport = { x: 0, y: -400, zoom: 1 }; });
+    fireEvent.click(screen.getByRole("button", { name: "Fit View" }));
+    await waitFor(() => expect(rf.viewport).toEqual({ x: 0, y: 0, zoom: 1 }));
   });
 
   it("gives an unpositioned supplied phone graph a deterministic full-size grid and vertical pan", async () => {

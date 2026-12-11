@@ -412,6 +412,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView
       if (manualViewport.current && !options.fitExplicit) return false;
       if (phoneScroll && canvasRoot.current) {
         // Full-size actors pan vertically; never shrink the column to fit all routes at once.
+        if (options.fitExplicit) await flow.setViewport({ x: 0, y: 0, zoom: 1 }, { duration: 0 });
         canvasRoot.current.dataset.fit = "scroll";
         return true;
       }
