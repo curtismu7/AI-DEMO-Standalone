@@ -15,11 +15,35 @@ import { norm } from "../agent-run/tryNext.js";
 import { governanceOf } from "../agent-run/governance.js";
 import { Json } from "../components/JsonPane.jsx";
 import { UC1_RUN, UC1_DENY_RUN } from "../evidence/fixtures";
+import { groupConsoleRoutes } from "../agent-run/TopologyView.jsx";
 
 const PROMPTS = [
-  { id: "bal", text: "Show Alex's account balance", category: "Account requests", run: UC1_RUN, answer: "Here is Alex's account balance, read through the gateway with the delegated token." },
-  { id: "deny", text: "Try a transfer that the policy refuses", category: "Stopping cases", run: UC1_DENY_RUN, answer: "The gateway refused this transfer. Nothing reached the banking tool." },
+  { id: "bal", text: "Show Alex's account balance", category: "Permitted requests", run: UC1_RUN, answer: "Here is Alex's account balance, read through the gateway with the delegated token." },
+  { id: "delegation", text: "How does the agent get permission to read Alex's account?", category: "Permitted requests", run: UC1_RUN, answer: "The recorded run exchanges the user and agent tokens for a delegated token narrowed to accounts:read, then reads Alex's balance." },
+  { id: "least-privilege", text: "Show how the agent's access is limited to reading accounts", category: "Permitted requests", run: UC1_RUN, answer: "The user grants accounts:read; the exchanged token keeps that scope and names the agent in act. The gateway and tool check it before the balance is returned." },
+  { id: "deny", text: "Try a balance read that the token's scope refuses", category: "Refusals and controls", run: UC1_DENY_RUN, answer: "The gateway refused this balance read. Nothing reached the banking tool." },
+  { id: "scope-refusal", text: "What happens if the token lacks the required scope?", category: "Refusals and controls", run: UC1_DENY_RUN, answer: "The gateway returns insufficient_scope because accounts:read is absent. The tool never runs; that is the expected control working, not an outage." },
+  { id: "no-tool", text: "Show that a refused request never reaches the banking tool", category: "Refusals and controls", run: UC1_DENY_RUN, answer: "The evidence stops at the gateway's refusal. The skipped tool entry confirms nothing was dispatched or half completed." },
 ];
+export const INITIAL_GRAPH = {
+  nodes: [
+    { id: "browser", label: "Browser", sub: "Your browser" },
+    { id: "idp", label: "Mock IdP", sub: "Sign-in & tokens" },
+    { id: "bff", label: "BFF", sub: "The back end for the front end. A confidential client that keeps the tokens on the server and asks for the exchange." },
+    { id: "gateway", label: "Gateway", sub: "Checks every call before a tool sees it: signature, audience, expiry, act, scope and edge policy." },
+    { id: "authorize", label: "Authorize", sub: "The policy decision point. It answers PERMIT, DENY or a step-up for each call." },
+    { id: "mcp", label: "MCP tool", sub: "The MCP server that runs the tool. It checks the bearer again instead of trusting the gateway." },
+  ],
+  edges: groupConsoleRoutes(UC1_RUN).map(({ h }, index) => {
+    // Upper arcs separate adjacent calls; lower-side arcs separate their answers.
+    // These are geometry only: no route is revealed until its recorded hop arrives.
+    const adjacent = ["browser", "idp", "bff", "gateway", "authorize", "mcp"];
+    const gap = Math.abs(adjacent.indexOf(h.to) - adjacent.indexOf(h.from));
+    const side = index % 2 ? "b" : "t";
+    return gap === 1 ? { id: `h${h.n}`, source: h.from, target: h.to, sourceHandle: `s-${side}`, targetHandle: `t-${side}`, sag: 28 + Math.floor(index / 2) * 24 }
+      : { id: `h${h.n}`, source: h.from, target: h.to, sourceHandle: h.from === "gateway" ? "s-b" : "s-r", targetHandle: "t-l", sag: 68 };
+  }),
+};
 const INTRO = {
   title: "Agent Console",
   summary: "Ask about an account. The agent calls the banking tools through a gateway on your behalf.",
@@ -36,17 +60,15 @@ const INTRO = {
 };
 const replyOf = (hops, answer) => ({ text: answer, outcome: hops.some((h) => h.verdict === "deny" || h.verdict === "error") ? "DENY" : hops.some((h) => h.verdict === "held") ? "HOLD" : "PERMIT" });
 
-export default function ConsoleMock({ externalHeader = false }) {
+export default function ConsoleMock({ externalHeader = false, stress = false }) {
   const [headerExtra, setHeaderExtra] = useState(null);
   const [consoleView, setConsoleView] = useState("console");
   const [story, setStory] = useState("demo");
   const onViewChange = useCallback((view, extra) => { setConsoleView(view); setHeaderExtra(extra); }, []);
   const live = useRun();
-  const [turns, setTurns] = useState(() => Array.from({ length: 12 }, (_, index) => ({ id: index, you: `Earlier question ${index + 1}`, text: `Recorded answer ${index + 1}. ${"A readable earlier reply. ".repeat(5)}` })));
-  const [approval, setApproval] = useState("pending");
+  const [turns, setTurns] = useState([]);
+  const [approval, setApproval] = useState(stress ? "pending" : null);
   const [decision, setDecision] = useState(null);
-  const [chapter, setChapter] = useState(6);
-  const [chapterEvent, setChapterEvent] = useState("");
   const [history, setHistory] = useState([]);
   const [answer, setAnswer] = useState(null);
   const [draft, setDraft] = useState("");
@@ -92,21 +114,15 @@ export default function ConsoleMock({ externalHeader = false }) {
     beat={approval === "pending" ? <Beat title="Approve the deliberately long recorded request" phase={approval} onApprove={() => { setApproval(null); setDecision("granted"); }} onDeny={() => { setApproval(null); setDecision("refused"); }}
       receipt={<div><p>{Array.from({ length: 18 }, (_, index) => `Approval row ${index + 1}: the recorded policy explanation wraps on desktop and phone without moving Send outside Chat.`).join(" ")}</p><p style={{ height: "900px" }}>End of the recorded approval.</p></div>} /> : null}
     foot={decision ? <p data-testid="mock-beat-receipt">Recorded request {decision === "refused" ? "denied" : "approved"}; the held lock is released.</p> : undefined}
-    panel={<section aria-label="Chapter controls">
-      <h3>Chapter-control fixture</h3><p data-testid="chapter-receipt" role="status">{chapterEvent || "The supported panel keeps its controls above Send."}</p>
-      <p>{Array.from({ length: 12 }, (_, index) => `Recorded chapter context ${index + 1} remains readable without displacing the composer.`).join(" ")}</p>
-      <button type="button" data-testid="chapter-previous" onClick={() => { setChapter((value) => Math.max(1, value - 1)); setChapterEvent(`Previous selected chapter ${Math.max(1, chapter - 1)}.`); }}>Previous chapter</button>
-      <button type="button" data-testid="chapter-next" onClick={() => { setChapter((value) => value + 1); setChapterEvent(`Next selected chapter ${chapter + 1}.`); }}>Next chapter {chapter + 1}</button>
-    </section>}
     live={liveControl} status={live.running ? "running" : reply?.outcome === "DENY" ? "refused" : reply ? "done" : "ready"}
     starter={{ title: "Ask the banking agent", blurb: "Pick a preset to fill Chat, watch it, then let it send; or type and Send. Step reveals one entry of a paused run." }} turns={turns} scrollKey={turns.map((t) => (t.working ? 1 : 0)).join("")}
     composer={{ kind: "chat", value: draft, onChange: setDraft, onSubmit: () => submit(draft), running: busy, maxLength: 400, placeholder: "Ask about Alex's account", history, step: { disabled: !step, onStep: () => { if (step) live.stepForward(); }, title: step ? "Reveal one entry from the current run; sends nothing" : live.held ? "The current step is held; answer its approval before revealing another entry" : "Available while an existing run is paused with another entry to reveal" } }} />;
   return <>
     {externalHeader && <ShellBar {...shellBar} demoStory={consoleView === "details" ? shellBar.demoStory : undefined}
       extra={{ node: <>{labExtra.node}{headerExtra?.node}</>, sheet: <>{labExtra.sheet}{headerExtra?.sheet}</> }} />}
-    <ConsoleViews labId="agent-ui-mocks-console" prompts={PROMPTS} usedPrompts={history} busy={busy}
+    <ConsoleViews labId="agent-ui-mocks-console" prompts={PROMPTS} usedPrompts={history} busy={busy} graph={INITIAL_GRAPH}
       externalHeader={externalHeader} onViewChange={onViewChange}
-      shellBar={shellBar} run={{ ...liveControl, onSelect: live.setSelected, JsonView: Json, mode, runKey: live.runKey }} intro={INTRO} agent={agent}
+      shellBar={shellBar} run={{ ...liveControl, onSelect: live.setSelected, JsonView: Json, mode, runKey: live.runKey, decision: reply && { outcome: reply.outcome, text: reply.outcome === "PERMIT" ? "The delegated token carried the right scope; the gateway passed; the policy permitted at call time." : "The gateway refused the tool call. Nothing reached the banking tool." } }} intro={INTRO} agent={agent}
       layoutProps={{ onStartOver: reset, evidence }} details={(slot) => <main id="main" className="agent-mock-main">{slot}</main>} />
   </>;
 }
