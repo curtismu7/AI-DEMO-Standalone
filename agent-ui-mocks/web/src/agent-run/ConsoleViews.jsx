@@ -109,9 +109,9 @@ function TraceEntry({ hop, hops, expanded, onExpand, onPop, JsonView, labId, exp
   );
 }
 
-function EvidencePanel({ name, collapsed, onToggle, children, className = "", height }) {
+function EvidencePanel({ name, collapsed, onToggle, children, className = "", height, saved = false, placeholder = false }) {
   const bodyId = `console-panel-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
-  return <section className={`console-side console-collapsible${collapsed ? " console-collapsible--collapsed" : ""} ${className}`} aria-label={name} data-collapsed={collapsed ? "true" : "false"} style={{ "--console-panel-height": `${height}px` }}>
+  return <section className={`console-side console-collapsible${collapsed ? " console-collapsible--collapsed" : ""} ${className}`} aria-label={name} data-collapsed={collapsed ? "true" : "false"} data-placeholder={placeholder ? "true" : undefined} data-saved-height={saved ? "true" : "false"} style={{ "--console-panel-height": `${height}px` }}>
     {children(collapsed, <button type="button" className="console-collapse" aria-expanded={!collapsed} aria-controls={collapsed ? undefined : bodyId} aria-label={`${collapsed ? "Expand" : "Collapse"} ${name}`} onClick={onToggle} title={`${collapsed ? "Expand" : "Collapse"} ${name}`}>{collapsed ? "+" : "−"}</button>, bodyId)}
   </section>;
 }
@@ -165,8 +165,10 @@ function ConsoleIntro({ intro }) {
 // An ordinary conversation needs only one row; an explicitly measured complete greeting may be larger
 // without turning every short chat answer into a 480px column on a phone.
 export const stackedContentHeight = (head, dock, transcript = 96, greeting = transcript !== 96) => Math.min(greeting ? 480 : 320, Math.max(200, Math.ceil(head + dock + transcript + (greeting ? 20 : 0))));
-function Console({ prompts = [], busy = false, resetPending = false, presetPending = false, onPreset, agent, agentAttachment = 0, agentProps, composerDraft, labId, run, graph, actorAliases, intro, poppyFlow = false, usedPrompts = [] }) {
+function Console({ prompts = [], busy = false, resetPending = false, presetPending = false, onPreset, agent, agentAttachment = 0, agentProps, composerDraft, labId, run, graph, actorAliases, intro, poppyFlow = false, usedPrompts = [], consoleEvidence = "full" }) {
+  const placeholder = consoleEvidence === "placeholder";
   const hops = run?.hops || [];
+  const hasDiagram = hops.length > 0 || Boolean(graph?.nodes?.length);
   // An explicit error outranks residual hops from the previous request; explicit false means evidence is deferred.
   // Hide prepared diagram/evidence until that request succeeds; legacy consumers supply neither field.
   const evidenceFailed = run?.error != null && run.error !== false && run.error !== "";
@@ -181,15 +183,18 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
   const [traceCollapsed, setTraceCollapsed] = useState(false);
   const [tokensCollapsed, setTokensCollapsed] = useState(false);
   const sizing = useConsoleWidths(labId, { traceCollapsed, tokensCollapsed });
-  const fill = useFillHeight(sizing.grid, sizing.wide && !traceCollapsed && !tokensCollapsed);
-  const traceHeight = useEvidenceHeight(labId, "Agent activity", traceCollapsed);
-  const tokensHeight = useEvidenceHeight(labId, "Active Tokens", tokensCollapsed);
+  // The page-bottom measurement remains valid while either evidence panel is
+  // expanded. Collapsing one must not resize its sibling or the Chat workspace.
+  const fill = useFillHeight(sizing.grid, sizing.wide && !(traceCollapsed && tokensCollapsed));
+  const traceHeight = useEvidenceHeight(labId, "Agent activity", traceCollapsed, 0, placeholder ? 96 : 200);
+  const tokensHeight = useEvidenceHeight(labId, "Active Tokens", tokensCollapsed, 0, placeholder ? 96 : 200);
   const rowHeight = Math.max(traceCollapsed ? 44 : traceHeight.height, tokensCollapsed ? 44 : tokensHeight.height);
-  // Prompt and Send stay above the first-viewport fold; longer transcripts scroll locally.
-  // Saved/larger evidence still takes its requested height.
-  // The upstream Chat floor is bounded by the retained evidence panels.
+  const savedHeight = Math.max(traceCollapsed || !traceHeight.saved ? 0 : traceHeight.height, tokensCollapsed || !tokensHeight.saved ? 0 : tokensHeight.height);
+  // Saved/larger evidence retains its requested height. A positive bottom-fill
+  // measurement controls the workspace below the nominal floors and above 900px; zero keeps their fallback.
+  // Explicit placeholder content has its own complete-transcript desktop allowance.
   const short = useShortScreen();
-  const chatFloor = agent ? (sizing.wide ? (short ? 300 : 340) : 200) : 44;
+  const chatFloor = agent ? (sizing.wide ? placeholder ? 322 : (short ? 300 : 340) : 200) : 44;
   const chat = useRef(null);
   const [stackedChatHeight, setStackedChatHeight] = useState(chatFloor);
   const [chatTranscript, setChatTranscript] = useState(96);
@@ -277,8 +282,13 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
   const stackedFloor = Math.max(chatFloor, Math.min(480, measuredStackedChat));
   // The desktop grid divides its 2:3:2 columns into this independently sized
   // working row; a stacked phone still reserves the taller measured Chat too.
-  const workspaceHeight = sizing.wide ? Math.max(rowHeight, chatFloor) : Math.max(stackedFloor, stackedChatHeight);
-  const diagram = useDiagramHeight(labId, { fitContent: Boolean(graph), resizeOnReset: intro?.resizeDiagramOnLabReset !== false });
+  // A positive viewport measurement owns the automatic fill, without the 900px
+  // manual-resize ceiling. Otherwise retain the installed 300/560px fallback;
+  // saved evidence and the measured Chat floor may still require a taller row.
+  const automaticFill = fill > 0;
+  const bothCollapsed = traceCollapsed && tokensCollapsed;
+  const workspaceHeight = sizing.wide ? (bothCollapsed ? 44 : (automaticFill ? Math.max(fill, savedHeight) : Math.max(rowHeight, chatFloor))) : Math.max(stackedFloor, stackedChatHeight);
+  const diagram = useDiagramHeight(labId, { fitContent: true, empty: !hasDiagram, compact: placeholder, resizeOnReset: intro?.resizeDiagramOnLabReset !== false });
   // Every advertised height is the actual canvas height; fitting owns readability at the 160px minimum.
   const [traceExpanded, setTraceExpanded] = useState(null);
   const [expanded, setExpanded] = useState(null); // { kind, id }
@@ -339,7 +349,6 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
   // Until a run's first entry (or first token) is on screen, its panel shows the dancing Ping mark, so the visitor knows it is coming.
   const awaiting = !evidenceFailed && !held && Boolean(busy || presetPending || run?.live?.playing);
   const waiting = (label) => <div className="console-evidence-wait"><PingSpinner size={56} label={label} /></div>;
-  const hasDiagram = hops.length > 0 || Boolean(graph?.nodes?.length);
   const popToken = selectedToken && <TokensView shown={evidenceHops} selectedTokenId={selectedToken.id} onSelectToken={selectTokenId} selected={selectedToken.seen[0]?.n} onSelect={selectTokenStep} JsonView={run?.JsonView} expectAct={run?.expectAct} />;
   return (
     <>
@@ -354,9 +363,9 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
           {hasDiagram && !evidenceUnavailable ? <TopologyView hops={hops} shown={shown} decision={run?.decision} selected={run?.selected} onSelect={select} graph={graph} actorAliases={actorAliases} JsonView={run?.JsonView} runKey={run?.runKey} futureEdges fitRoutes poppyFlow={poppyFlow} explain={intro?.node} onGeometryChange={diagram.onMeasure} /> : evidenceUnavailable ? evidenceState("Reading the run’s evidence. The request flow will appear when it is ready.") : null}
           {!hops.length && !evidenceUnavailable && <p className="console-empty" data-testid="console-empty-run">Ask the agent a question. Only the steps the run actually reports will appear here.</p>}
         </div>
-        <div className="console-diagram__resize" role="separator" tabIndex={0} aria-label="Diagram height" aria-orientation="horizontal" aria-valuemin={160} aria-valuemax={720} aria-valuenow={diagram.height} aria-valuetext={`${diagram.height} pixel diagram height`} title="Drag or use arrow keys to resize; double-click for fitted height" onKeyDown={diagram.onKeyDown} onDoubleClick={diagram.onDoubleClick} onPointerDown={diagram.onPointerDown}><span aria-hidden="true" /></div>
+        <div className="console-diagram__resize" role="separator" tabIndex={0} aria-label="Diagram height" aria-orientation="horizontal" aria-valuemin={placeholder ? 120 : 160} aria-valuemax={720} aria-valuenow={diagram.height} aria-valuetext={`${diagram.height} pixel diagram height`} title="Drag or use arrow keys to resize; double-click for fitted height" onKeyDown={diagram.onKeyDown} onDoubleClick={diagram.onDoubleClick} onPointerDown={diagram.onPointerDown}><span aria-hidden="true" /></div>
       </section>
-      <section className="console-grid console-card" ref={(node) => { sizing.grid.current = node; chat.current = node; }} style={sizing.wide ? { gridTemplateColumns: sizing.template, "--console-columns": sizing.template, "--console-trace-column": sizing.evidenceColumn, "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px`, "--console-fill-height": `${Math.min(900, Math.max(workspaceHeight, fill))}px` } : { "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px`, "--console-chat-height": `${stackedChatHeight}px`, "--console-chat-floor": `${chatFloor}px` }} data-seven-tracks={sizing.wide ? "" : undefined} data-stacked={!sizing.wide ? "true" : undefined} aria-label="Agent run console">
+      <section className="console-grid console-card" ref={(node) => { sizing.grid.current = node; chat.current = node; }} style={sizing.wide ? { gridTemplateColumns: sizing.template, "--console-columns": sizing.template, "--console-trace-column": sizing.evidenceColumn, "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px`, "--console-fill-height": `${fill}px` } : { "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px`, "--console-chat-height": `${stackedChatHeight}px`, "--console-chat-floor": `${chatFloor}px` }} data-seven-tracks={sizing.wide ? "" : undefined} data-use-fill={sizing.wide && automaticFill ? "" : undefined} data-stacked={!sizing.wide ? "true" : undefined} aria-label="Agent run console">
         <section className="console-prompts console-side" aria-label="Preset prompts">
           <h2 className="console-label">Preset prompts</h2>
           {categories.length > 1 && <label className="console-category-select"><span className="console-label">Category</span><select aria-label="Category" value={category} onChange={(e) => setSelectedCategory(e.target.value)}>{categories.map((name) => <option value={name} key={name}>{name}</option>)}</select></label>}
@@ -378,20 +387,20 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
           <div className="console-chat__head"><h2 className="console-label">Chat</h2><span className="console-chat__hint">Send runs the message. Step reveals one entry.</span></div>
           {agent}
         </section>
-        <EvidencePanel name="Agent activity" className="console-trace" collapsed={traceCollapsed} onToggle={() => setTraceCollapsed((value) => !value)} height={traceHeight.height}>{(collapsed, toggle, bodyId) => <>
+        <EvidencePanel name="Agent activity" placeholder={placeholder} saved={traceHeight.saved} className="console-trace" collapsed={traceCollapsed} onToggle={() => setTraceCollapsed((value) => !value)} height={traceHeight.height}>{(collapsed, toggle, bodyId) => <>
           <h2 className="console-label"><span className="console-label__title">Agent activity</span>{toggle}</h2>
           {!collapsed && <div id={bodyId} className="console-panel-body">
-            {awaiting && !(evidenceUnavailable ? 0 : shown.length) ? waiting("Agent activity is on its way…") : evidenceUnavailable ? evidenceState("Reading the run’s evidence. Activity will appear when it is ready.") : !shown.length ? <p className="console-empty">No trace entries yet. The run’s own requests and responses appear here.</p> : (
+            {placeholder ? <p className="console-empty" data-testid="console-placeholder">No content</p> : awaiting && !(evidenceUnavailable ? 0 : shown.length) ? waiting("Agent activity is on its way…") : evidenceUnavailable ? evidenceState("Reading the run’s evidence. Activity will appear when it is ready.") : !shown.length ? <p className="console-empty">No trace entries yet. The run’s own requests and responses appear here.</p> : (
               <ol className="console-trace__list">{shown.filter(Boolean).map((h) => <TraceEntry key={h.n} hop={h} hops={evidenceHops} expanded={traceExpanded === h.n} onExpand={(n) => { setTraceExpanded(n); if (n != null) select(n); }} onPop={() => setExpanded({ kind: "trace", id: h.n })} JsonView={run?.JsonView} labId={labId} explanation={explain(h)} />)}</ol>
             )}
           </div>}
           <div {...traceHeight.handle}><span aria-hidden="true" /></div>
         </>}</EvidencePanel>
         {sizing.handles.evidence && <div {...sizing.handles.evidence}><span /></div>}
-        <EvidencePanel name="Active Tokens" className="console-tokens" collapsed={tokensCollapsed} onToggle={() => setTokensCollapsed((value) => !value)} height={tokensHeight.height}>{(collapsed, toggle, bodyId) => <>
-          <h2 className="console-label"><span className="console-label__title">Token chain</span><span className="console-count" aria-label={tokenCount == null ? "Active token count unavailable" : `${tokenCount} active tokens`}>{tokenCount ?? "—"}</span>{run?.mode === "mock" && <span>MOCK</span>}{toggle}</h2>
+        <EvidencePanel name="Active Tokens" placeholder={placeholder} saved={tokensHeight.saved} className="console-tokens" collapsed={tokensCollapsed} onToggle={() => setTokensCollapsed((value) => !value)} height={tokensHeight.height}>{(collapsed, toggle, bodyId) => <>
+          <h2 className="console-label"><span className="console-label__title">Token chain</span>{!placeholder && <><span className="console-count" aria-label={tokenCount == null ? "Active token count unavailable" : `${tokenCount} active tokens`}>{tokenCount ?? "—"}</span>{run?.mode === "mock" && <span>MOCK</span>}</>}{toggle}</h2>
           {!collapsed && <div id={bodyId} className="console-panel-body">
-            {awaiting && !tokenCount ? waiting("Token chain is on its way…") : evidenceUnavailable ? evidenceState("Reading run evidence. Active tokens will appear when they are ready.") : !tokenCount ? <p className="console-empty" data-testid="tokens-empty">{hops.length && run?.emptyTokens != null ? run.emptyTokens : (evidenceHops.length ? "No tokens in the revealed entries yet." : hops.length ? "No token is visible yet. Reveal a step that carries one." : "No token has been carried yet. Nothing is fabricated for an empty run.")}</p> : (
+            {placeholder ? <p className="console-empty" data-testid="console-placeholder">No content</p> : awaiting && !tokenCount ? waiting("Token chain is on its way…") : evidenceUnavailable ? evidenceState("Reading run evidence. Active tokens will appear when they are ready.") : !tokenCount ? <p className="console-empty" data-testid="tokens-empty">{hops.length && run?.emptyTokens != null ? run.emptyTokens : (evidenceHops.length ? "No tokens in the revealed entries yet." : hops.length ? "No token is visible yet. Reveal a step that carries one." : "No token has been carried yet. Nothing is fabricated for an empty run.")}</p> : (
               <ol className="console-token__list">{tokensOf(evidenceHops).map((token) => <ConsolidatedToken key={token.id} token={token} mode={run?.mode} JsonView={run?.JsonView} onPop={() => selectTokenId(token.id)} />)}</ol>
             )}
           </div>}
@@ -422,7 +431,7 @@ function ownsLayout(root) {
 export default function ConsoleViews(props) {
   const { details } = props;
   if (details && typeof details !== "function" && ownsLayout(details)) throw new Error("ConsoleViews element details must wrap <AgentSlot />, not own an AgentRunLayout");
-  return <ConsoleFrame {...props} />;
+  return <ConsoleFrame {...props} layoutProps={{ ...props.layoutProps, consoleEvidence: props.consoleEvidence ?? props.layoutProps?.consoleEvidence }} />;
 }
 
 function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, agent, agentProps, layoutProps = {}, details, overlays, run, graph, actorAliases, intro, poppyFlow = false, externalHeader = false, view: requestedView, onViewChange = null, site = {}, story = null }) {
@@ -451,17 +460,41 @@ function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, a
     lockReset(false);
     if (failed) presetRequestRef.current?.cancel?.();
   }, [lockReset]);
+  // The shell callback coordinates; the layout callback is always the terminal
+  // lab operation. resetStartOver keeps those roles distinct, never recursive.
+  // Legacy labs retain their shell callback behavior and beforeReset precedence.
+  const sharedStartOver = shellBar.resetStartOver === true;
   const canReset = typeof layoutProps.onStartOver === "function";
   const canResetRef = useRef(canReset);
   canResetRef.current = canReset;
   const suppliedStartOver = useRef(null);
   suppliedStartOver.current = layoutProps.onStartOver;
-  const suppliedReset = useRef(null);
+  const resetOptions = useRef(null);
+  resetOptions.current = { beforeReset: layoutProps.beforeReset || shellBar.beforeReset, shellReset: shellBar.onReset };
   const agentPresent = useRef(Boolean(agent));
   agentPresent.current = Boolean(agent);
   const layoutSuccess = useCallback(() => window.dispatchEvent(new CustomEvent("lab:top-menu-reset-succeeded")), []);
-  const resetPrompt = useCallback(() => {
-    if (!canResetRef.current || (resetRef.current && !prerequisitePending.current)) return false;
+  const resetOwner = useRef(null);
+  const resetInteraction = useRef(0);
+  const succeedOwnedReset = useCallback((event) => {
+    const interaction = event.detail?.resetId ?? null;
+    if (interaction === null || resetOwner.current !== interaction) return;
+    resetOwner.current = null;
+    // Only the current interaction's mounted-agent completion restores Console
+    // layout and announces public success; a stale host completion does neither.
+    layoutSuccess();
+  }, [layoutSuccess]);
+  useEffect(() => {
+    const owned = (event) => succeedOwnedReset(event);
+    window.addEventListener("lab:console-reset-succeeded", owned);
+    return () => window.removeEventListener("lab:console-reset-succeeded", owned);
+  }, [succeedOwnedReset]);
+  // The explicit shared bridge suppresses TopMenu's companion, so even an
+  // externally stale host callback cannot start a second host-only Reset.
+  const resetPrompt = useCallback((interaction = ++resetInteraction.current, continuation = false, coordinated = false) => {
+    // Only the continuation of this asynchronous prerequisite may release the
+    // dispatch gate. A terminal host Reset remains single-flight until completion.
+    if (!canResetRef.current || (continuation ? !prerequisitePending.current : resetRef.current)) return false;
     prerequisitePending.current = false;
     // Keep a selected preset and saved layout until the mounted AgentColumn
     // reports that the lab's complete deny/Reset operation actually succeeded.
@@ -472,47 +505,67 @@ function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, a
       // No AgentColumn owns the deferred reset. Its lab handler is already on this
       // shell event; do not retain a pick or wait for a listener that is not mounted.
       release();
-      window.dispatchEvent(new CustomEvent("lab:top-menu-reset"));
+      window.dispatchEvent(new CustomEvent("lab:top-menu-reset", { detail: { resetId: interaction } }));
       return undefined;
     }
     lockReset(true); // covers the lab prerequisite, then AgentColumn's deny plus reset
-    try { window.dispatchEvent(new CustomEvent("lab:top-menu-reset")); }
-    catch { release(); }
+    try { window.dispatchEvent(new CustomEvent("lab:top-menu-reset", { detail: { resetId: interaction } })); }
+    catch { if (resetOwner.current === interaction) resetOwner.current = null; release(); }
     return undefined;
   }, [lockReset]);
   const onReset = useCallback(() => {
-    if (resetRef.current) return false;
+    // A prerequisite alone may be superseded by a newer header request. Once
+    // AgentColumn owns the terminal host operation, every click waits for it.
+    if (resetRef.current && (!sharedStartOver || !prerequisitePending.current)) return false;
+    const interaction = ++resetInteraction.current;
     failedResetInteraction.current = false;
-    const supplied = layoutProps.beforeReset || shellBar.beforeReset;
+    const { beforeReset: supplied, shellReset } = resetOptions.current;
     let result;
-    try { result = (supplied || shellBar.onReset)?.(); }
+    try {
+      // An explicit shared callback belongs to AgentColumn's complete deny +
+      // Reset transaction, never to the coordinator's independent prerequisite.
+      // Existing labs keep their shell callback; beforeReset keeps precedence.
+      // The opted-in async shell must not be mistaken for an async prerequisite.
+      result = (supplied || (!sharedStartOver ? shellReset : null))?.();
+      resetOwner.current = interaction;
+    }
     catch {
       failedResetInteraction.current = true;
       finishReset(true);
       return false;
     }
     if (result === false) {
-      if (!supplied) return false;
+      // Before a coordinated event exists, a false legacy callback keeps
+      // TopMenu's companion. The event listener itself applies it as failure.
+      if (!supplied && !shellBar.resetStartOver) return false;
       failedResetInteraction.current = true;
       finishReset(true);
       return false;
     }
-    if (!canResetRef.current) return false;
+    // Only this opt-in coordinator owns its event, including an asynchronous
+    // prerequisite. Legacy callbacks keep TopMenu's exact-false cancellation.
+    const sharedBridge = sharedStartOver && canResetRef.current;
+    if (!canResetRef.current) return sharedBridge ? undefined : false;
     // The gateway/default load is genuinely asynchronous. Clearing now would erase
     // the conversation even when that prerequisite later refuses or fails.
     if (result && typeof result.then === "function") {
       prerequisitePending.current = true;
       lockReset(true);
       Promise.resolve(result).then((ok) => {
+        // Only this interaction owns its prerequisite's release. A direct event
+        // or newer header click must not inherit an older promise's late result.
+        if (interaction !== resetInteraction.current) return;
         if (ok === false) return finishReset(true);
-        resetPrompt();
-      }, () => finishReset(true));
+        resetPrompt(interaction, true, true);
+      }, () => { if (interaction === resetInteraction.current) finishReset(true); });
+      // TopMenu has no identified operation to coalesce yet. Suppress its
+      // unlabelled companion; only the winning prerequisite dispatches Reset.
       return false;
     }
     // One coordinator drives both headers: lab prerequisite first, then deny/clear.
-    resetPrompt();
-    return false;
-  }, [lockReset, resetPrompt, finishReset]);
+    resetPrompt(interaction, false, true);
+    return sharedBridge ? undefined : false;
+  }, [lockReset, resetPrompt, finishReset, sharedStartOver]);
   const shown = run?.shown ?? run?.live?.shown ?? run?.hops ?? [];
   const held = run?.live?.unresolvedHeld ?? run?.live?.held
     ?? ["held", "obligation"].includes(shown.filter(Boolean).at(-1)?.verdict);
@@ -564,7 +617,7 @@ function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, a
   useEffect(() => () => host?.remove(), [host]);
   const slot = <AgentSlot />;
   const presetCancelRef = useRef(null);
-  const presetHost = useMemo(() => ({ request: presetRequest, resetPending, cancelPreset: (cancel) => { presetCancelRef.current = cancel; }, draftChanged: setComposerDraft, busy: busy || held }), [presetRequest, resetPending, busy, held]);
+  const presetHost = useMemo(() => ({ request: presetRequest, resetPending, resetStartOver: sharedStartOver, cancelPreset: (cancel) => { presetCancelRef.current = cancel; }, draftChanged: setComposerDraft, busy: busy || held }), [presetRequest, resetPending, sharedStartOver, busy, held]);
   const placedAgent = <div className={view === "console" ? "console-agent" : "console-agent--standard"} data-flow={view}>{agent}</div>;
   const auto = useAutoStory({ labId, site: story?.site || site, prompts, enabled: Boolean(story), overrides: story?.overrides,
     api: { view: view === "details" ? "details" : "site", setView: (next) => go(next === "details" ? "details" : "console"),
@@ -613,14 +666,14 @@ function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, a
     // Story's independently controlled value, handler and lock must still arrive.
     onViewChange?.(view, extra, storyEnabled ? { ...demoStory, disabledReason: storyDisabled } : storyChange);
   }, [externalHeader, onViewChange, storyEnabled, autoView, autoChoose, storyDisabled, view]); // eslint-disable-line react-hooks/exhaustive-deps -- JSX identities change on every parent render
-  const layout = <AgentRunLayout {...layoutProps} onStartOver={canReset ? (...args) => {
-    try {
-      const result = suppliedStartOver.current?.(...args);
-      if (result && typeof result.then === "function") return result.then((ok) => { if (ok !== false) layoutSuccess(); return ok; });
-      if (result !== false) layoutSuccess();
-      return result;
-    } catch { return false; }
-  } : layoutProps.onStartOver} labId={layoutProps.labId ?? labId} view={view} evidence={view === "details" ? layoutProps.evidence : null} agent={placedAgent} />;
+  // A stable terminal wrapper does not churn the mounted layout context or the
+  // external shell's control publication after an ordinary parent render.
+  // The mounted AgentColumn owns coordinated success publication; announcing it
+  // here too would let a superseded promise reset newer draft/layout state.
+  const layoutStartOver = useCallback((...args) => {
+    try { return suppliedStartOver.current?.(...args); } catch { return false; }
+  }, []);
+  const layout = <AgentRunLayout {...layoutProps} onStartOver={canReset ? layoutStartOver : layoutProps.onStartOver} labId={layoutProps.labId ?? labId} view={view} evidence={view === "details" ? layoutProps.evidence : null} agent={placedAgent} />;
   return <ConsumerViewContext.Provider value={{ view, consumer: false, skin: "details" }}>
     <AgentResetContext.Provider value={finishReset}>
     <AgentHoldContext.Provider value={hold}>
@@ -628,7 +681,7 @@ function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, a
     <AgentSlotProvider value={attach}>
       {!externalHeader && <ShellBar {...brandedShell} extra={extra} />}
       <div className="ca-view" data-ca-view={view}>
-        {view === "console" ? <Console prompts={prompts} usedPrompts={usedPrompts} busy={busy || resetPending} resetPending={resetPending} presetPending={Boolean(preset)} onPreset={requestPreset} labId={labId} agent={slot} agentAttachment={agentAttachment} agentProps={agentProps} composerDraft={composerDraft} run={run} graph={graph} actorAliases={actorAliases} intro={intro} poppyFlow={poppyFlow} />
+        {view === "console" ? <Console prompts={prompts} usedPrompts={usedPrompts} busy={busy || resetPending} resetPending={resetPending} presetPending={Boolean(preset)} onPreset={requestPreset} labId={labId} agent={slot} agentAttachment={agentAttachment} agentProps={agentProps} composerDraft={composerDraft} run={run} graph={graph} actorAliases={actorAliases} intro={intro} poppyFlow={poppyFlow} consoleEvidence={layoutProps.consoleEvidence} />
           : (typeof details === "function" ? details(slot) : details)}
       </div>
       {host && createPortal(layout, host)}

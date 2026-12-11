@@ -1984,9 +1984,10 @@ describe("the Console route fit keeps a small diagram large (the Reset control's
     vi.stubGlobal("requestAnimationFrame", (callback) => setTimeout(() => callback(performance.now()), 0));
     const written = [];
     const flow = { getViewport: () => ({ x: 0, y: 0, zoom: 1 }), setViewport: async (viewport) => { written.push(viewport); } };
-    const fitted = await fitConsoleRoutes(flow, fakeCanvas(1500, 179), { expectedPaths: 1, minZoom: 0.2 });
-    expect(fitted).toBe(true);
-    expect(written.at(-1).zoom).toBeGreaterThan(0.5);
-    vi.unstubAllGlobals();
+    try {
+      const fitted = await fitConsoleRoutes(flow, fakeCanvas(1500, 179), { expectedPaths: 1, minZoom: 0.2 });
+      expect(fitted).toBe(true);
+      expect(written.at(-1).zoom).toBeGreaterThan(0.5);
+    } finally { vi.unstubAllGlobals(); }
   });
 });

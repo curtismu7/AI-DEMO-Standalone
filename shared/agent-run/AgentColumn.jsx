@@ -161,10 +161,20 @@ function Composer({ composer, turns, inputRef, promptRevision, resetRevisionRef,
   const shown = composer.value !== undefined ? composer.value : own;
   const previousPreset = useRef(null);
   const retainedSendCancelled = useRef(false);
+  // A rejected prerequisite may be in its final render while the retained pick's
+  // timer still owns the old request. Track disposal synchronously: preset
+  // removal and busy=false must not turn that already cancelled pick into a send.
+  const failedResetConsumed = useRef(false);
   const failedResetPreset = useRef(null);
   if (resetPending && preset && previousPreset.current !== preset) {
     retainResetPreset.current = true;
     retainedSendCancelled.current = false;
+    failedResetConsumed.current = false;
+  }
+  if (preset?.failedReset) {
+    failedResetConsumed.current = true;
+    retainedSendCancelled.current = true;
+    retainResetPreset.current = false;
   }
   const presetRef = useRef(preset);
   presetRef.current = preset;
@@ -226,6 +236,7 @@ function Composer({ composer, turns, inputRef, promptRevision, resetRevisionRef,
       previousPreset.current.cancel?.();
       if (finished !== null) setText(finished);
     }
+    if (preset && previousPreset.current !== preset && !preset.failedReset) failedResetConsumed.current = false;
     previousPreset.current = preset;
   }, [preset]);
   // Unlock does not mean failure: successful Reset deliberately releases the
@@ -251,7 +262,7 @@ function Composer({ composer, turns, inputRef, promptRevision, resetRevisionRef,
       pickerCancel.current = null;
       setPicked(null);
       preset?.done?.();
-      if (!fillOnly.current && !composer.preset?.fillOnly && !busy && !resetPendingRef.current && !retainedSendCancelled.current && !preset?.cancelled) form.current?.requestSubmit();
+      if (!fillOnly.current && !composer.preset?.fillOnly && !busy && !failedResetConsumed.current && !resetPendingRef.current && !retainedSendCancelled.current && !preset?.cancelled) form.current?.requestSubmit();
     }, PICK_SEND_MS);
     pickerCancel.current = () => { clearTimeout(timer); pickerCancel.current = null; };
     return () => { pickerCancel.current?.(); preset?.cancel?.(); };
@@ -828,7 +839,7 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
   // once per click. Other labs' header Reset stays the only reset they need.
   useEffect(() => {
     if (typeof startOverFn !== "function") return undefined;
-    const on = () => { startOver(); };
+    const on = (event) => { startOver(event.detail?.resetId ?? null); };
     window.addEventListener("lab:top-menu-reset", on);
     return () => window.removeEventListener("lab:top-menu-reset", on);
   });
@@ -847,8 +858,22 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
     // boundary may stop an old timer without cancelling that retained request.
     fillPicker.current?.reset?.();
   };
-  const startOver = async () => {
-    if (soBusy.current) return;
+  const resetInteraction = useRef(null);
+  const coordinatedReset = useRef(null);
+  const startOver = async (interaction) => {
+    // The Console supersedes only its asynchronous prerequisite. Once this
+    // terminal deny/Reset operation starts it stays single-flight to completion.
+    // The accepted interaction also synchronously owns the follow-up event from
+    // a pre-existing Start-over control, before its first await.
+    // Null means the ordinary, unlabelled event—not an uninitialized ref. Only
+    // an identified duplicate is equal by interaction; busy still gates all IDs.
+    if (soBusy.current || (interaction !== null && resetInteraction.current === interaction)) return;
+    if (interaction === null && (resetInteraction.current !== null || coordinatedReset.current !== null) && consolePresetContext?.resetStartOver === true) return;
+    coordinatedReset.current = interaction;
+    queueMicrotask(() => { coordinatedReset.current = null; });
+    resetInteraction.current = interaction;
+    // The operation ID, not the lab's incremented generation, owns late cleanup.
+    const resetRevision = promptRevision.current;
     if (soWhy) { fillPicker.current?.fail?.(); lockReset(false); finishReset?.(true); return; }
     // Stop the previous fill without deciding the outcome of this lifecycle.
     // Failure cancels its retained request before unlock; success refills it.
@@ -858,7 +883,6 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
     soBusy.current = true; // one attempt owns the complete deny + reset operation
     lockReset(true); // synchronous, including Console's first automatic preset
     fillPicker.current?.cancel(); // an accepted Reset stops an automatic Send immediately, even if another preset is picked
-    const resetRevision = promptRevision.current;
     resetRevisionRef.current = resetRevision;
     restorePromptRef.current = null;
     resetPreset.current = currentPreset.current;
@@ -869,6 +893,7 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
       if (typeof deny === "function") {
         try { result = await deny(); } catch { result = false; }
       }
+      if (resetInteraction.current !== interaction) { soBusy.current = false; return; } // an obsolete operation cannot clear newer work
       if (result === BUSY) { soBusy.current = false; fillPicker.current?.fail?.(); lockReset(false); finishReset?.(true); setSoNote("An answer to the approval is still on its way. Press Start over again when it has finished."); return; }
       if (result === false) {
         soBusy.current = false;
@@ -891,6 +916,8 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
       if (result && typeof result.then === "function") result = await result;
     } catch { result = false; }
     soBusy.current = false;
+    // The host operation is terminal: its completion releases this guard.
+    if (resetInteraction.current === interaction) resetInteraction.current = null;
     if (result === false) {
       fillPicker.current?.fail?.();
       lockReset(false);
@@ -898,7 +925,9 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
       return; // a failed lab reset preserves every view and its draft together
     }
     clearChat(labId); // criterion 29.9: the stored chat goes with the conversation
-    if (!pl?.view) window.dispatchEvent(new CustomEvent("lab:top-menu-reset-succeeded"));
+    // A coordinated completion is private to its Console supervisor, which
+    // publishes the established public success only for the owning interaction.
+    window.dispatchEvent(new CustomEvent(interaction === null ? "lab:top-menu-reset-succeeded" : "lab:console-reset-succeeded", interaction === null ? undefined : { detail: { resetId: interaction } }));
     const retained = fillPicker.current?.reset() === true;
     if (retained) {
       // The host has already supplied its latest controlled value. A preset picked

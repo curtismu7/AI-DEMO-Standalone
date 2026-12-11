@@ -10,7 +10,7 @@ import AgentColumn from "./AgentColumn";
 import AgentRunLayout from "./AgentRunLayout";
 import ShellBar from "../top-menu/ShellBar";
 import useAutoStory from "../story/useAutoStory.js";
-import TopologyView, { compactConsoleLayout, compactRouteClear, compactSuppliedGraph, consoleLegend, consoleRoute, diagramCaption, fitConsoleRoutes, graphWithRunHops, diagramContentHeight, phoneLabelAt, topologyForConsole, ConsoleRouteFit } from "./TopologyView";
+import TopologyView, { compactConsoleLayout, compactRouteClear, compactSuppliedGraph, consoleLegend, consoleRoute, diagramCaption, fitConsoleRoutes, graphWithRunHops, diagramContentHeight, diagramLabelContentHeight, phoneLabelAt, topologyForConsole, ConsoleRouteFit } from "./TopologyView";
 import { tokensOf } from "./tokenChain";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -23,7 +23,7 @@ vi.mock("../story/useAutoStory.js", async (load) => {
   return { default: vi.fn(mod.default) };
 });
 
-const rf = vi.hoisted(() => ({ statefulNodes: false, fitView: vi.fn(() => Promise.resolve(true)), setViewport: vi.fn(() => Promise.resolve(true)), getViewport: () => ({ x: 0, y: 0, zoom: 1 }), getNodes: () => [], remeasure: vi.fn() }));
+const rf = vi.hoisted(() => ({ fitView: vi.fn(() => Promise.resolve(true)), setViewport: vi.fn(() => Promise.resolve(true)), getViewport: () => ({ x: 0, y: 0, zoom: 1 }), getNodes: () => [], remeasure: vi.fn() }));
 const media = vi.hoisted(() => ({ compact: false, phone: false, reduced: true, modal: false, short: false, width: 1180 }));
 
 vi.mock("./useAgentPlacement", async (importOriginal) => {
@@ -38,16 +38,20 @@ vi.mock("@xyflow/react", async (importOriginal) => {
   return {
     Background: () => null, BackgroundVariant: { Dots: "dots" }, Controls: () => <span data-testid="inherited-zoom-controls" />, getBezierPath: actual.getBezierPath, getViewportForBounds: actual.getViewportForBounds,
     Handle: () => null, MarkerType: { ArrowClosed: "arrow" }, Panel: ({ children }) => <div>{children}</div>, Position: { Top: "top", Bottom: "bottom", Left: "left", Right: "right" },
-    ReactFlow: ({ nodes = [], edges = [], nodeTypes, children }) => <div data-testid="console-topology-mock"><div><svg>{children}</svg></div><span data-testid="console-edge-classes">{edges.map((e) => `${e.id}:${e.className}`).join(",")}</span><span data-testid="console-nodes">{nodes.map((n) => `${n.id}:${n.position.x},${n.position.y}:${n.data?.state || "seen"}:${n.data?.sub || ""}:${n.data?.refused ? "refused" : ""}:${n.data?.on ? "selected" : ""}`).join(",")}</span><span data-testid="console-edges">{edges.map((e) => `${e.id}:${e.sourceHandle}>${e.targetHandle}:${e.data?.sag || 0}:${e.className || ""}`).join(",")}</span><span data-testid="console-edge-endpoints">{edges.map((e) => `${e.id}:${e.source}>${e.target}`).join(",")}</span><span data-testid="console-edge-styles">{edges.map((e) => `${e.id}:${e.style["--lane"]}:${e.markerEnd?.color || ""}`).join(",")}</span>{nodes.map((n) => { const Node = nodeTypes[n.type]; return <div key={n.id}><Node data={n.data} /></div>; })}</div>,
+    ReactFlow: ({ nodes = [], edges = [], nodeTypes, children, onNodesChange }) => <div data-testid="console-topology-mock" onDoubleClick={() => { const node = nodes.find((n) => n.id === "agent"); if (node) onNodesChange?.([{ id: "agent", type: "position", dragging: true, position: { x: 311, y: 77 } }]); }}><div><svg>{children}</svg></div><span data-testid="console-edge-classes">{edges.map((e) => `${e.id}:${e.className}`).join(",")}</span><span data-testid="console-nodes">{nodes.map((n) => `${n.id}:${n.position.x},${n.position.y}:${n.data?.state || "seen"}:${n.data?.sub || ""}:${n.data?.refused ? "refused" : ""}:${n.data?.on ? "selected" : ""}`).join(",")}</span><span data-testid="console-edges">{edges.map((e) => `${e.id}:${e.sourceHandle}>${e.targetHandle}:${e.data?.sag || 0}:${e.className || ""}`).join(",")}</span><span data-testid="console-edge-endpoints">{edges.map((e) => `${e.id}:${e.source}>${e.target}`).join(",")}</span><span data-testid="console-edge-styles">{edges.map((e) => `${e.id}:${e.style["--lane"]}:${e.markerEnd?.color || ""}`).join(",")}</span>{nodes.map((n) => { const Node = nodeTypes[n.type]; return <div key={n.id}><Node data={n.data} /></div>; })}</div>,
     ReactFlowProvider: provider, useNodesInitialized: () => true,
     useNodesState: (initial) => {
       const [nodes, setNodes] = React.useState(initial);
-      return [nodes, rf.statefulNodes ? setNodes : vi.fn(), vi.fn()];
+      const onChange = React.useCallback((changes) => setNodes((current) => current.map((node) => {
+        const change = changes.find((item) => item.id === node.id);
+        return change?.type === "position" && change.position ? { ...node, position: change.position } : node;
+      })), []);
+      return [nodes, setNodes, onChange];
     }, useReactFlow: () => rf, useUpdateNodeInternals: () => rf.remeasure,
   };
 });
 vi.mock("../diagram-kit/DiagramKit.jsx", () => ({
-  ArrowNoLabel: () => null, EdgeLabels: ({ items, onSelect }) => <><span data-testid="label-endpoints">{items.map((item) => `${item.id}:${item.source}>${item.target}`).join(",")}</span>{items.map((item) => <div key={item.id} data-testid={`dk-label-${item.id}`} data-lane={item.style?.["--lane"]} data-state={item.dim ? "pending" : "complete"} onClick={() => onSelect(item)}>{item.text}</div>)}</>, FitOpen: ({ fitView }) => <button type="button" data-testid="passport-close-fit" onClick={() => fitView({ padding: 0.12, maxZoom: 1 })}>Close passport fit</button>,
+  ArrowNoLabel: () => null, EdgeLabels: ({ items, onSelect, onPlacementChange }) => <><button type="button" data-testid="diagram-publish-labels" onClick={() => onPlacementChange?.(new Map([["h1", { x: 95, y: 102, w: 190, h: 34 }], ["h2", { x: 95, y: -40, w: 190, h: 34 }]]))}>measurement fixture</button><button type="button" data-testid="diagram-clear-labels" onClick={() => onPlacementChange?.(new Map())}>empty measurement fixture</button><button type="button" data-testid="diagram-publish-short-labels" onClick={() => onPlacementChange?.(new Map([["h1", { x: 95, y: 30, w: 190, h: 34 }], ["h2", { x: 95, y: 80, w: 190, h: 34 }]]))}>later measurement fixture</button><span data-testid="label-endpoints">{items.map((item) => `${item.id}:${item.source}>${item.target}`).join(",")}</span>{items.map((item) => <div key={item.id} data-testid={`dk-label-${item.id}`} data-lane={item.style?.["--lane"]} data-state={item.dim ? "pending" : "complete"} onClick={() => onSelect(item)}>{item.text}</div>)}</>, FitOpen: ({ fitView }) => <button type="button" data-testid="passport-close-fit" onClick={() => fitView({ padding: 0.12, maxZoom: 1 })}>Close passport fit</button>,
   Passport: ({ p }) => <pre data-testid="node-passport">{JSON.stringify(p)}</pre>, PassportActions: { Provider: ({ children }) => children },
 }));
 vi.mock("../diagram-kit/diagramKit.js", async (importOriginal) => ({ ...await importOriginal(), DETOUR_SAG: 44, sidePoint: () => ({ x: 0, y: 0 }) }));
@@ -109,7 +113,7 @@ function fixture(overrides = {}) {
 beforeEach(() => {
   // A picked prompt types itself unless reduced motion is asked for; these tests read an instant fill (chatControls tests the typing).
   vi.stubGlobal("matchMedia", (query) => ({ matches: query.includes("reduced-motion") ? media.reduced : query.includes("max-height") ? media.short : query.includes("600px") ? media.phone : query.includes("max-width") ? media.compact : false, media: query, addEventListener() {}, removeEventListener() {} }));
-  localStorage.clear(); sessionStorage.clear(); media.compact = false; media.phone = false; media.reduced = true; media.modal = false; media.short = false; media.width = 1180; rf.statefulNodes = false;
+  localStorage.clear(); sessionStorage.clear(); media.compact = false; media.phone = false; media.reduced = true; media.modal = false; media.short = false; media.width = 1180;
   rf.fitView.mockClear(); rf.setViewport.mockReset(); rf.setViewport.mockImplementation(() => Promise.resolve(true)); rf.remeasure.mockClear(); rf.getNodes = () => [];
   window.history.replaceState(null, "", "/console-test/");
   vi.stubGlobal("fetch", vi.fn());
@@ -420,11 +424,11 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     };
     // Nothing outside the Console changes: System only follows the OS, Light always opts out, Dark always opts in.
     expect(declarations(':root:not\\(\\[data-theme="light"\\]\\) \\.console-view')).toBe(declarations(':root\\[data-theme="dark"\\] \\.console-view'));
-    // Pale actor cards and luminous Console text must never mix. Both dark paths choose dark actor surfaces.
-    expect(declarations(':root:not\\(\\[data-theme="light"\\]\\) \\.console-view \\.console-diagram \\.tp-node\\[data-console="true"\\]'))
-      .toBe(declarations(':root\\[data-theme="dark"\\] \\.console-view \\.console-diagram \\.tp-node\\[data-console="true"\\]'));
-    expect(declarations(':root\\[data-theme="dark"\\] \\.console-view \\.console-diagram \\.tp-node\\[data-console="true"\\]'))
-      .toContain("--console-actor-fill: #1b3450");
+    // Actor cards remain white with fixed dark text; only their lanes follow the theme.
+    expect(declarations('.console-diagram \\.tp-node\\[data-console="true"\\]'))
+      .toContain("--console-actor-fill: #ffffff");
+    expect(css).not.toMatch(/:root:not\(\[data-theme="light"\]\) \.console-view \.console-diagram \.tp-node\[data-console="true"\]/);
+    expect(css).not.toMatch(/:root\[data-theme="dark"\] \.console-view \.console-diagram \.tp-node\[data-console="true"\]/);
     // Pop-outs live beside the Console so they must read the shell palette, not inherit .console-view aliases.
     const modalPalette = css.match(/\/\* The modal is a sibling[\s\S]*?\.console-modal \{([^}]+)\}/)?.[1].replace(/\s+/g, " ").trim();
     expect(modalPalette).toContain('--console-card: var(--surface)');
@@ -608,8 +612,8 @@ describe("Console optional props, held runs and neutral actors", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
     const actor = css.match(/\.console-diagram \.tp-node\[data-console="true"\] \{([^}]+)\}/)?.[1] || "";
     expect(actor).toContain("--console-actor-border: var(--lane");
-    expect(actor).toContain("--console-actor-fill: var(--console-card)");
-    expect(actor).toContain("--console-actor-text: var(--console-text)");
+    expect(actor).toContain("--console-actor-fill: #ffffff");
+    expect(actor).toContain("--console-actor-text: #14202c");
     expect(actor).toContain("border: 3px solid var(--console-actor-border)");
     expect(css).toMatch(/\.console-diagram \.tp-node\[data-console="true"\]\[data-lane="agent"\] \{ border-width: 4px; \}/);
     expect(css).toMatch(/@media \(prefers-color-scheme: dark\) \{ :root:not\(\[data-theme="light"\]\) \.console-diagram \.tp-node\[data-console="true"\]\[data-lane="agent"\] \{ border-width: 3px; \} \}/);
@@ -993,7 +997,9 @@ describe("Console route placement", () => {
 
   test("the workspace fill stretches the evidence columns without changing their resize baselines", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
-    expect(css).toContain('.console-grid[data-seven-tracks=""] { min-height: var(--console-fill-height, 0px); --console-panel-height: var(--console-row-height, 600px); }');
+    expect(css).toContain('.console-grid[data-seven-tracks=""][data-use-fill] > .console-collapsible[data-saved-height="false"]:not(.console-collapsible--collapsed) { height: var(--console-fill-height, var(--console-panel-height, 600px)); }');
+    const cssOrder = css.indexOf('.console-collapsible--collapsed > .console-height-resize');
+    expect(css.indexOf('[data-saved-height="false"]')).toBeGreaterThan(cssOrder);
     expect(css).toContain('.console-grid > .console-chat { height: 100%; }');
   });
 });
@@ -1032,7 +1038,7 @@ describe("Console flow, details and adjustable working widths", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
     const src = readFileSync(join(process.cwd(), "src/agent-run/TopologyView.jsx"), "utf8");
     expect(css).toContain('--console-actor-border: var(--lane, var(--console-border))');
-    expect(css).toContain('--console-actor-fill: var(--console-card)');
+    expect(css).toContain('--console-actor-fill: #ffffff');
     expect(css).toMatch(/\.console-diagram \.tp-edge--future path, \.console-diagram \.tp-edge--future \.react-flow__edge-path \{ stroke: var\(--lane\); stroke-dasharray: 4 4; \}/);
     expect(src).toContain('style: { "--lane": stroke }');
     expect(src).not.toContain('"--lane": revealed ? stroke');
@@ -1216,7 +1222,7 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(screen.getByTestId("console-nodes")).toHaveTextContent("actor1:240,0");
     expect(screen.getByTestId("console-nodes")).toHaveTextContent("actor8:240,88:idle");
     expect(screen.getAllByRole("button", { name: /Supplied actor \d: show details/ })).toHaveLength(9);
-    expect(Number(screen.getByRole("separator", { name: "Diagram height" }).getAttribute("aria-valuenow"))).toBe(diagramContentHeight(positions, hops, graph.edges, false, false));
+    expect(Number(screen.getByRole("separator", { name: "Diagram height" }).getAttribute("aria-valuenow"))).toBe(Math.max(240, diagramContentHeight(positions, hops, graph.edges, false, false)));
     expect(screen.getByTestId("console-edge-classes").textContent).not.toMatch(/tp-edge--now|tp-edge--deny/);
     expect(screen.getByTestId("label-endpoints")).toHaveTextContent("h1:actor0>actor1");
     for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) expect(screen.getByTestId(`dk-label-h${n}`)).toHaveAttribute("data-state", "pending").toHaveTextContent(`Route ${n}`);
@@ -1348,7 +1354,7 @@ describe("Console flow, details and adjustable working widths", () => {
     const { result, ...props } = fixture({ graph: { nodes: [{ id: "agent" }, { id: "mcp" }], edges: [{ source: "agent", target: "mcp" }] }, run: { hops: [], shown: [], live: { shown: [], done: true, playing: false }, runKey: "generic-height" } });
     const height = screen.getByRole("separator", { name: "Diagram height" });
     const supplied = graphWithRunHops({ nodes: [{ id: "agent" }, { id: "mcp" }], edges: [{ id: "hdefault-0", source: "agent", target: "mcp" }] }, [], {}, true).edges;
-    const expected = Math.max(160, diagramContentHeight({ agent: { x: 0, y: 0 }, mcp: { x: 240, y: 0 } }, supplied.map((edge) => ({ ...edge.hop, from: edge.source, to: edge.target })), supplied));
+    const expected = Math.max(240, diagramContentHeight({ agent: { x: 0, y: 0 }, mcp: { x: 240, y: 0 } }, supplied.map((edge) => ({ ...edge.hop, from: edge.source, to: edge.target })), supplied));
     expect(Number(height.getAttribute("aria-valuenow"))).toBe(expected);
     fireEvent.keyDown(height, { key: "ArrowDown" });
     expect(Number(height.getAttribute("aria-valuenow"))).toBe(Math.min(720, expected + 40));
@@ -1363,7 +1369,7 @@ describe("Console flow, details and adjustable working widths", () => {
     const graph = { nodes: [{ id: "agent" }, { id: "api" }], edges: [{ source: "agent", target: "api" }] };
     const { result, ...props } = fixture({ graph, run: { hops: [], shown: [], live: { shown: [], done: true, playing: false }, runKey: "height" }, labId: "route-review-regressions" });
     const height = () => Number(screen.getByRole("separator", { name: "Diagram height" }).getAttribute("aria-valuenow"));
-    expect(height()).toBe(160);
+    expect(height()).toBe(240);
     const first = { n: 9, from: "agent", to: "api", kind: "request", verdict: "ok", title: "Measured returned request" };
     const second = { ...first, n: 10, title: "Measured returned detour" };
     result.rerender(<ConsoleViews {...props} run={{ hops: [first, second], shown: [first, second], live: { shown: [first, second], done: true, playing: false }, runKey: "height" }} />);
@@ -1373,7 +1379,7 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(screen.getByTestId("console-edges")).toHaveTextContent("h10:s-t>t-t:44");
     expect(screen.getByTestId("dk-label-hdefault-0")).toHaveTextContent("Measured returned request");
     expect(diagramContentHeight({ agent: { x: 0, y: 0 }, api: { x: 240, y: 0 } }, [first, second], [])).toBe(196);
-    expect(height()).toBe(196);
+    expect(height()).toBe(240);
   });
 
   test("a mixed-handle supplied route keeps its ordinary bezier and does not invent a bottom detour", () => {
@@ -1500,6 +1506,71 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(consoleRoute({ kind: "code-exchange", from: "agent", to: "idp" }, true, steps)).toEqual({ s: "l", t: "t", straight: true });
   });
 
+  test("the public placeholder evidence option renders its deliberately empty panels", () => {
+    fixture({ consoleEvidence: "placeholder" });
+    expect(screen.getAllByTestId("console-placeholder")).toHaveLength(2);
+    expect(screen.getByRole("region", { name: "Agent activity" })).toHaveAttribute("data-placeholder", "true");
+    expect(screen.getByRole("region", { name: "Active Tokens" })).toHaveAttribute("data-placeholder", "true");
+    expect(screen.queryByLabelText("1 active tokens")).toBeNull();
+    expect(screen.getByRole("region", { name: "Agent run console" }).style.getPropertyValue("--console-row-height")).toBe("96px");
+  });
+
+  test("automatic actors follow a new measured grid, but a visitor's dragged actor stays put", () => {
+    media.compact = true;
+    media.phone = false;
+    const canvasObservers = new Set();
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback) { this.callback = callback; this.elements = new Set(); }
+      observe(element) {
+        this.elements.add(element);
+        if (element.dataset?.testid === "topology-canvas") canvasObservers.add(this);
+      }
+      disconnect() { this.elements.clear(); canvasObservers.delete(this); }
+    });
+    const resize = () => {
+      for (const observer of canvasObservers) observer.callback([...observer.elements].map((target) => ({ target, contentRect: { width: target.clientWidth, height: target.clientHeight } })));
+    };
+    let measuredWidth = 380;
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.dataset?.testid === "topology-canvas" ? measuredWidth : 0; });
+    const flow = [
+      { n: 1, from: "browser", to: "agent", verdict: "ok", title: "Ask" },
+      { n: 2, from: "agent", to: "idp", verdict: "ok", title: "Sign in" },
+      { n: 3, from: "idp", to: "mcp", verdict: "ok", title: "Tool" },
+      { n: 4, from: "mcp", to: "api", verdict: "ok", title: "Resource" },
+    ];
+    fixture({ run: fixtureRun({ hops: flow, shown: flow }) });
+    expect(screen.getByTestId("console-nodes")).toHaveTextContent("idp:170,60");
+    expect(canvasObservers.size).toBe(1);
+    measuredWidth = 303;
+    act(() => resize());
+    expect(screen.getByTestId("console-nodes")).toHaveTextContent("idp:153,60");
+    // A visitor's drag retains its arrangement through later automatic reflows.
+    fireEvent.doubleClick(screen.getByTestId("console-topology-mock"));
+    measuredWidth = 400;
+    act(() => resize());
+    expect(screen.getByTestId("console-nodes")).toHaveTextContent("agent:311,77");
+    expect(screen.getByTestId("console-nodes")).toHaveTextContent("idp:170,60");
+  });
+
+  test("committed label measurements grow or shrink without replacing actor geometry", () => {
+    const placements = new Map([["h1", { x: 95, y: 102, w: 190, h: 34 }], ["h2", { x: 95, y: -40, w: 190, h: 34 }]]);
+    expect(diagramLabelContentHeight(120, placements)).toBe(212);
+    expect(diagramLabelContentHeight(120, new Map())).toBe(120);
+    const flow = [
+      { n: 1, from: "agent", to: "mcp", kind: "request", verdict: "ok", title: "initialize" },
+      { n: 2, from: "mcp", to: "agent", kind: "response", verdict: "ok", title: "Response" },
+    ];
+    const onGeometryChange = vi.fn();
+    render(<TopologyView hops={flow} shown={flow} selected={null} onSelect={() => {}} fitRoutes futureEdges runKey="label-height" onGeometryChange={onGeometryChange} />);
+    fireEvent.click(screen.getByTestId("diagram-publish-labels"));
+    expect(onGeometryChange).toHaveBeenLastCalledWith(212);
+    fireEvent.click(screen.getByTestId("diagram-publish-short-labels"));
+    expect(onGeometryChange).toHaveBeenLastCalledWith(133);
+    // EdgeLabels' mount/unmount cleanup cannot undo a newer measurement.
+    fireEvent.click(screen.getByTestId("diagram-clear-labels"));
+    expect(onGeometryChange).toHaveBeenLastCalledWith(133);
+  });
+
   test("a taller window fills visually while resize controls retain 560, then the saved height and reset baseline", () => {
     const rect = Element.prototype.getBoundingClientRect;
     Element.prototype.getBoundingClientRect = function () { return this.classList?.contains("console-grid") ? { top: 500, bottom: 900, left: 0, right: 1400, width: 1400, height: 400, x: 0, y: 500, toJSON() {} } : rect.call(this); };
@@ -1513,7 +1584,9 @@ describe("Console flow, details and adjustable working widths", () => {
       const tokens = screen.getByRole("separator", { name: "Resize Active Tokens height" });
       const grid = document.querySelector(".console-grid");
       expect(grid.style.getPropertyValue("--console-row-height")).toBe("560px");
+      expect(grid.style.getPropertyValue("--console-workspace-height")).toBe("656px");
       expect(grid.style.getPropertyValue("--console-fill-height")).toBe("656px");
+      expect(screen.getByRole("region", { name: "Agent activity" })).toHaveAttribute("data-saved-height", "false");
       expect(trace).toHaveAttribute("aria-valuenow", "560");
       expect(tokens).toHaveAttribute("aria-valuenow", "560");
       fireEvent.keyDown(trace, { key: "ArrowUp" });
@@ -1523,6 +1596,64 @@ describe("Console flow, details and adjustable working widths", () => {
       expect(trace).toHaveAttribute("aria-valuenow", "560");
       expect(grid.style.getPropertyValue("--console-row-height")).toBe("560px");
       expect(grid.style.getPropertyValue("--console-fill-height")).toBe("656px");
+      expect(grid.style.getPropertyValue("--console-workspace-height")).toBe("656px");
+      expect(screen.getByRole("region", { name: "Agent activity" })).toHaveAttribute("data-saved-height", "false");
+      fireEvent.keyDown(trace, { key: "ArrowUp" });
+      expect(screen.getByRole("region", { name: "Agent activity" })).toHaveAttribute("data-saved-height", "true");
+      expect(grid.style.getPropertyValue("--console-workspace-height")).toBe("656px");
+    } finally {
+      Element.prototype.getBoundingClientRect = rect;
+      window.innerHeight = inner;
+    }
+  });
+
+  test.each([
+    { top: 800, viewport: 1000, expected: 156 },
+    { top: 100, viewport: 1100, expected: 956 },
+  ])("available-bottom fill is not clamped to the nominal evidence floor or manual-resize cap: %j", ({ top, viewport, expected }) => {
+    const rect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () { return this.classList?.contains("console-grid") ? { top, bottom: 400, left: 0, right: 1400, width: 1400, height: 400, x: 0, y: top, toJSON() {} } : rect.call(this); };
+    const inner = window.innerHeight;
+    window.innerHeight = viewport;
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.dataset?.testid === "topology-canvas" ? 0 : 1400; });
+    try {
+      fixture();
+      act(() => window.dispatchEvent(new Event("resize")));
+      const grid = document.querySelector(".console-grid");
+      expect(grid.style.getPropertyValue("--console-fill-height")).toBe(`${expected}px`);
+      expect(grid.style.getPropertyValue("--console-workspace-height")).toBe(`${expected}px`);
+      expect(screen.getByRole("region", { name: "Agent activity" })).toHaveAttribute("data-saved-height", "false");
+      expect(screen.getByRole("separator", { name: "Resize Agent activity height" })).toHaveAttribute("aria-valuenow", "560");
+    } finally {
+      Element.prototype.getBoundingClientRect = rect;
+      window.innerHeight = inner;
+    }
+  });
+
+  test("a saved evidence height survives a shorter fill; a collapsed panel stays 44px", () => {
+    localStorage.setItem("agentRun.console-height:/console-test/:Agent activity", "700");
+    const rect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () { return this.classList?.contains("console-grid") ? { top: 700, bottom: 900, left: 0, right: 1400, width: 1400, height: 200, x: 0, y: 700, toJSON() {} } : rect.call(this); };
+    const inner = window.innerHeight;
+    window.innerHeight = 900;
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1400);
+    try {
+      fixture();
+      act(() => window.dispatchEvent(new Event("resize")));
+      const grid = document.querySelector(".console-grid");
+      expect(grid.style.getPropertyValue("--console-fill-height")).toBe("156px");
+      expect(grid.style.getPropertyValue("--console-workspace-height")).toBe("700px");
+      expect(screen.getByRole("region", { name: "Agent activity" })).toHaveAttribute("data-saved-height", "true");
+      const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
+      expect(css).toContain('.console-grid[data-seven-tracks=""] > .console-collapsible[data-saved-height="true"]:not(.console-collapsible--collapsed) { height: var(--console-panel-height, 600px); }');
+      fireEvent.click(screen.getByRole("button", { name: "Collapse Agent activity" }));
+      expect(grid.style.getPropertyValue("--console-fill-height")).toBe("156px");
+      expect(grid.style.getPropertyValue("--console-workspace-height")).toBe("156px");
+      expect(screen.getByRole("region", { name: "Active Tokens" })).toHaveAttribute("data-saved-height", "false");
+      expect(grid).toHaveAttribute("data-use-fill");
+      expect(screen.getByRole("region", { name: "Agent activity" })).toHaveAttribute("data-collapsed", "true");
+      expect(css.indexOf('.console-grid > .console-collapsible.console-collapsible--collapsed')).toBeLessThan(css.indexOf('[data-saved-height="true"]'));
+      expect(css).toContain(':not(.console-collapsible--collapsed)');
     } finally {
       Element.prototype.getBoundingClientRect = rect;
       window.innerHeight = inner;
@@ -1544,13 +1675,15 @@ describe("Console flow, details and adjustable working widths", () => {
     // jsdom has no layout: make this first fixture explicitly wide, like its production desktop counterpart.
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? 1180 : 0; });
     fixture();
-    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "160");
+    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "240");
     expect(document.querySelector(".console-grid").style.getPropertyValue("--console-workspace-height")).toBe("560px");
     media.compact = true;
     cleanup();
     media.phone = true;
     fixture();
-    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "200");
+    // Automatic content still grows to its complete actor-and-route measurement:
+    // 200px is the empty-graph phone default, not a cap on a populated diagram.
+    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "228");
     expect(screen.getByRole("separator", { name: "Resize Agent activity height" })).toHaveAttribute("aria-valuenow", "600");
   });
 
@@ -1667,6 +1800,20 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(screen.getByRole("region", { name: "Agent activity" })).toHaveAttribute("data-collapsed", "true");
     expect(screen.getByRole("button", { name: "Expand Agent activity" })).toBeInTheDocument();
     for (const name of ["Chat", "Agent activity", "Active Tokens"]) expect(screen.getByRole("region", { name })).toBeInTheDocument();
+  });
+
+  test("a long stacked approval scrolls inside its own bounded dock row", () => {
+    // Chromium covers the real pointer hit: JSDOM cannot expose a 44px row with
+    // overflowing approval text hiding its controls. Keep the geometry contract.
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "console.css"), "utf8");
+    const start = css.indexOf('.console-grid[data-stacked="true"] [data-flow="console"] .agentcol__dock {');
+    const dock = css.slice(start, css.indexOf(".agentcol__now", start));
+    expect(dock).toContain("grid-template-rows: none");
+    expect(dock).toContain("grid-auto-rows: minmax(44px, max-content)");
+    expect(dock).toContain("scrollbar-gutter: stable");
+    expect(dock).toContain("max-height: var(--console-dock-height, none)");
+    expect(dock).toContain("overflow-y: auto");
+    expect(dock).toMatch(/\.agentcol__beat, \.console-grid\[data-stacked="true"\] \[data-flow="console"\] \.agentcol__panel \{[^}]*min-height: 44px; max-height: 160px; overflow-y: auto;/);
   });
 
   test.each([1024, 1030, 1035, 1036])("an unsaved %ipx row keeps rightward keyboard and pointer resizing directional at the boundary", async (width) => {
@@ -1929,12 +2076,24 @@ describe("Console flow, details and adjustable working widths", () => {
   });
 
   test("Activity and Active tokens resize vertically by keyboard and pointer, persist separately and collapse safely", () => {
+    let measureWidth;
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback) { this.callback = callback; this.elements = new Set(); }
+      observe(element) {
+        this.elements.add(element);
+        if (element.classList.contains("console-grid")) measureWidth = () => this.callback([{ target: element, contentRect: { width: element.clientWidth } }]);
+      }
+      disconnect() { this.elements.clear(); }
+    });
     localStorage.setItem("agentRun.console-height:/console-test/:Agent activity", "500");
     localStorage.setItem("agentRun.console-height:/console-test/:Active Tokens", "500");
     const f = fixture();
     const grid = document.querySelector(".console-grid");
     Object.defineProperty(grid, "clientWidth", { configurable: true, value: 1180 });
-    act(() => window.dispatchEvent(new Event("resize")));
+    // Deliver this grid's own border-box measurement to its observer.
+    const gridRect = grid.getBoundingClientRect.bind(grid);
+    grid.getBoundingClientRect = () => ({ ...gridRect(), width: 1180 });
+    act(() => measureWidth());
     const trace = screen.getByRole("separator", { name: "Resize Agent activity height" });
     const tokens = screen.getByRole("separator", { name: "Resize Active Tokens height" });
     expect(trace).toHaveAttribute("aria-valuenow", "500");
@@ -1974,6 +2133,7 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(trace).toHaveAttribute("aria-valuenow", "520");
     fireEvent.click(screen.getByRole("button", { name: "Collapse Active Tokens" }));
     expect(grid.style.getPropertyValue("--console-row-height")).toBe("44px");
+    expect(grid.style.getPropertyValue("--console-workspace-height")).toBe("44px");
     expect(screen.getByRole("region", { name: "Agent activity" }).getAttribute("data-collapsed")).toBe("true");
     expect(screen.getByRole("region", { name: "Active Tokens" }).getAttribute("data-collapsed")).toBe("true");
     expect(screen.getByRole("button", { name: "Expand Agent activity" })).toBeInTheDocument();
@@ -2035,14 +2195,15 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(scroll).toMatch(/min-height:\s*96px/);
     expect(dock).toMatch(/display:\s*grid/);
     expect(dock).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/);
-    expect(dock).toMatch(/grid-template-rows:\s*minmax\(0, auto\)/);
+    expect(dock).toMatch(/grid-template-rows:\s*none/);
+    expect(dock).toMatch(/grid-auto-rows:\s*minmax\(44px, max-content\)/);
     expect(dock).toMatch(/max-height:\s*var\(--console-dock-height, none\)/);
     expect(dock).toMatch(/overflow-y:\s*auto/);
     expect(dock).toMatch(/overscroll-behavior:\s*contain/);
     expect(beat).toMatch(/flex:\s*0 1 auto/);
     expect(beat).toMatch(/min-width:\s*0/);
     expect(beat).toMatch(/min-height:\s*44px/);
-    expect(beat).toMatch(/max-height:\s*none/);
+    expect(beat).toMatch(/max-height:\s*160px/);
     expect(beat).toMatch(/overflow-y:\s*auto/);
     expect(compose).toMatch(/flex-shrink:\s*0/);
     const host = compact.match(/\.console-grid\[data-stacked="true"\] \.console-view \[data-flow="console"\] \.agentcol \{([^}]*)\}/)?.[1] || "";
@@ -2078,7 +2239,7 @@ describe("Console flow, details and adjustable working widths", () => {
     fireEvent.click(screen.getByRole("button", { name: "Collapse Agent activity" }));
     fireEvent.click(screen.getByRole("button", { name: "Collapse Active Tokens" }));
     expect(grid.style.getPropertyValue("--console-row-height")).toBe("44px");
-    expect(grid.style.getPropertyValue("--console-workspace-height")).toBe("340px");
+    expect(grid.style.getPropertyValue("--console-workspace-height")).toBe("44px");
     for (const name of ["Agent activity", "Active Tokens"]) {
       expect(screen.getByRole("region", { name })).toHaveAttribute("data-collapsed", "true");
     }
@@ -2151,14 +2312,14 @@ describe("Console flow, details and adjustable working widths", () => {
     media.compact = false; media.phone = false;
     act(() => window.dispatchEvent(new Event("resize")));
     rerender(<ConsoleViews labId="diagram-reset" graph={{ nodes: [], edges: [] }} run={{ hops: [] }} agent={<AgentColumn agent={{ name: "Agent" }} />} layoutProps={{ onStartOver: vi.fn() }} />);
-    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "160");
+    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "240");
     fireEvent.keyDown(screen.getByRole("separator", { name: "Diagram height" }), { key: "End" });
     expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "720");
     const succeeded = vi.fn();
     window.addEventListener("lab:top-menu-reset-succeeded", succeeded);
     fireEvent.click(screen.getByRole("button", { name: "Reset the lab" }));
     expect(succeeded).toHaveBeenCalledOnce();
-    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "160");
+    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "240");
     expect(localStorage.getItem("agentRun.console-diagram-height:diagram-reset")).toBeNull();
   });
 
@@ -2202,7 +2363,7 @@ describe("Console flow, details and adjustable working widths", () => {
     media.compact = false; media.phone = false;
     fixture({ graph: { nodes: [], edges: [] }, shellBar: { beforeReset: () => new Promise((resolve) => { finish = resolve; }) } });
     const height = screen.getByRole("separator", { name: "Diagram height" });
-    expect(height).toHaveAttribute("aria-valuenow", "160");
+    expect(height).toHaveAttribute("aria-valuenow", "240");
     fireEvent.keyDown(height, { key: "End" });
     const key = "agentRun.console-diagram-height:/console-test/";
     expect(localStorage.getItem(key)).toBe("720");
@@ -2287,7 +2448,9 @@ describe("Console flow, details and adjustable working widths", () => {
     const f = fixture();
     const agent = screen.getByTestId("one-agent");
     const height = screen.getByRole("separator", { name: "Diagram height" });
-    expect(screen.getByTestId("console-diagram-canvas").style.height).toBe("160px");
+    expect(screen.getByTestId("console-diagram-canvas").style.height).toBe("240px");
+    fireEvent.keyDown(height, { key: "ArrowUp" });
+    expect(height).toHaveAttribute("aria-valuenow", "200");
     fireEvent.keyDown(height, { key: "ArrowUp" });
     expect(height).toHaveAttribute("aria-valuenow", "160");
     fireEvent.keyDown(height, { key: "ArrowDown" });
@@ -2296,16 +2459,16 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(height).toHaveAttribute("aria-valuenow", "720");
     fireEvent.keyDown(height, { key: "Home" });
     expect(height).toHaveAttribute("aria-valuenow", "160");
-    fireEvent.doubleClick(height); // the saved Home override is gone; fit measured content
-    expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "160px" });
+    fireEvent.doubleClick(height); // the saved Home override returns to the desktop default
+    expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "240px" });
     fireEvent.keyDown(height, { key: "ArrowUp" });
-    expect(height).toHaveAttribute("aria-valuenow", "160");
+    expect(height).toHaveAttribute("aria-valuenow", "200");
     height.setPointerCapture = vi.fn();
     fireEvent(height, new MouseEvent("pointerdown", { bubbles: true, button: 0, clientY: 500 }));
     fireEvent(window, new MouseEvent("pointermove", { bubbles: true, clientY: 640 }));
     fireEvent.pointerUp(window, { clientY: 640 });
-    expect(height).toHaveAttribute("aria-valuenow", "300");
-    expect(screen.getByTestId("console-diagram-canvas").style.height).toBe("300px");
+    expect(height).toHaveAttribute("aria-valuenow", "340");
+    expect(screen.getByTestId("console-diagram-canvas").style.height).toBe("340px");
     for (const [name, evidenceTestId] of [["Agent activity", "console-trace-1"], ["Active Tokens", `console-token-${tokensOf(hops)[0].idx}`]]) {
       const panel = screen.getByRole("region", { name });
       fireEvent.click(within(panel).getByRole("button", { name: `Collapse ${name}` }));
@@ -2581,8 +2744,8 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(route.getBBox).toHaveBeenCalled();
     expect(rf.setViewport).not.toHaveBeenCalled();
     route.getBBox = vi.fn(() => ({ x: 220, y: -135, width: 440, height: 326 }));
-    await waitFor(() => expect(rf.setViewport).toHaveBeenCalled());
     expect(await pending).toBe(true);
+    await waitFor(() => expect(rf.setViewport).toHaveBeenCalled());
     const viewport = rf.setViewport.mock.calls[0][0];
     expect(-135 * viewport.zoom + viewport.y).toBeGreaterThanOrEqual(0);
     // Standalone geometry has no owning canvas transaction; that owner alone exposes data-fit.
@@ -2608,14 +2771,29 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     node.getBoundingClientRect = () => ({ left: 0, top: 0, width: 260, height: 56 });
     fireEvent.click(screen.getByRole("button", { name: "Reset positions" }));
     await waitFor(() => expect(writes).toHaveLength(2));
-    // Finish the initial fit after Reset has invalidated it, but before Reset's own
-    // viewport write resolves. Only the newer transaction may restore data-fit=true.
+    // Finish the earlier fit after Reset's smaller actor width was measured.
+    // Only the newer Reset transaction may write its centered viewport.
     await act(async () => { writes[0](); });
-    expect(viewport.x).toBe(105);
     expect(root.dataset.fit).toBe("false");
     await act(async () => { writes[1](); });
     expect(viewport.x).toBe(70);
     await waitFor(() => expect(root.dataset.fit).toBe("true"));
+  });
+
+  test("a Reset-selected viewport, not a moving store value, converts the painted rectangles", async () => {
+    const root = document.createElement("div");
+    Object.defineProperties(root, { clientWidth: { value: 150 }, clientHeight: { value: 100 } });
+    root.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    const node = document.createElement("div"); node.className = "react-flow__node";
+    node.getBoundingClientRect = () => ({ left: 25, top: 10, width: 100, height: 40 }); root.append(node);
+    const route = document.createElementNS("http://www.w3.org/2000/svg", "path"); route.classList.add("react-flow__edge-path");
+    route.getBBox = () => ({ x: 0, y: 0, width: 100, height: 40 }); root.append(route);
+    const flow = { getViewport: () => ({ x: 999, y: 999, zoom: 3 }), setViewport: vi.fn(() => Promise.resolve(true)) };
+    expect(await fitConsoleRoutes(flow, root, { expectedPaths: 1, minZoom: 1, reset: true, viewport: { x: 25, y: 10, zoom: 1 }, padding: 0, control: null })).toBe(true);
+    const viewport = flow.setViewport.mock.calls.at(-1)[0];
+    expect(viewport.zoom).toBe(1);
+    expect(viewport.x).toBe(25);
+    expect(viewport.y).toBe(30);
   });
 
   test("an unfittable supplied landscape cannot claim a successful phone fit", async () => {
@@ -2669,13 +2847,30 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(60 * viewport.zoom + viewport.y).toBeLessThanOrEqual(540);
   });
 
-  test("a canvas too short for a readable fit still shrinks the graph into view", async () => {
+  test("a supplied graph in a short canvas keeps its authored 1:1 geometry in a bounded two-axis scroll area", async () => {
     const root = suppliedCanvas(40);
+    // This fixture contains routes that cannot fit at 1:1. A supplied graph does
+    // not use the automatic layout's emergency shrink behavior.
+    root.querySelector(".react-flow__node").getBoundingClientRect = () => ({ left: 0, top: 0, width: 190, height: 60 });
+    const inner = document.createElement("div"); inner.className = "react-flow"; root.append(inner);
     const flow = { getViewport: () => ({ x: 0, y: 0, zoom: 1 }), setViewport: vi.fn(() => Promise.resolve(true)) };
-    expect(await compactSuppliedGraph(flow, root, { shrink: true })).toBe(false); // shown, but not claimed as a readable fit
+    expect(await compactSuppliedGraph(flow, root, { exact: true })).toBe(false);
     const viewport = flow.setViewport.mock.calls[0][0];
-    expect(-90 * viewport.zoom + viewport.y).toBeGreaterThanOrEqual(0);
-    expect(60 * viewport.zoom + viewport.y).toBeLessThanOrEqual(40);
+    expect(viewport).toEqual({ x: 16, y: 106, zoom: 1 });
+    expect(root.dataset.scrollable).toBe("true");
+    expect(root.dataset.fit).toBe("false");
+    expect(inner.style.minWidth).toBe("782px");
+    expect(inner.style.minHeight).toBe("182px");
+    // A larger viewport publishes a new measurement. Repainting also clears
+    // the old scroll geometry before the next fitting transaction computes it.
+    const wide = suppliedCanvas(240);
+    const wideInner = document.createElement("div"); wideInner.className = "react-flow"; wide.append(wideInner);
+    const wideFlow = { getViewport: () => ({ x: 0, y: 0, zoom: 1 }), setViewport: vi.fn(() => Promise.resolve(true)) };
+    expect(await compactSuppliedGraph(wideFlow, wide, { exact: true })).toBe(true);
+    expect(wide.dataset.fit).toBe("true");
+    expect(wide.dataset.scrollable).toBeUndefined();
+    expect(wideInner.style.minWidth).toBe("");
+    expect(wideInner.style.minHeight).toBe("");
   });
 
   test("a superseded supplied-graph fit cannot report success after its viewport write", async () => {
@@ -3422,25 +3617,27 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
 
   test("the persistent Chat host is a flex column so Conversation grows above its docked composer", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
-    expect(css).toMatch(/\.console-agent \{ display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0;/);
-    expect(css).toMatch(/\.console-view \[data-flow="console"\] \{ display: flex; flex-direction: column;/);
-    expect(css).toMatch(/\.console-view \.console-chat > \.ca-slot > \[data-flow="console"\] \{ display: flex; flex-direction: column;/);
-    expect(css).toMatch(/\.console-view \[data-flow="console"\] \.agentcol \{ flex: 1 1 0;[^}]*min-height: 0;/);
-    expect(css).toMatch(/\.console-view \[data-flow="console"\] \.agentcol__body \{ flex: 1 1 min\(10rem, 20%\); min-height: 0;/);
+    const flatten = (selector) => [...css.matchAll(new RegExp(`${selector} \\{([^}]+)\\}`, "g"))].map((match) => match[1].replace(/\s+/g, " ").trim()).join(" ");
+    const composed = flatten("\\.console-view \\[data-flow=\"console\"\\]");
+    for (const declaration of ["display: flex", "flex-direction: column"]) expect(composed).toContain(declaration);
+    expect(flatten("\\.console-view \\[data-flow=\"console\"\\] \\.agentcol")).toContain("flex: 1 1 0; width: 100%; height: 100%; min-height: 0;");
+    expect(flatten("\\.console-agent")).toContain("display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0;");
+    expect(flatten("\\.console-view \\.console-chat > \\.ca-slot > \\[data-flow=\"console\"\\]")).toContain("display: flex; flex-direction: column;");
+    expect(flatten("\\.console-view \\[data-flow=\"console\"\\] \\.agentcol__body")).toContain("flex: 1 1 min(10rem, 20%); min-height: 0;");
     expect(css).not.toMatch(/\.agentcol__body:has\(\.starters\) \{ display: none;/);
-    expect(css).toMatch(/\.console-view \[data-flow="console"\] \.agentcol__dock \{[^}]*flex: 0 1 auto;/);
+    expect(flatten("\\.console-view \\[data-flow=\"console\"\\] \\.agentcol__dock")).toContain("flex: 0 1 auto;");
   });
 
 
   test("the workspace precedes the diagram without shrinking either required workspace default", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
-    expect(css).toMatch(/\.console-view \{[^}]*display: flex;[^}]*flex-direction: column;/);
+    expect(css).toMatch(/\.console-view \{\s*--console-text:[\s\S]*?display: flex;\s*flex-direction: column;/);
     expect(css).toContain(".console-view > .console-grid { order: 1; }");
     expect(css).toContain(".console-view > .console-diagram { order: 2; }");
     expect(css).toMatch(/@media \(max-width: 1100px\) \{[^]*\.console-view > \.console-intro \{ order: 3; \}/);
     expect(css).toContain(".console-view [data-flow=\"console\"] .agentcol__scroll > .starters .starters__title { margin: 0; font-size: var(--fs-2, 1rem); line-height: 1.4; }");
     fixture();
-    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "160");
+    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "240");
     expect(screen.getByRole("separator", { name: "Resize Agent activity height" })).toHaveAttribute("aria-valuenow", "560");
   });
 
@@ -3461,7 +3658,7 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     const selected = css.match(/\.console-prompt\[aria-pressed="true"\] \{([^}]+)\}/)?.[1] || "";
     const selectedHover = css.match(/\.console-prompt\[aria-pressed="true"\]:hover \{([^}]+)\}/)?.[1] || "";
     const selectedBusy = [...css.matchAll(/\.console-prompt\[aria-disabled="true"\]\[aria-pressed="true"\] \{([^}]+)\}/g)].map((match) => match[1]).join(" ");
-    for (const declarations of [selected, selectedHover, selectedBusy]) {
+    for (const declarations of [selected, selectedHover]) {
       expect(declarations).toContain("background: var(--selected-prompt-bg)");
       expect(declarations).toContain("border-color: var(--selected-prompt-border)");
       expect(declarations).toContain("color: var(--console-text)");
@@ -3470,6 +3667,14 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
       expect(declarations).toContain("font-weight: var(--w-bold)");
       expect(declarations).not.toContain("var(--console-primary-soft)");
     }
+    // Every busy rule wins in cascade order; including a lower, unrelated busy
+    // selector in this same string made the test reject the correct winning rule.
+    expect(selectedBusy.match(/background: [^;]+/g).at(-1)).toBe("background: var(--selected-prompt-bg)");
+    expect(selectedBusy.match(/border-color: [^;]+/g).at(-1)).toBe("border-color: var(--selected-prompt-border)");
+    expect(selectedBusy.match(/color: [^;]+/g).at(-1)).toBe("color: var(--console-text)");
+    expect(selectedBusy.match(/box-shadow: [^;]+/g).at(-1)).toBe("box-shadow: inset 0 -3px 0 var(--accent-line)");
+    expect(selectedBusy.match(/border-left-width: [^;]+/g).at(-1)).toBe("border-left-width: 4px");
+    expect(selectedBusy.match(/font-weight: [^;]+/g).at(-1)).toBe("font-weight: var(--w-bold)");
     const sheet = readFileSync(join(process.cwd(), "src/standalone-ui.css"), "utf8");
     expect(sheet).not.toContain("--selected-prompt-bg: var(--info-bg)");
     expect(sheet).not.toContain("--selected-prompt-border: var(--status-info)");
@@ -3679,6 +3884,31 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     await act(async () => { fireEvent.click(screen.getByTestId("console-prompt-unknown")); });
     await waitFor(() => expect(asked).toHaveBeenCalledExactlyOnceWith(prompts[1].text));
     expect(started).not.toHaveBeenCalled();
+  });
+
+
+  test("a completed controlled Reset rejection cannot send its retained pick while the composer unlocks", async () => {
+    const asked = vi.fn();
+    let reject;
+    function Host() {
+      const [draft, setDraft] = useState("");
+      const [resetting, setResetting] = useState(false);
+      return <ConsoleViews labId="/reset-controlled-busy/" prompts={prompts}
+        layoutProps={{ beforeReset: async () => { setResetting(true); return reject().finally(() => setResetting(false)); }, onStartOver: vi.fn() }}
+        run={fixtureRun()} agent={<AgentColumn agent={{ name: "Agent" }}
+          composer={{ kind: "chat", value: draft, running: resetting, onChange: setDraft, onSubmit: () => { asked(draft); setDraft(""); } }} />} />;
+    }
+    render(<Host />);
+    reject = () => new Promise((resolve) => { setTimeout(() => resolve(false), 400); });
+    fireEvent.click(screen.getByTestId("reset"));
+    await waitFor(() => expect(screen.getByTestId("console-prompt-order")).toHaveAttribute("aria-disabled", "true"));
+    fireEvent.click(screen.getByTestId("console-prompt-order"));
+    expect(screen.getByTestId("composer-input")).toHaveValue(prompts[0].text);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 750)));
+    expect(asked).not.toHaveBeenCalled();
+    expect(screen.getByTestId("composer-input")).toHaveValue(prompts[0].text);
+    fireEvent.click(screen.getByTestId("console-prompt-unknown"));
+    await waitFor(() => expect(asked).toHaveBeenCalledExactlyOnceWith(prompts[1].text));
   });
 
 
@@ -4017,13 +4247,13 @@ describe("a short laptop window keeps the prompt box and Send on the first scree
   afterEach(() => { media.short = false; });
   test("on a wide, short window the working row compacts without changing the agreed diagram", () => {
     media.short = true; open();
-    expect(canvasHeight()).toBe(160);
+    expect(canvasHeight()).toBe(240);
     expect(workspaceHeight()).toBe("300px");
     expect(evidenceHeight()).toBe("300px");
   });
   test("a tall window keeps the agreed compact diagram and evidence default", () => {
     open();
-    expect(canvasHeight()).toBe(160);
+    expect(canvasHeight()).toBe(240);
     expect(workspaceHeight()).toBe("560px"); // the retained 560px panel exceeds the 340px Chat floor
     expect(evidenceHeight()).toBe("560px");
   });
@@ -4036,32 +4266,35 @@ describe("a short laptop window keeps the prompt box and Send on the first scree
     expect(canvasHeight()).toBe(480);
     expect(localStorage.getItem("agentRun.console-diagram-height:short-screen")).toBe("480");
     fireEvent.doubleClick(separator);
-    expect(canvasHeight()).toBe(Math.max(160, diagramContentHeight({ a: { x: 0, y: 0 }, b: { x: 240, y: 0 } }, [{ from: "a", to: "b" }], [])));
+    expect(canvasHeight()).toBe(Math.max(240, diagramContentHeight({ a: { x: 0, y: 0 }, b: { x: 240, y: 0 } }, [{ from: "a", to: "b" }], [])));
     expect(localStorage.getItem("agentRun.console-diagram-height:short-screen")).toBeNull();
   });
-  test("collapsed evidence retains main's Chat workspace floor", () => {
+  test("collapsed evidence releases its resized workspace", () => {
     media.short = true;
-    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1400);
+    localStorage.setItem("agentRun.console-height:short-screen:Agent activity", "700");
     open();
+    expect(workspaceHeight()).toBe("700px");
     fireEvent.click(screen.getByRole("button", { name: "Collapse Agent activity" }));
+    expect(workspaceHeight()).toBe("300px");
     fireEvent.click(screen.getByRole("button", { name: "Collapse Active Tokens" }));
     expect(evidenceHeight()).toBe("44px");
-    expect(workspaceHeight()).toBe("300px");
+    expect(workspaceHeight()).toBe("44px");
     fireEvent.click(screen.getByRole("button", { name: "Expand Agent activity" }));
-    expect(workspaceHeight()).toBe("300px");
+    expect(workspaceHeight()).toBe("700px");
   });
 });
 
 describe("stacked Chat measured sizing", () => {
   test("the winning stacked rule uses the measured Chat height, including above the phone boundary", () => {
     const sheet = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
-    expect(sheet).toContain('.console-grid[data-stacked="true"] > .console-chat { order: 1; height: var(--console-chat-height, 200px); min-height: var(--console-chat-floor, 200px); flex: none; }');
+    const chatRule = sheet.match(/\.console-grid\[data-stacked="true"\] > \.console-chat \{([^}]+)\}/)?.[1] || "";
+    for (const declaration of ["order: 1", "height: var(--console-chat-height, 200px)", "min-height: var(--console-chat-floor, 200px)", "flex: none"]) expect(chatRule).toContain(declaration);
     expect(sheet).not.toContain('.console-grid[data-stacked="true"] > .console-chat { order: 1; height: 160px;');
   });
 
   test("a collapsed desktop evidence panel overrides its saved expanded height", () => {
     const sheet = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
-    expect(sheet).toContain('.console-grid > .console-collapsible.console-collapsible--collapsed { height: 44px; min-height: 44px; }');
+    expect(sheet).toContain('.console-collapsible[data-saved-height="true"]:not(.console-collapsible--collapsed) { height: var(--console-panel-height, 600px); }');
   });
 
   test("reserves the actual composer plus the full padded transcript between 200 and 320px", () => {
@@ -4304,6 +4537,129 @@ describe("deferred Console mounting and docking", () => {
     host.remove();
   });
 
+  test("an explicitly shared shell callback runs once through the mounted AgentColumn", async () => {
+    const reset = vi.fn();
+    fixture({ agent: <AgentColumn agent={{ name: "Shared Reset" }} onStartOver={reset} composer={{ kind: "chat", onSubmit: vi.fn() }} />, shellBar: { onReset: reset, resetStartOver: true }, layoutProps: { onStartOver: reset } });
+    fireEvent.click(screen.getByRole("button", { name: "Reset the lab" }));
+    await waitFor(() => expect(reset).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId("console-prompt-order")).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("the coordinated opt-in never treats an asynchronous shell callback as a prerequisite", async () => {
+    let finishShell;
+    const shell = vi.fn(() => new Promise((resolve) => { finishShell = resolve; }));
+    const startedOver = vi.fn(async () => true);
+    let controls;
+    render(<ShellBar onReset={() => controls?.onReset?.()} extra={controls} />);
+    fixture({ externalHeader: true, onViewChange: (_view, next) => { controls = next; }, agent: <AgentColumn agent={{ name: "Shared async shell" }} composer={{ kind: "chat", onSubmit: vi.fn() }} />, shellBar: { onReset: shell, resetStartOver: true }, layoutProps: { onStartOver: startedOver } });
+    fireEvent.click(screen.getByRole("button", { name: "Reset the lab" }));
+    await waitFor(() => expect(startedOver).toHaveBeenCalledTimes(1));
+    expect(shell).not.toHaveBeenCalled();
+    expect(finishShell).toBeUndefined();
+    expect(screen.getByTestId("console-prompt-order")).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("the shared shell coordinator reaches the terminal host callback without recursing", async () => {
+    const reset = vi.fn(async () => true);
+    let controls;
+    render(<ShellBar onReset={() => controls?.onReset?.()} extra={controls} />);
+    fixture({ externalHeader: true, onViewChange: (_view, next) => { controls = next; }, agent: <AgentColumn agent={{ name: "Terminal host Reset" }} composer={{ kind: "chat", onSubmit: vi.fn() }} />, shellBar: { onReset: vi.fn(), resetStartOver: true }, layoutProps: { onStartOver: reset } });
+    fireEvent.click(screen.getByRole("button", { name: "Reset the lab" }));
+    await waitFor(() => expect(reset).toHaveBeenCalledTimes(1));
+    expect(reset).toHaveBeenCalledWith(expect.objectContaining({ generation: 1 }));
+    expect(screen.getByTestId("console-prompt-order")).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("a repeat coordinated click cannot restart an unresolved terminal host operation", async () => {
+    const pending = [];
+    const reset = vi.fn(() => new Promise((resolve) => { pending.push(resolve); }));
+    let controls;
+    render(<ShellBar onReset={() => controls?.onReset?.()} extra={controls} />);
+    fixture({ externalHeader: true, onViewChange: (_view, next) => { controls = next; }, agent: <AgentColumn agent={{ name: "Superseding host Reset" }} composer={{ kind: "chat", onSubmit: vi.fn() }} />, shellBar: { resetStartOver: true }, layoutProps: { onStartOver: reset } });
+    const button = screen.getByRole("button", { name: "Reset the lab" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(reset).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId("console-prompt-order")).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(button);
+    expect(reset).toHaveBeenCalledTimes(1);
+    await act(async () => { pending[0](true); });
+    expect(reset).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("console-prompt-order")).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("an unresolved coordinated Reset cannot duplicate success or a retained preset", async () => {
+    const pending = [];
+    const reset = vi.fn(() => new Promise((resolve) => { pending.push(resolve); }));
+    const submitted = vi.fn();
+    const succeeded = vi.fn();
+    window.addEventListener("lab:top-menu-reset-succeeded", succeeded);
+    let controls;
+    render(<ShellBar onReset={() => controls?.onReset?.()} extra={controls} />);
+    fixture({ externalHeader: true, onViewChange: (_view, next) => { controls = next; }, agent: <AgentColumn agent={{ name: "Owned Reset success" }} composer={{ kind: "chat", onSubmit: submitted }} />, shellBar: { resetStartOver: true }, layoutProps: { onStartOver: reset } });
+    const button = screen.getByRole("button", { name: "Reset the lab" });
+    const height = screen.getByRole("separator", { name: "Diagram height" });
+    expect(height.getAttribute("aria-valuenow")).not.toBe("720");
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(reset).toHaveBeenCalledTimes(1));
+    expect(pending).toHaveLength(1);
+    fireEvent.click(button);
+    expect(reset).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(height, { key: "End" });
+    expect(height).toHaveAttribute("aria-valuenow", "720");
+    fireEvent.click(screen.getByRole("button", { name: "Where is my order?" }));
+    await act(async () => { pending[0](true); });
+    await waitFor(() => expect(succeeded).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(submitted).toHaveBeenCalledTimes(1));
+    expect(submitted).toHaveBeenCalledWith("Where is my order?");
+    expect(reset).toHaveBeenCalledTimes(1);
+    expect(height).toHaveAttribute("aria-valuenow", "720");
+    fireEvent.keyDown(height, { key: "Delete" });
+    // Delete is the visitor's own explicit return to the measured content
+    // default, not the asynchronous Reset notification under test.
+    expect(height).toHaveAttribute("aria-valuenow", "228");
+    window.removeEventListener("lab:top-menu-reset-succeeded", succeeded);
+  });
+
+  test("an unlabelled direct event cannot supersede a pending coordinated Reset", async () => {
+    const reset = vi.fn(() => new Promise(() => {}));
+    fixture({ agent: <AgentColumn agent={{ name: "Direct Reset remains single-flight" }} composer={{ kind: "chat", onSubmit: vi.fn() }} />, shellBar: { resetStartOver: true }, layoutProps: { onStartOver: reset } });
+    fireEvent.click(screen.getByRole("button", { name: "Reset the lab" }));
+    await waitFor(() => expect(reset).toHaveBeenCalledTimes(1));
+    fireEvent(window, new CustomEvent("lab:top-menu-reset"));
+    expect(reset).toHaveBeenCalledTimes(1);
+  });
+
+  test("only the pending prerequisite may be superseded, never the terminal host operation", async () => {
+    const prerequisites = [];
+    const startedOver = vi.fn(async () => true);
+    const prerequisite = vi.fn(() => new Promise((resolve) => { prerequisites.push(resolve); }));
+    fixture({ agent: <AgentColumn agent={{ name: "Prerequisite ownership" }} composer={{ kind: "chat", onSubmit: vi.fn() }} />, shellBar: { beforeReset: prerequisite, resetStartOver: true }, layoutProps: { onStartOver: startedOver } });
+    const button = screen.getByRole("button", { name: "Reset the lab" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(prerequisite).toHaveBeenCalledTimes(2);
+    await act(async () => { prerequisites[0](true); });
+    expect(startedOver).not.toHaveBeenCalled();
+    await act(async () => { prerequisites[1](true); });
+    await waitFor(() => expect(startedOver).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId("console-prompt-order")).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("a shared asynchronous external callback coalesces TopMenu's companion event", async () => {
+    let finish;
+    const reset = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
+    let controls;
+    render(<ShellBar onReset={() => controls?.onReset?.()} extra={controls} />);
+    fixture({ externalHeader: true, onViewChange: (_view, next) => { controls = next; }, agent: <AgentColumn agent={{ name: "Shared external Reset" }} onStartOver={reset} composer={{ kind: "chat", onSubmit: vi.fn() }} />, shellBar: { resetStartOver: true }, layoutProps: { onStartOver: reset } });
+    fireEvent.click(screen.getByRole("button", { name: "Reset the lab" }));
+    await waitFor(() => expect(reset).toHaveBeenCalledTimes(1));
+    await act(async () => { finish(true); });
+    expect(reset).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("console-prompt-order")).not.toHaveAttribute("aria-disabled", "true");
+  });
+
   test("an asynchronous Reset prerequisite owns deny/clear only after it succeeds", async () => {
     const startedOver = vi.fn();
     const dispatched = vi.fn();
@@ -4311,7 +4667,7 @@ describe("deferred Console mounting and docking", () => {
     let reset = () => new Promise((resolve) => { resolveReset = resolve; });
     window.addEventListener("lab:top-menu-reset", dispatched);
     try {
-      fixture({ agent: <AgentColumn agent={{ name: "Async Reset" }} onStartOver={startedOver} composer={{ kind: "chat", onSubmit: vi.fn() }} />, shellBar: { brand: { mark: "CT", name: "Async Reset" }, beforeReset: () => reset() }, layoutProps: { onStartOver: startedOver } });
+      fixture({ agent: <AgentColumn agent={{ name: "Async Reset" }} composer={{ kind: "chat", onSubmit: vi.fn() }} />, shellBar: { brand: { mark: "CT", name: "Async Reset" }, beforeReset: () => reset() }, layoutProps: { onStartOver: startedOver } });
       const button = screen.getByRole("button", { name: "Reset the lab" });
       fireEvent.click(button);
       expect(dispatched).not.toHaveBeenCalled();
