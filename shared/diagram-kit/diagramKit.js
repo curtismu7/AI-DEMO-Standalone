@@ -118,7 +118,7 @@ export function inOutPoint(box, handle) {
 // depend on the walkthrough step, so a label never jumps while it plays.
 
 const T = [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.18, 0.82, 0.1, 0.9];   // along the arrow, middle first
-const SIDE_STEPS = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8]; // sideways, in label heights; try farther corridors before allowing any overlap
+const SIDE_STEPS = Array.from({ length: 25 }, (_, index) => index ? (index % 2 ? Math.ceil(index / 2) : -index / 2) : 0); // 0, 1, -1 … 12, -12: complete the clearance search before choosing an overlap
 const MAX_W = 224;                                                          // a longer label wraps (the stylesheet caps the width the same)
 const PAD_X = 7; const PAD_Y = 3;
 
@@ -179,7 +179,8 @@ export function placeLabels({ edges, boxes, fontPx = 11, clearance = CLEAR }) {
   const placed = []; const out = new Map();
   for (const e of edges) {
     if (!e.text) continue;
-    const { w, h } = e.size?.w > 0 && e.size?.h > 0 ? e.size : labelSize(e.text, fontPx);
+    const estimated = labelSize(e.text, fontPx);
+    const { w, h } = e.size?.w > 0 && e.size?.h > 0 ? e.size : { w: Math.max(e.minSize?.w ?? 0, estimated.w), h: Math.max(e.minSize?.h ?? 0, estimated.h) };
     const curve = curveOf(e.from, e.to, e.sag);
     const step = h + 4;
     const sides = [...new Set([e.prefer ?? 0, ...SIDE_STEPS.map((k) => k * step)])];
@@ -187,8 +188,10 @@ export function placeLabels({ edges, boxes, fontPx = 11, clearance = CLEAR }) {
     search: for (const side of sides) {
       for (const t of T) {
         const [px, py] = pointAt(curve, t);
-        const r = { x: px - w / 2, y: py + side - h / 2, w, h };
+        const boundedX = e.bounds ? Math.max(e.bounds.x, Math.min(e.bounds.x + e.bounds.w - w, (e.at?.x ?? px) - w / 2)) : (e.at?.x ?? px) - w / 2;
+        const r = { x: boundedX, y: py + side - h / 2, w, h };
         const padded = { x: r.x - clearance, y: r.y - clearance, w: w + 2 * clearance, h: h + 2 * clearance };
+        // Collision candidates are in the same graph coordinates as the actors.
         const onBox = boxes.reduce((sum, b) => sum + area(padded, b), 0) / (padded.w * padded.h);   // share of the label (with its air) on a box
         const onLabel = placed.filter((q) => hits(padded, q, clearance)).length;
         const score = onBox * 8 + onLabel * 5 + Math.abs(side) / step * 0.3 + Math.abs(t - 0.5);

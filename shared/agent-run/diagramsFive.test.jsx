@@ -116,7 +116,7 @@ describe("Topology", () => {
     const onSelect = vi.fn();
     const shown = [];
     const rendered = render(<TopologyView graph={graph} hops={[]} shown={shown} futureEdges fitRoutes runKey="phone-supplied" onSelect={onSelect} />);
-    const centered = (width) => Object.fromEntries(wide.map((node, i) => [node.id, { x: (width - 190) / 2, y: i * 136 }]));
+    const centered = (width) => Object.fromEntries(wide.map((node, i) => [node.id, { x: (width - 190) / 2, y: i * 158 }]));
     await waitFor(() => expect(pos()).toEqual(centered(313)));
     await waitFor(() => expect(document.querySelector(".tp-canvas")?.dataset.fit).toBe("scroll"));
     expect(rf.last.edges.map((edge) => edge.id)).toEqual(["request"]);

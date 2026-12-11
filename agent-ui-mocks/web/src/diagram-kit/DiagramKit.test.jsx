@@ -49,7 +49,10 @@ describe("EdgeLabels", () => {
     for (const [id, text] of [["e0", "first"], ["e1", "second"], ["e2", "third"]]) { expect(label(id)).toHaveTextContent(text); expect(document.querySelector(".react-flow__viewport-portal").contains(label(id))).toBe(true); }
     expect(screen.queryByTestId("dk-label-e3")).toBeNull(); // no text, no label
   });
-  it("feeds fractional label measurements into Console clearance placement", () => {
+  it("measures labels in unzoomed graph pixels, retaining browser layout dimensions", () => {
+    const measured = { offsetWidth: 100, offsetHeight: 25, getBoundingClientRect: () => ({ width: 24.125, height: 6.06 }) };
+    // 0.24044 React Flow zoom: screen pixels must never reach collision placement.
+    expect(Kit.labelGraphSize(measured)).toEqual({ w: 100, h: 25 });
     const originalObserver = globalThis.ResizeObserver;
     globalThis.ResizeObserver = class {
       constructor(callback) { this.callback = callback; }
@@ -57,12 +60,21 @@ describe("EdgeLabels", () => {
       unobserve() {}
       disconnect() {}
     };
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 100.375, height: 24.25 });
+    // React Flow scales ViewportPortal. Its 24.125x6.06 screen rect is NOT a graph-space
+    // capsule size: use offsetWidth/offsetHeight (layout pixels, rounded to 0.5 CSS px).
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 24.125, height: 6.06 });
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(100);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(25);
     try {
-      mount({ items: items.slice(0, 1).map((item) => ({ ...item, clearance: 12 })) });
-      // With that fractional label, the old rounded-height layout left too little air.
-      expect(labelHasBoxClearance(new Map([["e0", { x: 350, y: 30 + 24 / 2 + 12 + 24.25 / 2, w: 100.375, h: 24.25 }]]), [{ x: 0, y: 0, w: 180, h: 60 }], 12)).toBe(true);
-      expect(labelHasBoxClearance(new Map([["e0", { x: 220, y: 30 + 24 / 2 + 12 - 8.48 + 24.25 / 2, w: 100.375, h: 24.25 }]]), [{ x: 0, y: 0, w: 180, h: 60 }], 12)).toBe(false);
+      mount({ items: [{ id: "scaled", text: "Tool", source: "a", target: "b", sourceHandle: "r", targetHandle: "l", number: 7, clearance: 12, minSize: { w: 51.4, h: 26.4 } }], boxes: [{ id: "a", x: 0, y: 0, w: 190, h: 70 }, { id: "b", x: 400, y: 0, w: 190, h: 70 }] });
+      const at = screen.getByTestId("dk-label-scaled");
+      expect(at.offsetWidth).toBe(100);
+      expect(at.offsetHeight).toBe(25);
+      expect(at.getBoundingClientRect().height).toBe(6.06);
+      // Fractional layout sizes use 0.5px browser quantisation, while zoomed rects do not
+      // influence collision walking. The placement itself is covered by the browser matrix.
+      expect(labelHasBoxClearance(new Map([["e0", { x: 350, y: 30 + 24 / 2 + 12 + 25 / 2, w: 100, h: 25 }]]), [{ x: 0, y: 0, w: 180, h: 60 }], 12)).toBe(true);
+      expect(labelHasBoxClearance(new Map([["e0", { x: 220, y: 30 + 24 / 2 + 12 - 8.48 + 25 / 2, w: 100, h: 25 }]]), [{ x: 0, y: 0, w: 180, h: 60 }], 12)).toBe(false);
     } finally { globalThis.ResizeObserver = originalObserver; }
   });
   it("renders the number in a separate circle and exposes the full caption in the tooltip", () => {

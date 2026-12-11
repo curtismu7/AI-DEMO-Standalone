@@ -199,8 +199,11 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
     };
   }, [measureStackedChat, run?.runKey]);
   const workspaceHeight = Math.max(rowHeight, sizing.wide ? chatFloor : stackedChatHeight);
-  const diagram = useDiagramHeight(labId, { fitContent: Boolean(graph) });
-  // Every advertised height is the actual canvas height; fitting owns readability at the 120px minimum.
+  const compactIdle = !hops.length && !graph?.nodes?.length && !evidenceUnavailable;
+  const hasDiagram = hops.length > 0 || Boolean(graph?.nodes?.length);
+  const diagram = useDiagramHeight(labId, { fitContent: Boolean(graph), runContent: !graph && hops.length > 0, contentKey: `${run?.runKey ?? "idle"}:${labId}:${graph?.nodes?.map((node) => node.id).join(",") ?? ""}` });
+  const diagramHeight = compactIdle ? 60 : diagram.height;
+  // A prompt-only idle explanation keeps its compact row; actual graph content owns its measured height.
   const [traceExpanded, setTraceExpanded] = useState(null);
   const [expanded, setExpanded] = useState(null); // { kind, id }
   const shown = run?.shown ?? run?.live?.shown ?? hops;
@@ -255,7 +258,6 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
   const awaiting = !evidenceFailed && !held && Boolean(busy || presetPending || run?.live?.playing);
   const waiting = (label) => <div className="console-evidence-wait"><PingSpinner size={56} label={label} /></div>;
   const explain = typeof intro?.step === "function" ? intro.step : () => null;
-  const hasDiagram = hops.length > 0 || Boolean(graph?.nodes?.length);
   const popToken = selectedToken && <TokensView shown={evidenceHops} selectedTokenId={selectedToken.id} onSelectToken={selectTokenId} selected={selectedToken.seen[0]?.n} onSelect={selectTokenStep} JsonView={run?.JsonView} expectAct={run?.expectAct} />;
   return (
     <>
@@ -267,13 +269,13 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
           <p className={`console-progress console-progress--${p.state}`} role="status" data-testid="console-progress-status" data-state={p.state} data-outcome={p.outcome}><strong>Overall run: {p.state === "running" ? "In progress" : p.stateLabel}</strong><span>{p.status}</span><span className="sr-only">{p.accessible}</span></p>
           {refusal && <p className="console-refusal" role="status" data-testid="console-refusal" data-expected={expectedRefusal ? "true" : undefined}><strong>{expectedRefusal ? "One recorded step was refused as expected; see its evidence below" : `Refused at ${refusal.hop.to}`}</strong>: {refusal.reason}</p>}
         </>; })()}
-        <div className="console-diagram__canvas" data-testid="console-diagram-canvas" data-empty={!hops.length ? "true" : undefined} data-compact-idle={!hasDiagram && !evidenceUnavailable ? "true" : undefined} data-max-zoom={diagram.maxZoom} style={{ height: diagram.height }}>
+        <div className="console-diagram__canvas" data-testid="console-diagram-canvas" data-empty={!hops.length ? "true" : undefined} data-compact-idle={compactIdle ? "true" : undefined} data-max-zoom={diagram.maxZoom} style={{ height: diagramHeight }}>
           {hasDiagram && !evidenceUnavailable ? <TopologyView hops={hops} shown={shown} selected={run?.selected} onSelect={select} graph={graph} actorAliases={actorAliases} JsonView={run?.JsonView} runKey={run?.runKey} futureEdges fitRoutes poppyFlow={poppyFlow} explain={intro?.node} onGeometryChange={diagram.onMeasure} /> : evidenceUnavailable ? evidenceState("Reading the run’s evidence. The request flow will appear when it is ready.") : null}
           {!hops.length && !evidenceUnavailable && <p className="console-empty" data-testid="console-empty-run">Ask the agent a question. Only the steps the run actually reports will appear here.</p>}
         </div>
-        {!hasDiagram && !evidenceUnavailable
+        {compactIdle
           ? <div className="console-diagram__resize" aria-hidden="true"><span aria-hidden="true" /></div>
-          : <div className="console-diagram__resize" role="separator" tabIndex={0} aria-label="Diagram height" aria-orientation="horizontal" aria-valuemin={120} aria-valuemax={720} aria-valuenow={diagram.height} aria-valuetext={`${diagram.height} pixel diagram height`} title="Drag or use arrow keys to resize; double-click for fitted height" onKeyDown={diagram.onKeyDown} onPointerDown={diagram.onPointerDown} onDoubleClick={diagram.onDoubleClick}><span aria-hidden="true" /></div>}
+          : <div className="console-diagram__resize" role="separator" tabIndex={0} aria-label="Diagram height" aria-orientation="horizontal" aria-valuemin={120} aria-valuemax={diagram.max} aria-valuenow={diagramHeight} aria-valuetext={`${diagramHeight} pixel diagram height`} title="Drag or use arrow keys to resize; double-click for fitted height" onKeyDown={diagram.onKeyDown} onPointerDown={diagram.onPointerDown} onDoubleClick={diagram.onDoubleClick}><span aria-hidden="true" /></div>}
         </ConsoleStepStrip>
       </section>
       <section className="console-grid console-card" ref={(node) => { sizing.grid.current = node; chat.current = node; }} style={sizing.wide ? { gridTemplateColumns: sizing.template, "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px` } : { "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px`, "--console-chat-height": `${stackedChatHeight}px`, "--console-chat-floor": `${chatFloor}px` }} data-seven-tracks={sizing.wide ? "" : undefined} aria-label="Agent run console">

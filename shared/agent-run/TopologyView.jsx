@@ -30,11 +30,8 @@ export function Box({ data, type: nodeType = "topology" }) {
   // The box's NAME is a real button (Tab, then Enter or Space opens its details); the details are its sibling, not its child.
   return (
     <div className={`${nodeType === "flow" ? "fnode" : "tp-node"}${data.passport ? " dk-open" : ""}${data.main ? " tp-node--main" : ""}`} data-on={data.on ? "true" : "false"} data-state={data.state} data-lane={data.laneName} data-console={data.console || undefined} data-role={data.sub || undefined} style={{ "--lane": data.lane }} data-testid={`tp-node-${data.id}`}>
-      {HANDLES.map(([k, pos]) => (
-        <span key={k}>
-          <Handle id={`s-${k}`} type="source" position={pos} className="tp-handle" />
-          <Handle id={`t-${k}`} type="target" position={pos} className="tp-handle" />
-        </span>
+      {HANDLES.flatMap(([k, pos]) => ["s", "t"].flatMap((kind) => k === "t" ? [{ id: `${kind}-${k}`, pos }, { id: `${kind}-${k}-loop`, pos, left: kind === "s" ? "30%" : "70%" }] : [{ id: `${kind}-${k}`, pos }])).map(({ id, pos, left }) => (
+        <Handle key={id} id={id} type={id.startsWith("s-") ? "source" : "target"} position={pos} className="tp-handle" style={left ? { left } : undefined} />
       ))}
       <button type="button" className="tp-node__name" aria-expanded={!!data.passport} aria-label={`${data.label}: show details`} title={data.explanation} onClick={(e) => { e.stopPropagation(); data.toggle?.(); }}>{data.label}</button>
       {(nodeType === "flow" || data.console) && <span className={nodeType === "flow" ? "fnode__sub" : "tp-node__sub"}>{data.sub}</span>}
@@ -84,7 +81,7 @@ export function groupConsoleRoutes(hops) {
   });
 }
 
-export function routeArrows(steps, pos, size = { width: 190, height: 56 }) {
+export function routeArrows(steps, pos, size = { width: 190, height: 56 }, phone = false) {
   const straight = new Set();
   const detours = new Map();
   return steps.map((h, i) => {
@@ -97,7 +94,7 @@ export function routeArrows(steps, pos, size = { width: 190, height: 56 }) {
     const blocked = Object.entries(pos).some(([id, c]) => id !== h.from && id !== h.to && c && crosses(a, b, c, size));
     const key = `${h.from}>${h.to}`;
     if (!reply && !blocked && !straight.has(key)) { straight.add(key); return { s, t }; }
-    const side = across ? (reply ? "b" : "t") : (reply ? "l" : "r");
+    const side = across ? (reply ? "b" : "t") : !across && phone ? "l" : reply ? "l" : "r";
     const pair = `${[h.from, h.to].sort().join("|")}|${side}`;
     const k = detours.get(pair) || 0;
     detours.set(pair, k + 1);
@@ -158,7 +155,7 @@ export function compactConsoleLayout(cast, compact = false, phone = false, poppy
   if (shortHopLabels) return layout(cast, cast.length, compactWidth, phone);
   // Generic phones retain full-size actors in one centered, vertically pannable column.
   // Only Poppy's expressly opted-in geometry is exempt.
-  if (phone && !poppyFlow) return Object.fromEntries(cast.map((id, i) => [id, { x: 0, y: i * 136 }]));
+  if (phone && !poppyFlow) return Object.fromEntries(cast.map((id, i) => [id, { x: 0, y: i * 158 }]));
   // Other actor counts use the neutral balanced layout rather than pretending they implement Poppy.
   const poppy = poppyFlow && cast.length === 4 && ["browser", "agent", "idp", "api"].every((id) => cast.includes(id));
   if (!poppy) return layout(cast, compact ? (phone && (cast.length === 5 || cast.length === 6) ? 3 : 2) : cast.length > 4 ? Math.ceil(cast.length / 2) : null, compactWidth, phone);
@@ -189,16 +186,27 @@ export const PHONE_LABELS = {
   "agent-reply": { x: 130, y: -58 },
 };
 
-// Only a unique known Poppy hop gets a reserved corridor. A repeated operation or supplied graph
-// uses the kit's measured collision avoidance rather than forcing captions onto actors or each other.
-export function phoneLabelAt(hop, steps, supplied = false, poppyFlow = false) {
-  return poppyFlow && !supplied && steps.filter((step) => step.kind === hop.kind).length === 1 ? PHONE_LABELS[hop.kind] : undefined;
+// Only a unique known Poppy hop gets a reserved corridor. A supplied graph retains its own
+// geometry. On a generic phone, only captions whose own endpoints border an empty row can
+// reserve a slot: skipped-row and detour routes retain the kit's measured collision search.
+export function phoneLabelAt(hop, steps, supplied = false, poppyFlow = false, positions = {}) {
+  if (poppyFlow) return !supplied && steps.filter((step) => step.kind === hop.kind).length === 1 ? PHONE_LABELS[hop.kind] : undefined;
+  const a = positions[hop.from], b = positions[hop.to];
+  if (supplied || !a || !b || Math.abs(a.y - b.y) !== 158) return undefined;
+  const upper = a.y < b.y ? a : b;
+  const earlier = steps.slice(0, -1).filter((step) => [hop.from, hop.to].includes(step.from) && [hop.from, hop.to].includes(step.to));
+  if (earlier.length > 1) return undefined;
+  // The 88px row gap is 12 + 26 + 12 + 26 + 12. Both centres also have 25px
+  // between their capsules. A full anchor is applied after collision placement.
+  return { x: a.x + 305 / 2, y: upper.y + CONSOLE_BOX.height + 25 + (earlier.length ? 38 : 0) };
 }
 
 export function consoleRoute(hop, compact, steps = [], phone = false, poppyFlow = false) {
   const pair = `${hop.from}>${hop.to}`;
   const kind = hop.kind || "";
-  if (hop.from === hop.to) return { s: "t", t: "t", sag: 68 };
+  // The 88px generic-phone row gap also contains the self-loop's 26px pill and its
+  // clearances. Poppy and supplied graphs retain their authored loop geometry.
+  if (hop.from === hop.to) return { s: "t", t: "t", sag: phone && !poppyFlow ? 30 : 68 };
   if (compact) {
     // A compact agent→Company route leaves and returns from the outward right side, beside both
     // actors, never from top to bottom through the Personal agent. Distinct detours preserve calls.
@@ -260,7 +268,7 @@ const consoleStroke = (hop, originalFrom) => ["deny", "error"].includes(hop?.ver
 // A supplied diagram has its own edge ids, but its passport still needs the actual run's request/response records.
 export function graphWithRunHops(graph, hops, actorAliases = {}, futureEdges = false) {
   if (!graph) return graph;
-  const steps = hops.filter((h) => h.from !== h.to && h.verdict !== "skip");
+  const steps = hops.filter((h) => h.verdict !== "skip");
   const available = new Set(steps);
   const matchesRoute = (hop, edge) => (actorAliases[hop.from] || hop.from) === edge.source && (actorAliases[hop.to] || hop.to) === edge.target;
   // Reserve a valid explicit h<n> before an anonymous parallel edge can take that hop.
@@ -323,6 +331,7 @@ export function graphWithRunHops(graph, hops, actorAliases = {}, futureEdges = f
 // copy only endpoints/handles; the caller keeps the original returned hop as its evidence.
 function contentStepRoute(hop, edges, compact, steps, positions, phone, poppyFlow) {
   const supplied = edges.find((edge) => edge.hop?.n === hop.n && edge.source === hop.from && edge.target === hop.to);
+  if (hop.from === hop.to && !supplied?.sourceHandle && !supplied?.targetHandle) return { s: "t-loop", t: "t-loop", sag: 68 };
   if (supplied?.straight || supplied?.sag) {
     const s = supplied.sourceHandle?.at(-1) || "r", t = supplied.targetHandle?.at(-1) || "l";
     // Authored sag controls the ordinary mixed-handle bezier; only same-side routes create a detour.
@@ -330,7 +339,7 @@ function contentStepRoute(hop, edges, compact, steps, positions, phone, poppyFlo
     return { s, t, sag: supplied.sag, straight: supplied.straight };
   }
   const width = phone ? Object.keys(positions).length > 4 ? 84 : 140 : Object.keys(positions).length > 4 ? 240 : 190;
-  return (compact && consoleRoute(hop, true, steps, phone, poppyFlow)) || routeArrows(steps, positions, { width, height: 56 }).at(-1);
+  return ((compact || hop.from === hop.to) && consoleRoute(hop, true, steps, phone, poppyFlow)) || routeArrows(steps, positions, { width, height: 56 }, phone && !poppyFlow).at(-1);
 }
 
 // Fit the complete route bounds, not only node boxes: reply and detour corridors can extend above or below actors.
@@ -338,15 +347,18 @@ export function diagramContentHeight(positions = {}, hops = [], edges = [], comp
   const points = Object.values(positions).filter(Boolean);
   if (!points.length) return 120;
   const rows = [...new Set(points.map((point) => point.y))].sort((a, b) => a - b);
-  const steps = hops.filter((hop) => hop && hop.from !== hop.to && hop.verdict !== "skip");
+  const steps = hops.filter((hop) => hop && hop.verdict !== "skip");
   // consoleRoute ranks earlier records in the same known run, exactly as the drawn entry does;
   // routeArrows still receives this route's prefix inside contentStepRoute.
   const routes = steps.map((hop, index) => contentStepRoute(hop, edges, compact, steps.slice(0, index + 1), positions, phone, poppyFlow));
-  const low = Math.max(...points.map((point) => point.y + (point.height ?? (rows[0] === point.y ? 80 : 96))), ...routes.flatMap((route, index) => route.s === "b" && route.t === "b" ? [Math.max(positions[steps[index].from]?.y ?? 0, positions[steps[index].to]?.y ?? 0) + (route.sag ?? 0) + 36] : []), 0);
-  const high = Math.min(...points.map((point) => point.y), ...routes.flatMap((route, index) => route.s === "t" && route.t === "t" ? [Math.min(positions[steps[index].from]?.y ?? 0, positions[steps[index].to]?.y ?? 0) - (route.sag ?? 0) - 36] : []), 0);
-  // Compact maps grow to their actual route bounds, still inside useDiagramHeight's 720px
-  // resize ceiling. Other diagrams keep the existing 420px auto-fit cap.
-  return Math.max(120, Math.min(compact ? 720 : 420, Math.ceil(low - high + 36)));
+  const below = (route) => route.s.startsWith("b") && route.t.startsWith("b");
+  const above = (route) => route.s.startsWith("t") && route.t.startsWith("t");
+  const low = Math.max(...points.map((point) => point.y + (point.height ?? (rows[0] === point.y ? 80 : 96))), ...routes.flatMap((route, index) => below(route) ? [Math.max(positions[steps[index].from]?.y ?? 0, positions[steps[index].to]?.y ?? 0) + (route.sag ?? 0) + 36] : []), 0);
+  const high = Math.min(...points.map((point) => point.y), ...routes.flatMap((route, index) => above(route) ? [Math.min(positions[steps[index].from]?.y ?? 0, positions[steps[index].to]?.y ?? 0) - (route.sag ?? 0) - (route.s === "t-loop" ? 60 : 36)] : []), 0);
+  // A self-loop's numbered capsule sits 26px high, 12px above the arc; reserve that whole label.
+  // Compact maps grow to their actual route bounds. Generic phones pan vertically at 1:1,
+  // so their measured height may extend beyond the desktop's 720px manual-resize ceiling.
+  return Math.max(120, Math.min(compact ? phone ? 1200 : 720 : 420, Math.ceil(low - high + 36)));
 }
 
 function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView, futureEdges = false, fitRoutes = false, poppyFlow = false, explain = null, onGeometryChange = null }) {
@@ -370,11 +382,12 @@ function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView
     const key = routeKey.current;
     const isCurrent = () => sequence === fitSequence.current && key === routeKey.current && expectedPaths === routeCount.current;
     return (async () => {
+      if (phone && !poppyFlow && canvasRoot.current) {
+        // Full-size actors pan vertically; never shrink the column to fit all routes at once.
+        canvasRoot.current.dataset.fit = "scroll";
+        return true;
+      }
       if (suppliedGraph) {
-        if (phone && !poppyFlow && canvasRoot.current) {
-          canvasRoot.current.dataset.fit = "scroll";
-          return true;
-        }
         const fitted = await compactSuppliedGraph(flow, canvasRoot.current, { ...options, isCurrent, shrink: false });
         if (!fitted && !reflow && phone && isCurrent()) setReflow(true);
         return fitted;
@@ -424,11 +437,12 @@ function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView
   // Supplied routes stay visible in graph order. A revealed returned hop supplies its
   // original evidence and sender lane while the copied visual record supplies geometry.
   // An unrepresented returned route joins only when revealed, not from hidden future hops.
-  const suppliedDrawn = graph && !g.runRouteFallback ? g.edges.filter((edge) => edge.hop && edge.source !== edge.target && (futureEdges ? !edge.evidenceOnly || seenSet.has(edge.hop.n) : !edge.pending && seenSet.has(edge.hop.n))).map((edge) => ({
+  const suppliedDrawn = graph && !g.runRouteFallback ? g.edges.filter((edge) => edge.hop && (edge.source === edge.target ? seenSet.has(edge.hop.n) : true) && (futureEdges ? !edge.evidenceOnly || seenSet.has(edge.hop.n) : !edge.pending && seenSet.has(edge.hop.n))).map((edge) => ({
     h: { ...edge.hop, from: edge.source, to: edge.target }, supplied: edge, evidenceHop: edge.evidenceHop ?? (hops.some((hop) => hop.n === edge.hop.n) ? edge.hop : null),
   })) : null;
   const drawnForLayout = futureEdges ? steps.filter((h) => seenSet.has(h.n)) : [];
-  const hasSuppliedPositions = g.nodes.some((n) => n.x != null && n.y != null);
+  const hasSuppliedPositions = Boolean(graph) && g.nodes.some((n) => n.x != null && n.y != null);
+  const phoneScroll = Boolean(phone && !poppyFlow && !hasSuppliedPositions);
   const elkKey = `${g.nodes.map((n) => n.id).join("\0")}|${pairsOf(g.edges).map((e) => `${e.source}>${e.target}`).join(" ")}`;
   const placeAll = () => {
     const auto = fitRoutes ? compactConsoleLayout(g.nodes.map((n) => n.id), compact, phone, poppyFlow, canvasRoot.current?.clientWidth, shortHopLabels) : LAYOUTS.get(elkKey) || layout(g.nodes.map((n) => n.id));
@@ -555,8 +569,9 @@ function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView
   const actorLabels = nodes.map((node) => `${node.id}\0${node.data.label}\0${node.data.sub || ""}`).join("\0");
   const contentEdges = drawEntries.filter(({ supplied }) => supplied && !supplied.evidenceOnly).map(({ supplied }) => supplied);
   // Measure these same grouped entries: revealing appended evidence can add a corridor even
-  // when actor positions and the already-joined supplied graph have not changed.
-  const contentHops = drawEntries.filter(({ supplied }) => !futureEdges || !supplied?.evidenceOnly).map(({ h }) => h);
+  // when actor positions and the already-joined supplied graph have not changed. A self-check
+  // may be the supplied graph's only drawn route, so appended evidence belongs in these bounds.
+  const contentHops = drawEntries.map(({ h }) => h);
   const geometryKey = `${g.nodes.map((node) => node.id).join("\0")}|${JSON.stringify(drawPositions)}|${compact}|${phone}|${contentHops.map((hop) => hop.n).join(",")}`;
   useLayoutEffect(() => {
     onGeometryChange?.(diagramContentHeight(drawPositions, contentHops, contentEdges, compact, phone, poppyFlow));
@@ -566,6 +581,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView
   // Routes are worked out over every step drawn so far, in run order, so an arrow never changes its route when a later one appears.
   // A later hop on an existing actor pair adds a detour, so route identity includes the ordered future sequence too.
   const routes = drawEntries.map(({ h, supplied }, k) => {
+    if (h.from === h.to && !supplied?.sourceHandle && !supplied?.targetHandle) return { s: "t-loop", t: "t-loop", sag: phoneScroll ? 30 : 68 };
     // Authored supplied geometry remains authoritative; only automatic routes need Console routing.
     if (supplied?.straight || supplied?.sag) {
       const s = supplied.sourceHandle?.at(-1) || "r", t = supplied.targetHandle?.at(-1) || "l";
@@ -573,7 +589,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView
     }
     // Geometry belongs to the currently known run, so a future route cannot change an already drawn
     // neighbour's side or detour when it appears (the browser moves, returns and later calls share pairs).
-    return (fitRoutes && consoleRoute(h, compact, steps, phone, poppyFlow)) || routeArrows(drawEntries.slice(0, k + 1).map(({ h: step }) => step), livePositions).at(-1);
+    return (fitRoutes && consoleRoute(h, compact, steps, phone, poppyFlow)) || routeArrows(drawEntries.slice(0, k + 1).map(({ h: step }) => step), livePositions, CONSOLE_BOX, phone && !poppyFlow).at(-1);
   });
   const edges = drawEntries.map(({ h, evidenceHop, groupHops, supplied }, k) => {
     const { s: a, t: b } = routes[k];
@@ -599,6 +615,10 @@ function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView
     };
   });
   const labels = drawEntries.map(({ h, i, evidenceHop, groupHops, supplied }, k) => {
+    const loopBox = h.from === h.to ? flowNodes.find((node) => node.id === h.from)?.measured : null;
+    const loopWidth = loopBox?.width || CONSOLE_BOX.width;
+    const loopHeight = loopBox?.height || CONSOLE_BOX.height;
+    const loopY = livePositions[h.from]?.y ?? 0;
     const revealedHops = (groupHops || [h]).filter((hop) => seenSet.has(hop.n));
     const shownHops = revealedHops.filter((hop) => !futureEdges || !supplied?.pending);
     const repeated = groupHops?.length > 1;
@@ -613,7 +633,13 @@ function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView
     const visualHop = shownHops.find((hop) => ["deny", "error"].includes(hop.verdict)) || shownHops.find((hop) => ["held", "obligation"].includes(hop.verdict)) || (shownHops.length ? shownHops[0] : { ...h, verdict: undefined });
     const sag = routes[k].sag;
     const stroke = fitRoutes ? consoleStroke(visualHop, evidenceHop?.from) : stepStroke(visualHop);
-    return { id: edges[k].id, hop: shownHops[0] || h, text, fullText: shownHops.length ? consoleCaption(shownHops[0], shortHopLabels).full : text, number: shownHops.length ? shownHops.map((hop) => hop.n).join(",") : undefined, pendingPlaceholder: pending, clearance: fitRoutes ? 12 : undefined, source: edges[k].source, target: edges[k].target, sourceHandle: edges[k].sourceHandle, targetHandle: edges[k].targetHandle, sag, active: (!futureEdges || revealedHops.length > 0) && (groupHops || [h]).some((hop) => nowN === hop.n), dim: futureEdges && !revealedHops.length, style: { "--lane": stroke }, at: phone && fitRoutes && !repeated ? phoneLabelAt(h, steps, hasSuppliedPositions, poppyFlow) : undefined, prefer: sag ? 0 : i < steps.length ? isReply(steps, i) ? 16 : hasReply(steps, i) ? -16 : 0 : 0 };
+    const phoneLabel = phoneScroll && fitRoutes && !repeated ? phoneLabelAt(h, drawEntries.slice(0, k + 1).map((entry) => entry.h), hasSuppliedPositions, poppyFlow, drawPositions) : null;
+    const loopLabel = h.from === h.to && shownHops.length && h.n === shownHops[0].n
+      // The pill's bottom is 12px above the arc. A phone's 26px pill half-height
+      // and 30px arc leave 20 + 26 + 12 + 30 = 88px between full-size actor rows.
+      ? { x: (livePositions[h.from]?.x ?? 0) + loopWidth / 2, y: loopY - sag - (phoneScroll ? 13 : loopHeight / 2) - 12 }
+      : undefined;
+    return { id: edges[k].id, hop: shownHops[0] || h, text, fullText: shownHops.length ? consoleCaption(shownHops[0], shortHopLabels).full : text, number: shownHops.length ? shownHops.map((hop) => hop.n).join(",") : undefined, pendingPlaceholder: pending, clearance: fitRoutes ? 12 : undefined, minSize: fitRoutes ? { w: 51.4, h: 26.4 } : undefined, source: edges[k].source, target: edges[k].target, sourceHandle: edges[k].sourceHandle, targetHandle: edges[k].targetHandle, sag, bounds: phoneScroll ? { x: 0, w: 305 } : undefined, active: (!futureEdges || revealedHops.length > 0) && (groupHops || [h]).some((hop) => nowN === hop.n), dim: futureEdges && !revealedHops.length, style: { "--lane": stroke }, at: loopLabel || phoneLabel, prefer: phoneLabel?.prefer ?? (sag ? 0 : i < steps.length ? isReply(steps, i) ? 16 : hasReply(steps, i) ? -16 : 0 : 0) };
   });
   const actions = useMemo(() => ({
     open: (id) => setOpen(id), close: () => setOpen(null),
@@ -622,7 +648,6 @@ function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView
   const pick = useCallback((item) => onSelect?.(item.hop?.n), [onSelect]);
   const pickIfRevealed = (item) => onSelect && seenSet.has(item.hop?.n) && pick(item);
   const offCanvas = fitRoutes && phone;
-  const phoneScroll = phone && !poppyFlow;
 
   return (
     <>

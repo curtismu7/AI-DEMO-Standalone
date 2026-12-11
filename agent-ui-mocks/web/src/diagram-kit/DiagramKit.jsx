@@ -26,6 +26,9 @@ export function ArrowNoLabel({ id, sourceX, sourceY, targetX, targetY, sourcePos
 // The boxes as React Flow measured them. (A lab's nodes are controlled, so the sizes are not on them: they are read from the store.)
 const boxesOf = (fallback) => (s) => [...s.nodeLookup.values()].map((n) => ({ id: n.id, x: n.internals.positionAbsolute.x, y: n.internals.positionAbsolute.y, w: n.measured?.width ?? fallback.w, h: n.measured?.height ?? fallback.h }));
 const sameBoxes = (a, b) => a.length === b.length && a.every((n, i) => n.id === b[i].id && n.x === b[i].x && n.y === b[i].y && n.w === b[i].w && n.h === b[i].h);
+// A ViewportPortal is scaled into the same transform as its nodes. Placement uses graph-space
+// boxes, so never feed its screen-space getBoundingClientRect dimensions into placeLabels.
+export const labelGraphSize = ({ offsetWidth: w, offsetHeight: h }) => ({ w, h });
 
 /**
  * Render inside <ReactFlow>.
@@ -45,8 +48,10 @@ export function EdgeLabels({ items, pointFor, present = false, onSelect, fallbac
     observer.current = new ResizeObserver((entries) => setSizes((prev) => {
       let next = null;
       for (const { target: el } of entries) {
-        const rect = el.getBoundingClientRect();
-        const w = rect.width; const h = rect.height; const old = prev.get(el.dataset.labelId);
+        // getBoundingClientRect is in SCREEN pixels: ViewportPortal inherits React Flow's zoom.
+        // Collision geometry and node positions are GRAPH pixels, so offsetWidth/offsetHeight
+        // are the portable unzoomed measurement (browser-quantised to 0.5px).
+        const { w, h } = labelGraphSize(el); const old = prev.get(el.dataset.labelId);
         if (w > 0 && h > 0 && (!old || old.w !== w || old.h !== h)) { next ||= new Map(prev); next.set(el.dataset.labelId, { w, h }); }
       }
       return next || prev;
@@ -59,7 +64,7 @@ export function EdgeLabels({ items, pointFor, present = false, onSelect, fallbac
     const input = items.flatMap((e) => {
       const a = by.get(e.source); const b = by.get(e.target);
       const from = a && pointFor(a, e.sourceHandle); const to = b && pointFor(b, e.targetHandle);
-      return from && to && e.text ? [{ id: e.id, text: e.text, from, to, prefer: e.prefer ?? 0, sag: e.sag, size: sizes.get(e.id) }] : [];
+      return from && to && e.text ? [{ id: e.id, text: e.text, from, to, prefer: e.prefer ?? 0, sag: e.sag, size: sizes.get(e.id), minSize: e.minSize, at: e.at?.x != null && e.at.y == null ? e.at : null, bounds: e.bounds }] : [];
     });
     return placeLabels({ edges: input, boxes, fontPx: present ? 14 : 11, clearance: items.find((item) => item.clearance != null)?.clearance });
   }, [boxes, items, present, sizes, pointFor]);

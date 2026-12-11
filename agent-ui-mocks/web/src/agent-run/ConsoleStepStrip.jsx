@@ -11,8 +11,8 @@ export const stepApiOf = (hop, hops) => {
   return { compact: callText(call, { compact: true }), full: typeof hop.request === "string" ? visible(recordedDetail(hop.request)) : [callText(call), call.request.headers, call.request.body == null ? "" : typeof call.request.body === "string" ? visible(call.request.body) : visible(JSON.stringify(call.request.body))].filter(Boolean).join("\n") };
 };
 
-// A preference is saved only by an explicit switch action. Without a saved choice,
-// Start over and a Mock/Real change remain off; neither overwrites an explicit opt-in.
+// A preference is saved only by an explicit switch action. A fresh mount restores it,
+// while Start over and a Mock/Real change hide this run's strip without erasing that opt-in.
 export default function ConsoleStepStrip({ shown = [], hops = shown, live, labId, runKey, mode, onSelect, resetRef, children }) {
   const key = `console-steps:${labId}`;
   const saved = useRef(null);
@@ -29,17 +29,17 @@ export default function ConsoleStepStrip({ shown = [], hops = shown, live, labId
   useEffect(() => {
     if (previous.current.mode !== mode) {
       previous.current.mode = mode;
-      setOpen(saved.current === "true");
+      setOpen(false);
     }
     previous.current.runKey = runKey;
   }, [runKey, mode]);
   useEffect(() => {
     if (!resetRef) return undefined;
-    resetRef.current = () => setOpen(saved.current === "true");
+    resetRef.current = () => setOpen(false);
     return () => { if (resetRef) resetRef.current = null; };
   }, [resetRef]);
   useEffect(() => {
-    const reset = () => setOpen(saved.current === "true");
+    const reset = () => setOpen(false);
     window.addEventListener("lab:top-menu-reset", reset);
     return () => window.removeEventListener("lab:top-menu-reset", reset);
   }, []);

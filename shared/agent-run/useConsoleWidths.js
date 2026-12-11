@@ -225,18 +225,26 @@ export function useEvidenceHeight(labId, panel, collapsed, fill = 0) {
   return { height, handle };
 }
 
-export function useDiagramHeight(labId, { fitContent = false } = {}) {
+export function useDiagramHeight(labId, { fitContent = false, runContent = false, contentKey = "" } = {}) {
   const phone = useMediaQuery("(max-width: 1100px)");
+  const narrowGraph = useMediaQuery("(max-width: 600px)");
   const key = `agentRun.console-diagram-height:${labId}`;
   const initial = phone ? 120 : 120;
+  const automatic = fitContent || (runContent && narrowGraph);
+  const max = automatic && narrowGraph ? 1200 : 720;
   const [height, setHeight] = useState(() => {
     try { const value = Number(localStorage.getItem(key)); return value >= 120 && value <= 720 ? value : null; } catch { return null; }
   });
   const [measured, setMeasured] = useState(initial);
+  const [measuredKey, setMeasuredKey] = useState(contentKey);
+  if (measuredKey !== contentKey) {
+    setMeasuredKey(contentKey);
+    setMeasured(initial);
+  }
   const onMeasure = useCallback((next) => {
-    const value = Math.max(120, Math.min(720, Math.round(next || 120)));
+    const value = Math.max(120, Math.min(max, Math.round(next || 120)));
     setMeasured((old) => old === value ? old : value);
-  }, []);
+  }, [max]);
   const stopDrag = useRef(() => {});
   useEffect(() => () => stopDrag.current(), []);
   const resize = (next) => {
@@ -244,7 +252,7 @@ export function useDiagramHeight(labId, { fitContent = false } = {}) {
     setHeight(value);
     try { value == null ? localStorage.removeItem(key) : localStorage.setItem(key, String(value)); } catch { /* page only */ }
   };
-  const currentHeight = height ?? (fitContent ? measured : initial);
+  const currentHeight = height ?? (automatic ? measured : initial);
   const onKeyDown = (event) => {
     if (event.key === "Enter" || event.key === "Delete") { event.preventDefault(); resize(null); return; }
     const steps = { ArrowUp: -40, ArrowDown: 40, Home: 120, End: 720 };
@@ -270,7 +278,7 @@ export function useDiagramHeight(labId, { fitContent = false } = {}) {
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
   };
-  return { height: currentHeight, onMeasure, onKeyDown, onPointerDown, onDoubleClick: () => resize(null) };
+  return { height: currentHeight, max, onMeasure, onKeyDown, onPointerDown, onDoubleClick: () => resize(null) };
 }
 
 // The room between the top of the Console grid and the bottom of the page (44px: the padding below the grid).

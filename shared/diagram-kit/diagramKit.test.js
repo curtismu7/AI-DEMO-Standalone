@@ -148,6 +148,20 @@ describe("placing the labels", () => {
     expect(at.x).toBeCloseTo(lx, 6); expect(at.y).toBeCloseTo(ly, 6);
   });
   it("an arrow with no text gets no label", () => { expect(placeLabels({ edges: [edge("e0", ""), edge("e1", undefined)], boxes: [a, b] }).size).toBe(0); });
+  it("a skipped-row phone label stays on its route when the Console supplies its corridor", () => {
+    const column = [box(57.5, 0, 190, 70), box(57.5, 158, 190, 70), box(57.5, 316, 190, 70), box(57.5, 474, 190, 70)];
+    const placed = placeLabels({ edges: [{ id: "h2", text: "Consent", from: sidePoint(column[0], "r"), to: sidePoint(column[2], "r"), size: { w: 89.5, h: 26.5 }, at: { x: 152.5 } }], boxes: column, clearance: 12 }).get("h2");
+    expect(placed.x).toBe(152.5);
+    expect(placed.x - placed.w / 2).toBeGreaterThanOrEqual(0);
+    expect(placed.x + placed.w / 2).toBeLessThanOrEqual(305);
+    expect(placed.y + placed.h / 2).toBeLessThan(316 - 12);
+  });
+  it("clamps an automatic phone caption to the graphic bounds", () => {
+    const column = [box(57.5, 0, 190, 70), box(57.5, 158, 190, 70), box(57.5, 316, 190, 70), box(57.5, 474, 190, 70), box(57.5, 632, 190, 70)];
+    const placed = placeLabels({ edges: [{ id: "h7", text: "Tool", from: sidePoint(column[3], "l"), to: sidePoint(column[4], "l"), size: { w: 64.5, h: 26.5 }, sag: 74, bounds: { x: 0, w: 305 } }], boxes: column, clearance: 12 }).get("h7");
+    expect(placed.x - placed.w / 2).toBeGreaterThanOrEqual(0);
+    expect(placed.x + placed.w / 2).toBeLessThanOrEqual(305);
+  });
   it("a request and its response between the same two boxes do not overlap, nor do six arrows between them", () => {
     expect(labelOverlaps(placeLabels({ edges: [edge("e0", "POST /users"), { id: "e1", text: "201 Created", from: sidePoint(b, "l"), to: sidePoint(a, "r") }], boxes: [a, b] }))).toBe(0);
     expect(labelOverlaps(placeLabels({ edges: Array.from({ length: 6 }, (_, i) => edge(`e${i}`, `request number ${i}`)), boxes: [a, b] }))).toBe(0);
@@ -164,6 +178,12 @@ describe("placing the labels", () => {
     expect(a0.x - a0.w / 2 - (b0.x + b0.w / 2) >= 12 || b0.x - b0.w / 2 - (a0.x + a0.w / 2) >= 12 || a0.y - a0.h / 2 - (b0.y + b0.h / 2) >= 12 || b0.y - b0.h / 2 - (a0.y + a0.h / 2) >= 12).toBe(true);
   });
 
+  it("reserves a supplied capsule's height before a browser measurement arrives", () => {
+    const at = placeLabels({ edges: [edge("e0", "7", { minSize: { w: 51.4, h: 26.4 } })], boxes: [a, b], clearance: 12 }).get("e0");
+    expect(at.h).toBe(26.4);
+    const r = { x: at.x - at.w / 2, y: at.y - at.h / 2, w: at.w, h: at.h };
+    for (const actor of [a, b]) expect(r.x - (actor.x + actor.w) >= 12 || actor.x - (r.x + r.w) >= 12 || r.y - (actor.y + actor.h) >= 12 || actor.y - (r.y + r.h) >= 12).toBe(true);
+  });
   it("a label moves out of the way of a box on its arrow, and uses the measured size when given", () => {
     const wall = box(290, -20, 120, 100);
     const at = placeLabels({ edges: [edge("e0", "token", { size: { w: 150, h: 40 } })], boxes: [a, b, wall] }).get("e0");

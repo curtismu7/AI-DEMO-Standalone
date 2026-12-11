@@ -51,6 +51,8 @@ export default function ConsoleMock({ externalHeader = false }) {
   const [answer, setAnswer] = useState(null);
   const [draft, setDraft] = useState("");
   const [mode, setMode] = useState("mock"); // recorded Real exercises the same UI without contacting a tenant
+  const [theme, setTheme] = useState("auto");
+  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
   useEffect(() => { sessionStorage.setItem("agentRun.console:agent-ui-mocks-console", JSON.stringify("console")); }, []);
   const busy = approval === "pending" || live.running || Boolean(live.hops.length && !live.done) || turns.some((t) => t.working);
   const sentRun = useRef(null); // synchronous dispatch guard: a reveal's quiet gaps do not release it
@@ -83,7 +85,7 @@ export default function ConsoleMock({ externalHeader = false }) {
   const step = nextConsoleStep({ hops: live.hops, live: liveControl });
   const evidence = <EvidenceColumn JsonView={Json} working={live.running} onReplay={live.replay} saveTurns={turns.slice(-1)} hops={live.hops.length ? live.hops : UC1_RUN} shown={live.shown} started={live.started} selected={live.selected} onSelect={live.setSelected} runKey={live.runKey} flowControls={liveControl}
     decision={reply && { outcome: reply.outcome, text: reply.outcome === "PERMIT" ? "The delegated token carried the right scope; the gateway passed; the policy permitted at call time." : "The gateway refused the tool call. Nothing reached the banking tool." }} />;
-  const shellBar = { brand: { mark: "AC", name: externalHeader ? "External Console shell" : "Agent Console kit" }, mode: { value: mode, onChange: setMode }, onReset: reset,
+  const shellBar = { brand: { mark: "AC", name: externalHeader ? "External Console shell" : "Agent Console kit" }, mode: { value: mode, onChange: setMode }, theme: { value: theme, onChange: setTheme }, onReset: reset,
     demoStory: { value: story, onChange: setStory },
     ...(externalHeader ? { returnTo: { href: "https://example.invalid/return", label: "Other lab" } } : {}) };
   const labExtra = { node: <span className="tbtn tbtn--squeeze hide-sm" title="External shell lab control">Lab control</span>, sheet: <span className="tbtn">Lab control</span> };

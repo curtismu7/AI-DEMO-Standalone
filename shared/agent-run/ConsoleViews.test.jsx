@@ -36,7 +36,7 @@ vi.mock("@xyflow/react", async (importOriginal) => {
   };
 });
 vi.mock("../diagram-kit/DiagramKit.jsx", () => ({
-  ArrowNoLabel: () => null, EdgeLabels: ({ items, onSelect }) => <><span data-testid="label-endpoints">{items.map((item) => `${item.id}:${item.source}>${item.target}`).join(",")}</span>{items.map((item) => <div key={item.id} data-testid={`dk-label-${item.id}`} data-lane={item.style?.["--lane"]} data-state={item.dim ? "pending" : "complete"} onClick={() => onSelect(item)}>{item.text}</div>)}</>, FitOpen: ({ fitView }) => <button type="button" data-testid="passport-close-fit" onClick={() => fitView({ padding: 0.12, maxZoom: 1 })}>Close passport fit</button>,
+  ArrowNoLabel: () => null, EdgeLabels: ({ items, onSelect }) => <><span data-testid="console-loop-labels">{JSON.stringify(items.filter((item) => item.source === item.target).map((item) => ({ id: item.id, ...item.at })))}</span><span data-testid="label-endpoints">{items.map((item) => `${item.id}:${item.source}>${item.target}`).join(",")}</span>{items.map((item) => <div key={item.id} data-testid={`dk-label-${item.id}`} data-lane={item.style?.["--lane"]} data-state={item.dim ? "pending" : "complete"} onClick={() => onSelect(item)}>{item.text}</div>)}</>, FitOpen: ({ fitView }) => <button type="button" data-testid="passport-close-fit" onClick={() => fitView({ padding: 0.12, maxZoom: 1 })}>Close passport fit</button>,
   Passport: ({ p }) => <pre data-testid="node-passport">{JSON.stringify(p)}</pre>, PassportActions: { Provider: ({ children }) => children },
 }));
 vi.mock("../diagram-kit/diagramKit.js", async (importOriginal) => ({ ...await importOriginal(), DETOUR_SAG: 44, sidePoint: () => ({ x: 0, y: 0 }) }));
@@ -363,6 +363,9 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
       .toBe(declarations(':root\\[data-theme="dark"\\] \\.console-view \\.console-diagram \\.tp-node\\[data-console="true"\\]'));
     expect(declarations(':root\\[data-theme="dark"\\] \\.console-view \\.console-diagram \\.tp-node\\[data-console="true"\\]'))
       .toContain("--console-label-fill: #142c45");
+    // Only the actors are always white. A diagram-local white --console-card would
+    // override both the dark canvas and its labels despite the explicit shell palette.
+    expect(css).not.toMatch(/\.console-diagram\s*\{\s*--console-card:\s*#ffffff/);
     // Pop-outs live beside the Console so they must read the shell palette, not inherit .console-view aliases.
     const modalPalette = css.match(/\/\* The modal is a sibling[\s\S]*?\.console-modal \{([^}]+)\}/)?.[1].replace(/\s+/g, " ").trim();
     expect(modalPalette).toContain('--console-card: var(--surface)');
@@ -448,7 +451,21 @@ describe("Console optional props, held runs and neutral actors", () => {
   });
 
   test("the ordinary phone layout uses a readable single column", () => {
-    expect(compactConsoleLayout(["app", "as1", "as2", "mcp"], true, true, false, 313)).toEqual({ app: { x: 0, y: 0 }, as1: { x: 0, y: 136 }, as2: { x: 0, y: 272 }, mcp: { x: 0, y: 408 } });
+    expect(compactConsoleLayout(["app", "as1", "as2", "mcp"], true, true, false, 313)).toEqual({ app: { x: 0, y: 0 }, as1: { x: 0, y: 158 }, as2: { x: 0, y: 316 }, mcp: { x: 0, y: 474 } });
+  });
+
+  test("a phone route that skips a row retains collision search; adjacent requests reserve clear slots", () => {
+    const positions = compactConsoleLayout(["browser", "agent", "idp"], true, true, false, 305);
+    expect(phoneLabelAt({ n: 2, from: "browser", to: "idp" }, [], false, false, positions)).toBeUndefined();
+    const adjacent = compactConsoleLayout(["browser", "idp"], true, true, false, 305);
+    const request = { n: 1, from: "browser", to: "idp" }, response = { n: 2, from: "idp", to: "browser" };
+    expect(phoneLabelAt(request, [request], false, false, adjacent)).toEqual({ x: 152.5, y: 95 });
+    expect(phoneLabelAt(response, [request, response], false, false, adjacent)).toEqual({ x: 152.5, y: 133 });
+    // A detour may leave the centre lane; the collision search owns its caption rather
+    // than pinning that caption between unrelated intermediate actors.
+    const column = compactConsoleLayout(["browser", "idp", "gateway", "authorize", "mcp"], true, true, false, 305);
+    const prefix = [{ n: 6, from: "gateway", to: "authorize" }, { n: 2, from: "authorize", to: "gateway" }, { n: 7, from: "gateway", to: "mcp" }];
+    expect(phoneLabelAt(prefix[2], prefix, false, false, column)).toBeUndefined();
   });
 
   test("the diagram retains its supplied actors in the resizable canvas before a run", () => {
@@ -756,7 +773,7 @@ describe("Console flow, details and adjustable working widths", () => {
     const cast = ["browser", "bff", "idp", "gateway", "authorize", "mcp"];
     expect(Object.values(compactConsoleLayout(cast)).map((p) => p.y)).toEqual([0, 0, 0, 88, 88, 88]);
     expect(Object.values(compactConsoleLayout(cast)).map((p) => p.x)).toEqual([0, 240, 480, 480, 240, 0]);
-    expect(Object.values(compactConsoleLayout(cast, true, true)).map((p) => p.y)).toEqual([0, 136, 272, 408, 544, 680]);
+    expect(Object.values(compactConsoleLayout(cast, true, true)).map((p) => p.y)).toEqual([0, 158, 316, 474, 632, 790]);
     expect(Object.values(compactConsoleLayout(cast, true, true)).map((p) => p.x)).toEqual([0, 0, 0, 0, 0, 0]);
     expect(Object.values(compactConsoleLayout(cast, true)).some((p) => p.y > 0)).toBe(true);
     // Four or fewer non-no-pop-up actors already sit in one row.
@@ -1093,6 +1110,13 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(diagramContentHeight(compactConsoleLayout(["agent", "mcp"]), [{ from: "agent", to: "mcp" }], [])).toBeLessThanOrEqual(420);
     const { result, ...props } = fixture({ graph: { nodes: [{ id: "agent" }, { id: "mcp" }], edges: [{ source: "agent", target: "mcp" }] }, run: { hops: [], shown: [], live: { shown: [], done: true, playing: false }, runKey: "generic-height" } });
     const height = screen.getByRole("separator", { name: "Diagram height" });
+    const self = { n: 1, kind: "policy-check", from: "control", to: "control", verdict: "deny", title: "Ask the policy" };
+    const suppliedSelf = graphWithRunHops({ nodes: [{ id: "control", label: "CONTROL" }], edges: [] }, [self], {}, true);
+    expect(suppliedSelf.edges.map((edge) => ({ id: edge.id, source: edge.source, target: edge.target, hop: edge.hop })))
+      .toEqual([{ id: "h1", source: "control", target: "control", hop: self }]);
+    const pendingSelf = graphWithRunHops({ nodes: [{ id: "control", label: "CONTROL" }], edges: [] }, [self], {}, true);
+    expect(pendingSelf.runRouteFallback).toBe(false);
+    expect(diagramContentHeight({ control: { x: 0, y: 0, height: 70 } }, [self], suppliedSelf.edges)).toBe(234);
     const supplied = graphWithRunHops({ nodes: [{ id: "agent" }, { id: "mcp" }], edges: [{ id: "hdefault-0", source: "agent", target: "mcp" }] }, [], {}, true).edges;
     const expected = diagramContentHeight({ agent: { x: 0, y: 0 }, mcp: { x: 240, y: 0 } }, supplied.map((edge) => ({ ...edge.hop, from: edge.source, to: edge.target })), supplied);
     expect(Number(height.getAttribute("aria-valuenow"))).toBe(expected);
@@ -1283,6 +1307,8 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "120");
     expect(document.querySelector(".console-grid").style.getPropertyValue("--console-workspace-height")).toBe("420px");
     media.compact = true;
+    // This test replaces TopologyView with a synchronous mock: jsdom cannot publish the
+    // real browser's subsequent route measurement, so retain the ordinary default here.
     cleanup();
     fixture();
     expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "120");
@@ -1806,12 +1832,13 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     render(<ConsoleViews {...props} />);
     expect(toggle()).not.toBeChecked();
     fireEvent.click(toggle());
-    props.layoutProps.onStartOver();
-    expect(toggle()).toBeChecked();
+    act(() => { window.dispatchEvent(new Event("lab:top-menu-reset")); });
+    expect(toggle()).not.toBeChecked();
+    expect(localStorage.getItem("console-steps:/console-test/")).toBe("true");
     result.unmount();
   });
 
-  test("without a saved choice Start over and mode changes remain off; a saved true survives remount and resets", () => {
+  test("Start over and mode changes hide the strip; a saved true survives a fresh remount", () => {
     const { result, ...props } = fixture({ run: { hops: [], shown: [], live: { shown: [], done: true }, mode: "mock", runKey: "idle" } });
     const toggle = () => screen.getByRole("switch", { name: "Show steps and API calls" });
     expect(toggle()).not.toBeChecked();
@@ -1819,22 +1846,26 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(toggle()).not.toBeChecked();
     fireEvent.click(toggle());
     expect(screen.getByText("Steps appear here when the run reports them.")).toBeInTheDocument();
-    props.layoutProps.onStartOver();
-    expect(toggle()).toBeChecked();
+    act(() => { window.dispatchEvent(new Event("lab:top-menu-reset")); });
+    expect(toggle()).not.toBeChecked();
+    expect(localStorage.getItem("console-steps:/console-test/")).toBe("true");
     result.unmount();
     render(<ConsoleViews {...props} run={{ ...props.run, mode: "mock" }} />);
     expect(toggle()).toBeChecked();
   });
 
-  test("a visitor's latest switch-off survives a mode change followed by Start over", () => {
+  test("a mode change hides both saved on and off choices; only a fresh remount restores the latest choice", () => {
+    localStorage.setItem("console-steps:/console-test/", "true");
     const { result, ...props } = fixture({ run: { hops: [], shown: [], live: { shown: [], done: true }, mode: "mock", runKey: "idle" } });
     const toggle = () => screen.getByRole("switch", { name: "Show steps and API calls" });
-    fireEvent.click(toggle());
-    result.rerender(<ConsoleViews {...props} run={{ ...props.run, mode: "real", runKey: "real-run" }} />);
     expect(toggle()).toBeChecked();
+    result.rerender(<ConsoleViews {...props} run={{ ...props.run, mode: "real", runKey: "real-run" }} />);
+    expect(toggle()).not.toBeChecked();
+    expect(localStorage.getItem("console-steps:/console-test/")).toBe("true");
+    fireEvent.click(toggle());
     fireEvent.click(toggle());
     expect(localStorage.getItem("console-steps:/console-test/")).toBe("false");
-    props.layoutProps.onStartOver();
+    act(() => { window.dispatchEvent(new Event("lab:top-menu-reset")); });
     expect(toggle()).not.toBeChecked();
     result.unmount();
     render(<ConsoleViews {...props} run={{ ...props.run, mode: "mock", runKey: "later" }} />);
@@ -2680,7 +2711,7 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     const denied = vi.fn(() => true);
     const started = vi.fn();
     fixture({ agent: <AgentColumn agent={{ name: "Held agent" }} composer={{ kind: "chat", value: "unsent", onChange: vi.fn(), onSubmit: vi.fn() }} onStartOver={started} denyHeld={denied} status="held" heldAt="the issuer" />, layoutProps: { evidence: <aside>Evidence</aside> }, run: fixtureRun({ live: { shown: hops, held: true, done: false, playing: false } }) });
-    await act(async () => { window.dispatchEvent(new Event("lab:top-menu-reset")); });
+    await act(async () => { act(() => { window.dispatchEvent(new Event("lab:top-menu-reset")); }); });
     await waitFor(() => expect(denied).toHaveBeenCalledOnce());
     expect(started).toHaveBeenCalledOnce();
   });
@@ -2708,6 +2739,39 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     fireEvent.click(screen.getByTestId("console-prompt-order"));
     fireEvent.click(screen.getByRole("button", { name: "Pop out token 1" }));
     expect(within(screen.getByRole("dialog")).getByTestId("token-act-1")).toHaveAttribute("data-state", "missing");
+  });
+
+  test("a self-hop refusal keeps its pill above the whole widened loop", () => {
+    const self = { ...hops[1], n: 1, from: "mcp", to: "mcp", title: "Tool call refused" };
+    fixture({ run: fixtureRun({ hops: [self], shown: [self] }) });
+    const loop = JSON.parse(screen.getByTestId("console-loop-labels").textContent)[0];
+    // The original vertical loop painted to y=19 above its 70px actor; its label belonged above that too.
+    expect(loop.y).toBe(-68 - 35 - 12);
+    expect(loop.x).toBe(95);
+    expect(screen.getByTestId("console-edges")).toHaveTextContent("h1:s-t-loop>t-t-loop:68");
+  });
+
+  test("a generic-phone self-hop fits its loop and pill between the full-size rows", () => {
+    const self = { ...hops[1], n: 1, from: "agent", to: "agent", title: "Answer" };
+    media.compact = true; media.phone = true;
+    try {
+      fixture({ run: fixtureRun({ hops: [self], shown: [self] }) });
+      const loop = JSON.parse(screen.getByTestId("console-loop-labels").textContent)[0];
+      expect(screen.getByTestId("console-nodes")).toHaveTextContent("agent:0,0");
+      expect(screen.getByTestId("console-edges")).toHaveTextContent("h1:s-t-loop>t-t-loop:30");
+      // The pill ends 12px above the 30px arc. A later Agent row has 20px
+      // above its pill, then 26 + 12 + 30 = 88px in the row gap.
+      expect(loop.y).toBe(-55);
+      expect(loop.y + 13).toBe(-42);
+      expect(screen.getByTestId("console-edges")).toHaveTextContent("h1:s-t-loop>t-t-loop:30");
+    } finally { media.compact = false; media.phone = false; }
+  });
+
+  test("an appended supplied self-check uses two loop handles and includes its route in the canvas height", () => {
+    const self = { ...hops[1], n: 1, from: "control", to: "control", title: "Ask the policy" };
+    fixture({ graph: { nodes: [{ id: "control", label: "CONTROL" }], edges: [] }, run: fixtureRun({ hops: [self], shown: [self] }) });
+    expect(screen.getByTestId("console-edges")).toHaveTextContent("h1:s-t-loop>t-t-loop:68");
+    expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "244px" });
   });
 
   test("a self-hop refusal and its diagram state name the same actual node", () => {
@@ -3126,7 +3190,7 @@ describe("Console audit fixes", () => {
   test("a phone lays five or six actors in one column of full-size cards", () => {
     const five = compactConsoleLayout(["a", "b", "c", "d", "e"], true, true, false, 289);
     expect(new Set(Object.values(five).map((p) => p.x))).toEqual(new Set([0]));
-    expect(Object.values(five).map((p) => p.y)).toEqual([0, 136, 272, 408, 544]);
+    expect(Object.values(five).map((p) => p.y)).toEqual([0, 158, 316, 474, 632]);
     expect(phoneCss()).toMatch(/\.tp-node\[data-console="true"\] \{ width: 190px; min-width: 190px; max-width: 190px;/);
   });
 
@@ -3144,7 +3208,7 @@ describe("Console audit fixes", () => {
 describe("Console audit fixes: review follow-up", () => {
   test("phone rows are far enough apart for a card with a two-line subtitle", () => {
     const four = compactConsoleLayout(["a", "b", "c", "d"], true, true, false, 289);
-    expect(Object.values(four).map((p) => p.y)).toEqual([0, 136, 272, 408]);
+    expect(Object.values(four).map((p) => p.y)).toEqual([0, 158, 316, 474]);
     expect(compactConsoleLayout(["a", "b", "c", "d"], true, false, false, 700).c.y).toBe(60);
   });
 

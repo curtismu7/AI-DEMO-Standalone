@@ -171,7 +171,7 @@
 .console-diagram .dk-label__number { display: inline-grid; flex: none; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--lane, var(--console-border)); color: var(--console-actor-white); font-size: 0.8125rem; line-height: 1; font-weight: 700; }
 .console-diagram .dk-label__caption { overflow: hidden; text-overflow: ellipsis; }
 .console-diagram .dk-label--on { border-color: var(--lane, var(--console-link)); color: var(--console-text); box-shadow: 0 1px 4px #0000001a; }
-.console-diagram { --console-card: #ffffff; }
+/* Actors stay white; the canvas and its capsules inherit the Console's themed surface. */
 .console-step-strip { width: 100%; max-width: 100%; min-width: 0; height: 56px; margin-top: 6px; overflow-x: auto; overflow-y: hidden; }
 .console-step-strip > ol { display: flex; width: max-content; min-width: max-content; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .console-step-strip > ol > li { flex: 0 0 220px; width: 220px; min-width: 180px; max-width: 220px; }
