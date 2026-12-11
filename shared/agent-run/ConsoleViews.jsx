@@ -135,13 +135,13 @@ const discloseWithSpace = (event) => {
 function ConsoleIntro({ intro }) {
   const { title: headingTitle = "Agent Console", summary = "Ask the agent a question, then inspect the recorded requests, responses and tokens." } = intro || {};
   const steps = Array.from({ length: 4 }, (_, i) => intro?.steps?.[i] || DEFAULT_STEPS[i]);
-  const apis = intro?.apis?.length ? intro.apis : [{ term: "The run’s API calls", description: "Choose a preset or send a message. The Activity panel shows the actual request and response for each recorded step; no example host is invented for this lab." }];
+  const apis = Array.isArray(intro?.apis) ? intro.apis : [{ term: "The run’s API calls", description: "Choose a preset or send a message. The Activity panel shows the actual request and response for each recorded step; no example host is invented for this lab." }];
   const journey = <ol className="console-journey" aria-label="How the agent works">{steps.map(({ label, text }, i) => <li key={`${label}:${i}`}><strong>{label}</strong><span>{text}</span></li>)}</ol>;
   const apiGuide = <IntroDisclosure label="Understand the APIs" className="console-api-guide" onSummaryKeyDown={intro?.compact ? discloseWithSpace : undefined}><dl>{apis.map(({ term, description, example }) => <div key={term}><dt>{term}</dt><dd>{description}{example && <span className="console-api-guide__call"><span className="console-api-guide__label">Example API call</span><code className="console-api-guide__example">{example}</code></span>}</dd></div>)}</dl></IntroDisclosure>;
   const [howOpen, setHowOpen] = useState(false);
   const howId = `${useId()}-how`;
   return <header className={`console-intro${intro?.compact ? " console-intro--compact" : ""}`} data-testid="console-intro">
-    <div className="console-intro__head"><h1 className="console-title" data-testid="console-heading">{typeof headingTitle === "string" ? <span>{headingTitle}</span> : headingTitle}</h1>{intro?.compact ? <div className="console-intro__links">{intro?.help && <a className="console-help" href={intro.help.href}>{intro.help.label}</a>}<button type="button" className="console-intro__how" aria-expanded={howOpen} aria-controls={howId} onClick={() => setHowOpen((open) => !open)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg><span>How it works</span></button></div> : intro?.help && <a className="console-help" href={intro.help.href}>{intro.help.label}</a>}</div>
+    <div className="console-intro__head"><h1 className="console-title" data-testid="console-heading">{typeof headingTitle === "string" ? <span>{headingTitle}</span> : headingTitle}</h1>{intro?.compact ? <div className="console-intro__links"><button type="button" className="console-intro__how" aria-expanded={howOpen} aria-controls={howId} onClick={() => setHowOpen((open) => !open)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg><span>How it works</span></button>{intro?.help && <a className="console-help" href={intro.help.href}>{intro.help.label}</a>}</div> : intro?.help && <a className="console-help" href={intro.help.href}>{intro.help.label}</a>}</div>
     <p className="console-summary">{summary}</p>
     {intro?.compact ? <><div className="console-intro__footer">{apiGuide}<span className="console-intro__hint">Start with a preset below, or type your own request.</span></div><div className="console-intro__journey" id={howId} hidden={!howOpen}>{journey}</div></> : <>{journey}{apiGuide}</>}
   </header>;
@@ -264,7 +264,7 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
   // The desktop grid divides its 2:3:2 columns into this independently sized
   // working row; a stacked phone still reserves the taller measured Chat too.
   const workspaceHeight = sizing.wide ? Math.max(rowHeight, chatFloor) : Math.max(stackedFloor, stackedChatHeight);
-  const diagram = useDiagramHeight(labId, { fitContent: Boolean(graph), resizeOnReset: true });
+  const diagram = useDiagramHeight(labId, { fitContent: Boolean(graph), resizeOnReset: intro?.resizeDiagramOnLabReset !== false });
   // Every advertised height is the actual canvas height; fitting owns readability at the 160px minimum.
   const [traceExpanded, setTraceExpanded] = useState(null);
   const [expanded, setExpanded] = useState(null); // { kind, id }

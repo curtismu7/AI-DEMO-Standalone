@@ -310,7 +310,7 @@ main.console-view:has(> .console-intro.console-intro--compact) [data-flow="conso
 main.console-view:has(> .console-intro.console-intro--compact) [data-flow="console"] .agentcol__body:has(.starters) > .agentcol__scroll { min-height: max-content; height: auto; }
 @media (max-width: 600px) {
   .console-intro--compact .console-intro__head { align-items: flex-start; gap: 2px 16px; }
-  .console-intro--compact .console-intro__links { flex-direction: column-reverse; align-items: flex-end; gap: 0; }
+  .console-intro--compact .console-intro__links { flex-direction: column; align-items: flex-end; gap: 0; }
   .console-intro--compact .console-intro__hint { display: none; }
   .console-intro--compact .console-intro__journey .console-journey { grid-template-columns: minmax(0, 1fr); }
 }

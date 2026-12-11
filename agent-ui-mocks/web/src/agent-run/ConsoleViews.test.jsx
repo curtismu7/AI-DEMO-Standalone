@@ -815,6 +815,7 @@ describe("Console route placement", () => {
     fixture({ intro: {
       compact: true,
       summary: "A concise promise.",
+      help: { href: "#why", label: "More about A2A" },
       steps: [{ label: "You ask", text: "Choose the request." }, { label: "Agents discover", text: "Find the specialist." }, { label: "Agents delegate", text: "Keep the whole chain." }, { label: "Gateway decides", text: "Check who is acting." }],
       apis: [{ term: "Agent Card", description: "Discovery is not authorization.", example: "GET https://specialist.example/.well-known/agent-card.json" }, { term: "Token exchange", description: "RFC 8693 preserves the actor chain." }],
     } });
@@ -824,6 +825,8 @@ describe("Console route placement", () => {
     expect(screen.getByText("Agents discover")).not.toBeVisible();
     expect(apis.closest("details").open).toBe(false);
     expect(apis).not.toHaveAttribute("aria-expanded");
+    const links = screen.getByRole("heading", { name: "Agent Console" }).parentElement.querySelector(".console-intro__links");
+    expect(Array.from(links.children).map((node) => node.textContent)).toEqual(["How it works", "More about A2A"]);
 
     fireEvent.click(steps);
     expect(steps).toHaveAttribute("aria-expanded", "true");
@@ -847,6 +850,19 @@ describe("Console route placement", () => {
     expect(apis.closest("details").open).toBe(false);
   });
 
+  test("compact teaching defaults only an omitted API guide, never an explicit empty one", () => {
+    fixture({ intro: { compact: true, apis: [] } });
+    const emptyGuide = screen.getByText("Understand the APIs").closest("details");
+    emptyGuide.open = true;
+    expect(emptyGuide.querySelector("dl").children).toHaveLength(0);
+    expect(emptyGuide).not.toHaveTextContent("The run’s API calls");
+    cleanup();
+    fixture();
+    const defaultGuide = screen.getByText("Understand the APIs").closest("details");
+    defaultGuide.open = true;
+    expect(defaultGuide).toHaveTextContent("The run’s API calls");
+  });
+
   test("compact teaching wins over a host's later desktop and phone introduction placement", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
     expect(css).toContain("main.console-view .console-intro.console-intro--compact { display: block; grid-template-areas: none;");
@@ -854,6 +870,8 @@ describe("Console route placement", () => {
     expect(css).toContain("main.console-view .console-intro--compact .console-summary { grid-area: auto;");
     expect(css).toContain(".console-intro--compact .console-intro__links { display: flex; align-items: center; gap: 24px;");
     expect(css).toContain(".console-intro--compact .console-intro__how { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px;");
+    expect(css).toContain(".console-intro--compact .console-intro__links { flex-direction: column; align-items: flex-end; gap: 0; }");
+    expect(css).not.toContain(".console-intro--compact .console-intro__links { flex-direction: column-reverse;");
     expect(css).toContain(".console-intro--compact .console-intro__journey[hidden] { display: none; }");
     expect(css).toContain("main.console-view > .console-intro.console-intro--compact { order: 3; }");
     expect(css).toContain("main.console-view:has(> .console-intro.console-intro--compact) > .console-grid { order: 1; }");
@@ -2058,6 +2076,17 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(succeeded).toHaveBeenCalledOnce();
     expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "160");
     expect(localStorage.getItem("agentRun.console-diagram-height:diagram-reset")).toBeNull();
+  });
+
+  test("a lab that retains its diagram preference opts out of the responsive Reset default", () => {
+    media.compact = false; media.phone = false;
+    fixture({ graph: { nodes: [], edges: [] }, intro: { compact: true, resizeDiagramOnLabReset: false } });
+    const height = screen.getByRole("separator", { name: "Diagram height" });
+    fireEvent.keyDown(height, { key: "End" });
+    expect(height).toHaveAttribute("aria-valuenow", "720");
+    fireEvent.click(screen.getByRole("button", { name: "Reset the lab" }));
+    expect(height).toHaveAttribute("aria-valuenow", "720");
+    expect(localStorage.getItem("agentRun.console-diagram-height:/console-test/")).toBe("720");
   });
 
   test("a synchronous Reset exception preserves the draft and saved diagram height without announcing success", async () => {
@@ -4298,4 +4327,3 @@ test("typing with no picked request preserves the controlled draft", async () =>
   fireEvent.input(input, { target: { value: "Write this request" } });
   await vi.waitFor(() => expect(input.value).toBe("Write this request"));
 });
-
