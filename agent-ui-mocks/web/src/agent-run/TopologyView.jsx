@@ -640,15 +640,15 @@ function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView
     const revealedHops = [h].filter((hop) => seenSet.has(hop.n));
     const repeated = groupHops?.length > 1;
     const shownHops = revealedHops.filter((hop) => !futureEdges || !supplied?.pending);
-    // Neutral supplied labels can describe the idle protocol graph. A matched
-    // operation becomes evidence only when that particular hop is revealed.
-    const pendingPlaceholder = Boolean(fitRoutes && futureEdges && !supplied?.pending && !String(h.n).startsWith("default-") && !shownHops.length && (hops.length || supplied?.evidenceOnly));
+    // An authored supplied caption stays a neutral description before reveal; it is
+    // neither a hidden numeric placeholder nor selection/recorded evidence.
+    const pendingPlaceholder = Boolean(fitRoutes && futureEdges && !supplied?.pending && !supplied?.authoredCaption && !String(h.n).startsWith("default-") && !shownHops.length && (hops.length || supplied?.evidenceOnly));
     const idleSupplied = supplied?.pending && !hops.length;
     const number = fitRoutes && shownHops.length ? h.n : undefined;
     const matchedSupplied = supplied && !supplied.pending && Boolean(supplied.evidenceHop);
-    // Only a genuinely unmatched route keeps its neutral authored caption after a run exists.
+    // An authored route retains its description before and after this hop is revealed.
     const caption = supplied?.authoredCaption ? consoleCaption({ caption: supplied.authoredCaption }) : shownHops.length ? consoleCaption(shownHops[0], shortHopLabels) : { full: "", short: "" };
-    const text = !hops.length && !(fitRoutes && supplied?.authoredCaption) ? "" : pendingPlaceholder ? "" : supplied?.pending ? caption.short : matchedSupplied && !shownHops.length ? "" : supplied && (!supplied.evidenceOnly || fitRoutes && shownHops.length) ? caption.short : !shownHops.length ? "" : fitRoutes ? consoleCaption(revealedHops[0] || h, shortHopLabels).short : `${h.n}. ${h.title}`;
+    const text = !hops.length && !(fitRoutes && supplied?.authoredCaption) ? "" : pendingPlaceholder ? "" : supplied?.authoredCaption ? caption.short : matchedSupplied && !shownHops.length ? "" : supplied && (!supplied.evidenceOnly || fitRoutes && shownHops.length) ? caption.short : !shownHops.length ? "" : fitRoutes ? consoleCaption(revealedHops[0] || h, shortHopLabels).short : `${h.n}. ${h.title}`;
     const fullText = shownHops.length || supplied?.pending && !pendingPlaceholder ? caption.full : pendingPlaceholder ? "" : text;
     const visualHop = shownHops.find((hop) => ["deny", "error"].includes(hop.verdict)) || shownHops.find((hop) => ["held", "obligation"].includes(hop.verdict)) || (shownHops.length ? shownHops[0] : { ...h, verdict: undefined });
     const sag = routes[k].sag;
@@ -686,7 +686,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView
             <Panel position="top-right" className="tp-reset-panel"><button type="button" className="tp-reset" onClick={resetPositions}>Reset positions</button></Panel>
           </>}
           {/* Console's single Fit/Reset pair sits beside its legend, outside React Flow's actor plane. */}
-          <EdgeLabels items={labels} pointFor={(box, handle) => String(handle).endsWith("loop") ? sidePoint(box, "t").map((value, i) => i === 0 ? box.x + box.w * (String(handle).startsWith("s-") ? 0.3 : 0.7) : value) : sidePoint(box, String(handle).split("-")[1])} fallback={fitRoutes ? CONSOLE_BOX : { w: 150, h: 56 }} onSelect={futureEdges ? pickIfRevealed : pick} />
+          <EdgeLabels items={labels} pointFor={(box, handle) => String(handle).endsWith("loop") ? sidePoint(box, "t").map((value, i) => i === 0 ? box.x + box.w * (String(handle).startsWith("s-") ? 0.3 : 0.7) : value) : sidePoint(box, String(handle).split("-")[1])} fallback={fitRoutes ? { w: CONSOLE_BOX.width, h: CONSOLE_BOX.height } : { w: 150, h: 56 }} onSelect={futureEdges ? pickIfRevealed : pick} />
           <FitOpen open={open} closePadding={FIT.padding} fitView={fitRoutes ? fit : undefined} />
           {fitRoutes && <ConsoleRouteFit graphKey={routeKey.current} fit={fit} remeasure={remeasure} nodeIds={nodeIds} />}
           {!fitRoutes && <EdgeMeasurement remeasure={remeasure} nodeIds={nodeIds} placed={placed} count={drawnForLayout.length} />}

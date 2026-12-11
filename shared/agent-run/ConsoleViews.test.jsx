@@ -1043,12 +1043,14 @@ describe("Console flow, details and adjustable working widths", () => {
     const f = fixtureRun({ hops: [...hops, returned], shown: [], live: { shown: [], done: false, playing: true } });
     cleanup();
     fixture({ graph, run: f });
-    expect(screen.getByTestId("dk-label-h1")).toHaveAttribute("data-label-placeholder", "true");
-    expect(screen.getByTestId("dk-label-h1")).toBeEmptyDOMElement();
-    expect(screen.getByTestId("dk-label-h1")).not.toHaveAttribute("title");
     for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
-      expect(screen.getByTestId(`dk-label-h${n}`)).toBeEmptyDOMElement();
-      expect(screen.getByTestId(`dk-label-h${n}`)).not.toHaveAttribute("title");
+      const label = screen.getByTestId(`dk-label-h${n}`);
+      // The authored description stays neutral while its numbered evidence is pending.
+      expect(label).toHaveTextContent(`Route ${n}`);
+      expect(label).toHaveAttribute("title", `Route ${n}`);
+      expect(label).toHaveAttribute("data-state", "pending");
+      expect(label).not.toHaveAttribute("data-label-placeholder");
+      expect(label).not.toHaveAttribute("data-label-number");
     }
   });
 
@@ -1390,14 +1392,28 @@ describe("Console flow, details and adjustable working widths", () => {
     const graph = { nodes: [{ id: "app", label: "The protocol app" }, { id: "as1", label: "Enterprise issuer" }], edges: calls.map((hop) => ({ id: `request-${hop.n}`, source: "app", target: "as1", label: `Static ${hop.n}`, sourceHandle: "s-l", targetHandle: "t-r", sag: 70 + hop.n })) };
     const f = fixture({ graph, run: fixtureRun({ hops: calls, shown: calls.slice(0, 2) }) });
     for (const n of [1,2]) expect(screen.getByTestId(`dk-label-request-${n}`)).toHaveTextContent(`Static ${n}`).toHaveAttribute("data-label-number",String(n));
-    expect(screen.getByTestId("dk-label-request-3")).toHaveAttribute("data-label-placeholder", "true").toBeEmptyDOMElement();
-    expect(screen.getByTestId("dk-label-request-3")).not.toHaveAttribute("title");
-    expect(screen.queryByText("Static 3")).not.toBeInTheDocument();
+    expect(screen.getByTestId("dk-label-request-3")).toHaveTextContent("Static 3").not.toHaveAttribute("data-label-number");
+    expect(screen.getByTestId("dk-label-request-3")).toHaveAttribute("title", "Static 3");
+    expect(screen.getByTestId("dk-label-request-3")).not.toHaveAttribute("data-label-placeholder");
+    fireEvent.click(screen.getByTestId("dk-label-request-3"));
+    expect(f.run.onSelect).not.toHaveBeenCalled();
     f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, shown: [calls[1]], live: { ...f.run.live, shown: [calls[1]] } }} />);
     expect(screen.getByTestId("dk-label-request-2")).toHaveTextContent("Static 2").toHaveAttribute("data-label-number","2");
-    expect(screen.getByTestId("dk-label-request-1")).toHaveAttribute("data-label-placeholder", "true");
+    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("Static 1").not.toHaveAttribute("data-label-number");
     f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, shown:calls, live: { ...f.run.live, shown:calls } }} />);
     expect(screen.getByTestId("dk-label-request-3")).toHaveTextContent("Static 3").toHaveAttribute("data-label-number","3");
+  });
+
+
+  test("an unlabelled supplied pending route invents neither a caption nor evidence", () => {
+    const call = { n: 1, from: "app", to: "as1", verdict: "ok", title: "Unrecorded request" };
+    const graph = { nodes: [{ id: "app" }, { id: "as1" }], edges: [{ id: "h1", source: "app", target: "as1" }] };
+    fixture({ graph, run: fixtureRun({ hops: [call], shown: [] }) });
+    // The real diagram kit omits empty labels from placement and the DOM.
+    expect(screen.queryByText("Unrecorded request")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("dk-label-h1")).toBeEmptyDOMElement();
+    expect(screen.getByTestId("dk-label-h1")).toHaveAttribute("data-label-placeholder", "true");
+    expect(screen.getByTestId("dk-label-h1")).not.toHaveAttribute("title");
   });
 
 
@@ -1406,13 +1422,13 @@ describe("Console flow, details and adjustable working widths", () => {
     const graph = { nodes: [{ id: "app" }, { id: "as1" }], edges: calls.map((hop) => ({ id: `h${hop.n}`, source: "app", target: "as1", label: `Static ${hop.n}`, sourceHandle: "s-l", targetHandle: "t-r", sag: 70 + hop.n })) };
     const f = fixture({ graph, run: fixtureRun({ hops: calls, shown: [calls[1]] }) });
     expect(screen.getByTestId("dk-label-h2")).toHaveTextContent("Static 2").toHaveAttribute("data-label-number","2");
-    expect(screen.getByTestId("dk-label-h1")).toHaveAttribute("data-label-placeholder", "true");
+    expect(screen.getByTestId("dk-label-h1")).toHaveTextContent("Static 1").not.toHaveAttribute("data-label-number");
     fireEvent.click(screen.getByTestId("dk-label-h2"));
     expect(f.run.onSelect).toHaveBeenCalledWith(2);
     f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, shown: calls.slice(0, 2), live: { ...f.run.live, shown: calls.slice(0, 2) } }} />);
     expect(screen.getByTestId("dk-label-h1")).toHaveTextContent("Static 1").toHaveAttribute("data-label-number", "1");
     expect(screen.getByTestId("console-edges").textContent).toContain("h1:s-l>t-r:71");
-    expect(screen.getByTestId("dk-label-h3")).toHaveAttribute("data-label-placeholder", "true");
+    expect(screen.getByTestId("dk-label-h3")).toHaveTextContent("Static 3").not.toHaveAttribute("data-label-number");
   });
 
 

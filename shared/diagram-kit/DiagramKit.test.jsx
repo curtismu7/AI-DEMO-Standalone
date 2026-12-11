@@ -44,6 +44,14 @@ describe("FitOpen", () => {
 });
 
 describe("EdgeLabels", () => {
+  it("uses each fallback dimension until React Flow has measured it", () => {
+    const fallback = { w: 190, h: 70 };
+    expect(Kit.boxGraphSize({ width: 200 }, fallback)).toEqual({ w: 200, h: 70 });
+    expect(Kit.boxGraphSize({ height: 80 }, fallback)).toEqual({ w: 190, h: 80 });
+    // A width-only store update previously produced NaN in this side's y coordinate.
+    const from = sidePoint({ x: 0, y: 220, ...Kit.boxGraphSize({ width: 200 }, fallback) }, "l");
+    expect(from).toEqual([0, 255, "left"]);
+  });
   it("draws one label per arrow that has text, in a layer above the boxes", () => {
     mount();
     for (const [id, text] of [["e0", "first"], ["e1", "second"], ["e2", "third"]]) { expect(label(id)).toHaveTextContent(text); expect(document.querySelector(".react-flow__viewport-portal").contains(label(id))).toBe(true); }

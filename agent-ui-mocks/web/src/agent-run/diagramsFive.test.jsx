@@ -3,17 +3,17 @@
 // see the props, the fits and when the layout lands.
 import fs from "node:fs";
 import path from "node:path";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const rf = vi.hoisted(() => ({ fit: [], last: null, viewport: { x: 0, y: 0, zoom: 1 } }));
+const rf = vi.hoisted(() => ({ fit: [], last: null, viewport: { x: 0, y: 0, zoom: 1 }, partialMeasurement: false, partialSeen: false }));
 vi.mock("@xyflow/react", async (load) => {
   const actual = await load();
   return {
     ...actual,
     useReactFlow: () => ({ ...actual.useReactFlow(), fitView: (opts) => { rf.fit.push(opts); return Promise.resolve(true); }, getViewport: () => rf.viewport, setViewport: (viewport) => { rf.viewport = viewport; return Promise.resolve(true); } }),
-    ReactFlow: (props) => { rf.last = props; return <actual.ReactFlow {...props} />; },
+    ReactFlow: (props) => { rf.last = props; return <actual.ReactFlow {...props} >{props.children}{rf.partialMeasurement && <MeasureOnlyWidth />}</actual.ReactFlow>; },
   };
 });
 const elk = vi.hoisted(() => ({ pending: [], calls: 0, fail: false }));
@@ -32,10 +32,25 @@ vi.mock("../diagram-kit/animation/ArrowAnimation.jsx", async (load) => {
   return { ...actual, default: (props) => { anim.last = props; return <actual.default {...props} />; } };
 });
 import { fireEvent, screen } from "@testing-library/react";
+import { useStore, useStoreApi } from "@xyflow/react";
 import TopologyView, { clearLayoutCache } from "./TopologyView";
 import FlowView, { useContainerFit } from "./FlowView";
 
 const H = (n, from, to, extra = {}) => ({ n, from, to, title: `Step ${n}`, kind: "call", verdict: "ok", mock: true, ...extra });
+function MeasureOnlyWidth() {
+  const store = useStoreApi();
+  const widthOnly = useStore((state) => state.nodeLookup.get("as1")?.measured?.width === 200 && state.nodeLookup.get("as1")?.measured?.height === undefined);
+  if (widthOnly) rf.partialSeen = true;
+  useEffect(() => {
+    if (widthOnly) return;
+    const next = new Map(store.getState().nodeLookup);
+    const internal = next.get("as1");
+    if (!internal) return;
+    next.set("as1", { ...internal, measured: { width: 200 } });
+    store.setState({ nodeLookup: next });
+  }, [store, widthOnly]);
+  return null;
+}
 const run = [H(1, "agent", "gateway"), H(2, "gateway", "authorize", { verdict: "held" }), H(3, "gateway", "mcp", { verdict: "deny" }), H(4, "gateway", "agent")];
 let phoneViewport = false;
 const motion = (reduce) => vi.stubGlobal("matchMedia", (q) => ({ matches: phoneViewport && /max-width:\s*(600|900)px/.test(q) || Boolean(reduce) && /reduce/.test(q), media: q, addEventListener() {}, removeEventListener() {} }));
@@ -44,7 +59,7 @@ const landElk = async () => { await flush(); const go = elk.pending.splice(0); g
 const pos = () => Object.fromEntries(rf.last.nodes.map((n) => [n.id, n.position]));
 const elkPlaced = () => Object.values(pos()).every((p) => p.x >= 1000);
 
-beforeEach(() => { clearLayoutCache(); rf.fit.length = 0; rf.last = null; rf.viewport = { x: 0, y: 0, zoom: 1 }; elk.pending.length = 0; elk.calls = 0; elk.fail = false; phoneViewport = false; motion(false); });
+beforeEach(() => { clearLayoutCache(); rf.fit.length = 0; rf.last = null; rf.viewport = { x: 0, y: 0, zoom: 1 }; rf.partialMeasurement = false; rf.partialSeen = false; elk.pending.length = 0; elk.calls = 0; elk.fail = false; phoneViewport = false; motion(false); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("Topology", () => {
@@ -159,6 +174,17 @@ describe("Topology", () => {
     expect(onGeometryChange).toHaveBeenLastCalledWith(196);
   });
 
+  it("keeps a Console label's route coordinates finite through the real kit's width-only measurement update", async () => {
+    const graph = { nodes: [{ id: "app", label: "Protocol app", x: 0, y: 0 }, { id: "as1", label: "Issuer", x: 240, y: 0 }], edges: [{ id: "request", source: "app", target: "as1", label: "Password grant", sourceHandle: "s-l", targetHandle: "t-r", sag: 77 }] };
+    rf.partialMeasurement = true;
+    render(<TopologyView graph={graph} hops={[]} shown={[]} futureEdges fitRoutes runKey="partial-measurement" />);
+    await waitFor(() => expect(rf.partialSeen).toBe(true));
+    const label = await screen.findByTestId("dk-label-request");
+    await waitFor(() => expect(label.style.transform).not.toMatch(/NaN|undefined/));
+    expect(label).toHaveTextContent("Password grant");
+    expect(label).not.toHaveAttribute("data-label-number");
+  });
+
   it("keeps authored supplied phone positions and edge identity through reveal and explicit Reset", async () => {
     phoneViewport = true;
     class MeasuredResize { constructor(callback) { this.callback = callback; } observe(element) { this.callback([{ target: element, contentRect: { width: 313, height: 360 } }]); } unobserve() {} disconnect() {} }
@@ -203,6 +229,10 @@ describe("Topology", () => {
     expect(rf.last.edges.map((edge) => edge.id)).toEqual(["request"]);
     expect(rf.last.edges[0]).toMatchObject({ sourceHandle: "s-l", targetHandle: "t-r", data: { sag: 77 }, className: expect.stringMatching(/tp-edge--future/) });
     await waitFor(() => expect(screen.queryByTestId("dk-label-request")).toHaveTextContent("Password grant"));
+    expect(screen.getByTestId("dk-label-request")).not.toHaveAttribute("data-label-placeholder");
+    expect(screen.getByTestId("dk-label-request")).not.toHaveAttribute("data-label-number");
+    expect(screen.getByTestId("dk-label-request")).toHaveAttribute("data-state", "pending");
+    expect(screen.getByTestId("dk-label-request").style.transform).not.toMatch(/NaN/);
     fireEvent.click(screen.getByTestId("dk-label-request"));
     expect(onSelect).not.toHaveBeenCalled();
     rendered.rerender(revealed);

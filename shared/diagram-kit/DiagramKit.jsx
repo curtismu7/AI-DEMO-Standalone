@@ -24,7 +24,9 @@ export function ArrowNoLabel({ id, sourceX, sourceY, targetX, targetY, sourcePos
 /* ---------------------------------------------------------------- the labels */
 
 // The boxes as React Flow measured them. (A lab's nodes are controlled, so the sizes are not on them: they are read from the store.)
-const boxesOf = (fallback) => (s) => [...s.nodeLookup.values()].map((n) => ({ id: n.id, x: n.internals.positionAbsolute.x, y: n.internals.positionAbsolute.y, w: n.measured?.width ?? fallback.w, h: n.measured?.height ?? fallback.h }));
+// React Flow can publish one measured dimension before the other; never put NaN into a handle point.
+export const boxGraphSize = (measured = {}, fallback) => ({ w: measured.width ?? fallback.w, h: measured.height ?? fallback.h });
+const boxesOf = (fallback) => (s) => [...s.nodeLookup.values()].map((n) => ({ id: n.id, x: n.internals.positionAbsolute.x, y: n.internals.positionAbsolute.y, ...boxGraphSize(n.measured, fallback) }));
 const sameBoxes = (a, b) => a.length === b.length && a.every((n, i) => n.id === b[i].id && n.x === b[i].x && n.y === b[i].y && n.w === b[i].w && n.h === b[i].h);
 // A ViewportPortal is scaled into the same transform as its nodes. Placement uses graph-space
 // boxes, so never feed its screen-space getBoundingClientRect dimensions into placeLabels.
