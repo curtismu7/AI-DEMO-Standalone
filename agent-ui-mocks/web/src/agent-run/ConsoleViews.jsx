@@ -109,9 +109,9 @@ function TraceEntry({ hop, hops, expanded, onExpand, onPop, JsonView, labId, exp
   );
 }
 
-function EvidencePanel({ name, collapsed, onToggle, children, className = "", height, placeholder = false }) {
+function EvidencePanel({ name, collapsed, onToggle, children, className = "", height, saved = false, placeholder = false }) {
   const bodyId = `console-panel-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
-  return <section className={`console-side console-collapsible${collapsed ? " console-collapsible--collapsed" : ""} ${className}`} aria-label={name} data-collapsed={collapsed ? "true" : "false"} data-placeholder={placeholder ? "true" : undefined} style={{ "--console-panel-height": `${height}px` }}>
+  return <section className={`console-side console-collapsible${collapsed ? " console-collapsible--collapsed" : ""} ${className}`} aria-label={name} data-collapsed={collapsed ? "true" : "false"} data-placeholder={placeholder ? "true" : undefined} data-saved-height={saved ? "true" : "false"} style={{ "--console-panel-height": `${height}px` }}>
     {children(collapsed, <button type="button" className="console-collapse" aria-expanded={!collapsed} aria-controls={collapsed ? undefined : bodyId} aria-label={`${collapsed ? "Expand" : "Collapse"} ${name}`} onClick={onToggle} title={`${collapsed ? "Expand" : "Collapse"} ${name}`}>{collapsed ? "+" : "−"}</button>, bodyId)}
   </section>;
 }
@@ -160,8 +160,9 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
   const traceHeight = useEvidenceHeight(labId, "Agent activity", traceCollapsed, 0, placeholder ? 96 : 200);
   const tokensHeight = useEvidenceHeight(labId, "Active Tokens", tokensCollapsed, 0, placeholder ? 96 : 200);
   const rowHeight = Math.max(traceCollapsed ? 44 : traceHeight.height, tokensCollapsed ? 44 : tokensHeight.height);
-  // Saved/larger evidence still takes its requested height. A positive bottom-fill
-  // measurement restores the main-scroll sizing fallback; small measurements retain the floor.
+  const savedHeight = Math.max(traceCollapsed || !traceHeight.saved ? 0 : traceHeight.height, tokensCollapsed || !tokensHeight.saved ? 0 : tokensHeight.height);
+  // Saved/larger evidence retains its requested height. A positive bottom-fill
+  // measurement controls the workspace below the nominal floors and above 900px; zero keeps their fallback.
   // Explicit placeholder content has its own complete-transcript desktop allowance.
   const short = useShortScreen();
   const chatFloor = agent ? (sizing.wide ? placeholder ? 322 : (short ? 300 : 340) : 200) : 44;
@@ -252,7 +253,11 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
   const stackedFloor = Math.max(chatFloor, Math.min(480, measuredStackedChat));
   // The desktop grid divides its 2:3:2 columns into this independently sized
   // working row; a stacked phone still reserves the taller measured Chat too.
-  const workspaceHeight = sizing.wide ? Math.max(rowHeight, chatFloor, fill) : Math.max(stackedFloor, stackedChatHeight);
+  // A positive viewport measurement owns the automatic fill, without the 900px
+  // manual-resize ceiling. Otherwise retain the installed 300/560px fallback;
+  // saved evidence and the measured Chat floor may still require a taller row.
+  const automaticFill = fill > 0;
+  const workspaceHeight = sizing.wide ? (automaticFill ? Math.max(fill, savedHeight) : Math.max(rowHeight, chatFloor)) : Math.max(stackedFloor, stackedChatHeight);
   const diagram = useDiagramHeight(labId, { fitContent: true, empty: !hasDiagram, compact: placeholder, resizeOnReset: true });
   // Every advertised height is the actual canvas height; fitting owns readability at the 160px minimum.
   const [traceExpanded, setTraceExpanded] = useState(null);
@@ -330,7 +335,7 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
         </div>
         <div className="console-diagram__resize" role="separator" tabIndex={0} aria-label="Diagram height" aria-orientation="horizontal" aria-valuemin={placeholder ? 120 : 160} aria-valuemax={720} aria-valuenow={diagram.height} aria-valuetext={`${diagram.height} pixel diagram height`} title="Drag or use arrow keys to resize; double-click for fitted height" onKeyDown={diagram.onKeyDown} onDoubleClick={diagram.onDoubleClick} onPointerDown={diagram.onPointerDown}><span aria-hidden="true" /></div>
       </section>
-      <section className="console-grid console-card" ref={(node) => { sizing.grid.current = node; chat.current = node; }} style={sizing.wide ? { gridTemplateColumns: sizing.template, "--console-columns": sizing.template, "--console-trace-column": sizing.evidenceColumn, "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px`, "--console-fill-height": `${Math.min(900, Math.max(workspaceHeight, fill))}px` } : { "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px`, "--console-chat-height": `${stackedChatHeight}px`, "--console-chat-floor": `${chatFloor}px` }} data-seven-tracks={sizing.wide ? "" : undefined} data-stacked={!sizing.wide ? "true" : undefined} aria-label="Agent run console">
+      <section className="console-grid console-card" ref={(node) => { sizing.grid.current = node; chat.current = node; }} style={sizing.wide ? { gridTemplateColumns: sizing.template, "--console-columns": sizing.template, "--console-trace-column": sizing.evidenceColumn, "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px`, "--console-fill-height": `${fill}px` } : { "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px`, "--console-chat-height": `${stackedChatHeight}px`, "--console-chat-floor": `${chatFloor}px` }} data-seven-tracks={sizing.wide ? "" : undefined} data-use-fill={sizing.wide && automaticFill ? "" : undefined} data-stacked={!sizing.wide ? "true" : undefined} aria-label="Agent run console">
         <section className="console-prompts console-side" aria-label="Preset prompts">
           <h2 className="console-label">Preset prompts</h2>
           {categories.length > 1 && <label className="console-category-select"><span className="console-label">Category</span><select aria-label="Category" value={category} onChange={(e) => setSelectedCategory(e.target.value)}>{categories.map((name) => <option value={name} key={name}>{name}</option>)}</select></label>}
@@ -352,7 +357,7 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
           <div className="console-chat__head"><h2 className="console-label">Chat</h2><span className="console-chat__hint">Send runs the message. Step reveals one entry.</span></div>
           {agent}
         </section>
-        <EvidencePanel name="Agent activity" placeholder={placeholder} className="console-trace" collapsed={traceCollapsed} onToggle={() => setTraceCollapsed((value) => !value)} height={traceHeight.height}>{(collapsed, toggle, bodyId) => <>
+        <EvidencePanel name="Agent activity" placeholder={placeholder} saved={traceHeight.saved} className="console-trace" collapsed={traceCollapsed} onToggle={() => setTraceCollapsed((value) => !value)} height={traceHeight.height}>{(collapsed, toggle, bodyId) => <>
           <h2 className="console-label"><span className="console-label__title">Agent activity</span>{toggle}</h2>
           {!collapsed && <div id={bodyId} className="console-panel-body">
             {placeholder ? <p className="console-empty" data-testid="console-placeholder">No content</p> : awaiting && !(evidenceUnavailable ? 0 : shown.length) ? waiting("Agent activity is on its way…") : evidenceUnavailable ? evidenceState("Reading the run’s evidence. Activity will appear when it is ready.") : !shown.length ? <p className="console-empty">No trace entries yet. The run’s own requests and responses appear here.</p> : (
@@ -362,7 +367,7 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
           <div {...traceHeight.handle}><span aria-hidden="true" /></div>
         </>}</EvidencePanel>
         {sizing.handles.evidence && <div {...sizing.handles.evidence}><span /></div>}
-        <EvidencePanel name="Active Tokens" placeholder={placeholder} className="console-tokens" collapsed={tokensCollapsed} onToggle={() => setTokensCollapsed((value) => !value)} height={tokensHeight.height}>{(collapsed, toggle, bodyId) => <>
+        <EvidencePanel name="Active Tokens" placeholder={placeholder} saved={tokensHeight.saved} className="console-tokens" collapsed={tokensCollapsed} onToggle={() => setTokensCollapsed((value) => !value)} height={tokensHeight.height}>{(collapsed, toggle, bodyId) => <>
           <h2 className="console-label"><span className="console-label__title">Token chain</span>{!placeholder && <><span className="console-count" aria-label={tokenCount == null ? "Active token count unavailable" : `${tokenCount} active tokens`}>{tokenCount ?? "—"}</span>{run?.mode === "mock" && <span>MOCK</span>}</>}{toggle}</h2>
           {!collapsed && <div id={bodyId} className="console-panel-body">
             {placeholder ? <p className="console-empty" data-testid="console-placeholder">No content</p> : awaiting && !tokenCount ? waiting("Token chain is on its way…") : evidenceUnavailable ? evidenceState("Reading run evidence. Active tokens will appear when they are ready.") : !tokenCount ? <p className="console-empty" data-testid="tokens-empty">{hops.length && run?.emptyTokens != null ? run.emptyTokens : (evidenceHops.length ? "No tokens in the revealed entries yet." : hops.length ? "No token is visible yet. Reveal a step that carries one." : "No token has been carried yet. Nothing is fabricated for an empty run.")}</p> : (
@@ -574,7 +579,7 @@ function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, a
   useEffect(() => () => host?.remove(), [host]);
   const slot = <AgentSlot />;
   const presetCancelRef = useRef(null);
-  const presetHost = useMemo(() => ({ request: presetRequest, resetPending, cancelPreset: (cancel) => { presetCancelRef.current = cancel; }, draftChanged: setComposerDraft, busy: busy || held }), [presetRequest, resetPending, busy, held]);
+  const presetHost = useMemo(() => ({ request: presetRequest, resetPending, resetStartOver: sharedStartOver, cancelPreset: (cancel) => { presetCancelRef.current = cancel; }, draftChanged: setComposerDraft, busy: busy || held }), [presetRequest, resetPending, sharedStartOver, busy, held]);
   const placedAgent = <div className={view === "console" ? "console-agent" : "console-agent--standard"} data-flow={view}>{agent}</div>;
   const auto = useAutoStory({ labId, site: story?.site || site, prompts, enabled: Boolean(story), overrides: story?.overrides,
     api: { view: view === "details" ? "details" : "site", setView: (next) => go(next === "details" ? "details" : "console"),

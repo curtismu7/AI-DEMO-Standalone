@@ -837,7 +837,9 @@ describe("Console route placement", () => {
 
   test("the workspace fill stretches the evidence columns without changing their resize baselines", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
-    expect(css).toContain('.console-grid[data-seven-tracks=""] { min-height: var(--console-fill-height, 0px); --console-panel-height: var(--console-row-height, 600px); }');
+    expect(css).toContain('.console-grid[data-seven-tracks=""][data-use-fill] > .console-collapsible[data-saved-height="false"]:not(.console-collapsible--collapsed) { height: var(--console-fill-height, var(--console-panel-height, 600px)); }');
+    const cssOrder = css.indexOf('.console-collapsible--collapsed > .console-height-resize');
+    expect(css.indexOf('[data-saved-height="false"]')).toBeGreaterThan(cssOrder);
     expect(css).toContain('.console-grid > .console-chat { height: 100%; }');
   });
 });
@@ -1376,7 +1378,9 @@ describe("Console flow, details and adjustable working widths", () => {
       const tokens = screen.getByRole("separator", { name: "Resize Active Tokens height" });
       const grid = document.querySelector(".console-grid");
       expect(grid.style.getPropertyValue("--console-row-height")).toBe("560px");
+      expect(grid.style.getPropertyValue("--console-workspace-height")).toBe("656px");
       expect(grid.style.getPropertyValue("--console-fill-height")).toBe("656px");
+      expect(screen.getByRole("region", { name: "Agent activity" })).toHaveAttribute("data-saved-height", "false");
       expect(trace).toHaveAttribute("aria-valuenow", "560");
       expect(tokens).toHaveAttribute("aria-valuenow", "560");
       fireEvent.keyDown(trace, { key: "ArrowUp" });
@@ -1386,6 +1390,61 @@ describe("Console flow, details and adjustable working widths", () => {
       expect(trace).toHaveAttribute("aria-valuenow", "560");
       expect(grid.style.getPropertyValue("--console-row-height")).toBe("560px");
       expect(grid.style.getPropertyValue("--console-fill-height")).toBe("656px");
+      expect(grid.style.getPropertyValue("--console-workspace-height")).toBe("656px");
+      expect(screen.getByRole("region", { name: "Agent activity" })).toHaveAttribute("data-saved-height", "false");
+      fireEvent.keyDown(trace, { key: "ArrowUp" });
+      expect(screen.getByRole("region", { name: "Agent activity" })).toHaveAttribute("data-saved-height", "true");
+      expect(grid.style.getPropertyValue("--console-workspace-height")).toBe("656px");
+    } finally {
+      Element.prototype.getBoundingClientRect = rect;
+      window.innerHeight = inner;
+    }
+  });
+
+  test.each([
+    { top: 800, viewport: 1000, expected: 156 },
+    { top: 100, viewport: 1100, expected: 956 },
+  ])("available-bottom fill is not clamped to the nominal evidence floor or manual-resize cap: %j", ({ top, viewport, expected }) => {
+    const rect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () { return this.classList?.contains("console-grid") ? { top, bottom: 400, left: 0, right: 1400, width: 1400, height: 400, x: 0, y: top, toJSON() {} } : rect.call(this); };
+    const inner = window.innerHeight;
+    window.innerHeight = viewport;
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1400);
+    try {
+      fixture();
+      act(() => window.dispatchEvent(new Event("resize")));
+      const grid = document.querySelector(".console-grid");
+      expect(grid.style.getPropertyValue("--console-fill-height")).toBe(`${expected}px`);
+      expect(grid.style.getPropertyValue("--console-workspace-height")).toBe(`${expected}px`);
+      expect(screen.getByRole("region", { name: "Agent activity" })).toHaveAttribute("data-saved-height", "false");
+      expect(screen.getByRole("separator", { name: "Resize Agent activity height" })).toHaveAttribute("aria-valuenow", "560");
+    } finally {
+      Element.prototype.getBoundingClientRect = rect;
+      window.innerHeight = inner;
+    }
+  });
+
+  test("a saved evidence height survives a shorter fill; a collapsed panel stays 44px", () => {
+    localStorage.setItem("agentRun.console-height:/console-test/:Agent activity", "700");
+    const rect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () { return this.classList?.contains("console-grid") ? { top: 700, bottom: 900, left: 0, right: 1400, width: 1400, height: 200, x: 0, y: 700, toJSON() {} } : rect.call(this); };
+    const inner = window.innerHeight;
+    window.innerHeight = 900;
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1400);
+    try {
+      fixture();
+      act(() => window.dispatchEvent(new Event("resize")));
+      const grid = document.querySelector(".console-grid");
+      expect(grid.style.getPropertyValue("--console-fill-height")).toBe("156px");
+      expect(grid.style.getPropertyValue("--console-workspace-height")).toBe("700px");
+      expect(screen.getByRole("region", { name: "Agent activity" })).toHaveAttribute("data-saved-height", "true");
+      const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
+      expect(css).toContain('.console-grid[data-seven-tracks=""] > .console-collapsible[data-saved-height="true"] { height: var(--console-panel-height, 600px); }');
+      fireEvent.click(screen.getByRole("button", { name: "Collapse Agent activity" }));
+      expect(grid).not.toHaveAttribute("data-use-fill");
+      expect(screen.getByRole("region", { name: "Agent activity" })).toHaveAttribute("data-collapsed", "true");
+      expect(css.indexOf('.console-grid > .console-collapsible.console-collapsible--collapsed')).toBeLessThan(css.indexOf('[data-saved-height="true"]'));
+      expect(css).toContain(':not(.console-collapsible--collapsed)');
     } finally {
       Element.prototype.getBoundingClientRect = rect;
       window.innerHeight = inner;

@@ -9,8 +9,8 @@ Keep the owner's approved Console proportions and make every unsaved desktop wor
 ## Acceptance criteria
 
 1. With no saved width, desktop tracks are `260px / minmax(300px, 0.8fr) / minmax(220px, 1.2fr) / minmax(220px, 0.8fr)`; the resulting flexible columns are exactly 2:3:2. Saved widths and the evidence split retain their existing precedence.
-2. With no saved height, a positive available-bottom measurement determines both evidence panels and the whole working row: `viewport height - document grid top - 44px`. A measured amount below the nominal short/tall minimum or above the 900px manual-resize limit still wins. An unavailable measurement retains the existing 300/420px fallback; stacked evidence remains 600px.
-3. Explicit saved evidence heights still win, including above 900px only for the automatic fill; pointer and keyboard resizing retain their existing 200–900px limits and double-click returns to the measured fill.
+2. With no saved height, a positive available-bottom measurement determines both evidence panels and the whole working row: `viewport height - document grid top - 44px`. A measured amount below the nominal short/tall minimum or above the 900px manual-resize limit still wins. An unavailable measurement retains the existing 300/560px short/tall fallback; stacked evidence remains 600px, and the saved ordinary evidence baseline remains 560px.
+3. Explicit saved evidence heights still win, with 900px as their manual-resize ceiling, not an automatic-fill ceiling; pointer and keyboard resizing retain their existing 200–900px limits and double-click returns to the measured fill.
 4. Diagram size, prompt/Send behavior, compact and stacked layouts, Console/Details continuity, run evidence and protocol behavior do not change. Shared and mock `agent-run` directories remain byte-identical with fresh hashes.
 5. Mock-only Chromium proof at 1600×1000 and 1440×900 covers fresh storage and old saved widths, a complete preset run, prompt/text readability, measured tracks and bottom positions. Inspect the screenshots, run complete mock tests/build and obtain an independent exact-diff review.
 

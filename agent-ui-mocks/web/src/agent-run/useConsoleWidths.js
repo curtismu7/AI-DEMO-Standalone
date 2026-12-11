@@ -300,8 +300,8 @@ export function useEvidenceHeight(labId, panel, collapsed, fill = 0, minimum = 2
     try { const value = Number(localStorage.getItem(key)); return value >= minimum && value <= 900 ? value : null; } catch { return null; }
   });
   const height = saved ?? initialHeight;
-  // Resize controls report and increment the agreed baseline. The CSS-only workspace
-  // fill can be taller, but must not turn the next ArrowDown into a larger jump.
+  // Resize controls report and increment the agreed baseline. A CSS-only workspace
+  // fill can be shorter or taller, but must not bias the next ArrowDown step.
   const stopDrag = useRef(() => {});
   useEffect(() => () => stopDrag.current(), []);
   const resize = useCallback((next) => {
@@ -338,7 +338,7 @@ export function useEvidenceHeight(labId, panel, collapsed, fill = 0, minimum = 2
       window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
     },
   };
-  return { height, handle };
+  return { height, saved: saved != null, handle };
 }
 
 export function useDiagramHeight(labId, { fitContent = false, empty = false, compact = false, resizeOnReset = false } = {}) {

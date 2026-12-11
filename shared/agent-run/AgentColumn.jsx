@@ -846,8 +846,10 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
     // terminal deny/Reset operation starts it stays single-flight to completion.
     // The accepted interaction also synchronously owns the follow-up event from
     // a pre-existing Start-over control, before its first await.
-    if (soBusy.current || resetInteraction.current === interaction) return;
-    if (interaction === null && (resetInteraction.current !== null || coordinatedReset.current !== null)) return;
+    // Null means the ordinary, unlabelled event—not an uninitialized ref. Only
+    // an identified duplicate is equal by interaction; busy still gates all IDs.
+    if (soBusy.current || (interaction !== null && resetInteraction.current === interaction)) return;
+    if (interaction === null && (resetInteraction.current !== null || coordinatedReset.current !== null) && consolePresetContext?.resetStartOver === true) return;
     coordinatedReset.current = interaction;
     queueMicrotask(() => { coordinatedReset.current = null; });
     resetInteraction.current = interaction;
