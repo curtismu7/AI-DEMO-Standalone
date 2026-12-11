@@ -1,5 +1,5 @@
 import PingSpinner from "./PingSpinner";
-import { Children, isValidElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Children, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ShellBar from "../top-menu/ShellBar.jsx";
 import { AgentHoldContext, AgentPresetContext, AgentResetContext, AgentSlotProvider, AgentSlot } from "./AgentSlot";
@@ -122,10 +122,21 @@ const DEFAULT_STEPS = [
   { label: "Checks happen", text: "Only the requests and policy decisions this run reports become evidence." },
   { label: "You inspect the run", text: "Activity, tokens and Show details reveal what was actually recorded." },
 ];
+function IntroDisclosure({ label, className = "", onSummaryKeyUp, children }) {
+  const id = `${useId()}-content`;
+  return <details className={className}><summary aria-controls={id} onKeyUp={onSummaryKeyUp}>{label}</summary><div id={id}>{children}</div></details>;
+}
+// Space activates on keyup, not the earlier duplicate keydown toggle. Cancel
+// its native action so the retained <details> control's native click fires once.
+const discloseWithSpace = (event) => {
+  if (event.key !== " " || event.repeat) return;
+  event.preventDefault();
+  event.currentTarget.click();
+};
 function ConsoleIntro({ intro }) {
   const { title: headingTitle = "Agent Console", summary = "Ask the agent a question, then inspect the recorded requests, responses and tokens." } = intro || {};
   const steps = Array.from({ length: 4 }, (_, i) => intro?.steps?.[i] || DEFAULT_STEPS[i]);
-  const apis = intro?.apis?.length ? intro.apis : [{ term: "The run’s API calls", description: "Choose a preset or send a message. The Activity panel shows the actual request and response for each recorded step; no example host is invented for this lab." }];
+  const apis = (intro?.compact ? Array.isArray(intro.apis) : intro?.apis?.length) ? intro.apis : [{ term: "The run’s API calls", description: "Choose a preset or send a message. The Activity panel shows the actual request and response for each recorded step; no example host is invented for this lab." }];
   const guidance=<>
     <ol className="console-journey" aria-label="How the agent works">{steps.map(({ label, text }, i) => <li key={`${label}:${i}`}><strong>{label}</strong><span>{text}</span></li>)}</ol>
     <dl>{apis.map(({ term, description, example }) => <div key={term}><dt>{term}</dt><dd>{description}{example && <span className="console-api-guide__call"><span className="console-api-guide__label">Example API call</span><code className="console-api-guide__example">{example}</code></span>}</dd></div>)}</dl>
@@ -137,11 +148,17 @@ function ConsoleIntro({ intro }) {
       <details className="console-api-guide"><summary>Understand the APIs</summary>{guidance}</details>
     </header>;
   }
-  return <header className="console-intro">
-    <div className="console-intro__head"><h1 className="console-title" data-testid="console-heading">{typeof headingTitle === "string" ? <span>{headingTitle}</span> : headingTitle}</h1>{intro?.help && <a className="console-help" href={intro.help.href}>{intro.help.label}</a>}</div>
+  // The combined promise disclosure and ordinary disclosure both stay native;
+  // only the separate A2A compact capsule delegates its Space keyup.
+  const journey = <ol className="console-journey" aria-label="How the agent works">{steps.map(({ label, text }, i) => <li key={`${label}:${i}`}><strong>{label}</strong><span>{text}</span></li>)}</ol>;
+  const apiGuide = <IntroDisclosure label="Understand the APIs" className="console-api-guide" onSummaryKeyUp={intro?.compact ? discloseWithSpace : undefined}><dl>{apis.map(({ term, description, example }) => <div key={term}><dt>{term}</dt><dd>{description}{example && <span className="console-api-guide__call"><span className="console-api-guide__label">Example API call</span><code className="console-api-guide__example">{example}</code></span>}</dd></div>)}</dl></IntroDisclosure>;
+  const [howOpen, setHowOpen] = useState(false);
+  const howId = `${useId()}-how`;
+  return <header className={`console-intro${intro?.compact ? " console-intro--compact" : ""}`} data-testid="console-intro">
+    <div className="console-intro__head"><h1 className="console-title" data-testid="console-heading">{typeof headingTitle === "string" ? <span>{headingTitle}</span> : headingTitle}</h1>{intro?.compact ? <div className="console-intro__links">{intro?.help && <a className="console-help" href={intro.help.href}>{intro.help.label}</a>}<button type="button" className="console-intro__how" aria-expanded={howOpen} aria-controls={howId} onClick={() => setHowOpen((open) => !open)}><span>How it works</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button></div> : intro?.help && <a className="console-help" href={intro.help.href}>{intro.help.label}</a>}</div>
     <p className="console-summary">{summary}</p>
-    <details className="console-api-guide"><summary>Understand the APIs</summary>{guidance}</details>
-  </header>;
+    {intro?.compact ? <><div className="console-intro__footer">{apiGuide}<span className="console-intro__hint">Start with a preset below, or type your own request.</span></div><div className="console-intro__journey" id={howId} hidden={!howOpen}>{journey}</div></> : <>{journey}{apiGuide}</>}
+   </header>;
 }
 
 // Reserve the actual composer and transcript content rather than clipping the idle greeting.
@@ -261,7 +278,7 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
   // The desktop grid divides its 2:3:2 columns into this independently sized
   // working row; a stacked phone still reserves the taller measured Chat too.
   const workspaceHeight = sizing.wide ? Math.max(rowHeight, chatFloor) : Math.max(stackedFloor, stackedChatHeight);
-  const diagram = useDiagramHeight(labId, { fitContent: Boolean(graph), resizeOnReset: true });
+  const diagram = useDiagramHeight(labId, { fitContent: Boolean(graph), resizeOnReset: intro?.resizeDiagramOnLabReset !== false });
   // Every advertised height is the actual canvas height; fitting owns readability at the 160px minimum.
   const [traceExpanded, setTraceExpanded] = useState(null);
   const [expanded, setExpanded] = useState(null); // { kind, id }
