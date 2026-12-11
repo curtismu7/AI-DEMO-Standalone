@@ -26,6 +26,7 @@ Reconcile canonical PR #1290 with current `main`, then PingAir PR #54 with its c
 - Real build/startup failure: preserve logs without secrets, roll back only through the existing compose/environment path, and report whether Real was interrupted.
 - Real mode becomes Mock: treat as an integration failure, not accept it as a successful deployment.
 - Duplicate sign-in/run, stale Continue, replay after Reset, orphaned popup, landmark collision, clipped Tokens, graph reflow, or loss of result evidence: fail focused verification and repair before completion claims.
+- Existing stacked-Chat coverage reproduces a long approval card squeezed into 44px behind the status and chapter controls, making both Approve and Deny unclickable. Keep the stacked dock bounded: its approval/panel rows must scroll to those controls without escaping their rows or causing horizontal overflow. Prove this regression fails first, retain the existing phone source/tests, and do not expand this into new phone-UI acceptance.
 
 ## Out of scope
 

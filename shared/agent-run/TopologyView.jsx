@@ -473,7 +473,8 @@ function Canvas({ hops, shown, decision, selected, onSelect, graph, actorAliases
   const hasSuppliedPositions = g.nodes.some((n) => n.x != null && n.y != null);
   const elkKey = `${g.nodes.map((n) => n.id).join("\0")}|${pairsOf(g.edges).map((e) => `${e.source}>${e.target}`).join(" ")}`;
   const placeAll = () => {
-    const auto = fitRoutes ? compactConsoleLayout(g.nodes.map((n) => n.id), compact, phone, poppyFlow, canvasRoot.current?.clientWidth, shortHopLabels) : LAYOUTS.get(elkKey) || layout(g.nodes.map((n) => n.id));
+    // Use the observed state: one commit owns both the width and new grid.
+    const auto = fitRoutes ? compactConsoleLayout(g.nodes.map((n) => n.id), compact, phone, poppyFlow, canvasWidth, shortHopLabels) : LAYOUTS.get(elkKey) || layout(g.nodes.map((n) => n.id));
     return Object.fromEntries(g.nodes.map((n) => [n.id, n.x != null && n.y != null ? { x: n.x, y: n.y } : auto[n.id]]));
   };
   const positions = useMemo(placeAll, [g, compact, phone, poppyFlow, canvasWidth]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -504,8 +505,10 @@ function Canvas({ hops, shown, decision, selected, onSelect, graph, actorAliases
   }, [onFlowNodesChange]);
   // Selection/passports keep controlled positions. A new cast or an arriving measured width recomputes
   // only automatic geometry; TopologyView remounts this canvas when EvidenceColumn's runKey changes.
-  const nodePositionsKey = initialNodes.map((node) => `${node.id}:${node.position.x}:${node.position.y}`).join("\0");
   const castKey = useRef(layoutKey);
+  // The automatic coordinate key, not the externally dragged live positions,
+  // decides when React Flow needs its next layout transaction.
+  const automaticPositionsKey = initialNodes.map((node) => `${node.id}:${node.position.x}:${node.position.y}`).join("\0");
   useLayoutEffect(() => {
     // Reconcile controlled React Flow state after this render, never in a
     // replayable render-phase updater. Capture the actors dragged at this
@@ -517,7 +520,7 @@ function Canvas({ hops, shown, decision, selected, onSelect, graph, actorAliases
       const live = Object.fromEntries(current.map((node) => [node.id, node.position]));
       return initialNodes.map((node) => !castChanged && preserved.has(node.id) && live[node.id] ? { ...node, position: live[node.id] } : node);
     });
-  }, [nodePositionsKey]); // eslint-disable-line react-hooks/exhaustive-deps -- one reconciliation per measured actor grid/cast
+  }, [layoutKey, automaticPositionsKey]); // eslint-disable-line react-hooks/exhaustive-deps -- one reconciliation per measured actor grid/cast
   // Auto-layout once per cast: the run's own arrows decide where each box goes.
   const { fitView: fitNodes } = useReactFlow();
   const fitView = fitRoutes ? fit : fitNodes;

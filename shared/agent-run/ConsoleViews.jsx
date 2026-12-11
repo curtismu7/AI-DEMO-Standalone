@@ -166,7 +166,9 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
   const [traceCollapsed, setTraceCollapsed] = useState(false);
   const [tokensCollapsed, setTokensCollapsed] = useState(false);
   const sizing = useConsoleWidths(labId, { traceCollapsed, tokensCollapsed });
-  const fill = useFillHeight(sizing.grid, sizing.wide && !traceCollapsed && !tokensCollapsed);
+  // The page-bottom measurement remains valid while either evidence panel is
+  // expanded. Collapsing one must not resize its sibling or the Chat workspace.
+  const fill = useFillHeight(sizing.grid, sizing.wide && !(traceCollapsed && tokensCollapsed));
   const traceHeight = useEvidenceHeight(labId, "Agent activity", traceCollapsed, 0, placeholder ? 96 : 200);
   const tokensHeight = useEvidenceHeight(labId, "Active Tokens", tokensCollapsed, 0, placeholder ? 96 : 200);
   const rowHeight = Math.max(traceCollapsed ? 44 : traceHeight.height, tokensCollapsed ? 44 : tokensHeight.height);
@@ -268,7 +270,7 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
   // saved evidence and the measured Chat floor may still require a taller row.
   const automaticFill = fill > 0;
   const bothCollapsed = traceCollapsed && tokensCollapsed;
-  const workspaceHeight = sizing.wide ? (bothCollapsed ? rowHeight : (automaticFill ? Math.max(fill, savedHeight) : Math.max(rowHeight, chatFloor))) : Math.max(stackedFloor, stackedChatHeight);
+  const workspaceHeight = sizing.wide ? (bothCollapsed ? 44 : (automaticFill ? Math.max(fill, savedHeight) : Math.max(rowHeight, chatFloor))) : Math.max(stackedFloor, stackedChatHeight);
   const diagram = useDiagramHeight(labId, { fitContent: true, empty: !hasDiagram, compact: placeholder, resizeOnReset: true });
   // Every advertised height is the actual canvas height; fitting owns readability at the 160px minimum.
   const [traceExpanded, setTraceExpanded] = useState(null);

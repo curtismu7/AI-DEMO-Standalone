@@ -1388,22 +1388,40 @@ describe("Console flow, details and adjustable working widths", () => {
   });
 
   test("automatic actors follow a new measured grid, but a visitor's dragged actor stays put", () => {
-    let resize;
-    vi.stubGlobal("ResizeObserver", class { constructor(callback) { resize = callback; } observe() {} disconnect() {} });
-    const flow = [{ n: 1, from: "browser", to: "agent", verdict: "ok", title: "Ask" }, { n: 2, from: "agent", to: "idp", verdict: "ok", title: "Token" }];
+    media.compact = true;
+    media.phone = false;
+    const canvasObservers = new Set();
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback) { this.callback = callback; this.elements = new Set(); }
+      observe(element) {
+        this.elements.add(element);
+        if (element.dataset?.testid === "topology-canvas") canvasObservers.add(this);
+      }
+      disconnect() { this.elements.clear(); canvasObservers.delete(this); }
+    });
+    const resize = () => {
+      for (const observer of canvasObservers) observer.callback([...observer.elements].map((target) => ({ target, contentRect: { width: target.clientWidth, height: target.clientHeight } })));
+    };
+    let measuredWidth = 380;
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.dataset?.testid === "topology-canvas" ? measuredWidth : 0; });
+    const flow = [
+      { n: 1, from: "browser", to: "agent", verdict: "ok", title: "Ask" },
+      { n: 2, from: "agent", to: "idp", verdict: "ok", title: "Sign in" },
+      { n: 3, from: "idp", to: "mcp", verdict: "ok", title: "Tool" },
+      { n: 4, from: "mcp", to: "api", verdict: "ok", title: "Resource" },
+    ];
     fixture({ run: fixtureRun({ hops: flow, shown: flow }) });
-    expect(screen.getByTestId("console-nodes")).toHaveTextContent("agent:240,0");
-    expect(resize).toBeTypeOf("function");
-    const canvas = screen.getByTestId("topology-canvas");
-    Object.defineProperty(canvas, "clientWidth", { configurable: true, value: 400 });
+    expect(screen.getByTestId("console-nodes")).toHaveTextContent("idp:170,60");
+    expect(canvasObservers.size).toBe(1);
+    measuredWidth = 303;
     act(() => resize());
-    expect(screen.getByTestId("console-nodes")).not.toHaveTextContent("agent:240,0");
+    expect(screen.getByTestId("console-nodes")).toHaveTextContent("idp:153,60");
     // A visitor's drag retains its arrangement through later automatic reflows.
     fireEvent.doubleClick(screen.getByTestId("console-topology-mock"));
-    Object.defineProperty(canvas, "clientWidth", { configurable: true, value: 700 });
+    measuredWidth = 400;
     act(() => resize());
     expect(screen.getByTestId("console-nodes")).toHaveTextContent("agent:311,77");
-    expect(screen.getByTestId("console-nodes")).toHaveTextContent("idp:480,0");
+    expect(screen.getByTestId("console-nodes")).toHaveTextContent("idp:170,60");
   });
 
   test("committed label measurements grow or shrink without replacing actor geometry", () => {
@@ -1469,7 +1487,7 @@ describe("Console flow, details and adjustable working widths", () => {
     Element.prototype.getBoundingClientRect = function () { return this.classList?.contains("console-grid") ? { top, bottom: 400, left: 0, right: 1400, width: 1400, height: 400, x: 0, y: top, toJSON() {} } : rect.call(this); };
     const inner = window.innerHeight;
     window.innerHeight = viewport;
-    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1400);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.dataset?.testid === "topology-canvas" ? 0 : 1400; });
     try {
       fixture();
       act(() => window.dispatchEvent(new Event("resize")));
@@ -1501,7 +1519,10 @@ describe("Console flow, details and adjustable working widths", () => {
       const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
       expect(css).toContain('.console-grid[data-seven-tracks=""] > .console-collapsible[data-saved-height="true"]:not(.console-collapsible--collapsed) { height: var(--console-panel-height, 600px); }');
       fireEvent.click(screen.getByRole("button", { name: "Collapse Agent activity" }));
-      expect(grid).not.toHaveAttribute("data-use-fill");
+      expect(grid.style.getPropertyValue("--console-fill-height")).toBe("156px");
+      expect(grid.style.getPropertyValue("--console-workspace-height")).toBe("156px");
+      expect(screen.getByRole("region", { name: "Active Tokens" })).toHaveAttribute("data-saved-height", "false");
+      expect(grid).toHaveAttribute("data-use-fill");
       expect(screen.getByRole("region", { name: "Agent activity" })).toHaveAttribute("data-collapsed", "true");
       expect(css.indexOf('.console-grid > .console-collapsible.console-collapsible--collapsed')).toBeLessThan(css.indexOf('[data-saved-height="true"]'));
       expect(css).toContain(':not(.console-collapsible--collapsed)');
@@ -1649,6 +1670,20 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(screen.getByRole("region", { name: "Agent activity" })).toHaveAttribute("data-collapsed", "true");
     expect(screen.getByRole("button", { name: "Expand Agent activity" })).toBeInTheDocument();
     for (const name of ["Chat", "Agent activity", "Active Tokens"]) expect(screen.getByRole("region", { name })).toBeInTheDocument();
+  });
+
+  test("a long stacked approval scrolls inside its own bounded dock row", () => {
+    // Chromium covers the real pointer hit: JSDOM cannot expose a 44px row with
+    // overflowing approval text hiding its controls. Keep the geometry contract.
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "console.css"), "utf8");
+    const start = css.indexOf('.console-grid[data-stacked="true"] [data-flow="console"] .agentcol__dock {');
+    const dock = css.slice(start, css.indexOf(".agentcol__now", start));
+    expect(dock).toContain("grid-template-rows: none");
+    expect(dock).toContain("grid-auto-rows: minmax(44px, max-content)");
+    expect(dock).toContain("scrollbar-gutter: stable");
+    expect(dock).toContain("max-height: var(--console-dock-height, none)");
+    expect(dock).toContain("overflow-y: auto");
+    expect(dock).toMatch(/\.agentcol__beat, \.console-grid\[data-stacked="true"\] \[data-flow="console"\] \.agentcol__panel \{[^}]*min-height: 44px; max-height: 160px; overflow-y: auto;/);
   });
 
   test.each([1024, 1030, 1035, 1036])("an unsaved %ipx row keeps rightward keyboard and pointer resizing directional at the boundary", async (width) => {
@@ -1911,12 +1946,24 @@ describe("Console flow, details and adjustable working widths", () => {
   });
 
   test("Activity and Active tokens resize vertically by keyboard and pointer, persist separately and collapse safely", () => {
+    let measureWidth;
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback) { this.callback = callback; this.elements = new Set(); }
+      observe(element) {
+        this.elements.add(element);
+        if (element.classList.contains("console-grid")) measureWidth = () => this.callback([{ target: element, contentRect: { width: element.clientWidth } }]);
+      }
+      disconnect() { this.elements.clear(); }
+    });
     localStorage.setItem("agentRun.console-height:/console-test/:Agent activity", "500");
     localStorage.setItem("agentRun.console-height:/console-test/:Active Tokens", "500");
     const f = fixture();
     const grid = document.querySelector(".console-grid");
     Object.defineProperty(grid, "clientWidth", { configurable: true, value: 1180 });
-    act(() => window.dispatchEvent(new Event("resize")));
+    // Deliver this grid's own border-box measurement to its observer.
+    const gridRect = grid.getBoundingClientRect.bind(grid);
+    grid.getBoundingClientRect = () => ({ ...gridRect(), width: 1180 });
+    act(() => measureWidth());
     const trace = screen.getByRole("separator", { name: "Resize Agent activity height" });
     const tokens = screen.getByRole("separator", { name: "Resize Active Tokens height" });
     expect(trace).toHaveAttribute("aria-valuenow", "500");
@@ -2018,14 +2065,15 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(scroll).toMatch(/min-height:\s*96px/);
     expect(dock).toMatch(/display:\s*grid/);
     expect(dock).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/);
-    expect(dock).toMatch(/grid-template-rows:\s*minmax\(0, auto\)/);
+    expect(dock).toMatch(/grid-template-rows:\s*none/);
+    expect(dock).toMatch(/grid-auto-rows:\s*minmax\(44px, max-content\)/);
     expect(dock).toMatch(/max-height:\s*var\(--console-dock-height, none\)/);
     expect(dock).toMatch(/overflow-y:\s*auto/);
     expect(dock).toMatch(/overscroll-behavior:\s*contain/);
     expect(beat).toMatch(/flex:\s*0 1 auto/);
     expect(beat).toMatch(/min-width:\s*0/);
     expect(beat).toMatch(/min-height:\s*44px/);
-    expect(beat).toMatch(/max-height:\s*none/);
+    expect(beat).toMatch(/max-height:\s*160px/);
     expect(beat).toMatch(/overflow-y:\s*auto/);
     expect(compose).toMatch(/flex-shrink:\s*0/);
     const host = compact.match(/\.console-grid\[data-stacked="true"\] \.console-view \[data-flow="console"\] \.agentcol \{([^}]*)\}/)?.[1] || "";
