@@ -708,6 +708,7 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
   };
 
   const start = !turns.length;
+  const starterDescriptor = !starter || (Object.getPrototypeOf(Object(starter)) === Object.prototype && !isValidElement(starter) && starter.$$typeof !== Symbol.for("react.portal"));
   const used = historyOf(composer, turns);
   const promptsBusy = (composer && composer.kind !== "run" ? busyOf(composer, turns) || Boolean(beat) : Boolean(beat)) || Boolean(modalWhy) || Boolean(evidenceHold);
   const place = pl?.place || "dock";
@@ -756,25 +757,22 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
       {/* The Now line shares the dock with the approval, prompts and composer, so the chat never ends under them. */}
       <div className="agentcol__body">
         <div className="agentcol__scroll" ref={box} role="region" aria-label="Conversation, scrollable" tabIndex={0} onScroll={onScroll} data-testid="conversation">
-          {start ? (
-            !starter || (Object.getPrototypeOf(Object(starter)) === Object.prototype && !isValidElement(starter) && starter.$$typeof !== Symbol.for("react.portal")) ? (
-              <div className="starters" data-testid="starters">
-                <Mark big />
-                <h2 className="starters__title"><span className="step-num" aria-hidden="true">1</span>{starter?.greeting === false ? starter.title : STARTUP_GREETING}</h2>
-                {starter?.blurb && <p className="ev-muted">{starter.blurb}</p>}
-              </div>
-            ) : starter
-          ) : (
-            <ol className="turns" aria-label="Conversation" aria-live="polite" aria-relevant="additions" data-testid="turns">
-              {turns.map((t, index) => {
-                // Kit round 6 (item 11): the column owns the working state. The newest turn works while its run is pending or still being revealed.
-                const newest = index === turns.length - 1;
-                const thinking = Boolean(t && t.working) || (newest && Boolean(live?.playing));
-                if (!renderTurn) return <DefaultTurn key={t.id} t={t} newest={newest} showSteps={showSteps} thinking={thinking} consumer={consumer} />;
-                return renderTurn(t, { showSteps, thinking, stepsNode: stepsNodeOf(t.steps, showSteps, consumer), mark: <Mark working={thinking} />, consumer });
-              })}
-            </ol>
-          )}
+          {start && (starterDescriptor ? (
+            <div className="starters" data-testid="starters">
+              <Mark big />
+              <h2 className="starters__title"><span className="step-num" aria-hidden="true">1</span>{starter?.greeting === false ? starter.title : STARTUP_GREETING}</h2>
+              {starter?.blurb && <p className="ev-muted">{starter.blurb}</p>}
+            </div>
+          ) : starter)}
+          <ol className="turns" aria-label="Conversation" aria-live="polite" aria-relevant="additions" data-testid="turns">
+            {turns.map((t, index) => {
+              // Kit round 6 (item 11): the column owns the working state. The newest turn works while its run is pending or still being revealed.
+              const newest = index === turns.length - 1;
+              const thinking = Boolean(t && t.working) || (newest && Boolean(live?.playing));
+              if (!renderTurn) return <DefaultTurn key={t.id} t={t} newest={newest} showSteps={showSteps} thinking={thinking} consumer={consumer} />;
+              return renderTurn(t, { showSteps, thinking, stepsNode: stepsNodeOf(t.steps, showSteps, consumer), mark: <Mark working={thinking} />, consumer });
+            })}
+          </ol>
         </div>
       </div>
       {/* the foot (chips or the lab's note), the picker and the composer sit in one dock, pinned to the window's bottom edge on the tall column, so none can cover another */}

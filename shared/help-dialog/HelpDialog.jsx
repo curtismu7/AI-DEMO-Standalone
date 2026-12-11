@@ -3,7 +3,7 @@
 // never edit a lab's copy.
 import FloatingDialog from "../floating-dialog/FloatingDialog";
 
-export default function HelpDialog({ isOpen, onClose, sections = [], docsUrl = null, title = "Help", storageKey = "help-dialog" }) {
+export default function HelpDialog({ isOpen, onClose, sections = [], docsUrl = null, title = "Help", storageKey = "help-dialog", children = null }) {
   return (
     <FloatingDialog
       isOpen={isOpen}
@@ -23,6 +23,7 @@ export default function HelpDialog({ isOpen, onClose, sections = [], docsUrl = n
       }
       testId="help-dialog"
     >
+      {children}
       {sections.length === 0 ? (
         <p className="note">No help topics yet.</p>
       ) : (

@@ -63,7 +63,7 @@ describe("AgentColumn", () => {
     const { rerender } = render(<AgentColumn agent={agent} turns={[]} />);
     expect(screen.getByTestId("starters")).toHaveTextContent(STARTUP_GREETING);
     expect(screen.getByTestId("conversation")).toHaveTextContent(STARTUP_GREETING);
-    expect(screen.queryByTestId("turns")).toBeNull();
+    expect(screen.getByTestId("turns")).toBeEmptyDOMElement();
     rerender(<AgentColumn agent={agent} starter={{ blurb: "Retain this task-specific explanation." }} turns={[]} />);
     expect(screen.getByRole("heading", { name: STARTUP_GREETING, exact: true })).toBeVisible();
     expect(screen.getByTestId("starters")).toHaveTextContent("Retain this task-specific explanation.");

@@ -141,28 +141,39 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     expect(screen.getByTestId("starters")).toHaveTextContent("Keep this educational explanation.");
   });
 
-  test("Console opens first, query overrides it, and the last view is remembered per lab", () => {
+  test("Console opens first, explicit routes win, and storage never selects the initial view", () => {
     expect(startConsoleViewOf("/console-test/", undefined, "")).toBe("console");
     expect(startConsoleViewOf("/console-test/", undefined, "?details=1")).toBe("details");
     expect(startConsoleViewOf("/console-test/", undefined, "?story=1")).toBe("details");
-    expect(startConsoleViewOf("/console-test/", undefined, "?story=1", true)).toBe("console");
+    expect(startConsoleViewOf("/console-test/", undefined, "?story=1", "", true)).toBe("console");
     expect(startConsoleViewOf("/console-test/", undefined, "?story=0")).toBe("console");
     for (const search of ["?classic=1", "?full=1", "?consumer=1", "?site=1"]) expect(startConsoleViewOf("/console-test/", undefined, search)).toBe("console");
     sessionStorage.setItem("agentRun.console:/console-test/", "details");
     expect(startConsoleViewOf("/other-lab/", undefined, "")).toBe("console");
-    expect(startConsoleViewOf("/console-test/", undefined, "")).toBe("details");
+    expect(startConsoleViewOf("/console-test/", undefined, "", "#console")).toBe("console");
+    expect(startConsoleViewOf("/console-test/", undefined, "", "#diagram")).toBe("details");
+    expect(startConsoleViewOf("/console-test/", undefined, "?details=1", "#console")).toBe("console");
+    expect(startConsoleViewOf("/console-test/", undefined, "?classic=1", "#diagram")).toBe("details");
+    expect(startConsoleViewOf("/console-test/", undefined, "")).toBe("console");
     for (const env of ["classic", "full", "consumer", "site"]) {
       expect(startConsoleViewOf(`/query-${env}/`, env, "?details")).toBe("details");
       expect(startConsoleViewOf(`/story-${env}/`, env, "?story=1")).toBe("details");
-      expect(startConsoleViewOf(`/story-${env}/`, env, "?story=1", true)).toBe("console");
+      expect(startConsoleViewOf(`/story-${env}/`, env, "?story=1", "", true)).toBe("console");
       expect(startConsoleViewOf(`/console-${env}/`, "details", `?${env}`)).toBe("console");
       sessionStorage.setItem(`agentRun.console:/saved-${env}/`, "details");
-      expect(startConsoleViewOf(`/saved-${env}/`, env, "")).toBe("details");
+      expect(startConsoleViewOf(`/saved-${env}/`, env, "")).toBe("console");
     }
     sessionStorage.clear();
     expect(startConsoleViewOf("/console-test/", "classic", "")).toBe("console");
     sessionStorage.setItem("agentRun.console:/console-test/", "classic");
     expect(startConsoleViewOf("/console-test/", undefined, "")).toBe("console");
+  });
+
+  test("an explicit initial destination wins and an unknown destination is rejected", () => {
+    const explicit = render(<ConsoleViews labId="/mapped-handoff/" initialView="details" prompts={[]} agent={<Agent turns={[]} />} details={<main data-testid="mapped-gate">Mapped Gate</main>} run={{ hops: [], shown: [] }} />);
+    expect(explicit.getByTestId("mapped-gate")).toBeTruthy();
+    explicit.unmount();
+    expect(() => render(<ConsoleViews labId="/invalid-start/" initialView="unknown" prompts={[]} agent={<Agent turns={[]} />} run={{ hops: [], shown: [] }} />)).toThrow("Unknown initial Console view");
   });
 
   test("development StrictMode keeps the one portal host attached and removes it on real unmount", () => {

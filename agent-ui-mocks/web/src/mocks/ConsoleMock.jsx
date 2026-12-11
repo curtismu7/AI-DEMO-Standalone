@@ -60,13 +60,13 @@ const INTRO = {
 };
 const replyOf = (hops, answer) => ({ text: answer, outcome: hops.some((h) => h.verdict === "deny" || h.verdict === "error") ? "DENY" : hops.some((h) => h.verdict === "held") ? "HOLD" : "PERMIT" });
 
-export default function ConsoleMock({ externalHeader = false, stress = false }) {
+export default function ConsoleMock({ externalHeader = false, stress = false, initialView = null, initialTurns = [] }) {
   const [headerExtra, setHeaderExtra] = useState(null);
   const [consoleView, setConsoleView] = useState("console");
   const [story, setStory] = useState("demo");
   const onViewChange = useCallback((view, extra) => { setConsoleView(view); setHeaderExtra(extra); }, []);
   const live = useRun();
-  const [turns, setTurns] = useState([]);
+  const [turns, setTurns] = useState(initialTurns);
   const [approval, setApproval] = useState(stress ? "pending" : null);
   const [decision, setDecision] = useState(null);
   const [history, setHistory] = useState([]);
@@ -122,7 +122,7 @@ export default function ConsoleMock({ externalHeader = false, stress = false }) 
   return <>
     {externalHeader && <ShellBar {...shellBar} demoStory={consoleView === "details" ? shellBar.demoStory : undefined}
       extra={{ node: <>{labExtra.node}{headerExtra?.node}</>, sheet: <>{labExtra.sheet}{headerExtra?.sheet}</> }} />}
-    <ConsoleViews labId="agent-ui-mocks-console" prompts={PROMPTS} usedPrompts={history} busy={busy} graph={INITIAL_GRAPH}
+    <ConsoleViews labId="agent-ui-mocks-console" initialView={initialView} prompts={PROMPTS} usedPrompts={history} busy={busy} graph={INITIAL_GRAPH}
       externalHeader={externalHeader} onViewChange={onViewChange}
       shellBar={shellBar} run={{ ...liveControl, onSelect: live.setSelected, JsonView: Json, mode, runKey: live.runKey, decision: reply && { outcome: reply.outcome, text: reply.outcome === "PERMIT" ? "The delegated token carried the right scope; the gateway passed; the policy permitted at call time." : "The gateway refused the tool call. Nothing reached the banking tool." } }} intro={INTRO} agent={agent}
       layoutProps={{ onStartOver: reset, evidence }} details={(slot) => <main id="main" className="agent-mock-main">{slot}</main>} />

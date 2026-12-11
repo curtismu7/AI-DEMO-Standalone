@@ -36,6 +36,30 @@ vi.mock("./useRun.js", async () => {
 const preset = () => screen.getByTestId("console-prompt-bal");
 const sent = () => screen.queryAllByText("Show Alex's account balance", { selector: ".turn__said" });
 
+describe("standard Console startup", () => {
+  beforeEach(() => { sessionStorage.clear(); localStorage.clear(); window.history.replaceState(null, "", "/"); });
+  afterEach(cleanup);
+
+  test("bare load and stored Details still open the populated Console with the exact greeting and no implicit run", () => {
+    sessionStorage.setItem("agentRun.console:agent-ui-mocks-console", JSON.stringify("details"));
+    render(<ConsoleMock />);
+    expect(screen.getByTestId("console-view")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Welcome to Ping Air Agent, how can I help?", exact: true })).toBeInTheDocument();
+    expect(screen.getByTestId("turns")).toBeEmptyDOMElement();
+    expect(screen.getByTestId("topology-canvas")).toBeInTheDocument();
+    expect(document.querySelectorAll(".react-flow__node").length).toBeGreaterThan(0);
+    expect(screen.queryAllByText(/Recorded answer/, { selector: ".turn__answer-text" })).toHaveLength(0);
+    expect(screen.queryByTestId("agent-detail")).toBeNull();
+  });
+
+  test("explicit initial Details survives the Console-first fallback without a run", () => {
+    render(<ConsoleMock initialView="details" />);
+    expect(screen.queryByTestId("console-view")).toBeNull();
+    expect(screen.getByTestId("agent-run")).toBeInTheDocument();
+    expect(screen.getByTestId("turns")).toBeEmptyDOMElement();
+  });
+});
+
 describe("recorded Console request wiring", () => {
   // A picked prompt types itself unless reduced motion is asked for; these tests read an instant fill (the kit's chatControls tests the typing).
   beforeEach(() => { sessionStorage.clear(); localStorage.clear(); vi.stubGlobal("matchMedia", (query) => ({ matches: /reduced-motion/.test(query), media: query, addEventListener() {}, removeEventListener() {} })); });

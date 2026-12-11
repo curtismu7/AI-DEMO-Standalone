@@ -20,5 +20,6 @@ resizable and can pop out to its own window. The TopMenu Help button opens it; t
 | `docsUrl` | `null` | full-documentation URL, shown in the footer |
 | `title` | `"Help"` | title-bar text |
 | `storageKey` | `"help-dialog"` | remembers position/size |
+| `children` | `null` | optional lab-owned content before the help sections |
 
 Behavior (drag, resize, pop-out, Escape, narrow-screen sheet) comes from FloatingDialog; see its README.

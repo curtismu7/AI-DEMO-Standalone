@@ -20,23 +20,23 @@ import { norm } from "./tryNext.js";
 import "./console.css";
 
 export const consoleViewKey = (labId) => `agentRun.console:${labId}`;
-export function startConsoleViewOf(labId, env, search = globalThis.location?.search || "", autoStory = false) {
+export function startConsoleViewOf(labId, env, search = globalThis.location?.search || "", hash = globalThis.location?.hash || "", autoStory = false) {
+  // An explicit fragment owns the destination, including when an old query requests Details.
+  // Storage records subsequent navigation and never selects the initial view.
+  if (hash) return hash === "#console" ? "console" : "details";
   try {
     const q = new URLSearchParams(search);
     if (q.has("details") || (q.get("story") === "1" && !autoStory)) return "details";
     if (q.get("story") === "1") return "console";
     if (["classic", "full", "consumer", "site"].some((key) => q.has(key))) return "console";
   } catch { /* no address bar */ }
-  try {
-    const stored = sessionStorage.getItem(consoleViewKey(labId));
-    const kept = ["console", "details"].includes(stored) ? stored : JSON.parse(stored || "null");
-    if (["console", "details"].includes(kept)) return kept;
-  } catch { /* no storage, or an older plain-text value */ }
   return ["classic", "full", "consumer", "site"].includes(env) ? "console" : ["console", "details"].includes(env) ? env : "console";
 }
-function useConsoleView(labId, autoStory) {
+function useConsoleView(labId, autoStory, initialView = null) {
   const [view, setView] = useState(() => {
-    try { return startConsoleViewOf(labId, import.meta.env?.VITE_START_VIEW, globalThis.location?.search || "", autoStory); } catch { return startConsoleViewOf(labId, undefined, "", autoStory); }
+    if (["console", "details"].includes(initialView)) return initialView;
+    if (initialView != null) throw new Error(`Unknown initial Console view: ${initialView}`);
+    try { return startConsoleViewOf(labId, import.meta.env?.VITE_START_VIEW, globalThis.location?.search || "", globalThis.location?.hash || "", autoStory); } catch { return startConsoleViewOf(labId); }
   });
   const go = useCallback((next) => {
     if (!["console", "details"].includes(next)) return;
@@ -350,8 +350,8 @@ export default function ConsoleViews(props) {
   return <ConsoleFrame {...props} />;
 }
 
-function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, agent, layoutProps = {}, details, overlays, run, graph, actorAliases, intro, poppyFlow = false, externalHeader = false, onViewChange = null, site = {}, story = null }) {
-  const [view, go] = useConsoleView(labId, Boolean(story));
+function ConsoleFrame({ labId, initialView = null, prompts = [], usedPrompts, busy, shellBar = {}, agent, layoutProps = {}, details, overlays, run, graph, actorAliases, intro, poppyFlow = false, externalHeader = false, onViewChange = null, site = {}, story = null }) {
+  const [view, go] = useConsoleView(labId, Boolean(story), initialView);
   const [preset, setPreset] = useState(null);
   const presetId = useRef(0);
   const shown = run?.shown ?? run?.live?.shown ?? run?.hops ?? [];
