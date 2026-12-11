@@ -445,7 +445,12 @@ test('cssSelectors skips at-rules and comments and keeps lines', () => {
 });
 
 test('main: advisory exits 0, --enforce and the enforced list exit 1, --require-checkout fails a missing held lab', () => {
-  const bad = lab(({ rm }) => rm('web/src/top-menu/pageScroll.js'), 'bad-LAB');
+  // Isolate the intended missing-kit failure: this advisory lab renders Console,
+  // rather than also tripping criterion 29, which is not under test here.
+  const bad = lab(({ rm, app }) => {
+    rm('web/src/top-menu/pageScroll.js');
+    app(() => 'import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nexport default () => <ConsoleViews />;\n');
+  }, 'bad-LAB');
   const out = [];
   const log = (s) => out.push(s);
   const list = path.join(TMP, 'enforced.txt');

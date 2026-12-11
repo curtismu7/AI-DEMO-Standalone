@@ -150,6 +150,10 @@ function ConsoleIntro({ intro }) {
 export const stackedContentHeight = (head, dock, transcript = 96, greeting = transcript !== 96) => Math.min(greeting ? 480 : 320, Math.max(200, Math.ceil(head + dock + transcript + (greeting ? 20 : 0))));
 function Console({ prompts = [], busy = false, resetPending = false, presetPending = false, onPreset, agent, agentAttachment = 0, agentProps, composerDraft, labId, run, graph, actorAliases, intro, poppyFlow = false, usedPrompts = [] }) {
   const hops = run?.hops || [];
+  // Selected presets fill the visible composer before their one-shot Send. That
+  // fill is not a started run: keep the supplied diagram and ordinary presets
+  // operable until the run actually has evidence records.
+  const runStarted = Boolean(hops.length || run?.started || run?.runKey > 0);
   // An explicit error outranks residual hops from the previous request; explicit false means evidence is deferred.
   // Hide prepared diagram/evidence until that request succeeds; legacy consumers supply neither field.
   const evidenceFailed = run?.error != null && run.error !== false && run.error !== "";
@@ -267,7 +271,7 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
   // measured content. Actor-only supplied canvases keep the responsive baseline;
   // every saved height remains authoritative.
   const diagram = useDiagramHeight(labId, { fitContent: (poppyFlow && phone) || Boolean(graph?.edges?.length), fitPhoneContent: poppyFlow || Boolean(graph?.edges?.length >= 3), resizeOnReset: true });
-  const compactIdle = !hops.length && !graph && !evidenceUnavailable;
+  const compactIdle = !runStarted && !graph && !evidenceUnavailable;
   const diagramHeight = compactIdle ? 60 : diagram.height;
   // Every advertised height is the actual canvas height; fitting owns readability at the 160px minimum.
   const [traceExpanded, setTraceExpanded] = useState(null);
@@ -329,7 +333,7 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
   // Until a run's first entry (or first token) is on screen, its panel shows the dancing Ping mark, so the visitor knows it is coming.
   const awaiting = !evidenceFailed && !held && Boolean(busy || presetPending || run?.live?.playing);
   const waiting = (label) => <div className="console-evidence-wait"><PingSpinner size={56} label={label} /></div>;
-  const hasDiagram = hops.length > 0 || Boolean(graph?.nodes?.length);
+  const hasDiagram = runStarted || Boolean(graph?.nodes?.length);
   const popToken = selectedToken && <TokensView shown={evidenceHops} selectedTokenId={selectedToken.id} onSelectToken={selectTokenId} selected={selectedToken.seen[0]?.n} onSelect={selectTokenStep} JsonView={run?.JsonView} expectAct={run?.expectAct} />;
   return (
     <>

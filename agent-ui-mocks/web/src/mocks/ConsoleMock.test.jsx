@@ -21,7 +21,7 @@ vi.mock("./useRun.js", async () => {
         return () => clearTimeout(timer);
       }, [run]);
       return {
-        hops: run.hops, shown, runKey: run.key, started: shown.length > 0,
+        hops: run.hops, shown, runKey: run.key, started: run.key > 0,
         running: run.hops.length > 0 && shown.length < run.hops.length,
         done: run.hops.length > 0 && shown.length === run.hops.length,
         held: false, selected, setSelected, last: shown.at(-1) || null,
@@ -181,6 +181,21 @@ describe("recorded Console request wiring", () => {
     expect(screen.getByTestId("tokens-empty")).toHaveTextContent("No token has been carried yet");
     expect(screen.getByText("No trace entries yet. The run’s own requests and responses appear here.")).toBeInTheDocument();
     expect(document.querySelectorAll('[data-testid^="dk-label-"][data-state="complete"]')).toHaveLength(0);
+  });
+
+  test("a started run keeps the supplied actors while its first evidence entry is pending", async () => {
+    vi.useFakeTimers();
+    render(<ConsoleMock />);
+    expect(screen.getAllByRole("button", { name: /: show details$/ })).toHaveLength(6);
+    fireEvent.click(preset());
+    await act(() => { vi.advanceTimersByTime(600); });
+    expect(sent()).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /: show details$/ })).toHaveLength(6);
+    expect(screen.getByTestId("console-diagram-canvas")).not.toHaveAttribute("data-compact-idle");
+    expect(screen.getByTestId("console-progress-status")).toHaveTextContent("Step 1 of 7");
+    await act(() => { vi.advanceTimersByTime(50); });
+    expect(screen.getByTestId("console-progress-status")).toHaveTextContent("Run complete");
+    expect(screen.getAllByRole("button", { name: /: show details$/ })).toHaveLength(6);
   });
 
   test("the phone's supplied long route keeps its operation on a bounded outward corridor", () => {
