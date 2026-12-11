@@ -16,6 +16,7 @@ import { governanceOf } from "../agent-run/governance.js";
 import { Json } from "../components/JsonPane.jsx";
 import { UC1_RUN, UC1_DENY_RUN } from "../evidence/fixtures";
 import { groupConsoleRoutes } from "../agent-run/TopologyView.jsx";
+import { useMediaQuery } from "../agent-run/FlowControls";
 
 const PROMPTS = [
   { id: "bal", text: "Show Alex's account balance", category: "Permitted requests", run: UC1_RUN, answer: "Here is Alex's account balance, read through the gateway with the delegated token." },
@@ -25,7 +26,7 @@ const PROMPTS = [
   { id: "scope-refusal", text: "What happens if the token lacks the required scope?", category: "Refusals and controls", run: UC1_DENY_RUN, answer: "The gateway returns insufficient_scope because accounts:read is absent. The tool never runs; that is the expected control working, not an outage." },
   { id: "no-tool", text: "Show that a refused request never reaches the banking tool", category: "Refusals and controls", run: UC1_DENY_RUN, answer: "The evidence stops at the gateway's refusal. The skipped tool entry confirms nothing was dispatched or half completed." },
 ];
-export const INITIAL_GRAPH = {
+export const initialGraph = (compact = false) => ({
   nodes: [
     { id: "browser", label: "Browser", sub: "Your browser" },
     { id: "idp", label: "Mock IdP", sub: "Sign-in & tokens" },
@@ -40,10 +41,16 @@ export const INITIAL_GRAPH = {
     const adjacent = ["browser", "idp", "bff", "gateway", "authorize", "mcp"];
     const gap = Math.abs(adjacent.indexOf(h.to) - adjacent.indexOf(h.from));
     const side = index % 2 ? "b" : "t";
+    // At desktop sizes this established 68px detour clears the adjacent actors.
+    // On the three-column phone it approached the target from the wrong side,
+    // producing a cubic wider than the whole actor grid. A compact same-side
+    // corridor retains the real operation and its handles without that bulge.
+    if (compact && gap > 1) return { id: `h${h.n}`, source: h.from, target: h.to, sourceHandle: "s-t", targetHandle: "t-t", sag: 28 };
     return gap === 1 ? { id: `h${h.n}`, source: h.from, target: h.to, sourceHandle: `s-${side}`, targetHandle: `t-${side}`, sag: 28 + Math.floor(index / 2) * 24 }
       : { id: `h${h.n}`, source: h.from, target: h.to, sourceHandle: h.from === "gateway" ? "s-b" : "s-r", targetHandle: "t-l", sag: 68 };
   }),
-};
+});
+export const INITIAL_GRAPH = initialGraph();
 const INTRO = {
   title: "Agent Console",
   summary: "Ask about an account. The agent calls the banking tools through a gateway on your behalf.",
@@ -61,6 +68,7 @@ const INTRO = {
 const replyOf = (hops, answer) => ({ text: answer, outcome: hops.some((h) => h.verdict === "deny" || h.verdict === "error") ? "DENY" : hops.some((h) => h.verdict === "held") ? "HOLD" : "PERMIT" });
 
 export default function ConsoleMock({ externalHeader = false, stress = false }) {
+  const phone = useMediaQuery("(max-width: 600px)");
   const [headerExtra, setHeaderExtra] = useState(null);
   const [consoleView, setConsoleView] = useState("console");
   const [story, setStory] = useState("demo");
@@ -105,7 +113,7 @@ export default function ConsoleMock({ externalHeader = false, stress = false }) 
   const step = nextConsoleStep({ hops: live.hops, live: liveControl });
   const evidence = <EvidenceColumn JsonView={Json} working={live.running} onReplay={live.replay} saveTurns={turns.slice(-1)} hops={live.hops.length ? live.hops : UC1_RUN} shown={live.shown} started={live.started} selected={live.selected} onSelect={live.setSelected} runKey={live.runKey} flowControls={liveControl}
     decision={reply && { outcome: reply.outcome, text: reply.outcome === "PERMIT" ? "The delegated token carried the right scope; the gateway passed; the policy permitted at call time." : "The gateway refused the tool call. Nothing reached the banking tool." }} />;
-  const shellBar = { brand: { mark: "AC", name: externalHeader ? "External Console shell" : "Agent Console kit" }, mode: { value: mode, onChange: setMode }, ...(externalHeader ? {} : { onReset: reset }),
+  const shellBar = { brand: { mark: "AC", name: externalHeader ? "External Console shell" : "Agent Console kit" }, mode: { value: mode, onChange: setMode }, onReset: reset,
     demoStory: { value: story, onChange: setStory },
     ...(externalHeader ? { returnTo: { href: "https://example.invalid/return", label: "Other lab" } } : {}) };
   const labExtra = { node: <span className="tbtn tbtn--squeeze hide-sm" title="External shell lab control">Lab control</span>, sheet: <span className="tbtn">Lab control</span> };
@@ -118,9 +126,9 @@ export default function ConsoleMock({ externalHeader = false, stress = false }) 
     starter={{ title: "Ask the banking agent", blurb: "Pick a preset to fill Chat, watch it, then let it send; or type and Send. Step reveals one entry of a paused run." }} turns={turns} scrollKey={turns.map((t) => (t.working ? 1 : 0)).join("")}
     composer={{ kind: "chat", value: draft, onChange: setDraft, onSubmit: () => submit(draft), running: busy, maxLength: 400, placeholder: "Ask about Alex's account", history, step: { disabled: !step, onStep: () => { if (step) live.stepForward(); }, title: step ? "Reveal one entry from the current run; sends nothing" : live.held ? "The current step is held; answer its approval before revealing another entry" : "Available while an existing run is paused with another entry to reveal" } }} />;
   return <>
-    {externalHeader && <ShellBar {...shellBar} onReset={() => { if (headerExtra?.onReset) return headerExtra.onReset(); window.dispatchEvent(new CustomEvent("lab:top-menu-reset")); return undefined; }} demoStory={consoleView === "details" ? shellBar.demoStory : undefined}
+    {externalHeader && <ShellBar {...shellBar} demoStory={consoleView === "details" ? shellBar.demoStory : undefined}
       extra={{ node: <>{labExtra.node}{headerExtra?.node}</>, sheet: <>{labExtra.sheet}{headerExtra?.sheet}</> }} />}
-    <ConsoleViews labId="agent-ui-mocks-console" prompts={PROMPTS} usedPrompts={history} busy={busy} graph={INITIAL_GRAPH}
+    <ConsoleViews labId="agent-ui-mocks-console" prompts={PROMPTS} usedPrompts={history} busy={busy} graph={phone ? initialGraph(true) : INITIAL_GRAPH}
       externalHeader={externalHeader} onViewChange={onViewChange}
       shellBar={shellBar} run={{ ...liveControl, onSelect: live.setSelected, JsonView: Json, mode, runKey: live.runKey, decision: reply && { outcome: reply.outcome, text: reply.outcome === "PERMIT" ? "The delegated token carried the right scope; the gateway passed; the policy permitted at call time." : "The gateway refused the tool call. Nothing reached the banking tool." } }} intro={INTRO} agent={agent}
       layoutProps={{ onStartOver: reset, evidence }} details={(slot) => <main id="main" className="agent-mock-main">{slot}</main>} />
