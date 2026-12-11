@@ -102,6 +102,9 @@ Each lab below lists the extra names it wants.
   `PGC_GW_KEY_LAB_AICONTROL_FULL`, `_LIMITED`, `_BLOCKED` in the lab's own `.env`, plus the PingFederate, AWS agent
   and LLM settings the chapters name. A chapter without its settings stays Mock and says which setting is missing.
   UNVERIFIED until that run. README "Mock and Real", `.env.example`.
+- `graphql-field-access-LAB`: owner-run Real against a Privilege GraphQL door: `GRAPHQL_DOOR_URL` and `GRAPHQL_AGENT_KEY`
+  in the lab's own `.env` (both required; Mock is the default and fully offline). UNVERIFIED: the Real path is stub tested
+  only. `.env.example`.
 - **NOT YET STANDALONE: owner-run Real.** `pingcli-LAB`, `pingone-events-LAB` read `PINGONE_CLIENT_ID` and
   `PINGONE_CLIENT_SECRET`, but `scripts/pingone-setup.sh` writes `PINGONE_WORKER_CLIENT_ID` and
   `PINGONE_WORKER_CLIENT_SECRET`, so a colleague's setup does not fill them. Fill the lab's `.env` by hand from the
