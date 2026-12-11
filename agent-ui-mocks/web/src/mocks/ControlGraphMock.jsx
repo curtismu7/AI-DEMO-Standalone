@@ -1,7 +1,6 @@
 import ConsoleViews from "../agent-run/ConsoleViews.jsx";
 
-// Browser-only supplied-graph CONTROL: one recorded policy self-check, already refused.
-// This is evidence fixture data, not a live request or a second source of diagram geometry.
+// Browser-only supplied-graph CONTROL: recorded policy self-checks, never a live request.
 const HOPS = [{
   n: 1, kind: "policy-check", from: "control", to: "control", verdict: "deny",
   caption: "Ask the policy", title: "Ask the policy", mock: true,
@@ -9,14 +8,18 @@ const HOPS = [{
   response: { status: 403, body: { error: "access_denied" } },
   decision: { by: "Recorded CONTROL policy", reasons: ["This fixture always refuses the self-check."] },
 }];
-const GRAPH = {
-  nodes: [{ id: "control", label: "CONTROL", sub: "Policy self-check" }],
-  edges: [],
-};
+const CHECKS = [HOPS[0], { ...HOPS[0], n: 2, verdict: "ok", caption: "Repeat the policy", title: "Repeat the policy" }];
 
 export default function ControlGraphMock() {
-  return <ConsoleViews labId="control-graph-proof" graph={GRAPH}
-    run={{ hops: HOPS, shown: HOPS, live: { shown: HOPS, done: true, playing: false }, runKey: "control-refusal" }}
+  const future = window.location.hash === "#control-future";
+  const explicit = window.location.hash !== "#control-graph";
+  const run = explicit ? CHECKS : HOPS;
+  const graph = {
+    nodes: [{ id: "control", label: "CONTROL", sub: "Policy self-check" }],
+    edges: explicit ? run.map((hop) => ({ id: `self-${hop.n}`, source: "control", target: "control" })) : [],
+  };
+  return <ConsoleViews labId="control-graph-proof" graph={graph} futureEdges={future}
+    run={{ hops: run, shown: run, live: { shown: run, done: true, playing: false }, runKey: "control-refusal" }}
     agent={<section aria-label="CONTROL agent"><p>Recorded CONTROL refusal evidence.</p></section>}
     intro={{ title: "CONTROL supplied graph", summary: "A supplied actor and its recorded self-check refusal." }} />;
 }

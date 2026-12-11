@@ -26,10 +26,12 @@ export default function ConsoleStepStrip({ shown = [], hops = shown, live, labId
   useEffect(() => {
     if (previous.current.key !== key) {
       previous.current.key = key;
+      // A lab switch restores that lab's choice even when its mode changes too.
+      previous.current.mode = mode;
       try { saved.current = localStorage.getItem(key); } catch { saved.current = null; }
       setOpen(saved.current === "true");
     }
-  }, [key]);
+  }, [key, mode]);
   useEffect(() => {
     if (previous.current.mode !== mode) {
       previous.current.mode = mode;

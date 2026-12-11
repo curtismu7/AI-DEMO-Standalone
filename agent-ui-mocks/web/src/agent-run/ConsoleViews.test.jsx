@@ -42,7 +42,7 @@ vi.mock("@xyflow/react", async (importOriginal) => {
   };
 });
 vi.mock("../diagram-kit/DiagramKit.jsx", () => ({
-  ArrowNoLabel: () => null, EdgeLabels: ({ items, onSelect }) => <><span data-testid="label-endpoints">{items.map((item) => `${item.id}:${item.source}>${item.target}`).join(",")}</span>{items.map((item) => <div key={item.id} data-testid={`dk-label-${item.id}`} data-lane={item.style?.["--lane"]} data-state={item.dim ? "pending" : "complete"} data-label-number={item.number} onClick={() => onSelect(item)}>{item.text}</div>)}</>, FitOpen: ({ fitView }) => <button type="button" data-testid="passport-close-fit" onClick={() => fitView({ padding: 0.12, maxZoom: 1 })}>Close passport fit</button>,
+  ArrowNoLabel: () => null, EdgeLabels: ({ items, onSelect }) => <><span data-testid="label-endpoints">{items.map((item) => `${item.id}:${item.source}>${item.target}`).join(",")}</span>{items.map((item) => <div key={item.id} data-testid={`dk-label-${item.id}`} data-lane={item.style?.["--lane"]} data-state={item.dim ? "pending" : "complete"} data-label-number={item.number} data-label-placeholder={item.pendingPlaceholder ? "true" : undefined} data-at={item.at ? `${item.at.x},${item.at.y}` : undefined} onClick={() => onSelect(item)}>{item.text}</div>)}</>, FitOpen: ({ fitView }) => <button type="button" data-testid="passport-close-fit" onClick={() => fitView({ padding: 0.12, maxZoom: 1 })}>Close passport fit</button>,
   Passport: ({ p }) => <pre data-testid="node-passport">{JSON.stringify(p)}</pre>, PassportActions: { Provider: ({ children }) => children },
 }));
 vi.mock("../diagram-kit/diagramKit.js", async (importOriginal) => ({ ...await importOriginal(), DETOUR_SAG: 44, sidePoint: () => ({ x: 0, y: 0 }) }));
@@ -1214,8 +1214,31 @@ describe("Console flow, details and adjustable working widths", () => {
     await waitFor(() => expect(toggle()).not.toBeChecked());
     expect(localStorage.getItem("console-steps:lab-a")).toBe("true");
     localStorage.setItem("console-steps:lab-a", "false");
+    result.rerender(<ConsoleStepStrip labId="lab-b" runKey="run-two" mode="mock" />);
+    await waitFor(() => expect(toggle()).toBeChecked());
+    result.rerender(<ConsoleStepStrip labId="lab-a" runKey="run-two" mode="real" />);
+    await waitFor(() => expect(toggle()).not.toBeChecked());
     result.rerender(<ConsoleStepStrip labId="lab-b" runKey="run-two" mode="real" />);
     await waitFor(() => expect(toggle()).toBeChecked());
+  });
+
+
+  test("supplied self-checks remain separately numbered evidence and do not overlap their loops", () => {
+    const checks = [{ n: 1, from: "control", to: "control", verdict: "deny", kind: "policy-check", title: "First self check" }, { n: 2, from: "control", to: "control", verdict: "ok", kind: "policy-check", title: "Second self check" }];
+    for (const futureEdges of [false, true]) {
+      const graph = { nodes: [{ id: "agent" }, { id: "control" }], edges: [{ source: "agent", target: "control", title: "Unrevealed static route" }] };
+      fixture({ graph, futureEdges, run: fixtureRun({ hops: checks, shown: checks }) });
+      expect(screen.getByTestId("console-edges")).toHaveTextContent("h1:s-t-loop>t-t-loop:68");
+      expect(screen.getByTestId("console-edges")).toHaveTextContent("h2:s-t-loop>t-t-loop:108");
+      expect(screen.getByTestId("dk-label-h1")).toHaveTextContent("First self check");
+      expect(screen.getByTestId("dk-label-h1")).toHaveAttribute("data-label-number", "1");
+      expect(screen.getByTestId("dk-label-h2")).toHaveAttribute("data-label-number", "2");
+      expect(screen.getByTestId("dk-label-hdefault-0")).not.toHaveAttribute("data-label-placeholder");
+      expect(screen.getByTestId("dk-label-h1").dataset.at).not.toBe(screen.getByTestId("dk-label-h2").dataset.at);
+      fireEvent.click(screen.getByTestId("dk-label-h2"));
+      expect(screen.getByTestId("console-trace-2")).toBeInTheDocument();
+      cleanup();
+    }
   });
 
 

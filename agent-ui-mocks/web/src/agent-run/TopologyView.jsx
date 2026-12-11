@@ -320,7 +320,7 @@ export function graphWithRunHops(graph, hops, actorAliases = {}, futureEdges = f
     // Static routes can describe the whole protocol even when the run records a differently
     // directed hop. If no new actor is missing, use those routes as the only geometry: their
     // own identity may have been replaced by a hop, so never append a second evidence edge.
-    if (graph.edges.length && nodes.length === graph.nodes.length && (!futureEdges || !steps.some((hop) => actorAliases[hop.from] || actorAliases[hop.to]))) return {
+    if (graph.edges.length && nodes.length === graph.nodes.length && !unmatched.some((hop) => hop.from === hop.to) && (!futureEdges || !steps.some((hop) => actorAliases[hop.from] || actorAliases[hop.to]))) return {
       ...graph,
       edges: [...joined, ...unmatched.map((hop) => ({ id: `h${hop.n}`, source: actorAliases[hop.from] || hop.from, target: actorAliases[hop.to] || hop.to, hop, evidenceOnly: true }))],
       runRouteFallback: false,
@@ -328,6 +328,7 @@ export function graphWithRunHops(graph, hops, actorAliases = {}, futureEdges = f
     // A self-check is not an unknown actor's route. Keep it for refusal evidence without
     // discarding a supplied graph merely because request-flow arrows exclude self-hops.
     if (!unmatched.some((hop) => actorAliases[hop.from] !== hop.from || actorAliases[hop.to] !== hop.to)) {
+      for (const hop of unmatched) if (!joined.some((edge) => edge.hop?.n === hop.n)) joined.push({ id: `h${hop.n}`, source: actorAliases[hop.from] || hop.from, target: actorAliases[hop.to] || hop.to, hop, evidenceOnly: true });
       return { ...graph, nodes, edges: joined, runRouteFallback: true };
     }
     for (const hop of unmatched) joined.push({ id: `h${hop.n}`, source: actorAliases[hop.from] || hop.from, target: actorAliases[hop.to] || hop.to, hop, evidenceOnly: true });
@@ -338,9 +339,11 @@ export function graphWithRunHops(graph, hops, actorAliases = {}, futureEdges = f
 
 // One descriptor drives both the drawn edge and the measured content bounds. Geometry aliases
 // copy only endpoints/handles; the caller keeps the original returned hop as its evidence.
+const selfLoopRoute = (hop, entries, phoneScroll) => ({ s: "t-loop", t: "t-loop", sag: (phoneScroll ? 30 : 68) + entries.slice(0, -1).filter(({ h }) => h.from === hop.from && h.to === hop.to).length * 40 });
+
 function contentStepRoute(hop, edges, compact, steps, positions, phone, poppyFlow) {
   const supplied = edges.find((edge) => edge.hop?.n === hop.n && edge.source === hop.from && edge.target === hop.to);
-  if (hop.from === hop.to && !supplied?.sourceHandle && !supplied?.targetHandle) return { s: "t-loop", t: "t-loop", sag: phone && !poppyFlow ? 30 : 68 };
+  if (hop.from === hop.to && !supplied?.sourceHandle && !supplied?.targetHandle) return selfLoopRoute(hop, steps.map((h) => ({ h })), phone && !poppyFlow);
   if (supplied?.straight || supplied?.sag) {
     const s = supplied.sourceHandle?.at(-1) || "r", t = supplied.targetHandle?.at(-1) || "l";
     // Authored sag controls the ordinary mixed-handle bezier; only same-side routes create a detour.
@@ -474,7 +477,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView
   // This phase keeps one intact authored supplied route per documented corridor,
   // including its authored caption. Repeated Graph edges are not duplicated as
   // unnumbered aggregates. Appended run-specific refusal evidence stays separate.
-  const suppliedDrawn = graph && !g.runRouteFallback ? g.edges.filter((edge) => edge.hop && (edge.source === edge.target ? seenSet.has(edge.hop.n) : true) && (futureEdges ? !edge.evidenceOnly || seenSet.has(edge.hop.n) : !edge.pending && seenSet.has(edge.hop.n))).map((edge) => ({
+  const suppliedDrawn = graph && !g.runRouteFallback ? g.edges.filter((edge) => edge.hop && (edge.source === edge.target ? seenSet.has(edge.hop.n) : true) && (futureEdges ? !edge.evidenceOnly || seenSet.has(edge.hop.n) : !edge.pending && (fitRoutes || seenSet.has(edge.hop.n)))).map((edge) => ({
     h: { ...edge.hop, from: edge.source, to: edge.target }, supplied: edge, evidenceHop: edge.evidenceHop ?? (hops.some((hop) => hop.n === edge.hop.n) ? edge.hop : null),
   })) : null;
   const drawnForLayout = futureEdges ? steps.filter((h) => seenSet.has(h.n)) : [];
@@ -564,11 +567,13 @@ function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView
   const groupedSupplied = fitRoutes && suppliedDrawn ? (() => {
     const groups = new Map();
     for (const entry of suppliedDrawn) {
+      // Self-check groups are disabled below; request corridors may share a route.
       const key = `${entry.h.from}>${entry.h.to}`;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(entry);
     }
     return suppliedDrawn.flatMap((entry) => {
+      if (entry.h.from === entry.h.to) return [entry];
       const members = groups.get(`${entry.h.from}>${entry.h.to}`);
       if (members.length < 3) return [entry];
       const lead = members.find((member) => !member.supplied.pending && !String(member.h.n).startsWith("default-"))
@@ -611,7 +616,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView
   // Routes are worked out over every step drawn so far, in run order, so an arrow never changes its route when a later one appears.
   // A later hop on an existing actor pair adds a detour, so route identity includes the ordered future sequence too.
   const routes = drawEntries.map(({ h, supplied }, k) => {
-    if (h.from === h.to && !supplied?.sourceHandle && !supplied?.targetHandle) return { s: "t-loop", t: "t-loop", sag: phoneScroll ? 30 : 68 };
+    if (h.from === h.to && !supplied?.sourceHandle && !supplied?.targetHandle) return selfLoopRoute(h, drawEntries.slice(0, k + 1), phoneScroll);
     // Authored supplied geometry remains authoritative; only automatic routes need Console routing.
     if (supplied?.straight || supplied?.sag) {
       const s = supplied.sourceHandle?.at(-1) || "r", t = supplied.targetHandle?.at(-1) || "l";
@@ -683,7 +688,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, actorAliases, JsonView
     const loopLabel = h.from === h.to && shownHops.length && h.n === shownHops[0].n
       ? { x: (livePositions[h.from]?.x ?? 0) + loopWidth / 2, y: loopY - sag - (phoneScroll ? 15 : loopHeight / 2) - 12 }
       : undefined;
-    return { id: edges[k].id, hop: groupSupplied ? revealedHops[0] || h : h, text, fullText: shownHops.length ? consoleCaption(shownHops[0], shortHopLabels).full : text, number: fitRoutes && revealedHops.length && !(supplied?.pending && !groupSupplied) ? (revealedHops.filter((hop) => !String(hop.n).startsWith("default-")).map((hop) => hop.n).join(",") || undefined) : undefined, pendingPlaceholder: !shownHops.length, clearance: fitRoutes ? 12 : undefined, minSize: fitRoutes ? { w: 51.4, h: 26.4 } : undefined, source: edges[k].source, target: edges[k].target, sourceHandle: edges[k].sourceHandle, targetHandle: edges[k].targetHandle, sag, bounds: phoneScroll ? { x: 0, w: 305 } : undefined, active: (!futureEdges || revealedHops.length > 0) && (groupHops || [h]).some((hop) => nowN === hop.n), dim: futureEdges && !revealedHops.length, style: { "--lane": stroke }, at: loopLabel || phoneLabel, prefer: sag ? 0 : i < steps.length ? isReply(steps, i) ? 16 : hasReply(steps, i) ? -16 : 0 : 0 };
+    return { id: edges[k].id, hop: groupSupplied ? revealedHops[0] || h : h, text, fullText: shownHops.length ? consoleCaption(shownHops[0], shortHopLabels).full : text, number: fitRoutes && revealedHops.length && !(supplied?.pending && !groupSupplied) ? (revealedHops.filter((hop) => !String(hop.n).startsWith("default-")).map((hop) => hop.n).join(",") || undefined) : undefined, pendingPlaceholder: !shownHops.length && !supplied?.authoredCaption, clearance: fitRoutes ? 12 : undefined, minSize: fitRoutes ? { w: 51.4, h: 26.4 } : undefined, source: edges[k].source, target: edges[k].target, sourceHandle: edges[k].sourceHandle, targetHandle: edges[k].targetHandle, sag, bounds: phoneScroll ? { x: 0, w: 305 } : undefined, active: (!futureEdges || revealedHops.length > 0) && (groupHops || [h]).some((hop) => nowN === hop.n), dim: futureEdges && !revealedHops.length, style: { "--lane": stroke }, at: loopLabel || phoneLabel, prefer: sag ? 0 : i < steps.length ? isReply(steps, i) ? 16 : hasReply(steps, i) ? -16 : 0 : 0 };
   });
   const actions = useMemo(() => ({
     open: (id) => setOpen(id), close: () => setOpen(null),
