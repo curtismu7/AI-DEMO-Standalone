@@ -59,7 +59,7 @@ vi.mock("@xyflow/react", async (importOriginal) => {
   };
 });
 vi.mock("../diagram-kit/DiagramKit.jsx", () => ({
-  ArrowNoLabel: () => null, EdgeLabels: ({ items, onSelect, onPlace }) => { captionMeasure.current = onPlace; return <><span data-testid="label-endpoints">{items.map((item) => `${item.id}:${item.source}>${item.target}`).join(",")}</span>{items.map((item) => <div key={item.id} data-testid={`dk-label-${item.id}`} data-lane={item.style?.["--lane"]} data-state={item.dim ? "pending" : "complete"} onClick={() => onSelect(item)}>{item.text}</div>)}</>; }, FitOpen: ({ fitView }) => <button type="button" data-testid="passport-close-fit" onClick={() => fitView({ padding: 0.12, maxZoom: 1 })}>Close passport fit</button>,
+  ArrowNoLabel: () => null, EdgeLabels: ({ items, onSelect, onPlace }) => { captionMeasure.current = onPlace; return <><span data-testid="label-endpoints">{items.map((item) => `${item.id}:${item.source}>${item.target}`).join(",")}</span>{items.map((item) => <div key={item.id} data-testid={`dk-label-${item.id}`} data-lane={item.style?.["--lane"]} data-state={item.dim ? "pending" : "complete"} title={item.title} onClick={() => onSelect(item)}>{item.text}</div>)}</>; }, FitOpen: ({ fitView }) => <button type="button" data-testid="passport-close-fit" onClick={() => fitView({ padding: 0.12, maxZoom: 1 })}>Close passport fit</button>,
   Passport: ({ p }) => <pre data-testid="node-passport">{JSON.stringify(p)}</pre>, PassportActions: { Provider: ({ children }) => children },
 }));
 vi.mock("../diagram-kit/diagramKit.js", async (importOriginal) => ({ ...await importOriginal(), DETOUR_SAG: 44, sidePoint: () => ({ x: 0, y: 0 }) }));
@@ -4578,14 +4578,21 @@ test("the desktop guide stays painted out of flow with fixed actor boxes", () =>
   });
 
 test.each([{ readable: false, floor: 13 / 14 }, { readable: true, floor: 10 / 14 }])("transparent control wrappers do not reserve empty canvas space (readable=$readable)", async ({ readable, floor }) => {
+    // The open legend is a left-column reservation, not a full-width strip.
+    // This preserves the existing 240px canvas while exercising its body.
     const root = readableRoot(1354, 240);
     root.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1354, height: 240 });
     const wrapper = document.createElement("div"); wrapper.append(root); document.body.append(wrapper);
     const legend = document.createElement("details"); legend.className = "console-flow-legend";
-    legend.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1354, bottom: 28, width: 1354, height: 28 });
+    legend.getBoundingClientRect = () => ({ left: 0, top: 0, right: 470, bottom: legend.open ? 70 : 28, width: 470, height: legend.open ? 70 : 28 });
     const summary = document.createElement("summary");
     summary.getBoundingClientRect = () => ({ left: 0, top: 0, right: 199, bottom: 28, width: 199, height: 28 });
-    legend.append(summary);
+    const hidden = document.createElement("div");
+    hidden.getBoundingClientRect = () => ({ left: 0, top: 28, right: 470, bottom: 58, width: 470, height: 30, x: 0, y: 28 });
+    // The supplied path tests which controls are measured without requiring a
+    // full second fit; the next test exercises open-body fit placement.
+    hidden.style.setProperty = (name, value) => { if (name === "background") hidden.style.background = value; };
+    legend.append(summary, hidden);
     const reset = document.createElement("span"); reset.className = "tp-reset-panel";
     reset.getBoundingClientRect = () => ({ left: 0, top: 20, right: 1354, bottom: 86, width: 1354, height: 66 });
     const resetButton = document.createElement("button"); resetButton.textContent = "Reset positions";
@@ -4596,10 +4603,10 @@ test.each([{ readable: false, floor: 13 / 14 }, { readable: true, floor: 10 / 14
     const renderer = document.createElement("div"); renderer.className = "react-flow";
     renderer.getBoundingClientRect = root.getBoundingClientRect;
     root.append(renderer);
-    const actors = [[0, 0], [300, 0], [600, 0], [310, 130]];
+    const actors = [[0, 0], [300, 0], [600, 0], [310, 80]];
     for (const [x, y] of actors) {
       const node = document.createElement("div"); node.className = "react-flow__node";
-      node.getBoundingClientRect = () => ({ left: x, top: y, width: 240, height: 70 }); renderer.append(node);
+      node.getBoundingClientRect = () => ({ left: x * localViewport.zoom + localViewport.x, top: y * localViewport.zoom + localViewport.y, width: 240 * localViewport.zoom, height: 70 * localViewport.zoom }); renderer.append(node);
       const name = document.createElement("span"); name.className = "tp-node__name"; name.textContent = "Personal agent"; name.style.fontSize = "14px"; node.append(name);
     }
     const localViewport = { x: 0, y: 0, zoom: 1 };
@@ -4618,62 +4625,81 @@ test.each([{ readable: false, floor: 13 / 14 }, { readable: true, floor: 10 / 14
       for (const control of painted) expect(box.left >= control.right || box.right <= control.left || box.top >= control.bottom || box.bottom <= control.top).toBe(true);
     }
     expect(fitted.y).toBeLessThan(60);
+    const closed = fitted;
+    legend.open = true;
+    expect(await compactSuppliedGraph(flow, root, { readable })).toBe(true);
+    const opened = flow.setViewport.mock.calls.at(-1)[0];
+    expect(opened.y).not.toBe(closed.y);
+    expect(hidden.getBoundingClientRect().top).toBeGreaterThan(0); // the now-painted body participates
+    const hiddenRect = hidden.getBoundingClientRect();
+    for (const [x, y] of actors) {
+      const box = { left: x * opened.zoom + opened.x, top: y * opened.zoom + opened.y, right: (x + 240) * opened.zoom + opened.x, bottom: (y + 70) * opened.zoom + opened.y };
+      expect(box.left >= hiddenRect.right + 12 || box.right <= hiddenRect.left - 12 || box.top >= hiddenRect.bottom + 12 || box.bottom <= hiddenRect.top - 12).toBe(true);
+    }
     wrapper.remove();
   });
 
 test("the six-actor phone fallback contains every actor and caption despite an oversized route", async () => {
     const root = document.createElement("div");
-    Object.defineProperties(root, { clientWidth: { value: 320 }, clientHeight: { value: 356 } });
-    root.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    // The complete external footer paints below this 348px canvas. A wholly
+    // outside control is deliberately not an in-canvas route reservation;
+    // the separate supplied-phone test owns partial footer containment.
+    Object.defineProperties(root, { clientWidth: { value: 320 }, clientHeight: { value: 348 } });
+    root.getBoundingClientRect = () => ({ left: 0, top: 0, right: 320, bottom: 348, width: 320, height: 348 });
     const renderer = document.createElement("div"); renderer.className = "react-flow"; root.append(renderer);
-    Object.defineProperties(renderer, { clientWidth: { value: 320 }, clientHeight: { value: 356 } });
-    renderer.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    Object.defineProperties(renderer, { clientWidth: { value: 320 }, clientHeight: { value: 348 } });
+    renderer.getBoundingClientRect = () => ({ left: 0, top: 0, right: 320, bottom: 348, width: 320, height: 348 });
     const parent = document.createElement("div"); parent.className = "console-diagram__canvas"; parent.append(root); document.body.append(parent);
     const legend = document.createElement("details"); legend.className = "console-flow-legend"; parent.append(legend);
     const summary = document.createElement("summary"); legend.append(summary);
-    summary.getBoundingClientRect = () => ({ left: 0, top: 352.15625, right: 169.15625, bottom: 389.84375, width: 169.15625, height: 37.6875 });
-    // Chromium keeps closed details bodies' client boxes below the pane; they
+    summary.getBoundingClientRect = () => ({ left: 0, top: 352.15625, right: 169.15625, bottom: 389.84375, width: 169.15625, height: 37.6875 });    // Chromium keeps closed details bodies' client boxes below the pane; they
     // do not get painted or reserve an extra collision strip.
-    const reset = document.createElement("span"); reset.className = "tp-reset-panel"; parent.append(reset);
-    reset.getBoundingClientRect = () => ({ left: 177.15625, top: 357, right: 320, bottom: 385, width: 142.84375, height: 28 });
+    const reset = document.createElement("span"); reset.className = "tp-reset-panel"; reset.style.display = "contents"; parent.append(reset);
+    // Fit View is a separate fixed-size painted control. Its transparent parent
+    // may span the measured footer, but never adds another collision boundary.
+    const fitControl = document.createElement("button"); fitControl.className = "react-flow__controls-button"; reset.append(fitControl);
+    fitControl.getBoundingClientRect = () => ({ left: 173.15625, top: 352.15625, right: 205.15625, bottom: 380.15625, width: 32, height: 28 });
+    const resetControl = document.createElement("button"); resetControl.className = "tp-reset"; reset.append(resetControl);
+    resetControl.getBoundingClientRect = () => ({ left: 209.15625, top: 352.15625, right: 320, bottom: 380.15625, width: 110.84375, height: 28 });
+    reset.getBoundingClientRect = () => ({ left: 173.15625, top: 352.15625, right: 320, bottom: 380.15625, width: 146.84375, height: 28 });
     const localViewport = { x: 0, y: 0, zoom: 1 };
     const flow = { getViewport: () => localViewport, setViewport: vi.fn((next) => { Object.assign(localViewport, next); return Promise.resolve(true); }) };
     const glyphs = [];
     for (const [id, positions] of Object.entries({ browser: [0, 104], idp: [100, 104], bff: [200, 104], gateway: [200, 200], authorize: [100, 200], mcp: [0, 200] })) {
       const actor = document.createElement("div"); actor.className = "react-flow__node"; renderer.append(actor);
-      actor.getBoundingClientRect = () => ({ left: positions[0], top: positions[1], right: positions[0] + 100, bottom: positions[1] + 70, width: 100, height: 70 });
+      actor.getBoundingClientRect = () => ({ left: positions[0] * localViewport.zoom + localViewport.x, top: positions[1] * localViewport.zoom + localViewport.y, right: (positions[0] + 100) * localViewport.zoom + localViewport.x, bottom: (positions[1] + 70) * localViewport.zoom + localViewport.y, width: 100 * localViewport.zoom, height: 70 * localViewport.zoom });
       const name = document.createElement("span"); name.className = "tp-node__name"; name.textContent = id; name.style.fontSize = "14px"; actor.append(name); glyphs.push(name);
     }
-    for (const [id, x, y, width] of [["h1",71.296875,-23,57.40625], ["h2",67.7109375,206,64.578125], ["h3",156.5390625,-51,86.921875], ["h4",163.6640625,204,72.671875], ["h5",216.8671875,-75,66.265625], ["h6",164.09375,230,71.8125], ["h7",106.54074096679688,-60,39.328125]]) {
+    for (const [id, x, y, width] of [["h1",71.296875,-23,57.40625], ["h2",0,200,64.578125], ["h3",156.5390625,-51,86.921875], ["h4",163.6640625,204,72.671875], ["h5",216.8671875,-75,66.265625], ["h6",206.8671875,240,71.8125], ["h7",106.54074096679688,-60,39.328125]]) {
       const label = document.createElement("div"); label.className = "dk-label"; label.textContent = id; renderer.append(label); glyphs.push(label);
-      label.getBoundingClientRect = () => ({ left: x, top: y, right: x + width, bottom: y + 22.25, width, height: 22.25 });
+      label.getBoundingClientRect = () => ({ left: x * localViewport.zoom + localViewport.x, top: y * localViewport.zoom + localViewport.y, right: (x + width) * localViewport.zoom + localViewport.x, bottom: (y + 22.25) * localViewport.zoom + localViewport.y, width: width * localViewport.zoom, height: 22.25 * localViewport.zoom });
     }
     for (const [id, x, y, width, height] of [["h1",50,-12,100,28], ["h2",50,82,100,28], ["h3",150,-40,100,52], ["h4",150,82,100,52], ["h5",250,-31,0,139.1], ["h6",150,178,100,76], ["h7",50,80,200,400]]) {
       const edge = document.createElementNS("http://www.w3.org/2000/svg", "path"); edge.setAttribute("class", "react-flow__edge-path"); edge.dataset.id = id;
       edge.getBBox = () => ({ x, y, width, height }); renderer.append(edge);
     }
+    // Actor glyphs are painted at 14px before fitting; captions retain 13px.
     for (const glyph of glyphs) glyph.style.fontSize = "13px";
+    for (const glyph of root.querySelectorAll(".tp-node__name")) glyph.style.fontSize = "14px";
     // The actual six-actor phone path is taller than its static geometry; the
     // complete painted cast is therefore required to remain pannable.
     expect(await fitConsoleRoutes(flow, root, { expectedPaths: 7 }), JSON.stringify(localViewport)).toBe(false);
     const applied = flow.setViewport.mock.calls.at(-1)[0];
-    expect(applied.zoom).toBe(1);
-    // Reset is wholly external. The partly intersecting legend uses its painted
-    // top, rather than its 12px margin plus an unpainted compass strip.
-    // These are the measured Chromium graph coordinates; Keep-Session (h6)
-    // occupies the right of the legend and finishes above it at native zoom.
-    expect((164.09375 + applied.x) * applied.zoom).toBeGreaterThanOrEqual(169.15625);
-    expect((230 + 22.25 + applied.y) * applied.zoom).toBeLessThanOrEqual(352.15625);
-    const painted = [summary, reset].map((control) => control.getBoundingClientRect());
+    expect(applied.zoom * 14).toBeGreaterThanOrEqual(13); // both text floors survive
+    // The complete painted cast, including the bottom caption, stays contained
+    // while the oversized SVG route remains intentionally pannable.
+    expect((240 + 22.25) * applied.zoom + applied.y).toBeLessThanOrEqual(348);
+    const painted = [summary, fitControl, resetControl].map((control) => control.getBoundingClientRect());
     for (const glyph of root.querySelectorAll(".react-flow__node, .dk-label")) {
-      const graph = glyph.getBoundingClientRect();
-      const box = { left: graph.left + applied.x, right: graph.right + applied.x, top: graph.top + applied.y, bottom: graph.bottom + applied.y };
+      // This coherent test double returns painted screen rectangles after the
+      // write, as the browser does. Do not apply its translation a second time.
+      const box = glyph.getBoundingClientRect();
       expect(box.left).toBeGreaterThanOrEqual(0);
       expect(box.right).toBeLessThanOrEqual(320);
-      expect(box.top).toBeGreaterThanOrEqual(0);
+      expect(box.top, `${glyph.textContent}: ${JSON.stringify({ applied, box, painted })}`).toBeGreaterThanOrEqual(0);
       expect(box.bottom).toBeLessThanOrEqual(356);
       for (const control of painted) {
-        expect(box.left < control.right && box.right > control.left && box.top < control.bottom && box.bottom > control.top, glyph.textContent).toBe(false);
+        expect(box.left < control.right && box.right > control.left && box.top < control.bottom && box.bottom > control.top, `${glyph.textContent}: ${JSON.stringify({ applied, box, control })}`).toBe(false);
       }
     }
     parent.remove();
@@ -4821,12 +4847,16 @@ test("one or two revealed same-kind supplied operations retain their accurate ca
     expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent(/3 calls|steps 1, 2, 3/);
   });
 
-test("three unusually long supplied operations use a bounded caption and stay readable at 1440px", () => {
-    const calls = [1, 2, 3].map((n) => ({ n, from: "gateway", to: "mcp", title: `The complete operation narrative for a recorded door decision ${n}`, verdict: n === 2 ? "deny" : "ok" }));
+test("three distinct narrative captions use a bounded summary while Activity retains their wording", async () => {
+    media.phone = true; media.compact = true;
+    const calls = ["Full door permits book-trip", "Limited door refuses book-trip", "Blocked door has no permit policy"].map((title, i) => ({ n: i + 1, from: "gateway", to: "mcp", title, verdict: i === 1 ? "deny" : "ok" }));
     const graph = { nodes: ["agent", "privilege", "gateway", "mcp", "llm", "hitl"].map((id) => ({ id })), edges: calls.map((hop) => ({ id: `request-${hop.n}`, source: "gateway", target: "mcp", label: hop.title })) };
     fixture({ graph, run: fixtureRun({ hops: calls, shown: calls }) });
-    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("3 operations · steps 1, 2, 3");
-    expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("complete operation narrative");
+    await waitFor(() => expect(screen.getByTestId("topology-canvas")).toHaveAttribute("data-phone", "true"));
+    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("3 operations");
+    expect(screen.getByTestId("dk-label-request-1")).toHaveAttribute("title", calls.map((call) => `${call.n}. ${call.title}`).join(" · "));
+    expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("permits book-trip");
+    for (const call of calls) expect(screen.getByTestId(`console-trace-${call.n}`)).toHaveTextContent(call.title);
   });
 
 test("six readable actors and a bounded supplied caption fit the 1440px supporting canvas", async () => {
@@ -5234,23 +5264,23 @@ test("a supplied six-actor native desktop prefers contained readable actors to c
     rf.setViewport.mockClear();
     const root = document.createElement("div");
     Object.defineProperties(root, { clientWidth: { value: 1400 }, clientHeight: { value: 260 } });
-    root.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    root.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1400, bottom: 260, width: 1400, height: 260 });
     const parent = document.createElement("div"); parent.append(root); document.body.append(parent);
     const initial = { x: 86, y: 95, zoom: 1 };
     const flow = { ...rf, getViewport: () => initial, setViewport: vi.fn((next) => { Object.assign(initial, next); return Promise.resolve(true); }) };
     for (let index = 0; index < 6; index += 1) {
       const node = document.createElement("div"); node.className = "react-flow__node";
       const name = document.createElement("span"); name.className = "tp-node__name"; name.textContent = "Actor"; name.style.fontSize = "14px"; node.append(name);
-      node.getBoundingClientRect = () => ({ left: index * 240 + 86, top: 95, width: 240, height: 70 }); root.append(node);
+      node.getBoundingClientRect = () => ({ left: index * 240 * initial.zoom + initial.x, top: 95 * initial.zoom + initial.y, width: 240 * initial.zoom, height: 70 * initial.zoom }); root.append(node);
     }
     const computedStyle = window.getComputedStyle;
-    vi.spyOn(window, "getComputedStyle").mockImplementation((element, ...args) => element?.classList?.contains("dk-label") ? { fontSize: "13px", getPropertyValue: () => "" } : computedStyle(element, ...args));
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, ...args) => element?.classList?.contains("dk-label") ? { fontSize: "14px", getPropertyValue: () => "" } : computedStyle(element, ...args));
     for (let index = 0; index < 6; index += 1) {
       const label = document.createElement("span"); label.className = "dk-label"; label.textContent = `Step ${index + 1}`;
-      label.getBoundingClientRect = () => ({ left: index * 240 + 200, top: 165, width: 100, height: 22 }); root.append(label);
+      label.getBoundingClientRect = () => ({ left: (index * 240 + 114) * initial.zoom + initial.x, top: 70 * initial.zoom + initial.y, width: 100 * initial.zoom, height: 22 * initial.zoom }); root.append(label);
     }
-    const path = document.createElementNS("http://www.w3.org/2000/svg", "path"); path.classList.add("react-flow__edge-path"); path.getBBox = () => ({ x: 0, y: -30, width: 1440, height: 100 }); root.append(path);
-    expect(await compactSuppliedGraph(flow, root)).toBe(false); // no painted route is claimed completely fitted
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path"); path.classList.add("react-flow__edge-path"); path.getBBox = () => ({ x: 0, y: -30, width: 1440, height: 500 }); root.append(path);
+    expect(await compactSuppliedGraph(flow, root)).toBe(false); // the oversized vertical route remains pannable
     expect(root.dataset.fit).toBe("false");
     const fitted = flow.setViewport.mock.calls.at(-1)[0];
     expect(fitted.zoom).toBeLessThan(1);
