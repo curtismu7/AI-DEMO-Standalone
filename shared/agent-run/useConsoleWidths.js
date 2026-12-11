@@ -6,11 +6,14 @@ const MIN_CHAT = 240;
 // The unsaved row is 2 : 3 : 2 (Chat : Agent activity : Token chain, owner reference 2026-12-10). Chat starts no
 // narrower than this so its type box, Step and Send stay usable; a visitor can still drag it down to MIN_CHAT.
 const DEFAULT_SHARE = 60;
-const DEFAULT_CHAT = "minmax(300px, 0.8fr)";
+const DEFAULT_CHAT_MIN = 300;
+const DEFAULT_CHAT = `minmax(${DEFAULT_CHAT_MIN}px, 0.8fr)`;
 const MIN_EVIDENCE = 220;
 const PROMPT_WIDTH = 260;
 const SEPARATORS = 36;
-const MIN_ROW = PROMPT_WIDTH + SEPARATORS + MIN_CHAT + MIN_EVIDENCE * 2;
+// An unsaved Chat must not activate fixed-width evidence tracks below its own
+// 300px default. Once tracks are established, Home may deliberately use MIN_CHAT.
+const MIN_ROW = PROMPT_WIDTH + SEPARATORS + DEFAULT_CHAT_MIN + MIN_EVIDENCE * 2;
 
 function readWidths(key) {
   try {
@@ -59,9 +62,8 @@ export default function useConsoleWidths(labId, { traceCollapsed = false, tokens
   // Fractional tracks are useful at desktop widths; compact rows need their real minimums instead.
   // The stacking query alone disables resizing: a compact row still has two visible, working splitters.
   const stacked = useMediaQuery("(max-width: 1100px)");
-  // Match the viewport stack boundary: a narrower grid still owns its seven tracks
-  // until that query stacks them. Otherwise 1101–1165px gets the fixed fallback
-  // columns without desktop placement, putting evidence on splitter tracks.
+  // Content width, not only the viewport, decides when seven fixed tracks fit.
+  // This also stacks a narrow container in a wider window without hiding any panel.
   const wide = total >= MIN_ROW && !stacked;
   const narrow = stacked;
   const residual = total - PROMPT_WIDTH - SEPARATORS;
@@ -230,9 +232,19 @@ export function useDiagramHeight(labId) {
   const phone = useMediaQuery("(max-width: 1100px)");
   const key = `agentRun.console-diagram-height:${labId}`;
   const initial = phone ? 200 : 240;
+  const readHeight = () => {
+    try { const value = localStorage.getItem(key); return { value: value == null ? null : Number(value), saved: value != null }; } catch { return { value: null, saved: false }; }
+  };
   const [height, setHeight] = useState(() => {
-    try { const value = Number(localStorage.getItem(key)); return value >= 160 && value <= 720 ? value : initial; } catch { return initial; }
+    const { value, saved } = readHeight();
+    return saved && value >= 160 && value <= 720 ? value : initial;
   });
+  useEffect(() => {
+    // Only an explicit visitor choice crosses breakpoints. An unsaved desktop
+    // default must become the 200px phone default, and Reset clears the choice.
+    const { value, saved } = readHeight();
+    setHeight(saved && value >= 160 && value <= 720 ? value : initial);
+  }, [initial]);
   const stopDrag = useRef(() => {});
   useEffect(() => () => stopDrag.current(), []);
   const resize = (next) => {

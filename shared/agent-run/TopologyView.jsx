@@ -299,8 +299,6 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
   const routeKey = useRef("");
   const compact = fitRoutes && useMediaQuery("(max-width: 900px)");
   const phone = fitRoutes && useMediaQuery("(max-width: 600px)");
-  const [reflow, setReflow] = useState(false);
-  const [canvasWidth, setCanvasWidth] = useState(null);
   const fit = useCallback(async (options = {}) => {
     if (!fitRoutes) return flow.fitView(options);
     const sequence = ++fitSequence.current; // passport focus also cancels an automatic close fit
@@ -311,9 +309,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
     const isCurrent = () => sequence === fitSequence.current && key === routeKey.current && expectedPaths === routeCount.current;
     return (async () => {
       if (suppliedGraph) {
-        const fitted = await compactSuppliedGraph(flow, canvasRoot.current, { ...options, isCurrent, shrink: !phone });
-        if (!fitted && !reflow && phone && isCurrent()) setReflow(true);
-        return fitted;
+        return compactSuppliedGraph(flow, canvasRoot.current, { ...options, isCurrent });
       }
       // A later fit (actors joined the run) animates from where the viewport is; only the first fit is instant.
       if (!(options.duration > 0)) await flow.fitView({ padding: 0.12, duration: 0, maxZoom: 1, minZoom: CONSOLE_FIT_ZOOM });
@@ -321,23 +317,12 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
       if (canvasRoot.current && isCurrent()) canvasRoot.current.dataset.fit = String(fitted);
       return fitted;
     })();
-  }, [fitRoutes, flow.fitView, flow, suppliedGraph, compact, phone, reflow]);
+  }, [fitRoutes, flow.fitView, flow, suppliedGraph, compact, phone]);
   const canvas = useContainerFit(fit);
-  const measuredRoot = useRef(null);
   const attachCanvas = useCallback((node) => {
     canvas.current = node;
     canvasRoot.current = node;
-    measuredRoot.current = node;
-    setCanvasWidth(node?.clientWidth || null);
   }, [canvas]);
-  useEffect(() => {
-    const node = measuredRoot.current;
-    if (!node || typeof ResizeObserver === "undefined") return undefined;
-    const measure = () => setCanvasWidth(node.clientWidth || null);
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
   const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   const cast = useMemo(() => actorsIn(hops), [hops]);
   const steps = useMemo(() => hops.filter((h) => h.from !== h.to && h.verdict !== "skip"), [hops]);
@@ -368,13 +353,8 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
     id: n.id, type: "box", position: positions[n.id], draggable: true,
     data: { id: n.id, label: n.label ?? actorOf(n.id, ranReal(hops, n.id)).label, accessibleLabel: n.label ?? actorOf(n.id, ranReal(hops, n.id)).label },
   })), [g, positions]);
-  // The fitter's failed-measure event, not media width alone, permits reflow. Keep the
-  // existing horizontal pitch. Tall two-column cards get a 108px row at the 0.85 floor; three columns keep 96px,
-  // because the extra gap would not fit the 200px phone canvas.
-  const suppliedPositions = useMemo(() => reflow && phone
-    ? Object.fromEntries(Object.entries(compactConsoleLayout(g.nodes.map((n) => n.id), true, true, false, canvasWidth))
-      .map(([id, p]) => [id, g.nodes.length === 5 || g.nodes.length === 6 ? p : { ...p, y: p.y + Math.floor(p.y / 96) * 12 }]))
-    : positions, [g, positions, reflow, phone, canvasWidth]);
+  // A supplied graph's geometry is authoritative, including on a phone. If it cannot fit
+  // readably, the canvas scrolls at 1:1 instead of replacing the protocol with a generic grid.
   const [flowNodes, setFlowNodes, onFlowNodesChange] = useNodesState(initialNodes);
   const layoutKey = initialNodes.map((node) => node.id).join("\0");
   // A box the visitor moved, or an arrow already drawn, means a late layout must not move anything (criterion 26).
@@ -413,14 +393,11 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
     return () => { live = false; };
   }, [elkKey, compact]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!reflow || !phone || dragged.current) return;
-    // Only a failed supplied fit reaches this state. Position updates are real controlled
-    // React Flow state; ConsoleRouteFit measures them on its normal graph-keyed pass.
-    setFlowNodes((ns) => ns.map((node) => suppliedPositions[node.id] ? { ...node, position: suppliedPositions[node.id] } : node));
-  }, [reflow, phone, suppliedPositions, setFlowNodes]);
+    if (!suppliedGraph) delete canvasRoot.current?.dataset.scrollable;
+  }, [suppliedGraph]);
   // Reset positions (criterion 26): the kept ELK layout for this cast (or the snake), a supplied graph's own x/y, then a fit at most 1:1.
   const resetPositions = () => {
-    const at = reflow && phone ? suppliedPositions : placeAll();
+    const at = placeAll();
     setOpen(null);
     dragged.current = false;
     setFlowNodes((ns) => ns.map((node) => (at[node.id] ? { ...node, position: at[node.id] } : node)));
@@ -515,7 +492,7 @@ function Canvas({ hops, shown, selected, onSelect, graph, JsonView, futureEdges 
   return (
     <>
     {fitRoutes && <details className="console-flow-legend"><summary>How to read this request flow</summary><div aria-label="Request flow legend">{consoleLegend(shown.filter((hop) => hop.from !== hop.to && hop.verdict !== "skip")).map((item) => <span key={item.id} data-kind={item.id}>{item.label}</span>)}</div></details>}
-    <div ref={attachCanvas} className="tp-canvas" data-compact={compact || undefined} data-phone-grid={phone && compact && (g.nodes.length === 5 || g.nodes.length === 6) ? "3" : undefined} data-evidence-routes={graph ? g.edges.filter((edge) => edge.evidenceOnly).map((edge) => edge.id).join(",") : undefined} data-testid="topology-canvas">
+    <div ref={attachCanvas} className="tp-canvas" data-compact={compact || undefined} data-supplied-graph={graph ? "true" : undefined} data-phone-grid={!graph && phone && compact && (g.nodes.length === 5 || g.nodes.length === 6) ? "3" : undefined} data-evidence-routes={graph ? g.edges.filter((edge) => edge.evidenceOnly).map((edge) => edge.id).join(",") : undefined} data-testid="topology-canvas">
       <PassportActions.Provider value={actions}>
         <ReactFlow zoomOnScroll={false} preventScrolling={false} nodes={nodes} edges={edges} onNodesChange={onNodesChange} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView={!fitRoutes} fitViewOptions={FIT} nodesConnectable={false} nodesFocusable={false} minZoom={fitRoutes ? CONSOLE_FIT_ZOOM : 0.3}
           onNodeClick={(_, n) => setOpen((o) => (o === n.id ? null : n.id))} onPaneClick={() => setOpen(null)} proOptions={{ hideAttribution: true }}>
@@ -589,8 +566,13 @@ export async function fitConsoleRoutes(flow, root, options = {}) {
 
 // A canvas the visitor drags taller than its default may draw the graph larger; unset (and at the default) a fit stays at most 1:1.
 
-function suppliedViewport(flow, root, shrink = false) {
+function suppliedViewport(flow, root) {
   if (!root || !root.clientWidth || !root.clientHeight) return {};
+  // A later, larger canvas may fit normally. Never let the previous fallback's
+  // scroll dimensions leak into a successful fit or an empty graph.
+  const scroll = root.querySelector(".react-flow");
+  if (scroll) { scroll.style.minWidth = ""; scroll.style.minHeight = ""; }
+  delete root.dataset.scrollable;
   const rootRect = root.getBoundingClientRect();
   const { x, y, zoom } = flow.getViewport();
   const compass = 28;
@@ -683,26 +665,37 @@ function suppliedViewport(flow, root, shrink = false) {
   };
   // A canvas too short for the arcs at a readable size keeps the actors and captions fitted, as before.
   let viewport = fitExtent([...boxes, ...routes]) || (routes.length ? fitExtent(boxes) : null);
-  if (!viewport && shrink) {
-    // Too short for a readable fit: show the whole graph small rather than keep an old (possibly 2x, panned) view.
+  if (!viewport) {
+    // Supplied coordinates and caption gaps are protocol geometry, not disposable layout.
+    // Keep every actor readable and supplied. Horizontal overflow scrolls in the bounded diagram;
+    // vertical overflow gets a translation, never clipping or a different supplied arrangement.
     const all = [...boxes, ...routes];
-    const x = Math.min(...all.map((b) => b.x)), y = Math.min(...all.map((b) => b.y));
-    const rect = { x, y, width: Math.max(...all.map((b) => b.x + b.width)) - x, height: Math.max(...all.map((b) => b.y + b.height)) - y };
-    return { viewport: getViewportForBounds(rect, width, root.clientHeight, CONSOLE_FIT_ZOOM, 1, 0.05), fits: false };
+    const minX = Math.min(0, ...all.map((b) => b.x));
+    const minY = Math.min(0, ...all.map((b) => b.y));
+    const padding = 16;
+    const maxY = Math.max(...all.map((b) => b.y + b.height));
+    const y = root.clientHeight >= maxY - minY + padding * 2 ? (root.clientHeight - (maxY - minY)) / 2 - minY : minY <= 0 ? padding - minY : padding;
+    const scroll = root.querySelector(".react-flow");
+    if (scroll) {
+      scroll.style.minWidth = `${Math.ceil(Math.max(...all.map((b) => b.x + b.width)) - minX + padding * 2)}px`;
+      scroll.style.minHeight = `${Math.ceil(maxY - minY + padding * 2)}px`;
+      root.dataset.scrollable = "true";
+    }
+    return { viewport: { x: padding - minX, y, zoom: 1 }, fits: false };
   }
-  if (!viewport) return {};
   return Number.isFinite(viewport.x) && Number.isFinite(viewport.y) ? { viewport, fits: true } : {};
 }
 
 export async function compactSuppliedGraph(flow, root, options = {}) {
   if (options.isCurrent && !options.isCurrent()) return false;
-  const { viewport, fits } = suppliedViewport(flow, root, options.shrink);
+  const { viewport, fits } = suppliedViewport(flow, root);
   if (!viewport) return false;
   await flow.setViewport(viewport, { duration: options.duration ?? 0 });
-  if (!fits) return false;
   const current = !options.isCurrent || options.isCurrent();
-  if (root && current) root.dataset.fit = "true";
-  return current;
+  // An older viewport promise may settle after a newer successful fit. Only the
+  // current graph transaction owns this status; a stale writer cannot revoke it.
+  if (current && root) root.dataset.fit = String(Boolean(fits));
+  return Boolean(fits) && current;
 }
 
 function routeViewport(flow, root, svgBoxes, options) {

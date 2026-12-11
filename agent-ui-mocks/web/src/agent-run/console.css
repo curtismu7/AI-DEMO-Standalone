@@ -60,7 +60,7 @@
 .console-diagram { padding: 12px; margin: 0 0 14px; }
 .console-label { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; margin: 0; border-bottom: 1px solid var(--console-border); background: var(--console-head); color: var(--console-text); font-size: 0.8125rem; line-height: 1.4; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .console-diagram > .console-label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
-.console-grid { display: grid; grid-template-columns: 260px 12px minmax(240px, 1fr) 12px 260px 12px 260px; grid-template-rows: minmax(0, var(--console-workspace-height, var(--console-row-height, 600px))); height: var(--console-workspace-height, var(--console-row-height, 600px)); overflow: hidden; }
+.console-grid { display: grid; grid-template-columns: 260px 12px minmax(300px, 1fr) 12px minmax(220px, 1fr) 12px minmax(220px, 1fr); grid-template-rows: minmax(0, var(--console-workspace-height, var(--console-row-height, 600px))); height: var(--console-workspace-height, var(--console-row-height, 600px)); overflow: hidden; }
 .console-grid > section { min-width: 0; min-height: 0; }
 .console-grid > .console-chat, .console-grid > .console-trace, .console-grid > .console-tokens { border-left: 1px solid var(--console-border); }
 /* Prompts / Chat handle / Chat / reserved gap / Trace / evidence handle / Tokens = seven tracks. */
@@ -79,6 +79,20 @@
 .console-collapsible--collapsed > .console-label > .console-label__title,
 .console-collapsible--collapsed > .console-label > .console-label__metadata { display: none; }
 .console-collapsible--collapsed > .console-height-resize { display: none; }
+/* These are layout measurements, not a viewport-only phone mode: a narrow grid
+   in a wide window also stacks instead of clipping fixed-width panels. */
+.console-grid:not([data-seven-tracks]) { grid-template-columns: minmax(0, 1fr); grid-auto-rows: min-content; height: auto; max-height: none; overflow: visible; }
+.console-grid:not([data-seven-tracks]) > .console-chat, .console-grid:not([data-seven-tracks]) > .console-trace, .console-grid:not([data-seven-tracks]) > .console-tokens { border-left: 0; }
+.console-grid:not([data-seven-tracks]) > section + section,
+.console-grid:not([data-seven-tracks]) > .console-resize + section { border-top: 1px solid var(--console-border); }
+.console-grid:not([data-seven-tracks]) > .console-resize { display: none; }
+.console-grid:not([data-seven-tracks]) { grid-template-rows: none; }
+.console-grid:not([data-seven-tracks]) > .console-chat { height: 160px; min-height: 160px; flex: none; order: 1; }
+.console-grid:not([data-seven-tracks]) > .console-prompts { order: 2; }
+.console-grid:not([data-seven-tracks]) > .console-trace { order: 3; }
+.console-grid:not([data-seven-tracks]) > .console-tokens { order: 4; }
+.console-grid:not([data-seven-tracks]) > .console-collapsible:not([data-collapsed="true"]) { height: var(--console-panel-height, 600px); }
+.console-grid:not([data-seven-tracks]) > .console-collapsible[data-collapsed="true"] { height: max(44px, var(--console-row-height, 44px)); }
 .console-grid > .console-collapsible { height: min(var(--console-panel-height, 600px), var(--console-row-height, 600px)); }
 .console-grid > .console-grid__chat { height: 100%; }
 .console-collapsible > .console-panel-body { flex: 1 1 auto; min-height: 0; }
@@ -106,7 +120,7 @@
 .console-flow-legend [data-kind="pending"]::before { border: 1px solid var(--console-unused-edge); background: transparent; }
 .console-diagram .tp-canvas { height: 100%; border: 0; border-radius: 4px; background: var(--console-card); }
 .console-diagram .tp-canvas .react-flow { --xy-background-color-default: var(--console-card); --xy-background-pattern-dots-color-default: var(--console-border); --xy-controls-button-background-color-default: var(--console-card); --xy-controls-button-color-default: var(--console-text); --xy-controls-button-border-color-default: var(--console-border); --xy-controls-button-background-color-hover-default: var(--console-page); }
-.console-diagram .tp-node[data-console="true"] { --console-actor-border: var(--lane, var(--console-border)); --console-actor-fill: var(--console-card); --console-actor-text: var(--console-text); min-width: 150px; max-width: 190px; min-height: 40px; padding: 6px 10px; border: 3px solid var(--console-actor-border); border-radius: 8px; background: var(--console-actor-fill); color: var(--console-actor-text); box-shadow: none; }
+.console-diagram .tp-node[data-console="true"] { --console-actor-border: var(--lane, var(--console-border)); --console-actor-fill: #ffffff; --console-actor-text: #14202c; min-width: 150px; max-width: 190px; min-height: 40px; padding: 6px 10px; border: 3px solid var(--console-actor-border); border-radius: 8px; background: var(--console-actor-fill); color: var(--console-actor-text); box-shadow: none; }
 .console-diagram .tp-node[data-console="true"].dk-open { width: 300px; max-width: 300px; }
 .console-diagram .tp-node[data-console="true"] .tp-node__name { min-height: 0; padding: 0; color: var(--console-actor-text); font-size: 14px; line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; }
 .console-diagram .tp-node[data-console="true"] .tp-node__sub { display: -webkit-box; margin-top: 3px; color: var(--console-muted); font-size: 0.8125rem; line-height: 1.25; text-align: center; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -118,11 +132,11 @@
 .console-diagram .tp-node[data-console="true"][data-on="true"] { outline: 2px solid var(--console-link); outline-offset: 2px; }
 .console-diagram .tp-node[data-console="true"][data-state="idle"] { border-style: dashed; }
 .console-diagram .tp-node[data-console="true"][data-state="deny"],
-.console-diagram .tp-node[data-console="true"][data-refused="true"] { border-color: var(--console-guard); background: var(--console-guard-soft); }
+.console-diagram .tp-node[data-console="true"][data-refused="true"] { border-color: var(--console-guard); background: var(--console-actor-fill); }
 /* Match the marker's Console refusal color even though generic Topology status rules load later. */
 .console-diagram .tp-edge.tp-edge--deny .react-flow__edge-path { stroke: var(--console-guard); }
 .console-diagram .tp-edge--warn .react-flow__edge-path { stroke: var(--lane-idp) !important; }
-.console-diagram .tp-node[data-state="deny"], .console-diagram .tp-node[data-refused="true"] { border: 2px solid var(--console-guard); background: var(--console-guard-soft); }
+.console-diagram .tp-node[data-console="true"][data-state="deny"], .console-diagram .tp-node[data-console="true"][data-refused="true"] { background: var(--console-actor-fill); }
 .console-diagram .tp-edge--future path, .console-diagram .tp-edge--future .react-flow__edge-path { stroke: var(--lane); stroke-dasharray: 4 4; }
 .console-diagram .react-flow__panel.react-flow__controls { display: flex; width: 32px; height: 32px; min-height: 0; margin: 12px; padding: 0; overflow: hidden; box-shadow: none; }
 .console-diagram .react-flow__panel.react-flow__controls .react-flow__controls-button { display: grid; width: 32px; height: 32px; min-height: 0; max-height: 32px; padding: 8px; place-items: center; }
@@ -189,9 +203,24 @@
 [data-flow="console"] > .agentcol-fold > button, [data-flow="console"] > .agentcol-away > button { max-width: 100%; min-height: 44px; }
 [data-flow="console"] > .agentcol-away > button { writing-mode: horizontal-tb; }
 .console-view [data-flow="console"] .agentcol__body { flex: 1 1 min(10rem, 20%); min-height: 0; overflow-anchor: none; }
-.console-view [data-flow="console"] .agentcol__body:has(.starters) { display: none; }
+/* Keep the lab's greeting in Console and after Reset: it is the empty
+   conversation, not disposable helper chrome. */
 .console-view [data-flow="console"] .agentcol__scroll { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; padding: 10px 12px; overflow-y: auto; }
 .console-view [data-flow="console"] .agentcol__scroll > .starters { margin: auto; }
+/* The Console's transcript can be only a few text lines tall. Keep the complete
+   greeting visible with its small brand mark instead of the standalone page's
+   52px logo + large heading; the explanation stays readable in the scroller. */
+.console-view [data-flow="console"] .agentcol__scroll > .starters {
+  grid-template-columns: 28px minmax(0, 1fr);
+  column-gap: 6px;
+  row-gap: 4px;
+  justify-items: start;
+  padding: 2px 0;
+  text-align: left;
+}
+.console-view [data-flow="console"] .starters > .avatar--big { grid-column: 1; width: 28px; height: 28px; }
+.console-view [data-flow="console"] .starters__title { grid-column: 2; font-size: 0.8125rem; line-height: 1.2; }
+.console-view [data-flow="console"] .starters > p { grid-column: 1 / -1; margin: 0; }
 .console-view [data-flow="console"] .agentcol__scroll > .turns { margin: auto 0; }
 .console-view [data-flow="console"] .turn { gap: 14px; }
 .console-view [data-flow="console"] .turn__you, .console-view [data-flow="console"] .turn__agent { display: block; }
@@ -396,11 +425,10 @@
   .console-view .console-chat > .ca-slot > [data-flow="console"] { flex: 1 1 0; height: auto; min-height: 0; overflow: hidden; }
   .console-view .console-chat > .ca-slot > [data-flow="console"] .agentcol:not(.agentcol--floating):not(.agentcol--window) { height: 100%; min-height: 0; }
 }
-/* Actor surfaces stay opaque in every theme; luminous page text on a pale lane fill is unreadable. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .console-view .console-diagram .tp-node[data-console="true"] { --console-actor-fill: #1b3450; }
-}
-:root[data-theme="dark"] .console-view .console-diagram .tp-node[data-console="true"] { --console-actor-fill: #1b3450; }
+/* Actor surfaces stay white in every theme, with dark text and their lane-coloured borders. */
+.console-diagram .tp-node[data-console="true"] .tp-node__sub { color: #526273; }
+.console-diagram__canvas > .tp-canvas[data-scrollable="true"] { overflow: auto; scrollbar-gutter: stable; }
+.console-diagram__canvas > .tp-canvas[data-scrollable="true"] > .react-flow { height: 100%; }
 @media (prefers-reduced-motion: reduce) {
   .console-dialog, .console-modal-scrim { animation: none; }
 }
@@ -416,20 +444,23 @@
   .console-view { padding: 6px 10px; }
   .console-diagram .tp-node[data-console="true"] { min-width: 124px; max-width: 128px; padding: 4px 6px; }
   .console-diagram .tp-node[data-console="true"] { width: 128px; padding-left: 6px; padding-right: 6px; }
+  /* Supplied coordinates keep the standard readable 190px actor. Overflow
+     belongs to the canvas; compact auto-grid sizing must not rewrite the graph. */
+  .console-diagram .tp-canvas[data-supplied-graph="true"] .tp-node[data-console="true"] { width: 190px; min-width: 190px; max-width: 190px; }
   .console-diagram .tp-node[data-console="true"].dk-open { max-width: 300px; padding: 10px 14px; }
   .console-diagram .tp-node[data-console="true"] .tp-node__name { font-size: 0.8125rem; }
   .console-title { font-size: 19px; }
-  .console-summary { font-size: 0.8125rem; line-height: 1.3; margin: 3px 0 5px; }
-  .console-intro { margin-bottom: 4px; }
+  .console-summary { font-size: 0.8125rem; line-height: 1.2; margin: 0 0 2px; }
+  .console-intro { margin-bottom: 2px; }
   .console-journey { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
-  .console-journey li { padding: 3px 4px 3px 20px; }
-  .console-journey li::before { left: 5px; top: 3px; }
+  .console-journey li { padding: 1px 4px 1px 20px; }
+  .console-journey li::before { left: 5px; top: 1px; }
   .console-journey strong, .console-journey span { display: block; font-size: 0.8125rem; line-height: 1.2; }
   .console-journey span { margin-top: 1px; }
   .console-api-guide { margin-top: 4px; padding-top: 2px; }
   .console-api-guide dl { grid-template-columns: minmax(0, 1fr); }
-  .console-diagram { padding: 4px 8px; margin-bottom: 6px; }
-  .console-diagram__resize { min-height: 16px; }
+  .console-diagram { padding: 0 8px; margin-bottom: 2px; }
+  .console-diagram__resize { min-height: 16px; margin-top: 2px; }
   .console-diagram .tp-reset { min-height: 24px; padding: 2px 6px; font-size: 0.8125rem; }
   .console-diagram .react-flow__panel.react-flow__controls { margin-top: auto; margin-bottom: 4px; }
   /* A real sibling—not clipped canvas overflow—keeps the complete phone idle
@@ -442,6 +473,10 @@
   .console-step { min-height: 36px; min-width: 54px; }
   .console-view [data-flow="console"] .turn__body { max-width: 96%; }
   .console-view .console-chat__hint { display: none; }
+  /* The transcript owns its scrolling. Reserve enough room for its header and
+     composer without pushing Send below a 375x812 first viewport after a run. */
+  .console-grid > .console-chat { height: 160px; min-height: 160px; }
+  .console-view .console-diagram > .console-diagram__canvas { height: var(--console-diagram-height); }
 }
 /* The horizontal logo needs less room than a lab's long text brand. Keep the destination and mode controls in-view;
    below the top menu's compact threshold this override naturally switches off. */
@@ -454,7 +489,7 @@
 }
 /* A phone canvas is too small to carry its own controls: the legend and Reset positions sit just under it (owner, 2026-12-10). */
 @media (max-width: 600px) {
-  .console-diagram__canvas { margin-bottom: 34px; }
+  .console-diagram__canvas { margin-bottom: 20px; }
   .console-diagram__canvas:has(.console-flow-legend[open]) { margin-bottom: 110px; }
   .console-flow-legend, .console-flow-reset { position: absolute; z-index: 3; top: 100%; }
   .console-flow-legend { left: 0; max-width: calc(100% - 130px); }
@@ -462,8 +497,8 @@
   .console-flow-reset { right: 0; padding-top: 2px; }
   /* At 13px, two columns of explanations are too tall to leave Send on the first screen: one column, title run into its text. */
   .console-view .console-journey { grid-template-columns: minmax(0, 1fr); gap: 2px; }
-  .console-view .console-journey li { display: block; padding: 2px 4px 2px 20px; }
-  .console-view .console-journey li::before { top: 2px; }
+  .console-view .console-journey li { display: block; padding: 1px 4px 1px 20px; }
+  .console-view .console-journey li::before { top: 1px; }
   .console-view .console-journey strong, .console-view .console-journey span { display: inline; font-size: 0.8125rem; line-height: 1.2; }
   .console-view .console-journey strong::after { content: " · "; }
 }

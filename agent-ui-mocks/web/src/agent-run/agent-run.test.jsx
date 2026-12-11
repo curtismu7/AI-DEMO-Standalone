@@ -1915,10 +1915,16 @@ describe("the Console route fit keeps a small diagram large (the Reset control's
     return root;
   };
   test("a 1500 x 179 canvas with its Reset control fits a two-actor diagram at a readable zoom, never the 0.2 floor", async () => {
-    const written = [];
-    const flow = { getViewport: () => ({ x: 0, y: 0, zoom: 1 }), setViewport: async (viewport) => { written.push(viewport); } };
-    const fitted = await fitConsoleRoutes(flow, fakeCanvas(1500, 179), { expectedPaths: 1, minZoom: 0.2 });
-    expect(fitted).toBe(true);
-    expect(written.at(-1).zoom).toBeGreaterThan(0.5);
+    // This is a geometry unit test, not a wall-clock animation test. Deterministic
+    // frames still exercise the two-stable-frame transaction without making a
+    // busy CI worker's real-time jsdom scheduler the reason for a 5s timeout.
+    vi.stubGlobal("requestAnimationFrame", (callback) => { queueMicrotask(callback); return 1; });
+    try {
+      const written = [];
+      const flow = { getViewport: () => ({ x: 0, y: 0, zoom: 1 }), setViewport: async (viewport) => { written.push(viewport); } };
+      const fitted = await fitConsoleRoutes(flow, fakeCanvas(1500, 179), { expectedPaths: 1, minZoom: 0.2 });
+      expect(fitted).toBe(true);
+      expect(written.at(-1).zoom).toBeGreaterThan(0.5);
+    } finally { vi.unstubAllGlobals(); }
   });
 });
