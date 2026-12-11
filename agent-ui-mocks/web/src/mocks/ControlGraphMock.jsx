@@ -1,10 +1,14 @@
 import ConsoleViews from "../agent-run/ConsoleViews.jsx";
 
 // Browser-only supplied-graph CONTROL: recorded policy self-checks, never a live request.
+const b64 = (value) => btoa(JSON.stringify(value)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const token = (jti, role) => [b64({ alg: "HS256", typ: "JWT" }), b64({ iss: "https://control.example", jti, token_use: role }), "recorded-only"].join(".");
+const POLICY_TOKEN = token("control-policy", "access");
+const CONTEXT_TOKEN = token("control-context", "delegation");
 const HOPS = [{
   n: 1, kind: "policy-check", from: "control", to: "control", verdict: "deny",
   caption: "Ask the policy", title: "Ask the policy", mock: true,
-  request: { method: "POST", path: "/policy/check" },
+  request: { method: "POST", path: "/policy/check", body: { access_token: POLICY_TOKEN, delegation_token: CONTEXT_TOKEN } },
   response: { status: 403, body: { error: "access_denied" } },
   decision: { by: "Recorded CONTROL policy", reasons: ["This fixture always refuses the self-check."] },
 }];

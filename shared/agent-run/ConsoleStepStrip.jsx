@@ -8,7 +8,7 @@ export const FORMAT_STEP_STATUS = ({ verdict, done }) => ["deny", "error"].inclu
 export const stepApiOf = (hop, hops) => {
   const call = callOf(hop, hops);
   if (call.kind !== "recorded" || !isApiCall(call.request)) return null;
-  return { compact: callText(call, { compact: true }), full: typeof hop.request === "string" ? visible(recordedDetail(hop.request)) : [callText(call), call.request.headers, call.request.body == null ? "" : typeof call.request.body === "string" ? visible(call.request.body) : visible(JSON.stringify(call.request.body))].filter(Boolean).join("\n") };
+  return { compact: callText(call, { compact: true }), full: typeof hop.request === "string" ? visible(recordedDetail(hop.request)) : [callText(call), call.request.headers, call.request.body == null ? "" : typeof call.request.body === "string" ? visible(recordedDetail(call.request.body)) : visible(JSON.stringify(recordedDetail(call.request.body)))].filter(Boolean).join("\n") };
 };
 
 // A preference is saved only by an explicit switch action. A fresh mount or lab switch restores it,
@@ -67,10 +67,11 @@ export default function ConsoleStepStrip({ shown = [], hops = shown, live, labId
 // This strip must remain a sibling after the entire diagram canvas. It never
 // borrows space from, or overlays, the actor geometry above it.
 export function ConsoleStepChips({ shown = [], hops = shown, live, onSelect }) {
-  return shown.length ? <div className="console-step-strip" data-testid="console-step-strip" aria-label="Steps and recorded API calls">
-    <ol>{shown.filter(Boolean).map((hop) => {
+  const revealed = shown.filter((hop) => hop && hop.verdict !== "skip");
+  return revealed.length ? <div className="console-step-strip" data-testid="console-step-strip" aria-label="Steps and recorded API calls">
+    <ol>{revealed.map((hop) => {
       const stepRun = runProgress({ hops, shown: shown.filter((candidate) => candidate?.n <= hop.n) }, live);
-      const status = FORMAT_STEP_STATUS({ verdict: hop.verdict, done: stepRun.complete || hop.verdict === "ok" });
+      const status = FORMAT_STEP_STATUS({ verdict: hop.verdict, done: !["pending", "running"].includes(hop.verdict) && (stepRun.complete || hop.verdict === "ok") });
       const api = stepApiOf(hop, hops);
       const stroke = ["deny", "error"].includes(hop.verdict) ? "var(--console-guard)" : ["held", "obligation"].includes(hop.verdict) ? "var(--lane-idp)" : laneStroke(hop.from);
       return <li key={hop.n}><button type="button" data-testid={`console-step-chip-${hop.n}`} className="console-step-chip" style={{ "--step-lane": stroke }} aria-label={`Step ${hop.n}: ${hop.title}, ${status}${api ? `, ${api.full}` : ""}`} title={api?.full || hop.title} onClick={() => onSelect?.(hop.n)}>
