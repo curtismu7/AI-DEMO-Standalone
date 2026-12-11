@@ -2910,6 +2910,14 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(within(dialog).queryByRole("cell", { name: /^casey$/ })).toBeNull();
   });
 
+  test("an explicit no-token explanation replaces only the empty-token default", () => {
+    fixture({ run: fixtureRun({ emptyTokens: "This direct guard path uses no OAuth/OBO tokens." }) });
+    expect(screen.getByTestId("tokens-empty")).toHaveTextContent("This direct guard path uses no OAuth/OBO tokens.");
+    cleanup();
+    fixture();
+    expect(screen.getByTestId("tokens-empty")).not.toHaveTextContent("This direct guard path uses no OAuth/OBO tokens.");
+  });
+
   test.each(["mock", "real"])("a %s preset visibly fills then uses the existing composer Send without a duplicate", async (mode) => {
     const dispatch = vi.fn();
     function Host() {
