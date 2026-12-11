@@ -3648,6 +3648,40 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
   });
 
 
+  test.each([false, "reject", "throw"])("a fresh preset after a failed Reset sends exactly once (%s)", async (result) => {
+    const asked = vi.fn();
+    let release;
+    const started = vi.fn(() => new Promise((resolve, reject) => {
+      release = () => result === "reject" ? reject(new Error("reset unavailable")) : resolve(result);
+    }));
+    const beforeReset = vi.fn(() => result === "throw" ? (() => { throw new Error("prerequisite unavailable"); })() : new Promise((resolve, reject) => {
+      release = () => result === "reject" ? reject(new Error("prerequisite unavailable")) : resolve(result);
+    }));
+    function Host() {
+      const [draft, setDraft] = useState("unsent");
+      return <ConsoleViews labId="/fresh-preset-after-failed-reset/" prompts={prompts}
+        layoutProps={{ beforeReset, onStartOver: started }}
+        run={fixtureRun()}
+        agent={<AgentColumn agent={{ name: "Agent" }}
+          composer={{ kind: "chat", value: draft, onChange: setDraft, onSubmit: () => asked(draft) }} />} />;
+    }
+    render(<Host />);
+    await act(async () => { fireEvent.click(screen.getByTestId("reset")); });
+    await waitFor(() => expect(beforeReset).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByTestId("console-prompt-order"));
+    if (result === "throw") await waitFor(() => expect(screen.getByTestId("console-prompt-order")).not.toHaveAttribute("aria-disabled", "true"));
+    await waitFor(() => expect(screen.getByTestId("composer-input")).toHaveValue(prompts[0].text));
+    if (release) { await act(async () => { release(); }); }
+    await act(() => new Promise((resolve) => setTimeout(resolve, 700)));
+    expect(asked).not.toHaveBeenCalled();
+    expect(screen.getByTestId("composer-input")).toHaveValue(prompts[0].text);
+    await waitFor(() => expect(screen.getByTestId("console-prompt-unknown")).not.toHaveAttribute("aria-disabled", "true"));
+    await act(async () => { fireEvent.click(screen.getByTestId("console-prompt-unknown")); });
+    await waitFor(() => expect(asked).toHaveBeenCalledExactlyOnceWith(prompts[1].text));
+    expect(started).not.toHaveBeenCalled();
+  });
+
+
   test("an internal shell runs its reset prerequisite once through the deny/clear coordinator", async () => {
     const asked = vi.fn();
     const reset = vi.fn();

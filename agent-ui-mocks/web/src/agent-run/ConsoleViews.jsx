@@ -526,6 +526,14 @@ function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, a
   }, [preset]);
   presetRequestRef.current = presetRequest;
   useEffect(() => {
+    // A synchronous prerequisite can fail before this request is published.
+    // Forward its failure once, then release it for the next independent pick.
+    if (presetRequest?.failedReset && !resetRef.current) {
+      presetRequest.failedReset = true;
+      failedResetInteraction.current = false;
+    }
+  }, [presetRequest]);
+  useEffect(() => {
     if (!preset) return;
     const cancel = () => finishPreset(preset.id);
     if (!resetRef.current && (busy || held)) cancel(); // an active Reset retains its next pick
