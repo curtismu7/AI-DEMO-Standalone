@@ -2742,6 +2742,54 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(dispatch).toHaveBeenCalledTimes(4); // not a blank or stale-DOM second send
   });
 
+  test("Escape cancels a typing Console preset and preserves its partial controlled draft", () => {
+    vi.useFakeTimers();
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} });
+    const dispatch = vi.fn();
+    function Host() {
+      const [draft, setDraft] = useState("");
+      return <ConsoleViews labId="/cancel-typing-preset/" prompts={prompts} run={fixtureRun()}
+        agent={<AgentColumn agent={{ name: "Peer" }} composer={{ kind: "chat", value: draft, onChange: setDraft, onSubmit: () => { dispatch(draft); setDraft(""); } }} />} />;
+    }
+    try {
+      render(<Host />);
+      fireEvent.click(screen.getByTestId("console-prompt-order"));
+      act(() => { vi.advanceTimersByTime(50); });
+      const input = screen.getByRole("textbox");
+      const partial = input.value;
+      expect(partial.length).toBeGreaterThan(0);
+      expect(partial.length).toBeLessThan(prompts[0].text.length);
+      fireEvent.keyDown(input, { key: "Escape" });
+      expect(input).toHaveValue(partial);
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(input).toHaveValue(partial);
+      expect(dispatch).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
+  test("a pointer press during the Console preset hold preserves the completed draft", () => {
+    vi.useFakeTimers();
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} });
+    const dispatch = vi.fn();
+    function Host() {
+      const [draft, setDraft] = useState("");
+      return <ConsoleViews labId="/cancel-held-preset/" prompts={prompts} run={fixtureRun()}
+        agent={<AgentColumn agent={{ name: "Peer" }} composer={{ kind: "chat", value: draft, onChange: setDraft, onSubmit: () => { dispatch(draft); setDraft(""); } }} />} />;
+    }
+    try {
+      render(<Host />);
+      fireEvent.click(screen.getByTestId("console-prompt-order"));
+      act(() => { vi.advanceTimersByTime(1300); });
+      const input = screen.getByRole("textbox");
+      expect(input).toHaveValue(prompts[0].text);
+      expect(dispatch).not.toHaveBeenCalled();
+      fireEvent.pointerDown(screen.getByRole("button", { name: "Show details" }));
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(input).toHaveValue(prompts[0].text);
+      expect(dispatch).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
   test("a Console preset auto-sends after a fill-only picker selection", async () => {
     const dispatch = vi.fn();
     function Host() {

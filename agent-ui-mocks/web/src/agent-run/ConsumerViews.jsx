@@ -56,7 +56,9 @@ export default function ConsumerViews({ labId, site = {}, user, prompts = [], bu
   const askLatest = useCallback((text) => askRef.current(text), []);
   const go = (next) => { if (next === "details" && view !== "details") back.current = view; setView(next); };
   const starter = <ConsumerStarter user={user} prompts={prompts} busy={busy} onPick={askLatest} greeting={greeting} />;
-  const ctx = useMemo(() => ({ view, consumer, skin: SKIN[view], starter }), [view, consumer, user, prompts, busy, greeting]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [onType, setOnType] = useState(null);
+  const type = useCallback((text) => { if (!busy && onType) onType(text); }, [busy, onType]);
+  const ctx = useMemo(() => ({ view, consumer, skin: SKIN[view], starter, onType: type, setOnType }), [view, consumer, user, prompts, busy, greeting, type]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const siteNav = (Array.isArray(site.nav) ? site.nav : []).filter((n) => n && known.has(n.prompt)).slice(0, 2);
   const nav = consumer

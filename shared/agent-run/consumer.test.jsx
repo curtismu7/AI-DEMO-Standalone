@@ -508,7 +508,8 @@ describe("ConsumerViews (29.1-29.3)", () => {
     );
     const { rerender } = render(el(first));
     rerender(el(second));
-    fireEvent.click(screen.getAllByTestId(/^ca-chip-/)[0]);
+    // This empty state has no ConsumerStarter to route through the agent's composer.
+    fireEvent.click(screen.getByTestId("site-ask-den"));
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledTimes(1);
   });
@@ -603,10 +604,27 @@ describe("ConsumerViews (29.1-29.3)", () => {
     render(<ViewsLab />);
     expect(screen.getByTestId("details-page")).toBeInTheDocument();
   });
-  test("the consumer greeting's suggestion sends through the lab's onAsk", () => {
-    const run = vi.fn();
-    render(<ViewsLab onRun={run} />);
-    fireEvent.click(within(screen.getByTestId("ca-starter")).getAllByRole("button")[0]);
-    expect(run).toHaveBeenCalledWith("show my upcoming trips");
+  test("the consumer greeting's suggestion types then sends once, and Escape preserves its partial draft", () => {
+    vi.useFakeTimers();
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} });
+    try {
+      const run = vi.fn();
+      render(<ViewsLab onRun={run} />);
+      fireEvent.click(within(screen.getByTestId("ca-starter")).getAllByRole("button")[0]);
+      act(() => { vi.advanceTimersByTime(50); });
+      const partial = screen.getByTestId("composer-input").value;
+      expect(partial.length).toBeGreaterThan(0);
+      expect(partial.length).toBeLessThan(prompts[0].text.length);
+      expect(run).not.toHaveBeenCalled();
+      fireEvent.keyDown(screen.getByTestId("composer-input"), { key: "Escape" });
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(screen.getByTestId("composer-input")).toHaveValue(partial);
+      expect(run).not.toHaveBeenCalled();
+      fireEvent.click(within(screen.getByTestId("ca-starter")).getAllByRole("button")[0]);
+      act(() => { vi.advanceTimersByTime(1300); });
+      act(() => { vi.advanceTimersByTime(700); });
+      expect(run).toHaveBeenCalledExactlyOnceWith(prompts[0].text);
+      expect(screen.queryByTestId("ca-starter")).toBeNull();
+    } finally { vi.useRealTimers(); }
   });
 });
