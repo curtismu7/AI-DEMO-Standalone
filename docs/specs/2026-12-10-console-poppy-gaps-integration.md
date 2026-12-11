@@ -68,33 +68,42 @@ Only the generated canonical/Mock `agent-run.sha256` manifests conflicted. `Cons
 
 The branch already carried a `standalone/pingair-airline-LAB` pointer difference. This integration neither advanced nor reset that inherited pointer; no additional submodule change is included in the final implementation commit.
 
+### `main` `c48e81c8` (ordinary merge from `76ca4092`)
+
+The final current-main merge retained all scoped fitting/caption/Reset behavior alongside the newly inherited compact promise header, evidence and floating-dialog changes. Canonical/Mock pairs are byte-identical and generated pins reflect their actual bytes. The previous evidence manifest omitted the newly inherited `fixtures.test.jsx`; the root gate caught that omission and its hash was added without dropping the test. This merge does not change the inherited PingAir pointer.
+
 ## Verification evidence
 
-The matrices below are executed results from the integrated source. The final repair adds the pending-run regression, Mock adapter lifecycle, regenerated canonical/Mock pins and isolated checker fixture. The full suite/config gates, independent cumulative review and exact-head CI are recorded before readiness; an old failing fixture or stale consumer build is not product acceptance.
+**Current status: final working-tree behavior verified locally; publication, cumulative review and exact-head CI pending.** All consumer matrices use disposable production builds synchronized to the working-tree canonical files, with Mock/stubbed execution only. Exact committed-head evidence supersedes these working-tree results after the ordinary merge commit.
 
 ### Local gates before exact-head publication
 
-- Mock behavior suite: **51 files / 1,463 tests PASS**, exit 0. `air-test` returned exit 3 (load 20.91 on 10 cores), so the permitted local sequential fallback ran it. Shared Node suite: **386/386 PASS**. Canonical/Mock mirror and `scripts/check-pins.sh` pass; only expected missing-checkouts are reported. Production builds of the canonical Mock, disposable integrated Mock and CIMD completed with the merged shared source.
-- Root/script acceptance requires the completed full rerun, not the earlier 861-pass/1-fail result. The isolated repaired agent-standard fixture is **1/1 PASS**. Direct `.jsx` execution without the configured runner and a nonexistent Mock package command were invalid harness invocations, not evidence; they were replaced by the proper suite/glob commands.
-- Final ordinary-merge/pre-repair commit is `f6d60aa6`. All exact-head evidence remains uncommitted and unpublished until the final gate/commit. No owned Poppy or consumer worktree is modified.
+- Canonical Console: **321/321 PASS**. Focused agent-run, diagram-kit, evidence, floating-dialog, mock-adapter and mirror suites: **229/229 PASS**. Full Mock production suite: **51 files / 1,487 PASS / 1 intentional SKIP**. Production builds succeeded for Mock and the three disposable consumers.
+- Canonical/Mock mirrors and their manifests are byte-synchronized; `scripts/check-pins.sh` passed. The complete Air root run from an isolated copy of the final working tree, `node --test test/*.test.mjs scripts/*.test.mjs`, passed **665/666 tests with 1 optional Python-Playwright skip and 0 failures** (including the coherent agent-standard fixture). A separate local agent-standard run was stopped as redundant, not counted as evidence.
+- The focused viewport tests separate transaction completion from route `data-fit`. A pannable oversized route completes its viewport transaction while retaining `data-fit=false`; its actors and all captions must stay readable, contained and clear of painted controls. The Poppy phone fixture now models the production canvas and its actual top-right Fit reservation, rather than inventing an outside guide control as an in-pane blocker.
+- Populated live Poppy participates in measured desktop sizing, without changing the 240px default or 160px visitor override floor. The agent-standard fixture represents one working-tree kit snapshot and regenerates its matching pin; no checker criterion or enforced-list rule is disabled.
+- `git diff --check`, cached diff check and unresolved-conflict checks are clean. Shell parsing, lab-proxy configuration, enforced token-decode policy and AI-attribution checks passed. Gitleaks scanned 2,310 commits / 17.61 MB and found no leaks.
+- All `main` integrations are ordinary merges; the last merge from `76ca4092` to `c48e81c8` remains open pending final evidence. No original Poppy or consumer worktree is modified.
 
 ### Console Mock browser acceptance
 
-`mock-current.log`: **98/98 checks PASS** over light/dark 1600×1000, 1440×900 and 390×844 on a rebuilt production consumer from the tracked current Mock. Its earlier six harness timeouts were from stale disposable bytes that lacked the supplied graph and forced a pending approval. No acceptance was claimed from those errors. All minima on the final matrix are readable: initial desktop **12.35px**, every other initial/populated actor/subtitle minimum **13px** (caption minimum also 13px). Actor/caption/painted-route containment, no actor/caption collisions, no unrelated-caption crossings and visible Send/input all pass. Failure states remain truthful; 160px survives Home → reload → Reset; no page errors or external requests. Full-page and viewport screenshots in `mock-matrix/` were inspected in both themes.
+The final production matrix passed **110/110 checks** at 1600×1000, 1440×900 and 390×844 in light/dark. It exercised initial, populated and Reset states; readable actor/caption text; truthful fitted/pannable routes; painted containment; captions clear of other routes and controls; visitor height; and visible, hittable input/Send. Desktop and phone light/dark screenshots were inspected. No page errors occurred.
 
 ### Disposable Poppy from integrated production bytes
 
-`poppy-main9da.log`: **91/91 checks PASS**, source remains `mock` with `realAvailable:false`, across all six viewport/theme cases. Actor/caption/route and control containment, no collisions or unrelated route crossings, truthful fitting, visible composer and persisted **160px** visitor height all pass. Minimum initial/populated actor-name sizes are respectively **14/12.302066px** at 1600px, **14/13px** at 1440px, **12.945452/13px** on light phone and **12.922936/13px** on dark phone. Screenshots and geometry in `poppy-geometry/` were inspected. Its short last rendering repair preserves the run/fits contracts; its earlier full suite and build are supplemented by the above current-Mock mirror/browser gates.
+The final disposable production matrix passed **103/103 checks** across all six desktop/phone light/dark cases, including initial/run/Reset, actor/subtitle/caption text floors, painted containment, unrelated-caption routes, visitor height and composer visibility. It ran with `MODE=mock`, reported `hosted:true`, `simulated:true`, `source:"mock"` and `realAvailable:false`, and made no external requests. Desktop and phone screenshots were inspected. Route containment remains distinct from the mandatory actor/caption containment.
 
-### Disposable CIMD: current status semantics and retained consumer-phone limitation
+### Disposable CIMD: current status semantics and measured phone containment
 
-`cimd-repaired-3.log`: all six initial/run/Reset states completed in Mock with a locally looped teaching server and no external tenant. `[data-testid=console-progress-status]` yields **“Run complete · 18 of 18 steps · Complete”**; one `hdefault-0` route carries the bounded **“18 operations”** caption. Its expected individual refusal remains **“Refused at authorization-server: client_id must match the URL the document was fetched from”**. All caption paints are contained and CSS text is **13px**; desktop presets/input/Send are contained. The obsolete `.console-progress`, `data-outcome=PERMIT`, enumerated long-caption and strict two-element `.console-view` harness assumptions were repaired, not product contracts weakened.
-
-On 375×812 in both themes, document width matches 375px and Send is visible (bottom **647.984375px**) but the initial/Reset teaching preset spans **926.71875–964.71875px**; input spans **660.75–702.75px** on run (page-down is required for its opening state). This retained consumer shell/teaching-structure limitation is measured and left visible in screenshots, not hidden or relabeled a pass.
+The synchronized final production matrix completed all six initial/run/Reset viewport/theme states with `phoneFailures: []`. Assertions cover current complete/refusal semantics and detailed evidence, 18 operations and the supplied route, Reset/activity clearing, 160px visitor floor, and input/Send containment. Desktop and phone screenshots were inspected; long teaching captions retain their intended internal scrolling rather than reduced font sizes.
 
 ### Disposable AI Control
 
-`ai-control-promise-aware.log`: **18 states, 210/210 checks PASS**, including fresh correct geometry/evidence assertiveness, main's nested journey disclosure, supplied diagrams and truthful fitting. Both phone themes have **305×369px** measured canvases, **13px** readable actor/subtitle text, corrective nonidentity viewports and `fits:true` for a genuinely contained complete cast; shorter deliberate-height situations retain `fits:false` and panning. Standard evidence/refusal cases retain their disclosed expected refusals.
+The final synchronized production matrix passed **228/228 checks across 18 states**. Light/dark desktop/phone initial/run/Reset screenshots were inspected. The phone approval card and composer remain visible; long approval captions retain their bounded internal scrolling.
+
+### Candidate geometry regressions
+
+The focused live fitting tests separate the viewport write's completion from complete-route `data-fit`; ordinary text and captions stay at least 13px, with only Poppy's actor names allowed down to 10px. The phone fixture uses real painted control elements, a valid 320px-wide pane and deterministic browser-derived actor/caption/path geometry. An oversized route may remain pannable; the complete painted cast may not be discarded.
 
 ### Independent review fixes
 

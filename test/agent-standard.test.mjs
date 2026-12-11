@@ -459,8 +459,35 @@ test('main: advisory exits 0, --enforce and the enforced list exit 1, --require-
   assert.equal(main(['--lab', bad, '--enforce'], log), 1);
   assert.equal(main(['--lab', GOOD.dir, '--enforced', list], log), 0, '29.console is advisory by default');
   assert.equal(main(['--lab', GOOD.dir, '--enforce'], log), 1, '--enforce holds a ConsoleViews-only failure');
-  const consoleGood = lab(({ app }) => app((a) => `${a}\nimport ConsoleViews from "./agent-run/ConsoleViews.jsx";\nexport const Console = () => <ConsoleViews />;\n`));
-  assert.equal(main(['--lab', consoleGood, '--enforce'], log), 0);
+  const consoleFixture = 'import ConsoleViews from "./agent-run/ConsoleViews.jsx";\nimport EvidenceColumn from "./agent-run/EvidenceColumn.jsx";\nconst evidence = <EvidenceColumn onSelect={() => {}} />;\nexport default () => <ConsoleViews evidence={evidence} layoutProps={{ onStartOver: () => {} }} />;\n';
+  // A working-tree Console integration has no committed pin history yet. Build
+  // one temporary snapshot with every current shared byte for both fixture and
+  // version detection: mixing HEAD's layout checks with this kit gives a false
+  // result, and copying an uncommitted test alone must not whitewash it either.
+  const consoleSnapshot = path.join(TMP, 'console-snapshot');
+  fs.mkdirSync(consoleSnapshot);
+  execFileSync('git', ['--work-tree', consoleSnapshot, 'checkout', 'HEAD', '--', 'shared'], { cwd: META, stdio: 'ignore' });
+  for (const pkg of ['agent-run', 'evidence', 'diagram-kit']) {
+    const files = fs.readdirSync(path.join(META, 'shared', pkg), { recursive: true }).filter((file) => fs.statSync(path.join(META, 'shared', pkg, file)).isFile());
+    for (const file of files) {
+      const to = path.join(consoleSnapshot, 'shared', pkg, file); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(path.join(META, 'shared', pkg, file), to);
+    }
+  }
+  const consoleFixtureDir = lab(({ app }) => app(() => consoleFixture));
+  // Its kit comes from this working tree too; no check mixes an older fixture
+  // with newer checker code and kit bytes.
+  for (const pkg of ['agent-run', 'evidence', 'diagram-kit']) {
+    fs.rmSync(path.join(consoleFixtureDir, 'web/src', pkg), { recursive: true, force: true });
+    fs.cpSync(path.join(META, 'shared', pkg), path.join(consoleFixtureDir, 'web/src', pkg), { recursive: true });
+  }
+  for (const pin of ['agent-run/agent-run.sha256', 'diagram-kit/diagram-kit.sha256']) {
+    fs.copyFileSync(path.join(META, 'shared', pin), path.join(consoleSnapshot, 'shared', pin));
+  }
+  const consoleHistory = makeHistory(consoleSnapshot);
+  const consoleGood = checkLab(consoleFixtureDir, { meta: consoleSnapshot, history: consoleHistory });
+  const consoleFailures = Object.values(consoleGood.criteria).flatMap((criterion) => criterion.rows).filter((row) => row.status === 'FAIL');
+  assert.deepEqual(consoleFailures, [], 'the valid Console fixture must not carry an unrelated checker failure');
+  assert.equal(main(['--lab', consoleGood.dir, '--enforce'], log), 0, `25.startover accepts the kit Console flow with explicit evidence and layoutProps: ${out.slice(-12).join('\n')}`);
   fs.writeFileSync(list, 'bad-LAB\n');
   assert.equal(main(['--root', TMP, '--lab', 'bad-LAB', '--enforced', list], log), 1);
   fs.writeFileSync(list, 'not-here-LAB\n');

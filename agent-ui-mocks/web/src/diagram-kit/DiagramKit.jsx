@@ -25,7 +25,10 @@ export function ArrowNoLabel({ id, sourceX, sourceY, targetX, targetY, sourcePos
 /* ---------------------------------------------------------------- the labels */
 
 // The boxes as React Flow measured them. (A lab's nodes are controlled, so the sizes are not on them: they are read from the store.)
-const boxesOf = (fallback) => (s) => [...s.nodeLookup.values()].map((n) => ({ id: n.id, x: n.internals.positionAbsolute.x, y: n.internals.positionAbsolute.y, w: n.measured?.width ?? fallback.w, h: n.measured?.height ?? fallback.h }));
+const boxesOf = (fallback) => (s) => {
+  s.updateNodePositions; // subscribe to in-place XYDrag mutations (adoptUserNodes retains equal user nodes)
+  return [...s.nodeLookup.values()].map((n) => ({ id: n.id, x: n.internals.positionAbsolute.x, y: n.internals.positionAbsolute.y, w: n.measured?.width ?? fallback.w, h: n.measured?.height ?? fallback.h }));
+};
 const sameBoxes = (a, b) => a.length === b.length && a.every((n, i) => n.id === b[i].id && n.x === b[i].x && n.y === b[i].y && n.w === b[i].w && n.h === b[i].h);
 
 /**
@@ -37,11 +40,13 @@ const sameBoxes = (a, b) => a.length === b.length && a.every((n, i) => n.id === 
  * @param onSelect  (item) => void : makes a label clickable (it then takes clicks); without it labels take none, so boxes under them stay draggable
  * @param fallback  { w, h } the size to assume for a box React Flow has not measured yet
  */
-export function EdgeLabels({ items, pointFor, present = false, onSelect, fallback = { w: 180, h: 60 }, onMeasure = null, onPlace = null }) {
+export function EdgeLabels({ items, pointFor, present = false, onSelect, onPlacementChange = null, fallback = { w: 180, h: 60 }, compactGrid = false, onMeasure = null, onPlace = null }) {
   const boxes = useStore(useMemo(() => boxesOf(fallback), [fallback.w, fallback.h]), sameBoxes); // eslint-disable-line react-hooks/exhaustive-deps
   const els = useRef(new Map());
   const observer = useRef(null);
   const [sizes, setSizes] = useState(() => new Map()); // label id -> { w, h } as drawn; until then the placement estimates
+  const endpoint = useRef(pointFor);
+  endpoint.current = pointFor; // Consumers normally pass an inline pure callback; its identity is not new geometry.
   useEffect(() => {
     observer.current = new ResizeObserver((entries) => setSizes((prev) => {
       let next = null;
@@ -61,7 +66,7 @@ export function EdgeLabels({ items, pointFor, present = false, onSelect, fallbac
     // otherwise unlabeled route. Only captioned items become placed labels.
     const geometry = items.flatMap((e) => {
       const a = by.get(e.source); const b = by.get(e.target);
-      const from = a && pointFor(a, e.sourceHandle); const to = b && pointFor(b, e.targetHandle);
+      const from = a && endpoint.current(a, e.sourceHandle); const to = b && endpoint.current(b, e.targetHandle);
       const preferredAt = e.id && items.find((item) => item.id === e.id)?.at;
       return from && to ? [{ id: e.id, text: e.text, from, to, at: preferredAt, prefer: e.prefer ?? 0, sag: e.sag, straight: e.straight, size: sizes.get(e.id) }] : [];
     });
@@ -69,7 +74,7 @@ export function EdgeLabels({ items, pointFor, present = false, onSelect, fallbac
       // Keep caller-supplied clear centers, but route-crossing captions must
       // yield through the same scorer. Never feed a generated placement back as
       // a supplied preference: that would oscillate two measured candidates.
-      const corrected = placeLabels({ edges: geometry, boxes, fontPx: present ? 14 : 11 });
+      const corrected = placeLabels({ edges: geometry, boxes, fontPx: present ? 14 : 11, compactGrid });
       for (const item of items) {
         if (!item.text || !item.at || !corrected.has(item.id)) continue;
         const current = corrected.get(item.id);
@@ -89,12 +94,13 @@ export function EdgeLabels({ items, pointFor, present = false, onSelect, fallbac
       }
       return [corrected, geometry];
     }
-    return [placeLabels({ edges: geometry, boxes, fontPx: present ? 14 : 11 }), geometry];
-  }, [boxes, items, present, sizes, pointFor]);
+    return [placeLabels({ edges: geometry, boxes, fontPx: present ? 14 : 11, compactGrid }), geometry];
+  }, [boxes, items, present, sizes, compactGrid]);
   // Height measurement observes the same final rectangles as the painted labels,
   // including safe supplied centers and unrelated-route relocation. The consumer
   // compares coordinates and ignores identical maps.
   useLayoutEffect(() => { onPlace?.(new Map(placed)); }, [placed, onPlace]);
+  useEffect(() => { onPlacementChange?.(placed); }, [placed, onPlacementChange]);
   return (
     <ViewportPortal>
       {items.filter((e) => placed.has(e.id)).map((e) => {

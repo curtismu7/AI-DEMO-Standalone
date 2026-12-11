@@ -96,7 +96,8 @@ describe("Topology", () => {
     const initial = onGeometryChange.mock.calls.at(-1)[0];
     expect(initial).toBe(160);
     act(() => { rf.last.onNodesChange([{ type: "position", id: "app", dragging: true, position: { x: 8, y: 1000 } }]); });
-    // A dragged desktop actor can grow the automatic canvas to its established 420px cap.
+    // An ordinary supplied actor cannot grow this one-row desktop canvas to
+    // compact/Poppy's 720px allowance; the retained content cap is 420px.
     expect(onGeometryChange.mock.calls.at(-1)[0]).toBe(420);
     act(() => { rf.last.onNodesChange([{ type: "position", id: "app", dragging: false, position: { x: 8, y: 0 } }]); });
     expect(onGeometryChange.mock.calls.at(-1)[0]).toBe(initial);
@@ -256,7 +257,7 @@ describe("Topology", () => {
     expect(onGeometryChange).toHaveBeenLastCalledWith(196);
   });
 
-  it("reflows only after a measured supplied phone fit fails, preserving edge identity and explicit Reset", async () => {
+  it("keeps a supplied phone graph at authored 1:1 coordinates in bounded two-axis scrolling, preserving edge identity and explicit Reset", async () => {
     phoneViewport = true;
     class MeasuredResize {
       constructor(callback) { this.callback = callback; this.reported = new WeakSet(); }
@@ -301,9 +302,11 @@ describe("Topology", () => {
     const onGeometryChange = vi.fn();
     const shown = [];
     const rendered = render(<TopologyView graph={graph} hops={[]} shown={shown} futureEdges fitRoutes runKey="phone-supplied" onSelect={onSelect} onGeometryChange={onGeometryChange} />);
-    await waitFor(() => expect(pos()).toEqual({ app: { x: 0, y: 0 }, as1: { x: 163, y: 0 }, as2: { x: 163, y: 108 }, mcp: { x: 0, y: 108 } }));
-    // Two effective rows at y=0/108 give 240px before their measured caption;
-    // include the actual final caption rectangle in the published phone height.
+    // Supplied authored coordinates are never replaced by a compact grid. The
+    // bounded 1:1 canvas scrolls to their full extent instead.
+    await waitFor(() => expect(pos()).toEqual(Object.fromEntries(wide.map(({ id, x, y }) => [id, { x, y }]))));
+    // The authored extent is larger than the visible phone pane; its complete
+    // measured content height is published without pretending it is fitted.
     expect(onGeometryChange.mock.calls.at(-1)[0]).toBeGreaterThanOrEqual(240);
     await waitFor(() => expect(document.querySelector(".tp-canvas")?.dataset.fit).toBe("false"));
     // The authored sag:77 route is intentionally oversized. Preserve it as a
@@ -334,7 +337,7 @@ describe("Topology", () => {
     expect(rf.last.edges[0]).toMatchObject({ sourceHandle: "s-l", targetHandle: "t-r", data: { sag: 77 } });
     act(() => { rf.last.onNodesChange([{ type: "position", id: "app", dragging: true, position: { x: 8, y: 10 } }]); });
     fireEvent.click(rendered.getByRole("button", { name: "Reset positions" }));
-    // Reset restores the supplied actor's declared coordinate after dragging and the phone reflow.
+    // Reset restores the declared coordinate after dragging without reflowing it.
     expect(pos().app).toEqual({ x: 0, y: 220 });
     expect(rf.last.edges.map((edge) => edge.id)).toEqual(["request"]);
     cleanup();
