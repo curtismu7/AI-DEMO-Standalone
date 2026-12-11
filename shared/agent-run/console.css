@@ -72,6 +72,36 @@
 .console-api-guide__call { display: block; margin-top: 8px; }
 .console-api-guide__label { display: block; margin-bottom: 4px; color: var(--console-text); font-size: 0.8125rem; font-weight: 700; }
 .console-api-guide__example { display: block; padding: 9px 10px; border: 1px solid var(--console-border); border-radius: 6px; background: var(--console-card); color: var(--console-text); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
+.console-intro--promise { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; row-gap: 4px; padding: 12px 18px; border: 1px solid #314659; border-radius: 10px; background: #0f2237; color: #ffffff; }
+.console-intro--promise .console-intro__head { flex: 1 1 700px; }
+.console-view .console-intro--promise .console-title, .console-intro--promise .console-title { color: #ffffff; font-size: 24px; }
+.console-view .console-intro--promise .console-summary { flex: 1 0 100%; margin: 0; color: #bdcddd; font-size: 14px; font-weight: 400; line-height: 1.35; }
+.console-intro--promise .console-help, .console-intro--promise .console-api-guide > summary { color: #a9c7e9; }
+.console-intro--promise .console-promise-actions { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 12px; }
+.console-intro--promise .console-api-guide { flex: 1 0 100%; margin-top: 0; padding-top: 0; }
+.console-intro--promise .console-api-guide > summary { display: list-item; line-height: 1.2; font-size: 14px; }
+.console-intro--promise .console-api-guide:has(> dl) { background: inherit; color: inherit; }
+.console-intro--promise .console-api-guide dl { padding: 12px 16px; border: 1px solid var(--console-border); border-radius: 6px; background: #ffffff; color: #051727; }
+.console-intro--promise .console-api-guide dt { color: #051727; }
+.console-view .console-intro--promise { color: #ffffff; }
+.console-intro--promise .console-api-guide__example { color: inherit; }
+.console-intro--promise .console-api-guide dd { color: #3f5064; }
+.console-intro--promise .console-api-guide__label { color: #051727; }
+.console-intro--promise .console-journey { margin-bottom: 12px; }
+.console-view .console-intro--promise .pcc-inline-status { color: #ffffff; }
+:root[data-theme="dark"] .console-intro--promise > div { color: inherit; }
+:root[data-theme="dark"] .console-intro--promise .console-api-guide > summary { border-bottom: 0; }
+:root[data-theme="dark"] .console-intro--promise .console-api-guide dl,
+:root:not([data-theme="light"]) .console-intro--promise .console-api-guide dl { background: #162c43; border-color: #52677d; color: #eef4fa; }
+:root[data-theme="dark"] .console-intro--promise .console-api-guide dt,
+:root:not([data-theme="light"]) .console-intro--promise .console-api-guide dt { color: #eef4fa; }
+:root[data-theme="dark"] .console-intro--promise .console-api-guide dd,
+:root:not([data-theme="light"]) .console-intro--promise .console-api-guide dd,
+:root[data-theme="dark"] .console-intro--promise .console-api-guide__label,
+:root:not([data-theme="light"]) .console-intro--promise .console-api-guide__label { color: #c4d3e2; }
+.console-intro--promise .console-api-guide__example { background: inherit; color: inherit; }
+
+
 .console-card { background: var(--console-card); border: 1px solid var(--console-border); border-radius: var(--console-radius); min-width: 0; }
 .console-diagram { padding: 12px; margin: 0 0 14px; }
 .console-label { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; margin: 0; border-bottom: 1px solid var(--console-border); background: var(--console-head); color: var(--console-text); font-size: 0.8125rem; line-height: 1.4; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }

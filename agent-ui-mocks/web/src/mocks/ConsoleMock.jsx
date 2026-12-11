@@ -52,6 +52,7 @@ export const initialGraph = (compact = false) => ({
 });
 export const INITIAL_GRAPH = initialGraph();
 const INTRO = {
+  promiseHeader: true,
   title: "Agent Console",
   summary: "Ask about an account. The agent calls the banking tools through a gateway on your behalf.",
   steps: [
