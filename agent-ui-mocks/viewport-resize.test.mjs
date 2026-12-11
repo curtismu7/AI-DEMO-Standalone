@@ -46,6 +46,40 @@ test('automatic sizing restores a saved height; deliberate keyboard sizing persi
   assert.equal(listeners.size, 0);
 });
 
+test('diagram pointer dragging follows continuous movement until pointerup', t => {
+  const listeners = new Map();
+  const handleListeners = new Map();
+  globalThis.window = {
+    innerHeight: 900,
+    addEventListener(type, listener) { listeners.set(type, listener); },
+    removeEventListener(type) { listeners.delete(type); }
+  };
+  t.after(() => { delete globalThis.window; });
+  const heights = [];
+  const viewport = { style: { setProperty: (_name, value) => heights.push(value) } };
+  const attributes = new Map();
+  const handle = {
+    setAttribute(name, value) { attributes.set(name, value); },
+    addEventListener(type, listener) { handleListeners.set(type, listener); },
+    removeEventListener(type) { handleListeners.delete(type); },
+    removeAttribute(name) { attributes.delete(name); if (name === 'data-dragging') delete this.dataset.dragging; },
+    focus() {}, setPointerCapture() {}, dataset: {}
+  };
+  const writes = [];
+  const storage = { getItem: () => '150', setItem: (...args) => writes.push(args) };
+  const controller = diagramHeightController({ viewport, handle, storage, storageKey: 'height' });
+  handleListeners.get('pointerdown')({ button: 0, clientY: 100, pointerId: 1, preventDefault() {} });
+  listeners.get('pointermove')({ clientY: 120 });
+  listeners.get('pointermove')({ clientY: 150 });
+  assert.deepEqual(heights.slice(-2), ['170px', '200px']);
+  assert.equal(handle.dataset.dragging, 'true');
+  listeners.get('pointerup')();
+  assert.equal(handle.dataset.dragging, undefined);
+  assert.equal(listeners.has('pointermove'), false);
+  assert.equal(writes.at(-1)[1], '200');
+  controller.destroy();
+});
+
 test('Console width changes are bounded and preserve two usable evidence tracks', () => {
   assert.deepEqual(boundedConsoleShares(1800, 320, 520, 60), { promptWidth: 320, chatWidth: 520, share: 60 });
   const widened = boundedConsoleShares(1800, 340, 600, 60);

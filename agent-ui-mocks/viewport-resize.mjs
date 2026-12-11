@@ -22,7 +22,6 @@ export function diagramHeightController({ viewport, handle, storage, storageKey,
     handle.setAttribute('aria-valuetext', `${height} pixel diagram height`);
     handle.setAttribute('aria-valuemax', String(maximumHeight));
     if (persist) {
-      drag = null; handle.removeAttribute('data-dragging');
       try { storage?.setItem(storageKey, String(preferredHeight)); } catch { /* page-only fallback */ }
     }
     resize.onChange(height);

@@ -1002,6 +1002,11 @@ Authorization: Bearer &lt;example-specialists-delegated-token&gt;
     const icon = id => `<svg class="icon" aria-hidden="true"><use href="#i-${id}"/></svg>`;
     const localizeRecord = h => {
       const copy={...h};for(const key of ['short','description','op','endpoint','claims']){copy[key]=localize(copy[key]);if(copy.n===5&&state.denial&&latestRun.prompt.includes('UC2.6:'))copy[key]=copy[key].replaceAll(businesses[business].specialist,businesses[business].unknown);}
+      if(copy.n===4&&state.denial&&['scope','chain'].includes(denialReason())) {
+        copy.label='No specialist token';copy.short='No usable specialist token was returned';
+        copy.description='The delegated specialist exchange did not produce a usable specialist token for this refused run. No scope or nested actor chain is asserted; inspect the explicit denial at step 6.';
+        copy.op='No usable specialist token · illustrative';copy.endpoint='result=NO_SPECIALIST_TOKEN\naccess_token=NOT_RETURNED\nscope=NOT_GRANTED';copy.claims=refusedTokenNotice;
+      }
       if(copy.n===5&&state.denial&&!latestRun.prompt.includes('UC2.6:')){
         const scopeFailure=denialReason()==='scope',chainFailure=denialReason()==='chain';
         copy.description=scopeFailure?'The registry recognizes the specialist, but the gateway refuses the scope that the handoff did not grant.':chainFailure?'The caller has a plain act={generalist} token, not the required nested specialist delegation. The gateway refuses the handoff chain.':copy.description;

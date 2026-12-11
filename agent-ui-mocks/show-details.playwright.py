@@ -146,6 +146,7 @@ with sync_playwright() as pw:
   page.locator('[data-details-step="4"]').click()
   refused_step=page.locator('#details-hop-4').inner_text()
   ok('No usable specialist token' in refused_step,f'{width}px refused exchange does not invent token claims')
+  ok('example-specialists-delegated-token' not in refused_step and 'nested delegation is returned' not in refused_step,f'{width}px refused exchange cannot present a successful token response')
   page.locator('#details-tab-tokens').click()
   ok(page.locator('.details-tokens details').count()==2,f'{width}px refusal Tokens omits unusable specialist token')
   ok('a2a:get_itinerary_summary' not in ''.join(page.locator('.details-tokens details').all_inner_texts()),f'{width}px refusal Tokens do not claim granted itinerary scope')
@@ -186,6 +187,7 @@ with sync_playwright() as pw:
   if reason in ('MISSING_NESTED_ACT','SCOPE_NOT_GRANTED'):
    ok('No usable specialist token' in specialist,f'{marker} specialist token is unusable')
    ok('Illustrative JWT claims' not in specialist,f'{marker} does not invent successful specialist claims')
+   ok('example-specialists-delegated-token' not in specialist and 'nested delegation is returned' not in specialist,f'{marker} hop 4 response does not contradict its refusal')
    ok('unusable-specialist-token' in page.locator('[data-request-open="6"]').evaluate('e=>{e.click();return document.querySelector("#request-cards").innerText}'),f'{marker} refused call cannot present a usable bearer')
   else:
    ok('Token changes · illustrative' in specialist,f'{marker} retains the returned specialist token explanation')
@@ -239,6 +241,12 @@ with sync_playwright() as pw:
  ok(abs(page.locator('#map-scroll').bounding_box()['height']-600)<2,'Growing viewport restores the saved 600px diagram')
  ok(page.evaluate("localStorage.getItem('a2a-diagram-height')")=='600','Automatic scaling preserves the saved diagram preference')
  ok(errors==[],'Responsive diagram preference has no JavaScript errors')
+ grip=page.locator('#diagram-resize').bounding_box();before=page.locator('#map-scroll').bounding_box()['height']
+ page.mouse.move(grip['x']+grip['width']/2,grip['y']+grip['height']/2);page.mouse.down()
+ page.mouse.move(grip['x']+grip['width']/2,grip['y']+grip['height']/2-30,steps=2);page.mouse.move(grip['x']+grip['width']/2,grip['y']+grip['height']/2-60,steps=2);page.mouse.up()
+ ok(abs(page.locator('#map-scroll').bounding_box()['height']-(before-60))<2,'Diagram pointer dragging follows continuous movement')
+ ok(page.evaluate("localStorage.getItem('a2a-diagram-height')")==str(round(before-60)),'Diagram pointer release persists the final height')
+ ok(errors==[],'Diagram pointer dragging has no JavaScript errors')
  page.close()
  # Presenter Talk track opens, drags, resizes, pops out and returns without changing the Console run.
  page,errors=load(browser,1920)
