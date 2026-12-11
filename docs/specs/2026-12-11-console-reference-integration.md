@@ -1,10 +1,10 @@
 # Console reference conflict-aware integration spec
 
-**Status:** agreed for resolution, push, merge, and focused Real deployment; verification pending  **Owner:** Curtis Muir
+**Status:** conflict resolution and disposable-consumer verification in progress; publication, merge and deployment are not authorized by this task  **Owner:** Curtis Muir
 
 ## Goal
 
-Reconcile canonical PR #1290 with current `main`, then PingAir PR #54 with its current `main`, without losing either line of reviewed Console repairs. Merge verified results and deploy PingAir's merged `main` in its existing locally configured Real instance.
+Reconcile canonical PR #1290 with current `main`, then PingAir PR #54 with its current `main`, without losing either line of reviewed Console repairs. Verify the results locally and with disposable Mock consumers; leave every pull request and deployment state unchanged.
 
 ## Acceptance criteria
 
@@ -22,9 +22,7 @@ Reconcile canonical PR #1290 with current `main`, then PingAir PR #54 with its c
 - Conflicting behavior that cannot satisfy both standards: stop, record the competing contracts, and ask the owner instead of weakening either check.
 - Missing current-main tests or stale vendored manifests: fail and repair in canonical first; never bypass a pin or blank a cache/checker.
 - CI failure, unexpected external commit, or unresolved conflicts: leave PRs open and do not deploy.
-- Focused Mock deployment failure: do not touch the healthy Real container; repair first or report blocked.
-- Real build/startup failure: preserve logs without secrets, roll back only through the existing compose/environment path, and report whether Real was interrupted.
-- Real mode becomes Mock: treat as an integration failure, not accept it as a successful deployment.
+- Disposable Mock consumer build/startup failure: preserve logs, repair the integration, and report the blocked evidence; do not touch any Real instance.
 - Duplicate sign-in/run, stale Continue, replay after Reset, orphaned popup, landmark collision, clipped Tokens, graph reflow, or loss of result evidence: fail focused verification and repair before completion claims.
 - Existing stacked-Chat coverage reproduces a long approval card squeezed into 44px behind the status and chapter controls, making both Approve and Deny unclickable. Keep the stacked dock bounded: its approval/panel rows must scroll to those controls without escaping their rows or causing horizontal overflow. Prove this regression fails first, retain the existing phone source/tests, and do not expand this into new phone-UI acceptance.
 
@@ -34,8 +32,8 @@ SE/k8s hosting, tenant reconfiguration, keys/passwords, Privilege doors/policy, 
 
 ## Protected / must not break
 
-Real credentials and environment contents remain unprinted; no secret or state migration. No AI attribution, force-push, shared-checkout edits, unrelated branch merge, or deployment from an unverified candidate. Existing running Real 7720 remains untouched until canonical and PingAir merges successfully pass and the exact merged artifact is ready.
+Real credentials and environment contents remain unprinted; no secret or state migration. No AI attribution, force-push, shared-checkout edits, unrelated branch merge, deployment, submodule-pointer advance, or original-lab worktree edit. Existing running Real 7720 and the original Poppy/consumer worktrees remain untouched.
 
 ## Verification plan
 
-Owner approval received for resolution → push → existing PRs → merge → focused Real deployment → scoped cleanup. Run complete canonical and PingAir suites on the reconciled trees, then GitHub exact-head and post-merge CI. Independently review exact conflicts/resolved diffs. Before stopping Real, capture image/config/environment-mount metadata and confirm the merged replacement can build. After rebuilding with the same environment volume, verify health/mode/content and use real Chromium through `https://local.ping-devops.com:8443/<lab>/`, including desktop sizing, supplied graph scrolling, dialogs, Reset/no-replay, and one-main-landmark checks. Inspect screenshots and stop only owned temporary runners.
+Run complete canonical and Poppy suites on the reconciled trees. Build disposable Mock consumers from the exact shared bytes and verify health/mode/content without tenant or Real calls. Use real Chromium for the required desktop/phone and light/dark states, including 1600×1000, 1440×900, 390×844, supplied graph scrolling, dialogs, Reset/no-replay, visible input/Send, effective font floors, truthful `data-fit`, and one-main-landmark checks. Inspect screenshots and stop only owned temporary runners. Independently review the cumulative diff and verify GitHub CI on the exact final head before any later publication decision; this task does not merge, deploy, change credentials or advance submodule pins. A selected preset is not a started run: `runStarted` derives only from hops or explicit `run.started`/`run.runKey`, and Mock `useRun.started` follows `run.key > 0`. Authored coordinates use 1:1 bounded scrolling when readable complete-cast fitting is impossible; route-only supplied graphs retain automatic-phone placement. Canonical Reset clears its saved override before establishing the measured floor (240px ordinary desktop, 200px ordinary phone, 160px visitor minimum), while Enter/Delete restore the responsive baseline. CIMD's previously measured below-fold phone teaching preset/input is retained as a historical consumer-shell limitation, not waived: the exact integrated production run now measures it as contained on 375×812. Record the new bounds and the stale-server cause rather than reusing the stale result.

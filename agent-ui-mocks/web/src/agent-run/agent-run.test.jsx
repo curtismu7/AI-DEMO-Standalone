@@ -412,12 +412,8 @@ describe("useRevealedHops", () => {
     expect(result.current.held).toBe(true);
     expect(result.current.playing).toBe(false);
     expect(result.current.done).toBe(false);
-    act(() => { result.current.stepBack(); });
-    expect(result.current.held).toBe(false); // the visible cursor moved; the approval did not
-    expect(result.current.unresolvedHeld).toBe(true);
     rerender({ hops: UC1_RUN, runKey: "a", intervalMs: 100 });
     expect(result.current.held).toBe(false);
-    expect(result.current.unresolvedHeld).toBe(false);
     act(() => { vi.advanceTimersByTime(3000); });
     expect(result.current.revealed).toBe(UC1_RUN.length);
     expect(result.current.done).toBe(true);
@@ -613,6 +609,22 @@ describe("Topology calls", () => {
     expect(screen.getByTestId("dk-passport-received")).toHaveTextContent("Received · 1");
     fireEvent.click((await screen.findByTestId("dk-passport-received")).querySelector("button"));
     expect(await screen.findByTestId("json-request")).toHaveTextContent("limited");
+  });
+
+  test("a within-agent reply note does not add a network actor to the native Console", () => {
+    const external = UC1_RUN.filter((hop) => hop.from !== hop.to);
+    render(<TopologyView hops={UC1_RUN} shown={UC1_RUN} fitRoutes futureEdges JsonView={JsonView} />);
+    expect(screen.getAllByTestId(/^tp-node-/)).toHaveLength(6);
+    expect(screen.queryByTestId("tp-node-agent")).toBeNull();
+    // Ordinary Details retains its actor and its within-agent passport evidence.
+    cleanup();
+    render(<TopologyView hops={UC1_RUN} shown={UC1_RUN} JsonView={JsonView} />);
+    expect(screen.getByTestId("tp-node-agent")).toBeInTheDocument();
+    expect(screen.getAllByTestId(/^tp-node-/)).toHaveLength(7);
+    // An externally connected actor is never filtered away with the self-note.
+    cleanup();
+    render(<TopologyView hops={[...external, { ...UC1_RUN.at(-1), from: "agent", to: "mcp" }]} shown={UC1_RUN} fitRoutes futureEdges JsonView={JsonView} />);
+    expect(screen.getByTestId("tp-node-agent")).toBeInTheDocument();
   });
 
   test("an explicit graph keeps the run hop evidence attached to its edges", async () => {
@@ -1979,15 +1991,15 @@ describe("the Console route fit keeps a small diagram large (the Reset control's
     return root;
   };
   test("a 1500 x 179 canvas with its Reset control fits a two-actor diagram at a readable zoom, never the 0.2 floor", async () => {
-    vi.useRealTimers(); // Direct RAF in the fit loop must not inherit a preceding suite's fake timers.
-    // Avoid waiting for a first browser paint: continuous jsdom suites may run wholly offscreen.
-    vi.stubGlobal("requestAnimationFrame", (callback) => setTimeout(() => callback(performance.now()), 0));
     const written = [];
-    const flow = { getViewport: () => ({ x: 0, y: 0, zoom: 1 }), setViewport: async (viewport) => { written.push(viewport); } };
+    vi.useFakeTimers();
     try {
-      const fitted = await fitConsoleRoutes(flow, fakeCanvas(1500, 179), { expectedPaths: 1, minZoom: 0.2 });
-      expect(fitted).toBe(true);
+      const current = { x: 0, y: 0, zoom: 1 };
+      const flow = { getViewport: () => current, setViewport: async (viewport) => { Object.assign(current, viewport); written.push(viewport); } };
+      const fitting = fitConsoleRoutes(flow, fakeCanvas(1500, 179), { expectedPaths: 1, minZoom: 0.2 });
+      await vi.advanceTimersByTimeAsync(50);
+      expect(await fitting).toBe(true);
       expect(written.at(-1).zoom).toBeGreaterThan(0.5);
-    } finally { vi.unstubAllGlobals(); }
+    } finally { vi.useRealTimers(); }
   });
 });

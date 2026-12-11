@@ -151,7 +151,11 @@ export const stackedContentHeight = (head, dock, transcript = 96, greeting = tra
 function Console({ prompts = [], busy = false, resetPending = false, presetPending = false, onPreset, agent, agentAttachment = 0, agentProps, composerDraft, labId, run, graph, actorAliases, intro, poppyFlow = false, usedPrompts = [], consoleEvidence = "full" }) {
   const placeholder = consoleEvidence === "placeholder";
   const hops = run?.hops || [];
-  const hasDiagram = hops.length > 0 || Boolean(graph?.nodes?.length);
+  // Selected presets fill the visible composer before their one-shot Send. That
+  // fill is not a started run: keep the supplied diagram and ordinary presets
+  // operable until the run actually has evidence records.
+  const runStarted = Boolean(hops.length || run?.started || run?.runKey > 0);
+  const hasDiagram = runStarted || Boolean(graph?.nodes?.length);
   // An explicit error outranks residual hops from the previous request; explicit false means evidence is deferred.
   // Hide prepared diagram/evidence until that request succeeds; legacy consumers supply neither field.
   const evidenceFailed = run?.error != null && run.error !== false && run.error !== "";
@@ -166,6 +170,7 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
   const [traceCollapsed, setTraceCollapsed] = useState(false);
   const [tokensCollapsed, setTokensCollapsed] = useState(false);
   const sizing = useConsoleWidths(labId, { traceCollapsed, tokensCollapsed });
+  const phone = useMediaQuery("(max-width: 600px)");
   // The page-bottom measurement remains valid while either evidence panel is
   // expanded. Collapsing one must not resize its sibling or the Chat workspace.
   const fill = useFillHeight(sizing.grid, sizing.wide && !(traceCollapsed && tokensCollapsed));
@@ -263,6 +268,7 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
   }, [sizing.wide, agent, measureStackedChat]);
   const measuredStackedChat = Math.max(200, Math.ceil(stackedHeadHeight + dockHeight + chatTranscript + (chatTranscript !== 96 ? 20 : 0)));
   const stackedFloor = Math.max(chatFloor, Math.min(480, measuredStackedChat));
+  // The desktop grid divides its working row into independently sized panels.
   // The desktop grid divides its 2:3:2 columns into this independently sized
   // working row; a stacked phone still reserves the taller measured Chat too.
   // A positive viewport measurement owns the automatic fill, without the 900px
@@ -271,7 +277,15 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
   const automaticFill = fill > 0;
   const bothCollapsed = traceCollapsed && tokensCollapsed;
   const workspaceHeight = sizing.wide ? (bothCollapsed ? 44 : (automaticFill ? Math.max(fill, savedHeight) : Math.max(rowHeight, chatFloor))) : Math.max(stackedFloor, stackedChatHeight);
-  const diagram = useDiagramHeight(labId, { fitContent: true, empty: !hasDiagram, compact: placeholder, resizeOnReset: true });
+  // Unsaved Poppy phone canvases and genuinely routed supplied graphs use their
+  // measured content. Actor-only supplied canvases keep the responsive baseline;
+  // every saved height remains authoritative.
+  // Poppy's live desktop cast grows to its measured route/caption extent too;
+  // its neutral supplied starter still opts in through the graph edge branch.
+  // The 240px desktop, 200px compact default and 160px override floor remain.
+  const diagram = useDiagramHeight(labId, { fitContent: (poppyFlow && hops.length > 0) || Boolean(graph?.edges?.length), fitPhoneContent: poppyFlow || Boolean(graph?.edges?.length >= 3), empty: !hasDiagram, compact: placeholder, resizeOnReset: true });
+  const compactIdle = !runStarted && !graph && !evidenceUnavailable;
+  const diagramHeight = compactIdle ? 60 : diagram.height;
   // Every advertised height is the actual canvas height; fitting owns readability at the 160px minimum.
   const [traceExpanded, setTraceExpanded] = useState(null);
   const [expanded, setExpanded] = useState(null); // { kind, id }
@@ -342,11 +356,13 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
         {run?.retainedError && <p className="console-refusal" role="alert" data-testid="console-retained-error"><strong>Request not completed.</strong> {run.retainedError}</p>}
         {refusal && <p className="console-refusal" role={!informationalPass && (run?.stop || explicitRunError(run?.decision)) ? "alert" : "status"} data-testid="console-refusal" data-state={run?.stop && !informationalPass ? "error" : "refused"}><strong>{run?.stop && !informationalPass ? "Stopped at" : "Refused at"} {refusal.hop.to}</strong>: {refusal.reason}</p>}
         {!!hops.length && !evidenceUnavailable && (() => { const p = runProgress({ hops, shown, decision: run?.decision }); const stopped = run?.stop?.message; return <p className="sr-only" role={run?.retainedError ? "presentation" : "status"} data-testid="console-progress-status" data-state={run?.retainedError ? p.state : stopped ? "error" : p.state}>{run?.retainedError ? `Preceding run: ${p.accessible}` : stopped ? `Run stopped with an error. ${stopped}` : p.accessible}</p>; })()}
-        <div className="console-diagram__canvas" data-testid="console-diagram-canvas" data-empty={!hops.length ? "true" : undefined} style={{ height: diagram.height }}>
-          {hasDiagram && !evidenceUnavailable ? <TopologyView hops={hops} shown={shown} decision={run?.decision} selected={run?.selected} onSelect={select} graph={graph} actorAliases={actorAliases} JsonView={run?.JsonView} runKey={run?.runKey} futureEdges fitRoutes poppyFlow={poppyFlow} explain={intro?.node} onGeometryChange={diagram.onMeasure} /> : evidenceUnavailable ? evidenceState("Reading the run’s evidence. The request flow will appear when it is ready.") : null}
+        <div className="console-diagram__canvas" data-testid="console-diagram-canvas" data-empty={!hops.length ? "true" : undefined} data-compact-idle={compactIdle ? "true" : undefined} data-max-zoom={diagram.maxZoom} style={{ height: diagramHeight }}>
+          {hasDiagram && !evidenceUnavailable ? <TopologyView hops={hops} shown={shown} decision={run?.decision} selected={run?.selected} onSelect={select} graph={graph} actorAliases={actorAliases} JsonView={run?.JsonView} runKey={run?.runKey} futureEdges fitRoutes poppyFlow={poppyFlow} explain={intro?.node} onGeometryChange={compactIdle ? undefined : diagram.onMeasure} /> : evidenceUnavailable ? evidenceState("Reading the run’s evidence. The request flow will appear when it is ready.") : null}
           {!hops.length && !evidenceUnavailable && <p className="console-empty" data-testid="console-empty-run">Ask the agent a question. Only the steps the run actually reports will appear here.</p>}
         </div>
-        <div className="console-diagram__resize" role="separator" tabIndex={0} aria-label="Diagram height" aria-orientation="horizontal" aria-valuemin={placeholder ? 120 : 160} aria-valuemax={720} aria-valuenow={diagram.height} aria-valuetext={`${diagram.height} pixel diagram height`} title="Drag or use arrow keys to resize; double-click for fitted height" onKeyDown={diagram.onKeyDown} onDoubleClick={diagram.onDoubleClick} onPointerDown={diagram.onPointerDown}><span aria-hidden="true" /></div>
+        {compactIdle
+          ? <div className="console-diagram__resize" aria-hidden="true"><span aria-hidden="true" /></div>
+          : <div className="console-diagram__resize" role="separator" tabIndex={0} aria-label="Diagram height" aria-orientation="horizontal" aria-valuemin={160} aria-valuemax={720} aria-valuenow={diagram.height} aria-valuetext={`${diagram.height} pixel diagram height`} title="Drag or use arrow keys to resize; double-click for fitted height" onKeyDown={diagram.onKeyDown} onDoubleClick={diagram.onDoubleClick} onPointerDown={diagram.onPointerDown}><span aria-hidden="true" /></div>}
       </section>
       <section className="console-grid console-card" ref={(node) => { sizing.grid.current = node; chat.current = node; }} style={sizing.wide ? { gridTemplateColumns: sizing.template, "--console-columns": sizing.template, "--console-trace-column": sizing.evidenceColumn, "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px`, "--console-fill-height": `${fill}px` } : { "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px`, "--console-chat-height": `${stackedChatHeight}px`, "--console-chat-floor": `${chatFloor}px` }} data-seven-tracks={sizing.wide ? "" : undefined} data-use-fill={sizing.wide && automaticFill ? "" : undefined} data-stacked={!sizing.wide ? "true" : undefined} aria-label="Agent run console">
         <section className="console-prompts console-side" aria-label="Preset prompts">

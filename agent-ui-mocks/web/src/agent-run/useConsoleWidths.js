@@ -284,7 +284,7 @@ export default function useConsoleWidths(labId, { traceCollapsed = false, tokens
 }
 
 // A wide window that is short (a laptop): the Console trims its unsized evidence and working row so the prompt box and Send stay on the
-// first screen (owner 2026-12-09). Saved sizes and the agreed 160/200px diagram defaults still win.
+// first screen (owner 2026-12-09). Saved sizes and the agreed 240/200px diagram defaults still win.
 export const useShortScreen = () => useMediaQuery("(min-width: 1101px) and (max-height: 900px)");
 export function useEvidenceHeight(labId, panel, collapsed, fill = 0, minimum = 200) {
   const key = `agentRun.console-height:${labId}:${panel}`;
@@ -341,21 +341,28 @@ export function useEvidenceHeight(labId, panel, collapsed, fill = 0, minimum = 2
   return { height, saved: saved != null, handle };
 }
 
-export function useDiagramHeight(labId, { fitContent = false, empty = false, compact = false, resizeOnReset = false } = {}) {
+export function useDiagramHeight(labId, { fitContent = false, fitPhoneContent = false, empty = false, compact: compactPlaceholder = false, resizeOnReset = false } = {}) {
+  // Compact cards keep their established reading height through the tablet range.
   const phone = useMediaQuery("(max-width: 600px)");
+  const compact = useMediaQuery("(max-width: 1100px)");
   const key = `agentRun.console-diagram-height:${labId}`;
-  // Ordinary Consoles retain their 160px minimum and 200px phone/240px desktop defaults.
+  // Ordinary Consoles retain their 160px minimum and 200px compact/240px desktop defaults.
   // Only an explicitly requested compact placeholder can use 120px for its empty canvas.
-  const minimum = compact ? 120 : 160;
-  const initial = compact && empty ? minimum : phone ? 200 : 240;
+  const minimum = 160;
+  const initial = compactPlaceholder && empty ? 120 : compact ? 200 : 240;
   const [saved, setHeight] = useState(() => {
-    try { const value = Number(localStorage.getItem(key)); return value >= minimum && value <= 720 ? value : null; } catch { return null; }
+    try {
+      const value = Number(localStorage.getItem(key));
+      // Migrate a positive legacy preference to the floor instead of discarding it.
+      return Number.isFinite(value) && value > 0 && value <= 720 ? Math.max(minimum, value) : null;
+    } catch { return null; }
   });
   const [measured, setMeasured] = useState(initial);
+  const [canonical, setCanonical] = useState(false);
   const onMeasure = useCallback((next) => {
-    const value = Math.max(initial, Math.min(720, Math.round(next || initial)));
+    const value = Math.max(phone && !fitPhoneContent ? 200 : minimum, Math.min(720, Math.round(next || (phone && !fitPhoneContent ? 200 : minimum))));
     setMeasured((old) => old === value ? old : value);
-  }, [initial]);
+  }, [phone, minimum]);
   // A synchronous measurement after a breakpoint change still uses that
   // breakpoint's floor; do not wait for another observer notification.
   const measuredInitial = useRef(initial);
@@ -364,7 +371,7 @@ export function useDiagramHeight(labId, { fitContent = false, empty = false, com
   // A breakpoint change restores the unsaved responsive default in the same
   // render; it does not discard a visitor's deliberate saved override.
   const breakpointChanged = resizedInitial.current !== initial;
-  if (breakpointChanged) resizedInitial.current = initial;
+  if (breakpointChanged) { resizedInitial.current = initial; if (canonical) queueMicrotask(() => setCanonical(false)); }
   const responsiveMeasured = breakpointChanged && saved == null ? initial : renderedMeasured;
   const height = saved;
   const stopDrag = useRef(() => {});
@@ -372,13 +379,15 @@ export function useDiagramHeight(labId, { fitContent = false, empty = false, com
   useEffect(() => () => stopDrag.current(), []);
   const resize = (next) => {
     const value = next == null ? null : Math.max(minimum, Math.min(720, Math.round(next)));
+    setCanonical(false);
     setHeight(value);
     try { value == null ? localStorage.removeItem(key) : localStorage.setItem(key, String(value)); } catch { /* page only */ }
   };
-  const currentHeight = height ?? (fitContent && !(compact && empty) ? responsiveMeasured : initial);
+  const currentHeight = height ?? (canonical ? responsiveMeasured : fitContent && !(compact && empty) ? Math.max(initial, responsiveMeasured) : initial);
   // A lab Reset removes the override it accepted, never a height chosen while
   // that asynchronous operation was still pending. Only its public success
-  // completes this transaction; an identified start is not itself success.
+  // completes this transaction; an identified start is not itself success. The
+  // responsive floor never grows a deliberately saved 160px desktop canvas.
   const savedRef = useRef(saved);
   savedRef.current = saved;
   const resetHeight = useRef({ pending: false, saved: null });
@@ -389,7 +398,10 @@ export function useDiagramHeight(labId, { fitContent = false, empty = false, com
       const accepted = resetHeight.current;
       resetHeight.current = { pending: false, saved: null };
       if (accepted.pending && savedRef.current !== accepted.saved) return;
-      setMeasured(initial); resize(null);
+      const floor = phone ? initial : minimum;
+      // Clearing the saved override is not a visitor resize. Establish the
+      // canonical measured result after clearing so its Reset flag survives.
+      resize(null); setMeasured(floor); setCanonical(true);
     };
     window.addEventListener("lab:top-menu-reset", start);
     window.addEventListener("lab:top-menu-reset-succeeded", reset);
@@ -397,13 +409,15 @@ export function useDiagramHeight(labId, { fitContent = false, empty = false, com
       window.removeEventListener("lab:top-menu-reset", start);
       window.removeEventListener("lab:top-menu-reset-succeeded", reset);
     };
-  }, [key, initial, resizeOnReset]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, initial, minimum, phone, resizeOnReset]); // eslint-disable-line react-hooks/exhaustive-deps
   const onKeyDown = (event) => {
+    // Explicit deletion returns to the responsive baseline, not Reset's floor.
     if (event.key === "Enter" || event.key === "Delete") { event.preventDefault(); resize(null); return; }
     const steps = { ArrowUp: -40, ArrowDown: 40, Home: minimum, End: 720 };
     if (!(event.key in steps)) return;
     event.preventDefault();
-    resize(event.key === "ArrowUp" || event.key === "ArrowDown" ? currentHeight + steps[event.key] : steps[event.key]);
+    const delta = event.key === "ArrowUp" && currentHeight - minimum < 40 ? minimum - currentHeight : steps[event.key];
+    resize(event.key === "ArrowUp" || event.key === "ArrowDown" ? currentHeight + delta : steps[event.key]);
   };
   const onPointerDown = (event) => {
     if (event.button !== 0 || event.ctrlKey) return;
@@ -423,7 +437,8 @@ export function useDiagramHeight(labId, { fitContent = false, empty = false, com
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
   };
-  return { height: currentHeight, onMeasure, onKeyDown, onPointerDown, onDoubleClick: () => resize(null) };
+  const maxZoom = Math.min(2, Math.max(1, currentHeight / initial));
+  return { height: currentHeight, maxZoom, onMeasure, onKeyDown, onPointerDown, onDoubleClick: () => { setCanonical(false); resize(null); } };
 }
 
 // The room between the top of the Console grid and the bottom of the page (44px: the padding below the grid).
