@@ -98,9 +98,7 @@ const PAIRS = [
   ['--border', '--surface', 'ui'], ['--focus', '--surface', 'ui'],
   ['--on-box', '--box-dark', 'text'], ['--on-box', '--box-blue', 'text'], ['--on-box', '--box-grey', 'text'], ['--on-box', '--box-red', 'text'],
   ['--text', '--bg', 'text'], ['--muted', '--bg', 'text'],
-  // Selected Console Preset Prompts (2026-12-10): an information-blue surface, not the red denial fill.
-  ['--text', '--selected-prompt-bg', 'text'],
-  ['--selected-prompt-border', '--surface', 'ui'], ['--selected-prompt-border', '--selected-prompt-bg', 'ui'],
+  // Selected Console aliases are component-owned; their three-theme contrast is audited below.
   ['--on-accent', '--accent', 'text'], ['--on-accent', '--accent-deep', 'text'],
   ['--on-accent-border', '--accent', 'ui'], ['--on-accent-border', '--accent-deep', 'ui'],
   ['--danger-text', '--accent-soft', 'text'],
@@ -192,8 +190,37 @@ test('both dark blocks define the same values', () => {
   for (const k of keys) assert.equal(a[k], b[k], `dark blocks disagree on ${k}: ${JSON.stringify([a[k], b[k]])}`);
 });
 
+// The selected Console aliases live beside their controls, not in the versioned global sheet.
+// Each root declaration must resolve through exactly the same light/system-dark/explicit-dark
+// palette as the former global aliases: root aliases otherwise retain light values in system dark.
+test('Console selected aliases preserve contrast in all three palettes without changing the global sheet', () => {
+  const source = fs.readFileSync(SHEET, 'utf8');
+  const { light, darks } = blockMap(source);
+  assert.equal(light.has('--selected-prompt-bg'), false);
+  assert.equal(light.has('--selected-prompt-border'), false);
+  const parsed = parseCss(fs.readFileSync(path.join(ROOT, 'shared', 'agent-run', 'console.css'), 'utf8'), 'console.css');
+  const aliases = parsed.rules.filter((r) => r.selector.split(',').some((s) => s.trim() === ':root'));
+  assert.equal(aliases.length, 1, 'one :root group re-evaluates the aliases after either dark palette');
+  const own = new Map(aliases.flatMap((r) => r.decls.filter((d) => d.prop.startsWith('--')).map((d) => [d.prop, d.value])));
+  for (const name of ['--selected-prompt-bg', '--selected-prompt-border']) assert.ok(own.has(name), `missing ${name}`);
+  const expected = new Map([['--selected-prompt-bg', '--info-bg'], ['--selected-prompt-border', '--status-info']]);
+  for (const [label, theme] of [['light', light], ['system-dark', new Map([...light, ...darks[0]])], ['explicit-dark', new Map([...light, ...darks[1]])]]) {
+    const tokens = new Map([...theme, ...own]);
+    const bg = rgbOf(tokens.get('--selected-prompt-bg'), tokens);
+    const border = rgbOf(tokens.get('--selected-prompt-border'), tokens);
+    const text = rgbOf(tokens.get('--text'), tokens);
+    const surface = rgbOf(tokens.get('--surface'), tokens);
+    assert.deepEqual(bg, rgbOf(tokens.get(expected.get('--selected-prompt-bg')), tokens), label);
+    assert.deepEqual(border, rgbOf(tokens.get(expected.get('--selected-prompt-border')), tokens), label);
+    assert.ok(contrast(text, bg) >= MIN.text, `${label}: selected text ${contrast(text, bg).toFixed(2)}:1`);
+    for (const [other, otherName] of [[surface, 'surface'], [bg, 'selection fill']]) {
+      assert.ok(contrast(border, other) >= MIN.ui, `${label}: border on ${otherName} ${contrast(border, other).toFixed(2)}:1`);
+    }
+  }
+});
+
 // ---- mock parity: every token in the mock stylesheet resolves to the same value in the shared sheet ----
-const MOCK_ONLY = new Set(['--control-bg']); // mock sets a light value; the shared sheet deliberately leaves light --control-bg unset (falls back to --surface)
+const MOCK_ONLY = new Set(['--control-bg', '--selected-prompt-bg', '--selected-prompt-border']); // control fallback; Console component-owned semantic aliases
 for (const theme of ['light', 'dark']) {
   test(`mock stylesheet tokens match the shared sheet, ${theme} (except MOCK_ONLY)`, () => {
     const blocks = blockMap(fs.readFileSync(SHEET, 'utf8'));
