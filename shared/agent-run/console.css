@@ -162,7 +162,7 @@
 .console-chat .ca-slot { display: flex; flex: 1 1 0; min-height: 0; }
 /* Both outer hosts are display:contents. The Console wrapper is therefore the
    Chat slot's real flex child; its definite track bounds the mounted agent. */
-.console-view .console-chat > .ca-slot [data-flow="console"] > .console-agent { display: flex; flex: 1 1 0; min-width: 0; min-height: 0; }
+.console-view .console-chat [data-flow="console"] > .console-agent { display: flex; flex: 1 1 0; min-width: 0; min-height: 0; }
 /* The Console heading already names Chat. Do not spend phone height repeating
    the same agent identity; Details keeps the full agent header. */
 .console-view [data-flow="console"] .agentcol__head { display: none; }
@@ -191,10 +191,19 @@
 [data-flow="console"] > .agentcol-away { flex: none; position: static; top: auto; width: 100%; }
 [data-flow="console"] > .agentcol-fold > button, [data-flow="console"] > .agentcol-away > button { max-width: 100%; min-height: 44px; }
 [data-flow="console"] > .agentcol-away > button { writing-mode: horizontal-tb; }
-.console-view [data-flow="console"] .agentcol__body { flex: 1 1 0; min-height: 0; overflow-anchor: none; }
-.console-view [data-flow="console"] .agentcol__body:has(.starters) { display: none; }
+.console-view [data-flow="console"] .agentcol__body { display: flex; flex: 1 1 min(10rem, 20%); min-height: 0; overflow-anchor: none; }
+/* The empty Chat greets in place; its supporting explanation yields to the first-viewport prompt. */
+.console-view [data-flow="console"] .agentcol__body:has(.starters) { flex: 0 0 auto; min-height: 0; }
+/* An approval before the first message supplies the visible Chat content. Its
+   bounded slot and Send need the workspace; yield the empty greeting to them. */
+.console-view [data-flow="console"] .agentcol:has(.agentcol__beat) .agentcol__body:has(.starters) { display: none; }
 .console-view [data-flow="console"] .agentcol__scroll { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; padding: 10px 12px; overflow-y: auto; }
-.console-view [data-flow="console"] .agentcol__scroll > .starters { margin: auto; }
+.console-view [data-flow="console"] .agentcol__scroll:has(> .starters) { min-height: 0; }
+.console-view [data-flow="console"] .agentcol__scroll > .starters { margin: 0; padding: 0; text-align: left; }
+.console-view [data-flow="console"] .agentcol__scroll > .starters > .avatar,
+.console-view [data-flow="console"] .agentcol__scroll > .starters .step-num,
+.console-view [data-flow="console"] .agentcol__scroll > .starters > p { display: none; }
+.console-view [data-flow="console"] .agentcol__scroll > .starters .starters__title { margin: 0; font-size: var(--fs-2, 1rem); line-height: 1.4; }
 .console-view [data-flow="console"] .agentcol__scroll > .turns { margin: auto 0; }
 .console-view [data-flow="console"] .turn { gap: 14px; }
 .console-view [data-flow="console"] .turn__you, .console-view [data-flow="console"] .turn__agent { display: block; }
@@ -363,6 +372,14 @@
   .console-summary, .console-api-guide { font-size: 0.8125rem; line-height: 1.3; }
 }
 @media (max-width: 1100px) {
+  /* Stacked Chat reserves the padded transcript within its measured height.
+     Wide Console rows instead let oversized parked content shrink and scroll. */
+  .console-view .console-chat [data-flow="console"] .agentcol__body { min-height: 96px; }
+  .console-view .console-chat [data-flow="console"] .agentcol__scroll { min-height: 96px; }
+  .console-view .console-chat [data-flow="console"] .agentcol__dock { max-height: var(--console-dock-height, none); overflow-y: auto; overscroll-behavior: contain; }
+  .console-view .console-chat [data-flow="console"] .agentcol__beat, .console-view .console-chat [data-flow="console"] .agentcol__panel { flex: 0 1 auto; min-height: 44px; max-height: 100%; overflow-y: auto; }
+  .console-view .console-chat [data-flow="console"] .agentcol__compose { flex-shrink: 0; }
+  .console-view .console-chat [data-flow="console"] .agentcol__jump { position: sticky; bottom: 0; z-index: 1; }
   .console-view { max-width: none; }
   .console-journey { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .console-grid:not([data-seven-tracks]) { grid-template-columns: minmax(0, 1fr); grid-auto-rows: min-content; height: auto; max-height: none; overflow: visible; }
@@ -398,7 +415,9 @@
   .console-grid:not([data-seven-tracks]) > .console-collapsible:not([data-collapsed="true"]) { height: var(--console-panel-height, 600px); }
   .console-grid:not([data-seven-tracks]) > .console-collapsible[data-collapsed="true"] { height: 44px; }
   .console-view .console-chat > .ca-slot { flex: 1 1 0; min-height: 0; }
-  .console-view .console-chat > .ca-slot [data-flow="console"] .agentcol:not(.agentcol--floating):not(.agentcol--window) { height: 100%; min-height: 0; }
+  .console-view .console-chat > .ca-slot > [data-flow="console"] { flex: 1 1 0; height: auto; min-height: 0; overflow: hidden; }
+  .console-view .console-chat > .ca-slot > [data-flow="console"] .agentcol:not(.agentcol--floating):not(.agentcol--window) { height: 100%; min-height: 0; }
+  /* The direct wrapper is the definite flex child that bounds the mounted agent. */
 }
 /* Actor surfaces stay opaque in every theme; luminous page text on a pale lane fill is unreadable. */
 @media (prefers-color-scheme: dark) {
@@ -446,6 +465,8 @@
   .console-step { min-height: 36px; min-width: 54px; }
   .console-view [data-flow="console"] .turn__body { max-width: 96%; }
   .console-view .console-chat__hint { display: none; }
+  .console-view [data-flow="console"] .agentcol__scroll:has(> .starters) { padding: 4px 12px; }
+  .console-view [data-flow="console"] .agentcol__scroll > .starters .starters__title { font-size: var(--fs-sm, 0.8125rem); line-height: 1.3; }
 }
 /* The horizontal logo needs less room than a lab's long text brand. Keep the destination and mode controls in-view;
    below the top menu's compact threshold this override naturally switches off. */
