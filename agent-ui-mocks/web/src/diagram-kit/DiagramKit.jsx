@@ -34,11 +34,11 @@ export const labelGraphSize = ({ offsetWidth: w, offsetHeight: h }) => ({ w, h }
 
 /**
  * Render inside <ReactFlow>.
- * @param items     [{ id, text, source, target, sourceHandle, targetHandle, active?, dim?, selected?, prefer?, sag? }] one per arrow, in drawing order
+ * @param items     [{ id, text, source, target, sourceHandle, targetHandle, active?, dim?, selected?, interactive?, prefer?, sag? }] one per arrow, in drawing order
  *                  (sag: a same-side detour's depth, the same value its ArrowNoLabel edge gets as data.sag)
  * @param pointFor  (box, handleId) => [x, y, Position] | null : slotPoint / sidePoint / inOutPoint from diagramKit.js, or your own
  * @param present   true in presenter mode (bigger type)
- * @param onSelect  (item) => void : makes a label clickable (it then takes clicks); without it labels take none, so boxes under them stay draggable
+ * @param onSelect  (item) => void : makes a label clickable unless interactive === false; without it labels take none, so boxes under them stay draggable
  * @param fallback  { w, h } the size to assume for a box React Flow has not measured yet
  */
 export function EdgeLabels({ items, pointFor, present = false, onSelect, fallback = { w: 180, h: 60 } }) {
@@ -78,10 +78,10 @@ export function EdgeLabels({ items, pointFor, present = false, onSelect, fallbac
     <ViewportPortal>
       {items.filter((e) => placed.has(e.id)).map((e) => {
         const at = placed.get(e.id);
-        const cls = `dk-label${e.active ? " dk-label--on" : ""}${e.dim ? " dk-label--dim" : ""}${e.selected ? " dk-label--sel" : ""}${onSelect && !e.pendingPlaceholder ? " dk-label--click" : ""}`;
+        const cls = `dk-label${e.active ? " dk-label--on" : ""}${e.dim ? " dk-label--dim" : ""}${e.selected ? " dk-label--sel" : ""}${onSelect && e.interactive !== false && !e.pendingPlaceholder ? " dk-label--click" : ""}`;
         return (
           <div key={e.id} ref={(el) => { if (el) { els.current.set(e.id, el); observer.current?.observe(el); } else els.current.delete(e.id); }} data-label-id={e.id} data-testid={`dk-label-${e.id}`} data-label-placeholder={e.pendingPlaceholder ? "true" : undefined} data-label-number={e.number ?? undefined} data-state={e.dim ? "pending" : e.state} data-lane={e.style?.["--lane"]} hidden={e.pendingPlaceholder || undefined}
-            className={cls} title={e.fullText || undefined} style={{ ...e.style, transform: `translate(-50%, -50%) translate(${at.x}px, ${at.y}px)`, zIndex: e.active ? 3 : 1 }} onClick={onSelect && !e.pendingPlaceholder ? () => onSelect(e) : undefined}>{e.number != null && <span className="dk-label__number" aria-hidden="true">{e.number}</span>}<span className="dk-label__caption">{e.text}</span></div>
+            className={cls} title={e.fullText || undefined} style={{ ...e.style, transform: `translate(-50%, -50%) translate(${at.x}px, ${at.y}px)`, zIndex: e.active ? 3 : 1 }} onClick={onSelect && e.interactive !== false && !e.pendingPlaceholder ? () => onSelect(e) : undefined}>{e.number != null && <span className="dk-label__number" aria-hidden="true">{e.number}</span>}<span className="dk-label__caption">{e.text}</span></div>
         );
       })}
     </ViewportPortal>

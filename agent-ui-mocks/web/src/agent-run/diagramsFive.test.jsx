@@ -231,11 +231,14 @@ describe("Topology", () => {
     await waitFor(() => expect(screen.queryByTestId("dk-label-request")).toHaveTextContent("Password grant"));
     expect(screen.getByTestId("dk-label-request")).not.toHaveAttribute("data-label-placeholder");
     expect(screen.getByTestId("dk-label-request")).not.toHaveAttribute("data-label-number");
+    expect(screen.getByTestId("dk-label-request")).not.toHaveClass("dk-label--click");
+    expect(screen.getByTestId("dk-label-request").onclick).toBeNull();
     expect(screen.getByTestId("dk-label-request")).toHaveAttribute("data-state", "pending");
     expect(screen.getByTestId("dk-label-request").style.transform).not.toMatch(/NaN/);
     fireEvent.click(screen.getByTestId("dk-label-request"));
     expect(onSelect).not.toHaveBeenCalled();
     rendered.rerender(revealed);
+    await waitFor(() => expect(screen.getByTestId("dk-label-request")).toHaveClass("dk-label--click"));
     fireEvent.click(await rendered.findByText("Password grant"));
     expect(onSelect).toHaveBeenCalledWith(1);
     const passport = rendered.getByRole("button", { name: "app: show details" });

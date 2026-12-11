@@ -129,6 +129,13 @@ describe("EdgeLabels", () => {
     expect(label("e0").style.zIndex).toBe("1");
     expect(label("e1").style.getPropertyValue("--lane")).toBe("");
   });
+  it("keeps an explicitly non-interactive label neutral without binding or pointer-click styling", () => {
+    const onSelect = vi.fn();
+    mount({ items: [{ ...items[0], interactive: false }], onSelect });
+    expect(label("e0").className).not.toContain("dk-label--click");
+    fireEvent.click(label("e0"));
+    expect(onSelect).not.toHaveBeenCalled();
+  });
   it("takes no clicks unless asked: labels are clickable only when onSelect is given, and the click names its arrow", () => {
     mount(); expect(label("e0").className).not.toContain("dk-label--click");
     cleanup();
