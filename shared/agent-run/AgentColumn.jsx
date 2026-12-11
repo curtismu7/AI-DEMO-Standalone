@@ -195,7 +195,7 @@ function Composer({ composer, turns, inputRef, beatOpen = false, blockedReason =
       const send = event.target.closest?.('button[type="submit"], input[type="submit"]');
       const activation = event.key === " " || event.key === "Enter";
       if (activation && send && form.current?.contains(send)) event.preventDefault(); // no native button click
-      if (event.key === "Enter" && form.current?.contains(event.target) && (!event.shiftKey || !composer.multiLine)) event.preventDefault();
+      if (event.key === "Enter" && /^(INPUT|TEXTAREA)$/.test(event.target.tagName) && form.current?.contains(event.target) && (!event.shiftKey || !composer.multiLine)) event.preventDefault();
     };
     doc.addEventListener("pointerdown", pointer, true);
     doc.addEventListener("keydown", key, true);

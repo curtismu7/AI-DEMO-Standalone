@@ -284,6 +284,30 @@ describe("Opt-in multi-line composer", () => {
     } finally { window.matchMedia = before; vi.useRealTimers(); }
   });
 
+  test("Enter cancellation leaves the separate Step control's native activation intact", () => {
+    vi.useFakeTimers();
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} });
+    try {
+      const send = vi.fn(), step = vi.fn(), pickerRef = { current: null };
+      render(<AgentColumn agent={agent} turns={[]} composer={{ kind: "chat", onSubmit: send, pickerRef, step: { onStep: step } }} />);
+      act(() => {});
+      act(() => { pickerRef.current.fill("Keep this partial"); });
+      act(() => { vi.advanceTimersByTime(50); });
+      const input = screen.getByTestId("composer-input");
+      const partial = input.value;
+      const button = screen.getByTestId("composer-step");
+      const down = createEvent.keyDown(button, { key: "Enter" });
+      fireEvent(button, down);
+      expect(down.defaultPrevented).toBe(false);
+      if (!down.defaultPrevented) fireEvent.click(button, { detail: 0 });
+      expect(step).toHaveBeenCalledOnce();
+      expect(input).toHaveValue(partial);
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(send).not.toHaveBeenCalled();
+    } finally { window.matchMedia = before; vi.useRealTimers(); }
+  });
+
   test("an aborted pointer cancellation does not suppress the next keyboard Send", () => {
     vi.useFakeTimers();
     const before = window.matchMedia;
