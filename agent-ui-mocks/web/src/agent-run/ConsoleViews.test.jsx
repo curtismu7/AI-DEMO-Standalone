@@ -820,7 +820,7 @@ describe("Console flow, details and adjustable working widths", () => {
   test("Poppy's revealed route fitting keeps actor names readable", async () => {
     const root = readableRoot(1354, 240);
     root.getBoundingClientRect = () => ({ left: 0, top: 0 });
-    Object.assign(viewport, { x: 0, y: 0, zoom: 1.3 });
+    Object.assign(viewport, { x: 0, y: 0, zoom: 1.3 }); // coherent writable viewport for the applied-write guard // coherent writable viewport for the applied-write guard
     for (const [x, y, width] of [[0, 0, 150], [300, 0, 150], [225, 170, 150], [600, 0, 181.5]]) {
       const node = document.createElement("div"); node.className = "react-flow__node";
       node.getBoundingClientRect = () => ({ left: x * 1.3, top: y * 1.3, width: width * 1.3, height: 56 * 1.3 }); root.append(node);
@@ -857,7 +857,7 @@ describe("Console flow, details and adjustable working widths", () => {
       control.getBoundingClientRect = () => rect; parent.append(control);
     }
     // Exact browser-derived graph-space geometry, not an invented route node.
-    Object.assign(viewport, { x: 0, y: 0, zoom: 1.3 });
+    Object.assign(viewport, { x: 0, y: 0, zoom: 1.3 }); // coherent writable viewport for the applied-write guard // coherent writable viewport for the applied-write guard
     const bounds = [[0, 0, 128, 49.5], [140, 0, 128, 67.75], [140, 150, 128, 65.75], [0, 150, 128, 49.5]];
     const captions = Object.values(PHONE_LABELS).map(({ x, y }, i) => {
       const [width, height] = [[36.28125, 22.25], [66.734375, 22.25], [44, 22.25], [54.9375, 22.25], [50.03125, 22.25], [80.265625, 22.25], [64.59375, 24.25]][i];
@@ -902,7 +902,7 @@ describe("Console flow, details and adjustable working widths", () => {
   test("Poppy rejects a fit that would clip rather than shrinking below the actor font floor", async () => {
     const root = readableRoot(320, 200);
     const parent = document.createElement("div"); parent.append(root); document.body.append(parent);
-    Object.assign(viewport, { x: 0, y: 0, zoom: 1.3 });
+    Object.assign(viewport, { x: 0, y: 0, zoom: 1.3 }); // coherent writable viewport for the applied-write guard // coherent writable viewport for the applied-write guard
     const node = document.createElement("div"); node.className = "react-flow__node";
     node.getBoundingClientRect = () => ({ left: 0, top: 0, width: 128 * 1.3, height: 49.5 * 1.3 }); root.append(node);
     const label = document.createElement("div"); label.className = "dk-label";
