@@ -263,9 +263,14 @@ canvas, wheel pan on a sequence canvas). Reference implementation: diagram-studi
   sign-in (the app's auth state change is the signal), and the signed-in state replaces the button that
   opened it. Shared component: `shared/signin-dialog/SignInDialog.jsx` (vendored to `web/src/signin-dialog/`).
 - Destructive actions use `--danger-text` text, not a filled red button.
-- Selected tab/toggle state lives in `aria-selected` / `aria-pressed` (shared rule
-  fills it accent). No extra state classes. `aria-current` is a navigation hint, not a selected
+- Selected tab/toggle state lives in `aria-selected` / `aria-pressed` (a neutral fill, bold text and a red underline).
+  No extra state classes. `aria-current` is a navigation hint, not a selected
   state: a button that only carries `aria-current` is a plain action to the checker (P9).
+  **Console Preset Prompts are the explicit blue exception (owner, 2026-12-10):** `aria-pressed` uses
+  `--selected-prompt-bg` (the light-blue/lavender `--info-bg`) and `--selected-prompt-border`
+  (`--status-info`), a 4px left indicator, bold type and existing focus. Used prompts add
+  **↻ Run again** outside their accessible name; the pressed state stays while busy. Re-vendor
+  `standalone-ui.css` and `agent-run` together. `docs/specs/2026-12-10-selected-preset-highlight.md`.
 
 ## 10. What app CSS may not do
 
