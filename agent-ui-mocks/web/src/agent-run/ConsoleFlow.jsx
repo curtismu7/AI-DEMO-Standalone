@@ -26,7 +26,7 @@ export function runProgress({ hops = [], shown = [], decision = null } = {}) {
   const currentHop = refusedHop || (nextHop && !seen.has(nextHop.n) ? nextHop : steps[position - 1]);
   // An adapter's overall decision wins: a tester can deliberately record a refused call and still pass.
   // Adapters that do not supply one retain the original hop-derived fallback.
-  const refused = !explicitPass && (explicitRunRefusal(decision) || Boolean(refusedHop) || Boolean(decision?.callStart));
+  const refused = !explicitPass && (explicitRunRefusal(decision) || Boolean(refusedHop));
   const held = !refused && !explicitPass && seen.has(currentHop?.n) && ["held", "obligation"].includes(currentHop?.verdict);
   const waitingLabel = currentHop?.verdict === "obligation" ? "Waiting for you" : "Waiting for approval";
   const complete = steps.every((hop) => seen.has(hop.n)) && !refused && !held;
