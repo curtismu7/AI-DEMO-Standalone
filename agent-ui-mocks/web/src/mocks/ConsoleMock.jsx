@@ -21,6 +21,7 @@ const PROMPTS = [
   { id: "deny", text: "Try a transfer that the policy refuses", category: "Stopping cases", run: UC1_DENY_RUN, answer: "The gateway refused this transfer. Nothing reached the banking tool." },
 ];
 const INTRO = {
+  promiseHeader: true,
   title: "Agent Console",
   summary: "Ask about an account. The agent calls the banking tools through a gateway on your behalf.",
   steps: [
