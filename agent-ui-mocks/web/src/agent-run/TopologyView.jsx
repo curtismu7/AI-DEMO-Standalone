@@ -199,7 +199,7 @@ export const PHONE_LABELS = {
   "redirect-sign-in": { x: 28, y: 84 },
   "code-exchange": { x: 28, y: 118 },
   "poppy-session-call": { x: 294, y: 104 },
-  "agent-reply": { x: 130, y: -58 },
+  "agent-reply": { x: 130, y: -66 },
 };
 
 // Only a unique known Poppy hop gets a reserved corridor. A repeated operation or supplied graph

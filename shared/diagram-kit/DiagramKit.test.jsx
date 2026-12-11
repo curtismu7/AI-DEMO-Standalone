@@ -98,6 +98,17 @@ describe("EdgeLabels", () => {
     expect(automatic).toContain("translate");
     expect(automatic).not.toBe(supplied.style.transform);
   });
+  it("reserves an exact capsule while placing a following automatic capsule", () => {
+    const exact = { ...items[0], id: "prompt", text: "1", at: { x: 300, y: 66 }, clearance: 12, size: { w: 61, h: 40 } };
+    const later = { id: "later", text: "Other hop", source: "a", target: "b", sourceHandle: "r", targetHandle: "l", clearance: 12, size: { w: 61, h: 40 } };
+    mount({ items: [exact, later] });
+    const position = (element) => element.style.transform.match(/translate\((-?[\d.]+)px, (-?[\d.]+)px\)/)?.slice(1).map(Number);
+    const [px, py] = position(label("prompt")); const [lx, ly] = position(label("later"));
+    expect([px, py]).toEqual([300, 66]);
+    // Old behavior planned around an empty corridor, then moved this authored
+    // capsule over the automatic one; its 12px requested clearance was absent.
+    expect(Math.abs(lx - px) >= 61 + 12 || Math.abs(ly - py) >= 40 + 12).toBe(true, JSON.stringify({ position: [px, py], later: [lx, ly], transform: label("later").style.transform }));
+  });
   it("passes an item's style through (the sender's lane colour, kit round 3) and keeps its own placement and stacking", () => {
     cleanup();
     render(

@@ -162,6 +162,18 @@ describe("placing the labels", () => {
     expect(placed.x - placed.w / 2).toBeGreaterThanOrEqual(0);
     expect(placed.x + placed.w / 2).toBeLessThanOrEqual(305);
   });
+  it("exact captions reserve their final rectangles before later labels are placed", () => {
+    const at = (id, y) => edge(id, "1 tool", { at: { x: 130, y }, size: { w: 61, h: 26.4 } });
+    const placed = placeLabels({ edges: [at("prompt", -24), at("reply", -58), at("later", -134)], clearance: 12, boxes: [] });
+    const prompt = placed.get("prompt"); const reply = placed.get("reply"); const later = placed.get("later");
+    expect(prompt).toMatchObject({ x: 130, y: -24 });
+    expect(reply).toMatchObject({ x: 130, y: -58 });
+    // Poppy's y=-66 corridor gives 15.6px between these two 26.4px pills.
+    expect(prompt.y - prompt.h / 2 - (-66 + 26.4 / 2)).toBeGreaterThanOrEqual(12);
+    expect(later).toMatchObject({ x: 130, y: -134 });
+    expect(prompt.y - prompt.h / 2 - (later.y + later.h / 2)).toBeGreaterThanOrEqual(12);
+    expect(labelOverlaps(placed)).toBe(0);
+  });
   it("a request and its response between the same two boxes do not overlap, nor do six arrows between them", () => {
     expect(labelOverlaps(placeLabels({ edges: [edge("e0", "POST /users"), { id: "e1", text: "201 Created", from: sidePoint(b, "l"), to: sidePoint(a, "r") }], boxes: [a, b] }))).toBe(0);
     expect(labelOverlaps(placeLabels({ edges: Array.from({ length: 6 }, (_, i) => edge(`e${i}`, `request number ${i}`)), boxes: [a, b] }))).toBe(0);

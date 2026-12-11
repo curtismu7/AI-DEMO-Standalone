@@ -64,7 +64,7 @@ export function EdgeLabels({ items, pointFor, present = false, onSelect, fallbac
     const input = items.flatMap((e) => {
       const a = by.get(e.source); const b = by.get(e.target);
       const from = a && pointFor(a, e.sourceHandle); const to = b && pointFor(b, e.targetHandle);
-      return from && to && e.text ? [{ id: e.id, text: e.text, from, to, prefer: e.prefer ?? 0, sag: /^\d+(?:\.\d+)?$/.test(e.sag) ? e.sag : undefined, size: sizes.get(e.id), minSize: e.minSize, at: e.at?.x != null && e.at.y == null ? e.at : null, bounds: e.bounds }] : [];
+      return from && to && e.text ? [{ id: e.id, text: e.text, from, to, prefer: e.prefer ?? 0, sag: /^\d+(?:\.\d+)?$/.test(e.sag) ? e.sag : undefined, size: sizes.get(e.id), minSize: e.minSize, at: e.at?.x != null && e.at.y != null ? e.at : null, bounds: e.bounds }] : [];
     });
     return placeLabels({ edges: input, boxes, fontPx: present ? 14 : 11, clearance: items.find((item) => item.clearance != null)?.clearance });
   }, [boxes, items, present, sizes, pointFor]);

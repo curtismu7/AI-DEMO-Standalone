@@ -754,7 +754,7 @@ describe("Console route placement", () => {
     cleanup();
     fixture({ run, poppyFlow: true });
     expect(screen.getAllByTestId("dk-label-h3")[0]).toHaveTextContent("Answer");
-    expect(phoneLabelAt(steps[2], steps, false, true)).toEqual({ x: 130, y: -58 });
+    expect(phoneLabelAt(steps[2], steps, false, true)).toEqual({ x: 130, y: -66 });
     expect(screen.getByRole("button", { name: "You: show details" })).toBeInTheDocument();
     expect(screen.getByTestId("tp-node-agent")).toHaveAttribute("data-role", "Poppy · your agent");
     expect(screen.getByTestId("console-edges").textContent).toContain("h2:s-l>t-l:72");

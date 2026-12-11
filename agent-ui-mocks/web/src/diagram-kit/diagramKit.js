@@ -184,6 +184,13 @@ export function placeLabels({ edges, boxes, fontPx = 11, clearance = CLEAR }) {
     if (!e.text) continue;
     const estimated = labelSize(e.text, fontPx);
     const { w, h } = e.size?.w > 0 && e.size?.h > 0 ? e.size : { w: Math.max(e.minSize?.w ?? 0, estimated.w), h: Math.max(e.minSize?.h ?? 0, estimated.h) };
+    // An authored position is final, not a second rendering-time override. Reserve
+    // that exact rectangle before placing subsequent labels in the same corridor.
+    if (Number.isFinite(e.at?.x) && Number.isFinite(e.at?.y)) {
+      placed.push({ id: e.id, x: e.at.x - w / 2, y: e.at.y - h / 2, w, h });
+      out.set(e.id, { id: e.id, x: e.at.x, y: e.at.y, w, h });
+      continue;
+    }
     const curve = curveOf(e.from, e.to, e.sag);
     const step = h + 4;
     const sides = [...new Set([e.prefer ?? 0, ...SIDE_STEPS.map((k) => k * step)])];

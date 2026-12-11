@@ -1,6 +1,6 @@
 # sha256 of the files apps copy unchanged into web/src/diagram-kit/. Re-pin in shared/diagram-kit: shasum -a 256 $(tail -n +2 diagram-kit.sha256 | sed "s/^.*  //")
-b54cf8e76202975fa378c72a62ddc9e1b8890a09b12e79930cfea6e2b719f33a  DiagramKit.jsx
-17b84a14b9139cceb1d15c3680d02b8d7b65924f1f5cc912012a597462b0cf94  DiagramKit.test.jsx
+4313205525f468d3cbd3bc28475168e20305cfb4d402083993f4112a1fc224e4  DiagramKit.jsx
+1758a074f285c5d8fc09320c92ae8c8ff69f61a944484ea45742465a6c862f95  DiagramKit.test.jsx
 0114ce07b6d335d730258cc408bc099f6010bc49e38dc5706db92c2f77342cf9  diagram-kit.css
-7138803ab58b8d2acb35ea066ba0343e9b3c374b12a07aa08fd7273f96be8ed7  diagramKit.js
-22b05fddea4cc9b43e21ae3a6f86e51cf75e47e553b32387960640e2e5b827e2  diagramKit.test.js
+4ca6eb491b67fd3130eb08e70588b5d7b48fe73d6348d5c5aa9df23d039f90a9  diagramKit.js
+2604f66d1b79d839d70840f2fb0c12ad5e6f7d8a01680416575d9fa7f2ddfe71  diagramKit.test.js
