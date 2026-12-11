@@ -267,7 +267,7 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
   const shownKey = [...shownIds].join(",");
   // Only the diagram sees the full run, for its grey future-edge geometry. Evidence can never outrun the reveal.
   const evidenceHops = evidenceUnavailable ? [] : hops.filter((h) => shownIds.has(h.n));
-  const informationalPass = explicitRunPass(run?.decision) && evidenceHops.some((hop) => hop?.verdict === "deny");
+  const informationalPass = run?.denyAboveResult !== false && explicitRunPass(run?.decision) && evidenceHops.some((hop) => hop?.verdict === "deny");
   const refusal = run?.stop?.message ? { hop: { to: "the tools/call" }, reason: run.stop.message } : explicitRunPass(run?.decision) && !informationalPass ? null : refusalOf(evidenceHops, informationalPass ? null : run?.decision);
   const selectedHop = expanded?.kind === "trace" ? evidenceHops.find((h) => h.n === expanded.id) : null;
   const selectedToken = expanded?.kind === "token" ? tokensOf(evidenceHops).find((t) => t.idx === expanded.idx) : null;
@@ -365,7 +365,7 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
         <EvidencePanel name="Active Tokens" placeholder={placeholder} className="console-tokens" collapsed={tokensCollapsed} onToggle={() => setTokensCollapsed((value) => !value)} height={tokensHeight.height}>{(collapsed, toggle, bodyId) => <>
           <h2 className="console-label"><span className="console-label__title">Token chain</span>{!placeholder && <><span className="console-count" aria-label={tokenCount == null ? "Active token count unavailable" : `${tokenCount} active tokens`}>{tokenCount ?? "—"}</span>{run?.mode === "mock" && <span>MOCK</span>}</>}{toggle}</h2>
           {!collapsed && <div id={bodyId} className="console-panel-body">
-            {placeholder ? <p className="console-empty" data-testid="console-placeholder">No content</p> : awaiting && !tokenCount ? waiting("Token chain is on its way…") : evidenceUnavailable ? evidenceState("Reading run evidence. Active tokens will appear when they are ready.") : !tokenCount ? <p className="console-empty" data-testid="tokens-empty">{evidenceHops.length ? "No tokens in the revealed entries yet." : hops.length ? "No token is visible yet. Reveal a step that carries one." : "No token has been carried yet. Nothing is fabricated for an empty run."}</p> : (
+            {placeholder ? <p className="console-empty" data-testid="console-placeholder">No content</p> : awaiting && !tokenCount ? waiting("Token chain is on its way…") : evidenceUnavailable ? evidenceState("Reading run evidence. Active tokens will appear when they are ready.") : !tokenCount ? <p className="console-empty" data-testid="tokens-empty">{hops.length && run?.emptyTokens != null ? run.emptyTokens : (evidenceHops.length ? "No tokens in the revealed entries yet." : hops.length ? "No token is visible yet. Reveal a step that carries one." : "No token has been carried yet. Nothing is fabricated for an empty run.")}</p> : (
               <ol className="console-token__list">{tokensOf(evidenceHops).map((token) => <ConsolidatedToken key={token.id} token={token} mode={run?.mode} JsonView={run?.JsonView} onPop={() => selectTokenId(token.id)} />)}</ol>
             )}
           </div>}
@@ -425,17 +425,41 @@ function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, a
     lockReset(false);
     if (failed) presetRequestRef.current?.cancel?.();
   }, [lockReset]);
+  // The shell callback coordinates; the layout callback is always the terminal
+  // lab operation. resetStartOver keeps those roles distinct, never recursive.
+  // Legacy labs retain their shell callback behavior and beforeReset precedence.
+  const sharedStartOver = shellBar.resetStartOver === true;
   const canReset = typeof layoutProps.onStartOver === "function";
   const canResetRef = useRef(canReset);
   canResetRef.current = canReset;
   const suppliedStartOver = useRef(null);
   suppliedStartOver.current = layoutProps.onStartOver;
-  const suppliedReset = useRef(null);
+  const resetOptions = useRef(null);
+  resetOptions.current = { beforeReset: layoutProps.beforeReset || shellBar.beforeReset, shellReset: shellBar.onReset };
   const agentPresent = useRef(Boolean(agent));
   agentPresent.current = Boolean(agent);
   const layoutSuccess = useCallback(() => window.dispatchEvent(new CustomEvent("lab:top-menu-reset-succeeded")), []);
-  const resetPrompt = useCallback(() => {
-    if (!canResetRef.current || (resetRef.current && !prerequisitePending.current)) return false;
+  const resetOwner = useRef(null);
+  const resetInteraction = useRef(0);
+  const succeedOwnedReset = useCallback((event) => {
+    const interaction = event.detail?.resetId ?? null;
+    if (interaction === null || resetOwner.current !== interaction) return;
+    resetOwner.current = null;
+    // Only the current interaction's mounted-agent completion restores Console
+    // layout and announces public success; a stale host completion does neither.
+    layoutSuccess();
+  }, [layoutSuccess]);
+  useEffect(() => {
+    const owned = (event) => succeedOwnedReset(event);
+    window.addEventListener("lab:console-reset-succeeded", owned);
+    return () => window.removeEventListener("lab:console-reset-succeeded", owned);
+  }, [succeedOwnedReset]);
+  // The explicit shared bridge suppresses TopMenu's companion, so even an
+  // externally stale host callback cannot start a second host-only Reset.
+  const resetPrompt = useCallback((interaction = ++resetInteraction.current, continuation = false, coordinated = false) => {
+    // Only the continuation of this asynchronous prerequisite may release the
+    // dispatch gate. A terminal host Reset remains single-flight until completion.
+    if (!canResetRef.current || (continuation ? !prerequisitePending.current : resetRef.current)) return false;
     prerequisitePending.current = false;
     // Keep a selected preset and saved layout until the mounted AgentColumn
     // reports that the lab's complete deny/Reset operation actually succeeded.
@@ -446,47 +470,67 @@ function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, a
       // No AgentColumn owns the deferred reset. Its lab handler is already on this
       // shell event; do not retain a pick or wait for a listener that is not mounted.
       release();
-      window.dispatchEvent(new CustomEvent("lab:top-menu-reset"));
+      window.dispatchEvent(new CustomEvent("lab:top-menu-reset", { detail: { resetId: interaction } }));
       return undefined;
     }
     lockReset(true); // covers the lab prerequisite, then AgentColumn's deny plus reset
-    try { window.dispatchEvent(new CustomEvent("lab:top-menu-reset")); }
-    catch { release(); }
+    try { window.dispatchEvent(new CustomEvent("lab:top-menu-reset", { detail: { resetId: interaction } })); }
+    catch { if (resetOwner.current === interaction) resetOwner.current = null; release(); }
     return undefined;
   }, [lockReset]);
   const onReset = useCallback(() => {
-    if (resetRef.current) return false;
+    // A prerequisite alone may be superseded by a newer header request. Once
+    // AgentColumn owns the terminal host operation, every click waits for it.
+    if (resetRef.current && (!sharedStartOver || !prerequisitePending.current)) return false;
+    const interaction = ++resetInteraction.current;
     failedResetInteraction.current = false;
-    const supplied = layoutProps.beforeReset || shellBar.beforeReset;
+    const { beforeReset: supplied, shellReset } = resetOptions.current;
     let result;
-    try { result = (supplied || shellBar.onReset)?.(); }
+    try {
+      // An explicit shared callback belongs to AgentColumn's complete deny +
+      // Reset transaction, never to the coordinator's independent prerequisite.
+      // Existing labs keep their shell callback; beforeReset keeps precedence.
+      // The opted-in async shell must not be mistaken for an async prerequisite.
+      result = (supplied || (!sharedStartOver ? shellReset : null))?.();
+      resetOwner.current = interaction;
+    }
     catch {
       failedResetInteraction.current = true;
       finishReset(true);
       return false;
     }
     if (result === false) {
-      if (!supplied) return false;
+      // Before a coordinated event exists, a false legacy callback keeps
+      // TopMenu's companion. The event listener itself applies it as failure.
+      if (!supplied && !shellBar.resetStartOver) return false;
       failedResetInteraction.current = true;
       finishReset(true);
       return false;
     }
-    if (!canResetRef.current) return false;
+    // Only this opt-in coordinator owns its event, including an asynchronous
+    // prerequisite. Legacy callbacks keep TopMenu's exact-false cancellation.
+    const sharedBridge = sharedStartOver && canResetRef.current;
+    if (!canResetRef.current) return sharedBridge ? undefined : false;
     // The gateway/default load is genuinely asynchronous. Clearing now would erase
     // the conversation even when that prerequisite later refuses or fails.
     if (result && typeof result.then === "function") {
       prerequisitePending.current = true;
       lockReset(true);
       Promise.resolve(result).then((ok) => {
+        // Only this interaction owns its prerequisite's release. A direct event
+        // or newer header click must not inherit an older promise's late result.
+        if (interaction !== resetInteraction.current) return;
         if (ok === false) return finishReset(true);
-        resetPrompt();
-      }, () => finishReset(true));
+        resetPrompt(interaction, true, true);
+      }, () => { if (interaction === resetInteraction.current) finishReset(true); });
+      // TopMenu has no identified operation to coalesce yet. Suppress its
+      // unlabelled companion; only the winning prerequisite dispatches Reset.
       return false;
     }
     // One coordinator drives both headers: lab prerequisite first, then deny/clear.
-    resetPrompt();
-    return false;
-  }, [lockReset, resetPrompt, finishReset]);
+    resetPrompt(interaction, false, true);
+    return sharedBridge ? undefined : false;
+  }, [lockReset, resetPrompt, finishReset, sharedStartOver]);
   const shown = run?.shown ?? run?.live?.shown ?? run?.hops ?? [];
   const held = run?.live?.unresolvedHeld ?? run?.live?.held
     ?? ["held", "obligation"].includes(shown.filter(Boolean).at(-1)?.verdict);
@@ -579,14 +623,14 @@ function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, a
     // Story's independently controlled value, handler and lock must still arrive.
     onViewChange?.(view, extra, storyEnabled ? { ...demoStory, disabledReason: storyDisabled } : storyChange);
   }, [externalHeader, onViewChange, storyEnabled, autoView, autoChoose, storyDisabled, view]); // eslint-disable-line react-hooks/exhaustive-deps -- JSX identities change on every parent render
-  const layout = <AgentRunLayout {...layoutProps} onStartOver={canReset ? (...args) => {
-    try {
-      const result = suppliedStartOver.current?.(...args);
-      if (result && typeof result.then === "function") return result.then((ok) => { if (ok !== false) layoutSuccess(); return ok; });
-      if (result !== false) layoutSuccess();
-      return result;
-    } catch { return false; }
-  } : layoutProps.onStartOver} labId={layoutProps.labId ?? labId} view={view} evidence={view === "details" ? layoutProps.evidence : null} agent={placedAgent} />;
+  // A stable terminal wrapper does not churn the mounted layout context or the
+  // external shell's control publication after an ordinary parent render.
+  // The mounted AgentColumn owns coordinated success publication; announcing it
+  // here too would let a superseded promise reset newer draft/layout state.
+  const layoutStartOver = useCallback((...args) => {
+    try { return suppliedStartOver.current?.(...args); } catch { return false; }
+  }, []);
+  const layout = <AgentRunLayout {...layoutProps} onStartOver={canReset ? layoutStartOver : layoutProps.onStartOver} labId={layoutProps.labId ?? labId} view={view} evidence={view === "details" ? layoutProps.evidence : null} agent={placedAgent} />;
   return <ConsumerViewContext.Provider value={{ view, consumer: false, skin: "details" }}>
     <AgentResetContext.Provider value={finishReset}>
     <AgentHoldContext.Provider value={hold}>

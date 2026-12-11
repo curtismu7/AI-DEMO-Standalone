@@ -1,3 +1,7 @@
+[submodule "standalone/ping-claude-code-LAB"]
+	path = standalone/ping-claude-code-LAB
+	url = https://github.com/curtismu7/ping-claude-code-LAB.git
+	branch = main
 [submodule "standalone/ai-gateway-client"]
 	path = standalone/ai-gateway-client-LAB
 	url = https://github.com/curtismu7/ai-gateway-client-LAB.git

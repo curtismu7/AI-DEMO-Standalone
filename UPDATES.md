@@ -11,4 +11,4 @@ To clear the notice: empty the file (or delete everything after the marker) and 
 
 <!-- SHELF NOTICE BELOW — text after this marker is shown to users -->
 
-3.39: new lab ai-control-LAB (AI Control, formerly PingOne Privilege: fourteen features in one PingAir chat). Run update to pick it up.
+3.41 adds ping-claude-code-LAB: an offline device sign-in and credential-helper lab with a simulated identity provider, gateway and Bedrock-shaped response. Run update to pick it up. 3.40 is reserved for the already-prepared graphql-field-access-LAB release.

@@ -376,12 +376,27 @@ export function useDiagramHeight(labId, { fitContent = false, empty = false, com
     try { value == null ? localStorage.removeItem(key) : localStorage.setItem(key, String(value)); } catch { /* page only */ }
   };
   const currentHeight = height ?? (fitContent && !(compact && empty) ? responsiveMeasured : initial);
-  // A lab Reset removes the visitor override and restores the responsive initial size.
+  // A lab Reset removes the override it accepted, never a height chosen while
+  // that asynchronous operation was still pending. Only its public success
+  // completes this transaction; an identified start is not itself success.
+  const savedRef = useRef(saved);
+  savedRef.current = saved;
+  const resetHeight = useRef({ pending: false, saved: null });
   useEffect(() => {
     if (!resizeOnReset) return undefined;
-    const reset = () => { setMeasured(initial); resize(null); };
+    const start = () => { resetHeight.current = { pending: true, saved: savedRef.current }; };
+    const reset = () => {
+      const accepted = resetHeight.current;
+      resetHeight.current = { pending: false, saved: null };
+      if (accepted.pending && savedRef.current !== accepted.saved) return;
+      setMeasured(initial); resize(null);
+    };
+    window.addEventListener("lab:top-menu-reset", start);
     window.addEventListener("lab:top-menu-reset-succeeded", reset);
-    return () => window.removeEventListener("lab:top-menu-reset-succeeded", reset);
+    return () => {
+      window.removeEventListener("lab:top-menu-reset", start);
+      window.removeEventListener("lab:top-menu-reset-succeeded", reset);
+    };
   }, [key, initial, resizeOnReset]); // eslint-disable-line react-hooks/exhaustive-deps
   const onKeyDown = (event) => {
     if (event.key === "Enter" || event.key === "Delete") { event.preventDefault(); resize(null); return; }

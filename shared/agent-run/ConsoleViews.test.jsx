@@ -1413,7 +1413,9 @@ describe("Console flow, details and adjustable working widths", () => {
     cleanup();
     media.phone = true;
     fixture();
-    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "200");
+    // Automatic content still grows to its complete actor-and-route measurement:
+    // 200px is the empty-graph phone default, not a cap on a populated diagram.
+    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuenow", "228");
     expect(screen.getByRole("separator", { name: "Resize Agent activity height" })).toHaveAttribute("aria-valuenow", "600");
   });
 
@@ -2139,23 +2141,25 @@ describe("Console flow, details and adjustable working widths", () => {
     const height = screen.getByRole("separator", { name: "Diagram height" });
     expect(screen.getByTestId("console-diagram-canvas").style.height).toBe("240px");
     fireEvent.keyDown(height, { key: "ArrowUp" });
+    expect(height).toHaveAttribute("aria-valuenow", "200");
+    fireEvent.keyDown(height, { key: "ArrowUp" });
     expect(height).toHaveAttribute("aria-valuenow", "160");
     fireEvent.keyDown(height, { key: "ArrowDown" });
     expect(height).toHaveAttribute("aria-valuenow", "200");
     fireEvent.keyDown(height, { key: "End" });
     expect(height).toHaveAttribute("aria-valuenow", "720");
     fireEvent.keyDown(height, { key: "Home" });
-    expect(height).toHaveAttribute("aria-valuenow", "240");
-    fireEvent.doubleClick(height); // the saved Home override is gone; fit measured content
-    expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "160px" });
-    fireEvent.keyDown(height, { key: "ArrowUp" });
     expect(height).toHaveAttribute("aria-valuenow", "160");
+    fireEvent.doubleClick(height); // the saved Home override returns to the desktop default
+    expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "240px" });
+    fireEvent.keyDown(height, { key: "ArrowUp" });
+    expect(height).toHaveAttribute("aria-valuenow", "200");
     height.setPointerCapture = vi.fn();
     fireEvent(height, new MouseEvent("pointerdown", { bubbles: true, button: 0, clientY: 500 }));
     fireEvent(window, new MouseEvent("pointermove", { bubbles: true, clientY: 640 }));
     fireEvent.pointerUp(window, { clientY: 640 });
-    expect(height).toHaveAttribute("aria-valuenow", "300");
-    expect(screen.getByTestId("console-diagram-canvas").style.height).toBe("300px");
+    expect(height).toHaveAttribute("aria-valuenow", "340");
+    expect(screen.getByTestId("console-diagram-canvas").style.height).toBe("340px");
     for (const [name, evidenceTestId] of [["Agent activity", "console-trace-1"], ["Active Tokens", `console-token-${tokensOf(hops)[0].idx}`]]) {
       const panel = screen.getByRole("region", { name });
       fireEvent.click(within(panel).getByRole("button", { name: `Collapse ${name}` }));
@@ -2960,6 +2964,12 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(within(dialog).getByRole("cell", { name: "Subject: who the token is about." })).toBeInTheDocument();
     expect(within(dialog).queryByRole("cell", { name: /^casey$/ })).toBeNull();
   });
+
+  test("an explicit no-token explanation replaces only the settled empty-token default", async () => {
+    fixture({ labId: "/direct-no-tokens/", busy: false, run: fixtureRun({ hops: [{ n: 1, from: "agent", to: "mcp", verdict: "ok", title: "Permitted call" }], emptyTokens: "This direct guard path uses no OAuth/OBO tokens." }) });
+    expect(screen.getByTestId("tokens-empty")).toHaveTextContent("This direct guard path uses no OAuth/OBO tokens.");
+  });
+
 
   test.each(["mock", "real"])("a %s preset visibly fills then uses the existing composer Send without a duplicate", async (mode) => {
     const dispatch = vi.fn();
@@ -4157,6 +4167,129 @@ describe("deferred Console mounting and docking", () => {
     host.remove();
   });
 
+  test("an explicitly shared shell callback runs once through the mounted AgentColumn", async () => {
+    const reset = vi.fn();
+    fixture({ agent: <AgentColumn agent={{ name: "Shared Reset" }} onStartOver={reset} composer={{ kind: "chat", onSubmit: vi.fn() }} />, shellBar: { onReset: reset, resetStartOver: true }, layoutProps: { onStartOver: reset } });
+    fireEvent.click(screen.getByRole("button", { name: "Reset the lab" }));
+    await waitFor(() => expect(reset).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId("console-prompt-order")).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("the coordinated opt-in never treats an asynchronous shell callback as a prerequisite", async () => {
+    let finishShell;
+    const shell = vi.fn(() => new Promise((resolve) => { finishShell = resolve; }));
+    const startedOver = vi.fn(async () => true);
+    let controls;
+    render(<ShellBar onReset={() => controls?.onReset?.()} extra={controls} />);
+    fixture({ externalHeader: true, onViewChange: (_view, next) => { controls = next; }, agent: <AgentColumn agent={{ name: "Shared async shell" }} composer={{ kind: "chat", onSubmit: vi.fn() }} />, shellBar: { onReset: shell, resetStartOver: true }, layoutProps: { onStartOver: startedOver } });
+    fireEvent.click(screen.getByRole("button", { name: "Reset the lab" }));
+    await waitFor(() => expect(startedOver).toHaveBeenCalledTimes(1));
+    expect(shell).not.toHaveBeenCalled();
+    expect(finishShell).toBeUndefined();
+    expect(screen.getByTestId("console-prompt-order")).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("the shared shell coordinator reaches the terminal host callback without recursing", async () => {
+    const reset = vi.fn(async () => true);
+    let controls;
+    render(<ShellBar onReset={() => controls?.onReset?.()} extra={controls} />);
+    fixture({ externalHeader: true, onViewChange: (_view, next) => { controls = next; }, agent: <AgentColumn agent={{ name: "Terminal host Reset" }} composer={{ kind: "chat", onSubmit: vi.fn() }} />, shellBar: { onReset: vi.fn(), resetStartOver: true }, layoutProps: { onStartOver: reset } });
+    fireEvent.click(screen.getByRole("button", { name: "Reset the lab" }));
+    await waitFor(() => expect(reset).toHaveBeenCalledTimes(1));
+    expect(reset).toHaveBeenCalledWith(expect.objectContaining({ generation: 1 }));
+    expect(screen.getByTestId("console-prompt-order")).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("a repeat coordinated click cannot restart an unresolved terminal host operation", async () => {
+    const pending = [];
+    const reset = vi.fn(() => new Promise((resolve) => { pending.push(resolve); }));
+    let controls;
+    render(<ShellBar onReset={() => controls?.onReset?.()} extra={controls} />);
+    fixture({ externalHeader: true, onViewChange: (_view, next) => { controls = next; }, agent: <AgentColumn agent={{ name: "Superseding host Reset" }} composer={{ kind: "chat", onSubmit: vi.fn() }} />, shellBar: { resetStartOver: true }, layoutProps: { onStartOver: reset } });
+    const button = screen.getByRole("button", { name: "Reset the lab" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(reset).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId("console-prompt-order")).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(button);
+    expect(reset).toHaveBeenCalledTimes(1);
+    await act(async () => { pending[0](true); });
+    expect(reset).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("console-prompt-order")).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("an unresolved coordinated Reset cannot duplicate success or a retained preset", async () => {
+    const pending = [];
+    const reset = vi.fn(() => new Promise((resolve) => { pending.push(resolve); }));
+    const submitted = vi.fn();
+    const succeeded = vi.fn();
+    window.addEventListener("lab:top-menu-reset-succeeded", succeeded);
+    let controls;
+    render(<ShellBar onReset={() => controls?.onReset?.()} extra={controls} />);
+    fixture({ externalHeader: true, onViewChange: (_view, next) => { controls = next; }, agent: <AgentColumn agent={{ name: "Owned Reset success" }} composer={{ kind: "chat", onSubmit: submitted }} />, shellBar: { resetStartOver: true }, layoutProps: { onStartOver: reset } });
+    const button = screen.getByRole("button", { name: "Reset the lab" });
+    const height = screen.getByRole("separator", { name: "Diagram height" });
+    expect(height.getAttribute("aria-valuenow")).not.toBe("720");
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(reset).toHaveBeenCalledTimes(1));
+    expect(pending).toHaveLength(1);
+    fireEvent.click(button);
+    expect(reset).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(height, { key: "End" });
+    expect(height).toHaveAttribute("aria-valuenow", "720");
+    fireEvent.click(screen.getByRole("button", { name: "Where is my order?" }));
+    await act(async () => { pending[0](true); });
+    await waitFor(() => expect(succeeded).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(submitted).toHaveBeenCalledTimes(1));
+    expect(submitted).toHaveBeenCalledWith("Where is my order?");
+    expect(reset).toHaveBeenCalledTimes(1);
+    expect(height).toHaveAttribute("aria-valuenow", "720");
+    fireEvent.keyDown(height, { key: "Delete" });
+    // Delete is the visitor's own explicit return to the measured content
+    // default, not the asynchronous Reset notification under test.
+    expect(height).toHaveAttribute("aria-valuenow", "228");
+    window.removeEventListener("lab:top-menu-reset-succeeded", succeeded);
+  });
+
+  test("an unlabelled direct event cannot supersede a pending coordinated Reset", async () => {
+    const reset = vi.fn(() => new Promise(() => {}));
+    fixture({ agent: <AgentColumn agent={{ name: "Direct Reset remains single-flight" }} composer={{ kind: "chat", onSubmit: vi.fn() }} />, shellBar: { resetStartOver: true }, layoutProps: { onStartOver: reset } });
+    fireEvent.click(screen.getByRole("button", { name: "Reset the lab" }));
+    await waitFor(() => expect(reset).toHaveBeenCalledTimes(1));
+    fireEvent(window, new CustomEvent("lab:top-menu-reset"));
+    expect(reset).toHaveBeenCalledTimes(1);
+  });
+
+  test("only the pending prerequisite may be superseded, never the terminal host operation", async () => {
+    const prerequisites = [];
+    const startedOver = vi.fn(async () => true);
+    const prerequisite = vi.fn(() => new Promise((resolve) => { prerequisites.push(resolve); }));
+    fixture({ agent: <AgentColumn agent={{ name: "Prerequisite ownership" }} composer={{ kind: "chat", onSubmit: vi.fn() }} />, shellBar: { beforeReset: prerequisite, resetStartOver: true }, layoutProps: { onStartOver: startedOver } });
+    const button = screen.getByRole("button", { name: "Reset the lab" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(prerequisite).toHaveBeenCalledTimes(2);
+    await act(async () => { prerequisites[0](true); });
+    expect(startedOver).not.toHaveBeenCalled();
+    await act(async () => { prerequisites[1](true); });
+    await waitFor(() => expect(startedOver).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId("console-prompt-order")).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("a shared asynchronous external callback coalesces TopMenu's companion event", async () => {
+    let finish;
+    const reset = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
+    let controls;
+    render(<ShellBar onReset={() => controls?.onReset?.()} extra={controls} />);
+    fixture({ externalHeader: true, onViewChange: (_view, next) => { controls = next; }, agent: <AgentColumn agent={{ name: "Shared external Reset" }} onStartOver={reset} composer={{ kind: "chat", onSubmit: vi.fn() }} />, shellBar: { resetStartOver: true }, layoutProps: { onStartOver: reset } });
+    fireEvent.click(screen.getByRole("button", { name: "Reset the lab" }));
+    await waitFor(() => expect(reset).toHaveBeenCalledTimes(1));
+    await act(async () => { finish(true); });
+    expect(reset).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("console-prompt-order")).not.toHaveAttribute("aria-disabled", "true");
+  });
+
   test("an asynchronous Reset prerequisite owns deny/clear only after it succeeds", async () => {
     const startedOver = vi.fn();
     const dispatched = vi.fn();
@@ -4164,7 +4297,7 @@ describe("deferred Console mounting and docking", () => {
     let reset = () => new Promise((resolve) => { resolveReset = resolve; });
     window.addEventListener("lab:top-menu-reset", dispatched);
     try {
-      fixture({ agent: <AgentColumn agent={{ name: "Async Reset" }} onStartOver={startedOver} composer={{ kind: "chat", onSubmit: vi.fn() }} />, shellBar: { brand: { mark: "CT", name: "Async Reset" }, beforeReset: () => reset() }, layoutProps: { onStartOver: startedOver } });
+      fixture({ agent: <AgentColumn agent={{ name: "Async Reset" }} composer={{ kind: "chat", onSubmit: vi.fn() }} />, shellBar: { brand: { mark: "CT", name: "Async Reset" }, beforeReset: () => reset() }, layoutProps: { onStartOver: startedOver } });
       const button = screen.getByRole("button", { name: "Reset the lab" });
       fireEvent.click(button);
       expect(dispatched).not.toHaveBeenCalled();
@@ -4284,4 +4417,17 @@ describe("diagram responsive defaults and Reset", () => {
     expect(separator).toHaveAttribute("aria-valuenow", "200");
     expect(localStorage.getItem("agentRun.console-diagram-height:phone-diagram")).toBeNull();
   });
+});
+
+test("typing with no picked request preserves the controlled draft", async () => {
+  function Host() {
+    const [draft, setDraft] = useState("");
+    return <ConsoleViews labId="/no-picked-request/" prompts={prompts} graph={{ nodes: [], edges: [] }}
+      agent={<AgentColumn agent={{ name: "Agent" }} composer={{ kind: "chat", value: draft, onChange: setDraft, multiLine: true, onSubmit: vi.fn(), running: false }} />}
+      layoutProps={{ evidence: <aside>Evidence</aside> }} run={{ hops: [], shown: [], mode: "mock" }} />;
+  }
+  render(<Host />);
+  const input = await screen.findByTestId("composer-input");
+  fireEvent.input(input, { target: { value: "Write this request" } });
+  await vi.waitFor(() => expect(input.value).toBe("Write this request"));
 });
