@@ -1235,8 +1235,9 @@ describe("Console flow, details and adjustable working widths", () => {
       const finalWorking = { ...pending, verdict, title: `Final ${verdict} operation` };
       rerender(<ConsoleStepChips shown={[finalWorking]} hops={[finalWorking]} live={{ done: false }} onSelect={onSelect} />);
       expect(screen.getByTestId("console-step-chip-3")).toHaveTextContent("… working").not.toHaveTextContent("✓ done");
+      const firstMessage = { ...plainMessage, n: 1 };
       const followingWorking = { ...pending, n: 2, verdict, title: `Last ${verdict} operation` };
-      rerender(<ConsoleStepChips shown={[plainMessage, followingWorking]} hops={[plainMessage, followingWorking]} live={{ done: false }} onSelect={onSelect} />);
+      rerender(<ConsoleStepChips shown={[firstMessage, followingWorking]} hops={[firstMessage, followingWorking]} live={{ done: false }} onSelect={onSelect} />);
       expect(screen.getByTestId("console-step-chip-1")).toHaveTextContent("✓ done");
       expect(screen.getByTestId("console-step-chip-2")).toHaveTextContent("… working").not.toHaveTextContent("✓ done");
     }
