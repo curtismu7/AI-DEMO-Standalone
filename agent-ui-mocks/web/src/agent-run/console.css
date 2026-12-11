@@ -90,6 +90,8 @@
 .console-grid > .console-collapsible.console-collapsible--collapsed { height: 44px; min-height: 44px; }
 .console-grid > .console-grid__chat { height: 100%; }
 .console-collapsible > .console-panel-body { flex: 1 1 auto; min-height: 0; }
+.console-collapsible[data-placeholder="true"]:not([data-collapsed="true"]) > .console-panel-body { display: flex; align-items: center; overflow: hidden; padding-top: 0; padding-bottom: 0; }
+.console-collapsible[data-placeholder="true"] > .console-panel-body > .console-empty { flex: none; padding: 0 4px; }
 .console-grid:not([data-seven-tracks]) > .console-collapsible[data-collapsed="true"] { height: 44px; }
 .console-height-resize { position: relative; z-index: 1; display: grid; flex: none; place-items: center; min-height: 24px; margin: 0 -1px -1px; border-top: 1px solid var(--console-border); background: var(--console-head); color: var(--console-muted); cursor: row-resize; touch-action: none; }
 .console-height-resize > span { display: block; width: 36px; height: 4px; border-top: 1px solid currentColor; border-bottom: 1px solid currentColor; }
@@ -400,7 +402,7 @@
 .console-grid[data-stacked="true"] .console-view [data-flow="console"] .agentcol { overflow: hidden; }
 .console-grid[data-stacked="true"] .console-view [data-flow="console"] .agentcol__body,
 .console-grid[data-stacked="true"] .console-view [data-flow="console"] .agentcol__scroll { min-height: 96px; }
-.console-grid[data-stacked="true"] [data-flow="console"] .agentcol__dock { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, auto); max-height: var(--console-dock-height, none); overflow-y: auto; overscroll-behavior: contain; }
+.console-grid[data-stacked="true"] [data-flow="console"] .agentcol__dock { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(min-content, auto); max-height: var(--console-dock-height, none); overflow-y: auto; overscroll-behavior: contain; }
 .console-grid[data-stacked="true"] [data-flow="console"] .agentcol__beat, .console-grid[data-stacked="true"] [data-flow="console"] .agentcol__panel { flex: 0 1 auto; min-width: 0; min-height: 44px; max-height: none; overflow-y: auto; }
 .console-grid[data-stacked="true"] [data-flow="console"] .agentcol__now { white-space: normal; overflow-wrap: anywhere; }
 .console-grid[data-stacked="true"] [data-flow="console"] .agentcol__compose { flex-shrink: 0; }
@@ -429,7 +431,11 @@
   .console-view [data-flow="console"] .agentcol__head { padding: 4px 12px; }
   .console-view [data-flow="console"] .agentcol__who { font-size: 0.8125rem; }
   .console-view [data-flow="console"] .agentcol__dock { border-top-width: 0; }
-  .console-diagram__canvas { overflow: hidden; }
+  /* Clip the graph only. The external legend/Reset stay visible in their reserved
+     margin, and cannot create a scrollable overflow area on the canvas host that
+     shifts the fitted actors 41px when Reset is focused (the 0 is for Chrome). */
+  .console-diagram__canvas { overflow: visible; }
+  .console-diagram__canvas > .tp-canvas { overflow: clip; overflow-clip-margin: 0px; }
   .console-view [data-flow="console"] .agentcol__compose { padding: 8px 12px; }
   .console-view [data-flow="console"] .agentcol__foot { padding: 8px 12px; }
   .console-category-select { padding-top: 6px; }

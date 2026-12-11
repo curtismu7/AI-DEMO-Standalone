@@ -285,36 +285,37 @@ export default function useConsoleWidths(labId, { traceCollapsed = false, tokens
 // A wide window that is short (a laptop): the Console trims its unsized evidence and working row so the prompt box and Send stay on the
 // first screen (owner 2026-12-09). Saved sizes and the agreed 240/200px diagram defaults still win.
 export const useShortScreen = () => useMediaQuery("(min-width: 1101px) and (max-height: 900px)");
-export function useEvidenceHeight(labId, panel, collapsed, fill = 0) {
+export function useEvidenceHeight(labId, panel, collapsed, fill = 0, minimum = 200) {
   const key = `agentRun.console-height:${labId}:${panel}`;
   const stacked = useMediaQuery("(max-width: 900px)");
   const short = useShortScreen();
   // The diagram/evidence defaults retain their established 1100px threshold; only
   // the four-column working-row stacking boundary moved to 900px.
+  // A 96px placeholder is an explicit exception to the ordinary 200px evidence-panel minimum.
   const compactDefaults = useMediaQuery("(max-width: 1100px)");
-  const initialHeight = compactDefaults ? 600 : Math.min(900, Math.max(short ? 300 : 420, fill));
+  const initialHeight = minimum < 200 ? minimum : compactDefaults ? 600 : Math.min(900, Math.max(short ? 300 : 420, fill));
   const [saved, setSaved] = useState(() => {
-    try { const value = Number(localStorage.getItem(key)); return value >= 200 && value <= 900 ? value : null; } catch { return null; }
+    try { const value = Number(localStorage.getItem(key)); return value >= minimum && value <= 900 ? value : null; } catch { return null; }
   });
   const height = saved ?? initialHeight;
   const stopDrag = useRef(() => {});
   useEffect(() => () => stopDrag.current(), []);
   const resize = useCallback((next) => {
-    const value = Math.max(200, Math.min(900, Math.round(next)));
+    const value = Math.max(minimum, Math.min(900, Math.round(next)));
     setSaved(value);
     try { localStorage.setItem(key, String(value)); } catch { /* page only */ }
-  }, [key]);
+  }, [key, minimum]);
   const reset = () => { setSaved(null); try { localStorage.removeItem(key); } catch { /* page only */ } };
   const handle = {
     className: "console-height-resize", role: "separator", tabIndex: collapsed ? -1 : 0,
     "aria-label": `Resize ${panel} height`, "aria-orientation": "horizontal", "aria-disabled": collapsed ? "true" : undefined,
-    "aria-valuemin": 200, "aria-valuemax": 900, "aria-valuenow": height, "aria-valuetext": `${height} pixel ${panel} height`,
+    "aria-valuemin": minimum, "aria-valuemax": 900, "aria-valuenow": height, "aria-valuetext": `${height} pixel ${panel} height`,
     title: `Drag or use arrow keys to resize ${panel}`, onDoubleClick: () => { if (!collapsed) reset(); },
     onKeyDown: (event) => {
       if (collapsed) return;
       const next = event.key === "ArrowUp" ? height - (event.shiftKey ? 80 : 40)
         : event.key === "ArrowDown" ? height + (event.shiftKey ? 80 : 40)
-          : event.key === "Home" ? 200 : event.key === "End" ? 900 : null;
+          : event.key === "Home" ? minimum : event.key === "End" ? 900 : null;
       if (next == null) return;
       event.preventDefault(); resize(next);
     },
@@ -336,7 +337,7 @@ export function useEvidenceHeight(labId, panel, collapsed, fill = 0) {
   return { height, handle };
 }
 
-export function useDiagramHeight(labId, { fitContent = false } = {}) {
+export function useDiagramHeight(labId, { fitContent = false, empty = false } = {}) {
   const phone = useMediaQuery("(max-width: 1100px)");
   const key = `agentRun.console-diagram-height:${labId}`;
   const initial = phone ? 120 : 120;
@@ -355,7 +356,7 @@ export function useDiagramHeight(labId, { fitContent = false } = {}) {
     setHeight(value);
     try { value == null ? localStorage.removeItem(key) : localStorage.setItem(key, String(value)); } catch { /* page only */ }
   };
-  const currentHeight = height ?? (fitContent ? measured : initial);
+  const currentHeight = height ?? (fitContent && !empty ? measured : initial);
   const onKeyDown = (event) => {
     if (event.key === "Enter" || event.key === "Delete") { event.preventDefault(); resize(null); return; }
     const steps = { ArrowUp: -40, ArrowDown: 40, Home: 120, End: 720 };

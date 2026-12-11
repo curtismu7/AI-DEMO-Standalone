@@ -100,9 +100,9 @@ function TraceEntry({ hop, hops, expanded, onExpand, onPop, JsonView, labId, exp
   );
 }
 
-function EvidencePanel({ name, collapsed, onToggle, children, className = "", height }) {
+function EvidencePanel({ name, collapsed, onToggle, children, className = "", height, placeholder = false }) {
   const bodyId = `console-panel-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
-  return <section className={`console-side console-collapsible${collapsed ? " console-collapsible--collapsed" : ""} ${className}`} aria-label={name} data-collapsed={collapsed ? "true" : "false"} style={{ "--console-panel-height": `${height}px` }}>
+  return <section className={`console-side console-collapsible${collapsed ? " console-collapsible--collapsed" : ""} ${className}`} aria-label={name} data-collapsed={collapsed ? "true" : "false"} data-placeholder={placeholder ? "true" : undefined} style={{ "--console-panel-height": `${height}px` }}>
     {children(collapsed, <button type="button" className="console-collapse" aria-expanded={!collapsed} aria-controls={bodyId} aria-label={`${collapsed ? "Expand" : "Collapse"} ${name}`} onClick={onToggle} title={`${collapsed ? "Expand" : "Collapse"} ${name}`}>{collapsed ? "+" : "−"}</button>, bodyId)}
   </section>;
 }
@@ -129,7 +129,8 @@ function ConsoleIntro({ intro }) {
 // The transcript needs 76px of content plus its 10px top/bottom padding. Include
 // the whole border box so a shrinkable dock cannot consume 20px of that allowance.
 export const stackedContentHeight = (head, dock, transcript = 96) => Math.min(320, Math.max(200, Math.ceil(head + dock + transcript)));
-function Console({ prompts = [], busy = false, presetPending = false, onPreset, agent, labId, run, graph, actorAliases, intro, poppyFlow = false, usedPrompts = [] }) {
+function Console({ prompts = [], busy = false, presetPending = false, onPreset, agent, labId, run, graph, actorAliases, intro, poppyFlow = false, usedPrompts = [], consoleEvidence = "full" }) {
+  const placeholder = consoleEvidence === "placeholder";
   const hops = run?.hops || [];
   // An explicit error outranks residual hops from the previous request; explicit false means evidence is deferred.
   // Hide prepared diagram/evidence until that request succeeds; legacy consumers supply neither field.
@@ -146,14 +147,16 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
   const [tokensCollapsed, setTokensCollapsed] = useState(false);
   const sizing = useConsoleWidths(labId, { traceCollapsed, tokensCollapsed });
   const fill = useFillHeight(sizing.grid, sizing.wide && !traceCollapsed && !tokensCollapsed);
-  const traceHeight = useEvidenceHeight(labId, "Agent activity", traceCollapsed, fill);
-  const tokensHeight = useEvidenceHeight(labId, "Active Tokens", tokensCollapsed, fill);
+  const traceHeight = useEvidenceHeight(labId, "Agent activity", traceCollapsed, fill, placeholder ? 96 : 200);
+  const tokensHeight = useEvidenceHeight(labId, "Active Tokens", tokensCollapsed, fill, placeholder ? 96 : 200);
   const rowHeight = Math.max(traceCollapsed ? 44 : traceHeight.height, tokensCollapsed ? 44 : tokensHeight.height);
   // Prompt and Send stay above the first-viewport fold; longer transcripts scroll locally.
   // Saved/larger evidence still takes its requested height.
-  // The upstream Chat floor is bounded by the retained evidence panels.
+  // The upstream Chat floor is bounded by the retained evidence panels. In the
+  // explicit placeholder layout its transcript scrolls in a desktop row sized
+  // for its measured header, transcript and dock beside a complete label stack.
   const short = useShortScreen();
-  const chatFloor = agent ? (sizing.wide ? (short ? 300 : 340) : 200) : 44;
+  const chatFloor = agent ? (sizing.wide ? placeholder ? 322 : (short ? 300 : 340) : 200) : 44;
   const chat = useRef(null);
   const [stackedChatHeight, setStackedChatHeight] = useState(chatFloor);
   const measureStackedChat = useCallback(() => {
@@ -211,8 +214,8 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
     };
   }, [measureStackedChat, run?.runKey]);
   const workspaceHeight = Math.max(rowHeight, sizing.wide ? chatFloor : stackedChatHeight);
-  const diagram = useDiagramHeight(labId, { fitContent: Boolean(graph) });
-  // Every advertised height is the actual canvas height; fitting owns readability at the 120px minimum.
+  const diagram = useDiagramHeight(labId, { fitContent: true, empty: !(hops.length > 0 || Boolean(graph?.nodes?.length)) });
+  // Default the canvas to complete measured actor/route bounds. A visitor's 120–720px height wins.
   const [traceExpanded, setTraceExpanded] = useState(null);
   const [expanded, setExpanded] = useState(null); // { kind, id }
   const shown = run?.shown ?? run?.live?.shown ?? hops;
@@ -304,20 +307,20 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
           <div className="console-chat__head"><h2 className="console-label">Chat</h2><span className="console-chat__hint">Send runs the message. Step reveals one entry.</span></div>
           {agent}
         </section>
-        <EvidencePanel name="Agent activity" className="console-trace" collapsed={traceCollapsed} onToggle={() => setTraceCollapsed((value) => !value)} height={traceHeight.height}>{(collapsed, toggle, bodyId) => <>
+        <EvidencePanel name="Agent activity" placeholder={placeholder} className="console-trace" collapsed={traceCollapsed} onToggle={() => setTraceCollapsed((value) => !value)} height={traceHeight.height}>{(collapsed, toggle, bodyId) => <>
           <h2 className="console-label"><span className="console-label__title">Agent activity</span>{toggle}</h2>
           {!collapsed && <div id={bodyId} className="console-panel-body">
-            {awaiting && !(evidenceUnavailable ? 0 : shown.length) ? waiting("Agent activity is on its way…") : evidenceUnavailable ? evidenceState("Reading the run’s evidence. Activity will appear when it is ready.") : !shown.length ? <p className="console-empty">No trace entries yet. The run’s own requests and responses appear here.</p> : (
+            {placeholder ? <p className="console-empty" data-testid="console-placeholder">No content</p> : awaiting && !(evidenceUnavailable ? 0 : shown.length) ? waiting("Agent activity is on its way…") : evidenceUnavailable ? evidenceState("Reading the run’s evidence. Activity will appear when it is ready.") : !shown.length ? <p className="console-empty">No trace entries yet. The run’s own requests and responses appear here.</p> : (
               <ol className="console-trace__list">{shown.filter(Boolean).map((h) => <TraceEntry key={h.n} hop={h} hops={evidenceHops} expanded={traceExpanded === h.n} onExpand={(n) => { setTraceExpanded(n); if (n != null) select(n); }} onPop={() => setExpanded({ kind: "trace", id: h.n })} JsonView={run?.JsonView} labId={labId} explanation={explain(h)} />)}</ol>
             )}
           </div>}
           <div {...traceHeight.handle}><span aria-hidden="true" /></div>
         </>}</EvidencePanel>
         {sizing.handles.evidence && <div {...sizing.handles.evidence}><span /></div>}
-        <EvidencePanel name="Active Tokens" className="console-tokens" collapsed={tokensCollapsed} onToggle={() => setTokensCollapsed((value) => !value)} height={tokensHeight.height}>{(collapsed, toggle, bodyId) => <>
-          <h2 className="console-label"><span className="console-label__title">Token chain</span><span className="console-count" aria-label={tokenCount == null ? "Active token count unavailable" : `${tokenCount} active tokens`}>{tokenCount ?? "—"}</span>{run?.mode === "mock" && <span>MOCK</span>}{toggle}</h2>
+        <EvidencePanel name="Active Tokens" placeholder={placeholder} className="console-tokens" collapsed={tokensCollapsed} onToggle={() => setTokensCollapsed((value) => !value)} height={tokensHeight.height}>{(collapsed, toggle, bodyId) => <>
+          <h2 className="console-label"><span className="console-label__title">Token chain</span>{!placeholder && <><span className="console-count" aria-label={tokenCount == null ? "Active token count unavailable" : `${tokenCount} active tokens`}>{tokenCount ?? "—"}</span>{run?.mode === "mock" && <span>MOCK</span>}</>}{toggle}</h2>
           {!collapsed && <div id={bodyId} className="console-panel-body">
-            {awaiting && !tokenCount ? waiting("Token chain is on its way…") : evidenceUnavailable ? evidenceState("Reading run evidence. Active tokens will appear when they are ready.") : !tokenCount ? <p className="console-empty" data-testid="tokens-empty">{evidenceHops.length ? "No tokens in the revealed entries yet." : hops.length ? "No token is visible yet. Reveal a step that carries one." : "No token has been carried yet. Nothing is fabricated for an empty run."}</p> : (
+            {placeholder ? <p className="console-empty" data-testid="console-placeholder">No content</p> : awaiting && !tokenCount ? waiting("Token chain is on its way…") : evidenceUnavailable ? evidenceState("Reading run evidence. Active tokens will appear when they are ready.") : !tokenCount ? <p className="console-empty" data-testid="tokens-empty">{evidenceHops.length ? "No tokens in the revealed entries yet." : hops.length ? "No token is visible yet. Reveal a step that carries one." : "No token has been carried yet. Nothing is fabricated for an empty run."}</p> : (
               <ol className="console-token__list">{tokensOf(evidenceHops).map((token) => <ConsolidatedToken key={token.id} token={token} mode={run?.mode} JsonView={run?.JsonView} onPop={() => selectTokenId(token.id)} />)}</ol>
             )}
           </div>}
@@ -351,7 +354,7 @@ export default function ConsoleViews(props) {
   return <ConsoleFrame {...props} />;
 }
 
-function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, agent, layoutProps = {}, details, overlays, run, graph, actorAliases, intro, poppyFlow = false, externalHeader = false, onViewChange = null, site = {}, story = null }) {
+function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, agent, layoutProps = {}, details, overlays, run, graph, actorAliases, intro, poppyFlow = false, consoleEvidence = "full", externalHeader = false, onViewChange = null, site = {}, story = null }) {
   const [view, go] = useConsoleView(labId, Boolean(story));
   const [preset, setPreset] = useState(null);
   const presetId = useRef(0);
@@ -415,7 +418,7 @@ function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, a
     <AgentSlotProvider value={attach}>
       {!externalHeader && <ShellBar {...brandedShell} extra={extra} />}
       <div className="ca-view" data-ca-view={view}>
-        {view === "console" ? <Console prompts={prompts} usedPrompts={usedPrompts} busy={busy} presetPending={Boolean(preset)} onPreset={requestPreset} labId={labId} agent={slot} run={run} graph={graph} actorAliases={actorAliases} intro={intro} poppyFlow={poppyFlow} />
+        {view === "console" ? <Console prompts={prompts} usedPrompts={usedPrompts} busy={busy} presetPending={Boolean(preset)} onPreset={requestPreset} labId={labId} agent={slot} run={run} graph={graph} actorAliases={actorAliases} intro={intro} poppyFlow={poppyFlow} consoleEvidence={consoleEvidence} />
           : (typeof details === "function" ? details(slot) : details)}
       </div>
       {host && createPortal(layout, host)}
