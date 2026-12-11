@@ -407,7 +407,7 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     expect(compact.length).toBeGreaterThan(30);
     // The same persistent host matches while Console and surrenders every Chat-only
     // rule in Details; the transparent wrapper and detached controls remain covered.
-    expect(compact.every((s) => s.startsWith('[data-flow="console"]') || s.startsWith(".console-view ") || s.startsWith('.console-grid[data-stacked="true"] '))).toBe(true); // includes the moved host, its Chat slot, phone-sheet detach and outer Story
+    expect(compact.every((s) => s.startsWith('[data-flow="console"]') || s.startsWith(".console-view ") || s.startsWith("main.console-view:has(> .console-intro.console-intro--compact) ") || s.startsWith('.console-grid[data-stacked="true"] '))).toBe(true); // includes the moved host, its Chat slot, phone-sheet detach, opt-in greeting and outer Story
     expect(selectors.filter((s) => /(^|\s)\.console-agent(?:\s|$|[:.[])/.test(s))).toEqual([".console-agent"]);
   });
 
@@ -784,7 +784,8 @@ describe("Console route placement", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
     expect(css).toMatch(/@media \(min-width: 1101px\) \{[\s\S]*?\.console-intro \{ display: block;/);
     expect(css).toMatch(/@media \(min-width: 1101px\) \{[\s\S]*?\.console-journey \{ grid-template-columns: repeat\(4, minmax\(0, 1fr\)\);/);
-    expect(css).not.toMatch(/\.console-(?:intro__head|journey|summary|api-guide) \{\s*grid-area:/);
+    const legacyLayout = css.replaceAll(/main\.console-view[^{}]*\{\s*[^{}]*\}/g, "");
+    expect(legacyLayout).not.toMatch(/(?<!-)\.console-(?:intro__head|journey|summary|api-guide) \{\s*grid-area:/);
   });
 
   test("Poppy's actor captions and phone detours require the ConsoleViews opt-in", () => {
@@ -808,6 +809,59 @@ describe("Console route placement", () => {
     expect(screen.getByTestId("tp-node-agent")).toHaveAttribute("data-role", "Poppy · your agent");
     expect(screen.getByTestId("console-edges").textContent).toContain("h2:s-l>t-l:72");
     expect(screen.getByTestId("console-edges").textContent).toContain("h3:s-t>t-t:68");
+  });
+
+  test("compact teaching starts at the promise and reveals all four steps behind How it works", () => {
+    fixture({ intro: {
+      compact: true,
+      summary: "A concise promise.",
+      steps: [{ label: "You ask", text: "Choose the request." }, { label: "Agents discover", text: "Find the specialist." }, { label: "Agents delegate", text: "Keep the whole chain." }, { label: "Gateway decides", text: "Check who is acting." }],
+      apis: [{ term: "Agent Card", description: "Discovery is not authorization.", example: "GET https://specialist.example/.well-known/agent-card.json" }, { term: "Token exchange", description: "RFC 8693 preserves the actor chain." }],
+    } });
+    const steps = screen.getByRole("button", { name: "How it works", expanded: false });
+    const apis = screen.getByText("Understand the APIs");
+    expect(document.getElementById(steps.getAttribute("aria-controls"))).toContainElement(screen.getByText("Agents discover"));
+    expect(screen.getByText("Agents discover")).not.toBeVisible();
+    expect(apis.closest("details").open).toBe(false);
+    expect(apis).not.toHaveAttribute("aria-expanded");
+
+    fireEvent.click(steps);
+    expect(steps).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("You ask")).toBeVisible();
+    expect(screen.getByText("Agents discover")).toBeVisible();
+    expect(screen.getByText("Agents delegate")).toBeVisible();
+    expect(screen.getByText("Gateway decides")).toBeVisible();
+    expect(screen.getByText("Keep the whole chain.")).toBeVisible();
+    // JSDOM does not dispatch the browser-native toggle on a synthetic click.
+    // Real Enter and Space activation is covered by the Chromium preview.
+    apis.closest("details").open = true;
+    fireEvent(apis.closest("details"), new Event("toggle"));
+    const apiText = apis.closest("details").textContent;
+    expect(apiText).toContain("Discovery is not authorization.");
+    expect(apiText).toContain("RFC 8693");
+    fireEvent.click(steps);
+    expect(steps).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("You ask")).not.toBeVisible();
+    const apiSummary = screen.getByText("Understand the APIs");
+    fireEvent.keyDown(apiSummary, { key: " " });
+    expect(apis.closest("details").open).toBe(false);
+  });
+
+  test("compact teaching wins over a host's later desktop and phone introduction placement", () => {
+    const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
+    expect(css).toContain("main.console-view .console-intro.console-intro--compact { display: block; grid-template-areas: none;");
+    expect(css).toContain("main.console-view .console-intro--compact .console-intro__head { display: flex; grid-area: auto;");
+    expect(css).toContain("main.console-view .console-intro--compact .console-summary { grid-area: auto;");
+    expect(css).toContain(".console-intro--compact .console-intro__links { display: flex; align-items: center; gap: 24px;");
+    expect(css).toContain(".console-intro--compact .console-intro__how { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px;");
+    expect(css).toContain(".console-intro--compact .console-intro__journey[hidden] { display: none; }");
+    expect(css).toContain("main.console-view > .console-intro.console-intro--compact { order: 3; }");
+    expect(css).toContain("main.console-view:has(> .console-intro.console-intro--compact) > .console-grid { order: 1; }");
+    // A retained host may otherwise shrink the starter underneath its own clipped
+    // scrollport whenever the taller disclosure changes the available page height.
+    expect(css).toContain('main.console-view:has(> .console-intro.console-intro--compact) [data-flow="console"] .agentcol__body:has(.starters) { min-height: max-content; }');
+    expect(css).toContain('main.console-view:has(> .console-intro.console-intro--compact) [data-flow="console"] .agentcol__body:has(.starters) > .agentcol__scroll { min-height: max-content; height: auto; }');
+    expect(css).toContain(".console-intro--compact .console-intro__journey .console-journey { grid-template-columns: minmax(0, 1fr); }");
   });
 
   test("the teaching summary is visibly emphasized", () => {
@@ -1498,7 +1552,9 @@ describe("Console flow, details and adjustable working widths", () => {
     // This fixture is the geometry contract: Chrome asserts its actual final
     // bounding boxes. Keep the source invariant here too; jsdom cannot lay it out.
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "console.css"), "utf8");
-    const stacked = css.slice(css.indexOf('.console-grid.console-card[data-stacked="true"] { grid-auto-rows'), css.indexOf("@media (max-width: 900px)"));
+    const measuredStart = css.indexOf('.console-grid.console-card[data-stacked="true"] { grid-auto-rows');
+    const phoneMedia = css.indexOf("@media (max-width: 900px)", measuredStart);
+    const stacked = css.slice(measuredStart, phoneMedia >= measuredStart ? phoneMedia : -1);
     expect(stacked).toContain("height: auto");
     expect(stacked).toContain("grid-template-rows: none");
     expect(stacked).toContain("overflow: visible");
