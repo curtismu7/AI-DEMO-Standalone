@@ -49,6 +49,8 @@
   --ok-bg: color-mix(in srgb, var(--status-ok) 8%, var(--surface));
   --warn-bg: var(--surface-2);      /* owner 2026-11-29, option A: the waiting state is the column's own surface; amber edge, icon, chip and word carry it */
   --info-bg: color-mix(in srgb, var(--status-info) 10%, var(--surface));
+  --selected-prompt-bg: var(--info-bg); /* selected Console Preset Prompt: informational blue, never denial red */
+  --selected-prompt-border: var(--status-info);
   --deny-bg: var(--accent-soft);
   /* flow diagram (NEW) */
   --flow-canvas: var(--surface-2);
@@ -90,6 +92,8 @@
     --ok-bg: color-mix(in srgb, var(--status-ok) 18%, var(--surface-2));
     --warn-bg: var(--surface-2);   /* option A (owner 2026-11-29): navy card, amber edge; amber 7.6, text 13.9, muted 6.4 */
     --info-bg: color-mix(in srgb, var(--status-info) 18%, var(--surface-2));
+    --selected-prompt-bg: var(--info-bg);
+    --selected-prompt-border: var(--status-info);
     --deny-bg: var(--accent-soft);   /* a red mixed into navy turns violet (no-purple rule): deny keeps the maroon tint */
     --shell-edge: color-mix(in srgb, var(--on-box) 18%, transparent);
     --node-rest: color-mix(in srgb, var(--on-box) 26%, transparent);
@@ -106,6 +110,8 @@
   --ok-bg: color-mix(in srgb, var(--status-ok) 18%, var(--surface-2));
   --warn-bg: var(--surface-2);   /* option A (owner 2026-11-29): navy card, amber edge; amber 7.6, text 13.9, muted 6.4 */
   --info-bg: color-mix(in srgb, var(--status-info) 18%, var(--surface-2));
+  --selected-prompt-bg: var(--info-bg);
+  --selected-prompt-border: var(--status-info);
   --deny-bg: var(--accent-soft);   /* a red mixed into navy turns violet (no-purple rule): deny keeps the maroon tint */
   --shell-edge: color-mix(in srgb, var(--on-box) 18%, transparent);
   --node-rest: color-mix(in srgb, var(--on-box) 26%, transparent);
