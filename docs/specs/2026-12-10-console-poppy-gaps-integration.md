@@ -22,7 +22,7 @@ No supplied graph must retain truthful empty/refusal evidence and ordinary suppl
 
 ## Merge-conflict record
 
-The merges produced these conflict groups: three canonical/Mock groups for #1274, two submodule pointers in the earlier `main` merge, and continued `main` merge path groups including composer and pin conflicts. The next ordinary `main` merge's exact list follows below. Canonical/Mock pairs are kept byte-identical and their pins regenerated from the current canonical bytes; a second ordinary merge carries main's newer composer-ordering regression into the maintained controlled-value publisher.
+The merges produced these conflict groups: three canonical/Mock groups for #1274, two submodule pointers in the earlier `main` merge, and eight groups (15 files including Mock mirrors) in `63b515343e`. The subsequent `48ad57a288` merge adds two canonical/Mock groups. Canonical/Mock pairs are kept byte-identical and their pins are regenerated from the current canonical bytes; the second ordinary merge carries `main`'s newer composer-ordering regression into the maintained controlled-value publisher.
 
 ### #1274 `fd2b93bb` (`604f0f7e`): six files, three canonical/Mock pairs
 
@@ -39,7 +39,7 @@ The merges produced these conflict groups: three canonical/Mock groups for #1274
 | `standalone/ai-control-LAB` | Kept `main`'s `b9911d13`, rejecting the stale incoming `21afd825`; no pointer advancement by this integration. |
 | `standalone/privilege-a2a-anthropic-demo-LAB` | Kept `main`'s `db285de4`, rejecting the stale incoming `e945c3e7`; no pointer advancement by this integration. |
 
-### `main` `63b515343e` (merge continuation from `bc368f04`): 15 files, including Mock mirrors
+### `main` `63b515343e` (`cac58dd8`, from `bc368f04`): 15 files, including Mock mirrors
 
 | Path(s) | Resolution |
 | --- | --- |
@@ -51,6 +51,14 @@ The merges produced these conflict groups: three canonical/Mock groups for #1274
 | `shared/agent-run/useConsoleWidths.js`; Mock mirror | Retained `main`'s 160px floor while preserving measured-caption growth only for live Poppy phones or opted-in unsaved canvases. |
 | `shared/agent-run/agent-run.sha256`; Mock mirror | Regenerated from the complete combined canonical tree, including the restored scoped bytes and newly added `main` files. |
 | `agent-ui-mocks/web/src/mocks/ConsoleMock.test.jsx` | Combined `main`'s tests with the scoped supplied-phone h7 regression; the restored Mock exports `initialGraph(compact)`. |
+
+### `main` `48ad57a288` (`59c15616`, from `34beb5a0`): six files, two canonical/Mock groups and the composer mirror
+
+| Path(s) | Resolution |
+| --- | --- |
+| `shared/agent-run/AgentColumn.jsx`; `agent-ui-mocks/web/src/agent-run/AgentColumn.jsx` | Retained `main`'s empty-preset guard (`consolePreset?.text`) and the controlled-composer regression. Publish only Composer's rendered `shown` draft; no duplicate parent publisher or DOM listener. |
+| `shared/agent-run/ConsoleViews.test.jsx`; `agent-ui-mocks/web/src/agent-run/ConsoleViews.test.jsx` | Added `main`'s no-picked-request controlled-draft test to all merged geometry, evidence and fitting assertions. |
+| `shared/agent-run/agent-run.sha256`; `agent-ui-mocks/web/src/agent-run/agent-run.sha256` | Generated both manifests from the final canonical bytes after the complete test reconciliation. |
 
 The branch already carried a `standalone/pingair-airline-LAB` pointer difference. This integration neither advanced nor reset that inherited pointer; no additional submodule change is included in the final implementation commit.
 

@@ -4477,6 +4477,51 @@ test("Poppy's live route fitting waits for final webfont metrics", async () => {
     root.remove();
   });
 
+test("the measured AI Control phone captions stay inside their supplied pane at native readable text", async () => {
+    const parent = document.createElement("div"); parent.className = "console-diagram__canvas";
+    const root = readableRoot(305, 369);
+    const renderer = document.createElement("div"); renderer.className = "react-flow"; root.append(renderer);
+    Object.defineProperties(renderer, { clientWidth: { value: 305 }, clientHeight: { value: 369 } });
+    renderer.getBoundingClientRect = () => ({ left: 0, top: 0, width: 305, height: 369, right: 305, bottom: 369 });
+    parent.append(root); document.body.append(parent);
+    const legend = document.createElement("details"); legend.className = "console-flow-legend"; parent.append(legend);
+    const summary = document.createElement("summary"); summary.textContent = "How to read this request flow"; legend.append(summary);
+    summary.getBoundingClientRect = () => ({ left: 0, top: 373, right: 158.109375, bottom: 402.84375, width: 158.109375, height: 29.84375 });
+    const reset = document.createElement("span"); reset.className = "tp-reset-panel"; parent.append(reset);
+    const fitControl = document.createElement("button"); fitControl.className = "react-flow__controls-button"; reset.append(fitControl);
+    fitControl.getBoundingClientRect = () => ({ left: 166.109375, top: 370, right: 198.109375, bottom: 398, width: 32, height: 28 });
+    const resetControl = document.createElement("button"); resetControl.className = "tp-reset"; reset.append(resetControl);
+    resetControl.getBoundingClientRect = () => ({ left: 202.109375, top: 370, right: 305, bottom: 398, width: 102.890625, height: 28 });
+    const localViewport = { x: 0, y: 0, zoom: 1 };
+    const flow = { getViewport: () => localViewport, setViewport: vi.fn((next) => { Object.assign(localViewport, next); return Promise.resolve(true); }) };
+    const paint = (element, x, y, width, height) => { element.getBoundingClientRect = () => ({ left: x * localViewport.zoom + localViewport.x, top: y * localViewport.zoom + localViewport.y, right: (x + width) * localViewport.zoom + localViewport.x, bottom: (y + height) * localViewport.zoom + localViewport.y, width: width * localViewport.zoom, height: height * localViewport.zoom }); };
+    const glyphs = [];
+    for (const [id, positions] of Object.entries({ agent: [0, 0], privilege: [100, 0], gateway: [200, 0], mcp: [200, 96], llm: [100, 96], hitl: [0, 96] })) {
+      const actor = document.createElement("div"); actor.className = "react-flow__node"; renderer.append(actor); paint(actor, ...positions, 100, 70);
+      const name = document.createElement("span"); name.className = "tp-node__name"; name.textContent = id; name.style.fontSize = "13px"; actor.append(name); glyphs.push(name);
+    }
+    for (const [id, x, y, width, height] of [["default-0",9.5,-79.75,186,38.5], ["default-2",109.5,214.25,186,38.5], ["default-3",205.8515625,-32.625,93.296875,24.25], ["hdefault-0",13.138397216796875,-22.244384765625,186,38.5]]) {
+      const label = document.createElement("div"); label.className = "dk-label"; label.textContent = id; label.style.fontSize = "13px"; renderer.append(label); glyphs.push(label); paint(label, x, y, width, height);
+    }
+    for (const [id, x, y, width, height] of [["h1",99,35,1,0], ["h2",200,35,0,0], ["h3",150,70,100,44], ["h4",250,70,0,25], ["h5",200,35,0,96], ["h6",100,35,0,96], ["h7",50,-43.50319290161133,200,44.503173828125]]) {
+      const edge = document.createElementNS("http://www.w3.org/2000/svg", "path"); edge.setAttribute("class", "react-flow__edge-path"); edge.dataset.id = id;
+      edge.getBBox = () => ({ x, y, width, height }); renderer.append(edge);
+    }
+    // The enlarged measured pane contains the complete cast at native size.
+    // The shorter panes below retain truthful pannable fallbacks.
+    expect(await compactSuppliedGraph(flow, root), JSON.stringify(localViewport)).toBe(true);
+    expect(localViewport.zoom * 13).toBeGreaterThanOrEqual(13);
+    const painted = [summary, fitControl, resetControl].map((control) => control.getBoundingClientRect());
+    for (const glyph of root.querySelectorAll(".react-flow__node, .dk-label")) {
+      const box = glyph.getBoundingClientRect();
+      expect(box.left).toBeGreaterThanOrEqual(0); expect(box.right).toBeLessThanOrEqual(305);
+      expect(box.top, `${glyph.textContent}: ${JSON.stringify({ localViewport, box })}`).toBeGreaterThanOrEqual(0);
+      expect(box.bottom).toBeLessThanOrEqual(369);
+      for (const control of painted) expect(box.left >= control.right || box.right <= control.left || box.top >= control.bottom || box.bottom <= control.top).toBe(true);
+    }
+    parent.remove();
+  });
+
 test("Poppy's revealed route fitting keeps actor names readable", async () => {
     const root = readableRoot(1354, 240);
     root.getBoundingClientRect = () => ({ left: 0, top: 0 });
@@ -4795,7 +4840,9 @@ test("a large narrative supplied group summarizes revealed operations instead of
     expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("18 operations");
     for (const hop of calls.slice(0, 2)) expect(screen.getByTestId(`console-trace-${hop.n}`)).toBeInTheDocument();
     f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, shown: calls, live: { ...f.run.live, shown: calls } }} />);
-    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("18 operations · steps 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18");
+    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("18 operations");
+    expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("steps 1, 2, 3, 4");
+    expect(screen.getByTestId("dk-label-request-1")).toHaveAttribute("title", calls.map((call) => `${call.n}. ${call.title}`).join(" · "));
     expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("Static operation");
     for (const hop of calls) expect(screen.getByTestId(`console-trace-${hop.n}`)).toBeInTheDocument();
   });
@@ -4834,7 +4881,9 @@ test("four distinct narrative captions use a bounded summary even with the same 
     expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("2 operations · steps 1, 2");
     expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("Long narrative caption");
     f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, shown: calls, live: { ...f.run.live, shown: calls } }} />);
-    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("4 operations · steps 1, 2, 3, 4");
+    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("4 operations");
+    expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("steps 1, 2, 3, 4");
+    expect(screen.getByTestId("dk-label-request-1")).toHaveAttribute("title", calls.map((call) => `${call.n}. ${call.title}`).join(" · "));
     expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("Long narrative caption");
     for (const call of calls) expect(screen.getByTestId(`console-trace-${call.n}`)).toHaveTextContent(call.title);
   });
@@ -4857,6 +4906,19 @@ test("three distinct narrative captions use a bounded summary while Activity ret
     expect(screen.getByTestId("dk-label-request-1")).toHaveAttribute("title", calls.map((call) => `${call.n}. ${call.title}`).join(" · "));
     expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("permits book-trip");
     for (const call of calls) expect(screen.getByTestId(`console-trace-${call.n}`)).toHaveTextContent(call.title);
+  });
+
+test("a measured supplied-phone caption contributes its full room to the unsaved canvas", async () => {
+    media.phone = true; media.compact = true;
+    const graph = { nodes: ["agent", "privilege", "gateway", "mcp", "llm", "hitl"].map((id) => ({ id, label: id })), edges: ["Inspect the permit", "Permit the model", "Call the tool"].map((label, index) => ({ id: `request-${index + 1}`, source: "gateway", target: "mcp", label })) };
+    const hop = { n: 1, from: "gateway", to: "mcp", verdict: "ok", title: "Inspect the permit", kind: "request" };
+    fixture({ labId: "supplied-phone-caption-height", graph, run: fixtureRun({ hops: [hop], shown: [hop] }) });
+    await waitFor(() => expect(screen.getByTestId("topology-canvas")).toHaveAttribute("data-phone", "true"));
+    const before = Number(screen.getByTestId("console-diagram-canvas").style.height.replace("px", ""));
+    expect(before).toBeGreaterThan(200);
+    expect(captionMeasure.current).toBeTypeOf("function");
+    act(() => captionMeasure.current(new Map([["request", { x: 100, y: -200, w: 190, h: 22 }]])));
+    await waitFor(() => expect(Number(screen.getByTestId("console-diagram-canvas").style.height.replace("px", ""))).toBeGreaterThan(before + 100));
   });
 
 test("six readable actors and a bounded supplied caption fit the 1440px supporting canvas", async () => {

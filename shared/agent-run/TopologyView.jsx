@@ -258,7 +258,7 @@ export function phoneLabelAt(hop, steps, supplied = false, poppyFlow = false) {
 // Keep short top-row supplied captions above their own arcs. Their midpoint
 // otherwise lies on the neighbouring vertical route's cubic.
 export function consoleLabelPoint(from, to) {
-  if (from?.y === 0 && to?.y === 0 && to.x - from.x === 100) return { x: (from.x + to.x) / 2, y: -174 };
+  if (from?.y === 0 && to?.y === 0 && Math.abs(to.x - from.x) === 100) return { x: (from.x + to.x) / 2, y: -174 };
   return undefined;
 }
 
@@ -419,7 +419,10 @@ export function diagramContentHeight(positions = {}, hops = [], edges = [], comp
   const high = Math.min(...points.map((point) => point.y), ...routes.flatMap((route, index) => route.s === "t" && route.t === "t" ? [Math.min(positions[steps[index].from]?.y ?? 0, positions[steps[index].to]?.y ?? 0) - (route.sag ?? 0) - 36] : route.s === route.t && ["l", "r"].includes(route.s) ? [Math.min(positions[steps[index].from]?.y ?? 0, positions[steps[index].to]?.y ?? 0) + 35 - Math.abs(route.sag ?? 0) * 0.65 - 20] : []), captionRoom.top < 0 ? captionRoom.top : Infinity, 0);
   // Compact maps grow to their actual route bounds, still inside useDiagramHeight's 720px
   // resize ceiling. Other diagrams keep the existing 420px auto-fit cap.
-  return Math.max(160, Math.min(compact ? 720 : 420 + heightRoom, Math.ceil(low - high + 36)));
+  // A measured phone caption span contributes both its top and bottom. The
+  // asymmetric 420px desktop estimate would otherwise discard one side.
+  const heightLimit = compact || (phone && typeof captionHeight === "object" && captionHeight !== null) ? 720 : 420 + heightRoom;
+  return Math.max(160, Math.min(heightLimit, Math.ceil(low - high + 36)));
 }
 
 function Canvas({ hops, shown, decision, selected, onSelect, graph, actorAliases, JsonView, futureEdges = false, fitRoutes = false, poppyFlow = false, explain = null, onGeometryChange = null, runKey = 0 }) {
@@ -733,11 +736,11 @@ function Canvas({ hops, shown, decision, selected, onSelect, graph, actorAliases
     const count = `${operationHops.length} ${countKind}${operationHops.length === 1 ? "" : "s"}`;
     const summary = groupHasSuppliedLabels && captions.length === 1 && commonKind && ["request", "response"].includes(operationHops[0].kind) ? count : captions.join(" / ");
     const stepLabel = `step${operationHops.length === 1 ? "" : "s"} ${operationHops.map((hop) => hop.n).join(", ")}`;
-    const narrativeSummary = `${operationHops.length} operation${operationHops.length === 1 ? "" : "s"} · ${stepLabel}`;
-    // Long three-or-more-operation narratives use a bounded caption on desktop
-    // too. The full wording stays on the label title and in Activity. Short
-    // phone groups retain exact operations; evidence-only routes retain names.
     const tallCaption = captions.length >= 3 && captions.join(" / ").length > 80;
+    const narrativeSummary = `${operationHops.length} operation${operationHops.length === 1 ? "" : "s"}${tallCaption ? "" : ` · ${stepLabel}`}`;
+    // Long three-or-more-operation narratives use a bounded caption on desktop
+    // too. The full wording and steps stay on the label title and in Activity.
+    // Short groups retain exact operations; evidence-only routes retain names.
     const boundedNarrative = groupHops?.length >= 4 || tallCaption;
     // Group text deliberately keeps evidence titles out of the short caption.
     const groupedText = !revealedSupplied.every((entry) => entry.supplied.evidenceOnly) && (!commonKind || captions.length > 1) && boundedNarrative ? narrativeSummary : `${commonKind && ["request", "response"].includes(operationHops[0].kind) && captions.length === 1 && labelShared ? `${captions[0]} · ${count}` : groupHasSuppliedLabels ? captions.join(" / ") : summary}${operationHops.length ? ` · ${stepLabel}` : ""}`;
@@ -751,7 +754,7 @@ function Canvas({ hops, shown, decision, selected, onSelect, graph, actorAliases
   // Keep caption measurement local to this graph's fitting transaction. Height
   // publication remains on the established static-route/live-phone paths; a
   // late fitting measurement must not in turn grow the canvas being measured.
-  if (poppyFlow && phone) for (const at of captionPlacement.values()) {
+  if (phone && (poppyFlow || suppliedGraph)) for (const at of captionPlacement.values()) {
     captionRoom.top = Math.min(captionRoom.top, at.y - at.h / 2);
     captionRoom.bottom = Math.max(captionRoom.bottom, at.y + at.h / 2);
   }
@@ -960,10 +963,11 @@ function suppliedViewport(flow, root, shrink = false, readableZoomFloor = false)
   // Phone controls to the right of an external footer are still external: they
   // must not consume actor height merely because they share its screen band.
   const footer = reservations.filter((control) => control.paintBottom >= height && control.paintTop < height);
+  const sixActorFallback = !readableZoomFloor && root.querySelectorAll(".react-flow__node").length === 6;
   // Desktop supplied fitting retains its historical horizontal/vertical compass
   // margins. On a phone, the measured external footer replaces the unpainted
   // vertical compass strip; an ordinary empty-pane default remains main's 28px.
-  const verticalCompass = readableZoomFloor || (width <= 600 && footer.length) || (!footer.length && reservations.length) ? 0 : compass;
+  const verticalCompass = readableZoomFloor || (width <= 600 && footer.length) || (sixActorFallback && width <= 600) || (!footer.length && reservations.length) ? 0 : compass;
   // A top/side legend is a collision rectangle, not a bottom-edge reservation.
   // Only painted controls meeting the footer reduce vertical fit room; otherwise
   // a closed legend at the top can incorrectly make usable height negative.
@@ -977,7 +981,6 @@ function suppliedViewport(flow, root, shrink = false, readableZoomFloor = false)
   const actorFont = Math.min(...[...root.querySelectorAll(".react-flow__node .tp-node__name")]
     .filter((text) => text.textContent.trim()).map((text) => Number.parseFloat(getComputedStyle(text).fontSize)).filter(Number.isFinite), 14);
   const poppyLayout = readableZoomFloor && root.querySelectorAll(".react-flow__node").length === 4;
-  const sixActorFallback = !readableZoomFloor && root.querySelectorAll(".react-flow__node").length === 6;
   // The footer can leave a minute fractional shortage through React Flow's
   // projection; repay it within the same 0.00001px readability tolerance.
   const oneRow = Math.max(...boxes.filter((box) => box.actor).map((box) => box.y)) === Math.min(...boxes.filter((box) => box.actor).map((box) => box.y));
@@ -992,7 +995,7 @@ function suppliedViewport(flow, root, shrink = false, readableZoomFloor = false)
   const maxY = Math.max(...extent.map((box) => box.y + box.height));
   // Poppy reserves the real controls above; the ordinary supplied fit keeps its
   // extra horizontal compass allowance. Do not reserve that allowance twice.
-  const scaleX = (width - (readableZoomFloor ? 0 : compass * 2)) / Math.max(1, maxX - minX);
+  const scaleX = (width - (readableZoomFloor || (sixActorFallback && width <= 600) ? 0 : compass * 2)) / Math.max(1, maxX - minX);
   const scaleY = bottom / Math.max(1, maxY - minY);
   let nextZoom = Math.max(fitFloor, Math.min(cap, scaleX, scaleY));
   let xOffset = (width - (maxX - minX) * nextZoom) / 2 - minX * nextZoom;
@@ -1111,6 +1114,7 @@ function suppliedViewport(flow, root, shrink = false, readableZoomFloor = false)
     // The general supplied branch cannot discard captions merely because actors
     // alone fit. Poppy likewise cannot fall through to a sub-10px 0.2 zoom.
     const readableCast = (readableZoomFloor || sixActorFallback) && fitExtent(boxes);
+    // An oversized SVG route may pan; readableCast retains every actor/caption.
     if (readableCast) return { viewport: readableCast, fits: false };
     // A generic bounded fallback may not discard readable captions on this cast.
     const fallbackExtent = sixActorFallback ? boxes : boundedExtent;
@@ -1276,14 +1280,10 @@ function routeViewport(flow, root, svgBoxes, options) {
       height: Math.max(...extent.map((box) => box.y + box.height)) - y,
     };
     // Route geometry does not take part in painted-control collision checks.
-    // If the actors alone have a clear native-size window, use it before shrinking
-    // their caption lanes; this cast can be wider than its shortest caption extent.
-    const actorsOnly = controlPlacement(1, castBounds(actors), actors);
-    // Measured controls already participate in this candidate's geometry.
-    if (actorsOnly && contains(actorsOnly, castBounds([...actors, ...captions]))
-      && captions.every((caption) => !controls.some((control) => paintedOverlap(caption, control, actorsOnly)))) {
-      return { viewport: actorsOnly, fits: false };
-    }
+    // Native-size candidates must include the whole measured painted cast.
+    // An actor-only window can still clip a caption beyond an actor's edge.
+    const fullSizeCast = controlPlacement(1, bounds, extent);
+    if (fullSizeCast) return { viewport: fullSizeCast, fits: false };
     for (let nextZoom = Math.max(minimumZoom, cap); nextZoom >= minimumZoom; nextZoom = Math.max(minimumZoom, nextZoom * 0.95)) {
       // Try the cast's own extreme translations before control-relative windows.
       // Preferring a coarse centred candidate here can discard a complete cast.

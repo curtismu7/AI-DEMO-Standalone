@@ -487,7 +487,7 @@
   .console-view > .console-grid > .console-prompts { order: 1; }
   .console-view > .console-grid > .console-trace { order: 2; }
   .console-view > .console-grid > .console-tokens { order: 3; }
-  .console-diagram__canvas { margin-bottom: 34px; overflow: visible; }
+  .console-diagram__canvas { margin-bottom: 44px; overflow: visible; }
   .console-diagram__canvas[data-compact-idle="true"] { margin-bottom: 0; }
   .console-diagram__canvas[data-empty="true"]:not([data-compact-idle="true"]) { margin-bottom: 86px; }
   .console-diagram__canvas[data-empty="true"]:not([data-compact-idle="true"]) > .console-empty { top: calc(100% + 32px); right: 0; bottom: auto; left: 0; }
@@ -495,7 +495,7 @@
   .console-diagram__canvas[data-empty="true"]:not([data-compact-idle="true"]):has(.console-flow-legend[open]) { margin-bottom: 198px; }
   .console-diagram__canvas[data-empty="true"]:not([data-compact-idle="true"]):has(.console-flow-legend[open]) > .console-empty { top: calc(100% + 118px); }
   .console-flow-legend, .console-flow-reset { position: absolute; z-index: 3; top: 100%; }
-  .console-flow-legend { top: calc(100% + 32px); left: 0; max-width: 100%; }
+  .console-flow-legend { top: 100%; left: 0; max-width: 100%; padding-top: 4px; }
   .console-diagram__canvas > .console-flow-guide { top: 100%; bottom: auto; height: 30px; padding: 2px 0; }
   .console-diagram__canvas > .console-flow-guide .console-flow-legend { position: static; }
   .console-diagram__canvas > .console-flow-guide .console-flow-reset { position: static; top: auto; margin: 0; }
@@ -544,6 +544,9 @@
   /* The idle explanation overlays the empty canvas, not the phone actors or a new layout row. */
   .console-diagram__canvas > .console-empty { bottom: auto; top: calc(50% - 8px); padding: 2px 5px; font-size: 0.8125rem; line-height: 1.3; }
   .console-diagram .tp-canvas[data-phone-grid="3"] .tp-node[data-console="true"] { width: 100px; min-width: 100px; }
+  /* The three-actor grid takes 300px; a small wrap allowance keeps its measured
+     caption cast inside the same narrow pane without reducing 13px text. */
+  .console-diagram .tp-canvas[data-phone-grid="3"] .dk-label { max-width: 186px; }
   /* Compact layout: short route corridors and enough vertical space for labels at full-size text. */
   .console-diagram .tp-canvas[data-compact="true"] { height: 100%; }
   .console-prompt { min-height: 38px; }
@@ -568,7 +571,7 @@
 }
 /* A phone canvas is too small to carry its own controls: the legend and Reset positions sit just under it (owner, 2026-12-10). */
 @media (max-width: 600px) {
-  .console-diagram__canvas { margin-bottom: 34px; }
+  .console-diagram__canvas { margin-bottom: 44px; }
   /* No graph means no canvas controls: keep the explanation in the compact row. */
   .console-diagram__canvas[data-compact-idle="true"] { margin-bottom: 0; }
   /* A supplied neutral graph already fills the 200px actor pane at readable
@@ -580,7 +583,7 @@
   .console-diagram__canvas[data-empty="true"]:not([data-compact-idle="true"]):has(.console-flow-legend[open]) { margin-bottom: 198px; }
   .console-diagram__canvas[data-empty="true"]:not([data-compact-idle="true"]):has(.console-flow-legend[open]) > .console-empty { top: calc(100% + 118px); }
   .console-flow-legend, .console-flow-reset { position: absolute; z-index: 3; top: 100%; }
-  .console-flow-legend { top: calc(100% + 32px); left: 0; max-width: 100%; }
+  .console-flow-legend { top: 100%; left: 0; max-width: 100%; padding-top: 4px; }
   .console-diagram__canvas > .console-flow-guide { top: 100%; bottom: auto; height: 30px; padding: 2px 0; }
   .console-diagram__canvas > .console-flow-guide .console-flow-legend { position: static; }
   .console-diagram__canvas > .console-flow-guide .console-flow-reset { position: static; top: auto; margin: 0; }
