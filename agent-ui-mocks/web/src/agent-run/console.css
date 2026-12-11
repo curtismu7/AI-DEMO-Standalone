@@ -103,11 +103,11 @@
 .console-collapsible--collapsed > .console-height-resize { display: none; }
 .console-grid > .console-collapsible { height: min(var(--console-panel-height, 600px), var(--console-row-height, 600px)); }
 /* Unsaved desktop evidence uses the same positive viewport fill as the working
-   row. A saved panel keeps its exact 200–900px height, while its resize handle
-   retains the ordinary 560px baseline after double-click/Reset. */
+   row. A saved expanded panel keeps its exact 200–900px height, while its resize
+   handle retains the ordinary 560px baseline after double-click/Reset. */
 .console-grid[data-seven-tracks=""][data-use-fill] > .console-collapsible[data-saved-height="false"]:not(.console-collapsible--collapsed) { height: var(--console-fill-height, var(--console-panel-height, 600px)); }
 .console-grid > .console-collapsible.console-collapsible--collapsed { height: 44px; min-height: 44px; }
-.console-grid[data-seven-tracks=""] > .console-collapsible[data-saved-height="true"] { height: var(--console-panel-height, 600px); }
+.console-grid[data-seven-tracks=""] > .console-collapsible[data-saved-height="true"]:not(.console-collapsible--collapsed) { height: var(--console-panel-height, 600px); }
 .console-grid > .console-grid__chat { height: 100%; }
 .console-grid > .console-chat { height: 100%; }
 .console-collapsible > .console-panel-body { flex: 1 1 auto; min-height: 0; }

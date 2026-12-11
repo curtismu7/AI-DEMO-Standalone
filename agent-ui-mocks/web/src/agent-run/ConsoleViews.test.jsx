@@ -1439,7 +1439,7 @@ describe("Console flow, details and adjustable working widths", () => {
       expect(grid.style.getPropertyValue("--console-workspace-height")).toBe("700px");
       expect(screen.getByRole("region", { name: "Agent activity" })).toHaveAttribute("data-saved-height", "true");
       const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
-      expect(css).toContain('.console-grid[data-seven-tracks=""] > .console-collapsible[data-saved-height="true"] { height: var(--console-panel-height, 600px); }');
+      expect(css).toContain('.console-grid[data-seven-tracks=""] > .console-collapsible[data-saved-height="true"]:not(.console-collapsible--collapsed) { height: var(--console-panel-height, 600px); }');
       fireEvent.click(screen.getByRole("button", { name: "Collapse Agent activity" }));
       expect(grid).not.toHaveAttribute("data-use-fill");
       expect(screen.getByRole("region", { name: "Agent activity" })).toHaveAttribute("data-collapsed", "true");
@@ -3983,7 +3983,7 @@ describe("stacked Chat measured sizing", () => {
 
   test("a collapsed desktop evidence panel overrides its saved expanded height", () => {
     const sheet = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
-    expect(sheet).toContain('.console-grid > .console-collapsible.console-collapsible--collapsed { height: 44px; min-height: 44px; }');
+    expect(sheet).toContain('.console-collapsible[data-saved-height="true"]:not(.console-collapsible--collapsed) { height: var(--console-panel-height, 600px); }');
   });
 
   test("reserves the actual composer plus the full padded transcript between 200 and 320px", () => {
