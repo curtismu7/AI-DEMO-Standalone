@@ -516,7 +516,7 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
   const onCancelPreset = consolePresetContext?.cancelPreset;
   const evidenceHold = useContext(AgentHoldContext);
   const finishReset = useContext(AgentResetContext);
-  const pendingPreset = pl?.view === "console" ? consolePreset : null;
+  const pendingPreset = pl?.view === "console" && consolePreset?.text ? consolePreset : null;
   const resetPreset = useRef(null); // captured before the lab can synchronously clear its request
   const currentPreset = useRef(pendingPreset);
   currentPreset.current = pendingPreset;
@@ -717,8 +717,8 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
   const inputRef = suppliedInputRef || ownInputRef;
   // Console's native-DOM portal keeps the section outside that tree, so its
   // selected-Prompt mirror arrives through Composer's rendered controlled value.
-  // Appending a DOM listener here would publish the previous value during input
-  // bubbling and restore an empty controlled input before React's own onChange.
+  // Appending a DOM listener or a second parent-level publisher would publish
+  // stale state before React's own onChange or race the same state twice.
   const beatDock = useRef(null);
   const hadBeat = useRef(false);
   useEffect(() => {
