@@ -1,12 +1,11 @@
 # sha256 of the files apps copy unchanged into web/src/agent-run/. Re-pin in shared/agent-run: shasum -a 256 $(tail -n +2 agent-run.sha256 | sed "s/^.*  //")
-
 71606ad1c62246fef502122871da07d7d47c61a187cd06dd431e1e123a5db469  AgentColumn.jsx
 175f58f7736309fded84c039e018ce5cfe691e513d2e7504e8436fc918eda018  AgentRunLayout.jsx
 52822d15324754ad268875ceb7e45578bfce69e456846d13531420c8e536120b  AgentSlot.jsx
 4d8a442c056d5c59b1afb84fd456623116fd080648769a00d01b8ee437923b01  Beat.jsx
 7f46fcb8880584dbb7adc6b85026bec9a6a4de3a1c93b3cda03549c4d89dd227  ConsoleFlow.jsx
+e58fb00dc1734cf67acd95b17bf4eab0fb4ee5e90d5eaedb99ec3ca00de1de64  ConsoleViews.jsx
 c5061e227a5d69ff89dce2c3f2543614821754762759e16b88e6be2fab1cc053  ConsoleViews.test.jsx
-5def2f5520011bdca675ba32a99b4466a761f4a81944facd9953464948df470b  ConsoleViews.test.jsx
 e82c89d7cb8a9939c7b5997101352e341617e81b266245cd2a5591b623862d0a  ConsumerStarter.jsx
 a715742042c2e45d013a765a8831af4e6b16a038b9f859af2930f8eb3655f0b8  ConsumerViews.jsx
 e7945827eefb8d5f6a962c59b8aac51722d85a01757ba0ee4eb9374e3019b5c4  CopyButton.jsx
