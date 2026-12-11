@@ -753,6 +753,34 @@ describe("required Console teaching", () => {
   });
 });
 
+describe("compact promise header", () => {
+  test("the opt-in promise owns title, visible API disclosure and all four detailed steps without expanding everyday cards", () => {
+    fixture({ intro: { promiseHeader: true, title: "Ping Identity sign-in for Claude Code", summary: "The helper receives a person token while the gateway owns its model credential.", steps: [
+      {label: "Prepare", text: "Synthetic setup."},{label:"Retrieve", text:"Token lifecycle."},{label:"Verify",text:"Identity checks."},{label:"Inspect",text:"Proof, not claims."},
+    ], apis:[{term:"Public device configured",description:"Go helper protocol, not a fabricated tenant request."}] } });
+    const header=document.querySelector('.console-intro--promise');
+    expect(header).not.toBeNull();
+    expect(header).toHaveAttribute('data-promise-header','true');
+    expect(header.querySelector('.console-summary').textContent).toContain('gateway');
+    expect(header.querySelectorAll(':scope > .console-journey')).toHaveLength(0);
+    const details=header.querySelector('.console-api-guide');
+    expect(details.open).toBe(false);
+    expect(within(details).getByText('Understand the APIs')).toBeVisible();
+    fireEvent.click(within(details).getByText('Understand the APIs'));
+    const steps=within(details).getByRole('list',{name:'How the agent works'});
+    expect(within(steps).getAllByRole('listitem').length).toBe(4);
+    expect(details.querySelectorAll('details')).toHaveLength(0);
+    expect(details.textContent).toContain('Go helper protocol');
+  });
+  test("ordinary headers keep the existing Understand the APIs summary and collapsed steps", () => {
+    fixture();
+    expect(document.querySelector('.console-intro--promise')).toBeNull();
+    const guide=document.querySelector('.console-api-guide');
+    expect(within(guide).getByText('Understand the APIs')).toBeVisible();
+    expect(guide.open).toBe(false);
+  });
+});
+
 describe("Console route placement", () => {
   test("repeated or supplied phone operations retain automatic collision-avoiding placement", () => {
     const steps = [{ n: 1, kind: "poppy-discovery" }, { n: 2, kind: "poppy-session-call" }, { n: 3, kind: "poppy-session-call" }];
