@@ -322,7 +322,7 @@ Every lab tells one run as a story a room can follow: the chat asks, the flow sh
 ## 2. Tokens (W1)
 
 ### 2.1 Where
-`shared/standalone-ui.css`, the `:root` block and the two dark blocks (`@media (prefers-color-scheme: dark) :root:not([data-theme="light"])` and `:root[data-theme="dark"]`).
+`shared/standalone-ui.css`, the `:root` block and the two dark blocks (`@media (prefers-color-scheme: dark) :root:not([data-theme="light"])` and `:root[data-theme="dark"]`). The two selected-Console-prompt aliases are the exception: `shared/agent-run/console.css` supplies them in the same light and dark palettes without changing the global sheet's version.
 
 - The `--th-*` labs get the new names through `shared/th-bridge/th-bridge.css` (one-palette branch). Add matching aliases there: `--th-ok` maps to `--status-ok`, `--th-deny` to `--status-deny`, `--th-status-warning` to `--status-warn`, and `--th-status-info` to `--status-info`.
 - Prerequisite: PR #741 (dark lift) and the three one-palette PRs are merged (owner go).
@@ -336,8 +336,8 @@ Every lab tells one run as a story a room can follow: the chat asks, the flow sh
 | `--status-deny` NEW alias | `var(--danger-text)` | same | Deny text, strokes and packet. Deny never uses `--accent`. |
 | `--ok-bg` NEW | `color-mix(in srgb, var(--status-ok) 8%, var(--surface))` | `color-mix(in srgb, var(--status-ok) 18%, var(--surface-2))` | Allow tint. Light 8% keeps ok text 4.8:1; dark: status 5.3, body 7.4 |
 | `--warn-bg` NEW | `var(--surface-2)` | `var(--surface-2)` | Wait state (owner 2026-11-29, option A): the column's own surface with a 1px `--status-warn` edge. The amber edge, icon, chip and word carry "waiting", and no tint can go muddy. Amber text 5.2 light / 7.6 dark; muted 5.6 / 6.4 |
-| `--selected-prompt-bg` NEW | `var(--info-bg)` | `var(--info-bg)` | Selected Console Preset Prompt: light-blue/lavender fill, paired with `--text`. |
-| `--selected-prompt-border` NEW | `var(--status-info)` | `var(--status-info)` | Selected Prompt blue edge and 4px left indicator; 3:1 on both the surrounding surface and selection fill. |
+| `--selected-prompt-bg` NEW (Console kit, not the global sheet) | `var(--info-bg)` | `var(--info-bg)` | Selected Console Preset Prompt: light-blue/lavender fill, paired with `--text`; supplied by `shared/agent-run/console.css`. |
+| `--selected-prompt-border` NEW (Console kit, not the global sheet) | `var(--status-info)` | `var(--status-info)` | Selected Prompt blue edge and 4px left indicator; 3:1 on both the surrounding surface and selection fill; supplied by `shared/agent-run/console.css`. |
 | `--info-bg` NEW | 10% mix of `--status-info` over `--surface` | 18% over `--surface-2` | Info tint. Dark: status 5.0, body 7.5 |
 | `--deny-bg` NEW | `var(--accent-soft)` | `var(--accent-soft)` | Deny tint. A red mixed into navy turns violet (no-purple rule), so deny keeps the maroon. Dark: danger-text 8.7, body 12.7 |
 | `--shell-edge` NEW | `transparent` | 18% `--on-box` | 1px line under the navy shell bar, so it separates from the navy page in dark |
