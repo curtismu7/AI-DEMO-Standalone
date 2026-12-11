@@ -151,7 +151,7 @@ function Composer({ composer, turns, inputRef, beatOpen = false, blockedReason =
   const form = useRef(null);
   const fillOnly = useRef(false); // the chosen pick's own mode; console presets use the ordinary auto-send fill
   const pickerCancel = useRef(null);
-  const [picked, setPicked] = useState(null); // a picked prompt waiting in the input to be sent
+  const [picked, setPicked] = useState(null); // text plus a fresh attempt identity, so an identical refill sends too
   const shown = composer.value !== undefined ? composer.value : own;
   const previousPreset = useRef(null);
   const presetRef = useRef(preset);
@@ -191,6 +191,9 @@ function Composer({ composer, turns, inputRef, beatOpen = false, blockedReason =
       cancelFill();
       // A cancelling unmodified Enter must not submit the preserved partial draft. A multiline
       // Shift+Enter keeps its ordinary newline; single-line forms suppress its implicit submit too.
+      const send = event.target.closest?.('button[type="submit"], input[type="submit"]');
+      const activation = event.key === " " || event.key === "Enter";
+      if (activation && send && form.current?.contains(send)) event.preventDefault(); // no native button click
       if (event.key === "Enter" && form.current?.contains(event.target) && (!event.shiftKey || !composer.multiLine)) event.preventDefault();
     };
     doc.addEventListener("pointerdown", pointer, true);
@@ -199,7 +202,6 @@ function Composer({ composer, turns, inputRef, beatOpen = false, blockedReason =
   }, [ownerDocument]);
   useEffect(() => {
     // Releasing Console's pending request also cancels its already filled pick. The picked
-    // timer must not restart as an ordinary picker fill when the preset context disappears.
     // timer must not restart as an ordinary picker fill when the preset context disappears.
     if (previousPreset.current && !preset) {
       pickerCancel.current?.();
@@ -212,12 +214,12 @@ function Composer({ composer, turns, inputRef, beatOpen = false, blockedReason =
   }, [preset]);
   useEffect(() => {
     if (picked === null) return undefined;
-    // A cancelled Console request    // A cancelled Console request may never re-arm when its run becomes idle again.
+    // A cancelled Console request may never re-arm when its run becomes idle again.
     if (busy) { pickActive.current = false; pickerCancel.current?.(); setPicked(null); preset?.cancel?.(); return undefined; }
-    if (shown !== picked) { pickActive.current = false; pickerCancel.current?.(); setPicked(null); preset?.cancel?.(); return undefined; }
+    if (shown !== picked.text) { pickActive.current = false; pickerCancel.current?.(); setPicked(null); preset?.cancel?.(); return undefined; }
     // fillOnly is the explicit editable-draft opt-out; ordinary fillInput still uses Send's path and blocks.
     const timer = setTimeout(() => {
-      pickerCancel.current = null;      pickerCancel.current = null;
+      pickerCancel.current = null;
       pickActive.current = false;
       setPicked(null);
       preset?.done?.();
@@ -234,15 +236,14 @@ function Composer({ composer, turns, inputRef, beatOpen = false, blockedReason =
       fill(value, keepDraft = false) {
         stopTyping(); pickerCancel.current?.(); fillOnly.current = keepDraft; setPos(null); draft.current = value;
         pickActive.current = true;
-        if (keepDraft || !typesPicks()) { setText(value); setPicked(value); return; }
-        setPicked(null);
+        if (keepDraft || !typesPicks()) { setText(value); setPicked({ text: value, attempt: Symbol() }); return; }
         const step = Math.max(1, Math.ceil(value.length / TYPE_TICKS));
         let typed = 0;
         const tick = () => {
           typed = Math.min(value.length, typed + step);
           setText(value.slice(0, typed));
           if (typed < value.length) typing.current = setTimeout(tick, TYPE_TICK_MS);
-          else { typing.current = null; setPicked(value); }
+          else { typing.current = null; setPicked({ text: value, attempt: Symbol() }); }
         };
         typing.current = setTimeout(tick, TYPE_TICK_MS);
       },

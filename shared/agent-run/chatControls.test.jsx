@@ -1,6 +1,6 @@
 // Criterion 25 (final UI standard, owner 2026-12-06): the visitor controls the chat: "Show each step" and Start over.
 // Written before the code (Tier 2). The switch's neutral (never red) on state is a CSS rule, checked in a real browser.
-import { act, cleanup, createEvent, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import AgentColumn from "./AgentColumn";
@@ -261,6 +261,53 @@ describe("Opt-in multi-line composer", () => {
     } finally { window.matchMedia = before; vi.useRealTimers(); }
   });
 
+  test("Space activation of Send cancels the pick without its native click submitting", () => {
+    vi.useFakeTimers();
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener() {}, removeEventListener: () => {} });
+    try {
+      const send = vi.fn();
+      render(<AgentColumn agent={agent} turns={[]} picker={{ label: "Prompts", fillInput: true, groups: [{ label: "Prompts", items: [{ id: "a", text: "Keep the partial" }] }] }} composer={{ kind: "chat", onSubmit: send }} />);
+      fireEvent.change(screen.getByTestId("wtt-select"), { target: { value: "a" } });
+      act(() => { vi.advanceTimersByTime(50); });
+      const input = screen.getByTestId("composer-input");
+      const partial = input.value;
+      expect(partial).toBe("Ke");
+      const button = screen.getByTestId("composer-send");
+      const down = createEvent.keyDown(button, { key: " " });
+      fireEvent(button, down);
+      if (!down.defaultPrevented) {
+        const click = createEvent.click(button, { detail: 0 });
+        fireEvent(button, click);
+        if (!click.defaultPrevented) fireEvent.submit(button.closest("form"));
+      }
+      const up = createEvent.keyUp(button, { key: " " });
+      fireEvent(button, up);
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(down.defaultPrevented).toBe(true);
+      expect(input).toHaveValue(partial);
+      expect(send).not.toHaveBeenCalled();
+    } finally { window.matchMedia = before; vi.useRealTimers(); }
+  });
+
+  test("a repeated identical instant fill is a new auto-send attempt", async () => {
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: /reduced-motion/.test(query), media: query, addEventListener() {}, removeEventListener: () => {} });
+    try {
+      const send = vi.fn(), pickerRef = { current: null };
+      render(<AgentColumn agent={agent} turns={[]} composer={{ kind: "chat", onSubmit: send, pickerRef }} />);
+      act(() => {});
+      act(() => { pickerRef.current.fill("Repeated instant request"); });
+      await waitFor(() => expect(send).toHaveBeenCalledExactlyOnceWith("Repeated instant request"));
+      send.mockClear();
+      act(() => { pickerRef.current.fill("Repeated identical request"); });
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      act(() => { pickerRef.current.fill("Repeated identical request"); });
+      expect(screen.getByTestId("composer-input")).toHaveValue("Repeated identical request");
+      await waitFor(() => expect(send).toHaveBeenCalledExactlyOnceWith("Repeated identical request"));
+    } finally { window.matchMedia = before; }
+  });
+
   test("a lone modifier does not cancel, reduced motion and fillOnly keep their contracts, and pickerRef.fill cancels too", () => {
     vi.useFakeTimers();
     const before = window.matchMedia;
@@ -294,6 +341,11 @@ describe("Opt-in multi-line composer", () => {
       expect(screen.getByTestId("composer-input")).toHaveValue("Reduced-motion request");
       act(() => { vi.advanceTimersByTime(700); });
       expect(send).toHaveBeenCalledExactlyOnceWith("Reduced-motion request");
+      send.mockClear();
+      act(() => { pickerRef.current.fill("Another instant request"); });
+      expect(screen.getByTestId("composer-input")).toHaveValue("Another instant request");
+      act(() => { vi.advanceTimersByTime(700); });
+      expect(send).toHaveBeenCalledExactlyOnceWith("Another instant request");
     } finally {
       window.matchMedia = before;
       vi.useRealTimers();
