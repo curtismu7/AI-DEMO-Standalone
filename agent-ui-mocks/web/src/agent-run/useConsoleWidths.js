@@ -286,40 +286,40 @@ export default function useConsoleWidths(labId, { traceCollapsed = false, tokens
 // A wide window that is short (a laptop): the Console trims its unsized evidence and working row so the prompt box and Send stay on the
 // first screen (owner 2026-12-09). Saved sizes and the agreed 160/200px diagram defaults still win.
 export const useShortScreen = () => useMediaQuery("(min-width: 1101px) and (max-height: 900px)");
-export function useEvidenceHeight(labId, panel, collapsed, fill = 0) {
+export function useEvidenceHeight(labId, panel, collapsed, fill = 0, minimum = 200) {
   const key = `agentRun.console-height:${labId}:${panel}`;
   const stacked = useMediaQuery("(max-width: 900px)");
   const short = useShortScreen();
   // The diagram/evidence defaults retain their established 1100px threshold; only
   // the four-column working-row stacking boundary moved to 900px. The resize
   // handle owns the documented baseline; CSS stretches evidence to fill only
-  // the actual workspace.
+  // the actual workspace. The explicit 96px placeholder is its own exception.
   const compactDefaults = useMediaQuery("(max-width: 1100px)");
-  const initialHeight = stacked || compactDefaults ? 600 : Math.min(900, Math.max(short ? 300 : 560, fill));
+  const initialHeight = minimum < 200 ? minimum : stacked || compactDefaults ? 600 : Math.min(900, Math.max(short ? 300 : 560, fill));
   const [saved, setSaved] = useState(() => {
-    try { const value = Number(localStorage.getItem(key)); return value >= 200 && value <= 900 ? value : null; } catch { return null; }
+    try { const value = Number(localStorage.getItem(key)); return value >= minimum && value <= 900 ? value : null; } catch { return null; }
   });
   const height = saved ?? initialHeight;
-  // Resize controls report and increment the agreed baseline. The CSS-only workspace
-  // fill can be taller, but must not turn the next ArrowDown into a larger jump.
+  // Resize controls report and increment the agreed baseline. A CSS-only workspace
+  // fill can be shorter or taller, but must not bias the next ArrowDown step.
   const stopDrag = useRef(() => {});
   useEffect(() => () => stopDrag.current(), []);
   const resize = useCallback((next) => {
-    const value = Math.max(200, Math.min(900, Math.round(next)));
+    const value = Math.max(minimum, Math.min(900, Math.round(next)));
     setSaved(value);
     try { localStorage.setItem(key, String(value)); } catch { /* page only */ }
-  }, [key]);
+  }, [key, minimum]);
   const reset = () => { setSaved(null); try { localStorage.removeItem(key); } catch { /* page only */ } };
   const handle = {
     className: "console-height-resize", role: "separator", tabIndex: collapsed ? -1 : 0,
     "aria-label": `Resize ${panel} height`, "aria-orientation": "horizontal", "aria-disabled": collapsed ? "true" : undefined,
-    "aria-valuemin": 200, "aria-valuemax": 900, "aria-valuenow": height, "aria-valuetext": `${height} pixel ${panel} height`,
+    "aria-valuemin": minimum, "aria-valuemax": 900, "aria-valuenow": height, "aria-valuetext": `${height} pixel ${panel} height`,
     title: `Drag or use arrow keys to resize ${panel}`, onDoubleClick: () => { if (!collapsed) reset(); },
     onKeyDown: (event) => {
       if (collapsed) return;
       const next = event.key === "ArrowUp" ? height - (event.shiftKey ? 80 : 40)
         : event.key === "ArrowDown" ? height + (event.shiftKey ? 80 : 40)
-          : event.key === "Home" ? 200 : event.key === "End" ? 900 : null;
+          : event.key === "Home" ? minimum : event.key === "End" ? 900 : null;
       if (next == null) return;
       event.preventDefault(); resize(next);
     },
@@ -338,43 +338,65 @@ export function useEvidenceHeight(labId, panel, collapsed, fill = 0) {
       window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
     },
   };
-  return { height, handle };
+  return { height, saved: saved != null, handle };
 }
 
-export function useDiagramHeight(labId, { fitContent = false, resizeOnReset = false } = {}) {
+export function useDiagramHeight(labId, { fitContent = false, empty = false, compact = false, resizeOnReset = false } = {}) {
   const phone = useMediaQuery("(max-width: 600px)");
   const key = `agentRun.console-diagram-height:${labId}`;
-  const minimum = 160;
-  const initial = phone ? 200 : 160;
+  // Ordinary Consoles retain their 160px minimum and 200px phone/240px desktop defaults.
+  // Only an explicitly requested compact placeholder can use 120px for its empty canvas.
+  const minimum = compact ? 120 : 160;
+  const initial = compact && empty ? minimum : phone ? 200 : 240;
   const [saved, setHeight] = useState(() => {
     try { const value = Number(localStorage.getItem(key)); return value >= minimum && value <= 720 ? value : null; } catch { return null; }
   });
   const [measured, setMeasured] = useState(initial);
   const onMeasure = useCallback((next) => {
-    const value = Math.max(phone ? 200 : 160, Math.min(720, Math.round(next || (phone ? 200 : 160))));
+    const value = Math.max(initial, Math.min(720, Math.round(next || initial)));
     setMeasured((old) => old === value ? old : value);
-  }, [phone]);
+  }, [initial]);
+  // A synchronous measurement after a breakpoint change still uses that
+  // breakpoint's floor; do not wait for another observer notification.
+  const measuredInitial = useRef(initial);
+  const renderedMeasured = measuredInitial.current === initial ? measured : initial;
   const resizedInitial = useRef(initial);
   // A breakpoint change restores the unsaved responsive default in the same
   // render; it does not discard a visitor's deliberate saved override.
   const breakpointChanged = resizedInitial.current !== initial;
   if (breakpointChanged) resizedInitial.current = initial;
-  const responsiveMeasured = breakpointChanged && saved == null ? initial : measured;
+  const responsiveMeasured = breakpointChanged && saved == null ? initial : renderedMeasured;
   const height = saved;
   const stopDrag = useRef(() => {});
+  useEffect(() => { measuredInitial.current = initial; }, [initial]);
   useEffect(() => () => stopDrag.current(), []);
   const resize = (next) => {
     const value = next == null ? null : Math.max(minimum, Math.min(720, Math.round(next)));
     setHeight(value);
     try { value == null ? localStorage.removeItem(key) : localStorage.setItem(key, String(value)); } catch { /* page only */ }
   };
-  const currentHeight = height ?? (fitContent ? responsiveMeasured : initial);
-  // A lab Reset removes the visitor override and restores the responsive initial size.
+  const currentHeight = height ?? (fitContent && !(compact && empty) ? responsiveMeasured : initial);
+  // A lab Reset removes the override it accepted, never a height chosen while
+  // that asynchronous operation was still pending. Only its public success
+  // completes this transaction; an identified start is not itself success.
+  const savedRef = useRef(saved);
+  savedRef.current = saved;
+  const resetHeight = useRef({ pending: false, saved: null });
   useEffect(() => {
     if (!resizeOnReset) return undefined;
-    const reset = () => { setMeasured(initial); resize(null); };
+    const start = () => { resetHeight.current = { pending: true, saved: savedRef.current }; };
+    const reset = () => {
+      const accepted = resetHeight.current;
+      resetHeight.current = { pending: false, saved: null };
+      if (accepted.pending && savedRef.current !== accepted.saved) return;
+      setMeasured(initial); resize(null);
+    };
+    window.addEventListener("lab:top-menu-reset", start);
     window.addEventListener("lab:top-menu-reset-succeeded", reset);
-    return () => window.removeEventListener("lab:top-menu-reset-succeeded", reset);
+    return () => {
+      window.removeEventListener("lab:top-menu-reset", start);
+      window.removeEventListener("lab:top-menu-reset-succeeded", reset);
+    };
   }, [key, initial, resizeOnReset]); // eslint-disable-line react-hooks/exhaustive-deps
   const onKeyDown = (event) => {
     if (event.key === "Enter" || event.key === "Delete") { event.preventDefault(); resize(null); return; }

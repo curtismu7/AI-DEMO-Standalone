@@ -96,8 +96,8 @@ describe("Topology", () => {
     const initial = onGeometryChange.mock.calls.at(-1)[0];
     expect(initial).toBe(120);
     act(() => { rf.last.onNodesChange([{ type: "position", id: "app", dragging: true, position: { x: 8, y: 1000 } }]); });
-    // A dragged desktop actor can grow the automatic canvas to its established 420px cap.
-    expect(onGeometryChange.mock.calls.at(-1)[0]).toBe(420);
+    // Ordinary content caps at 420px; the compact viewport's established cap is 720px.
+    expect(onGeometryChange.mock.calls.at(-1)[0]).toBe(720);
     act(() => { rf.last.onNodesChange([{ type: "position", id: "app", dragging: false, position: { x: 8, y: 0 } }]); });
     expect(onGeometryChange.mock.calls.at(-1)[0]).toBe(initial);
   });
@@ -120,7 +120,7 @@ describe("Topology", () => {
     expect(onGeometryChange).toHaveBeenLastCalledWith(196);
   });
 
-  it("reflows only after a measured supplied phone fit fails, preserving edge identity and explicit Reset", async () => {
+  it("keeps a supplied phone graph at authored 1:1 coordinates in bounded two-axis scrolling, preserving edge identity and explicit Reset", async () => {
     phoneViewport = true;
     class MeasuredResize { constructor(callback) { this.callback = callback; } observe(element) { this.callback([{ target: element, contentRect: { width: 313, height: 360 } }]); } unobserve() {} disconnect() {} }
     vi.stubGlobal("ResizeObserver", MeasuredResize);
@@ -147,10 +147,13 @@ describe("Topology", () => {
     const onGeometryChange = vi.fn();
     const shown = [];
     const rendered = render(<TopologyView graph={graph} hops={[]} shown={shown} futureEdges fitRoutes runKey="phone-supplied" onSelect={onSelect} onGeometryChange={onGeometryChange} />);
-    await waitFor(() => expect(pos()).toEqual({ app: { x: 0, y: 0 }, as1: { x: 163, y: 0 }, as2: { x: 163, y: 108 }, mcp: { x: 0, y: 108 } }));
-    // Two effective rows at y=0/108 give 108 + 96 + 36 = 240px; old y=440 geometry would be larger.
-    expect(onGeometryChange).toHaveBeenLastCalledWith(240);
-    await waitFor(() => expect(document.querySelector(".tp-canvas")?.dataset.fit).toBe("true"));
+    await waitFor(() => expect(pos()).toEqual(Object.fromEntries(wide.map(({ id, x, y }) => [id, { x, y }]))));
+    // The complete authored route remains 1:1; the viewport scrolls in both axes.
+    expect(onGeometryChange).toHaveBeenLastCalledWith(572);
+    await waitFor(() => expect(document.querySelector(".tp-canvas")).toHaveAttribute("data-scrollable", "true"));
+    // Padding may translate the viewport; it never shrinks the authored graph.
+    expect(rf.viewport.zoom).toBe(1);
+    await waitFor(() => expect(document.querySelector(".tp-canvas")?.dataset.fit).toBe("false"));
     expect(rf.last.edges.map((edge) => edge.id)).toEqual(["request"]);
     expect(rf.last.edges[0]).toMatchObject({ sourceHandle: "s-l", targetHandle: "t-r", data: { sag: 77 } });
     // Authored neutral geometry is described even before a run; no returned evidence is invented.
@@ -177,7 +180,7 @@ describe("Topology", () => {
     expect(rf.last.edges[0]).toMatchObject({ sourceHandle: "s-l", targetHandle: "t-r", data: { sag: 77 } });
     act(() => { rf.last.onNodesChange([{ type: "position", id: "app", dragging: true, position: { x: 8, y: 10 } }]); });
     fireEvent.click(rendered.getByRole("button", { name: "Reset positions" }));
-    // Reset restores the supplied actor's declared coordinate after dragging and the phone reflow.
+    // Reset restores the declared coordinate after dragging without reflowing it.
     expect(pos().app).toEqual({ x: 0, y: 220 });
     expect(rf.last.edges.map((edge) => edge.id)).toEqual(["request"]);
     cleanup();

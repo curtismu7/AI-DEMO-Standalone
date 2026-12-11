@@ -106,7 +106,7 @@
 .console-diagram { padding: 12px; margin: 0 0 14px; }
 .console-label { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; margin: 0; border-bottom: 1px solid var(--console-border); background: var(--console-head); color: var(--console-text); font-size: 0.8125rem; line-height: 1.4; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .console-diagram > .console-label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
-.console-grid { display: grid; grid-template-columns: 260px 12px minmax(240px, 1fr) 12px 260px 12px 260px; grid-template-rows: minmax(0, var(--console-workspace-height, var(--console-row-height, 600px))); height: var(--console-workspace-height, var(--console-row-height, 600px)); overflow: hidden; }
+.console-grid { display: grid; grid-template-columns: 260px 12px minmax(300px, 0.8fr) minmax(220px, 1.2fr) 12px minmax(220px, 0.8fr); grid-template-rows: minmax(0, var(--console-workspace-height, var(--console-row-height, 600px))); height: var(--console-workspace-height, var(--console-row-height, 600px)); overflow: hidden; }
 /* The canonical supplier owns these four tracks even if a host still carries its
    older sizing. A host's tablet/phone rules remain in force: this matches only
    an actually measured desktop grid, and the template supplies the pixel values. */
@@ -132,9 +132,12 @@
 .console-collapsible--collapsed > .console-label > :not(.console-collapse) { display: none; }
 .console-collapsible--collapsed > .console-height-resize { display: none; }
 .console-grid > .console-collapsible { height: min(var(--console-panel-height, 600px), var(--console-row-height, 600px)); }
-/* A shared unsaved workspace fill stretches both evidence columns equally. */
-.console-grid[data-seven-tracks=""] { min-height: var(--console-fill-height, 0px); --console-panel-height: var(--console-row-height, 600px); }
+/* Unsaved desktop evidence uses the same positive viewport fill as the working
+   row. A saved expanded panel keeps its exact 200–900px height, while its resize
+   handle retains the ordinary 560px baseline after double-click/Reset. */
+.console-grid[data-seven-tracks=""][data-use-fill] > .console-collapsible[data-saved-height="false"]:not(.console-collapsible--collapsed) { height: var(--console-fill-height, var(--console-panel-height, 600px)); }
 .console-grid > .console-collapsible.console-collapsible--collapsed { height: 44px; min-height: 44px; }
+.console-grid[data-seven-tracks=""] > .console-collapsible[data-saved-height="true"]:not(.console-collapsible--collapsed) { height: var(--console-panel-height, 600px); }
 .console-grid > .console-grid__chat { height: 100%; }
 .console-grid > .console-chat { height: 100%; }
 .console-collapsible > .console-panel-body { flex: 1 1 auto; min-height: 0; }
@@ -162,7 +165,7 @@
 .console-flow-legend [data-kind="pending"]::before { border: 1px solid var(--console-unused-edge); background: transparent; }
 .console-diagram .tp-canvas { height: 100%; border: 0; border-radius: 4px; background: var(--console-card); }
 .console-diagram .tp-canvas .react-flow { --xy-background-color-default: var(--console-card); --xy-background-pattern-dots-color-default: var(--console-border); --xy-controls-button-background-color-default: var(--console-card); --xy-controls-button-color-default: var(--console-text); --xy-controls-button-border-color-default: var(--console-border); --xy-controls-button-background-color-hover-default: var(--console-page); }
-.console-diagram .tp-node[data-console="true"] { --console-actor-border: var(--lane, var(--console-border)); --console-actor-fill: var(--console-card); --console-actor-text: var(--console-text); min-width: 150px; max-width: 190px; min-height: 40px; padding: 6px 10px; border: 3px solid var(--console-actor-border); border-radius: 8px; background: var(--console-actor-fill); color: var(--console-actor-text); box-shadow: none; }
+.console-diagram .tp-node[data-console="true"] { --console-actor-border: var(--lane, var(--console-border)); --console-actor-fill: #ffffff; --console-actor-text: #14202c; min-width: 150px; max-width: 190px; min-height: 40px; padding: 6px 10px; border: 3px solid var(--console-actor-border); border-radius: 8px; background: var(--console-actor-fill); color: var(--console-actor-text); box-shadow: none; }
 .console-diagram .tp-node[data-console="true"].dk-open { width: 300px; max-width: 300px; }
 .console-diagram .tp-node[data-console="true"] .tp-node__name { min-height: 0; padding: 0; color: var(--console-actor-text); font-size: 14px; line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; }
 .console-diagram .tp-node[data-console="true"] .tp-node__sub { display: -webkit-box; margin-top: 3px; color: var(--console-muted); font-size: 0.8125rem; line-height: 1.25; text-align: center; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -174,11 +177,11 @@
 .console-diagram .tp-node[data-console="true"][data-on="true"] { outline: 2px solid var(--console-link); outline-offset: 2px; }
 .console-diagram .tp-node[data-console="true"][data-state="idle"] { border-style: dashed; }
 .console-diagram .tp-node[data-console="true"][data-state="deny"],
-.console-diagram .tp-node[data-console="true"][data-refused="true"] { border-color: var(--console-guard); background: var(--console-guard-soft); }
+.console-diagram .tp-node[data-console="true"][data-refused="true"] { border-color: var(--console-guard); background: var(--console-actor-fill); }
 /* Match the marker's Console refusal color even though generic Topology status rules load later. */
 .console-diagram .tp-edge.tp-edge--deny .react-flow__edge-path { stroke: var(--console-guard); }
 .console-diagram .tp-edge--warn .react-flow__edge-path { stroke: var(--lane-idp) !important; }
-.console-diagram .tp-node[data-state="deny"], .console-diagram .tp-node[data-refused="true"] { border: 2px solid var(--console-guard); background: var(--console-guard-soft); }
+.console-diagram .tp-node[data-console="true"][data-state="deny"], .console-diagram .tp-node[data-console="true"][data-refused="true"] { background: var(--console-actor-fill); }
 .console-diagram .tp-edge--future path, .console-diagram .tp-edge--future .react-flow__edge-path { stroke: var(--lane); stroke-dasharray: 4 4; }
 .console-diagram .react-flow__panel.react-flow__controls { display: flex; width: 32px; height: 32px; min-height: 0; margin: 12px; padding: 0; overflow: hidden; box-shadow: none; }
 .console-diagram .react-flow__panel.react-flow__controls .react-flow__controls-button { display: grid; width: 32px; height: 32px; min-height: 0; max-height: 32px; padding: 8px; place-items: center; }
@@ -254,9 +257,7 @@
 .console-view [data-flow="console"] .agentcol__scroll { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; padding: 10px 12px; overflow-y: auto; }
 .console-view [data-flow="console"] .agentcol__scroll:has(> .starters) { min-height: 0; }
 .console-view [data-flow="console"] .agentcol__scroll > .starters { margin: 0; padding: 0; text-align: left; }
-.console-view [data-flow="console"] .agentcol__scroll > .starters > .avatar,
-.console-view [data-flow="console"] .agentcol__scroll > .starters .step-num,
-.console-view [data-flow="console"] .agentcol__scroll > .starters > p { display: none; }
+.console-view [data-flow="console"] .agentcol__scroll > .starters .step-num { display: none; }
 .console-view [data-flow="console"] .agentcol__scroll > .starters .starters__title { margin: 0; font-size: var(--fs-2, 1rem); line-height: 1.4; }
 .console-view [data-flow="console"] .agentcol__scroll > .turns { margin: auto 0; }
 .console-view [data-flow="console"] .turn { gap: 14px; }
@@ -448,8 +449,8 @@
 .console-grid[data-stacked="true"] .console-view [data-flow="console"] .agentcol { overflow: hidden; }
 .console-grid[data-stacked="true"] .console-view [data-flow="console"] .agentcol__body,
 .console-grid[data-stacked="true"] .console-view [data-flow="console"] .agentcol__scroll { min-height: 96px; }
-.console-grid[data-stacked="true"] [data-flow="console"] .agentcol__dock { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, auto); max-height: var(--console-dock-height, none); overflow-y: auto; overscroll-behavior: contain; }
-.console-grid[data-stacked="true"] [data-flow="console"] .agentcol__beat, .console-grid[data-stacked="true"] [data-flow="console"] .agentcol__panel { flex: 0 1 auto; min-width: 0; min-height: 44px; max-height: none; overflow-y: auto; }
+.console-grid[data-stacked="true"] [data-flow="console"] .agentcol__dock { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: minmax(44px, max-content); max-height: var(--console-dock-height, none); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.console-grid[data-stacked="true"] [data-flow="console"] .agentcol__beat, .console-grid[data-stacked="true"] [data-flow="console"] .agentcol__panel { flex: 0 1 auto; min-width: 0; min-height: 44px; max-height: 160px; overflow-y: auto; }
 .console-grid[data-stacked="true"] [data-flow="console"] .agentcol__now { white-space: normal; overflow-wrap: anywhere; }
 .console-grid[data-stacked="true"] [data-flow="console"] .agentcol__compose { flex-shrink: 0; }
 @media (max-width: 1100px) {
@@ -500,11 +501,11 @@
   .console-view .console-chat > .ca-slot > [data-flow="console"] .agentcol:not(.agentcol--floating):not(.agentcol--window) { height: 100%; min-height: 0; }
   .console-view .console-chat [data-flow="console"] .agentcol__jump { position: sticky; bottom: 0; z-index: 1; }
 }
-/* Actor surfaces stay opaque in every theme; luminous page text on a pale lane fill is unreadable. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .console-view .console-diagram .tp-node[data-console="true"] { --console-actor-fill: #1b3450; }
-}
-:root[data-theme="dark"] .console-view .console-diagram .tp-node[data-console="true"] { --console-actor-fill: #1b3450; }
+/* Actor surfaces are white with dark text and lane-coloured borders in every theme. */
+.console-diagram .tp-node[data-console="true"] .tp-node__sub { color: #526273; }
+.console-diagram__canvas { overflow: hidden; }
+.console-diagram__canvas > .tp-canvas[data-scrollable="true"] { overflow: auto; scrollbar-gutter: stable; }
+.console-diagram__canvas > .tp-canvas[data-scrollable="true"] > .react-flow { height: 100%; }
 @media (prefers-reduced-motion: reduce) {
   .console-dialog, .console-modal-scrim { animation: none; }
 }
@@ -522,6 +523,9 @@
   .console-view { padding: 6px 10px; }
   .console-diagram .tp-node[data-console="true"] { min-width: 124px; max-width: 128px; padding: 4px 6px; }
   .console-diagram .tp-node[data-console="true"] { width: 128px; padding-left: 6px; padding-right: 6px; }
+  /* Compact geometry applies only to the automatic grid. Supplied coordinates
+     retain their full-size actors and scroll when they cannot fit readably. */
+  .console-diagram .tp-canvas[data-supplied-graph="true"] .tp-node[data-console="true"] { width: 190px; min-width: 190px; max-width: 190px; }
   .console-diagram .tp-node[data-console="true"].dk-open { max-width: 300px; padding: 10px 14px; }
   .console-diagram .tp-node[data-console="true"] .tp-node__name { font-size: 0.8125rem; }
   .console-title { font-size: 19px; }
@@ -552,7 +556,7 @@
   /* The phone's complete idle greeting retains its teaching explanation and
      480px workspace. Ordinary conversations keep the 320px stacked cap. */
   .console-view [data-flow="console"] .agentcol__scroll > .starters > p { display: block; margin: 0; color: var(--console-muted); font-size: 0.8125rem; line-height: 1.3; }
-  .console-grid:not([data-seven-tracks]) > .console-chat:has(.starters) { height: 480px; min-height: 480px; }
+  .console-view [data-flow="console"] .agentcol__scroll > .starters > .avatar { width: 28px; height: 28px; }
 }
 /* The horizontal logo needs less room than a lab's long text brand. Keep the destination and mode controls in-view;
    below the top menu's compact threshold this override naturally switches off. */
