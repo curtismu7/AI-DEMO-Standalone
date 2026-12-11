@@ -256,6 +256,8 @@
 .console-modal .tkc-detail { margin: 0; }
 .console-modal pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .console-modal .tkc-raw { overflow-wrap: anywhere; word-break: break-all; }
+.console-details__content { display: contents; }
+.console-details .work { gap: var(--agent-gap, 24px) 20px; }
 .console-view .work { width: 100%; min-height: 0; padding: 0; background: var(--console-card); }
 .console-view .work > .agentcol-split, .console-view .work > .agentcol-slot { display: none; }
 .console-view .agentcol:not(.agentcol--floating):not(.agentcol--window) { position: static; width: 100%; height: 100%; }
@@ -420,6 +422,10 @@
   .console-diagram .tp-node[data-console="true"] .tp-node__name { font-size: 0.8125rem; }
   .console-title { font-size: 19px; }
   .console-summary { font-size: 0.8125rem; line-height: 1.3; margin: 3px 0 5px; }
+  /* The phone keeps the product distinction visible without repeating the
+     desktop's longer integration explanation above the first composer.
+     Chat and the wider actors keep their measured dimensions. */
+  .console-summary [data-testid="head-intro"] { display: block; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .console-intro { margin-bottom: 4px; }
   .console-journey { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
   .console-journey li { padding: 3px 4px 3px 20px; }
@@ -432,10 +438,13 @@
   .console-diagram__resize { min-height: 16px; }
   .console-diagram .tp-reset { min-height: 24px; padding: 2px 6px; font-size: 0.8125rem; }
   .console-diagram .react-flow__panel.react-flow__controls { margin-top: auto; margin-bottom: 4px; }
+  .console-flow-controls { margin-top: 2px; font-size: 0.8125rem; }
+  .console-flow-controls button { min-height: 26px; padding: 2px 6px; font-size: inherit; }
   /* A real sibling—not clipped canvas overflow—keeps the complete phone idle
      explanation out of the actors' drawing region. */
   .console-diagram > .console-empty { padding: 2px 5px; font-size: 0.8125rem; line-height: 1.3; }
   .console-diagram .tp-canvas[data-phone-grid="3"] .tp-node[data-console="true"] { width: 100px; min-width: 100px; }
+  .console-diagram .tp-canvas[data-phone-grid="3"] .tp-node[data-console="true"] .tp-node__name { overflow-wrap: normal; }
   /* Compact layout: short route corridors and enough vertical space for labels at full-size text. */
   .console-diagram .tp-canvas[data-compact="true"] { height: 100%; }
   .console-prompt { min-height: 38px; }
@@ -456,7 +465,8 @@
 @media (max-width: 600px) {
   .console-diagram__canvas { margin-bottom: 34px; }
   .console-diagram__canvas:has(.console-flow-legend[open]) { margin-bottom: 110px; }
-  .console-flow-legend, .console-flow-reset { position: absolute; z-index: 3; top: 100%; }
+  .console-flow-legend, .console-flow-reset, .console-flow-controls { position: absolute; z-index: 3; top: 100%; }
+  .console-flow-controls { left: calc(100% - 165px); }
   .console-flow-legend { left: 0; max-width: calc(100% - 130px); }
   .console-flow-legend:not([open]) { width: auto; }
   .console-flow-reset { right: 0; padding-top: 2px; }
