@@ -81,7 +81,7 @@
     .tool:hover { background: var(--surface-2); }
     .mobile-sheet { position: absolute; z-index: 30; right: 6.4%; top: 58px; display: grid; gap: 4px; padding: 18px; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 8px; width: min(320px, calc(100vw - 24px)); box-shadow: 0 12px 32px #05172726; }
     .mobile-sheet .mode { margin-bottom: 8px; }
-    .mobile-lab-links { display: none; }
+    .mobile-lab-links { display: contents; }
     .mobile-sheet .tool { width: 100%; margin: 0; justify-content: flex-start; border-color: transparent; }
     .mobile-sheet .tool:hover, .mobile-sheet .tool[aria-current="page"] { background: var(--surface-2); }
     .mobile-sheet .tool[aria-current="page"] { color: var(--link); }
@@ -192,14 +192,11 @@
     .map-scroll[data-enlarged="true"] .topology { width: 100%; min-width: 700px; max-width: 1400px; }
     .actor-quick-popover { position: fixed; z-index: 45; width: min(1080px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 12px; color: var(--body); background: var(--surface); border: 1px solid var(--line); border-radius: 7px; box-shadow: 0 6px 20px #05172726; }
     .actor-quick-head { position: sticky; z-index: 2; top: -12px; display: flex; align-items: start; justify-content: space-between; gap: 8px; margin: -12px -12px 0; padding: 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
-    .actor-quick-popover .request-inspector { min-width: 0; max-width: 100%; margin-top: 12px; }
-    .actor-quick-popover .request-evidence { min-width: 0; }
-    .actor-quick-popover .request-evidence pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-    .actor-quick-popover .request-cards { display: block; }
+    .request-inspector { min-width: 0; width: 100%; max-width: 100%; }
+    .request-evidence { min-width: 0; }
     .actor-quick-role { margin: 8px 0; }
     .actor-quick-hops { margin: 0 0 8px; }
-    .actor-quick-popover .request-inspector { margin-top: 16px; }
-    .actor-quick-popover .request-inspector-head { align-items: center; gap: 8px; margin-bottom: 8px; }
+    .request-inspector-head { align-items: center; gap: 8px; margin-bottom: 8px; }
     .request-view { display: grid; grid-template-columns: 220px minmax(0,1fr); gap: 16px; }
     .request-nav { display: grid; align-content: start; gap: 4px; }
     .request-nav-button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--text); text-align: left; }
@@ -266,6 +263,8 @@
     .request-empty { margin: 0; padding: 14px; border-left: 3px solid var(--control); background: var(--surface-2); }
     .request-empty p { margin: 0 0 8px; }
     .request-empty .secondary { min-height: 32px; padding: 5px 10px; font-size: 11px; }
+    /* One current record spans the diagram; the legacy three-card grid does not shrink it. */
+    .request-cards:has(.request-view) { display: block; }
     .actor-title { font-size: 13px; font-weight: 700; fill: var(--text); text-anchor: middle; }
     .actor-title[data-two-line="true"] { font-size: 11px; }
     .actor-role { font-size: 11px; fill: var(--muted); text-anchor: middle; }
@@ -840,7 +839,8 @@ Authorization: Bearer &lt;example-specialists-delegated-token&gt;
         </div>
             </div>
       <div class="resize" id="diagram-resize" role="separator" tabindex="0" aria-label="Resize diagram height" aria-orientation="horizontal" aria-valuemin="120" aria-valuenow="150" aria-valuetext="150 pixel diagram height" title="Drag or use Up and Down arrows to resize; Home or double-click restores 150px"></div>
-      <p class="map-note">Select an actor to inspect its related requests, responses and token changes in the popup.</p>
+      <div id="request-inspector-host"></div>
+      <p class="map-note">Select an actor, then View requests to inspect its related requests, responses and token changes below this diagram.</p>
       <details class="preparation-details" id="preparation-details"><summary>Preparation <small>Inspect illustrative delegation inputs and the selected returned hop.</small></summary>
       <section class="preparation" id="preparation" aria-label="Prepare and inspect">
         <div><h3>Prepare the delegation</h3><p>Editable inputs stay visible while you inspect a hop. They demonstrate the interaction; they do not call an issuer.</p>
@@ -1047,7 +1047,7 @@ Authorization: Bearer &lt;example-specialists-delegated-token&gt;
     // The example JWT generator changes only invented example fields. It never signs a credential.
     function getExampleTokens() {
       const replacements={ 'itinerary-specialist':businesses[business].specialist, 'a2a:get_itinerary_summary':businesses[business].scope };
-      return exampleTokens.map(token=>{
+      return exampleTokens.filter(token=>!(state.denial&&['scope','chain'].includes(denialReason())&&token.step===4)).map(token=>{
         const encode=value=>btoa(unescape(encodeURIComponent(JSON.stringify(value)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
         const payload=JSON.parse(JSON.stringify(token.payload),(key,value)=>typeof value==='string'?Object.entries(replacements).reduce((s,[from,to])=>s.replaceAll(from,to),value):value);
         const signature=encode(`illustrative-not-a-real-signature:${payload.jti}`).padEnd(86,'0').slice(0,86);
@@ -1055,6 +1055,13 @@ Authorization: Bearer &lt;example-specialists-delegated-token&gt;
       });
     }
     const claimWords = { iss:'Issuer — who made this token', sub:'Subject — the original user', act:'Actor — who acts for the subject', aud:'Audience — who should accept this token', scope:'Scope — what the holder may do', iat:'Issued at', exp:'Expires', jti:'Unique example token identifier', typ:'The token type', alg:'Illustrative signing algorithm', kid:'Example key label, not a real issuer key' };
+    const refusedTokenNotice = 'No usable specialist token was returned for this refused run. Do not infer a valid scope or nested actor chain; inspect the explicit denial at step 6.';
+    const hopClaims = h => {
+      if(h.n!==2&&h.n!==4)return h.claims;
+      const token=getExampleTokens().find(token=>token.step===h.n);
+      return token?JSON.stringify(token.payload,null,2):(h.n===4?refusedTokenNotice:h.claims);
+    };
+    const hopClaimsHeading = h => (h.n===2||h.n===4)&&hopClaims(h)!==refusedTokenNotice?'Illustrative JWT claims · decoded, not verified':'Claims / result';
     const claimText = (key,value) => key==='iat'||key==='exp' ? `${value} (${new Date(value*1000).toISOString()})` : JSON.stringify(value,null,2);
     const claimMarkup = claims => Object.entries(claims).map(([key,value]) => key==='act' ? `<dt>act.sub</dt><dd>Current actor — this agent acts for the subject.</dd><dd><code>${esc(JSON.stringify(value.sub))}</code></dd>${value.act?`<dt>act.act</dt><dd>Previous actor in the nested delegation chain.</dd><dd><code>${esc(JSON.stringify(value.act,null,2))}</code></dd>`:''}` : `<dt>${esc(key)}</dt><dd>${esc(claimWords[key]||'An additional example claim.')}</dd><dd><code>${esc(claimText(key,value))}</code></dd>`).join('');
     function tokenCard(token,n) {
@@ -1114,8 +1121,8 @@ Authorization: Bearer &lt;example-specialists-delegated-token&gt;
     let detailsView='sequence', detailsStep=1, detailsReelStep=0, detailsReelPlaying=false, detailsReelTimer=null;
     const detailsTabs=['sequence','reel','topology','tokens','flow'];
     function detailsEvidence(h) {
-      const request=requestFor(h),claims=h.n===2||h.n===4?JSON.stringify(getExampleTokens().find(token=>token.step===h.n).payload,null,2):h.claims;
-      return `<div class="details-evidence-json" id="details-hop-${h.n}" role="region" aria-label="Step ${h.n} returned evidence"><h3>What happens</h3><p>${esc(h.description)}</p><p class="detail-parties">${esc(h.fromName)} → ${esc(h.toName)}</p><h3>API call · ${esc(request.kind)}</h3><pre>${esc(request.operation)}\n${esc(request.body)}</pre><h3>Returned response · illustrative</h3><pre>${esc(h.endpoint)}</pre><h3>${h.n===2||h.n===4?'Illustrative JWT claims · decoded, not verified':'Claims / result'}</h3><pre>${esc(claims)}</pre></div>`;
+      const request=requestFor(h),claims=hopClaims(h);
+      return `<div class="details-evidence-json" id="details-hop-${h.n}" role="region" aria-label="Step ${h.n} returned evidence"><h3>What happens</h3><p>${esc(h.description)}</p><p class="detail-parties">${esc(h.fromName)} → ${esc(h.toName)}</p><h3>API call · ${esc(request.kind)}</h3><pre>${esc(request.operation)}\n${esc(request.body)}</pre><h3>Returned response · illustrative</h3><pre>${esc(h.endpoint)}</pre><h3>${hopClaimsHeading(h)}</h3><pre>${esc(claims)}</pre></div>`;
     }
     function detailsSteps(hops) {
       return `<ol class="details-hops">${hops.map(h=>`<li class="details-hop" data-selected="${detailsStep===h.n}" data-result="${h.n===6&&state.denial?'deny':'ok'}"><button type="button" data-details-step="${h.n}" aria-expanded="${detailsStep===h.n}" aria-controls="details-hop-${h.n}"><span class="number-disc">${h.n}</span><span><strong>${esc(h.short)}</strong><small>${esc(h.description)}</small></span><span class="details-hop-route">${esc(h.fromName)} → ${esc(h.toName)}</span></button>${detailsStep===h.n?detailsEvidence(h):''}</li>`).join('')}</ol>`;
@@ -1151,6 +1158,7 @@ Authorization: Bearer &lt;example-specialists-delegated-token&gt;
       $('#details-verdict-word').textContent=state.denial?'DENIED':'ALLOWED';
       $('#details-verdict-reason').textContent=state.denial?$('#decision').textContent:'The requested '+businesses[business].scope+' operation is permitted for the registered specialist. No booking changes.';
       document.querySelectorAll('[data-details-view]').forEach(el=>{const selected=el.dataset.detailsView===detailsView;el.setAttribute('aria-selected',String(selected));el.tabIndex=selected?0:-1;});
+      $(`#details-tab-${detailsView}`)?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
       $('#details-view').setAttribute('aria-labelledby',`details-tab-${detailsView}`);
       if(working){$('#details-view').innerHTML=pingWait('The agent is working; evidence will appear when the run returns.');return;}
       if(empty){$('#details-view').innerHTML='<div class="details-empty"><h3>No returned run to inspect</h3><p>No protocol records or itinerary are shown for an empty or unmatched request. Return to Console view and choose a Ping Air preset. No itinerary request was sent.</p></div>';return;}
@@ -1220,9 +1228,9 @@ Authorization: Bearer &lt;example-specialists-delegated-token&gt;
     window.addEventListener('pagehide',()=>{if(talkWindow&&!talkWindow.closed)talkWindow.close();});
     function showPage(page,trackHistory=true) {
       closeActorPopover();
-      if(page==='details')mountRunDetails();;
+      if(page==='details')mountRunDetails();
       if(page!=='diagram')stopWalkthrough();stopDetailsReel();
-      if(!['console','delegation','details'].includes(page)&&state.working){++runVersion;clearTimeout(runTimer);runTimer=null;state.working=false;state.run=true;$('#send').disabled=false;$('#step-run').disabled=false;}
+      // Page navigation must not cancel the current run; its normal return updates Console state.
       currentPage=page;$('#console').hidden=page!=='console';$('#full-diagram-page').hidden=page!=='diagram';$('#talk-page').hidden=page!=='talk';$('#delegation-page').hidden=page!=='delegation';if(page!=='details')unmountRunDetails();toggleTalk(false);
       ['#show-details','#mobile-details'].forEach(id=>$(id).textContent=page==='details'?'Console view':'Show details');$('#lab-navigation').textContent=page==='details'?'Console view':'Technical lab';
       const active={console:'#console-link',delegation:'#gate-link',diagram:'#diagram-link',talk:'#nav-talk'}[page];
@@ -1344,21 +1352,27 @@ Authorization: Bearer &lt;example-specialists-delegated-token&gt;
       $('#hop-detail').setAttribute('aria-label', h ? `Selected hop ${h.n} technical detail` : 'No selected hop');
       $('#hop-detail').setAttribute('aria-live','polite');
     }
-    let requestsVisible=false, requestActor=null, requestEvidence=null;
+    let requestsVisible=false, requestActor=null, requestEvidence=null, quickActor=null, quickOpener=null;
+    // The same evidence region lives under the diagram, never inside its hidden actor opener.
+    $('#request-inspector-host').append($('#request-inspector'));
     const tokenChange = (n) => {
-      const tokens=getExampleTokens(), token=n===2?tokens[1]:n===4?tokens[2]:null;if(!token)return '';
-      const p=token.payload, nested=p.act?.act, original=n===2?tokens[0].payload:n===4?tokens[1].payload:p;
+      if(n===4&&state.denial&&['scope','chain'].includes(denialReason()))return `<div class="token-change"><strong>No usable specialist token</strong><p>${esc(refusedTokenNotice)}</p></div>`;
+      const availableTokens=getExampleTokens();
+      const token=availableTokens.find(token=>token.step===n);if(!token)return '';
+      const p=token.payload, nested=p.act?.act;
       const identityChange=nested?`${p.sub} (unchanged human subject) · nested act: ${p.act.sub} acting through ${nested.sub}`:p.act?`${p.sub} (unchanged human subject) · act added: ${p.act.sub}`:`${p.sub} subject · no agent actor claim`;
-      return `<div class="token-change"><strong>Token changes · illustrative ${esc(token.title.toLowerCase())}</strong><p><b>Subject / actor:</b> ${esc(identityChange)}</p><p><b>Audience:</b> ${esc(p.aud)} (unchanged) · <b>Scope:</b> ${esc(p.scope)}${n===4?' (handoff grant retained; checked at the gateway)':' (requested delegation)'} · <b>Lifetime:</b> ${Math.round((p.exp-p.iat)/60)} minutes${n===4?' (shortened)':''}.</p><p>The request, response and claim changes are shown below. Decoding this toy JWT is not signature verification.</p></div>`;
+      return `<div class="token-change"><strong>Token changes · illustrative ${esc(token.title.toLowerCase())}</strong><p><b>Subject / actor:</b> ${esc(identityChange)}</p><p><b>Audience:</b> ${esc(p.aud)} (unchanged) · <b>Scope:</b> ${esc(p.scope)}${n===4?' (handoff grant retained; checked at the gateway)':n===2?' (requested delegation)':' (source user-token scope)'} · <b>Lifetime:</b> ${Math.round((p.exp-p.iat)/60)} minutes${n===4?' (shortened)':''}.</p><p>The request, response and claim changes are shown below. Decoding this toy JWT is not signature verification.</p></div>`;
     };
     function selectRequestEvidence(n) {
       requestEvidence=n;
+      quickActor=null;$('#actor-quick-popover').hidden=true;
+      document.querySelectorAll('#actors [data-actor]').forEach(el=>el.setAttribute('aria-expanded','false'));
       selectStep(n);renderRequestInspector();
       $(`[data-request-open="${n}"]`)?.focus({preventScroll:true});
     }
     function renderRequestInspector() {
       $('#request-inspector').hidden=!requestsVisible;
-      $('#request-inspector-close').textContent='Back to actor';
+      $('#request-inspector-close').textContent='Hide requests';
       document.querySelectorAll('#actors [data-actor]').forEach(el=>{el.dataset.inspected=String(el.dataset.actor===requestActor);el.setAttribute('aria-pressed',String(el.dataset.actor===requestActor));});
       if(!requestsVisible)return;
       $('#request-all').hidden=!requestActor||!state.run||state.working;
@@ -1369,23 +1383,22 @@ Authorization: Bearer &lt;example-specialists-delegated-token&gt;
       if(!rows.length){$('#request-cards').innerHTML=`<div class="request-empty"><p>${esc(actor.name)} initiates this journey but is not the recorded sender or recipient of one of the six returned protocol hops. Observed API evidence begins at the Orchestrator agent.</p><button class="secondary" type="button" data-all-requests>All requests</button></div>`;return;}
       const selected=rows.find(h=>h.n===requestEvidence)||rows.find(h=>h.n===state.selected)||rows[0];
       const request=requestFor(selected),result=selected.n===6&&state.denial?'DENY · NOT RUN':selected.n===6?'PERMIT':'RETURNED',heading=selected.label===selected.short?selected.short:`${selected.label} · ${selected.short}`;
-      $('#request-cards').innerHTML=`<div class="request-view"><nav class="request-nav" aria-label="Requests for this actor">${rows.map(h=>`<button type="button" class="request-nav-button" data-request-open="${h.n}" aria-pressed="${selected.n===h.n}" aria-controls="request-evidence-${selected.n}"><span class="request-number" style="--hop-color:var(--${h.color})">${h.n}</span><span class="request-nav-copy">${esc(h.label)}<small>${esc(requestFor(h).kind)}</small></span></button>`).join('')}</nav><article class="request-current" data-request-card="${selected.n}" data-result="${selected.n===6&&state.denial?'deny':'returned'}" style="--hop-color:var(--${selected.color})"><div class="request-card-head"><span class="request-kind">${esc(request.kind)}</span><span class="request-result">${result}</span></div><h3>${esc(heading)}</h3><p class="request-parties">${esc(selected.fromName)} → ${esc(selected.toName)}</p><code class="request-operation">${esc(request.operation)}</code><p class="request-description">${esc(selected.description)}</p>${tokenChange(selected.n)}<div class="request-evidence" id="request-evidence-${selected.n}"><h4>Request</h4><h4>Returned response · illustrative</h4><h4>${selected.n===2||selected.n===4?'Illustrative JWT claims · decoded, not verified':'Claims / result'}</h4><pre>${esc(request.operation)}\n${esc(request.body)}</pre><pre>${esc(selected.api)}</pre><pre>${esc(selected.n===2||selected.n===4?JSON.stringify(getExampleTokens().find(token=>token.step===selected.n).payload,null,2):selected.claims)}</pre></div></article></div>`;
+      $('#request-cards').innerHTML=`<div class="request-view"><nav class="request-nav" aria-label="Requests for this actor">${rows.map(h=>`<button type="button" class="request-nav-button" data-request-open="${h.n}" aria-pressed="${selected.n===h.n}" aria-controls="request-evidence-${selected.n}"><span class="request-number" style="--hop-color:var(--${h.color})">${h.n}</span><span class="request-nav-copy">${esc(h.label)}<small>${esc(requestFor(h).kind)}</small></span></button>`).join('')}</nav><article class="request-current" data-request-card="${selected.n}" data-result="${selected.n===6&&state.denial?'deny':'returned'}" style="--hop-color:var(--${selected.color})"><div class="request-card-head"><span class="request-kind">${esc(request.kind)}</span><span class="request-result">${result}</span></div><h3>${esc(heading)}</h3><p class="request-parties">${esc(selected.fromName)} → ${esc(selected.toName)}</p><code class="request-operation">${esc(request.operation)}</code><p class="request-description">${esc(selected.description)}</p>${tokenChange(selected.n)}<div class="request-evidence" id="request-evidence-${selected.n}"><h4>Request</h4><h4>Returned response · illustrative</h4><h4>${hopClaimsHeading(selected)}</h4><pre>${esc(request.operation)}\n${esc(request.body)}</pre><pre>${esc(selected.endpoint)}</pre><pre>${esc(hopClaims(selected))}</pre></div></article></div>`;
       document.querySelectorAll('[data-request-open]').forEach(el=>el.addEventListener('click',()=>selectRequestEvidence(Number(el.dataset.requestOpen))));
       // The All requests control is delegated because this region can move the pointer after actor selection.
     }
     function requestFor(h) {
-      if(h.n===2)return {kind:'TOKEN RESPONSE',operation:'POST /as/token · RFC 8693 exchange #1',body:localize(hops[0].api)};
-      if(h.n===4)return {kind:'TOKEN RESPONSE',operation:'POST /as/token · RFC 8693 exchange #2',body:localize(hops[2].api)};
+      if(h.n===2)return {kind:'TOKEN RESPONSE',operation:'POST /as/token · RFC 8693 exchange #1',body:localize(hops[0].endpoint)};
+      if(h.n===4)return {kind:'TOKEN RESPONSE',operation:'POST /as/token · RFC 8693 exchange #2',body:localize(hops[2].endpoint)};
       if(h.n===6)return {
         kind:state.denial?'AUTHORIZATION':'TOOL DISPATCH',
         operation:state.denial?'POST /a2a · message/send → DENY':h.op,
         body:state.denial
-          ? `Authorization: Bearer <example-specialists-delegated-token>\nmethod=message/send\nagent=${denialReason()==='registry'?businesses[business].unknown:businesses[business].specialist}\nscope=${businesses[business].scope}`
-          : `Authorization: Bearer <example-specialists-delegated-token>\nmethod=message/send\n${h.api}`
+          ? `Authorization: Bearer <${denialReason()==='registry'?'example-specialists-delegated-token':'unusable-specialist-token'}>\nmethod=message/send\nagent=${denialReason()==='registry'?businesses[business].unknown:businesses[business].specialist}\nscope=${businesses[business].scope}`
+          : `Authorization: Bearer <example-specialists-delegated-token>\nmethod=message/send\n${h.endpoint}`
       };
-      return {kind:h.n===5?'REGISTRY':'TOKEN REQUEST',operation:h.op,body:h.api};
+      return {kind:h.n===5?'REGISTRY':'TOKEN REQUEST',operation:h.op,body:h.endpoint};
     }
-    let quickActor=null, quickOpener=null;
     function positionActorPopover() {
       const anchor=quickOpener?.isConnected?quickOpener:$(`#actor-${quickActor}`),popover=$('#actor-quick-popover');
       if(!anchor||popover.hidden)return;
@@ -1401,12 +1414,15 @@ Authorization: Bearer &lt;example-specialists-delegated-token&gt;
       if(restoreFocus)(quickOpener?.isConnected?quickOpener:$(`#actor-${actor}`))?.focus({preventScroll:true});
     }
     function showActorRequests(id) {
+      // View requests is a deliberate transition; the same actor can then choose another hop.
       if(id&&quickActor!==id){closeActorPopover();inspectActor(id,{focus:false});}
+      quickOpener=$('#actor-'+id);quickActor=null;$('#actor-quick-popover').hidden=true;
+      document.querySelectorAll('#actors [data-actor]').forEach(el=>el.setAttribute('aria-expanded','false'));
       requestsVisible=true;requestActor=id;requestEvidence=null;
       const hop=records().find(h=>h.from===id||h.to===id);if(hop)state.selected=hop.n;
       drawActors();drawRoutes();renderRequestInspector();
-      positionActorPopover();
-      $('#actor-quick-popover').scrollTo({top:$('#actor-quick-actions').offsetHeight,behavior:'instant'});
+      $('#request-inspector').scrollIntoView({block:'nearest',behavior:'instant'});
+      $('#request-inspector-close').focus({preventScroll:true});
     }
     function inspectActor(id,{focus=true}={}) {
       if(arranging)return;
@@ -1433,8 +1449,8 @@ Authorization: Bearer &lt;example-specialists-delegated-token&gt;
       }
       $('#trace').innerHTML = records().map(h => {
         const expanded=state.api&&state.selected===h.n;
-        const request=requestFor(h),claims=h.n===2||h.n===4?JSON.stringify(getExampleTokens().find(token=>token.step===h.n).payload,null,2):h.claims;
-        return `<li data-result="${h.n===6&&state.denial?'deny':'ok'}" data-selected="${state.selected===h.n}"><button type="button" class="trace-step" data-pop="${h.n}" aria-expanded="${expanded}" aria-controls="trace-api-${h.n}" aria-label="${expanded?'Hide':'Show'} step ${h.n} explanation and API call: ${esc(h.short)}"><span class="step-number" aria-hidden="true">${h.n}</span><span class="step-copy"><strong>${esc(h.short)}</strong><small>${esc(h.description)}</small><span class="step-route">${esc(h.fromName)} → ${esc(h.toName)}</span></span><span class="trace-chevron" aria-hidden="true">›</span></button><section class="trace-api" id="trace-api-${h.n}" aria-label="Step ${h.n} explanation and API call" ${expanded?'':'hidden'}><div class="trace-api-section"><h4>What happens</h4><p>${esc(h.description)}</p><span class="trace-api-meta">${esc(h.fromName)} → ${esc(h.toName)}</span></div><div class="trace-api-section"><h4>API call · ${esc(request.kind)}</h4><pre>${esc(request.operation)}\n${esc(request.body)}</pre></div><div class="trace-api-section"><h4>Returned response · illustrative</h4><pre>${esc(h.endpoint)}</pre></div><div class="trace-api-section"><h4>${h.n===2||h.n===4?'Illustrative JWT claims · decoded, not verified':'Claims / result'}</h4><pre>${esc(claims)}</pre></div></section></li>`;
+        const request=requestFor(h),claims=hopClaims(h);
+        return `<li data-result="${h.n===6&&state.denial?'deny':'ok'}" data-selected="${state.selected===h.n}"><button type="button" class="trace-step" data-pop="${h.n}" aria-expanded="${expanded}" aria-controls="trace-api-${h.n}" aria-label="${expanded?'Hide':'Show'} step ${h.n} explanation and API call: ${esc(h.short)}"><span class="step-number" aria-hidden="true">${h.n}</span><span class="step-copy"><strong>${esc(h.short)}</strong><small>${esc(h.description)}</small><span class="step-route">${esc(h.fromName)} → ${esc(h.toName)}</span></span><span class="trace-chevron" aria-hidden="true">›</span></button><section class="trace-api" id="trace-api-${h.n}" aria-label="Step ${h.n} explanation and API call" ${expanded?'':'hidden'}><div class="trace-api-section"><h4>What happens</h4><p>${esc(h.description)}</p><span class="trace-api-meta">${esc(h.fromName)} → ${esc(h.toName)}</span></div><div class="trace-api-section"><h4>API call · ${esc(request.kind)}</h4><pre>${esc(request.operation)}\n${esc(request.body)}</pre></div><div class="trace-api-section"><h4>Returned response · illustrative</h4><pre>${esc(h.endpoint)}</pre></div><div class="trace-api-section"><h4>${hopClaimsHeading(h)}</h4><pre>${esc(claims)}</pre></div></section></li>`;
       }).join('') || '<p class="empty">No trace entries yet. The run’s own requests and responses appear here.</p>';
       document.querySelectorAll('.trace-step').forEach(el => el.addEventListener('click', () => {
         const n=Number(el.dataset.pop);
@@ -1696,7 +1712,7 @@ Authorization: Bearer &lt;example-specialists-delegated-token&gt;
     const showAllRequests=()=>{requestActor=null;requestEvidence=null;renderRequestInspector();drawActors();drawRoutes();};
     $('#request-all').addEventListener('click',showAllRequests);
     $('#request-cards').addEventListener('click',e=>{if(e.target.closest('[data-all-requests]'))showAllRequests();});
-    $('#request-inspector-close').addEventListener('click',()=>{requestsVisible=false;requestEvidence=null;renderRequestInspector();drawActors();positionActorPopover();$('[data-quick-requests]')?.focus({preventScroll:true});});
+    $('#request-inspector-close').addEventListener('click',()=>{requestsVisible=false;requestEvidence=null;renderRequestInspector();drawActors();quickOpener?.focus({preventScroll:true});});
     $('#previous-view').addEventListener('click',()=>setView('both'));
     $('#next-view').addEventListener('click',()=>setView('preparation'));
     $('#preparation-details').addEventListener('toggle',renderInspector);

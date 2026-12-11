@@ -8,25 +8,29 @@ export const boundedDiagramHeight = (value, fallback = DIAGRAM_HEIGHT.default) =
 
 export function diagramHeightController({ viewport, handle, storage, storageKey, onChange = () => {} }) {
   if (!viewport || !handle) throw new TypeError('Provide a diagram viewport and resize handle.');
-  let height = DIAGRAM_HEIGHT.default;
+  let preferredHeight = DIAGRAM_HEIGHT.default;
   let maximumHeight = DIAGRAM_HEIGHT.max;
   let drag = null;
-  try { height = boundedDiagramHeight(Number(storage?.getItem(storageKey))); } catch { /* page-only fallback */ }
+  try { preferredHeight = boundedDiagramHeight(Number(storage?.getItem(storageKey))); } catch { /* page-only fallback */ }
   const clamp = value => Math.max(DIAGRAM_HEIGHT.min, Math.min(maximumHeight, Math.round(value)));
-  const resize = value => {
+  const resize = (value, persist = true) => {
     maximumHeight = Math.min(DIAGRAM_HEIGHT.max, Math.max(DIAGRAM_HEIGHT.min, window.innerHeight - 180));
-    height = clamp(value);
+    if (persist) preferredHeight = boundedDiagramHeight(value, preferredHeight);
+    const height = clamp(persist ? value : preferredHeight);
     viewport.style.setProperty('height', `${height}px`, 'important');
     handle.setAttribute('aria-valuenow', String(height));
     handle.setAttribute('aria-valuetext', `${height} pixel diagram height`);
     handle.setAttribute('aria-valuemax', String(maximumHeight));
-    try { storage?.setItem(storageKey, String(height)); } catch { /* page-only fallback */ }
+    if (persist) {
+      drag = null; handle.removeAttribute('data-dragging');
+      try { storage?.setItem(storageKey, String(preferredHeight)); } catch { /* page-only fallback */ }
+    }
     resize.onChange(height);
   };
   resize.onChange = onChange;
   const keydown = event => {
     const step = event.shiftKey ? 60 : 20;
-    const next = event.key === 'ArrowUp' ? height - step : event.key === 'ArrowDown' ? height + step : event.key === 'Home' ? DIAGRAM_HEIGHT.default : null;
+    const next = event.key === 'ArrowUp' ? preferredHeight - step : event.key === 'ArrowDown' ? preferredHeight + step : event.key === 'Home' ? DIAGRAM_HEIGHT.default : null;
     if (next === null) return;
     event.preventDefault(); resize(next);
   };
@@ -39,18 +43,20 @@ export function diagramHeightController({ viewport, handle, storage, storageKey,
   const pointerdown = event => {
     if (event.button !== 0 || event.ctrlKey) return;
     event.preventDefault(); stop(); handle.focus({ preventScroll: true }); handle.setPointerCapture?.(event.pointerId);
-    drag = { y: event.clientY, height }; handle.dataset.dragging = 'true';
+    drag = { y: event.clientY, height: preferredHeight }; handle.dataset.dragging = 'true';
     window.addEventListener('pointermove', pointermove); window.addEventListener('pointerup', stop); window.addEventListener('pointercancel', stop); window.addEventListener('blur', stop);
   };
   const reset = () => { stop(); resize(DIAGRAM_HEIGHT.default); };
   handle.setAttribute('role', 'separator'); handle.setAttribute('tabindex', '0'); handle.setAttribute('aria-orientation', 'horizontal'); handle.setAttribute('aria-valuemin', String(DIAGRAM_HEIGHT.min));
   handle.addEventListener('keydown', keydown); handle.addEventListener('pointerdown', pointerdown);
   const doubleclick = () => reset(); handle.addEventListener('dblclick', doubleclick);
-  resize(height);
+  resize(preferredHeight, false);
+  const viewportResize = () => { stop(); resize(preferredHeight, false); };
+  window.addEventListener('resize', viewportResize);
   return {
     resize, reset, stop,
     destroy() {
-      stop(); handle.removeEventListener('keydown', keydown); handle.removeEventListener('pointerdown', pointerdown); handle.removeEventListener('dblclick', doubleclick);
+      stop(); window.removeEventListener('resize', viewportResize); handle.removeEventListener('keydown', keydown); handle.removeEventListener('pointerdown', pointerdown); handle.removeEventListener('dblclick', doubleclick);
     }
   };
 }

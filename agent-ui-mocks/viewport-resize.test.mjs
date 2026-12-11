@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { boundedDiagramHeight, DIAGRAM_HEIGHT } from './viewport-resize.mjs';
+import { boundedDiagramHeight, diagramHeightController, DIAGRAM_HEIGHT } from './viewport-resize.mjs';
 import { boundedConsoleShares, readConsoleWidths, CONSOLE_WIDTH_DEFAULTS } from './console-widths.mjs';
 
 test('diagram height accepts finite in-range choices and rounds pixels', () => {
@@ -13,6 +13,37 @@ test('diagram height accepts finite in-range choices and rounds pixels', () => {
   assert.equal(boundedDiagramHeight(Infinity), DIAGRAM_HEIGHT.default);
   assert.equal(boundedDiagramHeight(null), DIAGRAM_HEIGHT.default);
   assert.equal(boundedDiagramHeight(undefined, 240), 240);
+});
+
+test('automatic sizing restores a saved height; deliberate keyboard sizing persists it', t => {
+  const listeners = new Map();
+  const handleListeners = new Map();
+  globalThis.window = {
+    innerHeight: 300,
+    addEventListener(type, listener) { listeners.set(type, listener); },
+    removeEventListener(type) { listeners.delete(type); }
+  };
+  t.after(() => { delete globalThis.window; });
+  const writes = [];
+  const storage = { getItem: () => '600', setItem: (...args) => writes.push(args) };
+  const viewport = { style: { setProperty() {} } };
+  const handle = {
+    setAttribute() {},
+    addEventListener(type, listener) { handleListeners.set(type, listener); },
+    removeEventListener(type) { handleListeners.delete(type); },
+    removeAttribute() {}
+  };
+  const controller = diagramHeightController({ viewport, handle, storage, storageKey: 'height' });
+  assert.equal(writes.length, 0);
+  const heights = [];
+  viewport.style.setProperty = (_name, value) => heights.push(value);
+  globalThis.window.innerHeight = 900;
+  listeners.get('resize')();
+  assert.equal(heights.at(-1), '600px');
+  handleListeners.get('keydown')({ key: 'ArrowDown', shiftKey: false, preventDefault() {} });
+  assert.deepEqual(writes, [['height', '620']]);
+  controller.destroy();
+  assert.equal(listeners.size, 0);
 });
 
 test('Console width changes are bounded and preserve two usable evidence tracks', () => {

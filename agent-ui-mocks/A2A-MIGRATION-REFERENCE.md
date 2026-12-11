@@ -13,6 +13,18 @@ The browser-facing artifact remains a self-contained local mock: no new runtime 
 
 `console-a2a-best-options.html` demonstrates the composition and local evidence adapter. It is not a new Console implementation to vendor.
 
+## Cross-lab reference contract
+
+This is the **executable behavioral reference for lab adoption**, not an assertion that every lab already implements it. A later lab should prove these behaviors through the incumbent components and its own run adapter:
+
+1. **One current agent and run.** Every destination presents the same draft, conversation, pending/completed/refused state and selected evidence. Ordinary Diagram, Talk and Details navigation does not execute, cancel or duplicate a run.
+2. **Returned evidence, not imagined success.** Requests expose the actual record's request, response and claim changes. Refusal reasons stay explicit and unusable tokens never acquire invented successful claims. Illustrative decoded claims are not verified credentials.
+3. **Shared presentation behavior.** The four working columns, linked topology/activity, readable evidence, responsive layouts, explicit themes and keyboard operation remain usable together. Deliberately saved sizes survive automatic viewport constraints and restore when space returns.
+4. **Presenter continuity.** Lab tools reaches Console, Details, Diagram and Talk. The Talk script is draggable, resizable and available in a separate browser window without altering the run.
+5. **Lab-owned variation.** Business vocabulary, prompts, actor roles, topology data, scenario outcomes and spoken script are adapters. They do not justify another run lifecycle, token model or evidence renderer.
+
+`show-details.playwright.py` browser-proves this local reference. It does **not** certify the canonical shared kit, any other lab, Real-mode behavior or cross-browser accessibility. Those require the measured A2A pilot below and subsequent review before fleet-wide claims.
+
 ## Reuse, do not rebuild
 
 | Reference behavior | Existing production component / boundary |
@@ -40,10 +52,10 @@ Everything else should be an adapter, not a new generic component. A2A's actors,
 
 ## Reference behavior
 
-- Diagram grip: drag vertically; Up/Down changes 20px, Shift+arrow changes 60px; Home or double-click returns to 180px. Bounds are 120–720px (reduced when the window is too short). A valid numeric height survives reload; denied storage degrades to page-only behavior.
+- Diagram grip: drag vertically; Up/Down changes 20px, Shift+arrow changes 60px; Home or double-click returns to the 150px default. Bounds are 120–720px (reduced when the window is too short). A valid larger preference is only clamped for display on a short screen, is restored when the viewport grows, and is never overwritten by automatic scaling; deliberate sizing persists, while denied storage degrades to page-only behavior.
 - Resizing exits Fit actors and restores the ordinary readable view, but does not alter the nine actor coordinates, six-hop evidence, or saved shared layout.
 - Pointer cancellation and window blur end dragging; the last bounded value remains. `destroy()` removes the controller's listeners.
-- The **Requests** toggle reveals the six returned exchanges beneath the compact diagram. Selecting an actor filters to its related request/response records and **All requests** restores the full set. Cards link to the existing route/Agent activity selection; expanded details and token changes reuse the same evidence, never fabricate extra calls. Use `DiagramKit` / `boxPassport` for actor selection and the incumbent `StepDetailPanel` for evidence in a later pilot, not a second request model.
+- **View requests** on an actor reveals its related exchanges beneath the compact diagram; for example, the Orchestrator owns hops 1 and 2. **All requests** restores all six in that visible region, independent of the closed actor popover. Cards link to the existing route/Agent activity selection; expanded details and token changes reuse the same evidence, never fabricate extra calls. Use `DiagramKit` / `boxPassport` for actor selection and the incumbent `StepDetailPanel` for evidence in a later pilot, not a second request model.
 - Settings, Talk track, layout service, example JWTs, and denial evidence remain local and illustrative.
 
 ## Pilot: Console + Details + Preparation

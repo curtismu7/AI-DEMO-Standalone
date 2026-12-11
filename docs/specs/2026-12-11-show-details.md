@@ -1,6 +1,6 @@
 # Show Details spec
 
-**Status:** built and verified
+**Status:** local candidate verification passed; final-diff review and fresh CI required before merge
 
 **Owner:** Curtis Muir
 
@@ -22,6 +22,10 @@ Add the A2A lab's **Show details** action to the mock's dropdown. A presenter mo
 - Repeated Show details / Console view: no duplicate request, timer, or conversation entry.
 - Deny: reuse only the existing terminal refusal record; do not continue into successful hops.
 - Movie reel: leaving the page stops its timer; reopening starts paused at the first record.
+- Pending navigation: going to Diagram or Talk during a run does not cancel it; completion stays on the chosen destination and return shows the original single request and result, with Send/Step re-enabled.
+- Actor Requests: each of the six returned records selects successfully with three populated evidence panes and no `undefined`; scope/chain refusals have no successful specialist claims, while registry refusal retains its exchanged token.
+- Short viewport: automatic clamping does not persist over a saved larger height; growing the viewport restores it. Deliberate keyboard/pointer resizing still persists the new choice.
+- Presenter Talk: drag, resize, second-window pop-out, return and Close leave the run unchanged.
 
 ## Out of scope
 
@@ -33,4 +37,4 @@ Four-column responsive Console, diagram and actor request inspector, keyboard/po
 
 ## Verification plan
 
-Run inline-module `node --check`, all three local Node test files, `python3 agent-ui-mocks/show-details.playwright.py`, and `git diff --check`. In Chromium at 1920, 1050, 390 and 320px, test permitted, denied, pending and empty/unmatched runs; every evidence tab; keyboard/history navigation; return-state preservation; explicitly selected Light/Dark themes; evidence width; overflow; and page errors. Inspect desktop and phone screenshots. **Latest result: 258 checks passed.** The owner authorized a focused PR/merge and local-preview deployment; no lab, tenant or cluster deployment is included.
+Run inline-module `node --check`, all three local Node test files, `python3 agent-ui-mocks/show-details.playwright.py`, and `git diff --check`. In Chromium at 1920, 1050, 390 and 320px, test permitted, denied, pending and empty/unmatched runs; every evidence tab; keyboard/history navigation; return-state preservation; explicitly selected Light/Dark themes; evidence width; overflow; and page errors. Inspect desktop and phone screenshots. **13/13 Node tests passed locally and on the Air** after syncing only the seven dependency-free source/test files; the standard `air-test` wrapper cannot run this package-less repository root. The maintained Chromium suite passed **434/434** on the current candidate, including keyboard-selected phone tabs scrolling fully into view. Inline-module `node --check` and `git diff --check` are required after the exact final source is staged; the earlier 258-check result applies only to the earlier revision. Independent final-diff review and fresh CI on the resulting commit remain merge gates. The owner authorized a focused PR/merge and local-preview deployment; no lab, tenant or cluster deployment is included.

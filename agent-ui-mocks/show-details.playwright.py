@@ -35,6 +35,50 @@ def no_overflow(page, width, label):
  dimensions=page.evaluate('({scroll:document.documentElement.scrollWidth,client:document.documentElement.clientWidth})')
  ok(dimensions['scroll']<=dimensions['client'], f'{width}px {label} has no page horizontal overflow: {dimensions}')
 
+def open_requests(page, actor='agent'):
+ if page.locator('#request-inspector').is_hidden() or page.evaluate('window.requestActor') != actor:
+  if actor is None:
+   page.locator('#request-all').click()
+  else:
+   if page.locator('#actor-quick-popover').is_hidden():page.locator(f'[data-actor="{actor}"]').click()
+   page.wait_for_selector('#actor-quick-popover:visible')
+   page.locator('[data-quick-requests]').click()
+ page.wait_for_selector('#request-inspector:visible')
+ page.wait_for_function('(expected) => window.requestActor === expected',arg=actor)
+ page.wait_for_selector('[data-request-open]')
+ assert page.locator('[data-request-open]').count() > 0, 'Requests must expose returned records'
+
+def prepare_request_card(page,n):
+ if page.locator('#request-inspector').is_hidden():open_requests(page)
+ if page.locator('[data-request-card]').get_attribute('data-request-card')!=str(n):page.locator(f'[data-request-open="{n}"]').click()
+ page.wait_for_function('(expected) => document.querySelector("[data-request-card]")?.dataset.requestCard === expected',arg=str(n))
+
+def check_request_cards(page,label,actor='agent'):
+ open_requests(page,actor)
+ cards=page.locator('[data-request-open]').count()
+ for index in range(cards):
+  n=int(page.locator('[data-request-open]').nth(index).get_attribute('data-request-open'))
+  prepare_request_card(page,n)
+  text=page.locator('#request-cards').inner_text()
+  ok(page.locator(f'#request-evidence-{n}').is_visible() and page.locator(f'#request-evidence-{n} pre').count()==3,f'{label} Requests {n} has request, response and claims')
+  ok('undefined' not in text,f'{label} Requests {n} has no missing fields')
+
+def open_tools(page):
+ if page.locator('#desktop-tools-menu').is_visible():page.locator('#desktop-tools-menu').click()
+ else:page.locator('#mobile-menu').click()
+ page.wait_for_selector('#mobile-sheet:visible')
+
+def return_console_from_pending(page,prompt,denial,label):
+ open_tools(page)
+ page.locator('.mobile-lab-links [data-page="console"]').click()
+ page.wait_for_function("document.querySelector('#send') && !document.querySelector('#send').disabled")
+ conversation=page.locator('#conversation').inner_text()
+ ok(prompt in conversation,f'{label} retains the same request after pending navigation')
+ ok('The agent is working…' not in conversation,f'{label} updates the returned conversation outside Console')
+ ok(page.locator('#send').is_enabled() and page.locator('#step-run').is_enabled(),f'{label} re-enables run controls')
+ if denial:ok('no booking was changed' in conversation,f'{label} preserves explicit refused result')
+ else:ok('PA 218' in conversation,f'{label} preserves permitted PA 218 result')
+
 with sync_playwright() as pw:
  browser=pw.chromium.launch(headless=True)
  for width in (1920,1050,390,320):
@@ -61,6 +105,8 @@ with sync_playwright() as pw:
   page.locator('#details-tab-sequence').focus();page.keyboard.press('ArrowRight')
   ok(page.locator('#details-tab-reel').get_attribute('aria-selected')=='true',f'{width}px ArrowRight selects Movie reel')
   page.keyboard.press('End');ok(page.locator('#details-tab-flow').get_attribute('aria-selected')=='true',f'{width}px End selects Flow')
+  tab_focus=page.locator('.details-tabrow').evaluate('(e)=>{const r=e.getBoundingClientRect(),t=document.querySelector("#details-tab-flow").getBoundingClientRect();return t.left>=r.left&&t.right<=r.right}')
+  ok(tab_focus,f'{width}px keyboard-selected Flow tab scrolls fully into its tab-row viewport')
   ok(page.locator('#details-decision-title').inner_text().startswith('ALLOWED'),f'{width}px Flow explains permitted decision')
   page.keyboard.press('Home');ok(page.locator('#details-tab-sequence').get_attribute('aria-selected')=='true',f'{width}px Home selects Sequence')
   page.locator('#details-tab-topology').click()
@@ -97,6 +143,12 @@ with sync_playwright() as pw:
   ok(page.locator('#details-verdict-word').inner_text()=='DENIED',f'{width}px scoped refusal has DENIED result')
   page.locator('[data-details-step="6"]').click()
   ok('SCOPE_NOT_GRANTED' in page.locator('#details-hop-6').inner_text(),f'{width}px scoped refusal has explicit evidence')
+  page.locator('[data-details-step="4"]').click()
+  refused_step=page.locator('#details-hop-4').inner_text()
+  ok('No usable specialist token' in refused_step,f'{width}px refused exchange does not invent token claims')
+  page.locator('#details-tab-tokens').click()
+  ok(page.locator('.details-tokens details').count()==2,f'{width}px refusal Tokens omits unusable specialist token')
+  ok('a2a:get_itinerary_summary' not in ''.join(page.locator('.details-tokens details').all_inner_texts()),f'{width}px refusal Tokens do not claim granted itinerary scope')
   ok('no booking was changed' in page.locator('#details-conversation').inner_text(),f'{width}px denied result preserves unchanged booking')
   for view in ('sequence','reel','topology','tokens','flow'):
    page.locator(f'#details-tab-{view}').click()
@@ -104,6 +156,57 @@ with sync_playwright() as pw:
    no_overflow(page,width,f'denial {view}')
   page.screenshot(path=str(OUT/f'{width}-denial-flow.png'),full_page=True)
   ok(errors==[],f'{width}px no JavaScript page errors: {errors}')
+  page.close()
+ # Ordinary destination navigation preserves the same pending run through return.
+ for marker,permitted in [(None,True),('NOT A HANDOFF:',False)]:
+  page,errors=load(browser,1920)
+  prompt=page.evaluate("scenarios[0].text" if permitted else f"scenarios.find(s=>s.text.includes('{marker}')).text")
+  for destination in ['diagram','talk']:
+   label=f'{marker or "Permitted"} {destination}'
+   page.locator('#message').fill(prompt);page.locator('#send').click()
+   open_tools(page)
+   page.locator(f'.mobile-lab-links [data-page="{destination}"]').click()
+   ok(page.evaluate('window.state.working') is True,f'{label} remains pending away from Console')
+   page.wait_for_function('state.runStatus === "complete"')
+   ok(page.evaluate(f'currentPage === "{destination}"'),f'{label} stays on its selected destination')
+   return_console_from_pending(page,prompt,not permitted,label)
+  ok(errors==[],f'{marker or "Permitted"} navigation has no JavaScript errors')
+  page.close()
+ # Both actor-filtered and all-request views expose actual response fields.
+ for marker,reason in [(None,None),('NOT A HANDOFF:','MISSING_NESTED_ACT'),('SCOPE:','SCOPE_NOT_GRANTED'),('UC2.6:','UNREGISTERED_AGENT')]:
+  page,errors=load(browser,1920)
+  prompt=page.evaluate("scenarios[0].text" if marker is None else f"scenarios.find(s=>s.text.includes('{marker}')).text")
+  page.locator('#message').fill(prompt);page.locator('#send').click()
+  page.wait_for_function('state.runStatus === "complete"')
+  check_request_cards(page,marker or 'Permitted')
+  page.locator('#request-all').click()
+  ok(page.locator('[data-request-open]').count()==6,f'{marker} All requests exposes six returned records')
+  prepare_request_card(page,4)
+  specialist=page.locator('#request-cards').inner_text()
+  if reason in ('MISSING_NESTED_ACT','SCOPE_NOT_GRANTED'):
+   ok('No usable specialist token' in specialist,f'{marker} specialist token is unusable')
+   ok('Illustrative JWT claims' not in specialist,f'{marker} does not invent successful specialist claims')
+   ok('unusable-specialist-token' in page.locator('[data-request-open="6"]').evaluate('e=>{e.click();return document.querySelector("#request-cards").innerText}'),f'{marker} refused call cannot present a usable bearer')
+  else:
+   ok('Token changes · illustrative' in specialist,f'{marker} retains the returned specialist token explanation')
+  check_request_cards(page,f'{marker or "Permitted"} all',None)
+  widths=page.evaluate('({host:document.querySelector("#request-inspector-host").clientWidth,view:document.querySelector(".request-view").clientWidth,card:document.querySelector("[data-request-card]").clientWidth,evidence:document.querySelector(".request-evidence").clientWidth})')
+  ok(abs(widths['host']-widths['view'])<=1 and abs(widths['evidence']-widths['card'])<=1 and widths['card']>=widths['host']-236,f'{marker or "Permitted"} evidence uses the full available content width: {widths}')
+  for n in range(1,7):
+   prepare_request_card(page,n)
+   response=page.locator('.request-evidence pre').nth(1).inner_text()
+   ok(bool(response.strip()) and response!='undefined',f'{marker or "Permitted"} response {n} is populated')
+  if reason:
+   prepare_request_card(page,6)
+   ok(reason in page.locator('#request-cards').inner_text(),f'{marker} explicit refusal remains')
+  else:
+   prepare_request_card(page,6)
+   ok('tool=itinerary.get_summary' in page.locator('#request-cards').inner_text(),'Permitted Requests contains the real illustrative tool dispatch')
+  page.locator('#request-inspector-close').click();page.locator('[data-actor="agent"]').click();page.locator('[data-quick-hop="2"]').click()
+  ok(page.locator('[data-request-card]').get_attribute('data-request-card')=='2' and page.locator('#request-evidence-2').is_visible(),f'{marker or "Permitted"} actor hop shortcut selects its matching returned evidence')
+  page.locator('#request-inspector-close').click();page.locator('[data-actor="agent"]').click();page.locator('[data-quick-requests]').click();page.locator('[data-request-open="2"]').click();page.locator('#request-all').click()
+  ok(page.locator('[data-request-open]').count()==6,f'{marker or "Permitted"} All requests restores every card after filtered navigation')
+  ok(errors==[],f'{marker or "Permitted"} Requests has no JavaScript errors')
   page.close()
  # Both themes and pending-run timing/preservation.
  for theme in ('light','dark'):
@@ -126,6 +229,41 @@ with sync_playwright() as pw:
   console_menu(page,1920);ok(page.locator('#send').is_enabled(),f'{theme} returned Console enables Send')
   ok(errors==[],f'{theme} no JavaScript errors')
   page.close()
+ # A growing viewport restores a deliberate larger diagram preference without overwriting storage.
+ page,errors=load(browser,1920)
+ page.evaluate("localStorage.setItem('a2a-diagram-height','600')")
+ page.set_viewport_size({'width':1920,'height':350});page.reload();page.wait_for_function('window.layoutServiceOk !== undefined')
+ ok(page.locator('#map-scroll').bounding_box()['height']<300,'Short viewport visibly clamps the diagram')
+ page.set_viewport_size({'width':1920,'height':900})
+ page.wait_for_function('Math.abs(document.querySelector("#map-scroll").getBoundingClientRect().height - 600) < 2')
+ ok(abs(page.locator('#map-scroll').bounding_box()['height']-600)<2,'Growing viewport restores the saved 600px diagram')
+ ok(page.evaluate("localStorage.getItem('a2a-diagram-height')")=='600','Automatic scaling preserves the saved diagram preference')
+ ok(errors==[],'Responsive diagram preference has no JavaScript errors')
+ page.close()
+ # Presenter Talk track opens, drags, resizes, pops out and returns without changing the Console run.
+ page,errors=load(browser,1920)
+ original=page.locator('#conversation').inner_text()
+ open_tools(page);page.locator('#talk-track').click()
+ ok(page.locator('#talk-floating').evaluate('e=>e.open'),'Lab tools opens the floating Talk presenter')
+ before=page.locator('#talk-floating').bounding_box();grip=page.locator('#talk-titlebar').bounding_box()
+ page.mouse.move(grip['x']+100,grip['y']+20);page.mouse.down();page.mouse.move(grip['x']+10,grip['y']+90,steps=6);page.mouse.up()
+ moved=page.locator('#talk-floating').bounding_box()
+ ok(abs(moved['x']-before['x']+90)<2 and abs(moved['y']-before['y']-70)<2,'Presenter drags the Talk panel by its title')
+ page.locator('#talk-floating').evaluate('e=>{e.style.setProperty("width","510px","important");e.style.setProperty("height","650px","important");e.dispatchEvent(new Event("resize"))}')
+ page.wait_for_timeout(100)
+ ok(page.evaluate('talkGeometry.w')==510 and page.evaluate('talkGeometry.h')==650,'Talk resizing updates its retained geometry')
+ ok(page.evaluate('JSON.parse(localStorage.getItem("a2a-console-talk-geometry")).w')==510,'Talk panel size persists locally')
+ with page.expect_popup() as info:page.locator('#popout-talk').click()
+ popup=info.value;popup.wait_for_load_state('domcontentloaded')
+ ok(popup.locator('.talk li').count()==6,'Separate presenter window contains all six demo beats')
+ ok(popup.evaluate('document.documentElement.dataset.theme')==page.evaluate('document.documentElement.dataset.theme'),'Talk popout follows the Console theme')
+ popup.close();page.wait_for_function('document.querySelector("#talk-floating").open')
+ ok(page.locator('#talk-placeholder').is_hidden(),'Closing the Talk popout restores its floating panel')
+ page.locator('#close-talk').click()
+ ok(not page.locator('#talk-floating').evaluate('e=>e.open'),'Close dismisses the Talk panel')
+ ok(page.locator('#conversation').inner_text()==original,'Presenter Talk does not alter the current run')
+ ok(errors==[],'Presenter Talk drag, resize and popout have no JavaScript errors')
+ page.close()
  # Phone screenshots for each evidence surface.
  page,errors=load(browser,390)
  details_menu(page,390)
