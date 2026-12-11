@@ -38,29 +38,47 @@ const sameBoxes = (a, b) => a.length === b.length && a.every((n, i) => n.id === 
  */
 export function EdgeLabels({ items, pointFor, present = false, onSelect, fallback = { w: 180, h: 60 } }) {
   const boxes = useStore(useMemo(() => boxesOf(fallback), [fallback.w, fallback.h]), sameBoxes); // eslint-disable-line react-hooks/exhaustive-deps
+  const zoom = useStore((state) => state.transform[2]);
   const els = useRef(new Map());
   const observer = useRef(null);
-  const [sizes, setSizes] = useState(() => new Map()); // label id -> { w, h } as drawn; until then the placement estimates
+  const [sizes, setSizes] = useState(() => new Map()); // graph-space label id -> { w, h }; until then the placement estimates
+  // DOM rectangles are screen-space. Divide by the React Flow transform so a fitted
+  // Console retains the same graph-space actor and pill clearance as at 1:1.
+  const graphSize = (element) => {
+    const rect = element.getBoundingClientRect();
+    return { w: rect.width / zoom, h: rect.height / zoom };
+  };
   useEffect(() => {
-    observer.current = new ResizeObserver((entries) => setSizes((prev) => {
+    observer.current = typeof ResizeObserver === "function" ? new ResizeObserver((entries) => setSizes((prev) => {
       let next = null;
       for (const { target: el } of entries) {
-        const w = el.offsetWidth; const h = el.offsetHeight; const old = prev.get(el.dataset.labelId);
+        const { w, h } = graphSize(el); const old = prev.get(el.dataset.labelId);
         if (w > 0 && h > 0 && (!old || old.w !== w || old.h !== h)) { next ||= new Map(prev); next.set(el.dataset.labelId, { w, h }); }
       }
       return next || prev;
-    }));
-    for (const el of els.current.values()) observer.current.observe(el);
-    return () => observer.current.disconnect();
-  }, []);
+    })) : null;
+    for (const el of els.current.values()) observer.current?.observe(el);
+    setSizes((previous) => {
+      let next = null;
+      for (const el of els.current.values()) {
+        const { w, h } = graphSize(el); const old = previous.get(el.dataset.labelId);
+        if (w > 0 && h > 0 && (!old || old.w !== w || old.h !== h)) { next ||= new Map(previous); next.set(el.dataset.labelId, { w, h }); }
+      }
+      return next || previous;
+    });
+    return () => observer.current?.disconnect();
+  // Re-read existing labels when zoom changes: ResizeObserver reports layout size,
+  // not the CSS transform that changed their screen-space DOM rectangles.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zoom]);
   const placed = useMemo(() => {
     const by = new Map(boxes.map((b) => [b.id, b]));
     const input = items.flatMap((e) => {
       const a = by.get(e.source); const b = by.get(e.target);
       const from = a && pointFor(a, e.sourceHandle); const to = b && pointFor(b, e.targetHandle);
-      return from && to && e.text ? [{ id: e.id, text: e.text, from, to, prefer: e.prefer ?? 0, sag: e.sag, size: sizes.get(e.id) }] : [];
+      return from && to && (e.text || e.pendingPlaceholder) ? [{ id: e.id, text: e.text, from, to, prefer: e.prefer ?? 0, sag: e.sag, size: sizes.get(e.id), pendingPlaceholder: e.pendingPlaceholder, selfLoop: e.selfLoop }] : [];
     });
-    return placeLabels({ edges: input, boxes, fontPx: present ? 14 : 11 });
+    return placeLabels({ edges: input, boxes, fontPx: present ? 14 : 11, clearance: items.find((item) => item.clearance != null)?.clearance });
   }, [boxes, items, present, sizes, pointFor]);
   for (const item of items) {
     // A caller-supplied centre is exact (for example, a phone's tested clear corridor); other labels avoid boxes.
@@ -70,10 +88,10 @@ export function EdgeLabels({ items, pointFor, present = false, onSelect, fallbac
     <ViewportPortal>
       {items.filter((e) => placed.has(e.id)).map((e) => {
         const at = placed.get(e.id);
-        const cls = `dk-label${e.active ? " dk-label--on" : ""}${e.dim ? " dk-label--dim" : ""}${e.selected ? " dk-label--sel" : ""}${onSelect ? " dk-label--click" : ""}`;
+        const cls = `dk-label${e.active ? " dk-label--on" : ""}${e.dim ? " dk-label--dim" : ""}${e.selected ? " dk-label--sel" : ""}${onSelect && !e.pendingPlaceholder ? " dk-label--click" : ""}`;
         return (
-          <div key={e.id} ref={(el) => { if (el) { els.current.set(e.id, el); observer.current?.observe(el); } else els.current.delete(e.id); }} data-label-id={e.id} data-testid={`dk-label-${e.id}`}
-            className={cls} style={{ ...e.style, transform: `translate(-50%, -50%) translate(${at.x}px, ${at.y}px)`, zIndex: e.active ? 3 : 1 }} onClick={onSelect ? () => onSelect(e) : undefined}>{e.text}</div>
+          <div key={e.id} ref={(el) => { if (el) { els.current.set(e.id, el); observer.current?.observe(el); } else els.current.delete(e.id); }} data-label-id={e.id} data-testid={`dk-label-${e.id}`} data-label-placeholder={e.pendingPlaceholder ? "true" : undefined} data-state={e.dim ? "pending" : e.state} hidden={e.pendingPlaceholder || undefined}
+            className={cls} title={e.fullText || undefined} style={{ ...e.style, transform: `translate(-50%, -50%) translate(${at.x}px, ${at.y}px)`, zIndex: e.active ? 3 : 1 }} onClick={onSelect && !e.pendingPlaceholder ? () => onSelect(e) : undefined}>{e.number != null && <span className="dk-label__number" aria-hidden="true">{e.number}</span>}<span className="dk-label__caption">{e.text}</span></div>
         );
       })}
     </ViewportPortal>

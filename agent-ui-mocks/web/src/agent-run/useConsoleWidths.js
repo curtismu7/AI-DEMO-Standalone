@@ -181,7 +181,9 @@ export function useEvidenceHeight(labId, panel, collapsed, fill = 0) {
   const stacked = useMediaQuery("(max-width: 1100px)");
   const short = useShortScreen();
   // Owner 2026-12-09: on a taller window the unsized panels reach the bottom of the page; a saved height wins.
-  const initialHeight = stacked ? 600 : Math.min(900, Math.max(short ? 300 : 420, fill));
+  // The grid may move down after progress or a long refusal is revealed. Its
+  // measured remaining height then bounds both unsized evidence and Chat.
+  const initialHeight = stacked ? 600 : fill > 0 ? Math.min(900, fill) : Math.min(900, Math.max(short ? 300 : 420, fill));
   const [saved, setSaved] = useState(() => {
     try { const value = Number(localStorage.getItem(key)); return value >= 200 && value <= 900 ? value : null; } catch { return null; }
   });

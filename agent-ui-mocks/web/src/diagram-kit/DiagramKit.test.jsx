@@ -1,10 +1,20 @@
 // The kit's component tests (diagramKit.test.js has the pure ones). They run wherever the kit is vendored.
 // React Flow does not render edges in jsdom (nothing is measured), so the arrow's own drawing is checked in a real browser.
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { useEffect } from "react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ReactFlow, ReactFlowProvider, useReactFlow } from "@xyflow/react";
-import { ArrowNoLabel, EdgeLabels, FitOpen, Passport, PassportActions } from "./DiagramKit.jsx";
-import { boxPassport, sidePoint } from "./diagramKit.js";
+import { ReactFlow, ReactFlowProvider, useReactFlow, ViewportPortal } from "@xyflow/react";
+
+// Isolate only the no-observer fallback from React Flow's own ZoomPane observer.
+// Ordinary label tests still mount the real ReactFlow above.
+const portal = vi.hoisted(() => ({ isolated: false }));
+vi.mock("@xyflow/react", async (load) => {
+  const actual = await load();
+  return { ...actual, ViewportPortal: ({ children }) => portal.isolated ? <div data-testid="isolated-viewport">{children}</div> : <actual.ViewportPortal>{children}</actual.ViewportPortal> };
+});
+import * as Kit from "./DiagramKit.jsx";
+const { ArrowNoLabel, EdgeLabels, FitOpen, Passport, PassportActions } = Kit;
+import { boxPassport, labelHasBoxClearance, placeLabels, sidePoint } from "./diagramKit.js";
 
 // React Flow fits the view on a short timer; let it finish before the page is torn down, or it fires into a closed window.
 afterEach(async () => { await act(async () => { await new Promise((r) => setTimeout(r, 120)); }); cleanup(); vi.restoreAllMocks(); });
@@ -48,6 +58,83 @@ describe("EdgeLabels", () => {
     for (const [id, text] of [["e0", "first"], ["e1", "second"], ["e2", "third"]]) { expect(label(id)).toHaveTextContent(text); expect(document.querySelector(".react-flow__viewport-portal").contains(label(id))).toBe(true); }
     expect(screen.queryByTestId("dk-label-e3")).toBeNull(); // no text, no label
   });
+  it("retains measured-at-mount labels when ResizeObserver is unavailable", () => {
+    const originalObserver = globalThis.ResizeObserver;
+    // Only the kit's label content renders here, without React Flow's DOM panes,
+    // which have their own required ResizeObserver on the first mount.
+    try {
+      delete globalThis.ResizeObserver;
+      portal.isolated = true;
+      render(<ReactFlowProvider initialNodes={nodes}><EdgeLabels items={items} pointFor={sidePoint} /></ReactFlowProvider>);
+      expect(label("e0")).toBeVisible();
+      expect(label("e0").style.transform).toContain("translate(");
+    } finally {
+      globalThis.ResizeObserver = originalObserver;
+      portal.isolated = false;
+    }
+  });
+  it("feeds fractional label measurements into Console clearance placement", () => {
+    const originalObserver = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(callback) { this.callback = callback; }
+      observe(element) { this.callback([{ target: element }]); }
+      unobserve() {}
+      disconnect() {}
+    };
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 100.375, height: 24.25 });
+    try {
+      mount({ items: items.slice(0, 1).map((item) => ({ ...item, clearance: 12 })) });
+      // With that fractional label, the old rounded-height layout left too little air.
+      expect(labelHasBoxClearance(new Map([["e0", { x: 350, y: 30 + 24 / 2 + 12 + 24.25 / 2, w: 100.375, h: 24.25 }]]), [{ x: 0, y: 0, w: 180, h: 60 }], 12)).toBe(true);
+      expect(labelHasBoxClearance(new Map([["e0", { x: 220, y: 30 + 24 / 2 + 12 - 8.48 + 24.25 / 2, w: 100.375, h: 24.25 }]]), [{ x: 0, y: 0, w: 180, h: 60 }], 12)).toBe(false);
+    } finally { globalThis.ResizeObserver = originalObserver; }
+  });
+  it("converts zoomed DOM measurements to graph-space sizes and remeasures when zoom changes", async () => {
+    const originalObserver = globalThis.ResizeObserver;
+    let notify;
+    globalThis.ResizeObserver = class {
+      constructor(callback) { this.callback = callback; notify = callback; }
+      observe(element) { this.callback([{ target: element }]); }
+      unobserve() {}
+      disconnect() {}
+    };
+    // Mount at zoom 1 first, as a real diagram does before its first fit.
+    // CSS transforms do not themselves notify ResizeObserver. The kit's zoom
+    // effect reads again, then a size notification uses the new DOM rectangle.
+    let factor = 1;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+      // Only the caption is simulated in screen space. Actor measurements use
+      // testSetup's fixed 200x80 offsets, as they do in the other kit fixtures.
+      return this.classList.contains("dk-label") ? { width: 100 * factor, height: 26 * factor } : { width: 0, height: 0 };
+    });
+    try {
+      function Zoom({ value }) {
+        const flow = useReactFlow();
+        useEffect(() => { flow.setViewport({ x: 0, y: 0, zoom: value }); }, [flow, value]);
+        return null;
+      }
+      const edge = [{ ...items[0], clearance: 12 }];
+      const drawing = (value) => <ReactFlow nodes={nodes} edges={[]} defaultViewport={{ x: 0, y: 0, zoom: value }}><Zoom value={value} /><EdgeLabels items={edge} pointFor={sidePoint} /></ReactFlow>;
+      const mounted = render(<ReactFlowProvider>{drawing(factor)}</ReactFlowProvider>);
+      await waitFor(() => expect(label("e0").style.transform).toContain("translate"));
+      const initial = label("e0").style.transform;
+      const scale = async (value) => {
+        mounted.rerender(<ReactFlowProvider>{drawing(value)}</ReactFlowProvider>);
+        await waitFor(() => expect(document.querySelector(".react-flow__viewport").style.transform).toContain(`scale(${value})`));
+        factor = value;
+        act(() => notify([{ target: label("e0") }]));
+        await waitFor(() => expect(label("e0").style.transform).toBe(initial));
+      };
+      await scale(0.5);
+      await scale(1);
+    } finally { globalThis.ResizeObserver = originalObserver; }
+  });
+  it("renders the number in a separate circle and exposes the full caption in the tooltip", () => {
+    mount({ items: [{ ...items[0], text: "over $250: needs a person", fullText: "over $250: needs a person, with the full explanation", number: 3 }] });
+    expect(label("e0").querySelector(".dk-label__number")).toHaveTextContent("3");
+    expect(label("e0").querySelector(".dk-label__caption")).toHaveTextContent("over $250: needs a person");
+    expect(label("e0")).toHaveAttribute("title", "over $250: needs a person, with the full explanation");
+  });
   it("marks the active arrow's label and raises it; dim and selected are marked too", () => {
     mount();
     expect(label("e1").className).toContain("dk-label--on"); expect(label("e1").style.zIndex).toBe("3");
@@ -81,6 +168,24 @@ describe("EdgeLabels", () => {
     const onSelect = vi.fn(); mount({ onSelect });
     expect(label("e0").className).toContain("dk-label--click");
     fireEvent.click(label("e1")); expect(onSelect).toHaveBeenCalledTimes(1); expect(onSelect.mock.calls[0][0].id).toBe("e1");
+  });
+  it("keeps a pending route's placement without revealing its future caption or selecting it", () => {
+    const onSelect = vi.fn();
+    const future = { ...items[2], text: "Future operation" };
+    const pending = { ...future, text: "", pendingPlaceholder: true };
+    const mounted = mount({ items: [items[0], pending], onSelect, clearance: 12 });
+    expect(label("e2")).toHaveTextContent("");
+    expect(label("e2")).not.toBeVisible();
+    expect(label("e2").className).not.toContain("dk-label--click");
+    expect(label("e2").style.transform).toContain("translate");
+    fireEvent.click(label("e2"));
+    expect(onSelect).not.toHaveBeenCalled();
+    mounted.rerender(<div style={{ width: 800, height: 400 }}><ReactFlow nodes={nodes} edges={[]} fitView><EdgeLabels items={[items[0], future]} pointFor={sidePoint} onSelect={onSelect} clearance={12} /></ReactFlow></div>);
+    expect(label("e2")).toHaveTextContent("Future operation");
+    expect(label("e2")).toBeVisible();
+    fireEvent.click(label("e2"));
+    expect(onSelect).toHaveBeenCalledWith(future);
+    expect(placeLabels({ edges: [], boxes: [] }).size).toBe(0);
   });
   it("places the labels clear of each other", () => {
     mount();

@@ -8,7 +8,9 @@ import AgentRunLayout from "./AgentRunLayout";
 import FullScreen from "./FullScreen";
 import ViewSwitch from "./ViewSwitch";
 import { runProgress } from "./ConsoleFlow";
+import { refusalActorOf } from "./refusal.js";
 import TopologyView from "./TopologyView";
+import ConsoleStepStrip from "./ConsoleStepStrip.jsx";
 import useConsoleWidths, { useDiagramHeight, useEvidenceHeight, useFillHeight, useShortScreen } from "./useConsoleWidths";
 import { useMediaQuery } from "./FlowControls";
 import TokensView, { RawToken } from "./TokensView";
@@ -42,6 +44,8 @@ function useConsoleView(labId) {
   return [view, go];
 }
 
+export { refusalActorOf } from "./refusal.js";
+
 // A banner quotes the run, never a guessed policy. Different protocol adapters record this at their own hop.
 export function refusalOf(hops = []) {
   const hop = hops.find((h) => h?.verdict === "deny");
@@ -51,7 +55,7 @@ export function refusalOf(hops = []) {
   const policy = hop.decision?.by || hop.policy || body.policy;
   const bodyReason = body.error_description || body.reason;
   const detailedReason = [reason, bodyReason && !reason?.includes(bodyReason) ? bodyReason : null].filter(Boolean).join("; ");
-  return { hop, policy, reason: [policy, policy && detailedReason !== policy && detailedReason ? ` — ${detailedReason}` : !policy ? detailedReason : ""].filter(Boolean).join("") || hop.title };
+  return { hop, actor: refusalActorOf(hop), policy, reason: [policy, policy && detailedReason !== policy && detailedReason ? ` — ${detailedReason}` : !policy ? detailedReason : ""].filter(Boolean).join("") || hop.title };
 }
 
 // Step is an action on the lab's existing reveal controller. No fetch, ask, replay, local hop index or other cursor.
@@ -141,7 +145,7 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
   // Saved/larger evidence still takes its requested height.
   // The upstream Chat floor is bounded by the retained evidence panels.
   const short = useShortScreen();
-  const workspaceHeight = Math.max(rowHeight, agent ? (sizing.wide ? (short ? 300 : 340) : 200) : 44);
+  const workspaceHeight = fill > 0 && sizing.wide ? Math.min(rowHeight, fill) : Math.max(rowHeight, agent ? (sizing.wide ? (short ? 300 : 340) : 200) : 44);
   const diagram = useDiagramHeight(labId);
   const compactIdle = !hops.length && !graph?.nodes?.length && !evidenceUnavailable;
   const diagramHeight = compactIdle ? 60 : diagram.height;
@@ -170,13 +174,15 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
     const next = tokenTokens.find((t) => t.seen.some((s) => s.n === n));
     if (next) setExpanded({ kind: "token", idx: next.idx });
   };
-  useEffect(() => { setTraceExpanded(null); setExpanded(null); }, [run?.runKey, evidenceUnavailable]);
+  useEffect(() => { setTraceExpanded(null); setExpanded(null); stepsReset.current?.(); }, [run?.runKey, evidenceUnavailable]);
   useEffect(() => {
     if (traceExpanded != null && !shownIds.has(traceExpanded)) setTraceExpanded(null);
     if (expanded?.kind === "trace" && !shownIds.has(expanded.id)) setExpanded(null);
     if (expanded?.kind === "token" && !tokensOf(evidenceHops).some((t) => t.idx === expanded.idx)) setExpanded(null);
   }, [shownKey]); // eslint-disable-line react-hooks/exhaustive-deps -- only the revealed run's identity set, not a fresh equivalent array
   const select = (n) => run?.onSelect?.(n);
+  const stepsReset = useRef(null);
+  const stepsSwitch = useRef(null);
   // Step is an optional lab wiring on the real composer (composer.step), beside Send.
   // The kit does not own a second reveal controller or render a second chat implementation.
   const categories = [...new Set(prompts.map((p) => p.category).filter(Boolean))];
@@ -204,18 +210,19 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
     <main className="console-view" id="main" data-testid="console-view">
       <ConsoleIntro intro={intro} />
       <section className="console-diagram console-card" aria-label="Request flow">
-        <h2 className="console-label">How your agent works</h2>
+        <ConsoleStepStrip ref={stepsSwitch} shown={evidenceUnavailable ? [] : shown.filter(Boolean)} hops={evidenceHops} live={run?.live} labId={labId} runKey={run?.runKey} mode={run?.mode} onSelect={select} resetRef={stepsReset}>
         {!!hops.length && !evidenceUnavailable && (() => { const p = runProgress({ hops, shown, decision: run?.decision }); const expectedRefusal = p.outcome === "PERMIT" && refusal; return <>
           <p className={`console-progress console-progress--${p.state}`} role="status" data-testid="console-progress-status" data-state={p.state} data-outcome={p.outcome}><strong>Overall run: {p.state === "running" ? "In progress" : p.stateLabel}</strong><span>{p.status}</span><span className="sr-only">{p.accessible}</span></p>
-          {refusal && <p className="console-refusal" role="status" data-testid="console-refusal" data-expected={expectedRefusal ? "true" : undefined}><strong>{expectedRefusal ? "One recorded step was refused as expected; see its evidence below" : `Refused at ${refusal.hop.to}`}</strong>: {refusal.reason}</p>}
+          {refusal && <p className="console-refusal" role="status" data-testid="console-refusal" data-expected={expectedRefusal ? "true" : undefined}><strong>{expectedRefusal ? "One recorded step was refused as expected; see its evidence below" : `Refused at ${refusal.actor}`}</strong>: {refusal.reason}</p>}
         </>; })()}
         <div className="console-diagram__canvas" data-testid="console-diagram-canvas" data-empty={!hops.length ? "true" : undefined} data-compact-idle={compactIdle ? "true" : undefined} data-max-zoom={diagram.maxZoom} style={{ height: diagramHeight }}>
-          {hasDiagram && !evidenceUnavailable ? <TopologyView hops={hops} shown={shown} selected={run?.selected} onSelect={select} graph={graph} JsonView={run?.JsonView} runKey={run?.runKey} futureEdges fitRoutes poppyFlow={poppyFlow} explain={intro?.node} /> : evidenceUnavailable ? evidenceState("Reading the run’s evidence. The request flow will appear when it is ready.") : null}
+          {hasDiagram && !evidenceUnavailable ? <TopologyView hops={hops} shown={shown} selected={run?.selected} onSelect={select} graph={graph} JsonView={run?.JsonView} runKey={run?.runKey} futureEdges fitRoutes poppyFlow={poppyFlow} explain={intro?.node} stepsSwitchRef={stepsSwitch} /> : evidenceUnavailable ? evidenceState("Reading the run’s evidence. The request flow will appear when it is ready.") : null}
           {!hops.length && !evidenceUnavailable && <p className="console-empty" data-testid="console-empty-run">Ask the agent a question. Only the steps the run actually reports will appear here.</p>}
         </div>
         {compactIdle
           ? <div className="console-diagram__resize" aria-hidden="true"><span aria-hidden="true" /></div>
           : <div className="console-diagram__resize" role="separator" tabIndex={0} aria-label="Diagram height" aria-orientation="horizontal" aria-valuemin={160} aria-valuemax={720} aria-valuenow={diagramHeight} aria-valuetext={`${diagramHeight} pixel diagram height`} title="Drag or use arrow keys to resize the diagram" onKeyDown={diagram.onKeyDown} onPointerDown={diagram.onPointerDown}><span aria-hidden="true" /></div>}
+        </ConsoleStepStrip>
       </section>
       <section className="console-grid console-card" ref={sizing.grid} style={sizing.wide ? { gridTemplateColumns: sizing.template, "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px` } : { "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px` }} data-seven-tracks={sizing.wide ? "" : undefined} aria-label="Agent run console">
         <section className="console-prompts console-side" aria-label="Preset prompts">

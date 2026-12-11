@@ -118,7 +118,7 @@ export function inOutPoint(box, handle) {
 // depend on the walkthrough step, so a label never jumps while it plays.
 
 const T = [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.18, 0.82, 0.1, 0.9];   // along the arrow, middle first
-const SIDE_STEPS = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5];                  // sideways, in label heights; a label drifts at most 5 heights from its arrow
+const SIDE_STEPS = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8]; // sideways, in label heights; try farther corridors before allowing any overlap
 const MAX_W = 224;                                                          // a longer label wraps (the stylesheet caps the width the same)
 const PAD_X = 7; const PAD_Y = 3;
 
@@ -160,20 +160,25 @@ export function labelSize(text, fontPx) {
 
 const hits = (a, b, m) => a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m;
 const area = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
-const CLEAR = 4;                                           // px of air kept between a label and a box
+const CLEAR = 4;                                           // the non-Console kit's spacing; Console supplies 12px
 
 /**
- * @param edges  [{ id, text, from: [x, y, position], to: [x, y, position], prefer, size, sag? }] in drawing order; `prefer` is a sideways
+ * @param edges  [{ id, text, from: [x, y, position], to: [x, y, position], prefer, size, sag?, selfLoop?, loopBox? }] in drawing order; `prefer` is a sideways
  *               offset in px to try first; `size` is the label's measured { w, h } once the browser has drawn it (until then it is
  *               estimated from the text)
  * @param boxes  [{ x, y, w, h }] every box on the canvas
  * @param fontPx the label font size (bigger in presenter mode)
  * @returns Map id -> { x, y, w, h } centre and size; an arrow with no text gets no label
  */
-export function placeLabels({ edges, boxes, fontPx = 11 }) {
+export const labelHasBoxClearance = (placed, boxes, clearance = CLEAR) => [...placed.values()].every((at) => {
+  const r = { x: at.x - at.w / 2 - clearance, y: at.y - at.h / 2 - clearance, w: at.w + 2 * clearance, h: at.h + 2 * clearance };
+  return boxes.every((box) => !area(r, box));
+});
+
+export function placeLabels({ edges, boxes, fontPx = 11, clearance = CLEAR }) {
   const placed = []; const out = new Map();
   for (const e of edges) {
-    if (!e.text) continue;
+    if (!e.text && !e.pendingPlaceholder) continue;
     const { w, h } = e.size?.w > 0 && e.size?.h > 0 ? e.size : labelSize(e.text, fontPx);
     const curve = curveOf(e.from, e.to, e.sag);
     const step = h + 4;
@@ -183,12 +188,35 @@ export function placeLabels({ edges, boxes, fontPx = 11 }) {
       for (const t of T) {
         const [px, py] = pointAt(curve, t);
         const r = { x: px - w / 2, y: py + side - h / 2, w, h };
-        const padded = { x: r.x - CLEAR, y: r.y - CLEAR, w: w + 2 * CLEAR, h: h + 2 * CLEAR };
+        const padded = { x: r.x - clearance, y: r.y - clearance, w: w + 2 * clearance, h: h + 2 * clearance };
         const onBox = boxes.reduce((sum, b) => sum + area(padded, b), 0) / (padded.w * padded.h);   // share of the label (with its air) on a box
-        const onLabel = placed.filter((q) => hits(r, q, 3)).length;
+        // `padded` already owns this label's clearance. Adding `clearance` a second time
+        // forced caption pairs 24px apart instead of the requested 12px.
+        const onLabel = placed.filter((q) => hits(padded, q, 0)).length;
         const score = onBox * 8 + onLabel * 5 + Math.abs(side) / step * 0.3 + Math.abs(t - 0.5);
         if (score < bestScore) { best = r; bestScore = score; }
         if (!onBox && !onLabel) { best = r; break search; }
+      }
+    }
+    // A self-loop's caption may use a clear corridor beside its actor when the
+    // vertical side-steps are occupied by neighbouring calls. It retains the
+    // loop and T: this is a caption placement, not a change to actor geometry.
+    if (e.selfLoop) {
+      const selfBox = boxes.find((box) => e.from[0] >= box.x && e.from[0] <= box.x + box.w && e.from[1] >= box.y && e.from[1] <= box.y + box.h);
+      const [left, right] = [selfBox.x - w - clearance, selfBox.x + selfBox.w + clearance];
+      const ys = [selfBox.y - h - clearance, selfBox.y + selfBox.h + clearance, ...T.map((t) => pointAt(curve, t)[1] - h / 2)];
+      for (const dx of [right, left]) {
+        let sideBest = Infinity; let sideCandidate = null;
+        for (const y of ys) for (const extra of [0, w / 2, w, w * 1.5]) {
+          const r = { x: dx + Math.sign(dx) * extra, y, w, h };
+          const padded = { x: r.x - clearance, y: r.y - clearance, w: w + 2 * clearance, h: h + 2 * clearance };
+          const onBox = boxes.reduce((sum, b) => sum + area(padded, b), 0) / (padded.w * padded.h);
+          const onLabel = placed.filter((q) => hits(padded, q, 0)).length;
+          if (onBox || onLabel) continue;
+          const score = extra + Math.abs(y + h / 2 - (selfBox.y - h - clearance)) * 0.01;
+          if (score < sideBest) { sideCandidate = r; sideBest = score; }
+        }
+        if (sideCandidate) { best = sideCandidate; break; }
       }
     }
     placed.push(best);

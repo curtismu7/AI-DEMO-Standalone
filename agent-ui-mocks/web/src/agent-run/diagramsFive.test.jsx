@@ -89,7 +89,7 @@ describe("Topology", () => {
     expect(pos()).toEqual(before);
   });
 
-  it("reflows only after a measured supplied phone fit fails, preserving edge identity and explicit Reset", async () => {
+  it("reports an honest readable fallback after a supplied phone fit fails, preserving edge identity and explicit Reset", async () => {
     phoneViewport = true;
     class MeasuredResize { constructor(callback) { this.callback = callback; } observe(element) { this.callback([{ target: element, contentRect: { width: 313, height: 360 } }]); } unobserve() {} disconnect() {} }
     vi.stubGlobal("ResizeObserver", MeasuredResize);
@@ -99,7 +99,7 @@ describe("Topology", () => {
       if (node) {
         const actor = node.getAttribute("data-id");
         const p = rf.last?.nodes.find((n) => n.id === actor)?.position || { x: 0, y: 0 };
-        const rect = { left: rf.viewport.x + p.x * rf.viewport.zoom, top: rf.viewport.y + p.y * rf.viewport.zoom, width: 150 * rf.viewport.zoom, height: 87 * rf.viewport.zoom };
+        const rect = { left: rf.viewport.x + p.x * rf.viewport.zoom, top: rf.viewport.y + p.y * rf.viewport.zoom, width: 190 * rf.viewport.zoom, height: 70 * rf.viewport.zoom };
         return { ...rect, x: rect.left, y: rect.top, right: rect.left + rect.width, bottom: rect.top + rect.height, toJSON() {} };
       }
       return { left: 0, top: 0, x: 0, y: 0, width: 0, height: 0, right: 0, bottom: 0, toJSON() {} };
@@ -109,29 +109,35 @@ describe("Topology", () => {
     const widths = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
     const heights = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight");
     const computedStyle = window.getComputedStyle;
-    // This fixture asserts a successful readable reflow, so its simulated names meet the 13px contract.
+    // Two 190px actors on 200px centres span 390px. Even at the 13/14 text
+    // floor they cannot fit this 313px canvas, so success must not be claimed.
+    // The settlement nevertheless keeps the measured, readable reflow geometry.
     vi.spyOn(window, "getComputedStyle").mockImplementation(function (...args) { const style = computedStyle.apply(this, args); if (!args[0]?.classList.contains("tp-node__name")) return style; return new Proxy(style, { get(target, property) { return property === "fontSize" ? "14px" : target[property]; } }); });
     const wide = [{ id: "app", x: 0, y: 220 }, { id: "as1", x: 520, y: 0 }, { id: "as2", x: 520, y: 440 }, { id: "mcp", x: 1040, y: 440 }];
     const graph = { nodes: wide, edges: [{ id: "request", source: "app", target: "as1", label: "Password grant", sourceHandle: "s-l", targetHandle: "t-r", sag: 77 }] };
     const onSelect = vi.fn();
     const shown = [];
     const rendered = render(<TopologyView graph={graph} hops={[]} shown={shown} futureEdges fitRoutes runKey="phone-supplied" onSelect={onSelect} />);
-    await waitFor(() => expect(pos()).toEqual({ app: { x: 0, y: 0 }, as1: { x: 163, y: 0 }, as2: { x: 163, y: 108 }, mcp: { x: 0, y: 108 } }));
-    await waitFor(() => expect(document.querySelector(".tp-canvas")?.dataset.fit).toBe("true"));
+    await waitFor(() => expect(pos()).toEqual({ app: { x: 0, y: 0 }, as1: { x: 200, y: 0 }, as2: { x: 200, y: 108 }, mcp: { x: 0, y: 108 } }));
+    await waitFor(() => expect(document.querySelector(".tp-canvas")?.dataset.fit).toBe("false"));
+    expect(rf.viewport.zoom).toBeGreaterThanOrEqual(13 / 14);
     expect(rf.last.edges.map((edge) => edge.id)).toEqual(["request"]);
     expect(rf.last.edges[0]).toMatchObject({ sourceHandle: "s-l", targetHandle: "t-r", data: { sag: 77 } });
-    expect(document.querySelectorAll(".dk-label")).toHaveLength(0); // no revelation from supplied labels
+    expect([...document.querySelectorAll(".dk-label")].every((label) => label.hidden && !label.textContent)).toBe(true); // no revelation from supplied labels
     const recorded = { n: 1, from: "app", to: "as1", verdict: "ok", title: "Recorded password grant" };
     const revealed = <TopologyView graph={graph} hops={[recorded]} shown={[recorded]} futureEdges fitRoutes runKey="phone-supplied" onSelect={onSelect} />;
     const pending = <TopologyView graph={graph} hops={[recorded]} shown={[]} futureEdges fitRoutes runKey="phone-supplied" onSelect={onSelect} />;
     rendered.rerender(pending);
     expect(rf.last.edges.map((edge) => edge.id)).toEqual(["request"]);
     expect(rf.last.edges[0]).toMatchObject({ sourceHandle: "s-l", targetHandle: "t-r", data: { sag: 77 }, className: expect.stringMatching(/tp-edge--future/) });
-    await waitFor(() => expect(screen.queryByTestId("dk-label-request")).toHaveTextContent("Password grant"));
-    fireEvent.click(screen.getByTestId("dk-label-request"));
+    await waitFor(() => expect(screen.getByTestId("dk-label-request")).toHaveTextContent(""));
+    expect(screen.getByTestId("dk-label-request")).not.toBeVisible();
+    expect(screen.queryByText("Password grant")).toBeNull();
     expect(onSelect).not.toHaveBeenCalled();
     rendered.rerender(revealed);
-    fireEvent.click(await rendered.findByText("Password grant"));
+    const suppliedCaption = await rendered.findByText("Password grant", { exact: false });
+    expect(suppliedCaption).toHaveTextContent("Password grant · step 1");
+    fireEvent.click(suppliedCaption);
     expect(onSelect).toHaveBeenCalledWith(1);
     const passport = rendered.getByRole("button", { name: "app: show details" });
     fireEvent.click(passport);
@@ -143,7 +149,16 @@ describe("Topology", () => {
     act(() => { rf.last.onNodesChange([{ type: "position", id: "app", dragging: true, position: { x: 8, y: 10 } }]); });
     fireEvent.click(rendered.getByRole("button", { name: "Reset positions" }));
     expect(pos().app).toEqual({ x: 0, y: 0 });
+    // Reset coordinates, never a false claim that the original supplied layout fitted.
+    await waitFor(() => expect(document.querySelector(".tp-canvas")?.dataset.fit).toBe("false"));
     expect(rf.last.edges.map((edge) => edge.id)).toEqual(["request"]);
+    cleanup();
+    const unrelatedDifferent = { n: 2, from: "as2", to: "as1", title: "Another answer", verdict: "ok" };
+    const unrelatedShown = render(<TopologyView graph={graph} hops={[unrelatedDifferent]} shown={[unrelatedDifferent]} futureEdges fitRoutes runKey="already-shown" onSelect={onSelect} />);
+    const unrelatedPlaceholder = screen.getByTestId("dk-label-request");
+    expect(unrelatedPlaceholder).toHaveTextContent("");
+    expect(unrelatedPlaceholder).toHaveAttribute("data-label-placeholder", "true");
+    fireEvent.click(unrelatedPlaceholder);
     cleanup();
     const idless = { ...graph, edges: [
       { source: "app", target: "as1", label: "Password grant" },
@@ -164,6 +179,7 @@ describe("Topology", () => {
     fireEvent.click(screen.getByTestId("dk-label-hdefault-1"));
     expect(onSelect).toHaveBeenCalledWith(2);
     cleanup();
+    onSelect.mockClear();
     const suppliedFive = { nodes: ["app", "as1", "as2", "mcp"].map((id) => ({ id })), edges: [
       { source: "app", target: "as1", label: "Password grant" },
       { source: "app", target: "as1", label: "Token exchange" },
@@ -171,18 +187,25 @@ describe("Topology", () => {
       { source: "as2", target: "app", label: "Access token" },
       { source: "app", target: "mcp", label: "Resource request" },
     ] };
-    const reversed = { n: 1, from: "as2", to: "as1", title: "Introspection response", verdict: "ok" };
+    const reversed = { n: 1, from: "as2", to: "as1", kind: "request", title: "Record the resource", verdict: "ok" };
     const joined = render(<TopologyView graph={suppliedFive} hops={[reversed]} shown={[]} futureEdges fitRoutes runKey="reversed-supplied" onSelect={onSelect} />);
     expect(rf.last.edges.map((edge) => edge.id)).toEqual(["hdefault-0", "hdefault-1", "hdefault-2", "hdefault-3", "hdefault-4"]);
     expect(joined.container.querySelector(".tp-canvas")).toHaveAttribute("data-evidence-routes", "h1");
     expect(screen.queryByTestId("dk-label-h1")).toBeNull();
     joined.rerender(<TopologyView graph={suppliedFive} hops={[reversed]} shown={[reversed]} futureEdges fitRoutes runKey="reversed-supplied" onSelect={onSelect} />);
     expect(rf.last.edges.map((edge) => edge.id)).toEqual(["hdefault-0", "hdefault-1", "hdefault-2", "hdefault-3", "hdefault-4", "h1"]);
-    expect(screen.getByTestId("dk-label-hdefault-3")).toHaveTextContent("Access token");
-    fireEvent.click(screen.getByTestId("dk-label-hdefault-2"));
-    expect(onSelect).toHaveBeenCalledTimes(1);
+    // Revealing an unrelated evidence hop does not disclose supplied planned routes.
+    // Their hidden placeholders retain geometry but cannot select invented evidence.
+    for (const id of ["hdefault-2", "hdefault-3"]) {
+      expect(screen.getByTestId(`dk-label-${id}`)).toHaveTextContent("");
+      expect(screen.getByTestId(`dk-label-${id}`)).toHaveAttribute("data-label-placeholder", "true");
+      expect(screen.getByTestId(`dk-label-${id}`)).not.toBeVisible();
+    }
+    fireEvent.click(screen.getByTestId("dk-label-hdefault-2"), { bubbles: true });
+    expect(onSelect).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId("dk-label-h1"));
     expect(onSelect).toHaveBeenCalledWith(1);
+    expect(onSelect).toHaveBeenCalledTimes(1);
     cleanup();
     phoneViewport = false;
     const small = graph.nodes.map((node) => ({ ...node, x: node.x / 10, y: node.y / 10 }));
