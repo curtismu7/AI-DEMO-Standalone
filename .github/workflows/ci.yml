@@ -18,6 +18,9 @@ jobs:
           node-version: 26
       - name: Shell scripts parse
         run: for f in scripts/*.sh; do bash -n "$f"; done
+      - name: Install native-test mock renderer dependencies
+        working-directory: agent-ui-mocks/web
+        run: npm ci
       - name: Test
         run: node --test test/*.test.mjs scripts/*.test.mjs
 

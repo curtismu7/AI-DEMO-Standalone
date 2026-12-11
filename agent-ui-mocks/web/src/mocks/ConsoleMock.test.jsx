@@ -2,6 +2,13 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import ConsoleMock from "./ConsoleMock.jsx";
 
+const observedReset = vi.hoisted(() => ({ events: [] }));
+
+vi.mock("../agent-run/Beat.jsx", async (importOriginal) => {
+  const { default: Beat } = await importOriginal();
+  return { default: (props) => <Beat {...props} onDeny={() => { observedReset.events.push("deny"); return props.onDeny(); }} /> };
+});
+
 // A deterministic recording adapter at useRun's public boundary: the shared reveal controller's
 // timing is covered by its own tests. These cases exercise the complete ConsoleMock composer and
 // ConsoleViews while the recorded run is busy, completed, reused, switched and remounted.
@@ -24,7 +31,7 @@ vi.mock("./useRun.js", async () => {
         done: run.hops.length > 0 && shown.length === run.hops.length,
         held: false, selected, setSelected, last: shown.at(-1) || null,
         start: (hops) => { setSelected(null); setRun((old) => ({ hops, key: old.key + 1 })); },
-        reset: () => { setSelected(null); setRun((old) => ({ hops: [], key: old.key + 1 })); },
+        reset: () => { observedReset.events.push("reset"); setSelected(null); setRun((old) => ({ hops: [], key: old.key + 1 })); },
         replay: vi.fn(), stepForward: vi.fn(),
       };
     },
@@ -36,7 +43,7 @@ const sent = () => screen.queryAllByText("Show Alex's account balance", { select
 
 describe("recorded Console request wiring", () => {
   // A picked prompt types itself unless reduced motion is asked for; these tests read an instant fill (the kit's chatControls tests the typing).
-  beforeEach(() => { sessionStorage.clear(); localStorage.clear(); vi.stubGlobal("matchMedia", (query) => ({ matches: /reduced-motion/.test(query), media: query, addEventListener() {}, removeEventListener() {} })); });
+  beforeEach(() => { observedReset.events = []; sessionStorage.clear(); localStorage.clear(); vi.stubGlobal("matchMedia", (query) => ({ matches: /reduced-motion/.test(query), media: query, addEventListener() {}, removeEventListener() {} })); });
   afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
   test.each(["mock", "real"])("%s: one visible preset fill precedes each available send, including busy bursts, switching and remount", async (mode) => {
@@ -146,6 +153,7 @@ describe("recorded Console request wiring", () => {
     }
   });
 
+  // The real useRun/useRevealedHops final-hold integration is in finalHold.test.jsx.
   test.each(["approve", "deny"])("a recorded %s releases the hold, keeps its receipt and restores Send", async (decision) => {
     render(<ConsoleMock />);
     fireEvent.click(screen.getByTestId(`beat-${decision}`));
@@ -163,6 +171,26 @@ describe("recorded Console request wiring", () => {
     fireEvent.click(screen.getByTestId("reset"));
     expect(screen.queryByTestId("mock-beat-receipt")).toBeNull();
     expect(preset()).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("the external shell uses the Console coordinator before the single recorded reset", async () => {
+    render(<ConsoleMock externalHeader />);
+    const fallback = vi.fn();
+    window.addEventListener("lab:top-menu-reset", fallback, { once: true });
+    try {
+      fireEvent.click(screen.getByTestId("beat-approve"));
+      fireEvent.click(preset());
+      await waitFor(() => expect(sent()).toHaveLength(1));
+      fireEvent.click(screen.getByTestId("extra-view-switch"));
+      fireEvent.click(screen.getByTestId("reset"));
+      await waitFor(() => expect(sent()).toHaveLength(0));
+      expect(observedReset.events).toEqual(["reset"]);
+      expect(screen.queryByTestId("beat")).toBeNull();
+      expect(screen.getByTestId("conversation")).toHaveTextContent(/Pick a preset/);
+      // The coordinator returns false: only its Start-over CustomEvent, no second plain fallback Event.
+      expect(fallback).toHaveBeenCalledOnce();
+      expect(fallback.mock.calls[0][0]).toBeInstanceOf(CustomEvent);
+    } finally { window.removeEventListener("lab:top-menu-reset", fallback); }
   });
 
   test("Chapter controls use the supported panel without dispatching a chat turn", () => {
