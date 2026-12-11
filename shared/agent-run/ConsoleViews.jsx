@@ -126,11 +126,21 @@ function ConsoleIntro({ intro }) {
   const { title: headingTitle = "Agent Console", summary = "Ask the agent a question, then inspect the recorded requests, responses and tokens." } = intro || {};
   const steps = Array.from({ length: 4 }, (_, i) => intro?.steps?.[i] || DEFAULT_STEPS[i]);
   const apis = intro?.apis?.length ? intro.apis : [{ term: "The run’s API calls", description: "Choose a preset or send a message. The Activity panel shows the actual request and response for each recorded step; no example host is invented for this lab." }];
+  const guidance=<>
+    <ol className="console-journey" aria-label="How the agent works">{steps.map(({ label, text }, i) => <li key={`${label}:${i}`}><strong>{label}</strong><span>{text}</span></li>)}</ol>
+    <dl>{apis.map(({ term, description, example }) => <div key={term}><dt>{term}</dt><dd>{description}{example && <span className="console-api-guide__call"><span className="console-api-guide__label">Example API call</span><code className="console-api-guide__example">{example}</code></span>}</dd></div>)}</dl>
+  </>;
+  if(intro?.promiseHeader) {
+    return <header className="console-intro console-intro--promise" data-promise-header="true">
+      <div className="console-intro__head"><h1 className="console-title" data-testid="console-heading">{typeof headingTitle === "string" ? <span>{headingTitle}</span> : headingTitle}</h1><div className="console-promise-actions">{intro?.help && <a className="console-help" href={intro.help.href}>{intro.help.label}</a>}</div></div>
+      <p className="console-summary">{summary}</p>
+      <details className="console-api-guide"><summary>Understand the APIs</summary>{guidance}</details>
+    </header>;
+  }
   return <header className="console-intro">
     <div className="console-intro__head"><h1 className="console-title" data-testid="console-heading">{typeof headingTitle === "string" ? <span>{headingTitle}</span> : headingTitle}</h1>{intro?.help && <a className="console-help" href={intro.help.href}>{intro.help.label}</a>}</div>
     <p className="console-summary">{summary}</p>
-    <ol className="console-journey" aria-label="How the agent works">{steps.map(({ label, text }, i) => <li key={`${label}:${i}`}><strong>{label}</strong><span>{text}</span></li>)}</ol>
-    <details className="console-api-guide"><summary>Understand the APIs</summary><dl>{apis.map(({ term, description, example }) => <div key={term}><dt>{term}</dt><dd>{description}{example && <span className="console-api-guide__call"><span className="console-api-guide__label">Example API call</span><code className="console-api-guide__example">{example}</code></span>}</dd></div>)}</dl></details>
+    <details className="console-api-guide"><summary>Understand the APIs</summary>{guidance}</details>
   </header>;
 }
 
