@@ -15,7 +15,7 @@ const nodeTypes = { flow: (props) => <Box {...props} type="flow" /> };
 
 // A hidden/inline/full-screen transition changes the canvas box, not the run or the visitor's arrangement.
 // React Flow sizes the pane, while this refits only its viewport after the new dimensions are observable.
-export const useContainerFit = (fitView) => {
+export const useContainerFit = (fitView, { initialFit = true } = {}) => {
   const root = useRef(null);
   const fitNow = useRef(fitView);
   fitNow.current = fitView;
@@ -30,7 +30,7 @@ export const useContainerFit = (fitView) => {
       const nextWidth = entry.contentRect.width, nextHeight = entry.contentRect.height;
       // An actor-only supplied graph has no route effect to trigger its first fit.
       // Fit the first measured canvas too, then retain the change-only behavior.
-      if (width === undefined || width !== nextWidth || height !== nextHeight) fit();
+      if ((initialFit || width !== undefined) && (width !== nextWidth || height !== nextHeight)) fit();
       width = nextWidth; height = nextHeight;
     });
     observer.observe(node);
