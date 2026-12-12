@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { buildAutoStory, choosePrompts, runOutcome, decidingHop, chapters, expandInPlace, applyOverrides, toApi, FORMAT } from './autoScript.js';
 import { PHRASES, HOP_FIELDS, KIND_CLASS, NAMES, OUTCOME_VERDICT, fieldsIn, phraseFor, nameOf, systemOf } from './storyPhrases.js';
-import { createAutoHost, resolveTarget, firstSentence, clearOfBar } from './autoHost.js';
+import { createAutoHost, resolveTarget, firstSentence, clearOfBar, RUN_TIMEOUT_REASON } from './autoHost.js';
 import { parseOverrides, CaptionsError } from './captions.js';
 import { unreadable } from './hold.js';
 import { createStory } from './engine.js';
@@ -301,6 +301,84 @@ test('autoHost: refreshing a held run keeps the hold step whose action is pendin
   p.s.held = false; made.update();
   assert.equal(hold.target(), null, 'an already-completed hold without its Beat or answer is skipped');
   assert.deepEqual(p.calls.answerHold, [true]);
+});
+
+test('the new terminal reply after this prompt reached its hold completes the run, even while the reveal adapter still reports held', async () => {
+  const p = page('details');
+  const made = createAutoHost({ api: () => p.api, site: SITE, prompts: [PROMPTS[2]], root: p.root, isVisible: () => true });
+  made.host.prefill({ prompt: { text: PROMPTS[2].text }, ask: 0 });
+  p.s.hops = HELD_RUN; p.s.held = true; made.update();
+  const waiting = made.host.waitForRun(made.host.mark(), 30);
+  const before = p.root.querySelectorAll('[data-testid="turn-answer"]');
+  const all = p.root.querySelectorAll;
+  const approved = { name: 'approved-reply', tagName: 'DIV', textContent: 'Approved — the transfer went through.', getBoundingClientRect: () => ({ bottom: 64 }) };
+  const isAnswer = (css) => css.split(',').some((s) => /data-testid="turn-answer(?:-text)?"/.test(s));
+  p.root.querySelectorAll = (css) => [...all(css), ...(isAnswer(css) ? [approved] : [])];
+  assert.deepEqual(before, p.root.querySelectorAll('[data-testid="turn-answer"]').slice(0, -1), 'the old answer stays ineligible');
+  // This lab's retry has returned a terminal run and shown its answer, but the
+  // reveal still holds its old cursor. Observing that answer must finish the run.
+  p.s.hops = HELD_RUN.map((h) => h.verdict === 'held' ? { ...h, verdict: 'ok' } : h);
+  made.update();
+  assert.deepEqual(await waiting, { ok: true });
+  assert.deepEqual(await waiting, { ok: true });
+  assert.equal(made.state().ends, 0, 'completion belongs to this waiter; the adapter has no extra busy/end event to count');
+  made.update();
+  assert.equal(made.state().ends, 0, 'a new marker created after the reply cannot count a fresh run');
+  const next = made.host.waitForRun(made.host.mark(), 30);
+  assert.deepEqual(await next, { ok: false, reason: RUN_TIMEOUT_REASON }, 'that answer is a baseline for the next marker, never reused');
+  assert.deepEqual(p.calls.answerHold, [], 'no approval was fabricated');
+  assert.deepEqual(p.calls.sendPrompt, [], 'no second request was emitted');
+});
+
+test('the answer after an accepted hold is shown by the real engine, not skipped behind a resolved wait', async () => {
+  const p = page('site');
+  const original = p.root.querySelectorAll;
+  let beatPresent = true; let terminal = false; let resolving = false;
+  const approved = { name: 'approved-reply', tagName: 'DIV', textContent: 'Approved — the transfer went through.', getBoundingClientRect: () => ({ bottom: 64 }) };
+  p.root.querySelectorAll = (css) => css.split(',').map((selector) => selector.trim()).flatMap((selector) => {
+    if (selector === '[data-testid="turn-answer"]' || selector === '[data-testid="turn-answer-text"]') return resolving ? [approved] : [];
+    if (selector === '[data-testid="beat"]') return beatPresent && !terminal ? [{ name: 'approval-beat', tagName: 'DIV', getBoundingClientRect: () => ({ bottom: 64 }) }] : [];
+    return original(selector);
+  });
+  const made = createAutoHost({ api: () => p.api, site: SITE, prompts: [PROMPTS[2]], root: p.root, isVisible: () => true });
+  const story = createStory({ steps: made.steps, captions: made.doc, overlay: fakeOverlay([]), host: made.host, waitTimeoutMs: 100 });
+  made.attach(story);
+  await story.start();
+  for (const expected of ['opening', 'assistant', 'ask-1']) { await story.next(); assert.equal(story.state().key, expected); }
+  await made.host.send(made.steps.find((s) => s.key === 'ask-1'));
+  assert.equal(p.calls.clicks, 1, 'the existing Send control is used once');
+  const answering = story.next();
+  // This adapter reports the hold and drops its busy flag in the same render:
+  // the host sees no separate end event for the Story to reuse after approval.
+  p.s.busy = false; p.s.held = true; beatPresent = true; p.s.hops = HELD_RUN; made.update();
+  await answering;
+  assert.equal(story.state().key, 'hold-1');
+  await made.host.send(made.steps.find((s) => s.key === 'hold-1'));
+  assert.deepEqual(p.calls.answerHold, [true], 'one Mock approval, never another prompt');
+  const waiting = story.next();
+  await settle();
+  assert.equal(story.state().status, 'waiting', 'the completed answer cannot use the pre-hold reply');
+  terminal = true; resolving = true;
+  p.s.hops = HELD_RUN.map((h) => h.verdict === 'held' ? { ...h, verdict: 'ok' } : h);
+  made.update();
+  await waiting;
+  assert.equal(story.state().key, 'answer-1', 'the resolved answer remains a visible step');
+  const shown = made.steps.find((s) => s.key === 'answer-1');
+  assert.equal(shown.live().answer, 'Approved — the transfer went through.', 'the live answer is the new approved reply');
+  assert.equal(shown.target(), approved, 'the resolved wait exposes that answer as the target, never skipping it');
+  assert.equal(p.calls.clicks, 1, 'resolving the answer never emits another Send');
+  assert.deepEqual(p.calls.answerHold, [true], 'nor another approval');
+  const next = made.host.waitForRun(made.host.mark(), 30);
+  assert.deepEqual(await next, { ok: false, reason: RUN_TIMEOUT_REASON }, 'the same answer cannot finish the next marker');
+});
+
+test('a pre-existing answer cannot complete a run which never reached its hold', async () => {
+  const p = page('details');
+  const made = createAutoHost({ api: () => p.api, site: SITE, prompts: [PROMPTS[2]], root: p.root, isVisible: () => true });
+  const marker = made.host.mark();
+  const waiting = made.host.waitForRun(marker, 30);
+  assert.deepEqual(await waiting, { ok: false, reason: RUN_TIMEOUT_REASON }, 'busy/held evidence, not an old chat reply, owns completion');
+  assert.equal(made.state().ends, 0);
 });
 
 test('autoHost: an approved hold waiting for its retry never spotlights the previous turn answer', async () => {
