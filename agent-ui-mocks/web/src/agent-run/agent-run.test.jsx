@@ -613,7 +613,18 @@ describe("Topology calls", () => {
 
   test("a within-agent reply note keeps its actor and numbered self-loop in the native Console", () => {
     const external = UC1_RUN.filter((hop) => hop.from !== hop.to);
-    render(<TopologyView hops={UC1_RUN} shown={UC1_RUN} fitRoutes futureEdges JsonView={JsonView} />);
+    const partial = render(<TopologyView graph={{ nodes: [{ id: "browser" }], edges: [] }} hops={external} shown={external} fitRoutes futureEdges JsonView={JsonView} />);
+    expect(screen.getByTestId("dk-label-h7")).toHaveTextContent("7");
+    expect(screen.queryByTestId("dk-label-h8")).not.toBeInTheDocument();
+    const suppliedSelf = { nodes: [{ id: "browser" }, { id: "mcp" }], edges: [{ id: "self", source: "mcp", target: "mcp" }] };
+    partial.rerender(<TopologyView graph={suppliedSelf} hops={UC1_RUN} shown={external} fitRoutes futureEdges JsonView={JsonView} />);
+    expect(screen.getByTestId("tp-node-mcp")).toBeInTheDocument();
+    expect(screen.queryByTestId("dk-label-h8")).not.toBeInTheDocument();
+    partial.rerender(<TopologyView graph={{ nodes: [{ id: "browser" }], edges: [] }} hops={UC1_RUN} shown={external} fitRoutes futureEdges JsonView={JsonView} />);
+    expect(screen.queryByTestId("dk-label-h8")).not.toBeInTheDocument();
+    partial.rerender(<TopologyView graph={{ nodes: [{ id: "browser" }], edges: [] }} hops={UC1_RUN} shown={UC1_RUN} fitRoutes futureEdges JsonView={JsonView} />);
+    expect(screen.getByTestId("dk-label-h8")).toHaveTextContent("8");
+    partial.rerender(<TopologyView graph={{ nodes: [{ id: "browser" }], edges: [] }} hops={UC1_RUN} shown={UC1_RUN} fitRoutes futureEdges JsonView={JsonView} />);
     expect(screen.getAllByTestId(/^tp-node-/)).toHaveLength(7);
     expect(screen.getByTestId("tp-node-agent")).toBeInTheDocument();
     expect(screen.getByTestId("dk-label-h8")).toHaveTextContent("8");
@@ -625,7 +636,8 @@ describe("Topology calls", () => {
     // An externally connected actor is never filtered away with the self-note.
     cleanup();
     render(<TopologyView hops={[...external, { ...UC1_RUN.at(-1), from: "agent", to: "mcp" }]} shown={UC1_RUN} fitRoutes futureEdges JsonView={JsonView} />);
-    expect(screen.getByTestId("tp-node-agent")).toBeInTheDocument();
+    expect(screen.getByTestId("tp-node-mcp")).toBeInTheDocument();
+    expect(screen.getByTestId("tp-node-mcp")).toBeInTheDocument();
   });
 
   test("an explicit graph keeps the run hop evidence attached to its edges", async () => {

@@ -528,17 +528,27 @@ function Canvas({ hops, shown, decision, selected, onSelect, graph, actorAliases
       nodes: cast.map((id) => ({ id, label: actorOf(id, ranReal(aliased, id)).label, group: actorOf(id).lane })),
       edges: aliased.filter((h) => h.from !== h.to && h.verdict !== "skip").map((h) => ({ source: h.from, target: h.to, label: `${h.n}. ${fitRoutes ? diagramCaption(h, shortHopLabels) : h.title}`, hop: h })),
     };
-    return base;
-  }, [graph, cast, hops, aliased, actorAliases, futureEdges, fitRoutes, shortHopLabels]);
+    // An unmatched self-reply actor is evidence, not prepared geometry.
+    // Hide that actor and its edge until its own reveal. Ordinary supplied hops
+    // and actors, and self-policy checks already in the graph, stay unchanged.
+    const pending = base.edges.filter((edge) => edge.evidenceOnly && edge.source === edge.target && edge.hop.kind === "agent-reply" && !seenSet.has(edge.hop.n));
+    if (!pending.length) return base;
+    const hidden = new Set(pending.map((edge) => edge.source));
+    return {
+      ...base,
+      nodes: base.nodes.filter((node) => !hidden.has(node.id) || graph.nodes.some((candidate) => candidate.id === node.id) || base.edges.some((edge) => !pending.includes(edge) && (edge.source === node.id || edge.target === node.id) && (!edge.evidenceOnly || seenSet.has(edge.hop?.n)))),
+      edges: base.edges.filter((edge) => !pending.includes(edge)),
+    };
+  }, [graph, cast, hops, shown, aliased, actorAliases, futureEdges, fitRoutes, shortHopLabels]);
   // A future edge can describe geometry, but its request/response and labels are not evidence until its hop is shown.
-  const passportGraph = futureEdges || graph ? { ...g, edges: g.edges.map((edge) => ({ ...edge, hop: shown.some((s) => s.n === edge.hop?.n) ? edge.hop : null, label: shown.some((s) => s.n === edge.hop?.n) ? edge.label : null })) } : g;
+  const passportGraph = futureEdges || graph ? { ...g, edges: g.edges.map((edge) => ({ ...edge, hop: seenSet.has(edge.hop?.n) ? edge.hop : null, label: seenSet.has(edge.hop?.n) ? edge.label : null })) } : g;
   // Supplied routes stay visible in graph order. A revealed returned hop supplies its
   // original evidence and sender lane while the copied visual record supplies geometry.
   // An unrepresented returned route joins only when revealed, not from hidden future hops.
   // This phase keeps one intact authored supplied route per documented corridor,
   // including its authored caption. Repeated Graph edges are not duplicated as
   // unnumbered aggregates. Appended run-specific refusal evidence stays separate.
-  const suppliedDrawn = graph ? g.edges.filter((edge) => edge.hop && (edge.source === edge.target ? seenSet.has(edge.hop.n) : true) && (futureEdges ? !edge.evidenceOnly || seenSet.has(edge.hop.n) : !edge.pending && (fitRoutes || seenSet.has(edge.hop.n)))).map((edge) => ({
+  const suppliedDrawn = graph ? g.edges.filter((edge) => edge.hop && (edge.source === edge.target ? seenSet.has(edge.hop?.n) : true) && (futureEdges ? !edge.evidenceOnly || seenSet.has(edge.hop?.n) : !edge.pending && (fitRoutes || seenSet.has(edge.hop.n)))).map((edge) => ({
     h: { ...edge.hop, from: edge.source, to: edge.target }, supplied: edge, evidenceHop: edge.evidenceHop ?? (hops.some((hop) => hop.n === edge.hop.n) ? edge.hop : null),
   })) : null;
   const drawnForLayout = futureEdges ? steps.filter((h) => seenSet.has(h.n)) : [];
@@ -723,7 +733,7 @@ function Canvas({ hops, shown, decision, selected, onSelect, graph, actorAliases
     const suppliedPhonePoint = phoneScroll && graph && !poppyFlow ? consoleLabelPoint(positions[edges[k].source], positions[edges[k].target]) : null;
     const phoneLabel = phone && !suppliedPhonePoint ? phoneLabelAt(h, drawEntries.slice(0, k + 1).map((entry) => entry.h), Boolean(graph), poppyFlow, drawPositions) : suppliedPhonePoint;
     const loopLabel = h.from === h.to && shownHops.length && h.n === shownHops[0].n
-      ? { x: (livePositions[h.from]?.x ?? 0) + loopWidth / 2, y: loopY - sag - (phoneScroll ? 15 : loopHeight / 2) - 12 }
+      ? { x: (livePositions[h.from]?.x ?? 0) + loopWidth / 2, y: loopY - sag * 0.75 - 26 }
       : undefined;
     return { id: edges[k].id, hop: h, text, fullText, number, pendingPlaceholder, interactive: !futureEdges || shownHops.length > 0, clearance: fitRoutes ? 12 : undefined, minSize: fitRoutes ? { w: 51.4, h: 26.4 } : undefined, source: edges[k].source, target: edges[k].target, sourceHandle: edges[k].sourceHandle, targetHandle: edges[k].targetHandle, sag, bounds: phoneScroll ? { x: 0, w: 305 } : undefined, active: (!futureEdges || revealedHops.length > 0) && (groupHops || [h]).some((hop) => nowN === hop.n), dim: futureEdges && !revealedHops.length, style: { "--lane": stroke }, at: loopLabel || phoneLabel, prefer: sag ? 0 : i < steps.length ? isReply(steps, i) ? 16 : hasReply(steps, i) ? -16 : 0 : 0 };
   });

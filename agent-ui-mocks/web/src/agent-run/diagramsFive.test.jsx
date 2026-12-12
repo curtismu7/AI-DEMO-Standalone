@@ -63,6 +63,14 @@ beforeEach(() => { clearLayoutCache(); rf.fit.length = 0; rf.last = null; rf.vie
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("Topology", () => {
+  it("keeps a self-reply actor used by another revealed route, before its loop appears", () => {
+    const call = { n: 1, kind: "tools/call", from: "agent", to: "mcp", title: "Tool", verdict: "ok" };
+    const reply = { n: 8, kind: "agent-reply", from: "agent", to: "agent", title: "Answer", verdict: "ok" };
+    render(<TopologyView graph={{ nodes: [{ id: "mcp" }], edges: [] }} hops={[call, reply]} shown={[call]} fitRoutes futureEdges />);
+    expect(screen.getByTestId("tp-node-agent")).toBeInTheDocument();
+    expect(screen.getByTestId("dk-label-h1")).toHaveTextContent("1");
+    expect(screen.queryByTestId("dk-label-h8")).not.toBeInTheDocument();
+  });
   it("loads ELK lazily: no static import in TopologyView or EvidenceColumn", () => {
     const src = (f) => fs.readFileSync(path.join(process.cwd(), "src", "agent-run", f), "utf8");
     expect(src("TopologyView.jsx")).not.toMatch(/^import[^\n]*elkjs/m);

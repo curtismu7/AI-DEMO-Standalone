@@ -61,7 +61,6 @@ export default function useConsoleWidths(labId, { traceCollapsed = false, tokens
   useLayoutEffect(() => {
     const element = grid.current;
     if (!element) return undefined;
-    // Grid tracks live inside the border, not in the border-box rectangle.
     // CSS tracks use the padding box: clientWidth excludes only the symmetric border.
     // The rect alone would charge those two pixels to the evidence tracks at 1024px.
     const measure = () => {
@@ -290,16 +289,14 @@ export function useEvidenceHeight(labId, panel, collapsed, fill = 0, minimum = 2
   const key = `agentRun.console-height:${labId}:${panel}`;
   const stacked = useMediaQuery("(max-width: 900px)");
   const short = useShortScreen();
-  // The diagram/evidence defaults retain their established 1100px threshold; only
-  // the four-column working-row stacking boundary moved to 900px. The resize
-  // handle owns the documented baseline; CSS stretches evidence to fill only
-  // the actual workspace. The explicit 96px placeholder is its own exception.
+  // CSS fills the measured bottom gap while the unsaved control keeps its
+  // baseline. The 1100px compact-default threshold is separate from the stack.
   const compactDefaults = useMediaQuery("(max-width: 1100px)");
-  const initialHeight = minimum < 200 ? minimum : stacked || compactDefaults ? 600 : Math.min(900, Math.max(short ? 300 : 560, fill));
+  const baselineHeight = minimum < 200 ? minimum : stacked || compactDefaults ? 600 : short ? 300 : 560;
   const [saved, setSaved] = useState(() => {
     try { const value = Number(localStorage.getItem(key)); return value >= minimum && value <= 900 ? value : null; } catch { return null; }
   });
-  const height = saved ?? initialHeight;
+  const height = saved ?? baselineHeight;
   // Resize controls report and increment the agreed baseline. A CSS-only workspace
   // fill can be shorter or taller, but must not bias the next ArrowDown step.
   const stopDrag = useRef(() => {});
@@ -313,7 +310,9 @@ export function useEvidenceHeight(labId, panel, collapsed, fill = 0, minimum = 2
   const handle = {
     className: "console-height-resize", role: "separator", tabIndex: collapsed ? -1 : 0,
     "aria-label": `Resize ${panel} height`, "aria-orientation": "horizontal", "aria-disabled": collapsed ? "true" : undefined,
-    "aria-valuemin": minimum, "aria-valuemax": 900, "aria-valuenow": height, "aria-valuetext": `${height} pixel ${panel} height`,
+    "aria-valuemin": minimum,
+    "aria-valuemax": 900,
+    "aria-valuenow": height, "aria-valuetext": `${height} pixel ${panel} height`,
     title: `Drag or use arrow keys to resize ${panel}`, onDoubleClick: () => { if (!collapsed) reset(); },
     onKeyDown: (event) => {
       if (collapsed) return;
@@ -353,8 +352,9 @@ export function useDiagramHeight(labId, { fitContent = false, fitPhoneContent = 
   const [saved, setHeight] = useState(() => {
     try {
       const value = Number(localStorage.getItem(key));
-      // Migrate a positive legacy preference to the floor instead of discarding it.
-      return Number.isFinite(value) && value > 0 && value <= 720 ? Math.max(minimum, value) : null;
+      // A valid legacy 120px choice stays authoritative; new manual sizes keep
+      // the 160px floor. New placeholders still start at their current defaults.
+      return Number.isFinite(value) && value >= 120 && value <= 720 ? value : null;
     } catch { return null; }
   });
   const [measured, setMeasured] = useState(initial);
@@ -362,7 +362,7 @@ export function useDiagramHeight(labId, { fitContent = false, fitPhoneContent = 
   const onMeasure = useCallback((next) => {
     const value = Math.max(phone && !fitPhoneContent ? 200 : minimum, Math.min(720, Math.round(next || (phone && !fitPhoneContent ? 200 : minimum))));
     setMeasured((old) => old === value ? old : value);
-  }, [phone, minimum]);
+  }, [phone, fitPhoneContent, minimum]);
   // A synchronous measurement after a breakpoint change still uses that
   // breakpoint's floor; do not wait for another observer notification.
   const measuredInitial = useRef(initial);
@@ -377,12 +377,12 @@ export function useDiagramHeight(labId, { fitContent = false, fitPhoneContent = 
   const stopDrag = useRef(() => {});
   useEffect(() => { measuredInitial.current = initial; }, [initial]);
   useEffect(() => () => stopDrag.current(), []);
-  const resize = (next) => {
+  const resize = useCallback((next) => {
     const value = next == null ? null : Math.max(minimum, Math.min(720, Math.round(next)));
     setCanonical(false);
     setHeight(value);
     try { value == null ? localStorage.removeItem(key) : localStorage.setItem(key, String(value)); } catch { /* page only */ }
-  };
+  }, [key, minimum]);
   const currentHeight = height ?? (canonical ? responsiveMeasured : fitContent && !(compact && empty) ? Math.max(initial, responsiveMeasured) : initial);
   // A lab Reset removes the override it accepted, never a height chosen while
   // that asynchronous operation was still pending. Only its public success
@@ -409,7 +409,7 @@ export function useDiagramHeight(labId, { fitContent = false, fitPhoneContent = 
       window.removeEventListener("lab:top-menu-reset", start);
       window.removeEventListener("lab:top-menu-reset-succeeded", reset);
     };
-  }, [key, initial, minimum, phone, resizeOnReset]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, initial, minimum, phone, resizeOnReset, resize]);
   const onKeyDown = (event) => {
     // Explicit deletion returns to the responsive baseline, not Reset's floor.
     if (event.key === "Enter" || event.key === "Delete") { event.preventDefault(); resize(null); return; }
@@ -445,15 +445,20 @@ export function useFillHeight(gridRef, active) {
   const [fill, setFill] = useState(0);
   useLayoutEffect(() => {
     if (!active) { setFill(0); return undefined; }
+    const element = gridRef.current;
     const measure = () => {
-      const element = gridRef.current;
-      if (!element || !element.getBoundingClientRect().width) return; // not laid out yet
+      if (!element || !element.getBoundingClientRect().width) return; // not laid out yet; retain the last real measurement
       setFill(Math.max(0, Math.floor(window.innerHeight - (element.getBoundingClientRect().top + window.scrollY) - 44)));
     };
     measure();
     window.addEventListener("resize", measure);
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    // The grid can move because a sibling resized while the body keeps its
+    // existing scroll height (for example diagram +40px, then shell Reset).
+    // Observe that actual offset owner as well as the body's available space.
     observer?.observe(document.body);
+    const diagram = element.previousElementSibling;
+    if (diagram?.classList.contains("console-diagram")) observer?.observe(diagram);
     return () => { window.removeEventListener("resize", measure); observer?.disconnect(); };
   }, [active, gridRef]);
   return fill;
