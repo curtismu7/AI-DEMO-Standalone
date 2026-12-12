@@ -307,6 +307,9 @@ describe("EdgeLabels", () => {
     expect(label("e0")).toHaveAccessibleName("Select diagram connection: first");
     expect(screen.getByRole("button", { name: "Select diagram connection: first" })).toBe(label("e0"));
     cleanup();
+    mount({ onSelect, items: [{ ...items[0], text: "Sign-in", number: undefined }] });
+    expect(label("e0")).toHaveAccessibleName("Select diagram connection: Sign-in");
+    cleanup();
     mount({ onSelect, items: [{ ...items[0], text: "Request · step 7" }] });
     expect(label("e0")).toHaveAccessibleName("Select step 7: Request · step 7");
     cleanup();
