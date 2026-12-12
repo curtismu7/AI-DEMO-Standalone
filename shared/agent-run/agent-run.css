@@ -65,7 +65,7 @@
 @media (min-width: 900px) {
   /* D1: one sticky column. Only its transcript scrolls; the approval, Now line and composer stay in its own dock. */
   .agentcol { position: sticky; top: var(--s-4); max-height: calc(100dvh - 2 * var(--s-4)); }
-  .work[data-agent-place="dock"]:not(.console-view) .agentcol:not(.agentcol--folded):not(.agentcol--floating):not(.agentcol--window) { height: min(760px, calc(100dvh - 2 * var(--s-4))); }
+  .work.agent-run--two-column[data-agent-place="dock"]:not(.console-view) .agentcol:not(.agentcol--folded):not(.agentcol--floating):not(.agentcol--window) { height: min(760px, calc(100dvh - 2 * var(--s-4))); }
   .agentcol__scroll { flex: 1 1 auto; overflow-y: auto; }
   .agentcol__dock:not([data-flow="console"] *) { z-index: 2; display: flex; flex-direction: column; flex: 0 1 auto; flex-basis: auto; }
   .agentcol__dock > :not(.sr-only, .agentcol__jump, .agentcol__beat, .agentcol__panel) { flex: none; }
