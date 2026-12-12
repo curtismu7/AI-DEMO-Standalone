@@ -105,6 +105,16 @@ For Agent + Evidence: measure Agent : Evidence = 1:2 at desktop width with no sa
 
 <URL through the lab-proxy hostname (`https://local.ping-devops.com:8443/<lab>/`) when it exists; the flows to exercise in light and dark, at 1600px and 375px, with realistic data (long names, empty states). Screenshots go in `$TMPDIR`, and you read them yourself.>
 
+### 5a. Reusable Console first-screen prompt
+
+Paste this after the standing-rules line for any lab with an agent Console (owner, 2026-12-09):
+
+```text
+Apply the "Diagram size and layout" rules in docs/specs/2026-12-08-console-then-details.md to your lab's Console. On first load and after Reset, the whole chat prompt box and the Send button must be visible without scrolling at 1600x1000, about 800 high, and 375x812, in light and dark. Make the actor boxes bigger using the full width of the diagram panel, keep the diagram section as short as it can be without clipping, and put the one-line explanation directly under the title, above the four steps. Do not shrink the graph until the text is unreadable, do not hand-edit vendored files (a size change goes into shared/agent-run through its own PR; report BLOCKED: kit if the kit cannot do it), and do not add a second graph or chat.
+
+Use Mock and stubbed Real only. Measure with real browser geometry from scrollY = 0 (no locator-driven scrolling), read the screenshots yourself, and paste the numbers. Have the reviewer read the exact diff, not your summary. Keep the PR open and unmerged; no deployment, live tenant or AI attribution.
+```
+
 ## 6. Stop here and report
 
 Do not merge, create repos, shelf entries, proxy routes, submodules or releases unless this page says so. Report: the PR link(s), test counts, the checks' output, screenshot paths, every `BLOCKED` and `PARKED` item, any credential queued, (section 3) the doors the owner should check with `gw-policy-check.sh`, and the `Real:` line.
