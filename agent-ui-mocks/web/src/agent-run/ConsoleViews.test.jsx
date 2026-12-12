@@ -658,6 +658,16 @@ describe("Console optional props, held runs and neutral actors", () => {
     expect(row.querySelector("details").open).toBe(true);
   });
 
+  test("an expanded Activity disclosure names its actual collapse action", () => {
+    fixture();
+    const row = screen.getByTestId("console-trace-2");
+    fireEvent.click(within(row).getByRole("button", { name: "Expand step 2" }));
+    expect(row.querySelector("details").open).toBe(true);
+    fireEvent.click(within(row).getByRole("button", { name: "Collapse step 2" }));
+    expect(row.querySelector("details").open).toBe(false);
+    expect(within(row).getByRole("button", { name: "Expand step 2" })).toBeTruthy();
+  });
+
   test("generic actors use the registry and a supplied graph keeps its domain wording", () => {
     fixture();
     expect(screen.getByRole("button", { name: "Agent: show details" })).toBeInTheDocument();

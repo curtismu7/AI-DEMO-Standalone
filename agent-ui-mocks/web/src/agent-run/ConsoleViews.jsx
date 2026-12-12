@@ -93,7 +93,7 @@ function TraceEntry({ hop, hops, expanded, onExpand, onPop, JsonView, labId, exp
     <li data-verdict={hop.verdict} data-testid={`console-trace-${hop.n}`}>
       <button type="button" className="console-pop" aria-label={`Pop out step ${hop.n}`} title={explanation} onClick={onPop}>↗<span className="sr-only">Pop out step {hop.n}</span></button>
       <details open={expanded}>
-        <summary role="button" tabIndex={0} aria-label={`Expand step ${hop.n}${explanation ? `: ${explanation}` : ""}`} onClick={(e) => { e.preventDefault(); onExpand(expanded ? null : hop.n); }}><span>{hop.n}. {hop.title}</span>{explanation && <small className="console-trace__why">{explanation}</small>}</summary>
+        <summary role="button" tabIndex={0} aria-expanded={expanded} aria-label={`${expanded ? "Collapse" : "Expand"} step ${hop.n}${explanation ? `: ${explanation}` : ""}`} onClick={(e) => { e.preventDefault(); onExpand(expanded ? null : hop.n); }}><span>{hop.n}. {hop.title}</span>{explanation && <small className="console-trace__why">{explanation}</small>}</summary>
         {expanded && <StepDetailPanel compact="trace" hops={hops} selected={hop.n} onSelect={(n) => onExpand(n)} onClose={() => onExpand(null)} JsonView={JsonView} labId={labId} />}
       </details>
     </li>

@@ -5,6 +5,10 @@
 ## Goal
 A caption placed using estimated dimensions must not invalidate the already-published fit when its real dimensions arrive. Keep the current Console's actor, reveal, refusal, run and evidence behavior.
 
+## Activity disclosure correction (2026-12-12)
+
+An expanded Activity row's established summary button must expose **Collapse step N**, and a collapsed row **Expand step N**; `aria-expanded` must agree. Preserve the existing controlled interaction and evidence. A regression must fail against the former always-Expand label and pass after the correction, without changing pin-only fitting code.
+
 ## Compact introduction and Agent status (owner clarification, 2026-12-11)
 
 The shared Console uses the owner's Option C: title, summary, **Understand the APIs** and **How it works** stay visible; the complete four-step explanation appears only while **How it works** is expanded. Both disclosures work with a keyboard and the API guide may open independently. No instructional content is deleted.
