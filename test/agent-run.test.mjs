@@ -63,7 +63,7 @@ test("desktop Agent : Evidence defaults to 1:2 with a bounded Agent height; phon
   const css = read("agent-run.css");
   assert.match(css, /\.work\s*\{[^}]*--agent-gap:\s*var\(--s-3\)/);
   assert.match(css, /\.agentcol\s*\{[^}]*flex:\s*1\s+1\s+clamp\(380px,\s*30vw,\s*470px\)/, "agent-only keeps its natural growth");
-  assert.match(css, /\.agent-run--two-column\s+>\s+\.agentcol\s*\{[^}]*flex:\s*0\s+1\s+var\(--agent-w,\s*clamp\(320px,\s*calc\(\(100% - var\(--agent-gap, var\(--s-3\)\)\) \/ 3\),\s*760px\)\)/);
+  assert.match(css, /\.agent-run--two-column\s+\.agentcol:not\(\.agentcol--floating\):not\(\.agentcol--window\)\s*\{[^}]*flex:\s*0\s+1\s+var\(--agent-w,\s*clamp\(320px,\s*calc\(\(100% - var\(--agent-gap, var\(--s-3\)\)\) \/ 3\),\s*760px\)\)/);
   assert.match(css, /\.agent-run--two-column:has\(> \.agentcol-note\)\s*\{\s*flex-wrap:\s*wrap;/);
   const height = css.match(/@media \(min-width: 900px\)[\s\S]*?(\.work[^\{]+)\s*\{[^}]*height:\s*min\(760px,\s*calc\(100dvh - 2 \* var\(--s-4\)\)\)/);
   assert.ok(height, "two-column details keeps its bounded Agent height");
