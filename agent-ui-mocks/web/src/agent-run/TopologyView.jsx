@@ -306,7 +306,9 @@ const consoleStroke = (hop, originalFrom) => ["deny", "error"].includes(hop?.ver
 // A supplied diagram has its own edge ids, but its passport still needs the actual run's request/response records.
 export function graphWithRunHops(graph, hops, actorAliases = {}, futureEdges = false) {
   if (!graph) return graph;
-  const steps = hops.filter((h) => h.verdict !== "skip" && (!graph || h.from !== h.to || graph.nodes.some((node) => node.id === (actorAliases[h.from] || h.from))));
+  // An actual self-reply remains numbered evidence, even when the supplied
+  // graph needs its actor added at reveal. Pending routes never attach it early.
+  const steps = hops.filter((h) => h.verdict !== "skip");
   const available = new Set(steps);
   const matchesRoute = (hop, edge) => (actorAliases[hop.from] || hop.from) === edge.source && (actorAliases[hop.to] || hop.to) === edge.target;
   // Reserve a valid explicit h<n> before an anonymous parallel edge can take that hop.
@@ -368,11 +370,9 @@ export function graphWithRunHops(graph, hops, actorAliases = {}, futureEdges = f
 // copy only endpoints/handles; the caller keeps the original returned hop as its evidence.
 const selfLoopRoute = (hop, entries, phoneScroll) => ({ s: "t-loop", t: "t-loop", sag: (phoneScroll ? 30 : 68) + entries.slice(0, -1).filter(({ h }) => h.from === hop.from && h.to === hop.to).length * 40 });
 
-function contentStepRoute(hop, edges, compact, steps, positions, phone, poppyFlow, generated = false) {
-  const supplied = edges.find((edge) => edge.hop?.n === hop.n && edge.source === hop.from && edge.target === hop.to)
-    || edges.find((edge) => edge.id === `h${hop.n}` && edge.source === hop.from && edge.target === hop.to);
-  if (hop.from === hop.to && !supplied?.sourceHandle && !supplied?.targetHandle) return selfLoopRoute(hop, steps.map((h) => ({ h })), phone && !poppyFlow);
-  const actorSize = CONSOLE_BOX;
+function contentStepRoute(hop, edges, compact, steps, positions, phone, poppyFlow, size) {
+  const supplied = edges.find((edge) => edge.hop?.n === hop.n && edge.source === hop.from && edge.target === hop.to);
+  const actorSize = size || (phone ? { width: Object.keys(positions).length > 4 ? 84 : 140, height: 70 } : CONSOLE_BOX);
   // Only Poppy's neutral vertical starter corridors override their supplied mixed
   // handles. All straight, appended and ordinary supplied routes stay untouched.
   const neutral = phone && poppyFlow && String(hop.n).startsWith("default-")
@@ -410,14 +410,8 @@ export function diagramContentHeight(positions = {}, hops = [], edges = [], comp
     ? { top: Number(captionHeight.top) || 0, bottom: Number(captionHeight.bottom) || 0 }
     : { top: 0, bottom: Number(captionHeight) || 0 };
   const heightRoom = Math.max(-captionRoom.top, captionRoom.bottom);
-  const loopBottom = (route, index) => Math.max(positions[steps[index].from]?.y ?? 0, positions[steps[index].to]?.y ?? 0) + 35;
-  const loopTop = (route, index) => Math.max(positions[steps[index].from]?.y ?? 0, positions[steps[index].to]?.y ?? 0) - (route.sag ?? 0) - 50;
-  const topRoute = (route, index) => route.s.startsWith("t-loop") && route.t.startsWith("t-loop") ? [loopTop(route, index)] : route.s.startsWith("b") && route.t.startsWith("b") ? [Math.max(positions[steps[index].from]?.y ?? 0, positions[steps[index].to]?.y ?? 0) + (route.sag ?? 0) + 36] : route.s === route.t && ["l", "r"].includes(route.s) ? [Math.max(positions[steps[index].from]?.y ?? 0, positions[steps[index].to]?.y ?? 0) + 35 + Math.abs(route.sag ?? 0) * 0.65 + 20] : [];
-  const low = Math.max(...points.map((point) => point.y + (point.height ?? (rows[0] === point.y ? 80 : 96))), ...routes.flatMap(topRoute), ...labels.map((rect) => rect.y + rect.h / 2), captionRoom.bottom > 0 ? captionRoom.bottom : -Infinity, 0);
-  // Measured generated routes reserve the number pill on their top detour too;
-  // supplied geometry keeps main's normal 36px baseline.
-  const numberedRoom = size === true ? 55 : 0; // generated numbered labels, never a zoom cap
-  const high = Math.min(...points.map((point) => point.y), ...routes.flatMap((route, index) => route.s.startsWith("t-loop") && route.t.startsWith("t-loop") ? [loopTop(route,index)] : route.s === "t" && route.t === "t" ? [Math.min(positions[steps[index].from]?.y ?? 0, positions[steps[index].to]?.y ?? 0) - (route.sag ?? 0) - (size === true ? 91 : 36)] : route.s === route.t && ["l", "r"].includes(route.s) ? [Math.min(positions[steps[index].from]?.y ?? 0, positions[steps[index].to]?.y ?? 0) + 35 - Math.abs(route.sag ?? 0) * 0.65 - 20] : []), ...labels.map((rect) => rect.y - rect.h / 2), captionRoom.top < 0 ? captionRoom.top : Infinity, 0);
+  const low = Math.max(...points.map((point) => point.y + (point.height ?? (rows[0] === point.y ? 80 : 96))), ...routes.flatMap((route, index) => route.s === "b" && route.t === "b" ? [Math.max(positions[steps[index].from]?.y ?? 0, positions[steps[index].to]?.y ?? 0) + (route.sag ?? 0) + 36] : route.s === route.t && ["l", "r"].includes(route.s) ? [Math.max(positions[steps[index].from]?.y ?? 0, positions[steps[index].to]?.y ?? 0) + 35 + Math.abs(route.sag ?? 0) * 0.65 + 20] : []), ...labels.map((rect) => rect.y + rect.h / 2), captionRoom.bottom > 0 ? captionRoom.bottom : -Infinity, 0);
+  const high = Math.min(...points.map((point) => point.y), ...routes.flatMap((route, index) => route.s === "t" && route.t === "t" ? [Math.min(positions[steps[index].from]?.y ?? 0, positions[steps[index].to]?.y ?? 0) - (route.sag ?? 0) - 36] : route.s === route.t && ["l", "r"].includes(route.s) ? [Math.min(positions[steps[index].from]?.y ?? 0, positions[steps[index].to]?.y ?? 0) + 35 - Math.abs(route.sag ?? 0) * 0.65 - 20] : []), ...labels.map((rect) => rect.y - rect.h / 2), captionRoom.top < 0 ? captionRoom.top : Infinity, 0);
   // Compact maps grow to their actual route bounds, still inside useDiagramHeight's 720px
   // resize ceiling. Other diagrams keep the existing 420px auto-fit cap.
   // A measured phone caption span contributes both its top and bottom. The
@@ -660,7 +654,7 @@ function Canvas({ hops, shown, decision, selected, onSelect, graph, actorAliases
   const commitCaptionPlacement = useCallback((next) => setCaptionPlacement((previous) => previous.size === next.size && [...next].every(([id, at]) => ["x", "y", "w", "h"].every((key) => previous.get(id)?.[key] === at[key])) ? previous : next), []);
   const geometryKey = `${g.nodes.map((node) => node.id).join("\0")}|${JSON.stringify(drawPositions)}|${compact}|${phone}|${contentHops.map((hop) => hop.n).join(",")}`;
   useLayoutEffect(() => {
-    const staticHeight = diagramContentHeight(drawPositions, contentHops, contentEdges, compact, phone, poppyFlow, !graph, captionPlacement);
+    const staticHeight = diagramContentHeight(drawPositions, contentHops, contentEdges, compact, phone, poppyFlow, undefined, captionPlacement);
     const measuredHeight = captionPlacement.size ? Math.max(staticHeight, diagramLabelContentHeight(120, captionPlacement)) : staticHeight;
     onGeometryChange?.(Math.max(staticHeight, measuredHeight));
   }, [geometryKey, captionPlacement, g, onGeometryChange]); // eslint-disable-line react-hooks/exhaustive-deps -- publish actor and revealed-route geometry

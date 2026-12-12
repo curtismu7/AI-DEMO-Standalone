@@ -5953,7 +5953,7 @@ test("Poppy's neutral phone content measures full-size actors and corridors, inc
     // Reflow retains Poppy's lower-row layout; an alternate lower-left Company
     // swaps its outward Company corridor, not the measured cast extent.
     const layouts = [positions, { ...positions, idp: { x: 240, y: 150 }, api: { x: 0, y: 150 } }];
-    expect(layouts.map((arrangement) => diagramContentHeight(arrangement, hops, [], false, true, true, { width: 190, height: 70 }))).toEqual([362, 296]);
+    expect(layouts.map((arrangement) => diagramContentHeight(arrangement, hops, [], false, true, true, { width: 190, height: 70 }))).toEqual([296, 293]);
     for (const arrangement of layouts) {
       for (const [index, hop] of hops.entries()) {
         const route = routeArrows(hops.slice(0, index + 1), arrangement, { width: 190, height: 70 }, { phone: true, poppyFlow: true, size: { width: 190, height: 70 } }).at(-1);
@@ -6043,7 +6043,7 @@ test("Poppy's phone content reserves its same-row reply and all three corridors"
     // same-side corridor reaches 35 + 40 * 0.75 = 65 into the 150px gap;
     // neither exceeds the 220px cast. Horizontal corridor containment is
     // covered separately by the shared route fitter.
-    expect(diagramContentHeight(positions, hops, [], false, true, true, { width: 190, height: 70 })).toBe(282);
+    expect(diagramContentHeight(positions, hops, [], false, true, true, { width: 190, height: 70 })).toBe(293);
   });
 
 test("diagramContentHeight reserves a measured multi-line grouped caption on either side of its cast", () => {

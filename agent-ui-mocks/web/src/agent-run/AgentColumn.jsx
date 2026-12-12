@@ -12,6 +12,7 @@ import { norm, tryNext } from "./tryNext";
 import { BUSY, BeatHost } from "./beatHost";
 import { labKey, readJSON, stepsKey, writeJSON } from "./agentPlacement";
 import { useConsumerView } from "./consumerView";
+import ConsumerStarter from "./ConsumerStarter";
 import { AgentHoldContext, AgentPresetContext, AgentResetContext } from "./AgentSlot";
 import { clearChat } from "./chatResume";
 import { STARTUP_GREETING } from "./startupGreeting";
@@ -35,7 +36,7 @@ import { STARTUP_GREETING } from "./startupGreeting";
 //   picker     { heading, label, groups: [{ label, items: [{ id, text, title?, testId?, onPick }] }] }   "What to type" as a drop-down (owner amendment 2) above
 //              the composer, one <optgroup> per group (e.g. "Runs here" / "Opens its own app"). By default choosing an option calls onPick() (it sends, like a chip click).
 //              Opt-in fillInput: true puts the words in the composer's input, where the visitor sees them land, then submits that form
-//              (owner 2026-12-08: fill and send); add picker.fillOnly: true to keep that draft unsent. Editing or clearing the input first calls the send off, and onPick() is not called. In either mode the select returns to its heading
+//              (owner 2026-12-08: fill and send); add picker.fillOnly: true to keep that draft unsent. Editing or clearing the input, a pointer press or a non-modifier key during typing or the hold calls the send off and preserves the visible draft; the initiating pick does not cancel itself and onPick() is not called. In either mode the select returns to its heading
 //              and the composer gets focus. Locked while the agent works. A prompt already used reads "· tried".
 //   foot       node                                  the lab's own footer (replaces chips), e.g. a "no demo pack yet" note
 //   composer   { kind: "chat", onSubmit(text), running, maxLength, placeholder }          free text + Send (uncontrolled; Enter or Send)
@@ -171,8 +172,9 @@ function Composer({ composer, turns, inputRef, promptRevision, resetRevisionRef,
   const presetRef = useRef(preset);
   presetRef.current = preset;
   const typing = useRef(null);
+  const typingAttempt = useRef(0);
   const typingText = useRef(null);
-  const stopTyping = () => { clearTimeout(typing.current); typing.current = null; };
+  const stopTyping = () => { typingAttempt.current += 1; clearTimeout(typing.current); typing.current = null; };
   const pickActive = useRef(false);
   const pointerCancel = useRef(null);
   const pointerTarget = useRef(null);
@@ -223,7 +225,7 @@ function Composer({ composer, turns, inputRef, promptRevision, resetRevisionRef,
     const key = (event) => {
       cancelledKey.current = null;
       pointerCancel.current?.(); // an aborted pointer gesture must not swallow a later keyboard Send
-      if (!pickActive.current || event.isComposing || event.shiftKey || ["Alt", "Control", "Meta", "Shift", "CapsLock"].includes(event.key)) return;
+      if (!pickActive.current || event.isComposing || ["Alt", "Control", "Meta", "Shift", "CapsLock"].includes(event.key)) return;
       cancelledKey.current = event;
       cancelFill();
       // A cancelling unmodified Enter must not submit the preserved partial draft. A multiline
@@ -232,6 +234,7 @@ function Composer({ composer, turns, inputRef, promptRevision, resetRevisionRef,
       const activation = event.key === " " || event.key === "Enter";
       if (activation && send && form.current?.contains(send)) event.preventDefault(); // no native button click
       if (event.key === "Enter" && /^(INPUT|TEXTAREA)$/.test(event.target.tagName) && form.current?.contains(event.target) && (!event.shiftKey || !composer.multiLine)) event.preventDefault();
+      if (event.key === "Enter" && event.shiftKey && !composer.multiLine) event.preventDefault();
     };
     doc.addEventListener("pointerdown", pointer, true);
     doc.addEventListener("keydown", key, true);
@@ -299,7 +302,8 @@ function Composer({ composer, turns, inputRef, promptRevision, resetRevisionRef,
     // clear is not a visitor edit: retain the request for the refill below.
     pickerCancel.current?.();
     if (resetPendingRef.current && retainResetPreset.current) return undefined;
-    // Any change to this pick cancels its existing timer before arming a new one.    // A visible edit always cancels the picked request, including while Reset is holding it.
+    // Any change to this pick cancels its existing timer before arming a new one.
+    // A visible edit always cancels the picked request, including while Reset is holding it.
     // Otherwise successful Reset would refill the stale preset over the visitor's newer words.
     if (shown !== picked.text) { pickActive.current = false; pickerCancel.current?.(); setPicked(null); preset?.cancel?.(); return undefined; }
     // A cancelled Console request may never re-arm when its run becomes idle again.
@@ -336,9 +340,14 @@ function Composer({ composer, turns, inputRef, promptRevision, resetRevisionRef,
         if (keepDraft || !typesPicks()) { setText(value); setPicked({ text: value, attempt: Symbol() }); return; }
         const step = Math.max(1, Math.ceil(value.length / TYPE_TICKS));
         let typed = 0;
+        const attempt = ++typingAttempt.current;
         const tick = () => {
+          // React may synchronously commit a newer draft in onChange. Stop this
+          // particular fill's later ticks, not somebody else's current timer.
+          if (!pickActive.current || attempt !== typingAttempt.current) return;
           typed = Math.min(value.length, typed + step);
           setText(value.slice(0, typed));
+          if (!pickActive.current || attempt !== typingAttempt.current) return;
           if (typed < value.length) typing.current = setTimeout(tick, TYPE_TICK_MS);
           else { typing.current = null; typingText.current = null; setPicked({ text: value, attempt: Symbol() }); }
         };
@@ -588,7 +597,7 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
   const cv = useConsumerView();
   const consumer = Boolean(cv && cv.consumer);
   const now = consumer ? null : nowProp;
-  const starter = consumer && cv.starter ? cv.starter : labStarter;
+  const starter = consumer && cv.starter?.type === ConsumerStarter ? cloneElement(cv.starter, { onType: cv.onType }) : consumer && cv.starter ? cv.starter : labStarter;
   // Criterion 24: where the column sits (dock, float, own window) comes from AgentRunLayout; without it the column is always docked.
   const pl = useAgentPlace();
   const consolePresetContext = useContext(AgentPresetContext);
@@ -811,7 +820,13 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
     hadBeat.current = open;
   }, [Boolean(beat)]);
   const focusInput = () => { if (inputRef.current) inputRef.current.focus(); };
-  const fillPicker = useRef(null);
+  const ownPicker = useRef(null);
+  const fillPicker = composer?.pickerRef || ownPicker;
+  useEffect(() => {
+    if (!cv?.setOnType) return undefined;
+    cv.setOnType(() => (text) => fillPicker.current?.fill(text, false));
+    return () => cv.setOnType(null);
+  }, [cv?.setOnType]);
   const fillInput = (text, fillOnly = picker?.fillOnly) => {
     // A picker is before the composer, so on the very first pick its effect has not published
     // the setter yet. Controlled composers already have onChange; fall back to the DOM setter,
@@ -1097,7 +1112,7 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
         {panel && <div className="agentcol__panel" data-testid="agent-panel-slot">{panel}</div>}
         {foot ? <div className="agentcol__foot">{foot}</div> : chips && chips.items.length > 0 && <Chips chips={chips} used={used} busy={promptsBusy} focusInput={composer && composer.kind !== "run" ? focusInput : null} />}
         {picker && <Picker picker={picker} used={used} busy={promptsBusy} focusInput={composer && composer.kind !== "run" ? focusInput : null} fillInput={fillInput} />}
-        {composer && <div className="agentcol__compose"><Composer composer={{ ...composer, pickerRef: fillPicker }} turns={turns} inputRef={inputRef} promptRevision={promptRevision} resetRevisionRef={resetRevisionRef} restorePromptRef={restorePromptRef} resetPending={effectiveResetPending} resetPendingRef={resetPendingRef} consumedPresetId={consumedPresetId} beatOpen={Boolean(beat)} liveHold={holdLive} blockedReason={modalWhy} evidenceHold={evidenceHold?.reason} preset={pendingPreset} onCancelPreset={onCancelPreset} onDraftChange={onDraftChange} /></div>}
+        {composer && <div className="agentcol__compose"><Composer composer={{ ...composer, pickerRef: composer.pickerRef || fillPicker }} turns={turns} inputRef={inputRef} promptRevision={promptRevision} resetRevisionRef={resetRevisionRef} restorePromptRef={restorePromptRef} resetPending={effectiveResetPending} resetPendingRef={resetPendingRef} consumedPresetId={consumedPresetId} beatOpen={Boolean(beat)} liveHold={holdLive} blockedReason={modalWhy} evidenceHold={evidenceHold?.reason} preset={pendingPreset} ownerDocument={windowDoc} onCancelPreset={onCancelPreset} onDraftChange={onDraftChange} /></div>}
       </div>
     </section>
   );

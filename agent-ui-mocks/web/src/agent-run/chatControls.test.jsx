@@ -1,6 +1,6 @@
 // Criterion 25 (final UI standard, owner 2026-12-06): the visitor controls the chat: "Show each step" and Start over.
 // Written before the code (Tier 2). The switch's neutral (never red) on state is a CSS rule, checked in a real browser.
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import AgentColumn from "./AgentColumn";
@@ -130,12 +130,13 @@ describe("Opt-in multi-line composer", () => {
     expect(input).toHaveValue("A draft to edit");
     expect(input).toHaveFocus();
     expect(send).not.toHaveBeenCalled();
-    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
-    expect(send).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: "Shift", shiftKey: true });
     act(() => { vi.advanceTimersByTime(700); });
-    vi.useRealTimers();
+    expect(send).toHaveBeenCalledExactlyOnceWith("A draft to edit");
+    fireEvent.change(input, { target: { value: "A typed draft" } });
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
     expect(send).toHaveBeenCalledOnce();
-    expect(send).toHaveBeenCalledWith("A draft to edit");
+    vi.useRealTimers();
     expect(pick).not.toHaveBeenCalled();
   });
 
@@ -250,6 +251,352 @@ describe("Opt-in multi-line composer", () => {
       window.matchMedia = before;
       vi.useRealTimers();
     }
+  });
+
+  test.each([
+    ["a click elsewhere", () => { const other = document.createElement("button"), click = vi.fn(); other.textContent = "Another control"; other.addEventListener("click", click); document.body.appendChild(other); fireEvent.pointerDown(other); other.focus(); fireEvent.click(other); expect(other).toHaveFocus(); expect(click).toHaveBeenCalledOnce(); }],
+    ["Escape", (input) => fireEvent.keyDown(input, { key: "Escape" })],
+    ["ArrowRight", (input) => { fireEvent.keyDown(input, { key: "ArrowRight" }); fireEvent.input(input, { target: { value: input.value } }); }],
+    ["a click during the pre-send hold", null],
+    ["an arrow key during the pre-send hold", "hold-key"],
+    ["Enter", (input) => fireEvent.keyDown(input, { key: "Enter" })],
+  ])("a picked prompt is cancelled by %s, preserving the visible draft and sending nothing", async (name, cancel) => {
+    vi.useFakeTimers();
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} });
+    try {
+      const send = vi.fn();
+      const groups = [{ label: "Prompts", items: [{ id: "a", text: "book me a seat", onPick: vi.fn() }] }];
+      render(<AgentColumn agent={agent} turns={[]} picker={{ label: "All prompts", fillInput: true, groups }} composer={{ kind: "chat", onSubmit: send }} />);
+      const input = screen.getByTestId("composer-input");
+      fireEvent.change(screen.getByTestId("wtt-select"), { target: { value: "a" } });
+      const duringHold = cancel === null || cancel === "hold-key";
+      act(() => { vi.advanceTimersByTime(duringHold ? 1300 : 50); });
+      const beforeCancel = input.value;
+      expect(beforeCancel).toBe(duringHold ? "book me a seat" : "bo");
+      expect(send).not.toHaveBeenCalled();
+      if (cancel === null) {
+        const other = document.createElement("button"); document.body.appendChild(other);
+        fireEvent.pointerDown(other);
+      } else if (cancel === "hold-key") fireEvent.keyDown(input, { key: "ArrowRight" });
+      else cancel(input);
+      expect(input).toHaveValue(beforeCancel);
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(input).toHaveValue(beforeCancel);
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      window.matchMedia = before;
+      vi.useRealTimers();
+    }
+  });
+
+  test("picking a second prompt cancels the first and sends only the second; mouse and keyboard first picks still send", () => {
+    vi.useFakeTimers();
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} });
+    try {
+      const send = vi.fn();
+      const groups = [{ label: "Prompts", items: [{ id: "a", text: "First request", onPick: vi.fn() }, { id: "b", text: "Second request", onPick: vi.fn() }] }];
+      render(<AgentColumn agent={agent} turns={[]} picker={{ label: "All prompts", fillInput: true, groups }} composer={{ kind: "chat", onSubmit: send }} />);
+      const select = screen.getByTestId("wtt-select");
+      fireEvent.change(select, { target: { value: "a" } });
+      act(() => { vi.advanceTimersByTime(50); });
+      fireEvent.change(select, { target: { value: "b" } });
+      act(() => { vi.advanceTimersByTime(1300); });
+      act(() => { vi.advanceTimersByTime(700); });
+      expect(send).toHaveBeenCalledExactlyOnceWith("Second request");
+      send.mockClear();
+      // Enter picks the option reached by keyboard browsing; its own key does not cancel it.
+      fireEvent.keyDown(select, { key: "ArrowDown" });
+      fireEvent.change(select, { target: { value: "a" } });
+      fireEvent.keyDown(select, { key: "Enter" });
+      act(() => { vi.advanceTimersByTime(1300); });
+      act(() => { vi.advanceTimersByTime(700); });
+      expect(send).toHaveBeenCalledExactlyOnceWith("First request");
+    } finally {
+      window.matchMedia = before;
+      vi.useRealTimers();
+    }
+  });
+
+  test("pressing Send cancels the pick without submitting the preserved draft", () => {
+    vi.useFakeTimers();
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} });
+    try {
+      const send = vi.fn();
+      const groups = [{ label: "Prompts", items: [{ id: "a", text: "Do not send this" }] }];
+      render(<AgentColumn agent={agent} turns={[]} picker={{ label: "Prompts", fillInput: true, groups }} composer={{ kind: "chat", onSubmit: send }} />);
+      fireEvent.change(screen.getByTestId("wtt-select"), { target: { value: "a" } });
+      act(() => { vi.advanceTimersByTime(50); });
+      const input = screen.getByTestId("composer-input");
+      const partial = input.value;
+      const button = screen.getByTestId("composer-send");
+      fireEvent.pointerDown(button);
+      act(() => { vi.advanceTimersByTime(250); }); // a physical click's pointerup can arrive in a later task
+      const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+      button.dispatchEvent(click);
+      expect(click.defaultPrevented).toBe(true);
+      expect(input).toHaveValue(partial);
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(send).not.toHaveBeenCalled();
+    } finally { window.matchMedia = before; vi.useRealTimers(); }
+  });
+
+  test.each(["Second request", "First request"])("a public fill replacing an animated hold remains cancellable: %s", (replacement) => {
+    vi.useFakeTimers();
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} });
+    try {
+      const send = vi.fn(), pickerRef = { current: null };
+      render(<AgentColumn agent={agent} turns={[]} composer={{ kind: "chat", onSubmit: send, pickerRef }} />);
+      act(() => {});
+      act(() => { pickerRef.current.fill("First request"); });
+      act(() => { vi.advanceTimersByTime(1300); });
+      expect(screen.getByTestId("composer-input")).toHaveValue("First request");
+      act(() => { pickerRef.current.fill(replacement); });
+      act(() => { vi.advanceTimersByTime(50); });
+      const partial = screen.getByTestId("composer-input").value;
+      expect(partial.length).toBeGreaterThan(0);
+      expect(partial.length).toBeLessThan(replacement.length);
+      fireEvent.keyDown(screen.getByTestId("composer-input"), { key: "Escape" });
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(screen.getByTestId("composer-input")).toHaveValue(partial);
+      expect(send).not.toHaveBeenCalled();
+    } finally { window.matchMedia = before; vi.useRealTimers(); }
+  });
+
+  test("Enter cancellation leaves the separate Step control's native activation intact", () => {
+    vi.useFakeTimers();
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} });
+    try {
+      const send = vi.fn(), step = vi.fn(), pickerRef = { current: null };
+      render(<AgentColumn agent={agent} turns={[]} composer={{ kind: "chat", onSubmit: send, pickerRef, step: { onStep: step } }} />);
+      act(() => {});
+      act(() => { pickerRef.current.fill("Keep this partial"); });
+      act(() => { vi.advanceTimersByTime(50); });
+      const input = screen.getByTestId("composer-input");
+      const partial = input.value;
+      const button = screen.getByTestId("composer-step");
+      const down = createEvent.keyDown(button, { key: "Enter" });
+      fireEvent(button, down);
+      expect(down.defaultPrevented).toBe(false);
+      if (!down.defaultPrevented) fireEvent.click(button, { detail: 0 });
+      expect(step).toHaveBeenCalledOnce();
+      expect(input).toHaveValue(partial);
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(send).not.toHaveBeenCalled();
+    } finally { window.matchMedia = before; vi.useRealTimers(); }
+  });
+
+  test("an aborted pointer cancellation does not suppress the next keyboard Send", () => {
+    vi.useFakeTimers();
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} });
+    try {
+      const send = vi.fn();
+      render(<AgentColumn agent={agent} turns={[]} picker={{ label: "Prompts", fillInput: true, groups: [{ label: "Prompts", items: [{ id: "a", text: "Keep then send" }] }] }} composer={{ kind: "chat", onSubmit: send }} />);
+      fireEvent.change(screen.getByTestId("wtt-select"), { target: { value: "a" } });
+      act(() => { vi.advanceTimersByTime(50); });
+      const input = screen.getByTestId("composer-input");
+      const partial = input.value;
+      const button = screen.getByTestId("composer-send");
+      fireEvent.pointerDown(button);
+      fireEvent.pointerCancel(button); // dragged away: no Send click follows
+      const down = createEvent.keyDown(button, { key: "Enter" });
+      fireEvent(button, down);
+      if (!down.defaultPrevented) {
+        const click = createEvent.click(button, { detail: 0 });
+        fireEvent(button, click);
+        if (!click.defaultPrevented) fireEvent.submit(button.closest("form"));
+      }
+      expect(send).toHaveBeenCalledExactlyOnceWith(partial);
+      expect(input).toHaveValue(""); // a real subsequent Send has the ordinary clear-after-submit behavior
+    } finally { window.matchMedia = before; vi.useRealTimers(); }
+  });
+
+  test("Space activation of Send cancels the pick without its native click submitting", () => {
+    vi.useFakeTimers();
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener() {}, removeEventListener: () => {} });
+    try {
+      const send = vi.fn();
+      render(<AgentColumn agent={agent} turns={[]} picker={{ label: "Prompts", fillInput: true, groups: [{ label: "Prompts", items: [{ id: "a", text: "Keep the partial" }] }] }} composer={{ kind: "chat", onSubmit: send }} />);
+      fireEvent.change(screen.getByTestId("wtt-select"), { target: { value: "a" } });
+      act(() => { vi.advanceTimersByTime(50); });
+      const input = screen.getByTestId("composer-input");
+      const partial = input.value;
+      expect(partial).toBe("Ke");
+      const button = screen.getByTestId("composer-send");
+      const down = createEvent.keyDown(button, { key: " " });
+      fireEvent(button, down);
+      if (!down.defaultPrevented) {
+        const click = createEvent.click(button, { detail: 0 });
+        fireEvent(button, click);
+        if (!click.defaultPrevented) fireEvent.submit(button.closest("form"));
+      }
+      const up = createEvent.keyUp(button, { key: " " });
+      fireEvent(button, up);
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(down.defaultPrevented).toBe(true);
+      expect(input).toHaveValue(partial);
+      expect(send).not.toHaveBeenCalled();
+    } finally { window.matchMedia = before; vi.useRealTimers(); }
+  });
+
+  test("a repeated identical instant fill is a new auto-send attempt", async () => {
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: /reduced-motion/.test(query), media: query, addEventListener() {}, removeEventListener: () => {} });
+    try {
+      const send = vi.fn(), pickerRef = { current: null };
+      render(<AgentColumn agent={agent} turns={[]} composer={{ kind: "chat", onSubmit: send, pickerRef }} />);
+      act(() => {});
+      act(() => { pickerRef.current.fill("Repeated instant request"); });
+      await waitFor(() => expect(send).toHaveBeenCalledExactlyOnceWith("Repeated instant request"));
+      send.mockClear();
+      act(() => { pickerRef.current.fill("Repeated identical request"); });
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      act(() => { pickerRef.current.fill("Repeated identical request"); });
+      expect(screen.getByTestId("composer-input")).toHaveValue("Repeated identical request");
+      await waitFor(() => expect(send).toHaveBeenCalledExactlyOnceWith("Repeated identical request"));
+    } finally { window.matchMedia = before; }
+  });
+
+  test("a lone modifier does not cancel, reduced motion and fillOnly keep their contracts, and pickerRef.fill cancels too", () => {
+    vi.useFakeTimers();
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} });
+    try {
+      const send = vi.fn(), pickerRef = { current: null };
+      // The exposed ref is the same bridge the chooser and starter cards use.
+      render(<AgentColumn agent={agent} turns={[]} composer={{ kind: "chat", onSubmit: send, pickerRef }} />);
+      act(() => {});
+      act(() => { pickerRef.current.fill("A direct fill"); });
+      act(() => { vi.advanceTimersByTime(50); });
+      fireEvent.keyDown(screen.getByTestId("composer-input"), { key: "Shift", shiftKey: true });
+      act(() => { vi.advanceTimersByTime(1300); });
+      act(() => { vi.advanceTimersByTime(700); });
+      expect(send).toHaveBeenCalledExactlyOnceWith("A direct fill");
+      send.mockClear();
+      act(() => { pickerRef.current.fill("Cancel this fill"); });
+      act(() => { vi.advanceTimersByTime(50); });
+      const partial = screen.getByTestId("composer-input").value;
+      fireEvent.keyDown(screen.getByTestId("composer-input"), { key: "Escape" });
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(screen.getByTestId("composer-input")).toHaveValue(partial);
+      expect(send).not.toHaveBeenCalled();
+      // fillOnly is already instant and never sends.
+      act(() => { pickerRef.current.fill("Editable draft", true); });
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(screen.getByTestId("composer-input")).toHaveValue("Editable draft");
+      expect(send).not.toHaveBeenCalled();
+      window.matchMedia = (query) => ({ matches: /reduced-motion/.test(query), media: query, addEventListener: () => {}, removeEventListener: () => {} });
+      act(() => { pickerRef.current.fill("Reduced-motion request"); });
+      expect(screen.getByTestId("composer-input")).toHaveValue("Reduced-motion request");
+      act(() => { vi.advanceTimersByTime(700); });
+      expect(send).toHaveBeenCalledExactlyOnceWith("Reduced-motion request");
+      send.mockClear();
+      act(() => { pickerRef.current.fill("Another instant request"); });
+      expect(screen.getByTestId("composer-input")).toHaveValue("Another instant request");
+      act(() => { vi.advanceTimersByTime(700); });
+      expect(send).toHaveBeenCalledExactlyOnceWith("Another instant request");
+    } finally {
+      window.matchMedia = before;
+      vi.useRealTimers();
+    }
+  });
+
+  test("Shift+Enter cancels a multiline pick but inserts its ordinary newline", () => {
+    vi.useFakeTimers();
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener() {}, removeEventListener: () => {} });
+    try {
+      const send = vi.fn();
+      render(<AgentColumn agent={agent} turns={[]} picker={{ label: "Prompts", fillInput: true, groups: [{ label: "Prompts", items: [{ id: "a", text: "A multiline pick" }] }] }} composer={{ kind: "chat", multiLine: true, onSubmit: send }} />);
+      const input = screen.getByTestId("composer-input");
+      fireEvent.change(screen.getByTestId("wtt-select"), { target: { value: "a" } });
+      act(() => { vi.advanceTimersByTime(1300); });
+      const event = createEvent.keyDown(input, { key: "Enter", shiftKey: true });
+      fireEvent(input, event);
+      expect(event.defaultPrevented).toBe(false); // jsdom lacks native text insertion; the browser proof supplies it
+      fireEvent.change(input, { target: { value: `${input.value}\n` } });
+      expect(input).toHaveValue("A multiline pick\n");
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(send).not.toHaveBeenCalled();
+    } finally { window.matchMedia = before; vi.useRealTimers(); }
+  });
+
+  test("Shift+Enter on the single-line composer cancels without submitting", () => {
+    vi.useFakeTimers();
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} });
+    try {
+      const send = vi.fn();
+      render(<AgentColumn agent={agent} turns={[]} picker={{ label: "Prompts", fillInput: true, groups: [{ label: "Prompts", items: [{ id: "a", text: "Single line pick" }] }] }} composer={{ kind: "chat", onSubmit: send }} />);
+      const input = screen.getByTestId("composer-input");
+      fireEvent.change(screen.getByTestId("wtt-select"), { target: { value: "a" } });
+      act(() => { vi.advanceTimersByTime(50); });
+      const partial = input.value;
+      const event = createEvent.keyDown(input, { key: "Enter", shiftKey: true });
+      fireEvent(input, event);
+      expect(event.defaultPrevented).toBe(true);
+      if (!event.defaultPrevented) fireEvent.submit(input.closest("form")); // a native Shift+Enter can implicitly submit
+      act(() => { vi.advanceTimersByTime(2200); });
+      expect(input).toHaveValue(partial);
+      expect(send).not.toHaveBeenCalled();
+    } finally { window.matchMedia = before; vi.useRealTimers(); }
+  });
+
+  test("a busy interruption during typing leaves normal controls and Enter active when idle returns", () => {
+    vi.useFakeTimers();
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener() {}, removeEventListener: () => {} });
+    try {
+      const send = vi.fn();
+      const view = (running, onSubmit = send) => <AgentColumn agent={agent} turns={[]} picker={{ label: "Prompts", fillInput: true, groups: [{ label: "Prompts", items: [{ id: "a", text: "Interrupted pick" }] }] }} composer={{ kind: "chat", running, onSubmit }} />;
+      const { rerender } = render(view(false));
+      const input = screen.getByTestId("composer-input");
+      fireEvent.change(screen.getByTestId("wtt-select"), { target: { value: "a" } });
+      act(() => { vi.advanceTimersByTime(50); });
+      const partial = input.value;
+      rerender(view(true));
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(input).toHaveValue(partial);
+      expect(send).not.toHaveBeenCalled();
+      rerender(view(false));
+      const sendButton = screen.getByTestId("composer-send");
+      fireEvent.pointerDown(sendButton);
+      act(() => { vi.advanceTimersByTime(250); });
+      fireEvent.click(sendButton);
+      expect(send).toHaveBeenCalledExactlyOnceWith(partial);
+      send.mockClear();
+      fireEvent.change(input, { target: { value: partial } });
+      const enter = createEvent.keyDown(input, { key: "Enter" });
+      fireEvent(input, enter);
+      expect(enter.defaultPrevented).toBe(false);
+      fireEvent.submit(input.closest("form"));
+      expect(send).toHaveBeenCalledExactlyOnceWith(partial);
+    } finally { window.matchMedia = before; vi.useRealTimers(); }
+  });
+
+  test("a cancelled pick does not intercept an outside control's later click", () => {
+    vi.useFakeTimers();
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener() {}, removeEventListener: () => {} });
+    try {
+      const send = vi.fn(), activate = vi.fn();
+      render(<><AgentColumn agent={agent} turns={[]} picker={{ label: "Prompts", fillInput: true, groups: [{ label: "Prompts", items: [{ id: "a", text: "Preserve this" }] }] }} composer={{ kind: "chat", onSubmit: send }} /><button type="button" onClick={activate}>Outside action</button></>);
+      fireEvent.change(screen.getByTestId("wtt-select"), { target: { value: "a" } });
+      act(() => { vi.advanceTimersByTime(50); });
+      const other = screen.getByRole("button", { name: "Outside action" });
+      fireEvent.pointerDown(other);
+      act(() => { vi.advanceTimersByTime(250); });
+      fireEvent.click(other);
+      expect(activate).toHaveBeenCalledOnce();
+      expect(screen.getByTestId("composer-input")).toHaveValue("Pr");
+      expect(send).not.toHaveBeenCalled();
+    } finally { window.matchMedia = before; vi.useRealTimers(); }
   });
 
   test("the ordinary composer remains a one-line input", () => {

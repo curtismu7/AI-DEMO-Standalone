@@ -149,8 +149,10 @@ describe("Topology", () => {
     const initial = onGeometryChange.mock.calls.at(-1)[0];
     expect(initial).toBe(160);
     act(() => { rf.last.onNodesChange([{ type: "position", id: "app", dragging: true, position: { x: 8, y: 1000 } }]); });
-    // A dragged desktop actor can grow the automatic canvas to its established 420px cap.
-    expect(onGeometryChange.mock.calls.at(-1)[0]).toBe(420);
+    // A dragged desktop actor grows the bounded drawing canvas, not its nodes
+    // or its zoom. The actor itself remains fixed at its declared width/height.
+    expect(onGeometryChange.mock.calls.at(-1)[0]).toBe(720);
+    expect(rf.last.nodes.every((node) => node.width === 190 && node.height === 70)).toBe(true);
     act(() => { rf.last.onNodesChange([{ type: "position", id: "app", dragging: false, position: { x: 8, y: 0 } }]); });
     expect(onGeometryChange.mock.calls.at(-1)[0]).toBe(initial);
   });
