@@ -21,7 +21,7 @@ vi.mock("./useRun.js", async () => {
         return () => clearTimeout(timer);
       }, [run]);
       return {
-        hops: run.hops, shown, runKey: run.key, started: run.key > 0,
+        hops: run.hops, shown, runKey: run.key, started: run.hops.length > 0,
         running: run.hops.length > 0 && shown.length < run.hops.length,
         done: run.hops.length > 0 && shown.length === run.hops.length,
         held: false, selected, setSelected, last: shown.at(-1) || null,
@@ -174,7 +174,7 @@ describe("recorded Console request wiring", () => {
     expect(INITIAL_GRAPH.edges.map((edge) => [edge.source, edge.target])).toEqual(groupConsoleRoutes(UC1_RUN).map(({ h }) => [h.from, h.to]));
     expect(graphWithRunHops(INITIAL_GRAPH, []).edges.every((edge) => edge.pending)).toBe(true);
     expect(document.querySelectorAll(".tp-edge--now, .tp-edge--deny")).toHaveLength(0);
-    // The supplied graph's measured route bounds are 260px, not the unconfigured 240px default.
+    // Supplied routed graphs keep their content fit even without a live run.
     expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "260px" });
     expect(screen.queryByTestId("console-progress-status")).toBeNull();
     expect(screen.queryByTestId("console-refusal")).toBeNull();

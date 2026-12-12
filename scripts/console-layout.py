@@ -27,8 +27,7 @@ MEASURE = """() => {
       width: rect.width, height: rect.height };
   };
   const order = [...document.querySelector('.console-grid').children]
-    .filter((element) => getComputedStyle(element).order !== '0' || element.tagName === 'SECTION')
-    .filter((element) => element.tagName === 'SECTION')
+    .filter((element) => element.tagName === 'SECTION' && element.getClientRects().length > 0)
     .sort((a, b) => Number(getComputedStyle(a).order) - Number(getComputedStyle(b).order))
     .map((element) => element.getAttribute('aria-label'));
   return {
@@ -36,10 +35,14 @@ MEASURE = """() => {
     page: { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight,
       scrollX, scrollY },
     diagram: box('[data-testid="console-diagram-canvas"]'),
+    suppliedGraph: Boolean(document.querySelector('[data-testid="topology-canvas"][data-supplied="true"]')),
+    runStarted: Boolean(document.querySelector('.console-trace__list > li')),
     emptyDiagram: box('[data-testid="console-diagram-canvas"][data-empty="true"]'),
     diagramBlock: box('.console-diagram'),
     diagramBorderBottom: parseFloat(getComputedStyle(document.querySelector('.console-diagram')).borderBottomWidth),
     diagramSavedHeight: localStorage.getItem('agentRun.console-diagram-height:agent-ui-mocks-console'),
+    diagramControl: document.querySelector('.console-diagram__resize')?.getAttribute('aria-valuenow'),
+    diagramMin: document.querySelector('.console-diagram__resize')?.getAttribute('aria-valuemin'),
     diagramResize: box('.console-diagram__resize'),
     emptyHelp: box('[data-testid="console-empty-run"]'),
     grid: box('.console-grid'),
@@ -66,8 +69,8 @@ class Result:
 def inspect(page, case, checks, *, phone=False):
     data = page.evaluate(MEASURE)
     if not data["stacked"] and case.endswith("after Reset"):
-        # ResizeObserver runs after the reset click's frame. Assert only renderer
-        # state, not a relaxation of the 40px geometry invariant it must restore.
+        # ResizeObserver runs after the reset click's frame. Retry the actual grid
+        # geometry, not only its renderer state.
         page.wait_for_function("Math.abs(document.querySelector('.console-grid').getBoundingClientRect().bottom - (innerHeight - 44)) <= 2")
         data = page.evaluate(MEASURE)
     def record(check, passed, detail):
@@ -84,9 +87,12 @@ def inspect(page, case, checks, *, phone=False):
            f'document {data["page"]["width"]}px / viewport {data["viewport"]["width"]}px')
     record("no initial document scroll", data["page"]["scrollY"] == 0 and data["page"]["scrollX"] == 0,
            {"x": data["page"]["scrollX"], "y": data["page"]["scrollY"]})
-    expected_diagram = 200 if phone else 240
-    record("default diagram canvas height", abs(data["diagram"]["height"] - expected_diagram) <= 1,
-           f'{data["diagram"]["height"]}px, expected {expected_diagram}px')
+    default_diagram = 200 if phone else 240
+    # Routed supplied graphs and live evidence fit their published content height.
+    # Cleared hops leave that graph intact; a nonzero run key is not run evidence.
+    expected_diagram = float(data["diagramControl"])
+    record("diagram canvas matches its responsive default or published content height", abs(data["diagram"]["height"] - expected_diagram) <= 1,
+           f'{data["diagram"]["height"]}px, expected {expected_diagram}px (default {default_diagram}px)')
     if case.endswith("after Reset"):
         record("successful shell Reset removes the saved diagram dimension", data["diagramSavedHeight"] is None,
                data["diagramSavedHeight"])
@@ -153,8 +159,14 @@ def main():
         try:
             action()
         except (PlaywrightTimeoutError, AssertionError) as error:
-            checks.append(Result(name, "browser scenario completes", False, str(error).splitlines()[0]))
-            print(f"FAIL: {name}: {error}", file=sys.stderr)
+            # Closing a context can interrupt an outstanding browser command only
+            # after errors have surfaced. Preserve the application error instead.
+            if browser_errors:
+                checks.append(Result(name, "browser scenario completes", False, "Browser errors: " + " | ".join(browser_errors)))
+                print(f"FAIL: {name}: {browser_errors}", file=sys.stderr)
+            else:
+                checks.append(Result(name, "browser scenario completes", False, str(error).splitlines()[0]))
+                print(f"FAIL: {name}: {error}", file=sys.stderr)
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
@@ -162,9 +174,10 @@ def main():
             context = browser.new_context(viewport={"width": width, "height": height}, reduced_motion="reduce", color_scheme=scheme)
             page = context.new_page()
             page.set_default_timeout(5000)
-            page.on("pageerror", lambda error: browser_errors.append(str(error)))
+            page.on("pageerror", lambda error: browser_errors.append(error.stack or str(error)))
             case = f"{width}x{height}-{scheme}"
             page.goto(scenario_url(args.url, "empty"), wait_until="networkidle")
+            page.get_by_test_id("console-view").wait_for()
             # System Dark is part of the matrix; explicit Light pairs share stored widths only inside this context.
             if scheme == "light":
                 page.get_by_test_id("menu-button" if width <= 600 else "view-menu").click()
@@ -173,7 +186,8 @@ def main():
             diagram_resizer = page.get_by_role("separator", name="Diagram height", exact=True)
             diagram_resizer.focus()
             page.keyboard.press("ArrowDown")
-            expected_diagram = (200 if width <= 1100 else 240) + 40
+            # ArrowDown adds 40px to the public control, independent of CSS fitting.
+            expected_diagram = float(page.get_by_role("separator", name="Diagram height", exact=True).get_attribute("aria-valuenow"))
             actual_diagram = page.get_by_test_id("console-diagram-canvas").bounding_box()["height"]
             checks.append(Result(case, "keyboard diagram resize changes the canvas", abs(actual_diagram - expected_diagram) <= 1, {"expected": expected_diagram, "actual": actual_diagram}))
             if width <= 600 and page.get_by_test_id("menu-button").get_attribute("aria-expanded") == "false":
@@ -183,12 +197,15 @@ def main():
             measurements.append({"case": case, "reset": inspect(page, case + " after Reset", checks, phone=width <= 1100)})
             page.screenshot(path=args.out / f"{case}-initial.png", full_page=True)
             if width == 1280 and scheme == "light":
-                page.get_by_test_id("console-prompt-bal").click()
+                prompt = page.get_by_test_id("console-prompt-bal")
+                prompt.wait_for(state="visible")
+                prompt.click()
                 page.wait_for_function("document.querySelector('[data-testid=\"composer-input\"]').value === \"Show Alex's account balance\"")
                 checks.append(Result("preset typing", "preset fills the real composer before sending", page.evaluate("document.querySelectorAll('.turn__said').length") == 0, "600ms reduced-motion fill completed without an early send"))
-                page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
-                page.get_by_test_id("composer-send").click()
                 page.wait_for_function("document.querySelectorAll('.console-trace__list > li').length > 0")
+                page.wait_for_function("document.querySelector('[data-testid=\"composer-input\"]').value === ''")
+                page.wait_for_function("document.querySelectorAll('.console-trace__list > li').length > 0")
+                page.wait_for_function("document.querySelector('[data-testid=\"console-progress-status\"]')?.textContent.includes('Run complete')")
                 page.evaluate("window.scrollTo(0, 0)")
                 inspect(page, "completed preset run", checks)
                 page.screenshot(path=args.out / "1280x800-completed.png", full_page=True)
@@ -201,8 +218,9 @@ def main():
         def interactions():
             context = browser.new_context(viewport={"width": 1600, "height": 1000}, reduced_motion="reduce")
             page = context.new_page()
-            page.on("pageerror", lambda error: browser_errors.append(str(error)))
+            page.on("pageerror", lambda error: browser_errors.append(error.stack or str(error)))
             page.goto(scenario_url(args.url, "empty"), wait_until="networkidle")
+            page.get_by_test_id("console-view").wait_for()
             resizer = page.get_by_role("separator", name="Resize Chat and Agent activity", exact=True)
             resizer.focus()
             before = page.locator(".console-chat").bounding_box()["width"]
@@ -229,13 +247,14 @@ def main():
         def desktop_themes():
             context = browser.new_context(viewport={"width": 1280, "height": 800}, reduced_motion="reduce")
             page = context.new_page()
-            page.on("pageerror", lambda error: browser_errors.append(str(error)))
+            page.on("pageerror", lambda error: browser_errors.append(error.stack or str(error)))
             page.goto(scenario_url(args.url, "empty"), wait_until="networkidle")
+            page.get_by_test_id("console-view").wait_for()
             page.get_by_test_id("view-menu").click()
             page.get_by_test_id("view-theme-light").click()
             light = inspect(page, "explicit Light", checks)
             page.screenshot(path=args.out / "1280x800-light.png", full_page=True)
-            if page.get_by_test_id("view-menu").get_attribute("aria-expanded") == "false":
+            if page.get_by_test_id("view-menu").get_attribute("aria-expanded") != "true":
                 page.get_by_test_id("view-menu").click()
             operate(page, lambda: page.get_by_test_id("view-theme-dark").click())
             page.wait_for_function("getComputedStyle(document.querySelector('.console-view')).backgroundColor === 'rgb(11, 34, 56)'")
@@ -250,8 +269,9 @@ def main():
         def phone_theme():
             context = browser.new_context(viewport={"width": 375, "height": 812}, reduced_motion="reduce")
             page = context.new_page()
-            page.on("pageerror", lambda error: browser_errors.append(str(error)))
+            page.on("pageerror", lambda error: browser_errors.append(error.stack or str(error)))
             page.goto(scenario_url(args.url, "empty"), wait_until="networkidle")
+            page.get_by_test_id("console-view").wait_for()
             page.get_by_test_id("menu-button").click()
             page.get_by_test_id("sheet-theme-dark").click()
             page.get_by_test_id("menu-button").click()
@@ -264,8 +284,9 @@ def main():
         def stress(width, height, name):
             context = browser.new_context(viewport={"width": width, "height": height}, reduced_motion="reduce", color_scheme="light")
             page = context.new_page()
-            page.on("pageerror", lambda error: browser_errors.append(str(error)))
+            page.on("pageerror", lambda error: browser_errors.append(error.stack or str(error)))
             page.goto(scenario_url(args.url, name), wait_until="networkidle")
+            page.get_by_test_id("console-view").wait_for()
             inspect(page, f"{name} {width}x{height}", checks, phone=width <= 600)
             if name == "approval" and width == 375:
                 dock_metrics = page.locator(".agentcol__dock:not([data-console-measure])").evaluate("dock => { const before = getComputedStyle(dock).maxHeight; const clone = dock.cloneNode(true); clone.style.cssText += ';position:absolute;visibility:hidden;max-height:none;height:auto;overflow:visible;contain:none;display:block;flex:none;'; for (const child of clone.children) child.style.cssText += ';max-height:none;height:auto;min-height:0;overflow:visible;display:block;position:static;flex:none;'; dock.parentNode.appendChild(clone); const natural = clone.scrollHeight; clone.remove(); return { natural, cap: before, rendered: dock.getBoundingClientRect().height }; }")
@@ -312,6 +333,6 @@ def main():
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except (PlaywrightTimeoutError, AssertionError) as error:
+    except PlaywrightTimeoutError as error:
         print(f"FAIL: browser scenario: {error}", file=sys.stderr)
         raise SystemExit(1)

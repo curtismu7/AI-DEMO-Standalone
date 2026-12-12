@@ -154,7 +154,7 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
   // Selected presets fill the visible composer before their one-shot Send. That
   // fill is not a started run: keep the supplied diagram and ordinary presets
   // operable until the run actually has evidence records.
-  const runStarted = Boolean(hops.length || run?.started || run?.runKey > 0);
+  const runStarted = Boolean(hops.length);
   const hasDiagram = runStarted || Boolean(graph?.nodes?.length);
   // An explicit error outranks residual hops from the previous request; explicit false means evidence is deferred.
   // Hide prepared diagram/evidence until that request succeeds; legacy consumers supply neither field.
@@ -174,8 +174,8 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
   // The page-bottom measurement remains valid while either evidence panel is
   // expanded. Collapsing one must not resize its sibling or the Chat workspace.
   const fill = useFillHeight(sizing.grid, sizing.wide && !(traceCollapsed && tokensCollapsed));
-  const traceHeight = useEvidenceHeight(labId, "Agent activity", traceCollapsed, 0, placeholder ? 96 : 200);
-  const tokensHeight = useEvidenceHeight(labId, "Active Tokens", tokensCollapsed, 0, placeholder ? 96 : 200);
+  const traceHeight = useEvidenceHeight(labId, "Agent activity", traceCollapsed, fill, placeholder ? 96 : 200);
+  const tokensHeight = useEvidenceHeight(labId, "Active Tokens", tokensCollapsed, fill, placeholder ? 96 : 200);
   const rowHeight = Math.max(traceCollapsed ? 44 : traceHeight.height, tokensCollapsed ? 44 : tokensHeight.height);
   const savedHeight = Math.max(traceCollapsed || !traceHeight.saved ? 0 : traceHeight.height, tokensCollapsed || !tokensHeight.saved ? 0 : tokensHeight.height);
   // Saved/larger evidence retains its requested height. A positive bottom-fill
@@ -218,11 +218,12 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
     // The starter has zero intrinsic content on a pending pre-message approval.
     // Its visible scroll-height is the greeting allowance, not the zero fallback.
     const starterHeight = starter?.scrollHeight || 0;
-    const transcript = starter ? starterHeight || 96 : (conversation?.getBoundingClientRect().height || 96);
-    const content = transcript === 0 ? Math.min(height, Math.max(0, chatFloor - headHeight)) : height;
+    const transcriptHidden = conversation && getComputedStyle(conversation.closest('.agentcol__body')).display === 'none';
+    const transcript = transcriptHidden ? 0 : starter ? starterHeight || 96 : (conversation?.getBoundingClientRect().height ?? 96);
+    // Bound only natural content: the visible dock retains the remaining card
+    // fill below, so its scrolling children and Send stay inside the Chat.
     const greeting = Boolean(starterHeight);
-    const chatHeight = stackedContentHeight(headHeight, content, transcript, greeting);
-    // The clipped dock scrolls while Send stays within the bounded Chat card.
+    const chatHeight = stackedContentHeight(headHeight, height, transcript, greeting);
     const dockHeight = Math.min(height, Math.max(0, chatHeight - headHeight - transcript));
     root.style.setProperty('--console-dock-height', `${dockHeight}px`);
     setChatTranscript(transcript);
@@ -287,13 +288,16 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
   const bothCollapsed = traceCollapsed && tokensCollapsed;
   const workspaceHeight = sizing.wide ? (bothCollapsed ? 44 : (automaticFill ? Math.max(fill, savedHeight) : Math.max(rowHeight, chatFloor))) : Math.max(stackedFloor, stackedChatHeight);
   // Unsaved Poppy phone canvases and genuinely routed supplied graphs use their
-  // measured content. Actor-only supplied canvases keep the responsive baseline;
-  // every saved height remains authoritative.
-  // Poppy's live desktop cast grows to its measured route/caption extent too;
-  // its neutral supplied starter still opts in through the graph edge branch.
-  // The 240px desktop, 200px compact default and 160px override floor remain.
-  const diagram = useDiagramHeight(labId, { fitContent: (poppyFlow && hops.length > 0) || Boolean(graph?.edges?.length), fitPhoneContent: poppyFlow || Boolean(graph?.edges?.length >= 3), empty: !hasDiagram, compact: placeholder, resizeOnReset: true });
-  const compactIdle = !runStarted && !graph && !evidenceUnavailable;
+  // measured content, including after Reset. Actor-only canvases keep the
+  // responsive baseline; every saved height remains authoritative.
+  const diagram = useDiagramHeight(labId, {
+    fitContent: (poppyFlow && hops.length > 0) || Boolean(graph?.edges?.length),
+    fitPhoneContent: poppyFlow || Boolean(graph?.edges?.length >= 3),
+    empty: !hasDiagram,
+    compact: placeholder,
+    resizeOnReset: true,
+  });
+  const compactIdle = phone && !runStarted && !graph && !evidenceUnavailable;
   const diagramHeight = compactIdle ? 60 : diagram.height;
   // Every advertised height is the actual canvas height; fitting owns readability at the 160px minimum.
   const [traceExpanded, setTraceExpanded] = useState(null);

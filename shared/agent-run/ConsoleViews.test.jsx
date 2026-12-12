@@ -1,7 +1,7 @@
 // Console first, then Show details opens the unchanged Agent + Evidence UI
 // (docs/specs/2026-12-08-console-then-details.md).
 import { StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import ConsoleViews, { nextConsoleStep, refusalOf, startConsoleViewOf, stackedContentHeight } from "./ConsoleViews";
 import { runProgress } from "./ConsoleFlow";
@@ -434,6 +434,7 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     fireEvent.click(screen.getByRole("button", { name: "Console view" }));
     expect(host.closest(".console-view")).toBe(screen.getByTestId("agent-run"));
     expect(host.closest(".work")).toBe(screen.getByTestId("agent-run"));
+    expect(host.matches(".console-view > [data-flow=\"console\"]")).toBe(true);
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, " ");
     const selectors = [...css.matchAll(/([^{}]+)\{[^{}]*\}/g)].flatMap((m) => m[1].split(",").map((s) => s.trim()));
     const compact = selectors.filter((s) => s.includes('data-flow="console"'));
@@ -441,7 +442,7 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     // The same persistent host matches while Console and surrenders every Chat-only
     // rule in Details; the transparent wrapper and detached controls remain covered.
     expect(compact.every((s) => s.startsWith('[data-flow="console"]') || s.startsWith(".console-view ") || s.startsWith('.console-grid[data-stacked="true"] '))).toBe(true); // includes the moved host, its Chat slot, phone-sheet detach and outer Story
-    expect(selectors.filter((s) => /(^|\s)\.console-agent(?:\s|$|[:.[])/.test(s))).toEqual([".console-agent", ".console-view .console-chat [data-flow=\"console\"] > .console-agent"]);
+    expect(selectors.filter((s) => /(^|\s)\.console-agent(?:\s|$|[:.[])/.test(s))).toEqual([".console-agent", ".console-view .console-chat > .console-agent"]);
   });
 
   test("System dark uses the explicit Dark palette, including nested Chat and evidence", () => {
@@ -947,12 +948,13 @@ describe("Console flow, details and adjustable working widths", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
     expect(css).toMatch(/\.console-diagram__canvas > \.tp-canvas \{ position: absolute; inset: 0;/);
     expect(css).toMatch(/console-flow-legend \{ position: absolute;/);
-    expect(css).toMatch(/\.console-diagram > \.console-empty \{ margin: 0;/);
-    // Phone helper text shares the control reservation; it must not reserve a
-    // second 34px below the canvas and evict Send from the initial viewport.
-    expect(css).toContain('.console-diagram { position: relative; margin-bottom: 2px; }');
-    expect(css).toContain('.console-diagram__canvas[data-empty="true"] { margin-bottom: 0; }');
-    expect(css).toContain('.console-diagram__canvas[data-empty="true"] + .console-empty { position: absolute; z-index: 3; bottom: 0;');
+    expect(css).toMatch(/\.console-diagram > \.console-empty,\n\.console-diagram__canvas > \.console-empty \{[^}]*margin: 0;/);
+    // The helper occupies the existing reserved area below the controls. Its
+    // height must be intrinsic; clearing the base bottom anchor keeps a wrapped
+    // paragraph inside that area instead of shifting its top upward.
+    expect(css).toMatch(/\.console-diagram__canvas > \.console-empty \{[^}]*bottom: auto;[^}]*top: calc\(50% - 8px\);/);
+    expect(css).toContain('.console-diagram__canvas[data-empty="true"]:not([data-compact-idle="true"]) > .console-empty { top: calc(100% + 56px); right: 0; left: 0; }');
+    expect(css).toContain('.console-diagram__canvas[data-empty="true"]:not([data-compact-idle="true"]):has(.console-flow-legend[open]) > .console-empty { bottom: calc(100% + 118px); top: auto; }');
   });
 
   test("the collapsed legend does not intercept the Reset control, while its summary still expands", () => {
@@ -1528,7 +1530,10 @@ describe("Console flow, details and adjustable working widths", () => {
       expect(grid.style.getPropertyValue("--console-fill-height")).toBe(`${expected}px`);
       expect(grid.style.getPropertyValue("--console-workspace-height")).toBe(`${expected}px`);
       expect(screen.getByRole("region", { name: "Agent activity" })).toHaveAttribute("data-saved-height", "false");
-      expect(screen.getByRole("separator", { name: "Resize Agent activity height" })).toHaveAttribute("aria-valuenow", "560");
+      const height = screen.getByRole("separator", { name: "Resize Agent activity height" });
+      expect(height).toHaveAttribute("aria-valuenow", "560");
+      expect(height).toHaveAttribute("aria-valuemin", "200");
+      expect(height).toHaveAttribute("aria-valuemax", "900");
     } finally {
       Element.prototype.getBoundingClientRect = rect;
       window.innerHeight = inner;
@@ -1592,7 +1597,7 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(screen.getByRole("separator", { name: "Resize Agent activity height" })).toHaveAttribute("aria-valuenow", "600");
   });
 
-  test("automatic height outside the manual limits still has an accessible range; a visitor's resize uses 200–900", () => {
+  test("an unfilled resize control keeps its accessible default and 200–900 manual range beyond the visual fill", () => {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? 1180 : 0; });
     const rect = Element.prototype.getBoundingClientRect;
     Element.prototype.getBoundingClientRect = function () { return this.classList?.contains("console-grid") ? { top: 500, bottom: 900, left: 0, right: 1400, width: 1400, height: 400, x: 0, y: 500, toJSON() {} } : rect.call(this); };
@@ -1602,10 +1607,11 @@ describe("Console flow, details and adjustable working widths", () => {
     try {
       fixture();
       const height = screen.getByRole("separator", { name: "Resize Agent activity height" });
-      expect(height).toHaveAttribute("aria-valuenow", "1056");
-      expect(height).toHaveAttribute("aria-valuemax", "1056");
+      expect(height).toHaveAttribute("aria-valuenow", "560");
+      expect(height).toHaveAttribute("aria-valuemax", "900");
+      expect(document.querySelector(".console-grid").style.getPropertyValue("--console-workspace-height")).toBe("1056px");
       fireEvent.keyDown(height, { key: "ArrowUp" });
-      expect(height).toHaveAttribute("aria-valuenow", "900");
+      expect(height).toHaveAttribute("aria-valuenow", "520");
       expect(height).toHaveAttribute("aria-valuemax", "900");
       fireEvent.doubleClick(height);
       cleanup();
@@ -1614,8 +1620,8 @@ describe("Console flow, details and adjustable working widths", () => {
       window.innerHeight = 700;
       fixture();
       const shortHeight = screen.getByRole("separator", { name: "Resize Agent activity height" });
-      expect(shortHeight).toHaveAttribute("aria-valuenow", "156");
-      expect(shortHeight).toHaveAttribute("aria-valuemin", "156");
+      expect(shortHeight).toHaveAttribute("aria-valuenow", "300");
+      expect(shortHeight).toHaveAttribute("aria-valuemin", "200");
       expect(shortHeight).toHaveAttribute("aria-valuemax", "900");
     } finally {
       Element.prototype.getBoundingClientRect = rect;
@@ -2116,7 +2122,7 @@ describe("Console flow, details and adjustable working widths", () => {
     // the transcript may evict the composer from the fixed-height Chat.
     expect(css).toContain('.console-view [data-flow="console"] .agentcol__dock > .agentcol__foot { flex: 0 1 auto; min-height: 0; max-height: 80px; overflow-y: auto;');
     const scroll = css.match(/\.console-view \[data-flow="console"\] \.agentcol__scroll \{([^}]*)\}/)?.[1] || "";
-    expect(scroll).toMatch(/flex: 1 1 0/);
+    expect(scroll).toMatch(/flex: 1 1 auto/);
     expect(scroll).toMatch(/min-height: 0/);
   });
 
@@ -2129,8 +2135,8 @@ describe("Console flow, details and adjustable working widths", () => {
     // allocated flex body and its real scroll child. A zero-minimum column keeps
     // the bounded dock inside Chat; its independently scrollable approval/panel
     // regions retain readable minima without shrinking the composer out of view.
-    // The hidden in-layout clone supplies intrinsic content, never the already
-    // clipped dock's smaller height, and is ignored by the mutation observer.
+    // The bounded dock and its independently scrollable regions retain main's
+    // 160px approval/panel cap.
     const body = compact.match(/\.console-grid\[data-stacked="true"\] \.console-view \[data-flow="console"\] \.agentcol__body,\s*\.console-grid\[data-stacked="true"\] \.console-view \[data-flow="console"\] \.agentcol__scroll \{([^}]*)\}/)?.[1] || "";
     const scroll = compact.match(/\.console-grid\[data-stacked="true"\] \.console-view \[data-flow="console"\] \.agentcol__scroll \{([^}]*)\}/)?.[1] || "";
     const dock = compact.match(/\.console-grid\[data-stacked="true"\] \[data-flow="console"\] \.agentcol__dock \{([^}]*)\}/)?.[1] || "";
@@ -2149,7 +2155,7 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(beat).toMatch(/flex:\s*0 1 auto/);
     expect(beat).toMatch(/min-width:\s*0/);
     expect(beat).toMatch(/min-height:\s*44px/);
-    expect(beat).toMatch(/max-height:\s*none/);
+    expect(beat).toMatch(/max-height:\s*160px/);
     expect(dock).toMatch(/flex:\s*0 0 auto/);
     expect(beat).toMatch(/overflow-y:\s*auto/);
     expect(compose).toMatch(/flex-shrink:\s*0/);
@@ -2229,8 +2235,8 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(css).toContain('.console-collapsible--collapsed > .console-label > .console-collapse { width: 44px; height: 44px; margin: 0; outline-offset: -3px; }');
     expect(css).toContain('.console-collapsible--collapsed > .console-label > :not(.console-collapse) { display: none; }');
     expect(css).toContain('.console-collapsible--collapsed > .console-height-resize { display: none; }');
-    expect(css).toContain('.console-view .console-chat [data-flow="console"] > .console-agent { display: flex; flex: 1 1 0; min-width: 0; min-height: 0; }');
-    expect(css).toContain('.console-view .console-chat > .ca-slot > [data-flow="console"] .agentcol:not(.agentcol--floating):not(.agentcol--window) { height: 100%; min-height: 0; }');
+    expect(css).toContain('.console-grid[data-stacked="true"] .console-view .console-chat > .ca-slot > [data-flow="console"] { min-height: 0; overflow: hidden; contain: layout paint; }');
+    expect(css).toContain('.console-grid[data-stacked="true"] .console-view .console-chat > .ca-slot > [data-flow="console"] .agentcol:not(.agentcol--floating):not(.agentcol--window) { height: 100%; min-height: 0; }');
     // The duplicated full prompt-chip list must not cover panel/Chapter controls or Send.
     expect(css).toContain('.console-view [data-flow="console"] .agentcol__dock > .agentcol__foot:has(.wtt__groups, .wtt__list) { display: none; }');
     // Consumers may supply classic ungrouped Chips (ai-control) instead of Poppy's grouped
@@ -3809,12 +3815,33 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     const flatten = (selector) => [...css.matchAll(new RegExp(`${selector} \\{([^}]+)\\}`, "g"))].map((match) => match[1].replace(/\s+/g, " ").trim()).join(" ");
     const composed = flatten("\\.console-view \\[data-flow=\"console\"\\]");
     for (const declaration of ["display: flex", "flex-direction: column"]) expect(composed).toContain(declaration);
+    expect(flatten("\\.console-view \\[data-flow=\"console\"\\]")).toContain("width: 100%; max-width: 100%; min-width: 0;");
     expect(flatten("\\.console-view \\[data-flow=\"console\"\\] \\.agentcol")).toContain("flex: 1 1 0; width: 100%; height: 100%; min-height: 0;");
-    expect(flatten("\\.console-agent")).toContain("display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0;");
+    expect(flatten("\\.console-agent")).toContain("display: flex; flex-direction: column; flex: 1 1 auto;");
+    expect(flatten("\\.console-chat > \\.console-agent")).toContain("width: 100%; max-width: 100%; min-width: 0;");
     expect(flatten("\\.console-view \\.console-chat > \\.ca-slot > \\[data-flow=\"console\"\\]")).toContain("display: flex; flex-direction: column;");
     expect(flatten("\\.console-view \\[data-flow=\"console\"\\] \\.agentcol__body")).toContain("flex: 1 1 min(10rem, 20%); min-height: 0;");
-    expect(css).not.toMatch(/\.agentcol__body:has\(\.starters\) \{ display: none;/);
+    expect(css).not.toMatch(/^\.agentcol__body:has\(\.starters\) \{ display: none;/m);
     expect(flatten("\\.console-view \\[data-flow=\"console\"\\] \\.agentcol__dock")).toContain("flex: 0 1 auto;");
+  });
+
+  test("a held composer's wider Running and Step controls still wrap inside Console Chat", () => {
+    const sheet = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
+    // The preceding containment group includes this selector; anchor the exact
+    // rule so its explicit wrap behavior, not merely its min/max widths, wins.
+    const composer = sheet.match(/^\.console-view \[data-flow="console"\] \.agentcol__compose \.composer \{([^}]+)\}/m)?.[1] || "";
+    // consumer.css deliberately keeps other views on one row; Console has a
+    // narrower column and must not inherit its nowrap rule or min-content width.
+    expect(composer).toContain("flex-wrap: wrap");
+    expect(composer).toContain("flex-basis: 0");
+    expect(composer).toContain("min-width: 0");
+    const container = sheet.match(/\.console-view \[data-flow="console"\] \.agentcol__dock > \*,\s+[^{]+ \.agentcol__compose \.composer \{([^}]+)\}/)?.[1] || "";
+    expect(container).toContain("max-width: 100%");
+    expect(sheet).toMatch(/\.console-view \[data-flow="console"\] \.agentcol__compose \.primary \{[^}]*white-space: normal/);
+    const f = fixture({ agent: <AgentColumn agent={{ name: "Held agent" }} composer={{ kind: "chat", running: true, value: "", onChange: vi.fn(), onSubmit: vi.fn(), step: { disabled: true, onStep: vi.fn() } }} />, run: { ...fixtureRun(), live: { shown: [hops[0]], done: false, playing: false, held: true, stepForward: vi.fn() } } });
+    expect(f.onAsk).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Running…", exact: true })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Step", exact: true })).toBeInTheDocument();
   });
 
 
@@ -4404,16 +4431,16 @@ describe("a short laptop window keeps the prompt box and Send on the first scree
   };
   afterEach(() => { media.short = false; });
   test("on a wide, short window the working row compacts without changing the agreed initial diagram", () => {
-    media.short = true; open(false);
+    media.short = true; open();
     expect(canvasHeight()).toBe(240);
     expect(workspaceHeight()).toBe("300px");
     expect(evidenceHeight()).toBe("300px");
   });
   test("a tall window keeps the agreed initial diagram and evidence default", () => {
-    open(false);
+    open();
     expect(canvasHeight()).toBe(240);
-    expect(workspaceHeight()).toBe("420px");
-    expect(evidenceHeight()).toBe("420px");
+    expect(workspaceHeight()).toBe("560px");
+    expect(evidenceHeight()).toBe("560px");
   });
 
   test.each([
@@ -4421,6 +4448,7 @@ describe("a short laptop window keeps the prompt box and Send on the first scree
     { name: "more than the old unsaved cap on a tall display", short: false, top: 500, viewport: 1600, expected: "1056px" },
     { name: "the available bottom rather than the old Chat floor", short: false, top: 500, viewport: 900, expected: "356px" },
   ])("unsaved evidence fills $name", ({ short, top, viewport, expected }) => {
+    const baseline = `${short ? 300 : 560}px`;
     media.short = short;
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList.contains("console-grid") ? 1400 : 0; });
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function () {
@@ -4429,9 +4457,9 @@ describe("a short laptop window keeps the prompt box and Send on the first scree
     });
     window.innerHeight = viewport;
     open();
-    expect(screen.getByRole("separator", { name: "Resize Agent activity height" })).toHaveAttribute("aria-valuenow", String(viewport - top - 44));
+    expect(screen.getByRole("separator", { name: "Resize Agent activity height" })).toHaveAttribute("aria-valuenow", baseline.replace("px", ""));
     expect(workspaceHeight()).toBe(expected);
-    expect(evidenceHeight()).toBe(expected);
+    expect(evidenceHeight()).toBe(baseline);
   });
   test("diagram growth and Reset remeasure the available row even when body height is unchanged", async () => {
     const callbacks = [];
@@ -4473,14 +4501,26 @@ describe("a short laptop window keeps the prompt box and Send on the first scree
     expect(canvasHeight()).toBe(Math.max(240, diagramContentHeight({ a: { x: 0, y: 0 }, b: { x: 240, y: 0 } }, [{ from: "a", to: "b" }], [])));
     expect(localStorage.getItem("agentRun.console-diagram-height:short-screen")).toBeNull();
   });
-  test("a successful mobile Reset clears a manually resized empty diagram", () => {
-    media.compact = true;
+  test("an ordinary desktop empty diagram stays resizable; only the phone idle preset has no handle", () => {
+    media.phone = false;
     open(false);
-    fireEvent.keyDown(screen.getByRole("separator", { name: "Diagram height" }), { key: "ArrowDown" });
-    expect(canvasHeight()).toBe(240);
+    const handle = screen.getByRole("separator", { name: "Diagram height" });
+    expect(handle).toBeTruthy();
+    fireEvent.keyDown(handle, { key: "ArrowDown" });
+    expect(canvasHeight()).toBe(280);
+    // Reset establishes the canonical measured minimum; Delete restores the
+    // ordinary responsive desktop baseline without creating a saved override.
+    fireEvent(window, new CustomEvent("lab:top-menu-reset"));
     fireEvent(window, new CustomEvent("lab:top-menu-reset-succeeded", { detail: { revision: 1 } }));
-    expect(canvasHeight()).toBe(200);
+    expect(canvasHeight()).toBe(160);
+    fireEvent.keyDown(handle, { key: "Delete" });
+    expect(canvasHeight()).toBe(240);
     expect(localStorage.getItem("agentRun.console-diagram-height:short-screen")).toBeNull();
+    cleanup();
+    media.phone = true;
+    open(false);
+    expect(canvasHeight()).toBe(60);
+    expect(screen.queryByRole("separator", { name: "Diagram height" })).toBeNull();
   });
   test("collapsed evidence releases its resized workspace", () => {
     media.short = true;
@@ -4512,7 +4552,7 @@ describe("stacked Chat measured sizing", () => {
 
   test("reserves the actual composer plus the full padded transcript between 200 and 320px", () => {
     expect(stackedContentHeight(70, 110)).toBe(276);
-    expect(stackedContentHeight(0, 0, 0)).toBe(200);
+    expect(stackedContentHeight(0, 0)).toBe(200);
     expect(stackedContentHeight(400, 400)).toBe(320);
   });
 
@@ -4522,14 +4562,11 @@ describe("stacked Chat measured sizing", () => {
     Element.prototype.getBoundingClientRect = function () {
       const rect = originalRect.call(this);
       if (this.classList?.contains("console-chat__head")) return { ...rect, height: 27.1875 };
-      if (this.classList?.contains("agentcol__scroll")) return { ...rect, height: 96 };
       if (this.classList?.contains("agentcol__beat")) return { ...rect, height: 76 };
       return rect;
     };
     const scroll = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function () {
-      // The hidden measuring clone is unbounded; the real, capped dock exposes
-      // only its remaining border box, never its overflowing approval's height.
-      return this.hasAttribute("data-console-measure") ? 1832.796875 : this.classList?.contains("agentcol__dock") ? 76 : 0;
+      return this.classList?.contains("agentcol__dock") ? 1832.796875 : 0;
     });
     try {
       media.compact = true;
@@ -4540,36 +4577,11 @@ describe("stacked Chat measured sizing", () => {
       const sheet = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
       const dockRule = sheet.match(/\.console-grid\[data-stacked="true"\] \[data-flow="console"\] \.agentcol__dock \{([^}]*)\}/)?.[1] || "";
       expect(dockRule).toContain("max-height: var(--console-dock-height, none)");
-      // Use the clone's 1832.796875px intrinsic height, not the live element's
-      // already-clipped number; Chat reaches its 320px cap and leaves 196.8125px.
-      await waitFor(() => expect(grid.style.getPropertyValue("--console-dock-height")).toBe("196.8125px"));
-      expect(grid.style.getPropertyValue("--console-chat-height")).toBe("320px");
-      expect(scroll).toHaveBeenCalled();
-    } finally {
-      Element.prototype.getBoundingClientRect = originalRect;
-    }
-  });
-
-  test("a genuinely hidden pre-message transcript contributes zero, not the default 96px, to Chat and dock sizing", async () => {
-    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(375);
-    vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function () { return this.hasAttribute("data-console-measure") ? 800 : 0; });
-    const originalRect = Element.prototype.getBoundingClientRect;
-    Element.prototype.getBoundingClientRect = function () {
-      const rect = originalRect.call(this);
-      if (this.classList?.contains("console-chat__head")) return { ...rect, height: 27.1875 };
-      return rect;
-    };
-    try {
-      fixture({ agent: <AgentColumn agent={{ name: "Approval agent" }} beat={<div>Pre-message approval</div>} composer={{ kind: "chat", multiLine: true, value: "", onChange: vi.fn(), onSubmit: vi.fn() }} /> });
-      const grid = screen.getByRole("region", { name: "Agent run console" });
-      const conversation = grid.querySelector('.agentcol__scroll');
-      conversation.parentElement.style.display = 'none';
-      await act(async () => { window.dispatchEvent(new Event("resize")); });
-      await waitFor(() => expect(grid.style.getPropertyValue("--console-dock-height")).toBe("172.8125px"));
+      // Use the dock's clipped border box for this measurement, not a number
+      // produced by its own unbounded scroll contents (the real 900px failure).
+      await waitFor(() => expect(grid.style.getPropertyValue("--console-dock-height")).toBe("76px"));
       expect(grid.style.getPropertyValue("--console-chat-height")).toBe("200px");
-      await act(async () => { window.dispatchEvent(new Event("resize")); });
-      // The floor leaves 96px for the dock, without feeding intrinsic 800px back.
-      await waitFor(() => expect(grid.style.getPropertyValue("--console-dock-height")).toBe("172.8125px"));
+      expect(scroll).toHaveBeenCalled();
     } finally {
       Element.prototype.getBoundingClientRect = originalRect;
     }
@@ -4578,18 +4590,10 @@ describe("stacked Chat measured sizing", () => {
   test("a tall natural approval scrolls inside the remaining Chat height while Send stays in the dock", async () => {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(375);
     const originalRect = Element.prototype.getBoundingClientRect;
-    const scroll = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function () {
-      if (this.hasAttribute("data-console-measure")) return Array.from(this.children).reduce((height, child) => height + child.getBoundingClientRect().height, 0);
-      if (this.classList?.contains("agentcol__dock")) return 197;
-      return 0;
-    });
     Element.prototype.getBoundingClientRect = function () {
       const rect = originalRect.call(this);
       if (this.classList?.contains("console-chat__head")) return { ...rect, height: 27 };
-      if (this.classList?.contains("agentcol__scroll")) return { ...rect, height: 96 };
       if (this.classList?.contains("agentcol__beat")) return { ...rect, height: 626 };
-      if (this.classList?.contains("agentcol__compose")) return { ...rect, height: 60 };
-      if (this.classList?.contains("agentcol__panel")) return { ...rect, height: 44 };
       return rect;
     };
     try {
@@ -4611,40 +4615,38 @@ describe("stacked Chat measured sizing", () => {
 
   test("an approval inserted during the same run remeasures the dock and observes its new children", async () => {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(375);
-    const observe = vi.spyOn(window.MutationObserver.prototype, "observe");
     const ResizeObserver = vi.fn(function (callback) { this.callback = callback; this.observe = vi.fn(); this.disconnect = vi.fn(); });
     const mutationObservers = [];
-    const MutationObserver = class extends globalThis.MutationObserver { constructor(callback) { super(callback); this.callback = callback; this.observed = []; mutationObservers.push(this); } observe(element, options) { this.observed.push([element, options]); observe.call(this, element, options); } disconnect() { super.disconnect(); } };
+    const MutationObserver = class { constructor(callback) { this.callback = callback; this.observed = []; mutationObservers.push(this); } observe(element, options) { this.observed.push([element, options]); } disconnect() {} };
     vi.stubGlobal("ResizeObserver", ResizeObserver);
     vi.stubGlobal("MutationObserver", MutationObserver);
     vi.spyOn(window, "ResizeObserver", "get").mockReturnValue(ResizeObserver);
     vi.spyOn(window, "MutationObserver", "get").mockReturnValue(MutationObserver);
-    vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function () { return this.classList?.contains("agentcol__dock") ? 626 : 0; });
     const originalRect = Element.prototype.getBoundingClientRect;
     Element.prototype.getBoundingClientRect = function () {
       const rect = originalRect.call(this);
-      if (this.classList?.contains("agentcol__scroll")) return { ...rect, height: 96 };
       if (this.classList?.contains("agentcol__beat")) return { ...rect, height: 626 };
       return rect;
     };
     try {
       media.compact = true;
       media.width = 375;
-      const { result, ...props } = fixture({ agent: <AgentColumn agent={{ name: "Approval agent" }} beat={<div><button>Initially attached approval</button></div>} composer={{ kind: "chat", multiLine: true, value: "", onChange: vi.fn(), onSubmit: vi.fn() }} /> });
+      const { result, ...props } = fixture({ agent: <AgentColumn agent={{ name: "Approval agent" }} composer={{ kind: "chat", multiLine: true, value: "", onChange: vi.fn(), onSubmit: vi.fn() }} /> });
       const chat = screen.getByRole("region", { name: "Agent run console" });
+      await act(async () => { window.dispatchEvent(new Event("resize")); });
       const dock = chat.querySelector('.agentcol__dock');
-      await waitFor(() => expect(chat.style.getPropertyValue("--console-dock-height")).toBe("224px"));
+      await waitFor(() => expect(chat.style.getPropertyValue("--console-dock-height")).toBe("0px"));
       // Publish the attached agent once, without a new run. The following DOM
       // insertion occurs outside React: no later render or resize may repair it.
-      result.rerender(<ConsoleViews {...props} agent={<AgentColumn agent={{ name: "Approval agent" }} beat={<div><button>Initially attached approval</button></div>} composer={{ kind: "chat", multiLine: true, value: "", onChange: vi.fn(), onSubmit: vi.fn() }} />} />);
+      result.rerender(<ConsoleViews {...props} agent={<AgentColumn agent={{ name: "Approval agent" }} composer={{ kind: "chat", multiLine: true, value: "", onChange: vi.fn(), onSubmit: vi.fn() }} />} />);
       const beat = document.createElement("div");
       beat.className = "agentcol__beat";
       beat.innerHTML = "<button>Approve the later form</button>";
       dock.appendChild(beat);
-      await waitFor(() => expect(mutationObservers.some((candidate) => candidate.observed.some(([element, options]) => element === chat && options.childList && options.subtree))).toBe(true));
-      const observer = mutationObservers.find((candidate) => candidate.observed.some(([element, options]) => element === chat && options.childList && options.subtree));
+      await waitFor(() => expect(mutationObservers.some((candidate) => candidate.observed.some(([element, options]) => element === chat && options.childList))).toBe(true));
+      const observer = mutationObservers.find((candidate) => candidate.observed.some(([element, options]) => element === chat && options.childList));
       const resizes = ResizeObserver.mock.instances.length;
-      await act(async () => { observer.callback([{ addedNodes: [beat], removedNodes: [] }]); });
+      await act(async () => { observer.callback([]); });
       await waitFor(() => expect(chat.style.getPropertyValue("--console-dock-height")).toBe("224px"));
       expect(chat.style.getPropertyValue("--console-chat-height")).toBe("320px");
       expect(ResizeObserver.mock.instances.length).toBeGreaterThan(resizes);
@@ -4660,11 +4662,9 @@ describe("stacked Chat measured sizing", () => {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function () { return this.classList?.contains("console-grid") ? media.width : 375; });
     media.width = 375;
     vi.stubGlobal("ResizeObserver", class { constructor() {} observe() {} disconnect() {} });
-    const natural = { "console-chat__head": 27, agentcol__dock: 771 };
-    const heights = new WeakMap();
-    vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function () { return heights.get(this) || natural[Object.keys(natural).find((name) => this.classList?.contains(name))] || 0; });
     const originalRect = Element.prototype.getBoundingClientRect;
-    const children = {
+    const natural = {
+      "console-chat__head": 27,
       agentcol__beat: 600,
       agentcol__now: 33,
       wtt__picker: 76,
@@ -4673,8 +4673,7 @@ describe("stacked Chat measured sizing", () => {
     };
     Element.prototype.getBoundingClientRect = function () {
       const rect = originalRect.call(this);
-      if (this.classList?.contains("agentcol__scroll")) return { ...rect, height: 96 };
-      const entry = Object.entries(children).find(([name]) => this.classList?.contains(name));
+      const entry = Object.entries(natural).find(([name]) => this.classList?.contains(name));
       return entry ? { ...rect, height: entry[1] } : rect;
     };
     try {
@@ -4682,23 +4681,57 @@ describe("stacked Chat measured sizing", () => {
       fixture({ agent: <AgentColumn agent={{ name: "Approval agent" }} beat={<div><button>Approve the genuinely tall form</button></div>} picker={{ groups: [{ items: [{ id: "one", text: "One", onPick: vi.fn() }] }] }} composer={{ kind: "chat", multiLine: true, value: "", onChange: vi.fn(), onSubmit: vi.fn() }} /> });
       const chat = screen.getByRole("region", { name: "Agent run console" });
       const inner = document.querySelector(".console-chat");
-      // AgentColumn attaches the persistent host in its layout effect. The
-      // Console must observe that insertion without a test-driven resize.
-      await waitFor(() => expect(chat.style.getPropertyValue("--console-dock-height")).toBe("224px"));
-      // 320 - 0 - 96 = 224: this fixture has no Console heading rect in jsdom.
-      // The clone's intrinsic natural height must still remain stable under shrink.
+      // The persistent AgentSlot attaches after Console's layout effect; this
+      // resize is the equivalent of the browser's subsequent natural-size change.
+      await act(async () => { window.dispatchEvent(new Event("resize")); });
+      await waitFor(() => expect(chat.style.getPropertyValue("--console-dock-height")).toBe("197px"));
+      // 320 - 27 - 96 = 197. The test supplies no Now line or Jump action.
       expect(chat.style.getPropertyValue("--console-chat-height")).toBe("320px");
       expect(inner.getBoundingClientRect().height).toBe(0);
       Element.prototype.getBoundingClientRect = function () {
         const rect = originalRect.call(this);
-        if (this.classList?.contains("agentcol__scroll")) return { ...rect, height: 96 };
-        const shrunk = { agentcol__beat: 12, agentcol__compose: 60 };
+        const shrunk = { ...natural, agentcol__beat: 12, agentcol__compose: 60 };
         const entry = Object.entries(shrunk).find(([name]) => this.classList?.contains(name));
         return entry ? { ...rect, height: entry[1] } : rect;
       };
       await act(async () => { window.dispatchEvent(new Event("resize")); });
-      expect(chat.style.getPropertyValue("--console-dock-height")).toBe("224px");
-      expect(chat.style.getPropertyValue("--console-chat-height")).toBe("320px");
+      expect(chat.style.getPropertyValue("--console-dock-height")).toBe("148px");
+      // The old 76px allowance would produce a shorter 251px Chat here: it
+      // drops the Conversation's 20px vertical padding from the real calculation.
+      expect(chat.style.getPropertyValue("--console-chat-height")).toBe("271px");
+    } finally {
+      Element.prototype.getBoundingClientRect = originalRect;
+    }
+  });
+});
+
+describe("stacked Chat pre-message sizing", () => {
+  test("a genuinely hidden pre-message transcript contributes zero, not the default 96px", async () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(375);
+    const originalRect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () {
+      const rect = originalRect.call(this);
+      if (this.classList?.contains("console-chat__head")) return { ...rect, height: 27 };
+      if (this.classList?.contains("agentcol__scroll") && this.closest(".agentcol__body")?.style.display === "none") return { ...rect, height: 0 };
+      if (this.classList?.contains("agentcol__beat")) return { ...rect, height: 60 };
+      if (this.classList?.contains("agentcol__compose")) return { ...rect, height: 80 };
+      // The natural dock is the sum of its visible approval and composer children.
+      // Zero-transcript sizing adds no transcript allowance to that measured sum.
+      return rect;
+    };
+    try {
+      media.compact = true;
+      media.width = 375;
+      fixture({ agent: <AgentColumn agent={{ name: "Approval agent" }} beat={<div>Pre-message approval</div>} composer={{ kind: "chat", multiLine: true, value: "", onChange: vi.fn(), onSubmit: vi.fn() }} /> });
+      const grid = screen.getByRole("region", { name: "Agent run console" });
+      // Simulate the matched CSS rule in jsdom: the wrapper, not merely its
+      // contents, is display:none. The hidden transcript must not reserve 96px.
+      grid.querySelector('[data-flow="console"] .agentcol__body').style.display = 'none';
+      await act(async () => { window.dispatchEvent(new Event("resize")); });
+      // The natural 60px approval + 80px composer fits below the 27px heading;
+      // the 200px Chat floor adds no phantom transcript or dock space.
+      await waitFor(() => expect(grid.style.getPropertyValue("--console-dock-height")).toBe("140px"));
+      expect(grid.style.getPropertyValue("--console-chat-height")).toBe("200px");
     } finally {
       Element.prototype.getBoundingClientRect = originalRect;
     }
@@ -4755,7 +4788,7 @@ describe("Console audit fixes", () => {
     expect(reset.closest(".tp-reset-panel")).toHaveClass("console-flow-reset");
     expect(phoneCss()).toMatch(/\.console-flow-legend, \.console-flow-reset \{[^}]*top: 100%;/);
     // Positioned controls use the lower canvas, not an extra 34px flow row.
-    expect(phoneCss()).toMatch(/\.console-diagram__canvas \{ margin-bottom: 0;/);
+    expect(phoneCss()).toMatch(/\.console-diagram__canvas \{ margin-bottom: 44px;/);
   });
 });
 
@@ -5026,13 +5059,26 @@ describe("stacked Chat greeting sizing", () => {
     const starter = document.querySelector(".agentcol__scroll > .starters");
     expect(starter).not.toBeNull();
     Object.defineProperty(starter, "scrollHeight", { configurable: true, value: 258 });
+    // JSDOM supplies no natural Conversation box. Its explicit 20px vertical
+    // padding belongs in the same greeting measurement as the starter itself.
+    const conversation = grid.querySelector(".agentcol__scroll");
+    conversation.getBoundingClientRect = () => ({ height: 278 });
     const head = grid.querySelector(".console-chat__head");
     const dock = grid.querySelector(".agentcol__dock");
-    const child = dock.firstElementChild;
-    head.getBoundingClientRect = () => ({ height: 27 });
-    child.getBoundingClientRect = () => ({ height: 60 });
-    fireEvent(window, new Event("resize"));
-    expect(grid.style.getPropertyValue("--console-chat-height")).toBe("365px");
+    const child = dock.querySelector(".agentcol__compose");
+    // Supply the fixture's JSDOM geometry only after the persistent AgentSlot
+    // has attached, replacing the earlier unmeasured 96px greeting allowance.
+    await waitFor(() => expect(observed).toContain(starter));
+    Object.defineProperty(conversation, "getBoundingClientRect", { configurable: true, value: () => ({ height: 278 }) });
+    Object.defineProperty(head, "getBoundingClientRect", { configurable: true, value: () => ({ height: 27.1875 }) });
+    expect(child.className).toBe("agentcol__compose");
+    const originalRect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () {
+      if (this.classList?.contains("agentcol__compose")) return { height: 60 };
+      return originalRect.call(this);
+    };
+    await act(async () => { window.dispatchEvent(new Event("resize")); });
+    await waitFor(() => expect(grid.style.getPropertyValue("--console-chat-height")).toBe("366px"));
     // Character mocks defer portal DOM mutations; await their actual delivery.
     await waitFor(() => expect(observed).toContain(starter));
   });
@@ -5057,6 +5103,18 @@ describe("diagram responsive defaults and Reset", () => {
       result.unmount();
     }
   });
+});
+
+test("phone content fitting refreshes the diagram measurement callback", () => {
+  media.phone = true; media.compact = true;
+  const { result, rerender } = renderHook((fitPhoneContent) => useDiagramHeight("phone-fit-callback", { fitPhoneContent }), { initialProps: false });
+  act(() => { result.current.onMeasure(170); });
+  expect(result.current.height).toBe(200);
+  const first = result.current.onMeasure;
+  rerender(true);
+  act(() => { result.current.onMeasure(170); });
+  expect(result.current.onMeasure).not.toBe(first);
+  expect(result.current.height).toBe(200);
 });
 
 // Scoped supplied/Poppy geometry retained through the cumulative main merge.
@@ -5091,7 +5149,8 @@ const suppliedFit = async (root) => {
   };
 
 test("an unconfigured idle or Reset diagram uses one compact 60px actor row, without changing supplied or run sizing", () => {
-    fixture({ run: fixtureRun({ hops: [], shown: [] }) });
+    media.phone = true;
+    fixture({ run: { ...fixtureRun({ hops: [], shown: [] }), started: true, runKey: 3 } });
     expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "60px" });
     // There is no actor canvas to resize: do not expose a keyboard control whose minimum is 160px.
     expect(screen.queryByRole("separator", { name: "Diagram height" })).toBeNull();
@@ -5108,16 +5167,21 @@ test("an unconfigured idle or Reset diagram uses one compact 60px actor row, wit
     fixture({ run: fixtureRun() });
     expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "240px" });
     expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuemin", "160");
+    cleanup();
+    media.phone = false; media.compact = false;
+    fixture({ run: fixtureRun() });
+    expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "240px" });
+    expect(screen.getByRole("separator", { name: "Diagram height" })).toHaveAttribute("aria-valuemin", "160");
   });
 
 test("Poppy keeps measuring its live phone graph and saved heights still win", () => {
     media.phone = true; media.compact = true;
     const graph = { nodes: [{ id: "browser" }, { id: "agent" }, { id: "idp" }, { id: "api" }], edges: [] };
     localStorage.setItem("agentRun.console-diagram-height:/poppy-height/", "173");
-    const first = fixture({ labId: "/poppy-height/", poppyFlow: true, graph });
+    const first = fixture({ labId: "/poppy-height/", poppyFlow: true, graph, run: fixtureRun({ hops: [], shown: [] }) });
     expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "173px" });
     const initial = diagramOptions.current;
-    expect(initial.fitContent).toBe(true);
+    expect(initial.fitContent).toBe(false);
     expect(initial.fitPhoneContent).toBe(true);
     const run = { ...first.run, hops: [{ n: 1, kind: "prompt", from: "browser", to: "agent" }] };
     first.result.rerender(<ConsoleViews {...first} graph={undefined} run={run} poppyFlow />);
@@ -5132,12 +5196,13 @@ test("Poppy keeps measuring its live phone graph and saved heights still win", (
     expect(diagramOptions.current.fitPhoneContent).toBe(true);
   });
 
-test("the visitor's 160px floor survives Home, remount and reset", async () => {
+test("a legacy valid 120px height survives Home, remount and reset; new manual resizes use the 160px floor", async () => {
     localStorage.setItem("agentRun.console-diagram-height:/old-height/", "120");
     const graph = { nodes: [{ id: "agent", label: "Travel agent" }], edges: [] };
     const first = fixture({ labId: "/old-height/", graph });
     const handle = screen.getByRole("separator", { name: "Diagram height" });
-    expect(handle).toHaveAttribute("aria-valuenow", "160");
+    expect(handle).toHaveAttribute("aria-valuenow", "120");
+    expect(handle).toHaveAttribute("aria-valuemin", "120");
     fireEvent.keyDown(handle, { key: "ArrowUp" });
     expect(handle).toHaveAttribute("aria-valuenow", "160");
     expect(localStorage.getItem("agentRun.console-diagram-height:/old-height/")).toBe("160");
@@ -6334,7 +6399,7 @@ test("Sequence's root SVG paints its complete measured labels without disabling 
 test("a supplied phone graph's evidence caption sits below its controls instead of over the actors", () => {
     const phoneRules = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
     expect(phoneRules).toMatch(/\.console-diagram__canvas\[data-empty="true"\]:not\(\[data-compact-idle="true"\]\) \{ margin-bottom: 86px; \}/);
-    expect(phoneRules).toMatch(/\.console-diagram__canvas\[data-empty="true"\]:not\(\[data-compact-idle="true"\]\) > \.console-empty \{ top: calc\(100% \+ 32px\); right: 0; bottom: auto; left: 0; \}/);
+    expect(phoneRules).toMatch(/\.console-diagram__canvas\[data-empty="true"\]:not\(\[data-compact-idle="true"\]\) > \.console-empty \{ top: calc\(100% \+ 56px\); right: 0; left: 0; \}/);
     expect(phoneRules).toMatch(/:not\(\[data-compact-idle="true"\]\):has\(\.console-flow-legend\[open\]\) \{ margin-bottom: 198px; \}/);
   });
 });

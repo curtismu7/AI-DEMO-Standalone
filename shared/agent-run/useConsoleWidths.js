@@ -289,14 +289,14 @@ export function useEvidenceHeight(labId, panel, collapsed, fill = 0, minimum = 2
   const key = `agentRun.console-height:${labId}:${panel}`;
   const stacked = useMediaQuery("(max-width: 900px)");
   const short = useShortScreen();
-  // The resize handle owns the documented baseline; CSS stretches evidence to fill
-  // only the actual workspace. The explicit 96px placeholder is its own exception.
+  // CSS fills the measured bottom gap while the unsaved control keeps its
+  // baseline. The 1100px compact-default threshold is separate from the stack.
   const compactDefaults = useMediaQuery("(max-width: 1100px)");
-  const initialHeight = minimum < 200 ? minimum : stacked || compactDefaults ? 600 : Math.min(900, Math.max(short ? 300 : 560, fill));
+  const baselineHeight = minimum < 200 ? minimum : stacked || compactDefaults ? 600 : short ? 300 : 560;
   const [saved, setSaved] = useState(() => {
     try { const value = Number(localStorage.getItem(key)); return value >= minimum && value <= 900 ? value : null; } catch { return null; }
   });
-  const height = saved ?? initialHeight;
+  const height = saved ?? baselineHeight;
   // Resize controls report and increment the agreed baseline. A CSS-only workspace
   // fill can be shorter or taller, but must not bias the next ArrowDown step.
   const stopDrag = useRef(() => {});
@@ -310,7 +310,8 @@ export function useEvidenceHeight(labId, panel, collapsed, fill = 0, minimum = 2
   const handle = {
     className: "console-height-resize", role: "separator", tabIndex: collapsed ? -1 : 0,
     "aria-label": `Resize ${panel} height`, "aria-orientation": "horizontal", "aria-disabled": collapsed ? "true" : undefined,
-    "aria-valuemin": minimum, "aria-valuemax": 900,
+    "aria-valuemin": minimum,
+    "aria-valuemax": 900,
     "aria-valuenow": height, "aria-valuetext": `${height} pixel ${panel} height`,
     title: `Drag or use arrow keys to resize ${panel}`, onDoubleClick: () => { if (!collapsed) reset(); },
     onKeyDown: (event) => {
@@ -351,8 +352,9 @@ export function useDiagramHeight(labId, { fitContent = false, fitPhoneContent = 
   const [saved, setHeight] = useState(() => {
     try {
       const value = Number(localStorage.getItem(key));
-      // Migrate a positive legacy preference to the floor instead of discarding it.
-      return Number.isFinite(value) && value > 0 && value <= 720 ? Math.max(minimum, value) : null;
+      // A valid legacy 120px choice stays authoritative; new manual sizes keep
+      // the 160px floor. New placeholders still start at their current defaults.
+      return Number.isFinite(value) && value >= 120 && value <= 720 ? value : null;
     } catch { return null; }
   });
   const [measured, setMeasured] = useState(initial);
@@ -360,7 +362,7 @@ export function useDiagramHeight(labId, { fitContent = false, fitPhoneContent = 
   const onMeasure = useCallback((next) => {
     const value = Math.max(phone && !fitPhoneContent ? 200 : minimum, Math.min(720, Math.round(next || (phone && !fitPhoneContent ? 200 : minimum))));
     setMeasured((old) => old === value ? old : value);
-  }, [phone, minimum]);
+  }, [phone, fitPhoneContent, minimum]);
   // A synchronous measurement after a breakpoint change still uses that
   // breakpoint's floor; do not wait for another observer notification.
   const measuredInitial = useRef(initial);
