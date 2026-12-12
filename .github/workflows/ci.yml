@@ -25,7 +25,8 @@ jobs:
         run: node --test test/*.test.mjs scripts/*.test.mjs
 
   mocks:
-    runs-on: ubuntu-latest
+    # Playwright 1.60 cannot provision Chromium on ubuntu26.04 (now ubuntu-latest).
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -47,6 +48,19 @@ jobs:
       - name: Production build
         working-directory: agent-ui-mocks/web
         run: npm run build
+      - name: Install Python Playwright
+        run: python3 -m pip install playwright==1.60.0
+      - name: Install Chromium
+        run: python3 -m playwright install --with-deps chromium
+      - name: Console first-screen and four-column browser checks
+        run: node scripts/check-console-layout.mjs --out "$RUNNER_TEMP/console-layout"
+      - name: Upload Console browser evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: console-layout
+          path: ${{ runner.temp }}/console-layout
+          if-no-files-found: error
 
   gitleaks:
     runs-on: ubuntu-latest

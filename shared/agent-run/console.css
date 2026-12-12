@@ -233,10 +233,11 @@
 /* The moved host is a real flex item, not display:contents: its definite Chat
    track lets the mounted Conversation shrink into its own scroll region. */
 .console-view .console-chat > .ca-slot > [data-flow="console"] { display: flex; flex-direction: column; flex: 1 1 0; width: 100%; height: 100%; min-height: 0; margin-top: 0; }
+.console-view .console-chat > .console-agent { width: 100%; max-width: 100%; min-width: 0; }
 /* The Console heading already names Chat. Do not spend phone height repeating
    the same agent identity; Details keeps the full agent header. */
 .console-view [data-flow="console"] .agentcol__head { display: none; }
-.console-view [data-flow="console"] { display: flex; flex-direction: column; overflow-anchor: none; }
+.console-view [data-flow="console"] { display: flex; flex-direction: column; width: 100%; max-width: 100%; min-width: 0; overflow-anchor: none; }
 /* Restored Chat content must not become the document's scroll anchor. Opt out
    of the flow subtree, including its display:contents root; scripted local Chat
    scrolling does not rely on browser anchoring. Details retains page anchoring. */
@@ -252,6 +253,8 @@
 [data-flow="console"] > .agentcol-fold,
 .console-view [data-flow="console"] .agentcol__controls,
 .console-view [data-flow="console"] .agentcol__fold { display: none; }
+.console-view [data-flow="console"] .agentcol__now { flex-wrap: nowrap; padding-top: 4px; padding-bottom: 4px; padding-right: 12px; padding-left: 12px; }
+.console-view [data-flow="console"] .agentcol__now > :last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Preset prompts already owns this complete list: Chat keeps only its next-useful-action chips. */
 .console-view [data-flow="console"] .agentcol__dock > .agentcol__foot:has(.wtt__groups, .wtt__list) { display: none; }
 .console-view [data-flow="console"] .agentcol__dock > .wtt__picker > :not(.wtt__hint) { display: none; }
@@ -259,9 +262,12 @@
 [data-flow="console"] > .agentcol-away { flex: none; position: static; top: auto; width: 100%; }
 [data-flow="console"] > .agentcol-fold > button, [data-flow="console"] > .agentcol-away > button { max-width: 100%; min-height: 44px; }
 [data-flow="console"] > .agentcol-away > button { writing-mode: horizontal-tb; }
-.console-view [data-flow="console"] .agentcol__body { flex: 1 1 min(10rem, 20%); min-height: 0; overflow-anchor: none; }
+.console-view [data-flow="console"] .agentcol__body { display: flex; flex: 1 1 min(10rem, 20%); min-height: 0; overflow-anchor: none; }
 /* The empty Chat greets in place; its supporting explanation yields to the first-viewport prompt. */
 .console-view [data-flow="console"] .agentcol__body:has(.starters) { flex: 0 0 auto; min-height: 0; }
+/* An approval before the first message supplies the visible Chat content. Its
+   bounded slot and Send need the workspace; yield the empty greeting to them. */
+.console-view [data-flow="console"] .agentcol:has(.agentcol__beat) .agentcol__body:has(.starters) { display: none; }
 .console-view [data-flow="console"] .agentcol__scroll { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; padding: 10px 12px; overflow-y: auto; }
 .console-view [data-flow="console"] .agentcol__scroll:has(> .starters) { min-height: 0; }
 .console-view [data-flow="console"] .agentcol__scroll > .starters { margin: 0; padding: 0; text-align: left; }
@@ -280,13 +286,19 @@
 .console-view [data-flow="console"] .agentcol__dock { position: relative; display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; border-radius: 0; border-top-color: var(--console-border); background: var(--console-card); }
 .console-view [data-flow="console"] > .agentcol-fold,
 .console-view [data-flow="console"] > .agentcol-away { display: none; }
-.console-view [data-flow="console"] .agentcol__dock > :not(.sr-only, .agentcol__jump, .agentcol__beat, .agentcol__panel) { flex: none; }
+.console-view [data-flow="console"] .agentcol__dock > :not(.sr-only, .agentcol__jump, .agentcol__beat, .agentcol__panel) { flex: 0 1 auto; min-height: 0; }
 .console-view [data-flow="console"] .agentcol__beat, .console-view [data-flow="console"] .agentcol__panel { flex: 0 1 auto; min-height: 0; max-height: min(20rem, var(--console-workspace-height, var(--console-row-height, 37.5rem))); overflow-y: auto; }
 .console-view [data-flow="console"] .agentcol__compose { padding: 12px; }
-.console-view [data-flow="console"] .agentcol__compose .composer { flex-wrap: nowrap; }
+.console-view [data-flow="console"] .agentcol__dock > *, .console-view [data-flow="console"] .agentcol__beat, .console-view [data-flow="console"] .agentcol__beat > *, .console-view [data-flow="console"] .agentcol__compose, .console-view [data-flow="console"] .agentcol__compose .composer { min-width: 0; max-width: 100%; }
+.console-view [data-flow="console"] .agentcol__compose .composer { flex-wrap: wrap; flex-basis: 0; min-width: 0; }
+.console-view [data-flow="console"] .agentcol__compose .composer > input { flex-basis: 150px; }
 .console-view [data-flow="console"] .agentcol__compose input { min-width: 0; height: 42px; padding: 8px 9px; border: 1px solid var(--console-border); background: var(--console-card); color: var(--console-text); border-radius: 6px; }
-.console-view [data-flow="console"] .agentcol__compose .primary { flex: none; background: var(--console-primary); border-color: var(--console-primary); }
+.console-view [data-flow="console"] .agentcol__compose .primary { flex: 0 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; background: var(--console-primary); border-color: var(--console-primary); }
 .console-view [data-flow="console"] .agentcol__compose .primary:hover { background: var(--console-primary-hover); border-color: var(--console-primary-hover); }
+/* consumer.css keeps every other view on one row. Console's narrower column must
+   wrap Running/Step/Send instead of resolving to an overflowing min-content width. */
+.console-view [data-flow="console"] .agentcol__dock > .agentcol__foot { flex: 0 1 auto; min-height: 0; max-height: 80px; overflow-y: auto; border-top: 0; padding-top: 4px; padding-bottom: 4px; }
+.console-view [data-flow="console"] .agentcol__dock > .agentcol__foot > p { margin: 0; line-height: 1.3; }
 .console-view [data-flow="console"] .agentcol__foot, .console-view [data-flow="console"] .wtt__picker { padding: 10px 12px; }
 .console-view [data-flow="console"] .turn__refused { color: var(--console-primary); }
 .console-trace__list, .console-token__list { padding: 0; margin: 0; list-style: none; }
@@ -457,10 +469,16 @@
 .console-grid[data-stacked="true"] .console-view [data-flow="console"] .agentcol { overflow: hidden; }
 .console-grid[data-stacked="true"] .console-view [data-flow="console"] .agentcol__body,
 .console-grid[data-stacked="true"] .console-view [data-flow="console"] .agentcol__scroll { min-height: 96px; }
-.console-grid[data-stacked="true"] [data-flow="console"] .agentcol__dock { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: minmax(44px, max-content); max-height: var(--console-dock-height, none); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+/* An unused pre-message transcript is not extra dock space when a pending
+   approval already occupies Conversation; ordinary chats retain the 96px floor. */
+.console-grid[data-stacked="true"] [data-flow="console"] .agentcol:has(.agentcol__beat) .agentcol__body:has(.starters):not(:has(.turn)) { display: none; }
+.console-grid[data-stacked="true"] [data-flow="console"] .agentcol__dock { display: grid; flex: 0 0 auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: minmax(44px, max-content); max-height: var(--console-dock-height, none); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .console-grid[data-stacked="true"] [data-flow="console"] .agentcol__beat, .console-grid[data-stacked="true"] [data-flow="console"] .agentcol__panel { flex: 0 1 auto; min-width: 0; min-height: 44px; max-height: 160px; overflow-y: auto; }
 .console-grid[data-stacked="true"] [data-flow="console"] .agentcol__now { white-space: normal; overflow-wrap: anywhere; }
 .console-grid[data-stacked="true"] [data-flow="console"] .agentcol__compose { flex-shrink: 0; }
+.console-grid[data-stacked="true"] .console-view .console-chat > .ca-slot > [data-flow="console"] { min-height: 0; overflow: hidden; contain: layout paint; }
+.console-grid[data-stacked="true"] .console-view .console-chat > .ca-slot > [data-flow="console"] .agentcol:not(.agentcol--floating):not(.agentcol--window) { height: 100%; min-height: 0; }
+.console-grid[data-stacked="true"] .console-view .console-chat [data-flow="console"] .agentcol__jump { position: sticky; bottom: 0; z-index: 1; }
 @media (max-width: 1100px) {
   .console-view { max-width: none; }
   .console-view > .console-intro { order: 3; }
@@ -521,10 +539,10 @@
   .console-diagram__canvas { margin-bottom: 44px; overflow: visible; }
   .console-diagram__canvas[data-compact-idle="true"] { margin-bottom: 0; }
   .console-diagram__canvas[data-empty="true"]:not([data-compact-idle="true"]) { margin-bottom: 86px; }
-  .console-diagram__canvas[data-empty="true"]:not([data-compact-idle="true"]) > .console-empty { top: calc(100% + 32px); right: 0; bottom: auto; left: 0; }
+  .console-diagram__canvas[data-empty="true"]:not([data-compact-idle="true"]) > .console-empty { top: calc(100% + 56px); right: 0; left: 0; }
   .console-diagram__canvas:has(.console-flow-legend[open]) { margin-bottom: 150px; }
   .console-diagram__canvas[data-empty="true"]:not([data-compact-idle="true"]):has(.console-flow-legend[open]) { margin-bottom: 198px; }
-  .console-diagram__canvas[data-empty="true"]:not([data-compact-idle="true"]):has(.console-flow-legend[open]) > .console-empty { top: calc(100% + 118px); }
+  .console-diagram__canvas[data-empty="true"]:not([data-compact-idle="true"]):has(.console-flow-legend[open]) > .console-empty { bottom: calc(100% + 118px); top: auto; }
   .console-flow-legend, .console-flow-reset { position: absolute; z-index: 3; top: 100%; }
   .console-flow-legend { top: 100%; left: 0; max-width: 100%; padding-top: 4px; }
   .console-diagram__canvas > .console-flow-guide { top: 100%; bottom: auto; height: 30px; padding: 2px 0; }
@@ -608,14 +626,12 @@
   .console-diagram__canvas { margin-bottom: 44px; }
   /* No graph means no canvas controls: keep the explanation in the compact row. */
   .console-diagram__canvas[data-compact-idle="true"] { margin-bottom: 0; }
-  /* A supplied neutral graph already fills the 200px actor pane at readable
-     text sizes. Put its evidence explanation below the external phone controls,
-     never across the lower actors' descriptions. */
+  /* Reserve the evidence explanation below an external phone flow. */
   .console-diagram__canvas[data-empty="true"]:not([data-compact-idle="true"]) { margin-bottom: 86px; }
-  .console-diagram__canvas[data-empty="true"]:not([data-compact-idle="true"]) > .console-empty { top: calc(100% + 32px); right: 0; bottom: auto; left: 0; }
+  .console-diagram__canvas[data-empty="true"]:not([data-compact-idle="true"]) > .console-empty { top: calc(100% + 56px); right: 0; left: 0; }
   .console-diagram__canvas:has(.console-flow-legend[open]) { margin-bottom: 150px; }
   .console-diagram__canvas[data-empty="true"]:not([data-compact-idle="true"]):has(.console-flow-legend[open]) { margin-bottom: 198px; }
-  .console-diagram__canvas[data-empty="true"]:not([data-compact-idle="true"]):has(.console-flow-legend[open]) > .console-empty { top: calc(100% + 118px); }
+  .console-diagram__canvas[data-empty="true"]:not([data-compact-idle="true"]):has(.console-flow-legend[open]) > .console-empty { bottom: calc(100% + 118px); top: auto; }
   .console-flow-legend, .console-flow-reset { position: absolute; z-index: 3; top: 100%; }
   .console-flow-legend { top: 100%; left: 0; max-width: 100%; padding-top: 4px; }
   .console-diagram__canvas > .console-flow-guide { top: 100%; bottom: auto; height: 30px; padding: 2px 0; }

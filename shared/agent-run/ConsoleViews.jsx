@@ -154,7 +154,7 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
   // Selected presets fill the visible composer before their one-shot Send. That
   // fill is not a started run: keep the supplied diagram and ordinary presets
   // operable until the run actually has evidence records.
-  const runStarted = Boolean(hops.length || run?.started || run?.runKey > 0);
+  const runStarted = Boolean(hops.length);
   const hasDiagram = runStarted || Boolean(graph?.nodes?.length);
   // An explicit error outranks residual hops from the previous request; explicit false means evidence is deferred.
   // Hide prepared diagram/evidence until that request succeeds; legacy consumers supply neither field.
@@ -174,15 +174,15 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
   // The page-bottom measurement remains valid while either evidence panel is
   // expanded. Collapsing one must not resize its sibling or the Chat workspace.
   const fill = useFillHeight(sizing.grid, sizing.wide && !(traceCollapsed && tokensCollapsed));
-  const traceHeight = useEvidenceHeight(labId, "Agent activity", traceCollapsed, 0, placeholder ? 96 : 200);
-  const tokensHeight = useEvidenceHeight(labId, "Active Tokens", tokensCollapsed, 0, placeholder ? 96 : 200);
+  const traceHeight = useEvidenceHeight(labId, "Agent activity", traceCollapsed, fill, placeholder ? 96 : 200);
+  const tokensHeight = useEvidenceHeight(labId, "Active Tokens", tokensCollapsed, fill, placeholder ? 96 : 200);
   const rowHeight = Math.max(traceCollapsed ? 44 : traceHeight.height, tokensCollapsed ? 44 : tokensHeight.height);
   const savedHeight = Math.max(traceCollapsed || !traceHeight.saved ? 0 : traceHeight.height, tokensCollapsed || !tokensHeight.saved ? 0 : tokensHeight.height);
   // Saved/larger evidence retains its requested height. A positive bottom-fill
   // measurement controls the workspace below the nominal floors and above 900px; zero keeps their fallback.
   // Explicit placeholder content has its own complete-transcript desktop allowance.
   const short = useShortScreen();
-  const chatFloor = agent ? (sizing.wide ? placeholder ? 322 : (short ? 300 : 340) : 200) : 44;
+  const chatFloor = agent ? (sizing.wide ? placeholder ? 322 : (fill > 0 ? fill : short ? 300 : 340) : 200) : 44;
   const chat = useRef(null);
   const [stackedChatHeight, setStackedChatHeight] = useState(chatFloor);
   const [chatTranscript, setChatTranscript] = useState(96);
@@ -192,63 +192,73 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
     if (sizing.wide || !agent || !chat.current) return;
     const root = chat.current;
     const head = root.querySelector('.console-chat__head');
+    const headHeight = head?.getBoundingClientRect().height || 0;
     const dock = root.querySelector('.agentcol__dock');
     if (!dock) { root.style.removeProperty('--console-dock-height'); setChatTranscript(96); setStackedChatHeight(200); return; }
-    const height = [...dock.children].reduce((sum, child) => {
-      const style = getComputedStyle(child);
-      if (style.position === 'absolute' || style.display === 'none') return sum;
-      return sum + child.getBoundingClientRect().height + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
-    }, 0);
-    const starter = root.querySelector('.agentcol__scroll > .starters');
-    const transcript = starter?.scrollHeight || 96;
-    const headHeight = head?.getBoundingClientRect().height || 0;
-    // Only explicit measured greeting content can use the 480px allowance; the
-    // ordinary first browser fallback remains bounded at 320px.
-    const greeting = Boolean(starter?.scrollHeight);
+    // Measure unrestricted dock content invisibly, then remove the clone before
+    // publishing the cap. Never clone an entire transcript in a phone column.
+    const measure = dock.cloneNode(true);
+    measure.setAttribute('data-console-measure', '');
+    measure.style.cssText += ';position:absolute;visibility:hidden;max-height:none;height:auto;overflow:visible;contain:none;display:block;flex:none;';
+    for (const child of measure.children) child.style.cssText += ';max-height:none;height:auto;min-height:0;overflow:visible;display:block;position:static;flex:none;';
+    dock.parentNode.appendChild(measure);
+    let height = 0;
+    try {
+      // scrollHeight of the live dock is its clipped box or its overflowing content,
+      // neither of which is the natural child height. The unrestricted clone owns
+      // these measurements; include each child's real box and vertical margins.
+      height = [...measure.children].reduce((sum, child) => {
+        const style = getComputedStyle(child);
+        if (style.position === 'absolute' || style.display === 'none') return sum;
+        return sum + child.getBoundingClientRect().height + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
+      }, 0);
+    } finally { measure.remove(); }
+    const conversation = root.querySelector('.agentcol__scroll');
+    const starter = conversation?.querySelector(':scope > .starters');
+    // The starter has zero intrinsic content on a pending pre-message approval.
+    // Its visible scroll-height is the greeting allowance, not the zero fallback.
+    const starterHeight = starter?.scrollHeight || 0;
+    const transcriptHidden = conversation && getComputedStyle(conversation.closest('.agentcol__body')).display === 'none';
+    const transcript = transcriptHidden ? 0 : starter ? starterHeight || 96 : (conversation?.getBoundingClientRect().height ?? 96);
+    // Bound only natural content: the visible dock retains the remaining card
+    // fill below, so its scrolling children and Send stay inside the Chat.
+    const greeting = Boolean(starterHeight);
     const chatHeight = stackedContentHeight(headHeight, height, transcript, greeting);
-    // Publish the clipped working height, not the overflowing dock's natural
-    // content. Its children scroll together; Send stays inside the Chat card.
-    const cappedDockHeight = Math.min(height, Math.max(0, chatHeight - headHeight - transcript));
-    root.style.setProperty('--console-dock-height', `${cappedDockHeight}px`);
+    const dockHeight = Math.min(height, Math.max(0, chatHeight - headHeight - transcript));
+    root.style.setProperty('--console-dock-height', `${dockHeight}px`);
     setChatTranscript(transcript);
     setStackedHeadHeight(headHeight);
-    setDockHeight(cappedDockHeight);
+    setDockHeight(dockHeight);
     setStackedChatHeight(chatHeight);
-  }, [sizing.wide, agent]);
+  }, [sizing.wide, agent, chatFloor]);
   useLayoutEffect(() => {
-    measureStackedChat();
     const win = chat.current?.ownerDocument.defaultView;
     if (!win || sizing.wide) return undefined;
     const Observer = win.ResizeObserver || globalThis.ResizeObserver;
     const Mutations = win.MutationObserver || globalThis.MutationObserver;
     let observer = null;
+    let mutations = null;
     const starterObserver = Observer ? new Observer(measureStackedChat) : null;
     const observeChildren = () => {
       observer?.disconnect();
       starterObserver?.disconnect();
       observer = Observer ? new Observer(measureStackedChat) : null;
-      const grid = chat.current;
-      const card = grid?.querySelector('.console-chat');
+      const card = chat.current?.querySelector('.console-chat');
       const dock = card?.querySelector('.agentcol__dock');
-      // The persistent agent arrives through AgentSlot's portal after this
-      // effect. Observe Chat as well as the current dock and its children; the
-      // subtree observer rebinds on insertion without timers or a second agent.
-      observer?.observe(card);
+      if (card) observer?.observe(card);
       if (dock) { observer?.observe(dock); for (const child of dock.children) observer?.observe(child); }
       const starter = chat.current?.querySelector('.agentcol__scroll > .starters');
       if (starter) starterObserver.observe(starter);
     };
-    observeChildren();
-    // After the deferred attachment, keep observing each inserted approval too.
-    const mutations = Mutations && chat.current ? new Mutations(() => { observeChildren(); observeMutations(); measureStackedChat(); }) : null;
-    const observeMutations = () => {
-      mutations?.disconnect();
-      if (!chat.current) return;
-      mutations?.observe(chat.current, { childList: true, subtree: true });
-      const card = chat.current.querySelector('.console-chat');
-      if (card) mutations?.observe(card, { childList: true, subtree: true });
+    // Ignore the temporary hidden clone, but observe each later deferred approval.
+    const watchDock = (records = []) => {
+      const changed = (nodes) => nodes.some((node) => !(node.nodeType === 1 && node.hasAttribute('data-console-measure')));
+      if (!records.length || records.some((record) => changed([...record.addedNodes, ...record.removedNodes]))) { observeChildren(); measureStackedChat(); }
     };
-    observeMutations();
+    mutations = Mutations && chat.current ? new Mutations(watchDock) : null;
+    mutations?.observe(chat.current, { childList: true, subtree: true });
+    observeChildren();
+    measureStackedChat();
     win.addEventListener('resize', measureStackedChat);
     return () => {
       win.removeEventListener('resize', measureStackedChat);
@@ -278,13 +288,16 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
   const bothCollapsed = traceCollapsed && tokensCollapsed;
   const workspaceHeight = sizing.wide ? (bothCollapsed ? 44 : (automaticFill ? Math.max(fill, savedHeight) : Math.max(rowHeight, chatFloor))) : Math.max(stackedFloor, stackedChatHeight);
   // Unsaved Poppy phone canvases and genuinely routed supplied graphs use their
-  // measured content. Actor-only supplied canvases keep the responsive baseline;
-  // every saved height remains authoritative.
-  // Poppy's live desktop cast grows to its measured route/caption extent too;
-  // its neutral supplied starter still opts in through the graph edge branch.
-  // The 240px desktop, 200px compact default and 160px override floor remain.
-  const diagram = useDiagramHeight(labId, { fitContent: (poppyFlow && hops.length > 0) || Boolean(graph?.edges?.length), fitPhoneContent: poppyFlow || Boolean(graph?.edges?.length >= 3), empty: !hasDiagram, compact: placeholder, resizeOnReset: true });
-  const compactIdle = !runStarted && !graph && !evidenceUnavailable;
+  // measured content, including after Reset. Actor-only canvases keep the
+  // responsive baseline; every saved height remains authoritative.
+  const diagram = useDiagramHeight(labId, {
+    fitContent: (poppyFlow && hops.length > 0) || Boolean(graph?.edges?.length),
+    fitPhoneContent: poppyFlow || Boolean(graph?.edges?.length >= 3),
+    empty: !hasDiagram,
+    compact: placeholder,
+    resizeOnReset: true,
+  });
+  const compactIdle = phone && !runStarted && !graph && !evidenceUnavailable;
   const diagramHeight = compactIdle ? 60 : diagram.height;
   // Every advertised height is the actual canvas height; fitting owns readability at the 160px minimum.
   const [traceExpanded, setTraceExpanded] = useState(null);
@@ -362,7 +375,7 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
         </div>
         {compactIdle
           ? <div className="console-diagram__resize" aria-hidden="true"><span aria-hidden="true" /></div>
-          : <div className="console-diagram__resize" role="separator" tabIndex={0} aria-label="Diagram height" aria-orientation="horizontal" aria-valuemin={160} aria-valuemax={720} aria-valuenow={diagram.height} aria-valuetext={`${diagram.height} pixel diagram height`} title="Drag or use arrow keys to resize; double-click for fitted height" onKeyDown={diagram.onKeyDown} onDoubleClick={diagram.onDoubleClick} onPointerDown={diagram.onPointerDown}><span aria-hidden="true" /></div>}
+          : <div className="console-diagram__resize" role="separator" tabIndex={0} aria-label="Diagram height" aria-orientation="horizontal" aria-valuemin={Math.min(160, diagram.height)} aria-valuemax={720} aria-valuenow={diagram.height} aria-valuetext={`${diagram.height} pixel diagram height`} title="Drag or use arrow keys to resize; double-click for fitted height" onKeyDown={diagram.onKeyDown} onDoubleClick={diagram.onDoubleClick} onPointerDown={diagram.onPointerDown}><span aria-hidden="true" /></div>}
       </section>
       <section className="console-grid console-card" ref={(node) => { sizing.grid.current = node; chat.current = node; }} style={sizing.wide ? { gridTemplateColumns: sizing.template, "--console-columns": sizing.template, "--console-trace-column": sizing.evidenceColumn, "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px`, "--console-fill-height": `${fill}px` } : { "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px`, "--console-chat-height": `${stackedChatHeight}px`, "--console-chat-floor": `${chatFloor}px` }} data-seven-tracks={sizing.wide ? "" : undefined} data-use-fill={sizing.wide && automaticFill ? "" : undefined} data-stacked={!sizing.wide ? "true" : undefined} aria-label="Agent run console">
         <section className="console-prompts console-side" aria-label="Preset prompts">
