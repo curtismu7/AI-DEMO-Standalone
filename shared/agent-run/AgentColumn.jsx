@@ -172,7 +172,8 @@ function Composer({ composer, turns, inputRef, promptRevision, resetRevisionRef,
   presetRef.current = preset;
   const typing = useRef(null);
   const typingText = useRef(null);
-  const stopTyping = () => { clearTimeout(typing.current); typing.current = null; };
+  const typingGeneration = useRef(0);
+  const stopTyping = () => { typingGeneration.current += 1; clearTimeout(typing.current); typing.current = null; };
   const pickActive = useRef(false);
   const pointerCancel = useRef(null);
   const pointerTarget = useRef(null);
@@ -335,9 +336,15 @@ function Composer({ composer, turns, inputRef, promptRevision, resetRevisionRef,
         if (keepDraft || !typesPicks()) { setText(value); setPicked({ text: value, attempt: Symbol() }); return; }
         const step = Math.max(1, Math.ceil(value.length / TYPE_TICKS));
         let typed = 0;
+        const generation = typingGeneration.current;
         const tick = () => {
+          // A tick already on the stack must not re-arm after input, history,
+          // reset or leaving Console cancels this fill.
+          if (generation !== typingGeneration.current) return;
           typed = Math.min(value.length, typed + step);
           setText(value.slice(0, typed));
+          // A controlled onChange may synchronously cancel this fill before it resumes.
+          if (generation !== typingGeneration.current) return;
           if (typed < value.length) typing.current = setTimeout(tick, TYPE_TICK_MS);
           else { typing.current = null; typingText.current = null; setPicked({ text: value, attempt: Symbol() }); }
         };

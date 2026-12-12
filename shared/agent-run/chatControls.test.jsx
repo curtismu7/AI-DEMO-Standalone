@@ -25,7 +25,31 @@ const settle = () => act(() => new Promise((r) => setTimeout(r, 60)));
 const deferred = () => { let resolve; let reject; const p = new Promise((a, b) => { resolve = a; reject = b; }); return { p, resolve, reject }; };
 const done = { id: 1, you: "refund $5", text: "Refunded $5.", steps: [H(1), H(2)] };
 
+function returnedTypingTicks() {
+  const realSetTimeout = globalThis.setTimeout;
+  const realClearTimeout = globalThis.clearTimeout;
+  const ticks = [];
+  vi.stubGlobal("setTimeout", (callback, delay, ...args) => {
+    if (delay !== 25) return realSetTimeout(callback, delay, ...args);
+    const timer = { callback, cleared: false };
+    ticks.push(timer);
+    return timer;
+  });
+  vi.stubGlobal("clearTimeout", (timer) => {
+    if (timer && typeof timer === "object" && "cleared" in timer) timer.cleared = true;
+    else realClearTimeout(timer);
+  });
+  return ticks;
+}
+
+
 // A lab in miniature: it owns the run, the hold and the clear; the shared column only calls it. `ctl` hands the test its setters.
+function ControlledPickerHistory({ groups, onSubmit, pickerRef, cancelOnChange = false }) {
+  const [draft, setDraft] = useState("");
+  return <AgentColumn agent={agent} turns={[]} picker={{ label: "All prompts", fillInput: true, groups }}
+    composer={{ kind: "chat", value: draft, onChange: (value) => { act(() => { setDraft(value); if (cancelOnChange) pickerRef.current?.cancel(); }); }, onSubmit: () => { onSubmit(draft); setDraft(""); }, history: ["remembered request"], pickerRef }} />;
+}
+
 function Lab({ start = [done], held = false, deny, approve = vi.fn(), onStartOver, labId, heldAt, denyHeld, running = false, extra = {}, noEvidence = false, phase, ctl }) {
   const [turns, setTurns] = useState(start);
   const [hold, setHold] = useState(held);
@@ -178,6 +202,107 @@ describe("Opt-in multi-line composer", () => {
       window.matchMedia = before;
       vi.useRealTimers();
     }
+  });
+
+  test("an executing typing callback cannot re-arm after the visitor types", () => {
+    vi.useFakeTimers();
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} });
+    const ticks = returnedTypingTicks();
+    try {
+      const send = vi.fn();
+      const groups = [{ label: "Prompts", items: [{ id: "a", text: "book me a seat", onPick: vi.fn() }] }];
+      render(<AgentColumn agent={agent} turns={[]} picker={{ label: "All prompts", fillInput: true, groups }} composer={{ kind: "chat", onSubmit: send }} />);
+      const input = screen.getByTestId("composer-input");
+      fireEvent.change(screen.getByTestId("wtt-select"), { target: { value: "a" } });
+      act(() => { ticks[0].callback(); });
+      act(() => {
+        ticks[1].callback();
+        fireEvent.change(input, { target: { value: `${input.value}x` } });
+      });
+      // Main's first edit completes the requested words; continued typing is an ordinary draft.
+      expect(input).toHaveValue("book me a seat");
+      fireEvent.change(input, { target: { value: "my own request" } });
+      expect(input).toHaveValue("my own request");
+      expect(ticks[2].cleared).toBe(true);
+      act(() => { ticks[2].callback(); });
+      expect(input).toHaveValue("my own request");
+      expect(send).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); vi.useRealTimers(); }
+  });
+
+  test("a controlled onChange that cancels its executing typing callback cannot re-arm typing or Send", () => {
+    vi.useFakeTimers();
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} });
+    const ticks = returnedTypingTicks();
+    try {
+      const send = vi.fn(), pickerRef = { current: null };
+      const groups = [{ label: "Prompts", items: [{ id: "a", text: "book me a seat", onPick: vi.fn() }] }];
+      render(<ControlledPickerHistory groups={groups} onSubmit={send} pickerRef={pickerRef} cancelOnChange />);
+      const input = screen.getByTestId("composer-input");
+      fireEvent.change(screen.getByTestId("wtt-select"), { target: { value: "a" } });
+      act(() => { ticks[0].callback(); });
+      expect(ticks[0].cleared).toBe(true);
+      expect(ticks).toHaveLength(1);
+      fireEvent.keyDown(input, { key: "ArrowUp" });
+      expect(input).toHaveValue("remembered request");
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(send).not.toHaveBeenCalled();
+      fireEvent.submit(input.closest("form"));
+      expect(send).toHaveBeenCalledExactlyOnceWith("remembered request");
+      act(() => { ticks[0].callback(); vi.advanceTimersByTime(3000); });
+      expect(send).toHaveBeenCalledOnce();
+      expect(input).toHaveValue("");
+    } finally { vi.unstubAllGlobals(); vi.useRealTimers(); }
+  });
+
+  test("an executing typing callback cannot overwrite ArrowUp history or re-arm its automatic Send", () => {
+    vi.useFakeTimers();
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} });
+    const ticks = returnedTypingTicks();
+    try {
+      const send = vi.fn();
+      const groups = [{ label: "Prompts", items: [{ id: "a", text: "book me a seat", onPick: vi.fn() }] }];
+      render(<AgentColumn agent={agent} turns={[]} picker={{ label: "All prompts", fillInput: true, groups }} composer={{ kind: "chat", history: ["remembered request"], onSubmit: send }} />);
+      const input = screen.getByTestId("composer-input");
+      fireEvent.change(screen.getByTestId("wtt-select"), { target: { value: "a" } });
+      act(() => { ticks[0].callback(); });
+      act(() => {
+        ticks[1].callback();
+        fireEvent.keyDown(input, { key: "ArrowUp" });
+      });
+      expect(input).toHaveValue("remembered request");
+      expect(ticks[2].cleared).toBe(true);
+      act(() => { ticks[2].callback(); });
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(input).toHaveValue("remembered request");
+      expect(send).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTestId("composer-send"));
+      expect(send).toHaveBeenCalledExactlyOnceWith("remembered request");
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(send).toHaveBeenCalledOnce();
+    } finally { vi.unstubAllGlobals(); vi.useRealTimers(); }
+  });
+
+  test("ArrowUp during a settled preset cancels the preset before its only deliberate Send", () => {
+    vi.useFakeTimers();
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} });
+    const send = vi.fn();
+    const preset = { id: 1, text: "Show my recent payouts", cancel: vi.fn(), done: vi.fn() };
+    render(<AgentPresetContext.Provider value={preset}><AgentRunLayout view="console" agent={<AgentColumn agent={agent} turns={[]} composer={{ kind: "chat", history: ["earlier request"], onSubmit: send }} />} evidence={null} /></AgentPresetContext.Provider>);
+    act(() => { vi.advanceTimersByTime(50); });
+    const input = screen.getByTestId("composer-input");
+    expect(input.value).not.toBe(preset.text);
+    fireEvent.keyDown(input, { key: "ArrowUp" });
+    expect(preset.cancel).toHaveBeenCalled();
+    act(() => { vi.advanceTimersByTime(3000); });
+    expect(input).toHaveValue("earlier request");
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.submit(input.closest("form"));
+    expect(send).toHaveBeenCalledExactlyOnceWith("earlier request");
+    act(() => { vi.advanceTimersByTime(3000); });
+    expect(send).toHaveBeenCalledOnce();
+    expect(preset.done).not.toHaveBeenCalled();
+    vi.useRealTimers();
   });
 
   test("mounted Console preset: an interrupted typewriter fill becomes an ordinary draft sent only by deliberate Enter", () => {
