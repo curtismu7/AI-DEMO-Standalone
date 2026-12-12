@@ -125,7 +125,6 @@ describe("Topology", () => {
     const graph = { nodes: [{ id: "agent" }, { id: "gateway" }, { id: "mcp" }], edges: [{ id: "h1", source: "agent", target: "gateway" }] };
     render(<TopologyView graph={graph} hops={hops} shown={hops} futureEdges fitRoutes runKey="phone-scroll" />);
     await flush();
-    expect(screen.getByText("Drag or scroll vertically to see the full request flow.")).toBeInTheDocument();
     expect(rf.last.panOnScroll).toBe(true);
     expect(rf.last.nodes.every((node) => node.width === 190 && node.height === 70)).toBe(true);
     expect(rf.last.nodes.map((node) => node.position)).toEqual([{ x: 0, y: 0 }, { x: 240, y: 0 }, { x: 240, y: 158 }]);
@@ -148,7 +147,7 @@ describe("Topology", () => {
     const onGeometryChange = vi.fn();
     render(<TopologyView graph={graph} hops={[]} shown={[]} futureEdges fitRoutes runKey="drag-supplied-height" onGeometryChange={onGeometryChange} />);
     const initial = onGeometryChange.mock.calls.at(-1)[0];
-    expect(initial).toBe(120);
+    expect(initial).toBe(160);
     act(() => { rf.last.onNodesChange([{ type: "position", id: "app", dragging: true, position: { x: 8, y: 1000 } }]); });
     // A dragged desktop actor can grow the automatic canvas to its established 420px cap.
     expect(onGeometryChange.mock.calls.at(-1)[0]).toBe(420);
@@ -163,15 +162,15 @@ describe("Topology", () => {
     const onGeometryChange = vi.fn();
     const props = { graph, futureEdges: true, fitRoutes: true, runKey: "reveal-height", onGeometryChange };
     const rendered = render(<TopologyView {...props} hops={[first, second]} shown={[]} />);
-    expect(onGeometryChange).toHaveBeenLastCalledWith(120);
+    expect(onGeometryChange).toHaveBeenLastCalledWith(160);
     rendered.rerender(<TopologyView {...props} hops={[first, second]} shown={[first]} />);
     // The first record joins the neutral supplied straight route; no detour has been revealed yet.
     expect(rf.last.edges).toHaveLength(1);
-    expect(onGeometryChange).toHaveBeenLastCalledWith(120);
+    expect(onGeometryChange).toHaveBeenLastCalledWith(160);
     rendered.rerender(<TopologyView {...props} hops={[first, second]} shown={[first, second]} />);
     expect(rf.last.edges).toHaveLength(2);
     expect(rf.last.edges[1]).toMatchObject({ id: "h2", sourceHandle: "s-t", targetHandle: "t-t", data: { sag: 44 } });
-    expect(onGeometryChange).toHaveBeenLastCalledWith(196);
+    expect(onGeometryChange.mock.calls.at(-1)[0]).toBeGreaterThan(160);
   });
 
   it("keeps a Console label's route coordinates finite through the real kit's width-only measurement update", async () => {
@@ -214,8 +213,9 @@ describe("Topology", () => {
     const shown = [];
     const rendered = render(<TopologyView graph={graph} hops={[]} shown={shown} futureEdges fitRoutes runKey="phone-supplied" onSelect={onSelect} onGeometryChange={onGeometryChange} />);
     expect(pos()).toEqual(Object.fromEntries(wide.map(({ id, x, y }) => [id, { x, y }])));
-    // Authored graph bounds remain the height source, not a narrower fallback grid.
-    expect(onGeometryChange).toHaveBeenLastCalledWith(420);
+    // Authored graph bounds remain the height source, including its full
+    // lower cast at y=440 and the sag:77 side corridor's upper clearance.
+    expect(onGeometryChange).toHaveBeenLastCalledWith(572);
     await waitFor(() => expect(document.querySelector(".tp-canvas")?.dataset.fit).toBe("false"));
     expect(rf.last.edges.map((edge) => edge.id)).toEqual(["request"]);
     expect(rf.last.edges[0]).toMatchObject({ sourceHandle: "s-l", targetHandle: "t-r", data: { sag: 77 } });

@@ -159,7 +159,9 @@ gateway moved to another port is not found by the probe. Not fixed here.
   machine (`ROUTE_LAB_LIVE=1`, `ROUTE_LAB_LIVE_TARGET`); the README example is `https://localhost:3036`, the
   AI-DEMO2 gateway. Pointing it at ping-shared's gateway is untested.
 
-**D2. Your own Privilege Agent Gateway** (not provided by ping-shared). The lab asks for the gateway URL and keys:
+**D2. Your own identity issuer and Privilege gateway** (not provided by ping-shared). The lab asks for the issuer, client id, gateway URL and model: `ping-claude-code-LAB` (`PCC_REAL_ISSUER`, `PCC_REAL_CLIENT_ID`, `PCC_REAL_CLIENT_SECRET`, `PCC_REAL_GATEWAY_URL`, `PCC_REAL_MODEL`, plus the owner's validated execution adapter and `PCC_ALLOW_LIVE=1`). Real presentation itself stays opt-in, browser creds are not available, and no live adapter is shipped. **Mock works offline; owner validation or an explicit waiver is required before Real is claimed.** README `.env.example` is a template only.
+
+**D3. Your own Privilege Agent Gateway** (not provided by ping-shared). The lab asks for the gateway URL and keys:
 
 - `ai-gateway-client-LAB`: the gateway URL you enter; `server/.env.example`. Live is owner-run.
 - `mcp-demo-client-privilege-LAB`: MCP URL of your Privilege gateway and your app's client id (in the page).

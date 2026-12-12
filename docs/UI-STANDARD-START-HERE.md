@@ -1,6 +1,10 @@
 # The lab UI standard: start here
 
 > **The standard (owner, 2026-12-08): two UIs.** Every lab opens on the **Console**; **Show details** opens **Agent + Evidence**. Read `docs/specs/2026-12-08-console-then-details.md`. It wins over anything older here or elsewhere. Before the first run the diagram shows the lab's default diagram, never a large blank box. **First screen (owner, 2026-12-09):** on first load and after Reset the whole chat prompt box and **Send** are visible without scrolling. Bigger actor boxes use the full diagram width, the diagram section is as short as it can be, and the one-line explanation sits directly under the title, above the four steps. Rules and checks: `docs/specs/2026-12-08-console-then-details.md`, "Diagram size and layout".
+>
+> **All features everywhere (owner, 2026-12-12):** every agent app also implements `docs/specs/2026-12-12-complete-console-evidence-standard.md`. This covers the four-column Console and grouped prompts with a separate **i**, multiline Enter/Shift+Enter composer, shared-run Story and full Diagram, selected-hop explanations and truthful returned-record meaning, complete floating/pop-out evidence, executable full-Diagram prompts, arrow-only Simulate and grey-prompt/light-orange-response styling. These are required surfaces, not optional A2A decorations. Use the app's own actors and returned facts: an app with no tokens, delegation or before/after object says so rather than inventing evidence.
+>
+> **Updated handoff ready (owner, 2026-12-12):** use `docs/HANDOFF-2026-12-12-complete-agent-app-ui.md` from `AI-DEMO-Standalone` `main`. It is self-contained, versioned and supersedes both the previous halt and the A2A-specific reusable migration. Each lab still requires its own worktree/spec/tests/browser evidence, exact-diff review and explicit owner authorization to publish, merge or deploy. Current-kit feature gaps must be reported or fixed in a separate shared change—not patched into suppliers.
 
 ## What Show details looks like (Agent + Evidence)
 
@@ -49,9 +53,11 @@ The parts most labs touch:
 | **Header** | One `ShellBar` and `TopMenu`, with one order and one type per control. Light and dark live in the View menu. One page-scroll gesture. | Criteria 9, 27, 28; `docs/specs/2026-12-06-top-menu-standard.md`; `docs/specs/2026-12-06-page-scroll-one-gesture.md` | `shared/top-menu` |
 | **Story** | Auto Story is data only: `site.story` plus an outcome tag on each prompt. It starts only once the lab knows its mode. Play for me never approves a hold in Real. | Criterion 16; `docs/specs/2026-12-07-auto-story.md`; consumer handoff B8 | `shared/story` (check it with `shared/story/tools/walk.py`) |
 | **Recorded runs** | Mock replays a scrubbed recording when the lab has one. Capture exists in Real only. Mock text must pass `check-mock-text`; reword the lab's text and never loosen the scrubber. | `docs/specs/2026-12-07-recorded-real-runs.md`; consumer handoff B7; `shared/recordings/README.md` | `shared/recordings` |
+| **Selected Preset Prompt (owner, 2026-12-10)** | A selected Console prompt is light-blue/lavender, with a stronger full blue border and 4px left indicator, bold text and the existing focus/dark selection ring. Used prompts display **↻ Run again** and remain rerunnable, including while busy. Generic tabs/toggles stay neutral; red stays for Send/deny. Existing labs get this on their next ordinary kit re-vendor; the global palette version does not change. | `docs/specs/2026-12-10-selected-preset-highlight.md`; final-UI standard §3.1 | `shared/agent-run` `console.css` (the two semantic aliases), `ConsoleViews` |
 | **Palette and type** | Use only the theme tokens from `shared/standalone-ui.css`, in dark and light. Nothing smaller than 13 px. Usable at 375 px. | Criteria 1, 2, 10 (palette, contrast, type); 9, 20, 24 (375 px); rulebook rule 30 | `shared/standalone-ui.css` |
 
 **Approved looks:**
+- the complete agent app reference-mock gallery: `docs/complete-agent-ui-reference/README.md` (actual Console light/dark, desktop/phone, nested Details, Full Diagram, workflow and Talk images). It is not lab acceptance; read the listed target exceptions and the canonical handoff's destination contract;
 - the mock pack: `docs/final-ui-standard/index.html`;
 - the agent column: `docs/final-ui-standard/agent-column-mock.html`;
 - the top menu: `docs/final-ui-standard/after-top-menu-2026-12-06.html`;
@@ -63,7 +69,7 @@ The parts most labs touch:
 
 ## 2. How to convert a lab
 
-1. **Agent + Evidence sweep:** `docs/HANDOFF-2026-12-06-agent-evidence-sweep.md`. Record the conversion in the lab's own `FINAL-UI-CONVERSION.md`, as `docs/CONVERT-A-LAB-TO-FINAL-UI.md` describes.
+1. **Complete Console/Story/Diagram/evidence upgrade:** `docs/HANDOFF-2026-12-12-complete-agent-app-ui.md`. The older `docs/HANDOFF-2026-12-06-agent-evidence-sweep.md` is historical background only. Record actual conversion in the lab's own `FINAL-UI-CONVERSION.md`, with `docs/CONVERT-A-LAB-TO-FINAL-UI.md` as its historical process reference.
 2. Update the lab's row in `~/Development/UI-STANDARD-STATUS.md` in the same step that changes its status.
 
 ## 3. Checks before you say done

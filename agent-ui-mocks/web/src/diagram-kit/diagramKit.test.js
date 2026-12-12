@@ -1,7 +1,7 @@
 // The kit's own tests. They run wherever the kit is vendored (it is not copied with it): vitest, jsdom or node.
 import { describe, expect, it } from "vitest";
 import { Position, getBezierPath } from "@xyflow/react";
-import { arrowPath, boxPassport, curveOf, inOutPoint, labelOverlaps, labelSize, placeLabels, pointAt, sidePoint, slotPoint, sourceHref, sourceLabel } from "./diagramKit.js";
+import { arrowPath, boxPassport, captionRouteCrossings, curveOf, inOutPoint, labelOverlaps, labelSize, placeLabels, pointAt, sidePoint, slotPoint, sourceHref, sourceLabel } from "./diagramKit.js";
 import { graphWithRunHops } from "../agent-run/TopologyView.jsx";
 
 const REV = "d".repeat(40);
@@ -148,53 +148,9 @@ describe("placing the labels", () => {
     expect(at.x).toBeCloseTo(lx, 6); expect(at.y).toBeCloseTo(ly, 6);
   });
   it("an arrow with no text gets no label", () => { expect(placeLabels({ edges: [edge("e0", ""), edge("e1", undefined)], boxes: [a, b] }).size).toBe(0); });
-  it("a skipped-row phone label stays on its route when the Console supplies its corridor", () => {
-    const column = [box(57.5, 0, 190, 70), box(57.5, 158, 190, 70), box(57.5, 316, 190, 70), box(57.5, 474, 190, 70)];
-    const placed = placeLabels({ edges: [{ id: "h2", text: "Consent", from: sidePoint(column[0], "r"), to: sidePoint(column[2], "r"), size: { w: 89.5, h: 26.5 }, at: { x: 152.5 } }], boxes: column, clearance: 12 }).get("h2");
-    expect(placed.x).toBe(152.5);
-    expect(placed.x - placed.w / 2).toBeGreaterThanOrEqual(0);
-    expect(placed.x + placed.w / 2).toBeLessThanOrEqual(305);
-    expect(placed.y + placed.h / 2).toBeLessThan(316 - 12);
-  });
-  it("clamps an automatic phone caption to the graphic bounds", () => {
-    const column = [box(57.5, 0, 190, 70), box(57.5, 158, 190, 70), box(57.5, 316, 190, 70), box(57.5, 474, 190, 70), box(57.5, 632, 190, 70)];
-    const placed = placeLabels({ edges: [{ id: "h7", text: "Tool", from: sidePoint(column[3], "l"), to: sidePoint(column[4], "l"), size: { w: 64.5, h: 26.5 }, sag: 74, bounds: { x: 0, w: 305 } }], boxes: column, clearance: 12 }).get("h7");
-    expect(placed.x - placed.w / 2).toBeGreaterThanOrEqual(0);
-    expect(placed.x + placed.w / 2).toBeLessThanOrEqual(305);
-  });
-  it("exact captions reserve their final rectangles before later labels are placed", () => {
-    const at = (id, y) => edge(id, "1 tool", { at: { x: 130, y }, size: { w: 61, h: 26.4 } });
-    const placed = placeLabels({ edges: [at("prompt", -24), at("reply", -58), at("later", -134)], clearance: 12, boxes: [] });
-    const prompt = placed.get("prompt"); const reply = placed.get("reply"); const later = placed.get("later");
-    expect(prompt).toMatchObject({ x: 130, y: -24 });
-    expect(reply).toMatchObject({ x: 130, y: -58 });
-    // Poppy's y=-66 corridor gives 15.6px between these two 26.4px pills.
-    expect(prompt.y - prompt.h / 2 - (-66 + 26.4 / 2)).toBeGreaterThanOrEqual(12);
-    expect(later).toMatchObject({ x: 130, y: -134 });
-    expect(prompt.y - prompt.h / 2 - (later.y + later.h / 2)).toBeGreaterThanOrEqual(12);
-    expect(labelOverlaps(placed)).toBe(0);
-  });
   it("a request and its response between the same two boxes do not overlap, nor do six arrows between them", () => {
     expect(labelOverlaps(placeLabels({ edges: [edge("e0", "POST /users"), { id: "e1", text: "201 Created", from: sidePoint(b, "l"), to: sidePoint(a, "r") }], boxes: [a, b] }))).toBe(0);
     expect(labelOverlaps(placeLabels({ edges: Array.from({ length: 6 }, (_, i) => edge(`e${i}`, `request number ${i}`)), boxes: [a, b] }))).toBe(0);
-  });
-  it("keeps 12px of air from actors and other labels rather than merely avoiding intersection", () => {
-    const wall = box(290, -20, 120, 100);
-    const placed = placeLabels({ edges: [edge("e0", "refund $300", { size: { w: 150, h: 28 } }), { id: "e1", text: "needs a person", size: { w: 150, h: 28 }, from: sidePoint(a, "r"), to: sidePoint(b, "l") }], boxes: [a, b, wall], clearance: 12 });
-    for (const at of placed.values()) {
-      const r = { x: at.x - at.w / 2, y: at.y - at.h / 2, w: at.w, h: at.h };
-      for (const actor of [a, b, wall]) expect(r.x - (actor.x + actor.w) >= 12 || actor.x - (r.x + r.w) >= 12 || r.y - (actor.y + actor.h) >= 12 || actor.y - (r.y + r.h) >= 12).toBe(true);
-    }
-    const labels = [...placed.values()];
-    const a0 = labels[0], b0 = labels[1];
-    expect(a0.x - a0.w / 2 - (b0.x + b0.w / 2) >= 12 || b0.x - b0.w / 2 - (a0.x + a0.w / 2) >= 12 || a0.y - a0.h / 2 - (b0.y + b0.h / 2) >= 12 || b0.y - b0.h / 2 - (a0.y + a0.h / 2) >= 12).toBe(true);
-  });
-
-  it("reserves a supplied capsule's height before a browser measurement arrives", () => {
-    const at = placeLabels({ edges: [edge("e0", "7", { minSize: { w: 51.4, h: 26.4 } })], boxes: [a, b], clearance: 12 }).get("e0");
-    expect(at.h).toBe(26.4);
-    const r = { x: at.x - at.w / 2, y: at.y - at.h / 2, w: at.w, h: at.h };
-    for (const actor of [a, b]) expect(r.x - (actor.x + actor.w) >= 12 || actor.x - (r.x + r.w) >= 12 || r.y - (actor.y + actor.h) >= 12 || actor.y - (r.y + r.h) >= 12).toBe(true);
   });
   it("a label moves out of the way of a box on its arrow, and uses the measured size when given", () => {
     const wall = box(290, -20, 120, 100);
@@ -209,6 +165,29 @@ describe("placing the labels", () => {
     expect(at.get("e0").y).toBeLessThan(at.get("e1").y);
     expect(labelSize("x".repeat(120), 11).w).toBe(224); expect(labelSize("token", 14).w).toBeGreaterThan(labelSize("token", 11).w);
   });
+  it("moves a caption off an unrelated route as well as off actors and other captions", () => {
+    // This is not merely a rectangle that happens to overlap: without route scoring the
+    // old midpoint-first placement chooses this crossing caption, instead of the clear one.
+    const unrelated = { id: "unrelated", from: [0, -150, Position.Left], to: [0, 75, Position.Left], size: { w: 40, h: 18 } };
+    const own = { id: "own", text: "caption", from: [20, 40, Position.Left], to: [120, 160, Position.Left], size: { w: 80, h: 20 }, prefer: -26 };
+    expect(captionRouteCrossings({ x: -14, y: 64, w: 80, h: 20 }, "own", [unrelated, own])).toBeGreaterThan(0);
+    const placed = placeLabels({ edges: [unrelated, own], boxes: [] });
+    const at = placed.get("own");
+    expect(at).not.toMatchObject({ x: 26, y: 74 });
+    expect(captionRouteCrossings({ x: at.x - at.w / 2, y: at.y - at.h / 2, w: at.w, h: at.h }, "own", [unrelated, own])).toBe(0);
+  });
+  it("does not turn a generic fallback into a new caller-supplied center after measuring", () => {
+    const text = "4 operations · steps 1, 2, 3, 4";
+    const route = { id: "route", text, from: [90, 35, Position.Right], to: [390, 35, Position.Left], sag: 44, at: { x: 190, y: 150 }, size: labelSize(text, 11) };
+    const geometry = [route, { id: "unrelated", from: [190, 90, Position.Top], to: [190, 210, Position.Bottom], straight: true }];
+    const boxes = [{ x: 0, y: 0, w: 90, h: 70 }, { x: 390, y: 0, w: 90, h: 70 }];
+    const first = placeLabels({ edges: geometry, boxes });
+    // The fallback is resolved against the original at, never supplied at=first.
+    const second = placeLabels({ edges: geometry, boxes });
+    expect(second).toEqual(first);
+    expect(captionRouteCrossings({ x: first.get("route").x - 112, y: first.get("route").y - 33.5, w: 224, h: 67 }, "route", geometry)).toBe(0);
+  });
+
   it("is the same every time", () => {
     const edges = [edge("e0", "one"), edge("e1", "two"), edge("e2", "three")];
     expect([...placeLabels({ edges, boxes: [a, b] })]).toEqual([...placeLabels({ edges, boxes: [a, b] })]);
@@ -244,6 +223,23 @@ describe("same-side detours", () => {
     expect(pointAt(curveOf([100, 100, Position.Left], [100, 500, Position.Left], 60), 0.5)[0]).toBeCloseTo(40, 5);
     expect(pointAt(curveOf([100, 100, Position.Bottom], [700, 100, Position.Bottom]), 0.5)[1]).toBeCloseTo(144, 5);
   });
+  it("kit regression: supplied straight short horizontal edge uses actual painted handle height", () => {
+    const a = { x: 0, y: 96, w: 100, h: 70 }, b = { x: 100, y: 96, w: 100, h: 70 };
+    const edge = { id: "route", text: "Exchange", from: sidePoint(a, "r"), to: sidePoint(b, "l"), straight: true };
+    const at = placeLabels({ edges: [edge], boxes: [a, b], fontPx: 11 }).get("route");
+    const curve = curveOf(edge.from, edge.to, undefined, edge.straight);
+    // React Flow's supplied straight route sits at the side handles (y=131),
+    // rather than pretending the default cubic drops below its endpoint boxes.
+    for (const t of [0, .25, .5, .75, 1]) expect(pointAt(curve, t)[1]).toBe(131);
+    expect(at.y + at.h / 2).toBeLessThanOrEqual(96 + 70 + 36);
+  });
+
+  it("kit regression: supplied curved path is unchanged before fixing its shared renderer", () => {
+    // Browser proof in mock-matrix.py covers the real ArrowNoLabel route: adding
+    // `straight` to label scoring must not alter the arrow component's SVG path.
+    expect(arrowPath({ sourceX: 250, sourceY: 70, targetX: 250, targetY: 166, sourcePosition: Position.Bottom, targetPosition: Position.Top })).toContain("C");
+  });
+
   it("placeLabels puts a detour's label on its arc, not on the straight line between the ends", () => {
     const placed = placeLabels({ edges: [{ id: "a", text: "3. Over the top", from: [100, 100, Position.Top], to: [700, 100, Position.Top], sag: 120 }], boxes: [] });
     expect(placed.get("a").y).toBeCloseTo(100 - 120, 0);

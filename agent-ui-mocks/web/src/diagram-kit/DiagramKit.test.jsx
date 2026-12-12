@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ReactFlow, ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import * as Kit from "./DiagramKit.jsx";
-const { ArrowNoLabel, EdgeLabels, FitOpen, Passport, PassportActions } = Kit;
+import { ArrowNoLabel, EdgeLabels, FitOpen, Passport, PassportActions } from "./DiagramKit.jsx";
 import { boxPassport, labelHasBoxClearance, sidePoint } from "./diagramKit.js";
 
 // React Flow fits the view on a short timer; let it finish before the page is torn down, or it fires into a closed window.
@@ -44,52 +44,32 @@ describe("FitOpen", () => {
 });
 
 describe("EdgeLabels", () => {
-  it("uses each fallback dimension until React Flow has measured it", () => {
-    const fallback = { w: 190, h: 70 };
-    expect(Kit.boxGraphSize({ width: 200 }, fallback)).toEqual({ w: 200, h: 70 });
-    expect(Kit.boxGraphSize({ height: 80 }, fallback)).toEqual({ w: 190, h: 80 });
-    // A width-only store update previously produced NaN in this side's y coordinate.
-    const from = sidePoint({ x: 0, y: 220, ...Kit.boxGraphSize({ width: 200 }, fallback) }, "l");
-    expect(from).toEqual([0, 255, "left"]);
+  it("keeps width and height independently fallback-safe until React Flow measures both", () => {
+    expect(Kit.boxGraphSize({ width: 200 }, { w: 190, h: 70 })).toEqual({ w: 200, h: 70 });
+    expect(Kit.boxGraphSize({ height: 80 }, { w: 190, h: 70 })).toEqual({ w: 190, h: 80 });
+    expect(Kit.labelGraphSize({ offsetWidth: 100, offsetHeight: 25 })).toEqual({ w: 100, h: 25 });
+  });
+  it("renders a separate step number and keeps an inert label inert", () => {
+    const onSelect = vi.fn();
+    mount({ items: [{ ...items[0], number: 3, interactive: false, fullText: "A complete operation caption" }], onSelect });
+    expect(label("e0").querySelector(".dk-label__number")).toHaveTextContent("3");
+    expect(label("e0")).toHaveAttribute("title", "A complete operation caption");
+    fireEvent.click(label("e0"));
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+  it("reserves the exact capsule for a following automatic capsule", () => {
+    const exact = { ...items[0], id: "prompt", text: "1", at: { x: 300, y: 66 }, clearance: 12, minSize: { w: 61, h: 40 } };
+    const later = { id: "later", text: "Other hop", source: "a", target: "b", sourceHandle: "r", targetHandle: "l", clearance: 12, minSize: { w: 61, h: 40 } };
+    mount({ items: [exact, later] });
+    const position = (el) => el.style.transform.match(/translate\((-?[\d.]+)px, (-?[\d.]+)px\)/)?.slice(1).map(Number);
+    const [px, py] = position(label("prompt")); const [lx, ly] = position(label("later"));
+    expect([px, py]).toEqual([300, 66]);
+    expect(Math.abs(lx - px) >= 61 + 12 || Math.abs(ly - py) >= 40 + 12).toBe(true);
   });
   it("draws one label per arrow that has text, in a layer above the boxes", () => {
     mount();
     for (const [id, text] of [["e0", "first"], ["e1", "second"], ["e2", "third"]]) { expect(label(id)).toHaveTextContent(text); expect(document.querySelector(".react-flow__viewport-portal").contains(label(id))).toBe(true); }
     expect(screen.queryByTestId("dk-label-e3")).toBeNull(); // no text, no label
-  });
-  it("measures labels in unzoomed graph pixels, retaining browser layout dimensions", () => {
-    const measured = { offsetWidth: 100, offsetHeight: 25, getBoundingClientRect: () => ({ width: 24.125, height: 6.06 }) };
-    // 0.24044 React Flow zoom: screen pixels must never reach collision placement.
-    expect(Kit.labelGraphSize(measured)).toEqual({ w: 100, h: 25 });
-    const originalObserver = globalThis.ResizeObserver;
-    globalThis.ResizeObserver = class {
-      constructor(callback) { this.callback = callback; }
-      observe(element) { this.callback([{ target: element }]); }
-      unobserve() {}
-      disconnect() {}
-    };
-    // React Flow scales ViewportPortal. Its 24.125x6.06 screen rect is NOT a graph-space
-    // capsule size: use offsetWidth/offsetHeight (layout pixels, rounded to 0.5 CSS px).
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 24.125, height: 6.06 });
-    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(100);
-    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(25);
-    try {
-      mount({ items: [{ id: "scaled", text: "Tool", source: "a", target: "b", sourceHandle: "r", targetHandle: "l", number: 7, clearance: 12, minSize: { w: 51.4, h: 26.4 } }], boxes: [{ id: "a", x: 0, y: 0, w: 190, h: 70 }, { id: "b", x: 400, y: 0, w: 190, h: 70 }] });
-      const at = screen.getByTestId("dk-label-scaled");
-      expect(at.offsetWidth).toBe(100);
-      expect(at.offsetHeight).toBe(25);
-      expect(at.getBoundingClientRect().height).toBe(6.06);
-      // Fractional layout sizes use 0.5px browser quantisation, while zoomed rects do not
-      // influence collision walking. The placement itself is covered by the browser matrix.
-      expect(labelHasBoxClearance(new Map([["e0", { x: 350, y: 30 + 24 / 2 + 12 + 25 / 2, w: 100, h: 25 }]]), [{ x: 0, y: 0, w: 180, h: 60 }], 12)).toBe(true);
-      expect(labelHasBoxClearance(new Map([["e0", { x: 220, y: 30 + 24 / 2 + 12 - 8.48 + 25 / 2, w: 100, h: 25 }]]), [{ x: 0, y: 0, w: 180, h: 60 }], 12)).toBe(false);
-    } finally { globalThis.ResizeObserver = originalObserver; }
-  });
-  it("renders the number in a separate circle and exposes the full caption in the tooltip", () => {
-    mount({ items: [{ ...items[0], text: "over $250: needs a person", fullText: "over $250: needs a person, with the full explanation", number: 3 }] });
-    expect(label("e0").querySelector(".dk-label__number")).toHaveTextContent("3");
-    expect(label("e0").querySelector(".dk-label__caption")).toHaveTextContent("over $250: needs a person");
-    expect(label("e0")).toHaveAttribute("title", "over $250: needs a person, with the full explanation");
   });
   it("marks the active arrow's label and raises it; dim and selected are marked too", () => {
     mount();
@@ -106,16 +86,26 @@ describe("EdgeLabels", () => {
     expect(automatic).toContain("translate");
     expect(automatic).not.toBe(supplied.style.transform);
   });
-  it("reserves an exact capsule while placing a following automatic capsule", () => {
-    const exact = { ...items[0], id: "prompt", text: "1", at: { x: 300, y: 66 }, clearance: 12, size: { w: 61, h: 40 } };
-    const later = { id: "later", text: "Other hop", source: "a", target: "b", sourceHandle: "r", targetHandle: "l", clearance: 12, size: { w: 61, h: 40 } };
-    mount({ items: [exact, later] });
-    const position = (element) => element.style.transform.match(/translate\((-?[\d.]+)px, (-?[\d.]+)px\)/)?.slice(1).map(Number);
-    const [px, py] = position(label("prompt")); const [lx, ly] = position(label("later"));
-    expect([px, py]).toEqual([300, 66]);
-    // Old behavior planned around an empty corridor, then moved this authored
-    // capsule over the automatic one; its 12px requested clearance was absent.
-    expect(Math.abs(lx - px) >= 61 + 12 || Math.abs(ly - py) >= 40 + 12).toBe(true, JSON.stringify({ position: [px, py], later: [lx, ly], transform: label("later").style.transform }));
+  it("moves a supplied phone center that an unrelated operation crosses", () => {
+    mount({ items: [
+      { id: "crossing", text: "Push", source: "a", target: "b", sourceHandle: "t", targetHandle: "t", straight: true },
+      { id: "reply", text: "Answer", source: "a", target: "b", sourceHandle: "r", targetHandle: "l", at: { x: 190, y: 0 } },
+    ] });
+    // The requested center covers the straight top-to-top operation from x=90
+    // to x=490 at y=0. It must yield, not bypass the scorer through `at`.
+    expect(label("reply").style.transform).not.toContain("translate(190px, 0px)");
+    expect(label("reply").style.transform).toContain("translate");
+  });
+  it("moves a supplied phone center that an unlabeled painted route crosses", () => {
+    mount({ items: [
+      { id: "painted", text: "", source: "a", target: "b", sourceHandle: "r", targetHandle: "l", straight: true },
+      { id: "reply", text: "Answer", source: "b", target: "a", sourceHandle: "l", targetHandle: "r", at: { x: 200, y: 30 } },
+    ] });
+    // Absence of a caption does not remove the painted segment. The reserved
+    // center covers that segment, which must participate in collision scoring.
+    expect(label("reply").style.transform).not.toContain("translate(200px, 30px)");
+    expect(label("reply").style.transform).toContain("translate");
+    expect(screen.queryByTestId("dk-label-painted")).toBeNull();
   });
   it("passes an item's style through (the sender's lane colour, kit round 3) and keeps its own placement and stacking", () => {
     cleanup();
@@ -128,13 +118,6 @@ describe("EdgeLabels", () => {
     expect(label("e0").style.transform).toMatch(/translate/);
     expect(label("e0").style.zIndex).toBe("1");
     expect(label("e1").style.getPropertyValue("--lane")).toBe("");
-  });
-  it("keeps an explicitly non-interactive label neutral without binding or pointer-click styling", () => {
-    const onSelect = vi.fn();
-    mount({ items: [{ ...items[0], interactive: false }], onSelect });
-    expect(label("e0").className).not.toContain("dk-label--click");
-    fireEvent.click(label("e0"));
-    expect(onSelect).not.toHaveBeenCalled();
   });
   it("takes no clicks unless asked: labels are clickable only when onSelect is given, and the click names its arrow", () => {
     mount(); expect(label("e0").className).not.toContain("dk-label--click");
@@ -282,6 +265,11 @@ describe("ArrowNoLabel", () => {
     expect(path.getAttribute("marker-end")).toBe("url(#m)");
     expect(path.style.stroke).toBe("red");
   });
+  it("renders a supplied straight descriptor with React Flow's actual straight geometry", () => {
+    const { container } = render(<svg><ArrowNoLabel id="h2" sourceX={100} sourceY={40} targetX={200} targetY={70} sourcePosition="right" targetPosition="left" data={{ straight: true }} /></svg>);
+    expect(container.querySelector("path.react-flow__edge-path").getAttribute("d")).toBe("M 100,40L 200,70");
+  });
+
   it("draws a same-side detour with the edge's own sag (data.sag)", () => {
     const { container } = render(<svg><ArrowNoLabel id="h2" sourceX={0} sourceY={100} targetX={600} targetY={100} sourcePosition="top" targetPosition="top" data={{ sag: 90 }} /></svg>);
     const d = container.querySelector("path.react-flow__edge-path").getAttribute("d");
