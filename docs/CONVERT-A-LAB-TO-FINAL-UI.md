@@ -179,6 +179,8 @@ Read the baseline from step 0 only to learn where to look: it reads `origin/main
 
 ### Step 10. Docs and registry
 - README, CLAUDE.md, `content-pack.json` (rebuilt, not hand-edited) and the shelf entry say the same thing the page does.
+- Inventory the shelf entry and existing tags as part of the release plan. Once the new UI is implemented, verified, independently accepted and authorized for release, follow criterion 32 of `docs/specs/2026-11-29-final-ui-standard.md`: retain all applicable existing tags and add the shelf tag id `new-ui`, displayed **New UI**. A documented, partial, blocked or unreviewed candidate does not get it.
+- The lab's `docs/shelf-entry.json` and the Demo Shelf's `data/demos.json` registration are separate changes. Prepare the former in the lab; update the latter and the shelf taxonomy in an isolated Demo Shelf worktree only with the owner's separate release authorization. Run the shelf registry/tag tests and inspect the resulting entry; do not change the shared proxy, container or running registry data without authorization.
 - Add or update the conversion record (section 8).
 
 ### Step 11. Verify
@@ -283,6 +285,7 @@ State at the end: <complete | NOT COMPLETE: parked items below>
 - [ ] 8 Airline default (AirGuard Airlines)                                       evidence:   (or N/A: reason)
 - [ ] 9 Take and e2e updated, rehearsal ok on my own Mock server                  evidence:   (or N/A: reason)
 - [ ] 10 README, CLAUDE.md, content-pack, shelf entry match                       evidence:
+- [ ] Shelf entry/tag inventory complete; New UI prepared only if eligible, published only with owner release approval   evidence:
 - [ ] 11 Tests, css, pins, ui-patterns and ui-standard results pasted
 - [ ] Browser: 1600 and 375, light and dark, empty and long name, screenshots read (or "visual check NOT DONE")
 - [ ] Independent review: PENDING (diff saved at <path>)

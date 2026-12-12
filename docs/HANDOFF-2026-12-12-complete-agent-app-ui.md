@@ -4,9 +4,9 @@
 
 **Owner:** curtismu7. **Tier 2:** build in one isolated lab worktree. Publication, commit, merge, deployment, live Real calls, proxy changes and submodule updates each require separate owner authorization. Real mode must be wired and completely stub-tested; synthetic success is not live Real compatibility.
 
-**Binding inputs:** `docs/specs/2026-12-12-complete-console-evidence-standard.md`, `docs/specs/2026-12-08-console-then-details.md` and criteria 21–30 of `docs/specs/2026-11-29-final-ui-standard.md`. **This file is self-contained:** no A2A checkout or initialized submodule is needed. `docs/AGENT-RUN-ADOPTION-GUIDE.md` supplies current shared-kit engine and slot background; if a retained older example conflicts, this handoff and the specifications win. An optional, non-required A2A worked-example inventory is included near the end. Do not copy A2A actors, token transitions, server or unmerged candidate bytes.
+**Binding inputs:** `docs/specs/2026-12-12-complete-console-evidence-standard.md`, `docs/specs/2026-12-08-console-then-details.md` and criteria 21–32 of `docs/specs/2026-11-29-final-ui-standard.md`. **This file is self-contained:** no A2A checkout or initialized submodule is needed. `docs/AGENT-RUN-ADOPTION-GUIDE.md` supplies current shared-kit engine and slot background; if a retained older example conflicts, this handoff and the specifications win. An optional, non-required A2A worked-example inventory is included near the end. Do not copy A2A actors, token transitions, server or unmerged candidate bytes.
 
-**Definition of done:** all required surfaces below work with the app's real run engine; every section 10 test and section 11 browser case passes in Mock and a completely stubbed Real profile; inspected screenshots prove both themes and desktop/phone layouts; the repo gates pass; an independent reviewer examines the exact diff. Live Real requires a separate owner check and is never established by a synthetic success.
+**Definition of done:** all required surfaces below work with the app's real run engine; every section 10 test and section 11 browser case passes in Mock and a completely stubbed Real profile; inspected screenshots prove both themes and desktop/phone layouts; the repo gates pass; an independent reviewer examines the exact diff. The lab's shelf metadata and tag impact are included in the release plan (section 13). The Demo Shelf **`New UI`** tag is applied only to that accepted implementation, with separate merge/release authorization. Live Real requires a separate owner check and is never established by a synthetic success.
 
 ## 1. Stop conditions and protected work
 
@@ -312,6 +312,62 @@ The required light/dark combination still has the **grey prompt + light-orange r
 
 For every observable action record its **trigger → visible result → same-run identity → engine-call delta**. A screenshot without this record cannot prove behavior. Do not change a current kit timer, breakpoint, minimum, saved-size behavior or keyboard contract to make acceptance easier.
 
+## 5c. Wire Real mode to the existing run engine
+
+**Real is a separately implemented server adapter, not a changed mode label or a Mock response with different wording.** Preserve the app's Mock engine and existing workflow while adding the actual issuer, gateway/tool or service calls required by its domain. Every Console/Details/Story/Diagram action uses the same controller and sees only the actual, safely redacted records returned by this adapter. Do not copy A2A's token-exchange parameters or gateway route into another app: inventory the protocol, actors, token/credential sources and expected response shape for the app being converted.
+
+### Configuration and server wiring
+
+1. **Inventory and specify the Real protocol.** In the lab spec, list every real external call in order: endpoint purpose, method, authentication/credential source, request fields, response fields required by the UI, policy refusals, errors, tracing and any optional discovery/Agent Card call. Identify which fields become `demo-hop/1` request/response records and which remain server-internal. A reference diagram is not evidence that an upstream call exists. Also state whether the subject is a configured service identity, an owner-supplied bearer or an actual signed-in person; a machine-only client-credentials flow explicitly records **no human subject** rather than fabricating one. Where a person is the subject, specify which existing component owns Real sign-in, how its server-side session supplies and validates the subject, and how that subject, actor, workspace, run and downstream audience are bound. An actor-only gateway call or static `.env` bearer cannot masquerade as the signed-in person; absent, expired, revoked or wrong-person input is refused without dispatch. Keep the required `pi.flow` constraint (or its explicit owner exception) and provide corresponding synthetic sign-in/subject tests, without inventing a browser login shortcut.
+2. **Keep credentials and bearer values on the server.** Check `docs/REAL-PREREQUISITES.md` for the lab's recorded prerequisites, and update that inventory if its classification changes. Put the app's real settings only in its untracked `.env` beside its compose file; document names and public profile labels in `.env.example`, never values. No client secret, private key, subject/actor/access token or gateway key goes into React, browser storage, a prompt, a URL query/hash, logs or `GET /api/info`. New credentials need owner review and the Bitwarden queue process; do not create them implicitly.
+3. **Resolve complete configuration bundles.** Existing labs may offer named profiles such as two separately configured gateways. Resolve `<APP>_REAL_<PROFILE>_...` into one complete server-side bundle—issuer, clients, subject/credential inputs, gateway/service and discovery settings. Never combine fields from different profiles, accept an arbitrary profile/env name/URL from the browser or silently fall back to a different profile. Expose only stable allow-listed profile `{ id, label, configured }` choices and the selected id; no endpoint, client id, token, secret or arbitrary environment name.
+4. **Fail closed to Mock before configuration.** Follow the app's source-selection and `POST /api/mode {source:"mock"|"real"}` contract. A missing/incomplete selected profile makes Real unavailable; explicitly requested incomplete Real returns the existing 409 error and never substitutes Mock. Invalid profile/mode/inputs leave the current profile and upstream network untouched. Mock must not resolve optional Real configuration.
+5. **Select profiles server-side and fence old work.** Where selectable profiles exist, a same-origin `POST /api/<app>/real-profile {profile:<allow-listed id>}` is permitted only in Real. Enumerate calls sharing the selected configuration through the existing in-flight barrier. Capture source/mode, profile (or the single bundle), generation, workspace and subject ownership at each run/operation's start; check them before every outbound exchange, tool call or look-up, not only at run start. A switch to Mock, Reset/Start over, a new run or profile change first denies a held Real call and invalidates its handle/pending continuations. Already-started requests finish or cancel under their original capture; no queued operation dispatches after the transition and no old response attaches. Then increase the generation monotonically and clear run/evidence as the app's mode/profile contract requires. A new Real entry requires a deliberate fresh run—never implicit retry/resume with an old handle.
+6. **Constrain network access.** HTTPS except loopback-only test HTTP; no embedded credentials or fragments; reject redirects; explicit origin allow-listing/netguard open only around each actual Real request; timeouts and response-size/stream caps; no browser-directed arbitrary origin. Preserve existing host/same-origin/workspace guards. A lab must not start a duplicate shared privileged service without following the shared-infrastructure rules.
+
+### Adapter shape and evidence
+
+Keep an app-owned server `createRealAdapter({ config, fetchImpl })` (or the app's named equivalent) behind the same authoritative run functions used by the controller. Production receives the real `fetch`; tests inject a finite in-process stub server. Do not add another run engine or put protocol calls in the UI adapter. The server adapter owns protocol composition, returned bearer storage/handles, redaction and terminal outcomes.
+
+```js
+// Illustrative app-owned controller boundary; parameter names follow the app spec.
+async function runRealOperation(operation, context) {
+  const { source, bundle, profile, generation, workspace, subject } = context.capturedRequest();
+  assertCurrent({ source, bundle, profile, generation, workspace, subject }); // before every new outbound operation
+  // 1. Obtain broker/actor/subject inputs according to the protocol spec.
+  // 2. Call exact configured service/issuer/gateway endpoints using bundle only.
+  // 3. Redact at capture and return the same record shape as the existing engine.
+  return {
+    decision: actualUpstreamDecision,
+    result: safeReturnedResult,
+    hops: [{
+      n: returnedSequenceNumber(),
+      from, to, label, traceparent,
+      request: completeRedactedRequest,
+      response: completeRedactedResponse,
+      verdict: actualOutcome,
+      claimsBefore, claimsAfter, // only if the real upstream returned both
+    }],
+  };
+}
+```
+
+- Return complete records, including upstream status, returned traceparent/headers/body, error or JSON-RPC/A2A result and any verdict actually returned there. Preserve returned metadata and missing versus explicit `null`; no invented Before/After states, issuer, delegated actor, tool result or success. If a call was skipped, withheld or refused locally, say so rather than creating a response. Label every decision/fact **observed** (supplied by the upstream) or **inferred** (classified locally from status, response or outcome); preserve raw observations. A real Privilege gateway that supplies no per-check reasoning has not reported checks as computed. A local 401 outcome or successful tool response is never an observed policy `PERMIT`, and local classifications stay explicitly inferred.
+- Redact credentials and issued bearers at capture before any hops, errors or public token projections leave the adapter. Include raw, URL/form-encoded, base64/basic and copies echoed in unsupported fields. Whitelist public claim projections; do not recursively dump unreviewed upstream claims. Do not expose decoded-but-unverified claims as signature verification. Preserve **Missing**, `null`, **redacted** and **withheld** as different states.
+- Classify outcomes independently: local no-dispatch refusal; policy/user denial; expected domain refusal in an HTTP 200; upstream HTTP 401/403; rate limit/5xx; unreachable/timeout; oversized/malformed/invalid protocol result. HTTP 200 alone is never `PERMIT`. Return a bounded, redacted structured error and retain the actual response hop when one exists; a failure never swaps to an alternate profile, retries on a new credential or erases a preceding valid hop.
+- Link redacted handles to workspace, profile and generation. Invalidate them locally on mode/profile/Reset/new-run boundaries as appropriate; revoke upstream only when the protocol explicitly provides revocation, using the original captured bundle, without manufacturing evidence or delaying Reset. No stale response may attach to a new run. Preserve the existing `runKey` and hop-number correlation rules above, rather than using adapter-local counters that collide across runs.
+
+### Real regression and acceptance gates
+
+1. **Configuration and subject tests:** legacy/default and single-bundle compatibility; every incomplete configuration; explicit unknown input; public API contains **only** allow-listed id/label/availability and never private endpoint/client/credential data; Mock has zero outbound calls; unavailable toggle semantics and 409 are unchanged. For an applicable person/delegation flow, cover absent, expired, revoked, wrong-person and actor/subject-mismatched credentials and a valid subject/workspace/audience-bound run. Machine-only flows explicitly assert no human-subject claim.
+2. **Protocol contract tests:** with unique synthetic fixture values for each applicable bundle, assert every outbound URL, method, auth, audience/scope/protocol parameter, content type and bounded display/redacted record in order. Cover successful discovery/exchange/tool calls, domain refusal, 401/403, 429/5xx, hang/timeout/body-timeout, truncated/oversized/non-JSON response, malformed token/protocol response and secrets echoed in unexpected fields. Prove observed versus inferred verdict/fact provenance: HTTP 200 or tool success cannot become an observed policy approval.
+3. **Isolation/concurrency tests:** queue every operation type—not just the first exchange—behind Mock, Reset/Start over, new run and profile changes, and prove no queued operation dispatches after the transition. Assert held-call denial, pending multi-hop Real→Mock, exit/re-entry to Real, old-handle refusal, reset-run ownership, stale-response rejection and no secret in any public record/error/log. For labs exposing selectable profiles, additionally run complete profile A → B → A round trips and prove queued old-profile work cannot obtain or send a new-profile bearer/actor to its original upstream and cannot cross-retry. Do not manufacture a second profile for a single-bundle app.
+4. **Isolated synthetic-upstream harness:** own disposable server/upstream processes with isolated synthetic-only environment and no real or ambient credentials. Use loopback/in-process **HTTP upstream stubs** that receive the production server adapter's real `fetch`; browser request interception does not substitute for this. Run the actual production server and bundle, through an isolated lab-proxy configuration for proxy acceptance without changing the shared proxy. Record received stub requests and netguard openings; no live endpoint may be contacted.
+5. **Browser evidence:** perform the complete Mock and completely stubbed Real matrix in section 11 through that harness. Record `/api/info` mode/availability and any allow-listed profile choice, actual upstream requests, response/status/evidence correlation and zero upstream calls during navigation/inspection. Test network failure without losing draft or preceding evidence, and pending multi-hop Real→Mock, held→Start over, new run and re-entry without post-transition dispatch or stale handles. Synthetic profiles and upstreams are not live compatibility.
+6. **Explicit live boundary:** stop and record **not configured**, **not verified**, the exact endpoint/protocol capability lacking verification, and any incompatibility discovered. The owner must separately configure/provide live inputs and authorize the specific call. Run `gw-policy-check.sh` for any Privilege door; verify actual issuer/client scopes, door/policy, Agent Card/tool/card, workspace and subject-token entitlement before declaring compatibility. Record result or refusal without printing credentials. No Docker/proxy restart, tenant change, credential creation, publication or live claim follows from synthetic green gates.
+
+When a required real subject-token/sign-in source, issuer flow, gateway implementation or protocol is not built, that is an implementation gap to specify and build—not a reason to mark Real unavailable as a permanent product decision. It is likewise not permission to invent a sign-in shortcut, weakening pi.flow/other login constraints, or exercising the live tenant.
+
 ## 6. Exact evidence and selected-hop meaning
 
 ### Identity and records
@@ -419,7 +475,19 @@ Reusable ideas, not source to copy:
 | `SimulatePromptSelect` | Every app prompt enters the one mounted composer/run controller while Diagram stays selected; Simulate itself is arrow-only. Preserve visible fill and one-dispatch tests. |
 | `console-followup.css` | App-owned grey-input/light-orange-response tokens, light 14% / dark 18%, without supplier modification. Scope the response surface, not generic status/error or holder colors. |
 
-## 13. Final gates and handback
+## 13. Shelf metadata and the `New UI` release tag
+
+Include the Demo Shelf entry and tag inventory in every implementation and release plan; do not treat a documented, partial, blocked or unmerged UI candidate as released. Standard criterion 32 defines the canonical tag **id `new-ui` / display label `New UI`**. It means this lab implements the accepted current UI standard, not that every future component is present or that live Real is compatible.
+
+1. **During implementation:** inspect `docs/shelf-entry.json`, the shelf registration and its existing product/use-case/mode/protocol tags. Record whether descriptions, routes or tags need an update. Include the necessary lab shelf metadata in the exact implementation review.
+2. **Prepare the taxonomy as a shelf-owned change:** add a **UI status** group to the Demo Shelf's `data/tags.json`, with `new-ui`, label **New UI**, and meaning `This lab implements the accepted current UI standard.` Do not infer that every lab gets the tag from this one definition or update an active shelf/local registry implicitly. Creating the group and per-lab eligibility remain separate.
+3. **Apply only after acceptance:** after every applicable implementation/test/browser gate and exact-diff independent review passes, retain all applicable existing tags and add `new-ui` to the registered lab's `data/demos.json` entry, matching its lab `docs/shelf-entry.json`. Use `data/catalog-tags.json` only while the entry is still a planned catalog row. Do not backfill other labs, declare partial work converted, or remove meaningful mode/domain tags. No application is tagged while its selected/expanded-hop or other mandatory work is **BLOCKED: kit**.
+4. **Review and publish separately:** the lab's metadata change and shelf registration/taxonomy change have their own isolated worktrees, shelf registry/tag tests, exact-diff reviews and owner publication authorization. Do not modify runtime `.data` files as the release mechanism. Record the tag's intended/applied state separately from implementation, review, merge and live-Real status. Verify the published entry shows the exact label **New UI**; deployed rebuilds, submodule pins and proxy changes retain their existing separate gates.
+
+For `a2a-lab-LAB`, the release checklist is entry id `a2a-lab` / catalog `D122`. Its current URL, compose route and existing tags must be checked rather than blindly changed. The token-transition candidate must not receive `new-ui` or be described as the current UI while its kit blockers, complete application acceptance or live-Real boundary remain unresolved.
+
+## 14. Final gates and handback
+
 
 - [ ] Lab spec and before/after inventory complete; all routes/workflows and old links accounted for.
 - [ ] Coherent supplier pins recorded; no supplier or submodule edit; no unrelated server/auth changes.
@@ -429,6 +497,7 @@ Reusable ideas, not source to copy:
 - [ ] No obsolete Step beside Send, default Agent-run/Consumer route, legacy chips, fixed-dialog-only evidence, optional-required-feature wording or invented domain evidence remains in the shipped path.
 - [ ] Change is staged explicitly and reviewed independently as the exact patch/tree. Resolve all material findings and re-review a changed artifact.
 - [ ] Update `~/Development/UI-STANDARD-STATUS.md` and the lab conversion record only for the status actually achieved.
+- [ ] Section 13 shelf metadata/tag inventory and standard criterion 32 `New UI` eligibility completed; tag prepared for this accepted implementation and published only with separate owner release authorization.
 - [ ] Stop unmerged and undeployed unless the owner separately authorizes the next action in this conversation. Synthetic acceptance is not live Real compatibility.
 
 Report **Done / Evidence / Not done / BLOCKED** separately. List any missing kit capability rather than silently simplifying the UI or forking a supplier.
