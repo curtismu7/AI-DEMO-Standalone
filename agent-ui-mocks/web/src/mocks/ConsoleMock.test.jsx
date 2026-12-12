@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import ConsoleMock, { INITIAL_GRAPH } from "./ConsoleMock.jsx";
-import { groupConsoleRoutes, graphWithRunHops } from "../agent-run/TopologyView.jsx";
+import { compactConsoleLayout, compactRouteClear, graphWithRunHops, groupConsoleRoutes } from "../agent-run/TopologyView.jsx";
+import { curveOf, sidePoint } from "../diagram-kit/diagramKit.js";
 import { UC1_RUN } from "../evidence/fixtures.js";
 
 // A deterministic recording adapter at useRun's public boundary: the shared reveal controller's
@@ -113,6 +114,21 @@ describe("recorded Console request wiring", () => {
     await waitFor(() => expect(sent()).toHaveLength(1));
   });
 
+  test.each(["deny", "scope-refusal", "no-tool"])("%s keeps authorize/tool geometry out of its refused run", async (id) => {
+    render(<ConsoleMock />);
+    fireEvent.change(screen.getByLabelText("Category"), { target: { value: "Refusals and controls" } });
+    fireEvent.click(screen.getByTestId(`console-prompt-${id}`));
+    await waitFor(() => expect(screen.getByTestId("console-prompt-deny")).not.toHaveAttribute("aria-disabled", "true"));
+    for (const actor of ["authorize", "mcp"]) {
+      expect(screen.getByTestId(`tp-node-${actor}`)).toHaveAttribute("data-state", "idle");
+    }
+    expect(screen.queryByTestId("dk-label-h6")).toBeNull();
+    expect(screen.queryByTestId("dk-label-h7")).toBeNull();
+    expect(screen.getByTestId("console-view")).toHaveTextContent(/tool (?:never runs|never reaches|was never dispatched)|nothing (?:was dispatched|reached the banking tool)/i);
+    fireEvent.click(screen.getByTestId("reset"));
+    for (const actor of ["authorize", "mcp"]) expect(screen.getByTestId(`tp-node-${actor}`)).toHaveAttribute("data-state", "idle");
+  });
+
   test("editing a visible preset preserves the edited draft and cancels automatic Send", async () => {
     vi.useFakeTimers();
     render(<ConsoleMock stress />);
@@ -174,13 +190,50 @@ describe("recorded Console request wiring", () => {
     expect(INITIAL_GRAPH.edges.map((edge) => [edge.source, edge.target])).toEqual(groupConsoleRoutes(UC1_RUN).map(({ h }) => [h.from, h.to]));
     expect(graphWithRunHops(INITIAL_GRAPH, []).edges.every((edge) => edge.pending)).toBe(true);
     expect(document.querySelectorAll(".tp-edge--now, .tp-edge--deny")).toHaveLength(0);
-    // The supplied graph's measured route bounds are 260px, not the unconfigured 240px default.
-    expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "260px" });
+    // Initial and Reset use the shared Console's saved-height default.
+    expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "240px" });
     expect(screen.queryByTestId("console-progress-status")).toBeNull();
     expect(screen.queryByTestId("console-refusal")).toBeNull();
     expect(screen.getByTestId("tokens-empty")).toHaveTextContent("No token has been carried yet");
     expect(screen.getByText("No trace entries yet. The run’s own requests and responses appear here.")).toBeInTheDocument();
     expect(document.querySelectorAll('[data-testid^="dk-label-"][data-state="complete"]')).toHaveLength(0);
+  });
+
+  test("every authored phone route avoids the six actors and fits the 200px readable canvas", () => {
+    const positions = compactConsoleLayout(INITIAL_GRAPH.nodes.map((node) => node.id), true, true, false, 305);
+    const actors = Object.values(positions).map((point) => ({ ...point, width: 100, height: 70 }));
+    const bounds = (controls) => {
+      const points = Array.from({ length: 161 }, (_, index) => {
+        const t = index / 160, u = 1 - t;
+        return [0, 1].map((axis) => controls.reduce((sum, point, k) => sum + [u ** 3, 3 * u * u * t, 3 * u * t * t, t ** 3][k] * point[axis], 0));
+      });
+      return { x: Math.min(...points.map((point) => point[0])), y: Math.min(...points.map((point) => point[1])), right: Math.max(...points.map((point) => point[0])), bottom: Math.max(...points.map((point) => point[1])) };
+    };
+    const size = { width: 100, height: 70 };
+    const extents = INITIAL_GRAPH.edges.map((route) => {
+      const from = positions[route.source], to = positions[route.target];
+      const source = sidePoint({ ...from, w: size.width, h: size.height }, route.sourceHandle.at(-1));
+      const target = sidePoint({ ...to, w: size.width, h: size.height }, route.targetHandle.at(-1));
+      expect(compactRouteClear({ s: route.sourceHandle.at(-1), t: route.targetHandle.at(-1), sag: route.sag }, from, to, size, actors), `${route.id} must miss every actor`).toBe(true);
+      return { id: route.id, ...(route.straight
+        ? { x: Math.min(source[0], target[0]), y: Math.min(source[1], target[1]), right: Math.max(source[0], target[0]), bottom: Math.max(source[1], target[1]) }
+        : bounds(curveOf(source, target, route.sag))) };
+    });
+    expect(Math.max(...extents.map((extent) => extent.right)) - Math.min(...extents.map((extent) => extent.x))).toBeLessThanOrEqual(300);
+    expect(Math.max(...extents.map((extent) => extent.bottom)) - Math.min(...extents.map((extent) => extent.y))).toBeLessThanOrEqual(166);
+  });
+
+  test("the wide Gateway-to-tool diagonal takes the shallow lower phone corridor missed by every actor", () => {
+    const route = INITIAL_GRAPH.edges.find((edge) => edge.id === "h7");
+    expect([route.source, route.target, route.sourceHandle, route.targetHandle]).toEqual(["gateway", "mcp", "s-b", "t-b"]);
+    const positions = compactConsoleLayout(INITIAL_GRAPH.nodes.map((node) => node.id), true, true, false, 305);
+    const size = { width: 100, height: 70 };
+    const from = sidePoint({ ...positions[route.source], w: size.width, h: size.height }, route.sourceHandle.at(-1));
+    const to = sidePoint({ ...positions[route.target], w: size.width, h: size.height }, route.targetHandle.at(-1));
+    const controls = curveOf(from, to, route.sag);
+    // This is the actual authored path, not a helper's hypothetical replacement.
+    expect(controls.every(([x, y]) => x >= 0 && x <= 300 && y >= 0 && y <= 200)).toBe(true);
+    expect(compactRouteClear({ s: "b", t: "b", sag: route.sag }, positions[route.source], positions[route.target], size, Object.values(positions).map((point) => ({ ...point, ...size })))).toBe(true);
   });
 
   test("the presenter starts with six supported prompts and no artificial stress fixtures", async () => {

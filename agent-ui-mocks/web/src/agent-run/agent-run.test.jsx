@@ -468,7 +468,7 @@ describe("1. the Now line", () => {
   });
   test("the column shows the line; only held, done and stopped reach the status region", () => {
     const { rerender } = render(<AgentColumn agent={agent} now={nowOf(live())} />);
-    expect(screen.getByTestId("now-line")).toHaveTextContent(`Now Step 3 of 8: ${AGENT_TOKEN_LABEL}`);
+    expect(screen.getByTestId("now-announce")).not.toHaveTextContent(`Step 3 of 8: ${AGENT_TOKEN_LABEL}`);
     expect(screen.getByTestId("now-announce")).toBeEmptyDOMElement();
     rerender(<AgentColumn agent={agent} now={nowOf(live({ playing: false, done: true, shown: UC1_RUN, last: UC1_RUN[7] }))} />);
     expect(screen.getByTestId("now-announce")).toHaveTextContent("Done: 8 steps ran");

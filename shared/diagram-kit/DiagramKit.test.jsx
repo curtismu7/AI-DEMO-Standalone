@@ -1,10 +1,22 @@
 // The kit's component tests (diagramKit.test.js has the pure ones). They run wherever the kit is vendored.
 // React Flow does not render edges in jsdom (nothing is measured), so the arrow's own drawing is checked in a real browser.
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { useEffect } from "react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ReactFlow, ReactFlowProvider, useReactFlow } from "@xyflow/react";
-import { ArrowNoLabel, EdgeLabels, FitOpen, Passport, PassportActions } from "./DiagramKit.jsx";
-import { boxPassport, sidePoint } from "./diagramKit.js";
+import { ReactFlow, ReactFlowProvider, useReactFlow, ViewportPortal } from "@xyflow/react";
+
+// Isolate only the no-observer fallback from React Flow's own ZoomPane observer.
+// Ordinary label tests still mount the real ReactFlow above.
+const portal = vi.hoisted(() => ({ isolated: false }));
+vi.mock("@xyflow/react", async (load) => {
+  const actual = await load();
+  return { ...actual, ViewportPortal: ({ children }) => portal.isolated ? <div data-testid="isolated-viewport">{children}</div> : <actual.ViewportPortal>{children}</actual.ViewportPortal> };
+});
+import * as Kit from "./DiagramKit.jsx";
+const { ArrowNoLabel, EdgeLabels, FitOpen, Passport, PassportActions } = Kit;
+import { boxPassport, labelHasBoxClearance, placeLabels, sidePoint } from "./diagramKit.js";
 
 // React Flow fits the view on a short timer; let it finish before the page is torn down, or it fires into a closed window.
 afterEach(async () => { await act(async () => { await new Promise((r) => setTimeout(r, 120)); }); cleanup(); vi.restoreAllMocks(); });
@@ -16,6 +28,11 @@ const items = [
   { id: "e2", text: "third", source: "a", target: "b", sourceHandle: "r", targetHandle: "l", dim: true, selected: true },
   { id: "e3", text: "", source: "a", target: "b", sourceHandle: "r", targetHandle: "l" },
 ];
+it("keeps pending captions readable with the theme text token", () => {
+  const css = readFileSync(join(process.cwd(), "src/diagram-kit/diagram-kit.css"), "utf8");
+  expect(css).toContain(".dk-label--dim { color: var(--text, var(--th-text)); border-style: dashed; }");
+});
+
 const mount = (extra = {}) => render(
   <div style={{ width: 800, height: 400 }}>
     <ReactFlow nodes={nodes} edges={[]} fitView><EdgeLabels items={items} pointFor={sidePoint} {...extra} /></ReactFlow>
@@ -48,6 +65,196 @@ describe("EdgeLabels", () => {
     for (const [id, text] of [["e0", "first"], ["e1", "second"], ["e2", "third"]]) { expect(label(id)).toHaveTextContent(text); expect(document.querySelector(".react-flow__viewport-portal").contains(label(id))).toBe(true); }
     expect(screen.queryByTestId("dk-label-e3")).toBeNull(); // no text, no label
   });
+  it("retains measured-at-mount labels when ResizeObserver is unavailable", () => {
+    const originalObserver = globalThis.ResizeObserver;
+    // Only the kit's label content renders here, without React Flow's DOM panes,
+    // which have their own required ResizeObserver on the first mount.
+    try {
+      delete globalThis.ResizeObserver;
+      portal.isolated = true;
+      render(<ReactFlowProvider initialNodes={nodes}><EdgeLabels items={items} pointFor={sidePoint} /></ReactFlowProvider>);
+      expect(label("e0")).toBeVisible();
+      expect(label("e0").style.transform).toContain("translate(");
+    } finally {
+      globalThis.ResizeObserver = originalObserver;
+      portal.isolated = false;
+    }
+  });
+  it("feeds fractional label measurements into Console clearance placement", () => {
+    const originalObserver = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(callback) { this.callback = callback; }
+      observe(element) { this.callback([{ target: element }]); }
+      unobserve() {}
+      disconnect() {}
+    };
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 100.375, height: 24.25 });
+    try {
+      mount({ items: items.slice(0, 1).map((item) => ({ ...item, clearance: 12 })) });
+      // With that fractional label, the old rounded-height layout left too little air.
+      expect(labelHasBoxClearance(new Map([["e0", { x: 350, y: 30 + 24 / 2 + 12 + 24.25 / 2, w: 100.375, h: 24.25 }]]), [{ x: 0, y: 0, w: 180, h: 60 }], 12)).toBe(true);
+      // An 18px actor ends at the caption's rounded top edge. Its actual
+      // fractional caption starts 0.1875px inside that actor and must not pass.
+      expect(labelHasBoxClearance(new Map([["e0", { x: 0, y: 30, w: 40, h: 24.375 }]]), [{ x: -10, y: 0, w: 20, h: 18 }], 0)).toBe(false);
+    } finally { globalThis.ResizeObserver = originalObserver; }
+  });
+  it("keeps a fractional painted border-box inside its 12px graph-space clearance", async () => {
+    const originalObserver = globalThis.ResizeObserver;
+    let notify;
+    globalThis.ResizeObserver = class {
+      constructor(callback) { this.callback = callback; notify = callback; }
+      observe(element) { this.callback([{ target: element, contentRect: { width: element.offsetWidth, height: element.offsetHeight } }]); }
+      unobserve() {}
+      disconnect() {}
+    };
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function () { return this.classList.contains("dk-label") ? 141 : 190; });
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function () { return this.classList.contains("dk-label") ? 26 : 70; });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+      if (!this.classList.contains("dk-label")) return { width: 190, height: 70 };
+      if (this.__unmeasured) return { width: 141, height: 26 };
+      this.__unmeasured = true;
+      const match = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(this.style.transform);
+      const x = Number(match[1]), y = Number(match[2]);
+      return { left: x - 70.6875, top: y - 12.8125, right: x + 70.6875, bottom: y + 12.8125, width: 141.375, height: 25.625 };
+    });
+    const onMeasure = vi.fn();
+    try {
+      mount({ items: items.slice(0, 1).map((item) => ({ ...item, clearance: 12 })), onMeasure });
+      await waitFor(() => expect(notify).toBeDefined());
+      act(() => notify([{ target: label("e0") }]));
+      await waitFor(() => expect(onMeasure).toHaveBeenCalled());
+      const measured = [...onMeasure.mock.calls.at(-1)[0].values()];
+      expect(labelHasBoxClearance(new Map(measured.map((bounds) => ["e0", { x: bounds.x + bounds.w / 2, y: bounds.y + bounds.h / 2, w: 141.375, h: 25.625 }])), [{ x: 0, y: 0, w: 180, h: 60 }], 12)).toBe(true);
+    } finally { globalThis.ResizeObserver = originalObserver; }
+  });
+  it("measures newly revealed caption text before reporting its bounds", async () => {
+    const originalObserver = globalThis.ResizeObserver;
+    const originalRect = HTMLElement.prototype.getBoundingClientRect;
+    globalThis.ResizeObserver = class { constructor(callback) { this.callback = callback; } observe(element) { this.callback([{ target: element, contentRect: { width: element.offsetWidth, height: element.offsetHeight } }]); } unobserve() {} disconnect() {} };
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function () { return this.classList.contains("dk-label") ? this.textContent.length * 10 : 190; });
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function () { return this.classList.contains("dk-label") ? 26 : 70; });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+      return this.classList.contains("dk-label") ? { width: this.offsetWidth, height: this.offsetHeight } : originalRect.call(this);
+    });
+    const onMeasure = vi.fn();
+    const drawing = (visible) => <div style={{ width: 800, height: 400 }}><ReactFlow nodes={nodes} edges={[]}><EdgeLabels items={[{ ...items[0], text: visible ? "new caption" : "old", clearance: 12 }]} pointFor={sidePoint} onMeasure={onMeasure} /></ReactFlow></div>;
+    try {
+      const mounted = render(drawing(false));
+      await waitFor(() => expect(onMeasure).toHaveBeenCalledTimes(1));
+      expect(onMeasure.mock.calls.at(-1)[0].get("e0").w).toBe(30);
+      mounted.rerender(drawing(true));
+      await waitFor(() => expect(onMeasure).toHaveBeenCalledTimes(2));
+      expect(onMeasure.mock.calls.at(-1)[0].get("e0").w).toBe(110);
+    } finally { globalThis.ResizeObserver = originalObserver; portal.isolated = false; }
+  });
+  it("reports changed graph-space caption bounds without refitting for equivalent renders or zoom", async () => {
+    const originalObserver = globalThis.ResizeObserver;
+    let notify;
+    globalThis.ResizeObserver = class {
+      constructor(callback) { this.callback = callback; notify = callback; }
+      observe(element) { this.callback([{ target: element, contentRect: { width: element.offsetWidth, height: element.offsetHeight } }]); }
+      unobserve() {}
+      disconnect() {}
+    };
+    let width = 80;
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function () { return this.classList.contains("dk-label") ? width : 200; });
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function () { return this.classList.contains("dk-label") ? 24 : 80; });
+    const originalRect = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+      return this.classList.contains("dk-label") ? { width: width / 2, height: 12 } : originalRect.call(this);
+    });
+    try {
+      function Zoom({ value }) {
+        const flow = useReactFlow();
+        useEffect(() => { flow.setViewport({ x: 0, y: 0, zoom: value }); }, [flow, value]);
+        return null;
+      }
+      const onMeasure = vi.fn();
+      const edge = [{ ...items[0], clearance: 12 }];
+      const hidden = { ...items[2], text: "", pendingPlaceholder: true };
+      const drawing = (value, visible = true) => <ReactFlowProvider><ReactFlow nodes={nodes} edges={[]} defaultViewport={{ x: 0, y: 0, zoom: value }}><Zoom value={value} /><EdgeLabels items={[...(visible ? edge : []), hidden]} pointFor={sidePoint} onMeasure={onMeasure} /></ReactFlow></ReactFlowProvider>;
+      const mounted = render(drawing(1));
+      await waitFor(() => expect(notify).toBeDefined());
+      act(() => notify([{ target: label("e0") }]));
+      await waitFor(() => expect(onMeasure).toHaveBeenCalledTimes(1));
+      expect(onMeasure.mock.calls[0][0].get("e0")).toEqual(expect.objectContaining({ w: 80, h: 24 }));
+      expect(onMeasure.mock.calls[0][0].has("e2")).toBe(false);
+      const initial = label("e0").style.transform;
+      mounted.rerender(drawing(0.5));
+      await waitFor(() => expect(document.querySelector(".react-flow__viewport").style.transform).toContain("scale(0.5)"));
+      act(() => notify([{ target: label("e0") }]));
+      await waitFor(() => expect(label("e0").style.transform).toBe(initial));
+      expect(onMeasure).toHaveBeenCalledTimes(1);
+      width = 110;
+      act(() => notify([{ target: label("e0") }]));
+      await waitFor(() => expect(onMeasure).toHaveBeenCalledTimes(2));
+      expect(onMeasure.mock.calls[1][0].get("e0").w).toBe(110);
+      // Removing the sole visible label clears settled actor-only bounds. A later
+      // identical caption-set effect must not erase that fresh measurement key.
+      mounted.rerender(drawing(0.5, false));
+      await waitFor(() => expect(onMeasure).toHaveBeenCalledTimes(3));
+      expect(onMeasure.mock.calls[2][0].size).toBe(0);
+      const rerenderWithNewCallback = vi.fn();
+      mounted.rerender(<ReactFlowProvider><ReactFlow nodes={nodes} edges={[]}><EdgeLabels items={[hidden]} pointFor={sidePoint} onMeasure={rerenderWithNewCallback} /></ReactFlow></ReactFlowProvider>);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(rerenderWithNewCallback).not.toHaveBeenCalled();
+    } finally { globalThis.ResizeObserver = originalObserver; }
+  });
+  it("measures each caption in its own diagram, including observer and matrix fallbacks", async () => {
+    const originalObserver = globalThis.ResizeObserver;
+    const originalMatrix = globalThis.DOMMatrixReadOnly;
+    globalThis.ResizeObserver = class { constructor(callback) { this.callback = callback; } observe(element) { this.callback([{ target: element }]); } unobserve() {} disconnect() {} };
+    try {
+      const onMeasure = vi.fn();
+      const visible = (id, zoom) => <div className={`test-diagram-${id}`} style={{ width: 800, height: 400 }}><ReactFlow nodes={nodes} edges={[]} defaultViewport={{ x: 0, y: 0, zoom }}><EdgeLabels items={[{ ...items[0], id }]} pointFor={sidePoint} onMeasure={onMeasure} /></ReactFlow></div>;
+      // jsdom does not parse React Flow's translate(...) scale(...) CSS. Supply
+      // each diagram's actual transform matrix and include that zoom in its rect.
+      globalThis.DOMMatrixReadOnly = class { constructor(css) { this.a = Number(/matrix\(([^,]+)/.exec(css)?.[1]) || 1; } };
+      const drawing = (id, zoom) => <div className={`test-diagram-${id}`} style={{ width: 800, height: 400 }}><ReactFlow nodes={nodes} edges={[]} defaultViewport={{ x: 0, y: 0, zoom }}><EdgeLabels items={[{ ...items[0], id, pendingPlaceholder: true, text: "" }]} pointFor={sidePoint} onMeasure={onMeasure} /></ReactFlow></div>;
+      const mounted = render(<>{drawing("first", 2)}{drawing("second", 0.5)}</>);
+      await waitFor(() => expect(label("first").closest(".react-flow__viewport").style.transform).toContain("scale(2)"));
+      await waitFor(() => expect(label("second").closest(".react-flow__viewport").style.transform).toContain("scale(0.5)"));
+      for (const id of ["first", "second"]) {
+        const element = label(id);
+        const scale = element.closest(".react-flow__viewport").style.transform.includes("scale(2)") ? 2 : 0.5;
+        element.closest(".react-flow__viewport").style.transform = `matrix(${scale},0,0,${scale},0,0)`;
+        Object.defineProperties(element, { offsetWidth: { configurable: true, value: 160 }, offsetHeight: { configurable: true, value: 80 } });
+        element.getBoundingClientRect = () => ({ width: 160 * scale, height: 80 * scale });
+      }
+      mounted.rerender(<>{visible("first", 2)}{visible("second", 0.5)}</>);
+      const first = await waitFor(() => {
+        const entry = onMeasure.mock.calls.map(([bounds]) => bounds.get("first")).filter(Boolean).at(-1);
+        expect(entry).toBeDefined(); return entry;
+      });
+      const second = await waitFor(() => {
+        const entry = onMeasure.mock.calls.map(([bounds]) => bounds.get("second")).filter(Boolean).at(-1);
+        expect(entry).toBeDefined(); return entry;
+      });
+      expect(first.w).toBe(160); expect(second.w).toBe(160);
+      // The same branch stays readable with both observer APIs absent.
+      delete globalThis.ResizeObserver;
+      delete globalThis.DOMMatrixReadOnly;
+      portal.isolated = true;
+      const noMatrix = vi.fn();
+      vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(160);
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(80);
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 160, height: 80 });
+      const fallback = render(<ReactFlowProvider initialNodes={nodes}><EdgeLabels items={items.slice(0, 1)} pointFor={sidePoint} onMeasure={noMatrix} /></ReactFlowProvider>);
+      const caption = within(fallback.container).getByTestId("dk-label-e0");
+      expect(caption).toBeVisible();
+      expect(noMatrix.mock.calls.at(-1)[0].get("e0").w).toBe(caption.getBoundingClientRect().width);
+    } finally {
+      globalThis.ResizeObserver = originalObserver;
+      globalThis.DOMMatrixReadOnly = originalMatrix;
+      portal.isolated = false;
+    }
+  });
+  it("renders the number in a separate circle and exposes the full caption in the tooltip", () => {
+    mount({ items: [{ ...items[0], text: "over $250: needs a person", fullText: "over $250: needs a person, with the full explanation", number: 3 }] });
+    expect(label("e0").querySelector(".dk-label__number")).toHaveTextContent("3");
+    expect(label("e0").querySelector(".dk-label__caption")).toHaveTextContent("over $250: needs a person");
+    expect(label("e0")).toHaveAttribute("title", "over $250: needs a person, with the full explanation");
+  });
   it("marks the active arrow's label and raises it; dim and selected are marked too", () => {
     mount();
     expect(label("e1").className).toContain("dk-label--on"); expect(label("e1").style.zIndex).toBe("3");
@@ -62,6 +269,16 @@ describe("EdgeLabels", () => {
     const automatic = label("e1").style.transform;
     expect(automatic).toContain("translate");
     expect(automatic).not.toBe(supplied.style.transform);
+  });
+  it("uses a colliding supplied phone coordinate only as a preferred candidate, preserving 12px actor clearance", () => {
+    mount({ items: [{ ...items[0], at: { x: 30, y: 30 }, clearance: 12 }] });
+    const transform = label("e0").style.transform;
+    expect(transform).not.toContain("translate(30px, 30px)");
+    const match = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(transform);
+    expect(match).not.toBeNull();
+    const automatic = placeLabels({ edges: [{ id: "e0", text: "first", from: [180, 30, "right"], to: [400, 30, "left"], prefer: 0 }], boxes: [{ x: 0, y: 0, w: 180, h: 60 }, { x: 400, y: 0, w: 180, h: 60 }], fontPx: 11, clearance: 12 });
+    expect(labelHasBoxClearance(new Map([["e0", automatic.get("e0")]]), [{ x: 0, y: 0, w: 180, h: 60 }, { x: 400, y: 0, w: 180, h: 60 }], 12)).toBe(true);
+    expect({ x: Number(match[1]), y: Number(match[2]) }).toEqual({ x: automatic.get("e0").x, y: automatic.get("e0").y });
   });
   it("passes an item's style through (the sender's lane colour, kit round 3) and keeps its own placement and stacking", () => {
     cleanup();
@@ -81,6 +298,24 @@ describe("EdgeLabels", () => {
     const onSelect = vi.fn(); mount({ onSelect });
     expect(label("e0").className).toContain("dk-label--click");
     fireEvent.click(label("e1")); expect(onSelect).toHaveBeenCalledTimes(1); expect(onSelect.mock.calls[0][0].id).toBe("e1");
+  });
+  it("keeps a pending route's placement without revealing its future caption or selecting it", () => {
+    const onSelect = vi.fn();
+    const future = { ...items[2], text: "Future operation" };
+    const pending = { ...future, text: "", pendingPlaceholder: true };
+    const mounted = mount({ items: [items[0], pending], onSelect, clearance: 12 });
+    expect(label("e2")).toHaveTextContent("");
+    expect(label("e2")).not.toBeVisible();
+    expect(label("e2").className).not.toContain("dk-label--click");
+    expect(label("e2").style.transform).toContain("translate");
+    fireEvent.click(label("e2"));
+    expect(onSelect).not.toHaveBeenCalled();
+    mounted.rerender(<div style={{ width: 800, height: 400 }}><ReactFlow nodes={nodes} edges={[]} fitView><EdgeLabels items={[items[0], future]} pointFor={sidePoint} onSelect={onSelect} clearance={12} /></ReactFlow></div>);
+    expect(label("e2")).toHaveTextContent("Future operation");
+    expect(label("e2")).toBeVisible();
+    fireEvent.click(label("e2"));
+    expect(onSelect).toHaveBeenCalledWith(future);
+    expect(placeLabels({ edges: [], boxes: [] }).size).toBe(0);
   });
   it("places the labels clear of each other", () => {
     mount();

@@ -24,13 +24,21 @@ export const useContainerFit = (fitView, { initialFit = true } = {}) => {
     if (!node) return undefined;
     let width, height;
     // maxZoom 1 (criterion 26): a refit after a resize, a fold or full screen never blows a box up past its own size either.
-    const fit = () => { if (node.clientWidth && node.clientHeight) fitNow.current({ padding: 0.15, duration: 0, maxZoom: 1 }); };
-    if (typeof ResizeObserver === "undefined") return undefined;
+    const fit = (rect) => {
+      // The observer's contentRect is the measurement; jsdom and independent
+      // consumers need not mirror it onto clientWidth/clientHeight as well.
+      const nextWidth = rect?.width ?? node.clientWidth, nextHeight = rect?.height ?? node.clientHeight;
+      if (nextWidth && nextHeight) fitNow.current({ padding: 0.15, duration: 0, maxZoom: 1 });
+    };
+    // The route fitter's window listener handles later resizes, but it must also
+    // receive its first measured dimensions; an action's delayed retry still
+    // settles --fit=false when geometry is genuinely unavailable.
+    if (typeof ResizeObserver === "undefined") { if (initialFit) fit(); return undefined; }
     const observer = new ResizeObserver(([entry]) => {
       const nextWidth = entry.contentRect.width, nextHeight = entry.contentRect.height;
       // An actor-only supplied graph has no route effect to trigger its first fit.
       // Fit the first measured canvas too, then retain the change-only behavior.
-      if ((initialFit || width !== undefined) && (width !== nextWidth || height !== nextHeight)) fit();
+      if ((initialFit || width !== undefined) && (width !== nextWidth || height !== nextHeight)) fit(entry.contentRect);
       width = nextWidth; height = nextHeight;
     });
     observer.observe(node);

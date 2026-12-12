@@ -1,5 +1,5 @@
 import PingSpinner from "./PingSpinner";
-import { Children, isValidElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Children, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ShellBar from "../top-menu/ShellBar.jsx";
 import { AgentHoldContext, AgentPresetContext, AgentSlotProvider, AgentSlot } from "./AgentSlot";
@@ -114,21 +114,28 @@ const DEFAULT_STEPS = [
   { label: "You inspect the run", text: "Activity, tokens and Show details reveal what was actually recorded." },
 ];
 function ConsoleIntro({ intro }) {
+  const [journeyOpen, setJourneyOpen] = useState(false);
+  useEffect(() => {
+    const reset = () => setJourneyOpen(false);
+    window.addEventListener("lab:top-menu-reset", reset);
+    return () => window.removeEventListener("lab:top-menu-reset", reset);
+  }, []);
+  const journeyId = `console-journey-details-${useId()}`;
   const { title = "Agent Console", summary = "Ask the agent a question, then inspect the recorded requests, responses and tokens." } = intro || {};
   const steps = Array.from({ length: 4 }, (_, i) => intro?.steps?.[i] || DEFAULT_STEPS[i]);
   const apis = intro?.apis?.length ? intro.apis : [{ term: "The run’s API calls", description: "Choose a preset or send a message. The Activity panel shows the actual request and response for each recorded step; no example host is invented for this lab." }];
   return <header className="console-intro">
-    <div className="console-intro__head"><h1 className="console-title">{title}</h1>{intro?.help && <a className="console-help" href={intro.help.href}>{intro.help.label}</a>}</div>
+    <div className="console-intro__head"><h1 className="console-title">{title}</h1><div className="console-intro__links">{intro?.help && <a className="console-help" href={intro.help.href}>{intro.help.label}</a>}<button type="button" className="console-how-trigger" aria-expanded={journeyOpen} aria-controls={journeyId} onClick={() => setJourneyOpen((open) => !open)}><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4" /></svg><span>How it works</span></button></div></div>
     <p className="console-summary">{summary}</p>
-    <ol className="console-journey" aria-label="How the agent works">{steps.map(({ label, text }, i) => <li key={`${label}:${i}`}><strong>{label}</strong><span>{text}</span></li>)}</ol>
-    <details className="console-api-guide"><summary>Understand the APIs</summary><dl>{apis.map(({ term, description, example }) => <div key={term}><dt>{term}</dt><dd>{description}{example && <span className="console-api-guide__call"><span className="console-api-guide__label">Example API call</span><code className="console-api-guide__example">{example}</code></span>}</dd></div>)}</dl></details>
+    <div className="console-intro__tools"><p className="console-intro__note">Start with a preset below, or type your own request.</p><details className="console-api-guide"><summary>Understand the APIs</summary><dl>{apis.map(({ term, description, example }) => <div key={term}><dt>{term}</dt><dd>{description}{example && <span className="console-api-guide__call"><span className="console-api-guide__label">Example API call</span><code className="console-api-guide__example">{example}</code></span>}</dd></div>)}</dl></details></div>
+    {journeyOpen && <div className="console-journey-details" id={journeyId}><ol className="console-journey" aria-label="How the agent works">{steps.map(({ label, text }, i) => <li key={`${label}:${i}`}><strong>{label}</strong><span>{text}</span></li>)}</ol></div>}
   </header>;
 }
 
 // Reserve the actual composer and a transcript row rather than pinning a stacked Chat to 160px.
-// The transcript needs 76px of content plus its 10px top/bottom padding. Include
-// the whole border box so a shrinkable dock cannot consume 20px of that allowance.
-export const stackedContentHeight = (head, dock, transcript = 96) => Math.min(320, Math.max(200, Math.ceil(head + dock + transcript)));
+// The transcript needs 76px of content. Populated phone transcripts have no vertical padding;
+// empty starters retain their own meant 4px padding in the measured content height.
+export const stackedContentHeight = (head, dock, transcript = 76) => Math.min(320, Math.max(200, Math.ceil(head + dock + transcript)));
 function Console({ prompts = [], busy = false, presetPending = false, onPreset, agent, labId, run, graph, actorAliases, intro, poppyFlow = false, usedPrompts = [] }) {
   const hops = run?.hops || [];
   // An explicit error outranks residual hops from the previous request; explicit false means evidence is deferred.
@@ -161,10 +168,14 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
     const head = chat.current.querySelector('.console-chat__head');
     const dock = chat.current.querySelector('.agentcol__dock');
     if (!dock) { chat.current.style.removeProperty('--console-dock-height'); setStackedChatHeight(200); return; }
+    // These children shrink only inside the already-bounded dock. Measure their
+    // border-box minimums (including the populated transcript's zero padding), not
+    // client/content heights, which omit borders and disagree with the flex allocation.
     const height = [...dock.children].reduce((sum, child) => {
       const style = getComputedStyle(child);
       if (style.position === 'absolute' || style.display === 'none') return sum;
-      return sum + child.getBoundingClientRect().height + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
+      const rect = child.getBoundingClientRect();
+      return sum + Math.max(rect.height, parseFloat(style.minHeight) || 0) + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
     }, 0);
     // Bound the dock at its natural content height, before Conversation allocation
     // constrains it. A tall form + picker + composer then scroll together in the
@@ -260,7 +271,7 @@ function Console({ prompts = [], busy = false, presetPending = false, onPreset, 
   const popToken = selectedToken && <TokensView shown={evidenceHops} selectedTokenId={selectedToken.id} onSelectToken={selectTokenId} selected={selectedToken.seen[0]?.n} onSelect={selectTokenStep} JsonView={run?.JsonView} expectAct={run?.expectAct} />;
   return (
     <>
-    <main className="console-view" id="main" data-testid="console-view">
+    <main className="console-view" id="main" data-testid="console-view" data-run={hops.length ? "active" : "empty"}>
       <ConsoleIntro intro={intro} />
       <section className="console-diagram console-card" aria-label="Request flow">
         <h2 className="console-label">How your agent works</h2>

@@ -6,7 +6,7 @@
 //   Passport        the details of one expanded box (group, code pointers, reach, arrows in and out)
 //   PassportActions the context an expanded box uses: open another box, close itself, make a link to itself
 //   FitOpen         brings an expanded box fully into view; collapsing it fits the whole diagram again
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BaseEdge, ViewportPortal, useReactFlow, useStore } from "@xyflow/react";
 import { arrowPath, placeLabels } from "./diagramKit.js";
 
@@ -34,23 +34,49 @@ const sameBoxes = (a, b) => a.length === b.length && a.every((n, i) => n.id === 
  * @param pointFor  (box, handleId) => [x, y, Position] | null : slotPoint / sidePoint / inOutPoint from diagramKit.js, or your own
  * @param present   true in presenter mode (bigger type)
  * @param onSelect  (item) => void : makes a label clickable (it then takes clicks); without it labels take none, so boxes under them stay draggable
+ * @param onMeasure (Map<label id, { x, y, w, h }>) => void : changed visible graph-space bounds only
  * @param fallback  { w, h } the size to assume for a box React Flow has not measured yet
  */
-export function EdgeLabels({ items, pointFor, present = false, onSelect, fallback = { w: 180, h: 60 } }) {
+export function EdgeLabels({ items, pointFor, present = false, onSelect, onMeasure, fallback = { w: 180, h: 60 } }) {
   const boxes = useStore(useMemo(() => boxesOf(fallback), [fallback.w, fallback.h]), sameBoxes); // eslint-disable-line react-hooks/exhaustive-deps
+  const zoom = useStore((state) => state.transform[2]);
   const els = useRef(new Map());
   const observer = useRef(null);
-  const [sizes, setSizes] = useState(() => new Map()); // label id -> { w, h } as drawn; until then the placement estimates
-  useEffect(() => {
-    observer.current = new ResizeObserver((entries) => setSizes((prev) => {
-      let next = null;
-      for (const { target: el } of entries) {
-        const w = el.offsetWidth; const h = el.offsetHeight; const old = prev.get(el.dataset.labelId);
-        if (w > 0 && h > 0 && (!old || old.w !== w || old.h !== h)) { next ||= new Map(prev); next.set(el.dataset.labelId, { w, h }); }
+  const reported = useRef(null);
+  const measuredText = useRef(new Map());
+  const [sizes, setSizes] = useState(() => new Map()); // graph-space label id -> { w, h }; until then the placement estimates
+  const measure = (element) => {
+    // offsetWidth/Height are the zoom-independent inputs; the border-box rect carries their
+    // fractional extent. Rounding 25.625px to 26 leaves its painted border 0.1875px outside 12px air.
+    const w = element.offsetWidth, h = element.offsetHeight, rect = element.getBoundingClientRect();
+    // A ResizeObserver may arrive after the store's zoom update but before the
+    // viewport's style commit. Do not combine its rect with that future zoom.
+    const viewport = element.closest?.(".react-flow__viewport-portal")?.parentElement;
+    const cssTransform = viewport ? getComputedStyle(viewport).transform : "none";
+    // transform:none never scales the rect, even when this store's zoom differs.
+    // A missing DOMMatrixReadOnly follows the same readable measured-at-mount fallback.
+    const scale = viewport && cssTransform !== "none" && typeof globalThis.DOMMatrixReadOnly === "function"
+      ? new globalThis.DOMMatrixReadOnly(cssTransform).a : 1;
+    return scale > 0 && Number.isFinite(scale) ? { w: rect.width / scale, h: rect.height / scale } : { w, h };
+  };
+  const measureSizes = (elements) => setSizes((previous) => {
+    let next = null;
+    for (const element of elements) {
+      const { w, h } = measure(element), old = previous.get(element.dataset.labelId);
+      if (w > 0 && h > 0) {
+        // Record text only with its actual sample. A zero-size observation does
+        // not consume a reveal's change, and an equal-size notification after
+        // placement cannot publish the estimate then the measured coordination.
+        measuredText.current.set(element.dataset.labelId, element.textContent);
+        if (!old || old.w !== w || old.h !== h) { next ||= new Map(previous); next.set(element.dataset.labelId, { w, h }); }
       }
-      return next || prev;
-    }));
-    for (const el of els.current.values()) observer.current.observe(el);
+    }
+    return next || previous;
+  });
+  useEffect(() => {
+    if (typeof ResizeObserver !== "function") { measureSizes([...els.current.values()]); return undefined; }
+    observer.current = new ResizeObserver((entries) => measureSizes(entries.map(({ target }) => target)));
+    for (const element of els.current.values()) observer.current.observe(element);
     return () => observer.current.disconnect();
   }, []);
   const placed = useMemo(() => {
@@ -58,22 +84,40 @@ export function EdgeLabels({ items, pointFor, present = false, onSelect, fallbac
     const input = items.flatMap((e) => {
       const a = by.get(e.source); const b = by.get(e.target);
       const from = a && pointFor(a, e.sourceHandle); const to = b && pointFor(b, e.targetHandle);
-      return from && to && e.text ? [{ id: e.id, text: e.text, from, to, prefer: e.prefer ?? 0, sag: e.sag, size: sizes.get(e.id) }] : [];
+      return from && to && (e.text || e.pendingPlaceholder) ? [{ id: e.id, text: e.text, from, to, prefer: e.prefer ?? 0, sag: e.sag, size: sizes.get(e.id), pendingPlaceholder: e.pendingPlaceholder, selfLoop: e.selfLoop, at: e.at }] : [];
     });
-    return placeLabels({ edges: input, boxes, fontPx: present ? 14 : 11 });
+    return placeLabels({ edges: input, boxes, fontPx: present ? 14 : 11, clearance: items.find((item) => item.clearance != null)?.clearance });
   }, [boxes, items, present, sizes, pointFor]);
-  for (const item of items) {
-    // A caller-supplied centre is exact (for example, a phone's tested clear corridor); other labels avoid boxes.
-    if (item.at && placed.has(item.id)) placed.set(item.id, { ...placed.get(item.id), ...item.at });
-  }
+  // placeLabels retains clear authored centres and rejects colliding ones through
+  // its ordinary actor/caption search. No post-search coordinate override here.
+  useLayoutEffect(() => {
+    // The same DOM node can carry new revealed text at the same size, without a
+    // resize notification. Sample committed text; report only settled placement.
+    const changed = items.filter((item) => !item.pendingPlaceholder && item.text).map((item) => els.current.get(item.id)).filter((element) => element && measuredText.current.get(element.dataset.labelId) !== element.textContent);
+    if (changed.length) measureSizes(changed);
+  }, [items]);
+  // Relations, not graph size, are the predicate: a viewport zoom cannot change
+  // these graph-space bounds. The graph-key refit stays one small transaction.
+  useLayoutEffect(() => {
+    const labels = [...items.flatMap((item) => {
+      const at = !item.pendingPlaceholder && placed.get(item.id), size = sizes.get(item.id);
+      return at && size ? [[item.id, { x: at.x - size.w / 2, y: at.y - size.h / 2, w: size.w, h: size.h }]] : [];
+    })].sort(([a], [b]) => a.localeCompare(b));
+    if (reported.current === null && !labels.length) return;
+    const signature = JSON.stringify(labels);
+    if (signature === reported.current) return;
+    // Later removal of all captions is reportable; equivalent callbacks are not a refit.
+    if (labels.length && items.some((item) => item.text && !item.pendingPlaceholder && placed.has(item.id) && !sizes.has(item.id))) return;
+    reported.current = signature; onMeasure?.(new Map(labels));
+  }, [items, boxes, sizes, placed, onMeasure]);
   return (
     <ViewportPortal>
       {items.filter((e) => placed.has(e.id)).map((e) => {
         const at = placed.get(e.id);
-        const cls = `dk-label${e.active ? " dk-label--on" : ""}${e.dim ? " dk-label--dim" : ""}${e.selected ? " dk-label--sel" : ""}${onSelect ? " dk-label--click" : ""}`;
+        const cls = `dk-label${e.active ? " dk-label--on" : ""}${e.dim ? " dk-label--dim" : ""}${e.selected ? " dk-label--sel" : ""}${onSelect && !e.pendingPlaceholder ? " dk-label--click" : ""}`;
         return (
-          <div key={e.id} ref={(el) => { if (el) { els.current.set(e.id, el); observer.current?.observe(el); } else els.current.delete(e.id); }} data-label-id={e.id} data-testid={`dk-label-${e.id}`}
-            className={cls} style={{ ...e.style, transform: `translate(-50%, -50%) translate(${at.x}px, ${at.y}px)`, zIndex: e.active ? 3 : 1 }} onClick={onSelect ? () => onSelect(e) : undefined}>{e.text}</div>
+          <div key={e.id} ref={(el) => { if (el) { els.current.set(e.id, el); observer.current?.observe(el); } else els.current.delete(e.id); }} data-label-id={e.id} data-testid={`dk-label-${e.id}`} data-label-placeholder={e.pendingPlaceholder ? "true" : undefined} data-state={e.dim ? "pending" : e.state} hidden={e.pendingPlaceholder || undefined}
+            className={cls} title={e.fullText || undefined} style={{ ...e.style, transform: `translate(-50%, -50%) translate(${at.x}px, ${at.y}px)`, zIndex: e.active ? 3 : 1 }} onClick={onSelect && !e.pendingPlaceholder ? () => onSelect(e) : undefined}>{e.number != null && <span className="dk-label__number" aria-hidden="true">{e.number}</span>}<span className="dk-label__caption">{e.text}</span></div>
         );
       })}
     </ViewportPortal>

@@ -593,7 +593,7 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
     else if (!open && hadBeat.current) inputRef.current?.focus({ preventScroll: true });
     hadBeat.current = open;
   }, [Boolean(beat)]);
-  const focusInput = () => { if (inputRef.current) inputRef.current.focus(); };
+  const focusInput = () => { if (inputRef.current) inputRef.current.focus({ preventScroll: true }); };
   const fillPicker = useRef(null);
   const fillInput = (text, fillOnly = picker?.fillOnly) => {
     // A picker is before the composer, so on the very first pick its effect has not published
@@ -780,7 +780,7 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
       {/* the foot (chips or the lab's note), the picker and the composer sit in one dock, pinned to the window's bottom edge on the tall column, so none can cover another */}
       <div className="agentcol__dock">
         {beat && <div className="agentcol__beat" ref={beatDock}><BeatHost.Provider value={beatHost}>{beat}</BeatHost.Provider></div>}
-        {now && <p className="agentcol__now now" data-state={now.state} data-testid="now-line"><span className="agentcol__now-k">{now.word}</span> <span>{now.text}</span></p>}
+        {/* The visual Now banner was removed (owner 2026-12-11): now-announce above retains its status for assistive technology. */}
         <span className="sr-only" role="status" data-testid="jump-announce">{missed > 0 || behind ? `New reply${arrivals > 1 ? ` (${arrivals})` : ""}. Jump to latest is available.` : ""}</span>
         {(missed > 0 || behind) && (
           <button type="button" className="agentcol__jump" onClick={jump} data-testid="jump-latest">{missed > 0 ? `${missed} new` : "New reply"} · Jump to latest</button>

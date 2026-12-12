@@ -123,11 +123,13 @@ describe("Opt-in multi-line composer", () => {
     render(<AgentColumn agent={agent} turns={[]} picker={{ label: "All prompts", fillInput: true, groups: [{ label: "Prompts", items: [{ id: "a", text: "A draft to edit", onPick: pick }] }] }} composer={{ kind: "chat", multiLine: true, onSubmit: send }} />);
     const input = screen.getByTestId("composer-input");
     expect(input.tagName).toBe("TEXTAREA");
+    const focus = vi.spyOn(input, "focus");
     expect(input).toHaveAttribute("rows", "3");
     expect(input.nextElementSibling).toBe(screen.getByTestId("composer-send"));
     fireEvent.change(screen.getByTestId("wtt-select"), { target: { value: "a" } });
     expect(input).toHaveValue("A draft to edit");
     expect(input).toHaveFocus();
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
     expect(send).not.toHaveBeenCalled();
     fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
     expect(send).not.toHaveBeenCalled();

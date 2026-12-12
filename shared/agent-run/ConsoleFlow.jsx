@@ -5,9 +5,9 @@ export function runProgress({ hops = [], shown = [], decision = null } = {}) {
   const explicitPass = ["permit", "allow", "allowed", "ok", "pass", "passed", "complete", "completed", "success"].includes(outcome);
   const seen = new Set(shown.filter(Boolean).map((hop) => hop.n));
   const latest = shown.at(-1)?.n;
-  const steps = hops.filter((hop) => hop && hop.from !== hop.to && hop.verdict !== "skip");
+  const steps = hops.filter((hop) => hop && hop.verdict !== "skip" && (hop.from !== hop.to || typeof hop.n === "number"));
   const position = Math.max(1, steps.findIndex((hop) => hop.n === latest) + 1);
-  // A refusal can sit on a self-hop (a policy check), which is not a step of its own but still stops the run.
+  // A numbered self-hop is one recorded evidence step even when its within-actor route is not drawn.
   const refusedHop = hops.find((hop) => hop && hop.verdict !== "skip" && seen.has(hop.n) && (hop.verdict === "deny" || hop.verdict === "error"));
   const refusalPosition = refusedHop ? Math.max(1, steps.filter((hop) => hop.n <= refusedHop.n).length) : position;
   const nextHop = steps[latest == null ? 0 : Math.min(position, steps.length - 1)];

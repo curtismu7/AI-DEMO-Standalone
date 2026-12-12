@@ -250,15 +250,15 @@ describe("AgentColumn Beat dock and focus", () => {
   });
 
 
-  test("the Beat sits above Now and Send is unavailable until it closes", () => {
+  test("the Beat keeps Send unavailable and the Now announcement without a visual banner", () => {
     const send = vi.fn();
     const { rerender } = render(<AgentColumn agent={agent} now={{ state: "held", word: "Waiting", text: "Approve first.", announce: "Waiting" }} beat={<Beat title="Approval required" onApprove={vi.fn()} />} composer={{ kind: "chat", onSubmit: send }} turns={[{ id: 1, you: "hello", text: "Last reply stays visible" }]} />);
     const dock = document.querySelector(".agentcol__dock");
     const beat = screen.getByTestId("beat");
-    const now = screen.getByTestId("now-line");
     expect(dock.contains(beat)).toBe(true);
-    expect(now).toHaveClass("now");
-    expect(beat.compareDocumentPosition(now) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByTestId("now-line")).toBeNull();
+    expect(screen.getByTestId("now-announce")).toHaveTextContent("Waiting");
+    expect(beat.compareDocumentPosition(screen.getByTestId("composer-input")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText("Last reply stays visible")).toBeInTheDocument();
     fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "another request" } });
     expect(screen.getByTestId("composer-send")).toHaveAttribute("aria-disabled", "true");

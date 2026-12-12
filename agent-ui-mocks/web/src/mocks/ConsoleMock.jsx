@@ -34,15 +34,26 @@ export const INITIAL_GRAPH = {
     { id: "authorize", label: "Authorize", sub: "The policy decision point. It answers PERMIT, DENY or a step-up for each call." },
     { id: "mcp", label: "MCP tool", sub: "The MCP server that runs the tool. It checks the bearer again instead of trusting the gateway." },
   ],
-  edges: groupConsoleRoutes(UC1_RUN).map(({ h }, index) => {
+  edges: groupConsoleRoutes(UC1_RUN).map(({ h }) => {
     // Upper arcs separate adjacent calls; lower-side arcs separate their answers.
     // These are geometry only: no route is revealed until its recorded hop arrives.
-    const adjacent = ["browser", "idp", "bff", "gateway", "authorize", "mcp"];
-    const gap = Math.abs(adjacent.indexOf(h.to) - adjacent.indexOf(h.from));
-    const side = index % 2 ? "b" : "t";
-    return gap === 1 ? { id: `h${h.n}`, source: h.from, target: h.to, sourceHandle: `s-${side}`, targetHandle: `t-${side}`, sag: 28 + Math.floor(index / 2) * 24 }
-      : { id: `h${h.n}`, source: h.from, target: h.to, sourceHandle: h.from === "gateway" ? "s-b" : "s-r", targetHandle: "t-l", sag: 68 };
+    // Adjacent sign-in calls are straight links; replies use the lower-edge
+    // corridor. Vertical row links and the shallow lower tool return stay clear
+    // of every card in the 200px phone canvas, including its reserved controls.
+    const request = [1, 3].includes(h.n);
+    const sag = h.from === "gateway" && h.to === "mcp" ? 1 : h.to === "gateway" || h.from === "gateway" ? 1 : request ? 1 : 8;
+    if (h.to === "gateway") return { id: `h${h.n}`, source: h.from, target: h.to, sourceHandle: "s-b", targetHandle: "t-t", sag };
+    if (h.from === "gateway") return { id: `h${h.n}`, source: h.from, target: h.to, sourceHandle: "s-b", targetHandle: "t-b", sag };
+    const side = request ? (h.from === "bff" ? "l" : "r") : "b";
+    const returnTarget = request ? (h.from === "bff" ? "r" : "l") : side;
+    return { id: `h${h.n}`, source: h.from, target: h.to, sourceHandle: `s-${side}`, targetHandle: `t-${returnTarget}`, sag };
   }),
+};
+// The refusal records no policy decision or tool call. Retain its neutral
+// gateway return without the permitted run's authorize/tool route geometry.
+export const REFUSAL_GRAPH = {
+  ...INITIAL_GRAPH,
+  edges: [...INITIAL_GRAPH.edges.slice(0, 4), { id: "h5", source: "bff", target: "gateway", sourceHandle: "s-b", targetHandle: "t-b", sag: 28, phoneAt: { x: 100, y: 250 } }, { id: "refusal-return", source: "gateway", target: "bff", sourceHandle: "s-b", targetHandle: "t-b", sag: 68, phoneAt: { x: 100, y: 290 } }],
 };
 const INTRO = {
   title: "Agent Console",
@@ -71,6 +82,7 @@ export default function ConsoleMock({ externalHeader = false, stress = false }) 
   const [decision, setDecision] = useState(null);
   const [history, setHistory] = useState([]);
   const [answer, setAnswer] = useState(null);
+  const [selectedRun, setSelectedRun] = useState(null);
   const [draft, setDraft] = useState("");
   const [mode, setMode] = useState("mock"); // recorded Real exercises the same UI without contacting a tenant
   useEffect(() => { sessionStorage.setItem("agentRun.console:agent-ui-mocks-console", JSON.stringify("console")); }, []);
@@ -94,6 +106,7 @@ export default function ConsoleMock({ externalHeader = false, stress = false }) 
     }
     sentRun.current = live.runKey + 1;
     setAnswer(hit.answer);
+    setSelectedRun(hit.id);
     setDraft("");
     setTurns((old) => [...old, { id: old.length + 1, you: text, working: true }]);
     live.start(hit.run);
@@ -101,7 +114,7 @@ export default function ConsoleMock({ externalHeader = false, stress = false }) 
   const liveControl = live;
   const reply = liveControl.done ? replyOf(liveControl.hops, answer) : null;
   useEffect(() => { if (live.done) setTurns((old) => old.map((turn, i) => (i === old.length - 1 && turn.working ? { id: turn.id, you: turn.you, ...replyOf(live.hops, answer), governance: governanceOf(live.hops), steps: live.hops } : turn))); }, [live.done]); // eslint-disable-line react-hooks/exhaustive-deps
-  const reset = () => { sentRun.current = null; live.reset(); setTurns([]); setApproval(null); setDecision(null); setHistory([]); setDraft(""); setAnswer(null); };
+  const reset = () => { sentRun.current = null; live.reset(); setTurns([]); setApproval(null); setDecision(null); setHistory([]); setDraft(""); setAnswer(null); setSelectedRun(null); };
   const step = nextConsoleStep({ hops: live.hops, live: liveControl });
   const evidence = <EvidenceColumn JsonView={Json} working={live.running} onReplay={live.replay} saveTurns={turns.slice(-1)} hops={live.hops.length ? live.hops : UC1_RUN} shown={live.shown} started={live.started} selected={live.selected} onSelect={live.setSelected} runKey={live.runKey} flowControls={liveControl}
     decision={reply && { outcome: reply.outcome, text: reply.outcome === "PERMIT" ? "The delegated token carried the right scope; the gateway passed; the policy permitted at call time." : "The gateway refused the tool call. Nothing reached the banking tool." }} />;
@@ -120,7 +133,7 @@ export default function ConsoleMock({ externalHeader = false, stress = false }) 
   return <>
     {externalHeader && <ShellBar {...shellBar} demoStory={consoleView === "details" ? shellBar.demoStory : undefined}
       extra={{ node: <>{labExtra.node}{headerExtra?.node}</>, sheet: <>{labExtra.sheet}{headerExtra?.sheet}</> }} />}
-    <ConsoleViews labId="agent-ui-mocks-console" prompts={PROMPTS} usedPrompts={history} busy={busy} graph={INITIAL_GRAPH}
+    <ConsoleViews labId="agent-ui-mocks-console" prompts={PROMPTS} usedPrompts={history} busy={busy} graph={selectedRun && PROMPTS.find((prompt) => prompt.id === selectedRun)?.run === UC1_DENY_RUN ? REFUSAL_GRAPH : INITIAL_GRAPH}
       externalHeader={externalHeader} onViewChange={onViewChange}
       shellBar={shellBar} run={{ ...liveControl, onSelect: live.setSelected, JsonView: Json, mode, runKey: live.runKey, decision: reply && { outcome: reply.outcome, text: reply.outcome === "PERMIT" ? "The delegated token carried the right scope; the gateway passed; the policy permitted at call time." : "The gateway refused the tool call. Nothing reached the banking tool." } }} intro={INTRO} agent={agent}
       layoutProps={{ onStartOver: reset, evidence }} details={(slot) => <main id="main" className="agent-mock-main">{slot}</main>} />

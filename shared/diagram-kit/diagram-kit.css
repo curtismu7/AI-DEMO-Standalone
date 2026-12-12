@@ -6,7 +6,7 @@
 .dk-label { position: absolute; left: 0; top: 0; width: max-content; max-width: 224px; padding: 3px 7px; border: 1px solid var(--border, var(--th-border)); border-radius: 6px; background: var(--surface, var(--th-bg-card)); color: var(--text, var(--th-text)); font-size: var(--fs-xs, 0.8125rem); line-height: 1.3; text-align: center; pointer-events: none; }
 .dk-label--click { pointer-events: all; cursor: pointer; }
 .dk-label--on { border: 2px solid var(--dk-active, var(--accent, var(--th-accent))); color: var(--dk-active-text, var(--text, var(--th-text))); font-weight: 700; box-shadow: 0 0 0 2px var(--surface, var(--th-bg-card)), 0 2px 8px var(--shadow-ink, var(--th-border)); }
-.dk-label--dim { color: var(--muted, var(--th-text-muted)); border-style: dashed; }
+.dk-label--dim { color: var(--text, var(--th-text)); border-style: dashed; }
 .dk-label--sel { outline: 2px dashed var(--text, var(--th-text)); outline-offset: 1px; }
 
 /* An expanded box: add .dk-open to the box's root while it is open, and give it the width you want in your own stylesheet

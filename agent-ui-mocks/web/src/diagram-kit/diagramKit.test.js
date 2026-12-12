@@ -109,6 +109,14 @@ describe("arrow and badge geometry", () => {
     expect(pointAt(curve, 0.5)[1]).toBeCloseTo(edge.sourceY + 44, 5);
     expect(arrowPath({ ...edge, sourcePosition: Position.Right, targetPosition: Position.Left })).toBe(getBezierPath({ ...edge, sourcePosition: Position.Right, targetPosition: Position.Left })[0]);
   });
+  it("keeps an authored opposite-handle detour on its outward side through entry", () => {
+    const edge = { sourceX: 250, sourceY: 96, sourcePosition: Position.Top, targetX: 50, targetY: 166, targetPosition: Position.Bottom, sag: 68 };
+    const curve = curveOf([edge.sourceX, edge.sourceY, edge.sourcePosition], [edge.targetX, edge.targetY, edge.targetPosition], edge.sag);
+    expect(pointAt(curve, 0.5)[1]).toBeCloseTo(131, 5);
+    expect(pointAt(curve, 0.5)[0]).toBeCloseTo(97.5, 5);
+    expect(curve.every(([x]) => x >= 0 && x <= 250)).toBe(true);
+    expect(arrowPath({ ...edge, sag: undefined })).toBe(getBezierPath({ ...edge, sag: undefined })[0]);
+  });
 });
 
 describe("where an arrow meets a box", () => {

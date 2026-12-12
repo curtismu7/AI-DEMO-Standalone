@@ -234,9 +234,11 @@ export function useDiagramHeight(labId, { fitContent = false } = {}) {
   });
   const [measured, setMeasured] = useState(initial);
   const onMeasure = useCallback((next) => {
-    const value = Math.max(120, Math.min(720, Math.round(next || 120)));
+    // Authoring measures a one-row actor graph at 120px. The visible initial and
+    // Reset contract is taller; completed content may grow, never shrink it away.
+    const value = Math.max(initial, Math.min(720, Math.round(next || initial)));
     setMeasured((old) => old === value ? old : value);
-  }, []);
+  }, [initial]);
   const stopDrag = useRef(() => {});
   useEffect(() => () => stopDrag.current(), []);
   const resize = (next) => {

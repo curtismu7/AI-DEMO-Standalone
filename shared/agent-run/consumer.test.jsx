@@ -453,8 +453,18 @@ describe("AgentColumn, kit round 6", () => {
     expect(screen.queryByTestId("steps-hidden")).toBeNull();
     rerender(<ConsumerViewContext.Provider value={{ ...ctx, view: "details", consumer: false, skin: "details" }}><AgentColumn agent={agent} now={now} turns={[turn]} /></ConsumerViewContext.Provider>);
     expect(screen.getByText("PERMIT")).toBeInTheDocument();
-    expect(screen.getByTestId("now-line")).toBeInTheDocument();
+    expect(screen.queryByTestId("now-line")).toBeNull();
+    expect(screen.getByTestId("now-announce")).toHaveTextContent("");
     expect(screen.getByTestId("steps-hidden")).toBeInTheDocument();
+  });
+  test("the shared Agent removes the visual Now banner in both Console and Details but preserves its announcement", () => {
+    const now = { state: "refused", word: "Stopped", text: "Scope denied", announce: "Scope denied; inspect the refusal evidence." };
+    const { rerender } = render(<AgentColumn agent={agent} now={now} turns={[turn]} />);
+    expect(screen.queryByTestId("now-line")).toBeNull();
+    expect(screen.getByTestId("now-announce")).toHaveTextContent(now.announce);
+    rerender(<ConsumerViewContext.Provider value={{ view: "site", consumer: false, skin: "console" }}><AgentColumn agent={agent} now={now} turns={[turn]} /></ConsumerViewContext.Provider>);
+    expect(screen.queryByTestId("now-line")).toBeNull();
+    expect(screen.getByTestId("now-announce")).toHaveTextContent(now.announce);
   });
 });
 

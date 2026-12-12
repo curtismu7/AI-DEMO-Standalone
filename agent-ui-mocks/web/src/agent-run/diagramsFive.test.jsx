@@ -32,7 +32,7 @@ vi.mock("../diagram-kit/animation/ArrowAnimation.jsx", async (load) => {
   return { ...actual, default: (props) => { anim.last = props; return <actual.default {...props} />; } };
 });
 import { fireEvent, screen } from "@testing-library/react";
-import TopologyView, { clearLayoutCache } from "./TopologyView";
+import TopologyView, { clearLayoutCache, consoleFitCurrent, diagramContentHeight, fitConsoleRoutes } from "./TopologyView";
 import FlowView, { useContainerFit } from "./FlowView";
 
 const H = (n, from, to, extra = {}) => ({ n, from, to, title: `Step ${n}`, kind: "call", verdict: "ok", mock: true, ...extra });
@@ -89,6 +89,26 @@ describe("Topology", () => {
     expect(pos()).toEqual(before);
   });
 
+  it("keeps grouped fallback routes height-bearing when supplied placeholders are pending", async () => {
+    const onGeometryChange = vi.fn();
+    const graph = { nodes: [{ id: "app", x: 0, y: 0 }, { id: "api", x: 240, y: 0 }], edges: [{ source: "app", target: "api", pending: true }] };
+    const hops = [H(1, "app", "api"), H(2, "app", "api"), H(3, "app", "api")];
+    const props = { graph, futureEdges: true, fitRoutes: true, runKey: "grouped-fallback-height", onGeometryChange };
+    const rendered = render(<TopologyView {...props} hops={hops} shown={[]} />);
+    // The supplied group's neutral geometry is height-bearing before reveal.
+    // Its future captions stay absent; reveal attaches only the first returned record.
+    expect(rf.last.edges.map((edge) => edge.id)).toEqual(["hdefault-0"]);
+    expect(screen.getByTestId("dk-label-hdefault-0")).toHaveAttribute("data-label-placeholder", "true");
+    expect(screen.getByTestId("dk-label-hdefault-0")).toHaveTextContent("");
+    const positions = Object.fromEntries(rf.last.nodes.map((node) => [node.id, node.position]));
+    expect(diagramContentHeight(positions, hops, [])).toBe(226);
+    await waitFor(() => expect(onGeometryChange).toHaveBeenLastCalledWith(226));
+    rendered.rerender(<TopologyView {...props} hops={hops} shown={hops.slice(0, 1)} />);
+    expect(rf.last.edges).toHaveLength(2);
+    expect(screen.getByTestId("dk-label-h1")).not.toHaveTextContent("Step 2");
+    await waitFor(() => expect(onGeometryChange.mock.calls.at(-1)[0]).toBeGreaterThanOrEqual(226));
+  });
+
   it("recomputes automatic supplied-graph height after dragging an actor in either direction", () => {
     const graph = { nodes: [{ id: "app", x: 0, y: 0 }, { id: "as1", x: 300, y: 0 }], edges: [{ id: "request", source: "app", target: "as1", straight: true }] };
     const onGeometryChange = vi.fn();
@@ -102,7 +122,7 @@ describe("Topology", () => {
     expect(onGeometryChange.mock.calls.at(-1)[0]).toBe(initial);
   });
 
-  it("publishes automatic height when revealing an appended supplied detour at unchanged actor positions", () => {
+  it("publishes automatic height when revealing an appended supplied detour at unchanged actor positions", async () => {
     const graph = { nodes: [{ id: "app" }, { id: "api" }], edges: [{ source: "app", target: "api" }] };
     const first = H(1, "app", "api");
     const second = H(2, "app", "api");
@@ -113,16 +133,20 @@ describe("Topology", () => {
     rendered.rerender(<TopologyView {...props} hops={[first, second]} shown={[first]} />);
     // The first record joins the neutral supplied straight route; no detour has been revealed yet.
     expect(rf.last.edges).toHaveLength(1);
-    expect(onGeometryChange).toHaveBeenLastCalledWith(120);
+    // This DOM mock paints a 200x80 label below each actor. Its measured graph-space
+    // extent is content, not a future-route detour: 152 + 36 = 188.
+    await waitFor(() => expect(onGeometryChange).toHaveBeenLastCalledWith(188));
     rendered.rerender(<TopologyView {...props} hops={[first, second]} shown={[first, second]} />);
     expect(rf.last.edges).toHaveLength(2);
     expect(rf.last.edges[1]).toMatchObject({ id: "h2", sourceHandle: "s-t", targetHandle: "t-t", data: { sag: 44 } });
-    expect(onGeometryChange).toHaveBeenLastCalledWith(196);
+    // The supplied top detour reserves 356 graph-space pixels. The simulated
+    // labels sit at y=72 in this fallback layout and do not extend that bound.
+    await waitFor(() => expect(onGeometryChange).toHaveBeenLastCalledWith(356));
   });
 
   it("reflows only after a measured supplied phone fit fails, preserving edge identity and explicit Reset", async () => {
     phoneViewport = true;
-    class MeasuredResize { constructor(callback) { this.callback = callback; } observe(element) { this.callback([{ target: element, contentRect: { width: 313, height: 360 } }]); } unobserve() {} disconnect() {} }
+    class MeasuredResize { constructor(callback) { this.callback = callback; } observe(element) { queueMicrotask(() => this.callback([{ target: element, contentRect: { width: 313, height: 360 } }])); } unobserve() {} disconnect() {} }
     vi.stubGlobal("ResizeObserver", MeasuredResize);
     const geometry = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
       if (this.classList.contains("tp-canvas")) return { left: 0, top: 0, x: 0, y: 0, width: 313, height: 360, right: 313, bottom: 360, toJSON() {} };
@@ -135,11 +159,22 @@ describe("Topology", () => {
       }
       return { left: 0, top: 0, x: 0, y: 0, width: 0, height: 0, right: 0, bottom: 0, toJSON() {} };
     });
-    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get() { return this.classList.contains("tp-canvas") ? 313 : 0; } });
-    Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get() { return this.classList.contains("tp-canvas") ? 360 : 0; } });
+    // Model jsdom's otherwise absent SVG geometry as the authored route's actual corridor.
+    SVGElement.prototype.getBBox = function () {
+      const d = this.getAttribute("d") || "";
+      const values = d.match(/-?\d+(?:\.\d+)?/g)?.map(Number) || [];
+      return { x: values[2] || 0, y: -77, width: Math.abs(values.at(-2) || 0), height: 77 };
+    };
     const widths = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
     const heights = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight");
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get() { return this.classList.contains("tp-canvas") ? 313 : 0; } });
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get() { return this.classList.contains("tp-canvas") ? 360 : 0; } });
     const computedStyle = window.getComputedStyle;
+    // A straight supplied route has zero-height geometry; acceptance still
+    // measures it through its real viewport projection, never ignores it.
+    SVGElement.prototype.getScreenCTM = function () {
+      return { a: rf.viewport.zoom, b: 0, c: 0, d: rf.viewport.zoom, e: rf.viewport.x, f: rf.viewport.y };
+    };
     // This fixture asserts a successful readable reflow, so its simulated names meet the 13px contract.
     vi.spyOn(window, "getComputedStyle").mockImplementation(function (...args) { const style = computedStyle.apply(this, args); if (!args[0]?.classList.contains("tp-node__name")) return style; return new Proxy(style, { get(target, property) { return property === "fontSize" ? "14px" : target[property]; } }); });
     const wide = [{ id: "app", x: 0, y: 220 }, { id: "as1", x: 520, y: 0 }, { id: "as2", x: 520, y: 440 }, { id: "mcp", x: 1040, y: 440 }];
@@ -148,10 +183,27 @@ describe("Topology", () => {
     const onGeometryChange = vi.fn();
     const shown = [];
     const rendered = render(<TopologyView graph={graph} hops={[]} shown={shown} futureEdges fitRoutes runKey="phone-supplied" onSelect={onSelect} onGeometryChange={onGeometryChange} />);
+    // Actual React Flow paints a <path id>, while its wrapper owns the stable
+    // interaction ID. Model that wrapper and the jsdom-absent screen matrix.
+    const paintRoutes = () => {
+      document.querySelectorAll(".react-flow__edge-path").forEach((path) => {
+        const edge = path.closest(".react-flow__edge");
+        if (edge && !edge.dataset.id) edge.dataset.id = path.id || "request";
+        path.getScreenCTM = () => ({ a: rf.viewport.zoom, b: 0, c: 0, d: rf.viewport.zoom, e: rf.viewport.x, f: rf.viewport.y });
+      });
+    };
+    await act(async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); paintRoutes(); });
     await waitFor(() => expect(pos()).toEqual({ app: { x: 0, y: 0 }, as1: { x: 163, y: 0 }, as2: { x: 163, y: 108 }, mcp: { x: 0, y: 108 } }));
-    // Two effective rows at y=0/108 give 108 + 96 + 36 = 240px; old y=440 geometry would be larger.
-    expect(onGeometryChange).toHaveBeenLastCalledWith(240);
-    await waitFor(() => expect(document.querySelector(".tp-canvas")?.dataset.fit).toBe("true"));
+    await act(async () => { paintRoutes(); await new Promise(requestAnimationFrame); });
+    // Assert the fixture's actual simulated DOM paint, not React Flow's authored style size.
+    const actorWidth = 150 * rf.viewport.zoom;
+    expect([...document.querySelectorAll('.react-flow__node')].map((node) => node.getBoundingClientRect().width)).toEqual(Array(4).fill(actorWidth));
+    // Two rows need 214px. This DOM fallback measures a clear above-actor
+    // corridor down to -168, and its 80px caption makes the extent 408px.
+    await waitFor(() => expect(onGeometryChange).toHaveBeenLastCalledWith(408));
+    await waitFor(() => expect(onGeometryChange.mock.calls.at(-1)[0]).toBeGreaterThanOrEqual(214));
+    await waitFor(() => expect(document.querySelector(".tp-canvas")?.dataset.fit).toBe("false"));
+    expect(rf.viewport.zoom).toBeGreaterThanOrEqual(13 / 14);
     expect(rf.last.edges.map((edge) => edge.id)).toEqual(["request"]);
     expect(rf.last.edges[0]).toMatchObject({ sourceHandle: "s-l", targetHandle: "t-r", data: { sag: 77 } });
     // Authored neutral geometry is described even before a run; no returned evidence is invented.
@@ -163,7 +215,9 @@ describe("Topology", () => {
     rendered.rerender(pending);
     expect(rf.last.edges.map((edge) => edge.id)).toEqual(["request"]);
     expect(rf.last.edges[0]).toMatchObject({ sourceHandle: "s-l", targetHandle: "t-r", data: { sag: 77 }, className: expect.stringMatching(/tp-edge--future/) });
-    await waitFor(() => expect(screen.queryByTestId("dk-label-request")).toHaveTextContent("Password grant"));
+    await waitFor(() => expect(screen.getByTestId("dk-label-request")).toHaveAttribute("data-label-placeholder", "true"));
+    expect(screen.getByTestId("dk-label-request")).not.toBeVisible();
+    expect(screen.getByTestId("dk-label-request")).toHaveTextContent("");
     fireEvent.click(screen.getByTestId("dk-label-request"));
     expect(onSelect).not.toHaveBeenCalled();
     rendered.rerender(revealed);
@@ -226,8 +280,10 @@ describe("Topology", () => {
     await flush();
     // jsdom has no SVG getBBox here; desktop shows only that successful fitting keeps its coordinates.
     geometry.mockRestore();
-    Object.defineProperty(HTMLElement.prototype, "clientWidth", widths);
-    Object.defineProperty(HTMLElement.prototype, "clientHeight", heights);
+    if (widths) Object.defineProperty(HTMLElement.prototype, "clientWidth", widths);
+    else delete HTMLElement.prototype.clientWidth;
+    if (heights) Object.defineProperty(HTMLElement.prototype, "clientHeight", heights);
+    else delete HTMLElement.prototype.clientHeight;
   });
 
   it("draws only revealed arrows, lights exactly one while nothing is selected, and colours refused and held arrows", async () => {
@@ -320,6 +376,24 @@ describe("Topology", () => {
     expect(now.animated).toBe(false);
   });
 
+  it("contains a horizontal route with zero-height SVG bounds", async () => {
+    const root = document.createElement("div");
+    Object.defineProperties(root, { clientWidth: { value: 400 }, clientHeight: { value: 200 } });
+    root.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    const node = document.createElement("div"); node.className = "react-flow__node";
+    node.getBoundingClientRect = () => ({ left: 0, top: 84, width: 150, height: 24 }); root.append(node);
+    const route = document.createElementNS("http://www.w3.org/2000/svg", "path"); route.id = "level"; route.classList.add("react-flow__edge-path");
+    route.getBBox = () => ({ x: 0, y: -80, width: 400, height: 0 }); root.append(route);
+    const viewport = { x: 0, y: 0, zoom: 1 };
+    const flow = { getViewport: () => viewport, setViewport: vi.fn((next) => { Object.assign(viewport, next); return Promise.resolve(true); }) };
+    expect(await fitConsoleRoutes(flow, root, { expectedPaths: 1, expectedPathIds: "level" })).toBe(true);
+    const fittedViewport = flow.setViewport.mock.calls.at(-1)[0];
+    expect(-80 * fittedViewport.zoom + fittedViewport.y).toBeGreaterThanOrEqual(-1e-7);
+    expect(108 * fittedViewport.zoom + fittedViewport.y).toBeLessThanOrEqual(200 + 1e-7);
+    root.remove();
+  });
+
+
   it("every fit option it hands React Flow is at most 1:1, and the wheel scrolls the page", async () => {
     render(<TopologyView hops={run} shown={run} selected={null} onSelect={() => {}} runKey="h" />);
     await flush();
@@ -330,11 +404,53 @@ describe("Topology", () => {
 });
 
 describe("refits", () => {
-  it("the first observed canvas is fitted, including an actor-only supplied graph", () => {
+  it("requires an observer before publishing a generic Console fit", () => {
+    const Observer = globalThis.ResizeObserver;
+    expect(consoleFitCurrent(true)).toBe(true);
+    globalThis.ResizeObserver = undefined;
+    try {
+      expect(consoleFitCurrent(true)).toBe(false);
+      expect(consoleFitCurrent(false)).toBe(false);
+    } finally { globalThis.ResizeObserver = Observer; }
+  });
+
+  it("publishes generic fit failure without an observer while retaining route geometry", async () => {
+    const flow = { fitView: vi.fn(), getViewport: () => ({ x: 37, y: 67, zoom: 1 }), setViewport: vi.fn().mockResolvedValue(true) };
+    const root = document.createElement("div");
+    const route = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    route.setAttribute("class", "react-flow__edge-path");
+    route.setAttribute("id", "h1");
+    route.getBBox = () => ({ x: 100, y: 0, width: 240, height: 0 });
+    route.getScreenCTM = () => ({ a: 1, b: 0, c: 0, d: 1, e: 37, f: 67 });
+    root.append(route);
+    Object.defineProperties(root, { clientWidth: { value: 400 }, clientHeight: { value: 200 } });
+    root.getBoundingClientRect = () => ({ left: 0, top: 0, right: 400, bottom: 200, width: 400, height: 200 });
+    const Observer = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = undefined;
+    try {
+      expect(await fitConsoleRoutes(flow, root, { expectedPaths: 1, expectedPathIds: "h1", isCurrent: () => consoleFitCurrent(true) })).toBe(false);
+      expect(route.getBBox().height).toBe(0);
+      expect(flow.setViewport).not.toHaveBeenCalled();
+    } finally { globalThis.ResizeObserver = Observer; root.remove(); }
+  });
+
+  it("performs the initial route fit without ResizeObserver", () => {
+    vi.stubGlobal("ResizeObserver", undefined);
+    const fit = vi.fn();
+    function Probe() {
+      const ref = useContainerFit(fit, { initialFit: true });
+      return <div ref={(el) => { ref.current = el; if (el) { Object.defineProperty(el, "clientWidth", { value: 305 }); Object.defineProperty(el, "clientHeight", { value: 200 }); } }} />;
+    }
+    render(<Probe />);
+    expect(fit).toHaveBeenCalledOnce();
+    expect(fit.mock.calls[0][0]).toMatchObject({ maxZoom: 1, duration: 0 });
+  });
+
+  it("the first observed canvas is fitted once, including an actor-only supplied graph", () => {
     vi.stubGlobal("ResizeObserver", class { constructor(cb) { this.cb = cb; } observe() { this.cb([{ contentRect: { width: 305, height: 200 } }]); } unobserve() {} disconnect() {} });
     const fit = vi.fn();
     function Probe() {
-      const ref = useContainerFit(fit);
+      const ref = useContainerFit(fit, { initialFit: true });
       return <div ref={(el) => { ref.current = el; if (el) { Object.defineProperty(el, "clientWidth", { value: 305 }); Object.defineProperty(el, "clientHeight", { value: 200 }); } }} />;
     }
     render(<Probe />);
