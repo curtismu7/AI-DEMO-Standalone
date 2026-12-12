@@ -341,32 +341,52 @@ export function useEvidenceHeight(labId, panel, collapsed, fill = 0, minimum = 2
   return { height, saved: saved != null, handle };
 }
 
-export function useDiagramHeight(labId, { fitContent = false, empty = false, compact = false, resizeOnReset = false } = {}) {
+export function useDiagramHeight(labId, { fitContent = false, empty, compact = false, resizeOnReset = false, initialHeight, hasContent = fitContent && !empty, configurable = initialHeight !== undefined || fitContent, explicitDefault = typeof initialHeight === "number", legacyDefault = false, minimum: requestedMinimum } = {}) {
   const phone = useMediaQuery("(max-width: 600px)");
   const key = `agentRun.console-diagram-height:${labId}`;
-  // Ordinary Consoles retain their 160px minimum and 200px phone/240px desktop defaults.
-  // Only an explicitly requested compact placeholder can use 120px for its empty canvas.
-  const minimum = compact ? 120 : 160;
-  const initial = compact && empty ? minimum : phone ? 200 : 240;
+  // Only the existing compact placeholder uses 120px. Configurable ordinary
+  // content starts at 160px; opted-out Console graphs retain the 228px measured
+  // and visitor-resize floor alongside their initial 240px desktop height.
+  // A phone keeps its independent 160px floor below the 200px starting height.
+  const minimum = phone ? compact ? 120 : 160 : requestedMinimum ?? (compact ? 120 : 160);
+  const requestedInitial = Number(initialHeight);
+  const validInitial = explicitDefault && typeof initialHeight === "number" && Number.isFinite(requestedInitial) && requestedInitial >= minimum && requestedInitial <= 720;
+  const defaultInitial = validInitial ? requestedInitial : legacyDefault ? 240 : hasContent || configurable ? 160 : 240;
+  const initial = compact && !hasContent ? minimum : phone ? 200 : defaultInitial;
   const [saved, setHeight] = useState(() => {
-    try { const value = Number(localStorage.getItem(key)); return value >= minimum && value <= 720 ? value : null; } catch { return null; }
+    // Existing ordinary desktop preferences remain authoritative across the new
+    // resize-floor introduction; no blanket migration silently discards them.
+    try { const value = Number(localStorage.getItem(key)); return value >= (legacyDefault ? 160 : minimum) && value <= 720 ? value : null; } catch { return null; }
   });
+  const interactiveMinimum = saved != null ? Math.min(saved, minimum) : minimum;
   const [measured, setMeasured] = useState(initial);
+  const floor = configurable && !compact && !phone ? minimum : legacyDefault && !compact && !phone ? minimum : initial;
   const onMeasure = useCallback((next) => {
-    const value = Math.max(initial, Math.min(720, Math.round(next || initial)));
+    const value = Math.max(floor, Math.min(720, Math.round(next || floor)));
     setMeasured((old) => old === value ? old : value);
-  }, [initial]);
+  }, [floor]);
   // A synchronous measurement after a breakpoint change still uses that
   // breakpoint's floor; do not wait for another observer notification.
   const measuredInitial = useRef(initial);
-  const renderedMeasured = measuredInitial.current === initial ? measured : initial;
+  const contentPublished = useRef(false);
+  const renderedMeasured = measuredInitial.current === initial || (configurable || legacyDefault) && contentPublished.current ? measured : initial;
   const resizedInitial = useRef(initial);
-  // A breakpoint change restores the unsaved responsive default in the same
-  // render; it does not discard a visitor's deliberate saved override.
+  const onMeasureWithPublication = useCallback((next) => {
+    contentPublished.current = true;
+    onMeasure(next);
+  }, [onMeasure]);
+  // A breakpoint or starting-height change restores only an unpublished
+  // automatic default. Published geometry and saved heights stay authoritative.
   const breakpointChanged = resizedInitial.current !== initial;
-  if (breakpointChanged) resizedInitial.current = initial;
-  const responsiveMeasured = breakpointChanged && saved == null ? initial : renderedMeasured;
-  const height = saved;
+  const responsiveMeasured = breakpointChanged && saved == null && !contentPublished.current ? initial : (configurable || legacyDefault) && contentPublished.current ? measured : renderedMeasured;
+  const noContent = !fitContent || !hasContent || empty === true;
+  const noContentCurrent = useRef(noContent);
+  // A measured graph can be replaced by an empty one, unmounting its measurement
+  // without any new callback. Only automatic sizing returns to the current default;
+  // an explicit visitor choice remains untouched and later publications still win.
+  const contentCleared = noContent && !noContentCurrent.current;
+  if (contentCleared) contentPublished.current = false;
+  noContentCurrent.current = noContent;
   const stopDrag = useRef(() => {});
   useEffect(() => { measuredInitial.current = initial; }, [initial]);
   useEffect(() => () => stopDrag.current(), []);
@@ -375,7 +395,21 @@ export function useDiagramHeight(labId, { fitContent = false, empty = false, com
     setHeight(value);
     try { value == null ? localStorage.removeItem(key) : localStorage.setItem(key, String(value)); } catch { /* page only */ }
   };
-  const currentHeight = height ?? (fitContent && !(compact && empty) ? responsiveMeasured : initial);
+  const currentHeight = saved ?? (fitContent && !(compact && noContent) ? (contentCleared ? initial : responsiveMeasured) : initial);
+  // A changed/defaulting option replaces only an automatic default with no content
+  // publication. Content stays authoritative even if it is exactly the default height.
+  useEffect(() => {
+    const oldInitial = resizedInitial.current;
+    if (noContent) {
+      contentPublished.current = false;
+      setMeasured(initial);
+    } else if (oldInitial !== initial && saved == null && !contentPublished.current) setMeasured(initial);
+    resizedInitial.current = initial;
+  }, [initial, saved, noContent]);
+  const restoreDefault = () => {
+    if (!contentPublished.current || noContent) setMeasured(initial);
+    resize(null);
+  };
   // A lab Reset removes the override it accepted, never a height chosen while
   // that asynchronous operation was still pending. Only its public success
   // completes this transaction; an identified start is not itself success.
@@ -399,8 +433,8 @@ export function useDiagramHeight(labId, { fitContent = false, empty = false, com
     };
   }, [key, initial, resizeOnReset]); // eslint-disable-line react-hooks/exhaustive-deps
   const onKeyDown = (event) => {
-    if (event.key === "Enter" || event.key === "Delete") { event.preventDefault(); resize(null); return; }
-    const steps = { ArrowUp: -40, ArrowDown: 40, Home: minimum, End: 720 };
+    if (event.key === "Enter" || event.key === "Delete") { event.preventDefault(); restoreDefault(); return; }
+    const steps = { ArrowUp: -40, ArrowDown: 40, Home: interactiveMinimum, End: 720 };
     if (!(event.key in steps)) return;
     event.preventDefault();
     resize(event.key === "ArrowUp" || event.key === "ArrowDown" ? currentHeight + steps[event.key] : steps[event.key]);
@@ -423,7 +457,7 @@ export function useDiagramHeight(labId, { fitContent = false, empty = false, com
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
   };
-  return { height: currentHeight, onMeasure, onKeyDown, onPointerDown, onDoubleClick: () => resize(null) };
+  return { height: currentHeight, minimum: interactiveMinimum, onMeasure: onMeasureWithPublication, onKeyDown, onPointerDown, onDoubleClick: restoreDefault };
 }
 
 // The room between the top of the Console grid and the bottom of the page (44px: the padding below the grid).

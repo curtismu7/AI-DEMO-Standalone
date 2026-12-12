@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Background, BackgroundVariant, BaseEdge, Controls, getStraightPath, getViewportForBounds, Handle, MarkerType, Panel, Position, ReactFlow, ReactFlowProvider, useNodesInitialized, useNodesState, useReactFlow, useUpdateNodeInternals } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { ArrowNoLabel, EdgeLabels, FitOpen, Passport, PassportActions } from "../diagram-kit/DiagramKit.jsx";
-import { DETOUR_SAG, arrowPath, boxPassport, sidePoint } from "../diagram-kit/diagramKit.js";
+import { DETOUR_SAG, arrowPath, boxPassport, pointAt, sidePoint } from "../diagram-kit/diagramKit.js";
 import "../diagram-kit/diagram-kit.css";
 import { actorOf, actorsIn, laneOf, laneStroke, ranReal, stepStroke } from "../evidence/lanes";
 import { useContainerFit } from "./FlowView";
@@ -228,7 +228,7 @@ export function phoneLabelAt(hop, steps, supplied = false, poppyFlow = false) {
   return poppyFlow && !supplied && steps.filter((step) => step.kind === hop.kind).length === 1 ? PHONE_LABELS[hop.kind] : undefined;
 }
 
-export function consoleRoute(hop, compact, steps = [], phone = false, poppyFlow = false) {
+export function consoleRoute(hop, compact, steps = [], phone = false, poppyFlow = false, contentFit = false) {
   const pair = `${hop.from}>${hop.to}`;
   const kind = hop.kind || "";
   if (compact) {
@@ -249,7 +249,7 @@ export function consoleRoute(hop, compact, steps = [], phone = false, poppyFlow 
     if (pair === "agent>idp" && kind === "code-exchange") return { s: "l", t: "t", straight: true };
     // A generic two-actor protocol can repeat a request/response pair many times. Rank by the
     // already drawn prefix's n; unrevealed future hops cannot move an existing corridor.
-    if (new Set(steps.flatMap((step) => [step.from, step.to])).size === 2) {
+    if (!contentFit && new Set(steps.flatMap((step) => [step.from, step.to])).size === 2) {
       const rank = steps.filter((step) => step.n < hop.n && [hop.from, hop.to].includes(step.from) && [hop.from, hop.to].includes(step.to)).length;
       const side = rank % 2 === 0 ? "t" : "b";
       return { s: side, t: side, sag: (phone ? 20 : 44) + Math.floor(rank / 2) * (phone ? 16 : 32) };
@@ -349,18 +349,44 @@ export function graphWithRunHops(graph, hops, actorAliases = {}, futureEdges = f
   return { ...graph, edges: joined, runRouteFallback: false };
 }
 
+function consoleDisplaySizes(displayNodes) {
+  return new Map(displayNodes.map((node) => [node.id, {
+    width: Number.isFinite(node.width) && node.width > 0 ? node.width : 150,
+    height: Number.isFinite(node.height) && node.height > 0 ? node.height : 54,
+  }]));
+}
+
 // One descriptor drives both the drawn edge and the measured content bounds. Geometry aliases
 // copy only endpoints/handles; the caller keeps the original returned hop as its evidence.
-function contentStepRoute(hop, edges, compact, steps, positions, phone, poppyFlow) {
-  const supplied = edges.find((edge) => edge.hop?.n === hop.n && edge.source === hop.from && edge.target === hop.to);
-  if (supplied?.straight || supplied?.sag) {
-    const s = supplied.sourceHandle?.at(-1) || "r", t = supplied.targetHandle?.at(-1) || "l";
-    // Authored sag controls the ordinary mixed-handle bezier; only same-side routes create a detour.
-    // Do not size this curve as though its bottom contact were a two-ended bottom detour.
-    return { s, t, sag: supplied.sag, straight: supplied.straight };
+function suppliedStepRoute(hop, edges, contentFit = false) {
+  // Each drawn entry maps to exactly one edge (automatic entries carry { source, target, hop }).
+  // Never borrow an earlier edge's handles/sag for a later hop on the same actor pair.
+  const supplied = edges.find((edge) => edge.hop?.n === hop.n && edge.source === hop.from && edge.target === hop.to)
+    || (contentFit && edges.find((edge) => (!edge.hop || (edge.hop.n === "default" && !edges.some((candidate) => candidate.hop?.n === hop.n))) && edge.source === hop.from && edge.target === hop.to));
+  // Authored sag/straight geometry stays authoritative even without handles.
+  // A content-fit handle pair also uses this exact descriptor rather than a second route guess.
+  if (!(supplied?.straight || supplied?.sag || (contentFit && (supplied?.sourceHandle || supplied?.targetHandle)))) return null;
+  const s = supplied.sourceHandle?.at(-1) || "r", t = supplied.targetHandle?.at(-1) || "l";
+  // Authored sag controls the ordinary mixed-handle bezier; only same-side routes create a detour.
+  // Do not size this curve as though its bottom contact were a two-ended bottom detour.
+  const descriptor = { s, t, sag: supplied.sag, straight: supplied.straight };
+  const geometry = contentFit ? supplied.contentGeometry : null;
+  if (geometry && !descriptor.straight && s !== t) {
+    const from = geometry.positions[hop.from], to = geometry.positions[hop.to];
+    if (from && to) {
+      const size = geometry.displaySizes[hop.from] || BOX;
+      const targetSize = geometry.displaySizes[hop.to] || BOX;
+      const a = handlePoint(from, s, { width: from.width ?? size.width, height: from.height ?? size.height });
+      const b = handlePoint(to, t, targetSize);
+      const path = arrowPath({ sourceX: a.x, sourceY: a.y, targetX: b.x, targetY: b.y, sourcePosition: POSITION[s], targetPosition: POSITION[t], sag: descriptor.sag });
+      const numbers = path.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g).map(Number);
+      // The source/target display sizes define the route's corridor anchors.
+      // Direct authored hints and renderer-painted descriptors use the same anchors.
+      const ys = s === t ? [numbers[1], numbers[3], numbers[5], numbers[7]] : Array.from({ length: 161 }, (_, i) => pointAt([[numbers[0], numbers[1]], [numbers[2], numbers[3]], [numbers[4], numbers[5]], [numbers[6], numbers[7]]], i / 160)[1]);
+      return { ...descriptor, bounds: { low: Math.max(...ys) + 36, high: Math.min(...ys) - 36 } };
+    }
   }
-  const width = phone ? Object.keys(positions).length > 4 ? 84 : 140 : Object.keys(positions).length > 4 ? 240 : 190;
-  return (compact && consoleRoute(hop, true, steps, phone, poppyFlow)) || routeArrows(steps, positions, { width, height: 56 }).at(-1);
+  return descriptor;
 }
 
 // A protocol summary can wrap below the actors even when the arrow itself fits the fallback.
@@ -374,24 +400,84 @@ export function diagramLabelContentHeight(fallback = 120, placed = new Map()) {
 }
 
 // Fit the complete route bounds, not only node boxes: reply and detour corridors can extend above or below actors.
-export function diagramContentHeight(positions = {}, hops = [], edges = [], compact = false, phone = false, poppyFlow = false, placed = new Map()) {
-  const points = Object.values(positions).filter(Boolean);
+export function diagramContentHeight(positions = {}, hops = [], edges = [], compact = false, phone = false, poppyFlow = false, displayNodes = [], contentFit = false, captionPlacements = null) {
+  // The seventh argument remains the public actor-size hints (legacy callers may
+  // supply a placement Map). Actual painted labels are independent of actor size.
+  const placed = captionPlacements instanceof Map ? captionPlacements : displayNodes instanceof Map && !Array.isArray(displayNodes) ? displayNodes : new Map();
+  const points = Object.entries(positions).filter(([, point]) => point).map(([id, point]) => ({ ...point, id }));
   const labels = [...placed.values()].filter((rect) => [rect.x, rect.y, rect.w, rect.h].every(Number.isFinite));
   if (!points.length && !labels.length) return 120;
   const rows = [...new Set(points.map((point) => point.y))].sort((a, b) => a - b);
   const steps = hops.filter((hop) => hop && hop.from !== hop.to && hop.verdict !== "skip");
   // consoleRoute ranks earlier records in the same known run, exactly as the drawn entry does;
-  // routeArrows still receives this route's prefix inside contentStepRoute.
-  const routes = steps.map((hop, index) => contentStepRoute(hop, edges, compact, steps.slice(0, index + 1), positions, phone, poppyFlow));
-  const low = Math.max(...points.map((point) => point.y + (point.height ?? (rows[0] === point.y ? 80 : 96))), ...routes.flatMap((route, index) => route.s === "b" && route.t === "b" ? [Math.max(positions[steps[index].from]?.y ?? 0, positions[steps[index].to]?.y ?? 0) + (route.sag ?? 0) + 36] : []), ...labels.map((rect) => rect.y + rect.h / 2), 0);
-  const high = Math.min(...points.map((point) => point.y), ...routes.flatMap((route, index) => route.s === "t" && route.t === "t" ? [Math.min(positions[steps[index].from]?.y ?? 0, positions[steps[index].to]?.y ?? 0) - (route.sag ?? 0) - 36] : []), ...labels.map((rect) => rect.y - rect.h / 2), 0);
-  // One bounded extent for actors, routes and committed labels. A later label callback
-  // cannot replace dragged geometry with a label-only span or move that extent's origin.
+  // routeArrows still receives this route's ordered prefix. Optional display hints do not
+  // replace canonical positions or returned evidence; ordinary consumers retain their estimates.
+  const readableActors = contentFit ? consoleDisplaySizes(displayNodes) : new Map();
+  // In this opt-in projection every unspecified dimension has the same fallback
+  // as the supplied/compact renderer. Supplied display coordinates stay exact.
+  const geometryPositions = contentFit ? Object.fromEntries(points.map(({ id, ...point }) => [id, point])) : positions;
+  const contentGeometry = { positions: geometryPositions, displaySizes: Object.fromEntries(readableActors) };
+  // Only the renderer's painted descriptors have a geometry carrier. A public
+  // call with authored geometry uses exactly those hints, without implicitly
+  // adding the carrier to unrelated or mixed-handle routes.
+  const hasPaintedGeometry = edges.some((edge) => edge.contentGeometry && !edge.evidenceOnly);
+  const routes = steps.map((hop, index) => {
+    const prefix = steps.slice(0, index + 1);
+    // Authored supplied routes use their own geometry carrier; an automatic
+    // appended hop must not borrow a same-pair route's handles through it.
+    const authored = suppliedStepRoute(hop, hasPaintedGeometry
+      ? edges.map((edge) => ({ ...edge, contentGeometry }))
+      : edges, contentFit);
+    if (authored) return authored;
+    const routeHint = edges.find((edge) => edge.source === hop.from && edge.target === hop.to && (contentFit ? !edge.hop || edge.hop.n === hop.n : edge.hop?.n === hop.n));
+    const known = compact && consoleRoute(hop, true, prefix, phone, poppyFlow, contentFit && Boolean(routeHint));
+    if (known && !contentFit) return known;
+    const size = readableActors.get(hop.from) || (contentFit ? BOX : { width: phone ? Object.keys(positions).length > 4 ? 84 : 140 : Object.keys(positions).length > 4 ? 240 : 190, height: 56 });
+    return known || routeArrows(prefix, positions, size).at(-1);
+  });
+  // Match arrowPath: a same-side cubic reaches 0.75 × its positive sag (44px by default).
+  const sameSide = (route, side, index) => {
+    const from = positions[steps[index].from], to = positions[steps[index].to];
+    if (contentFit) {
+      // Painted geometry supplies actual actor dimensions. Direct calls retain
+      // the established 56px estimate, even when no display-node hints exist.
+      const handle = (position, id) => handlePoint(position || { x: 0, y: 0 }, side, {
+        width: readableActors.get(id)?.width ?? position?.width ?? BOX.width,
+        height: readableActors.get(id)?.height ?? position?.height ?? BOX.height,
+      });
+      const endpoints = [handle(from, steps[index].from), handle(to, steps[index].to)];
+      const edge = side === "b" ? Math.max(...endpoints.map((point) => point.y)) : Math.min(...endpoints.map((point) => point.y));
+      if (route.straight) return edge;
+      const sag = (Number.isFinite(route.sag) && route.sag > 0 ? route.sag : DETOUR_SAG) * 0.75;
+      return edge + (side === "b" ? sag : -sag);
+    }
+    const edge = side === "b" ? Math.max(from?.y ?? 0, to?.y ?? 0) : Math.min(from?.y ?? 0, to?.y ?? 0);
+    return edge + (side === "b" ? route.sag ?? 0 : -(route.sag ?? 0));
+  };
+  // Mixed-handle curves use exact painted bounds. Same-side corridors share the
+  // direct and renderer paths' deterministic 0.75-sag reserve plus clearance.
+  const low = Math.max(...points.map((point) => point.y + (point.height ?? readableActors.get(point.id)?.height ?? (contentFit ? 56 : rows[0] === point.y ? 80 : 96))), ...routes.flatMap((route, index) => route.bounds ? [route.bounds.low] : route.s === "b" && route.t === "b" ? [sameSide(route, "b", index) + 36] : []), ...labels.map((rect) => rect.y + rect.h / 2), 0);
+  const high = Math.min(...points.map((point) => point.y), ...routes.flatMap((route, index) => route.bounds ? [route.bounds.high] : route.s === "t" && route.t === "t" ? [sameSide(route, "t", index) - 36] : []), ...labels.map((rect) => rect.y - rect.h / 2), 0);
+  // The complete actor/route/label extent shares the existing 720px resize ceiling.
+  // A later label measurement cannot replace dragged geometry or move its origin.
   return Math.max(120, Math.min(720, Math.ceil(low - high + 36)));
 }
 
-function Canvas({ hops, shown, decision, selected, onSelect, graph, actorAliases, JsonView, futureEdges = false, fitRoutes = false, poppyFlow = false, explain = null, onGeometryChange = null }) {
+function Canvas({ hops, shown, decision, selected, onSelect, graph, actorAliases, JsonView, futureEdges = false, fitRoutes = false, poppyFlow = false, explain = null, onGeometryChange = null, contentFit = false }) {
   const [open, setOpen] = useState(null);
+  const displayNodes = contentFit && fitRoutes ? graph?.displayNodes || [] : [];
+  const displaySizes = Object.fromEntries(consoleDisplaySizes(displayNodes));
+  const fittedGraph = contentFit && fitRoutes && (displayNodes.length || graph?.displayEdges?.length) ? { ...graph,
+    // Geometry-only hints: canonical node identities and returned hop evidence are untouched.
+    nodes: graph.nodes.map((node) => displaySizes[node.id] ? { ...node, ...displaySizes[node.id] } : node),
+    edges: graph.edges.map((edge) => {
+      const hint = (graph.displayEdges || []).find((candidate) => candidate.source === edge.source && candidate.target === edge.target);
+      if (!hint) return edge;
+      const { sourceHandle, targetHandle, sag, straight } = hint;
+      return { ...edge, ...(sourceHandle ? { sourceHandle } : {}), ...(targetHandle ? { targetHandle } : {}), ...(Number.isFinite(sag) && sag >= 0 ? { sag } : {}), ...(typeof straight === "boolean" ? { straight } : {}) };
+    }),
+  } : graph;
+  const routeSize = (id) => displaySizes[id] || (contentFit ? BOX : undefined);
   const suppliedGraph = Boolean(graph);
   const flow = useReactFlow();
   const canvasRoot = useRef(null);
@@ -455,12 +541,12 @@ function Canvas({ hops, shown, decision, selected, onSelect, graph, actorAliases
   const seenSet = new Set(shown.map((s) => s.n));
   const g = useMemo(() => {
     // Join original engine names through the alias map exactly once; never chain aliases twice.
-    const base = graphWithRunHops(graph, hops, actorAliases, futureEdges) || {
+    const base = graphWithRunHops(fittedGraph, hops, actorAliases, futureEdges) || {
       nodes: cast.map((id) => ({ id, label: actorOf(id, ranReal(aliased, id)).label, group: actorOf(id).lane })),
       edges: aliased.filter((h) => h.from !== h.to && h.verdict !== "skip").map((h) => ({ source: h.from, target: h.to, label: `${h.n}. ${fitRoutes ? diagramCaption(h, shortHopLabels) : h.title}`, hop: h })),
     };
     return base;
-  }, [graph, cast, hops, aliased, actorAliases, futureEdges, fitRoutes, shortHopLabels]);
+  }, [fittedGraph, cast, hops, aliased, actorAliases, futureEdges, fitRoutes, shortHopLabels]);
   // A future edge can describe geometry, but its request/response and labels are not evidence until its hop is shown.
   const passportGraph = futureEdges || graph ? { ...g, edges: g.edges.map((edge) => ({ ...edge, hop: shown.some((s) => s.n === edge.hop?.n) ? edge.hop : null, label: shown.some((s) => s.n === edge.hop?.n) ? edge.label : null })) } : g;
   // Supplied routes stay visible in graph order. A revealed returned hop supplies its
@@ -571,6 +657,7 @@ function Canvas({ hops, shown, decision, selected, onSelect, graph, actorAliases
   const phoneActorNames = { page: "This page", agent: "Ping Air Agent", lab: "Lab server", privilege: "AI Gateway", "AI Guard": "Guard", Model: "Model" };
   const nodes = flowNodes.map((node) => ({
     ...node, zIndex: node.id === open ? 10 : undefined,
+    ...(displaySizes[node.id] && node.id !== open ? { width: displaySizes[node.id].width, height: displaySizes[node.id].height, style: { ...node.style, width: displaySizes[node.id].width, minWidth: displaySizes[node.id].width, maxWidth: displaySizes[node.id].width, height: displaySizes[node.id].height } } : {}),
     // The label is read from the current graph: the node state is kept across runs with the same boxes, and the names can differ.
     data: { ...node.data, id: node.id, fullLabel: compactPhoneActors && !poppyFlow ? g.nodes.find((n) => n.id === node.id)?.label || node.data.label : undefined, shortSub: compactPhoneActors ? ({ page: "Browser", agent: "Airline agent", lab: "Holds the key", privilege: "Key policy", "AI Guard": "Inspector", Model: "Answers" }[node.id] || node.data.sub) : undefined, explanation: explain?.(node.id), accessibleLabel: g.nodes.find((n) => n.id === node.id)?.label ?? node.data.accessibleLabel, label: compactPhoneActors ? phoneActorNames[node.id] || node.data.label : (fitRoutes ? consoleActorLabel(node.id, ranReal(hops, node.id), Boolean(graph), poppyFlow) : null) ?? g.nodes.find((n) => n.id === node.id)?.label ?? actorOf(node.id, ranReal(hops, node.id)).label, console: fitRoutes ? "true" : undefined, sub: fitRoutes ? (Array.isArray(g.nodes.find((n) => n.id === node.id)?.sub) ? g.nodes.find((n) => n.id === node.id).sub.join(" · ") : g.nodes.find((n) => n.id === node.id)?.sub) ?? consoleActorRole(node.id, poppyFlow) : undefined, lane: laneStroke(node.id), laneName: laneOf(node.id), on: !!sel && (sel.from === node.id || sel.to === node.id), state: deniedAt === node.id ? "deny" : !reached.has(node.id) ? "idle" : undefined, refused: deniedAt === node.id, main: fitRoutes && node.id === "agent", endpoint: fitRoutes && ["api", "mcp", "llm"].includes(node.id), toggle: () => setOpen((o) => (o === node.id ? null : node.id)), passport: node.id === open ? boxPassport(passportGraph, node.id) : null, JsonView },
   }));
@@ -609,35 +696,44 @@ function Canvas({ hops, shown, decision, selected, onSelect, graph, actorAliases
   const nodeIds = flowNodes.map((node) => node.id).join("\0");
   const placed = flowNodes.map((node) => `${Math.round(node.position.x)},${Math.round(node.position.y)}`).join(" ");
   const actorLabels = nodes.map((node) => `${node.id}\0${node.data.label}\0${node.data.sub || ""}`).join("\0");
-  const contentEdges = drawEntries.filter(({ supplied }) => supplied && !supplied.evidenceOnly).map(({ supplied }) => supplied);
-  // Measure these same grouped entries: revealing appended evidence can add a corridor even
-  // when actor positions and the already-joined supplied graph have not changed.
-  const contentHops = drawEntries.filter(({ supplied }) => !futureEdges || !supplied?.evidenceOnly).map(({ h }) => h);
-  const geometryKey = `${g.nodes.map((node) => node.id).join("\0")}|${JSON.stringify(drawPositions)}|${compact}|${phone}|${contentHops.map((hop) => hop.n).join(",")}`;
+  // Automatic content-fit routes use the renderer's complete ordered edge prefix. An appended
+  // hop must not borrow the handles/sag of an earlier authored edge on the same actor pair.
+  const contentGeometry = { positions: drawPositions, displaySizes };
+  // Routes are worked out over every step drawn so far, in run order, so an arrow never changes its route when a later one appears.
+  // A later hop on an existing actor pair adds a detour, so route identity includes the ordered future sequence too.
+  const routes = drawEntries.map(({ h, supplied }, k) => {
+    const authored = suppliedStepRoute(h, [supplied ? { ...supplied, contentGeometry } : { source: h.from, target: h.to, hop: h, contentGeometry }], contentFit);
+    if (authored) return authored;
+    const known = fitRoutes && consoleRoute(h, compact, contentFit ? drawEntries.slice(0, k + 1).map(({ h: step }) => step) : steps, phone, poppyFlow, contentFit && Boolean(supplied));
+    if (known && !contentFit) return known;
+    return known || routeArrows(drawEntries.slice(0, k + 1).map(({ h: step }) => step), livePositions, routeSize(h.from)).at(-1);
+  });
+  // Measure the exact descriptors painted below, including automatic corridors added beside
+  // authored hints. The edge's own pending state stays authoritative for progressive reveal.
+  // Keep each revealed hop beside its descriptor: a filtered return cannot shift the
+  // appended call onto the authored edge's shorter corridor.
+  const measuredEntries = drawEntries.filter(({ supplied }) => !futureEdges || !supplied?.evidenceOnly)
+    .map(({ h, supplied }, k) => ({ h, supplied, ...routes[k] }));
+  const contentHops = measuredEntries.map(({ h }) => h);
+  // Evidence-only hops keep their identities so an authored `default` edge cannot
+  // lend its corridor to them, but generated handles/sag never become authored hints.
+  const contentEdges = measuredEntries.map(({ h, supplied }) => ({
+    ...(supplied && !supplied.evidenceOnly ? supplied : { source: h.from, target: h.to }), hop: h,
+    ...(supplied && !supplied.evidenceOnly ? { contentGeometry } : {}),
+  }));
+  const geometryKey = `${g.nodes.map((node) => node.id).join("\0")}|${JSON.stringify(drawPositions)}|${compact}|${phone}|${JSON.stringify(contentEdges.map(({ source, target, sourceHandle, targetHandle, sag, straight }) => ({ source, target, sourceHandle, targetHandle, sag, straight })))}|${g.edges.length}`;
   const labelGeometry = useRef(null);
   if (labelGeometry.current?.key !== geometryKey) labelGeometry.current = { key: geometryKey, height: null };
   const labelMeasurementsRef = useRef(new Map());
   useLayoutEffect(() => {
-    labelGeometry.current.height = diagramContentHeight(drawPositions, contentHops, contentEdges, compact, phone, poppyFlow, labelMeasurementsRef.current);
+    labelGeometry.current.height = diagramContentHeight(drawPositions, contentHops, contentEdges, compact, phone, poppyFlow, displayNodes, contentFit, labelMeasurementsRef.current);
     onGeometryChange?.(labelGeometry.current.height);
-  }, [geometryKey, onGeometryChange]); // eslint-disable-line react-hooks/exhaustive-deps -- actor and route measurements own their history
+  }, [geometryKey, g, onGeometryChange]); // eslint-disable-line react-hooks/exhaustive-deps -- publish actor and revealed-route geometry
   routeCount.current = drawn.length;
   routeKey.current = `${elkKey}\0${fitRoutes ? actorLabels : ""}\0${drawn.map(({ h }) => h.n).join(",")}\0${drawnForLayout.map((h) => h.n).join(",")}\0${placed}`;
-  // Routes are worked out over every step drawn so far, in run order, so an arrow never changes its route when a later one appears.
-  // A later hop on an existing actor pair adds a detour, so route identity includes the ordered future sequence too.
-  const routes = drawEntries.map(({ h, supplied }, k) => {
-    // Authored supplied geometry remains authoritative; only automatic routes need Console routing.
-    if (supplied?.straight || supplied?.sag) {
-      const s = supplied.sourceHandle?.at(-1) || "r", t = supplied.targetHandle?.at(-1) || "l";
-      return { s, t, sag: supplied.sag, straight: supplied.straight };
-    }
-    // Geometry belongs to the currently known run, so a future route cannot change an already drawn
-    // neighbour's side or detour when it appears (the browser moves, returns and later calls share pairs).
-    return (fitRoutes && consoleRoute(h, compact, steps, phone, poppyFlow)) || routeArrows(drawEntries.slice(0, k + 1).map(({ h: step }) => step), livePositions).at(-1);
-  });
   const edges = drawEntries.map(({ h, evidenceHop, groupHops, supplied }, k) => {
     const { s: a, t: b } = routes[k];
-    const sag = routes[k].sag, straight = supplied?.straight ?? routes[k].straight;
+    const sag = routes[k].sag ?? supplied?.sag, straight = supplied?.straight ?? routes[k].straight;
     const sourceHandle = supplied?.sourceHandle ?? `s-${a}`, targetHandle = supplied?.targetHandle ?? `t-${b}`;
     const members = groupHops || [h];
     const revealed = (!futureEdges || !supplied?.pending) && members.some((hop) => seenSet.has(hop.n));
@@ -663,7 +759,7 @@ function Canvas({ hops, shown, decision, selected, onSelect, graph, actorAliases
     // A late label effect's empty cleanup must not restore a stale estimate
     // or discard the actor/route extent belonging to this layout generation.
     if (!placed.size && labelGeometry.current.height != null) return;
-    labelGeometry.current.height = diagramContentHeight(drawPositions, contentHops, contentEdges, compact, phone, poppyFlow, placed);
+    labelGeometry.current.height = diagramContentHeight(drawPositions, contentHops, contentEdges, compact, phone, poppyFlow, displayNodes, contentFit, placed);
     onGeometryChange?.(labelGeometry.current.height);
   }, [onGeometryChange, geometryKey]); // eslint-disable-line react-hooks/exhaustive-deps -- the keyed geometry is the measurement input
   const labels = drawEntries.map(({ h, i, evidenceHop, groupHops, supplied }, k) => {
