@@ -63,6 +63,13 @@ export const PACKAGES = {
   'hop-detail': { anchors: ['hopDetail.mjs'] },
   'standalone-ui': { single: 'standalone-ui.css', anchors: ['standalone-ui.css'] },
   brand: { anchors: ['airlineBrand.js'] },
+  'chat-agent': { anchors: ['ChatPanel.jsx', 'chatAgent.js'] },
+  recordings: { anchors: ['RecordingBadge.jsx', 'recording-badge.css'] },
+  'run-observability': { anchors: ['RunObservability.jsx', 'run-observability.css'] },
+  'gateway-trace': { anchors: ['GatewayTrace.jsx', 'gatewayTrace.js'] },
+  'return-link': { anchors: ['ReturnLink.jsx', 'returnTargets.js'] },
+  'help-dialog': { anchors: ['HelpDialog.jsx'] },
+  'verify-mark': { anchors: ['VerifyMark.jsx', 'VerifyMark.css'] },
 };
 
 const GIT_ENV = { ...process.env, GIT_OPTIONAL_LOCKS: '0' };
