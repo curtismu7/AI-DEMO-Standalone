@@ -2,20 +2,99 @@ import { act, cleanup, render, screen, fireEvent, waitFor } from "@testing-libra
 import { afterEach, describe, expect, it, vi } from "vitest";
 const fitView = vi.hoisted(() => vi.fn());
 const nodeEvents = vi.hoisted(() => []);
+const edgeEvents = vi.hoisted(() => []);
+const animationEvents = vi.hoisted(() => []);
+const edgeTypeEvents = vi.hoisted(() => []);
+const labelEvents = vi.hoisted(() => []);
+vi.mock("../diagram-kit/animation/ArrowAnimation.jsx", async (load) => {
+  const actual = await load();
+  const { default: RealAnimation } = actual;
+  return { ...actual, default: (props) => { animationEvents.push(props); return <RealAnimation {...props} />; } };
+});
 vi.mock("@xyflow/react", async (load) => {
   const actual = await load();
-  return { ...actual, useReactFlow: () => ({ fitView }), ReactFlow: ({ children, nodes, onNodesChange, ...props }) => {
-    nodeEvents.push({ nodes, onNodesChange });
-    return <actual.ReactFlow nodes={nodes} onNodesChange={onNodesChange} {...props}>{children}</actual.ReactFlow>;
+  return { ...actual, useReactFlow: () => ({ fitView }), ReactFlow: ({ children, nodes, edges, onNodesChange, ...props }) => {
+    nodeEvents.push({ nodes, onNodesChange }); edgeEvents.push(edges); edgeTypeEvents.push(props.edgeTypes);
+    return <actual.ReactFlow nodes={nodes} edges={edges} onNodesChange={onNodesChange} {...props}>{children}</actual.ReactFlow>;
   } };
 });
+// jsdom has no measured SVG geometry; test the grouping props and selection, not pixel placement.
+vi.mock("../diagram-kit/DiagramKit.jsx", async (load) => ({ ...await load(),
+  FitOpen: ({ fitView }) => { fitView?.(); return null; },
+  EdgeLabels: ({ items, onSelect }) => { labelEvents.push(items); return <>{items.map((item) => <button key={item.id} type="button" onClick={() => onSelect(item)}>{item.text}</button>)}</>; },
+}));
 import FlowView from "./FlowView";
+import { sigOf } from "../diagram-kit/animation/ArrowAnimation.jsx";
 import FlowControls, { factorOf } from "./FlowControls";
 
 const hops = [{ n: 1, from: "agent", to: "gateway", verdict: "held", title: "Approval required" }];
 const controls = () => ({ revealed: 1, total: 3, speed: 650, toggle: vi.fn(), replay: vi.fn(), stepBack: vi.fn(), stepForward: vi.fn(), setSpeed: vi.fn() });
 afterEach(cleanup);
 describe("Flow view", () => {
+  it("shares successful route lines on a long run, with separate red refusals and every hop in the rail", async () => {
+    const run = Array.from({ length: 30 }, (_, i) => ({ n: i + 1, from: i % 2 ? "gateway" : "agent", to: i % 2 ? "agent" : "gateway", verdict: "ok", title: i % 2 ? "Reply" : "Call the tool" }));
+    run.push({ n: 31, from: "agent", to: "gateway", verdict: "deny", title: "Blocked" });
+    const onSelect = vi.fn();
+    const { container } = render(<FlowView hops={run} shown={run} controls={controls()} onSelect={onSelect} />);
+    await waitFor(() => expect(edgeEvents.at(-1)).toHaveLength(3));
+    expect(screen.getByRole("button", { name: /1… · ×15/ })).toBeInTheDocument();
+    expect(container.querySelectorAll(".flow-rail [data-hop-index]")).toHaveLength(31);
+    fireEvent.click(screen.getByRole("button", { name: /1… · ×15/ }));
+    expect(onSelect).toHaveBeenCalledWith(29);
+  });
+  it("draws a same-route refusal separately and red after successful hops", async () => {
+    const run = [1, 2, 3].map((n) => ({ n, from: "agent", to: "gateway", verdict: n === 3 ? "deny" : "ok", title: "Call" }));
+    render(<FlowView hops={run} shown={run} controls={{ ...controls(), revealed: run.length }} />);
+    await waitFor(() => expect(edgeEvents.at(-1)).toHaveLength(2));
+    const edges = edgeEvents.at(-1);
+    const success = edges.find((edge) => !edge.className.includes("flow-edge--deny"));
+    const refusal = edges.find((edge) => edge.id === "h3");
+    expect(success.style.stroke).not.toBe("var(--status-deny)");
+    expect(refusal.style.stroke).toBe("var(--status-deny)");
+    expect(refusal.className).toContain("flow-edge--deny");
+    expect(edges.filter((edge) => !edge.className.includes("flow-edge--deny")).at(-1).id).toBe("h2");
+    expect(labelEvents.at(-1).find((label) => label.id === "h3")).toMatchObject({ sag: refusal.data.sag, sourceHandle: refusal.sourceHandle, targetHandle: refusal.targetHandle });
+    const FlowEdge = edgeTypeEvents.at(-1).arrow;
+    const renderPath = (edge) => {
+      const positions = { r: "right", l: "left", t: "top", b: "bottom" };
+      const { container } = render(<svg><FlowEdge {...edge} sourceX={100} sourceY={100} targetX={400} targetY={100} sourcePosition={positions[edge.data.source]} targetPosition={positions[edge.data.target]} /></svg>);
+      const path = container.querySelector("path")?.getAttribute("d");
+      cleanup();
+      return path;
+    };
+    const successPath = renderPath(success);
+    const refusalPath = renderPath(refusal);
+    expect(successPath).toBeTruthy();
+    expect(refusalPath).not.toBe(successPath);
+    expect(refusal.data?.sag).toBeGreaterThan(0);
+    expect(labelEvents.at(-1).find((label) => label.id === "h3")).toMatchObject({ sag: refusal.data.sag, sourceHandle: refusal.sourceHandle, targetHandle: refusal.targetHandle });
+  });
+  it("maps every revealed repeated hop to its grouped edge for animation", async () => {
+    const run = [{ n: 1, from: "agent", to: "gateway", verdict: "ok", title: "Call" }, { n: 2, from: "agent", to: "gateway", verdict: "ok", title: "Call" }, { n: 3, from: "gateway", to: "agent", verdict: "ok", title: "Reply" }];
+    const { rerender } = render(<FlowView hops={run} shown={run.slice(0, 2)} controls={controls()} />);
+    const second = animationEvents.at(-1);
+    expect(second.step).toBe(1);
+    expect(second.steps[1]).toMatchObject({ n: 2 });
+    expect(second.edgeSelector(1)).toContain('data-id="h1"');
+    expect(second.signature).toBe(sigOf);
+    expect(second.signature(second.steps)).toContain(":2");
+    rerender(<FlowView hops={run} shown={run} revealed={3} controls={controls()} />);
+    const third = animationEvents.at(-1);
+    expect(third.step).toBe(2);
+    expect(third.steps[2]).toMatchObject({ n: 3 });
+    expect(third.edgeSelector(2)).toContain('data-id="h3"');
+    expect(third.signature(third.steps)).toContain(":3");
+  });
+  it("counts noncontiguous repetitions honestly and never selects an unrevealed hop", () => {
+    const run = [{ n: 1, from: "agent", to: "gateway", verdict: "ok", title: "Call" }, { n: 2, from: "gateway", to: "mcp", verdict: "ok", title: "Read" }, { n: 3, from: "agent", to: "gateway", verdict: "ok", title: "Call" }];
+    const onSelect = vi.fn();
+    render(<FlowView hops={run} shown={run.slice(0, 2)} controls={controls()} onSelect={onSelect} />);
+    expect(screen.getByRole("button", { name: "1… · ×2" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "1… · ×2" }));
+    expect(onSelect).toHaveBeenCalledWith(1);
+    fireEvent.click(screen.getByRole("button", { name: "2" }));
+    expect(onSelect).toHaveBeenCalledWith(2);
+  });
   it("draws only the run's actual actors, takes hops from the given reveal slice and keeps one selected step", () => {
     render(<FlowView hops={hops} shown={hops} controls={controls()} onSelect={vi.fn()} />);
     expect(screen.getByTestId("tp-node-agent")).toBeTruthy();

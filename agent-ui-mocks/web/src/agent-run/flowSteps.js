@@ -4,6 +4,25 @@ const KNOWN = ["browser", "page", "agent", "llm", "bff", "idp", "mcp-as", "gatew
 
 // Only drawable hops consume a movement tick. Skips stay in the detail rail but never become a second packet ahead of the chat.
 export const stepsOf = (hops = [], shown = hops.length) => hops.slice(0, Math.max(0, shown)).filter((h) => h.from !== h.to && h.verdict !== "skip");
+
+export function routesForFlow(hops = []) {
+  const routes = [], successful = new Map(), sequence = new Map();
+  for (const hop of stepsOf(hops)) {
+    const key = `${hop.from}\0${hop.to}\0${hop.title || ""}`;
+    const latest = successful.get(key);
+    if (hop.verdict === "ok" && latest) {
+      latest.hops.push(hop); latest.count += 1; latest.last = hop;
+      sequence.set(key, latest.count);
+    } else {
+      // A denial/error remains its own hop and interrupts the previous successful run of this same route.
+      if (hop.verdict !== "ok") successful.delete(key);
+      const route = { ...hop, hops: [hop], count: 1, last: hop, first: (sequence.get(key) ?? 0) + 1 };
+      routes.push(route);
+      if (hop.verdict === "ok") { successful.set(key, route); sequence.set(key, route.first); }
+    }
+  }
+  return routes;
+}
 export const toneOf = (hop) => hop?.verdict === "ok" ? "ok" : ["deny", "error"].includes(hop?.verdict) ? "deny" : ["held", "obligation"].includes(hop?.verdict) ? "wait" : "info";
 
 export const actorLabel = (id, real = false) => actorOf(id, real).label;
