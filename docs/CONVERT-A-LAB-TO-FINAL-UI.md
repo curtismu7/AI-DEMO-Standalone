@@ -1,8 +1,10 @@
 # Convert a lab to the final UI standard: one app, or a sweep
 
-**Status:** agreed process (owner, 2026-11-30). **Owner:** curtismu7.
+**Status:** historical background; use the complete canonical handoff for new work. **Owner:** curtismu7.
 
-**Start pages for the building agent:** [build the components](NEW-UI-0-BUILD-COMPONENTS.md), then [one app](NEW-UI-1-ONE-APP.md) or [a sweep](NEW-UI-2-SWEEP.md). This runbook is the detail behind both. Where it says the component PRs are separate, or that nothing is built in single mode without the owner's words, the start page's instructions apply.
+> **Updated handoff ready:** start with `docs/HANDOFF-2026-12-12-complete-agent-app-ui.md`. This runbook predates the complete Console/Story/Diagram/evidence contract and is not an alternative start path. The old A2A-specific reusable migration and its halt are superseded. Preserve the useful inventory, collision-check, evidence and browser lessons below only as background; the complete handoff and current specifications govern implementation and acceptance.
+
+**Historical start pages (background only):** [build the components](NEW-UI-0-BUILD-COMPONENTS.md), then [one app](NEW-UI-1-ONE-APP.md) or [a sweep](NEW-UI-2-SWEEP.md). This runbook is the detail behind both. Where it says the component PRs are separate, or that nothing is built in single mode without the owner's words, the start page's instructions apply.
 
 Written for: an implementing agent (GLM 5.3, or any other) that does the conversion alone and **cannot ask the author questions**. Read sections 1 to 3 before you touch a lab. Everything you need is in this repo; where something is missing, section 5 says what to do, and section 3 says what to do when you would normally "ask".
 
@@ -24,13 +26,13 @@ If the owner's kickoff prompt tells you to read this file from `main` and it is 
 ## 2. Read first, in this order
 
 1. `docs/specs/2026-11-29-final-ui-standard.md`: the contract (§1 acceptance criteria and "Takes keep working", §2 tokens, §3 components including 3.8 Story and video, 3.9 picker headings and 3.10 class names, §4 the Flow view, §5 header, §6 and 6b rollout, §9 the Ping names glossary).
-2. `docs/final-ui-standard/`: the mock pack. `assets/final-ui.css` holds the normative values; the `after-*.html` pages show every component in light and dark (`after-story.html` shows the Story and video effects).
+2. `docs/complete-agent-ui-reference/README.md`: actual reference-mock images of the full Console/Details/Diagram/workflow/Talk content inventory, plus the explicit target exceptions. This is not per-lab acceptance. Then `docs/final-ui-standard/`: the earlier mock pack. `assets/final-ui.css` holds the normative values; the `after-*.html` pages show every component in light and dark (`after-story.html` shows the Story and video effects).
 3. `docs/final-ui-standard/BUILD-MAP.md`: for every component, whether it exists, what to reuse, what to build, and the binding owner decisions D1 to D7.
 4. `docs/AGENT-RUN-ADOPTION-GUIDE.md`: the agent-run tab (sections 2 to 15).
 5. `shared/story/ADDING-TO-A-LAB.md`, `shared/story/VIDEO-ROLLOUT.md` and `shared/story/tools/` (`walk.py`, `play.py`): Story mode and the video recorder.
 6. `docs/specs/2026-11-28-airline-default-fleet.md`: the airline default (AirGuard Airlines).
 7. `docs/specs/2026-11-29-one-palette.md`, `shared/th-bridge/README.md` and `shared/STANDALONE-UI-PATTERNS.md`: the palette, the `--th-*` bridge and the page patterns.
-8. `~/Development/STANDALONE-RULES.md` (rules 2, 5, 9, 10, 17, 19, 24, 27, 29, 30): the standalone rulebook. **The rulebook wins over a document above, except where the standard's section 7 table marks the rulebook "UPDATE" and the standard states a newer owner decision.** Known case: selection is neutral (a `--surface-2` fill, bold, an `--accent-line` underline; red is the primary button and deny only), not "filled accent" as the rulebook's section 3 still says. Where two documents disagree, follow the rule above and say so in the PR.
+8. `~/Development/STANDALONE-RULES.md` (rules 2, 5, 9, 10, 17, 19, 24, 27, 29, 30): the standalone rulebook. **The rulebook wins over a document above, except where the standard's section 7 table marks the rulebook "UPDATE" and the standard states a newer owner decision.** Known case: selection is neutral (a `--surface-2` fill, bold, an `--accent-line` underline; red is the primary button and deny only), not "filled accent" as the rulebook's section 3 still says. **The selected Console Preset Prompt is the named blue exception (owner, 2026-12-10):** `--selected-prompt-bg` (light-blue/lavender `--info-bg`) and `--selected-prompt-border` (`--status-info`), a 4px blue left indicator, bold type and existing focus/dark underline; used prompts add **↻ Run again**. Re-vendor the kit, whose `console.css` owns these aliases without changing the global palette version; never add a lab colour rule. Generic tabs/toggles stay neutral. See `docs/specs/2026-12-10-selected-preset-highlight.md`. Where two documents disagree, follow the rule above and say so in the PR.
 
 ## 3. Rules that hold for every step
 
@@ -144,6 +146,7 @@ Read the baseline from step 0 only to learn where to look: it reads `origin/main
 - Wave 4 diagrams use the shared D7 package in `web/src/diagram-kit/controls/`: `useRunStepper(hops, verdictId, onReset)` plus `StepperBar`. Reset stops the walk, and the single `onReset` callback cancels a running draw and restores the initial box positions. Vendor its stylesheet and regenerate `controls.sha256` using its header. It is independent of Motion, React Flow and the optional animation package.
 - **A lab without animation does not add Motion.** Check actual `motion`, `motion/react` and `framer-motion` imports; TopologyView alone does not imply the optional `diagram-kit/animation/` package. Do not remove a real runtime dependency or add Motion just to satisfy a check. The current error in `check-motion-version.mjs` for a proven non-user is an **OPEN** checker defect: record it with the main baseline, not as full green, and fix the checker separately (standard §4.6 and §11.18).
 - **First screen (owner, 2026-12-09):** the Console opens with the whole chat prompt box and Send visible without scrolling, bigger full-width actor boxes, the shortest diagram section that clips nothing, and the one-line explanation directly under the title. Test it with real browser geometry (prompt and Send inside the viewport on load and after Reset) at 1600×1000, about 800 high, and 375×812, light and dark. Never hand-edit the vendored kit to get there: a size change goes into `shared/agent-run` through its own PR. Rules: `docs/specs/2026-12-08-console-then-details.md`, "Diagram size and layout".
+- **Selected Preset Prompts (owner, 2026-12-10):** after re-vendoring the `agent-run` kit (without changing the global palette version), check a draft-selected prompt and a used prompt in light and dark at desktop and 375px. The light-blue/lavender fill, blue full border and 4px left indicator, bold text and **↻ Run again** cue are selection; they neither deny nor submit twice. The `aria-pressed`, 600ms/typewriter, busy lock and deliberate-Send contracts still hold. Never add a lab-local Prompt colour override. Contract and AA checks: `docs/specs/2026-12-10-selected-preset-highlight.md`, `test/palette-contrast.test.mjs`, `ConsoleViews.test.jsx`.
 - **Console diagram (owner, 2026-12-10: "this is the new standard for all console Diagrams"):** white actor boxes with lane-coloured borders, a short what-happens label on every line (about 28 characters, at least 12 px clear of boxes and other labels; supply a short `caption` on the lab's hops where needed), and the **Show steps and API calls** toggle, off by default. It comes from the vendored kit: re-vendor `shared/agent-run`, never hand-build or restyle it in the lab. If the kit change is not on `main` yet, write `PARKED: waits for the Console diagram kit` and carry on. Contract and checks: `docs/specs/2026-12-10-console-diagram-standard.md`; look: `docs/console-diagram-standard/mock.html`.
 - **The Flow view stays off** unless the owner named this lab and said to turn it on (so far: `hitl-mfa-lab-LAB`). The lab keeps Sequence as its default.
 - Lab-specific items in `BUILD-MAP.md` (for example hitl's stranded-receipt server bug) are wave 3 work and need the owner's go. Do not fix them unless you were told to.
@@ -176,6 +179,8 @@ Read the baseline from step 0 only to learn where to look: it reads `origin/main
 
 ### Step 10. Docs and registry
 - README, CLAUDE.md, `content-pack.json` (rebuilt, not hand-edited) and the shelf entry say the same thing the page does.
+- Inventory the shelf entry and existing tags as part of the release plan. Once the new UI is implemented, verified, independently accepted and authorized for release, follow criterion 32 of `docs/specs/2026-11-29-final-ui-standard.md`: retain all applicable existing tags and add the shelf tag id `new-ui`, displayed **New UI**. A documented, partial, blocked or unreviewed candidate does not get it.
+- The lab's `docs/shelf-entry.json` and the Demo Shelf's `data/demos.json` registration are separate changes. Prepare the former in the lab; update the latter and the shelf taxonomy in an isolated Demo Shelf worktree only with the owner's separate release authorization. Run the shelf registry/tag tests and inspect the resulting entry; do not change the shared proxy, container or running registry data without authorization.
 - Add or update the conversion record (section 8).
 
 ### Step 11. Verify
@@ -280,6 +285,7 @@ State at the end: <complete | NOT COMPLETE: parked items below>
 - [ ] 8 Airline default (AirGuard Airlines)                                       evidence:   (or N/A: reason)
 - [ ] 9 Take and e2e updated, rehearsal ok on my own Mock server                  evidence:   (or N/A: reason)
 - [ ] 10 README, CLAUDE.md, content-pack, shelf entry match                       evidence:
+- [ ] Shelf entry/tag inventory complete; New UI prepared only if eligible, published only with owner release approval   evidence:
 - [ ] 11 Tests, css, pins, ui-patterns and ui-standard results pasted
 - [ ] Browser: 1600 and 375, light and dark, empty and long name, screenshots read (or "visual check NOT DONE")
 - [ ] Independent review: PENDING (diff saved at <path>)

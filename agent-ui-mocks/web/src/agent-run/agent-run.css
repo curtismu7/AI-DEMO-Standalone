@@ -44,8 +44,9 @@
 /* Only a real two-column page gets the fixed 1:2 basis; agent-only pages retain their original natural growth. */
 .agentcol { flex: 1 1 clamp(380px, 30vw, 470px); min-width: 0; max-width: 100%; max-height: calc(100dvh - 2 * var(--s-4)); display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
 /* The default Agent : Evidence ratio is 1:2. One gap is shared by two columns, so Agent loses one third of it;
-   a long reply cannot grow the basis. Measured or visitor-saved widths still win below. */
-.agent-run--two-column > .agentcol { flex: 0 1 var(--agent-w, clamp(320px, calc((100% - var(--agent-gap, var(--s-3))) / 3), 760px)); }
+   a long reply cannot grow the basis. Measured or visitor-saved widths still win below.
+   Match through consumer display:contents wrappers, but preserve floating and own-window dimensions. */
+.agent-run--two-column .agentcol:not(.agentcol--floating):not(.agentcol--window) { flex: 0 1 var(--agent-w, clamp(320px, calc((100% - var(--agent-gap, var(--s-3))) / 3), 760px)); }
 .agentcol__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-2h) var(--s-3); border-bottom: 1px solid var(--border); }
 .agentcol__who { margin: 0; flex: 1 1 200px; min-width: 0; font-size: var(--fs-xs); color: var(--text-body); }
 .agentcol__body { position: relative; display: flex; flex-direction: column; flex: 1 0 160px; min-height: 160px; }
@@ -137,6 +138,7 @@
    the progress bar and the selected-row band use the neutral border and accent tints, not full green / red. */
 .evcol .sq-lbox { stroke-width: 3; } /* actor boxes: 3 px so the lane colour reads (owner, 2026-12-06; evidence.css) */
 .evcol .sq-life { opacity: 0.4; }
+.evcol__panel[data-view="sequence"] .sq-svg { overflow: visible; }
 .evcol .sq-prog span[data-state="done"] { background: color-mix(in oklab, var(--status-ok) 40%, var(--surface-2)); border-color: transparent; }
 .evcol .sq-prog span[data-state="on"] { background: color-mix(in oklab, var(--accent) 55%, var(--surface-2)); border-color: transparent; }
 .evcol .sq-row[data-on="true"] .sq-hit { fill: var(--surface-2); stroke: var(--border); }
