@@ -10,7 +10,7 @@ import { createArrowPlayer } from "./arrowPlayer";
 const TONE = { ok: "var(--status-ok)", deny: "var(--status-deny)", wait: "var(--status-warn)" };
 const INFO = "var(--status-info)";
 const walkedOf = (steps) => steps.filter((s) => !s.ghost);
-const sigOf = (steps) => walkedOf(steps).map((s) => `${s.from}>${s.to}`).join("|");
+export const sigOf = (steps) => walkedOf(steps).map((s) => `${s.from}>${s.to}${s.n === undefined ? "" : `:${s.n}`}`).join("|");
 
 /** How long one arrow takes to draw: most of a Simulate tick, capped so the live view never lags the run. */
 export const travelSeconds = (stepMs) => Math.min(0.9, Math.max(0.3, ((Number(stepMs) || 1000) / 1000) * 0.7));
@@ -55,7 +55,7 @@ export function animateFrom(prev, next) {
   return 0;
 }
 
-export default function ArrowAnimation({ steps, step, tone = "", colorFor, stepMs, replaySignal = 0, runKey = 0, cancelKey = 0, hidePacket = false, edgeSelector, boxSelector, playing = true }) {
+export default function ArrowAnimation({ steps, step, tone = "", colorFor, stepMs, replaySignal = 0, runKey = 0, cancelKey = 0, hidePacket = false, edgeSelector, boxSelector, signature = sigOf, playing = true }) {
   const reduce = usePrefersReducedMotion();
   const packet = useRef(null);
   const player = useRef(null);
@@ -85,7 +85,7 @@ export default function ArrowAnimation({ steps, step, tone = "", colorFor, stepM
   useEffect(() => () => player.current.cancel(), []);
 
   useEffect(() => {
-    const next = { step, sig: sigOf(steps), count: walkedOf(steps).length, runKey, replay: replaySignal, tone };
+    const next = { step, sig: signature(steps), count: walkedOf(steps).length, runKey, replay: replaySignal, tone };
     const prev = last.current;
     last.current = next;
     if (step < 0 || (prev && next.sig === prev.sig && step < prev.step)) player.current.cancel(); // Stop, Reset, Prev: nothing keeps moving
@@ -98,7 +98,7 @@ export default function ArrowAnimation({ steps, step, tone = "", colorFor, stepM
       colorFor: (i) => (colorRef.current ? colorRef.current(i) : i === step ? TONE[tone] || INFO : "var(--flow-beam-seen)"),
       dur: travelSeconds(stepMs),
     });
-  }, [step, steps, tone, stepMs, replaySignal, runKey, reduce]);
+  }, [step, steps, tone, stepMs, replaySignal, runKey, reduce, signature]);
 
   // The packet layer sits above the boxes, so the player hides the packet while a box is expanded (hidePacket).
   return (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { animateFrom, travelSeconds } from "./ArrowAnimation";
+import { animateFrom, sigOf, travelSeconds } from "./ArrowAnimation";
 
 const count = (sig) => (sig ? sig.split("|").length : 0);
 const at = (step, sig, runKey = 0, replay = 0, tone = "") => ({ step, sig, count: count(sig), runKey, replay, tone });
@@ -42,6 +42,15 @@ describe("animateFrom: which arrows a change animates", () => {
   });
   it("Replay draws every walked arrow from the first", () => {
     expect(animateFrom(at(2, ABC, 1, 0), at(2, ABC, 1, 1))).toBe(0);
+  });
+});
+
+describe("sigOf", () => {
+  it("distinguishes repeated routes by their raw hop ids", () => {
+    expect(sigOf([{ n: 1, from: "agent", to: "gateway" }, { n: 2, from: "agent", to: "gateway" }])).toBe("agent>gateway:1|agent>gateway:2");
+    const first = at(0, sigOf([{ n: 7, from: "agent", to: "gateway" }]));
+    const second = at(1, sigOf([{ n: 7, from: "agent", to: "gateway" }, { n: 9, from: "agent", to: "gateway" }]));
+    expect(animateFrom(first, second)).toBe(1);
   });
 });
 

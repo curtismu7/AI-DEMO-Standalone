@@ -2,8 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Background, BackgroundVariant, Controls, MarkerType, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { ArrowNoLabel, EdgeLabels, FitOpen, PassportActions } from "../diagram-kit/DiagramKit.jsx";
-import { boxPassport, sidePoint } from "../diagram-kit/diagramKit.js";
-import ArrowAnimation from "../diagram-kit/animation/ArrowAnimation.jsx";
+import { boxPassport, DETOUR_SAG, sidePoint } from "../diagram-kit/diagramKit.js";
+import ArrowAnimation, { sigOf } from "../diagram-kit/animation/ArrowAnimation.jsx";
 import { actorOf, laneOf, laneStroke, ranReal, stepStroke } from "../evidence/lanes";
 import MovieReel from "../evidence/MovieReel";
 import StepDetailPanel from "../evidence/StepDetailPanel";
@@ -38,8 +38,8 @@ export const useContainerFit = (fitView, { initialFit = true } = {}) => {
   }, []);
   return root;
 };
-// EdgeLabels draws in the viewport. The base edge draws in SVG, so pass only SVG attributes (not React Flow's component props).
-const FlowEdge = (props) => <ArrowNoLabel id={props.id} sourceX={props.sourceX} sourceY={props.sourceY} targetX={props.targetX} targetY={props.targetY} sourcePosition={props.sourcePosition} targetPosition={props.targetPosition} markerEnd={props.markerEnd} style={props.style} />;
+// EdgeLabels draws in the viewport. Pass only the explicit drawing props, including the matching detour used by its label.
+const FlowEdge = (props) => <ArrowNoLabel id={props.id} sourceX={props.sourceX} sourceY={props.sourceY} targetX={props.targetX} targetY={props.targetY} sourcePosition={props.sourcePosition} targetPosition={props.targetPosition} markerEnd={props.markerEnd} style={props.style} data={props.data} />;
 const edgeTypes = { arrow: FlowEdge };
 // maxZoom 1: a fit never blows a box up past its own size (with two boxes on the canvas it zoomed to 2x and showed one box at a time).
 // The wheel scrolls the PAGE over a diagram (owner, 2026-12-06): zoom with a trackpad pinch, Cmd/Ctrl + wheel or the +/- buttons.
@@ -127,23 +127,34 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
       return previous ? { ...node, position: previous.position } : node;
     }));
   }, [initialNodes, setFlowNodes]);
+  const seenIds = new Set(seenSteps.map((hop) => hop.n));
+  const duplicateCounts = new Map();
   const edges = steps.map((route, index) => {
-    const hop = route.hops.find((candidate) => seenSteps.some((seenHop) => seenHop.n === candidate.n)) || route.last;
-    const seen = route.hops.some((candidate) => seenSteps.some((seenHop) => seenHop.n === candidate.n));
+    const hop = route.hops.findLast((candidate) => seenIds.has(candidate.n)) || route.last;
+    const seen = route.hops.some((candidate) => seenIds.has(candidate.n));
+    const duplicateKey = `${hop.from}\0${hop.to}`;
+    const duplicate = (duplicateCounts.get(duplicateKey) ?? 0) + 1;
+    duplicateCounts.set(duplicateKey, duplicate);
+    const sag = duplicate > 1 ? DETOUR_SAG + (duplicate - 1) * 36 : undefined;
     const current = route.hops.some((candidate) => candidate.n === latest?.n);
     let [source, target] = positions[hop.from] && positions[hop.to] ? chooseSides(positions[hop.from], positions[hop.to]) : ["r", "l"];
     if (reply(steps, index)) [source, target] = source === "l" || source === "r" ? ["b", "b"] : ["r", "r"];
+    // Duplicate routes share endpoints. Alternate their outward sides, then deepen each subsequent detour.
+    else if (duplicate > 1) [source, target] = source === "l" || source === "r"
+      ? [(duplicate - 1) % 2 ? "b" : "t", (duplicate - 1) % 2 ? "b" : "t"]
+      : [(duplicate - 1) % 2 ? "r" : "l", (duplicate - 1) % 2 ? "r" : "l"];
     // Every step in its SENDER's lane colour, as in every other view (owner, 2026-12-06: "Fix both now"); a refusal is --status-deny and a
     // hold --status-warn, both dashed. The newest is thicker; status by progress lives on the boxes' rings and in the rail's verdict words.
     const color = seen ? stepStroke(hop) : "var(--flow-beam-idle)";
     const hopTone = toneOf(hop);
     return { id: `h${hop.n}`, source: hop.from, target: hop.to, sourceHandle: `s-${source}`, targetHandle: `t-${target}`, type: "arrow",
+      data: { sag, source, target },
       className: `flow-edge flow-edge--${seen ? "seen" : "idle"}${current ? " flow-edge--now" : ""}${hopTone === "deny" ? " flow-edge--deny" : hopTone === "wait" ? " flow-edge--warn" : ""}`,
       markerEnd: { type: MarkerType.ArrowClosed, color }, style: { stroke: color } };
   });
   const labels = steps.map((route, index) => ({ id: `h${route.n}`, text: route.count > 1 ? (route.last.n - route.n + 1 === route.count ? `${route.n}–${route.last.n} · ×${route.count}` : `${route.n}… · ×${route.count}`) : String(route.n), source: route.from, target: route.to,
-    sourceHandle: edges[index].sourceHandle, targetHandle: edges[index].targetHandle, active: route.hops.some((hop) => hop.n === latest?.n),
-    dim: !route.hops.some((hop) => seenSteps.some((candidate) => candidate.n === hop.n)), selected: route.hops.some((hop) => selectedHop?.n === hop.n),
+    sourceHandle: edges[index].sourceHandle, targetHandle: edges[index].targetHandle, active: route.hops.some((hop) => hop.n === latest?.n), sag: edges[index].data.sag,
+    dim: !route.hops.some((routeHop) => seenIds.has(routeHop.n)), selected: route.hops.some((hop) => selectedHop?.n === hop.n),
     style: { "--lane": stepStroke(route.last) }, prefer: reply(steps, index) ? 16 : hasReply(steps, index) ? -16 : 0 }));
   const actions = useMemo(() => ({
     open: (id) => openActor(id), close: () => { setOpen(null); setSelectedActor(null); },
@@ -166,7 +177,7 @@ function FlowCanvas({ hops, shown, selected, onSelect, onCloseDetail, runKey, co
             <Background variant={BackgroundVariant.Dots} gap={18} />
             <Controls key={resetKey} showInteractive={false} fitViewOptions={FIT} onZoomIn={() => { moved.current = true; }} onZoomOut={() => { moved.current = true; }} />
             <EdgeLabels items={labels} pointFor={(box, handle) => sidePoint(box, String(handle).split("-")[1])} fallback={{ w: 150, h: 64 }} onSelect={(item) => selectHop(item.id)} />
-            {active && <ArrowAnimation steps={seenSteps} step={currentHop} tone={tone} colorFor={(index) => stepStroke(seenSteps[index])} stepMs={speed} replaySignal={replaySignal} signature={(items) => items.map((hop) => `${hop.from}>${hop.to}:${hop.n}`).join("|")}
+            {active && <ArrowAnimation steps={seenSteps} step={currentHop} tone={tone} colorFor={(index) => stepStroke(seenSteps[index])} stepMs={speed} replaySignal={replaySignal} signature={sigOf}
               runKey={runKey} cancelKey={resetKey} hidePacket={!!open} playing={playing}
               edgeSelector={(index) => `.react-flow__edge[data-id="h${steps.find((route) => route.hops.some((hop) => hop.n === seenSteps[index]?.n))?.n}"] path.react-flow__edge-path`}
               boxSelector={(id) => `[data-testid="tp-node-${id}"]`} />}
