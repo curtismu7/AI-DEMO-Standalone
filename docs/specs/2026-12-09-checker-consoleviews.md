@@ -19,7 +19,7 @@
 ## Related-row findings
 - `25.startover` review correction (2026-12-09): an exact top-level `onStartOver` key in an accepted `ConsoleViews` / `ConsumerViews` `layoutProps={{ ... }}` literal now passes, using the same vendored-kit route as `24.layout`. Direct AgentRunLayout/AgentColumn selection stays first. Missing, comment-only, string-only, lookalike, nested and spread-only keys still fail. Console header `shellBar.onReset` remains a static limitation.
 - `26.column` already scans EvidenceColumn elements supplied through `layoutProps.evidence` as ordinary lab JSX. A kit-owned evidence UI passed wholly through a lab prop would remain a static limitation, not something to infer from its name.
-- `28.bar` recognizes ConsumerViews but not ConsoleViews. Correct handling must distinguish `ConsoleViews externalHeader`, where the surrounding lab owns the ShellBar, from the normal kit-owned bar. It remains unchanged here.
+- `28.bar` originally recognized ConsumerViews but not ConsoleViews. A later integration correction recognizes the ordinary ConsoleViews-owned bar and explicit `externalHeader`, where the surrounding lab owns the ShellBar. Explicit `externalHeader={false}` retains kit ownership; resolving a dynamic external-header prop remains a static limitation.
 
 ## Out of scope
 No shared kit, lab, ConsoleFlow, TopologyView or stylesheet changes. No recursive analysis of lab wrappers, browser validation of Console behavior, changes to 25, 26 or 28, or automatic acceptance of props the checker cannot read. Static layout mediation is not full Console acceptance.

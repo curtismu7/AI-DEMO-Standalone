@@ -1,6 +1,8 @@
 # Handoff: one PR per app for the Agent + Evidence standard and the PingAir brand (2026-12-06)
 
-> **Follows [`HANDOFF-TEMPLATE.md`](HANDOFF-TEMPLATE.md) (2026-12-07).** This page was written before the template, so its section numbers are its own and stay as they are: the template's sections 1 and 1a are sections 1 and 1a here, and the template's section 3 (Privilege doors and the gateway policy check) is section 2.5 here. Where this page and the template differ, this page wins for this sweep.
+> **HISTORICAL BACKGROUND — NOT A CURRENT START PATH.** This handoff's Agent + Evidence landing-page migration is superseded by the Console-first, complete-feature contract. New work uses `docs/HANDOFF-2026-12-12-complete-agent-app-ui.md`; the old A2A-specific reusable migration and prior halt are superseded. The older instructions below remain only for historical context and never restore obsolete routes or erase required features. Current target: `docs/specs/2026-12-08-console-then-details.md` and `docs/specs/2026-12-12-complete-console-evidence-standard.md`.
+
+> **Historical process note — follows [`HANDOFF-TEMPLATE.md`](HANDOFF-TEMPLATE.md).** This page was written before the template, so its section numbers are its own and stay as they are: the template's sections 1 and 1a are sections 1 and 1a here, and the template's section 3 (Privilege doors and the gateway policy check) is section 2.5 here. Where this page and the template differ, this page wins for this sweep.
 
 ## 0. Who this is for, and when you may start
 

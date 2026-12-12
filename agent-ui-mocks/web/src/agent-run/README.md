@@ -1,10 +1,8 @@
 # agent-run: the standard agent-run page, as components
 
-**How to adopt it in a lab: `docs/AGENT-RUN-ADOPTION-GUIDE.md`** (steps, engine contract, code examples, tests, checklist).
+**How to adopt it in a lab: `docs/HANDOFF-2026-12-12-complete-agent-app-ui.md`** (current self-contained procedure), with `docs/AGENT-RUN-ADOPTION-GUIDE.md` for the actual component API and truthful missing-capability stop conditions.
 
-The page every standalone `-LAB` with a run engine uses: an agent column (left) and an evidence column (right) in the Ping shell.
-Owner decisions 2026-11-28: **"Agent run" is the first and default tab**; the lab's existing tabs stay after it, unchanged;
-the evidence column has five views by default since criterion 26 (2026-12-06): Sequence, Movie reel, Topology, Tokens and Flow, with Sequence still the default view. Spec and decisions: `docs/ui-audit-2026-11-27/UI-STANDARD.md` and criterion 26 of `docs/specs/2026-11-29-final-ui-standard.md`.
+Every standalone `-LAB` with an agent opens on the four-column shared **Console**; Show details keeps one agent beside one evidence column. The evidence column has five views: Sequence, Movie reel, Topology, Tokens and Flow, in that order. Console, Story and full Diagram share one run controller. The retained historical Agent-run/Consumer/chip APIs below are background only, not a route to restore those layouts. Contracts: `docs/specs/2026-12-08-console-then-details.md`, `docs/specs/2026-12-12-complete-console-evidence-standard.md` and `docs/specs/2026-11-29-final-ui-standard.md`.
 
 ## Startup greeting
 
@@ -56,7 +54,7 @@ Never edit a lab's copy: change it here, regenerate the whole package manifest w
 10. **An accessible disabled Send / Run** (give the Run button a `disabledReason`; two columns on one page pass different `composer.inputId`s): `aria-disabled` plus `aria-describedby` giving the reason ("Type a message to send.", "The agent is working...", `composer.disabledReason`); it stays focusable. The Run button no longer uses native `disabled`; `aria-disabled` buttons get the same inactive look (`agent-run.css`).
 
 ## One interface everywhere (owner 2026-11-28)
-Going from one agent demo to another, the agent interface is the same: same columns, same chips, same composer, same four views, same colours. A lab supplies data and its own panels through the slots; it does not restyle or rebuild the page. A fleet check enforces it (rule AR1 in `scripts/check-ui-patterns.mjs`, planned): a lab with an agent-run view vendors `agent-run/` with a matching pin and defines no `.agentcol` / `.evcol` rules of its own.
+Going from one agent demo to another, the agent interface is the same: the four-column Console, grouped prompt picker, shared three-row composer, the same five Details views and the same semantic colours. A lab supplies data and its own panels through the slots; it does not restyle or rebuild the page. A fleet check enforces it (rule AR1 in `scripts/check-ui-patterns.mjs`, planned): a lab with an agent-run view vendors `agent-run/` with a matching pin and defines no `.agentcol` / `.evcol` rules of its own. Legacy chips and four-view APIs below are retained component history, not the converted-lab contract.
 
 ## Needs from the canonical `shared/evidence`
 `SequenceView` `castHops` and `actorStrip={false}` (added with this folder). A lab re-vendors `evidence/` first.
@@ -67,7 +65,9 @@ Going from one agent demo to another, the agent interface is the same: same colu
 - **Sticky column (D1)**: at >=900px `.agentcol` is sticky within the viewport and only its transcript scrolls; the dock (Beat, Now, chips or note, picker, composer) stays in the column below it. Below 900px the evidence column precedes the chat. A lab's own `.agentcol` height rules must go.
 - **`useRevealedHops({ animate, holds })`**: `animate: false` shows a finished run at once (use it for any run the lab is only re-showing: an old result picked again, a persona or Mock | Real switch; animate only the run just received). `holds: "terminal"` (with `EvidenceColumn holds="terminal"`) is for a simulated hold nobody answers: it is shown, the reveal does not stop, Replay and Save come at the end. Not-run (`skip`) hops are not paced.
 - **Decision banner** (`data-testid="verdict-banner"`; the step detail has its own `decision` id): an outcome other than PERMIT / DENY / HOLD shows its own word on a neutral card (never ALLOWED); pass `decision={null}` when the lab has no verdict to claim (guided, identity-provider-only runs).
-- **Console preset host context:** `AgentPresetContext` accepts the longstanding direct preset `{id, text, cancel, done}` for `AgentRunLayout` consumers. `ConsoleViews` wraps that as `request` and adds `draftChanged` (the selected Prompt's actual composer words) plus `busy` (its run/hold cancellation signal). This crosses a lab's existing `AgentColumn` wrapper without a new host prop; a direct `AgentColumn` preset can also carry `busy` when its controller needs to interrupt a pending auto-send.\n\n- **Console Reset prerequisite:** `beforeReset` may return a Promise. The header stays single-flight and locked while it waits; a resolved `false`, synchronous `false`, throw or rejection clears neither the conversation nor evidence. Only a successful prerequisite dispatches the existing Reset bridge and retains a pick through the deny/clear transaction. `AgentPresetContext.resetPending` publishes the coordinator lock to the mounted composer; its `cancelPreset` registration synchronously stops the existing typewriter and 600 ms Send timer at Reset initiation, before the prerequisite resolves. A later pick is held by that lock until success; failure retains its chosen words but never automatically sends.
+- **Console preset host context:** `AgentPresetContext` accepts the longstanding direct preset `{id, text, cancel, done}` for `AgentRunLayout` consumers. `ConsoleViews` wraps that as `request` and adds `draftChanged` (the selected Prompt's actual composer words) plus `busy` (its run/hold cancellation signal). This crosses a lab's existing `AgentColumn` wrapper without a new host prop; a direct `AgentColumn` preset can also carry `busy` when its controller needs to interrupt a pending auto-send.
+
+- **Console Reset prerequisite and callback ownership:** `beforeReset` may return a Promise. When a lab passes the same generation-guarded callback to `shellBar.onReset` and the mounted `AgentColumn` through its layout, set `shellBar.resetStartOver: true`: the coordinator leaves that callback to AgentColumn's complete deny/Reset transaction rather than invoking it twice. Ordinary shell callbacks without this marker retain their legacy behavior. Every terminal deny/Reset stays single-flight through its host callback's completion; only a still-waiting asynchronous prerequisite can be superseded. A resolved `false`, synchronous `false`, throw or rejection clears neither the conversation nor evidence. Only a successful prerequisite dispatches the existing Reset bridge and retains a pick through the deny/clear transaction. `AgentPresetContext.resetPending` publishes the coordinator lock to the mounted composer; its `cancelPreset` registration synchronously stops the existing typewriter and 600 ms Send timer at Reset initiation, before the prerequisite resolves. A later pick is held by that lock until success; failure retains its chosen words but never automatically sends.
 
 - **Console selected Prompt draft:** `ConsoleViews` publishes `draftChanged` beside the preset request in `AgentPresetContext`, so a lab's wrapper around `AgentColumn` need not forward a new prop. `AgentColumn` reports ordinary edits and programmatic/typewriter fills; `ConsoleViews` marks a Prompt whose normalized words exactly match the draft without querying `document` during render, including across the persistent native-DOM portal.
 
@@ -86,23 +86,21 @@ Going from one agent demo to another, the agent interface is the same: same colu
 
 `ConsoleViews` opens the four-panel Console first: request-flow diagram, Preset prompts, the lab's Chat, Agent activity and Active tokens. **Show details** opens the unchanged `AgentColumn` + `EvidenceColumn` UI, including all five evidence views and its Decision. `AgentSlot.jsx` and one persistent host preserve the same mounted agent, conversation, draft and run; this is a separate two-destination shell, not a new routing mode in `ConsumerViews`.
 
-Re-vendor `agent-run/` (with `checkPin.mjs` also copied to `scripts/agent-run-checkPin.mjs`), `evidence/` and `top-menu/`, apply each manifest's re-pin command, and copy `web/public/branding/ping-identity.svg` from the mock harness. Keep `shared/story` beside `agent-run` only when the lab already uses `ConsumerViews`; Console itself does not import Story or the consumer routing.
+Re-vendor `agent-run/` (with `checkPin.mjs` also copied to `scripts/agent-run-checkPin.mjs`), `evidence/` and `top-menu/`, apply each manifest's re-pin command, and copy `web/public/branding/ping-identity.svg` from the mock harness. When the lab offers auto Story, also keep the matching `shared/story` beside `agent-run` and wire the `story` data interface documented in `ConsoleViews.jsx`; Console itself does not import that package or the consumer routing.
 
 ```jsx
-import ConsoleViews, { nextConsoleStep } from "./agent-run/ConsoleViews.jsx";
+import ConsoleViews from "./agent-run/ConsoleViews.jsx";
 import AgentColumn from "./agent-run/AgentColumn.jsx";
 import EvidenceColumn from "./agent-run/EvidenceColumn.jsx";
 
 const live = useRevealedHops({ hops, runKey });
-const ask = (text) => send(text); // the lab's existing Mock or Real engine
 const agent = <AgentColumn agent={agentInfo} turns={turns} live={live}
-  composer={{ kind: "chat", value: draft, onChange: setDraft,
-    onSubmit: () => ask(draft), running: busy, history,
-    step: {
-      disabled: !nextConsoleStep({ hops, live }),
-      onStep: () => live.stepForward(),
-      title: "Reveal one entry from the current run; sends nothing",
-    } }} />;
+  picker={{ heading: "All prompts", label: "All prompts", fillInput: true, groups: promptGroups }}
+  composer={{ kind: "chat", multiLine: true, value: draft, onChange: setDraft,
+    onSubmit: () => send(draft), running: busy, history,
+    maxLength: 400, placeholder: appSpecificPlaceholder,
+    // Reveal belongs in Activity/Flow, never a Step beside Send.
+  }} />;
 return <ConsoleViews labId={LAB_ID} busy={busy}
   prompts={prompts} usedPrompts={history}
   agent={agent} /* the mounted composer owns preset visible-fill, timing and Send */
@@ -113,7 +111,10 @@ return <ConsoleViews labId={LAB_ID} busy={busy}
      defers prepared evidence; error names a failed evidence request and retry re-requests it. */
   layoutProps={{ labId: LAB_ID, onStartOver, denyHeld, heldAt,
     evidence: <EvidenceColumn hops={hops} shown={live.shown} flowControls={live}
-      selected={selected} onSelect={setSelected} JsonView={Json} /* all five views, Decision */ /> }}
+      started={runStarted} selected={selected} onSelect={setSelected}
+      onCloseDetail={() => setSelected(null)} runKey={runKey}
+      decision={decision} working={busy}
+      JsonView={Json} /* all five views, Decision */ /> }}
   details={(slot) => <>{/* existing page tabs / panels */}{slot}</>}
   overlays={overlays}
   intro={{ title, summary, steps: fourSteps, apis }} />; // lab teaching; neutral defaults fill missing pieces
@@ -124,7 +125,9 @@ return <ConsoleViews labId={LAB_ID} busy={busy}
 
 A controlled Chat's `composer.onSubmit()` receives no argument, so wire it to `() => ask(draft)` as above. Every submission invokes that existing engine once, whether the visitor typed or chose a Console preset; do not add a separate preset engine or dedupe a second dispatch. Keep `busy` true from dispatch until the run is ready for another request. Mock and recorded-Real harnesses exercise visible preset fill, one Send after 600 ms, busy presses, typed Send, a view switch, refill/Send and remount.
 
-`nextConsoleStep({ hops, live })` from `ConsoleViews.jsx` gates Step to a paused existing run with another ordinary entry to reveal (not a trailing skipped entry); the shared Step control suppresses its callback while disabled. Do not add a separate reveal controller or a second Step button: `composer.step` renders Step beside Send. The optional details element form is `<main><AgentSlot /></main>`, not a second `AgentRunLayout`; `details` must not own a layout. `shellBar.extra` may supply `{ node, sheet }` (or a node), and remains ahead of the two destination controls. `shellBar.onReset` owns Start over in the Console header, as in the existing shell. `run` and `composer` are the same objects for both destinations: do not clear or reconstruct state on a view change.
+**Retired required-path API:** do not use `nextConsoleStep` or `composer.step` in a converted agent; that API draws Step beside Send. Reveal controls belong in Activity/Flow and never send. The current multiline composer and complete handoff govern. The optional details element form is `<main><AgentSlot /></main>`, not a second `AgentRunLayout`; `details` must not own a layout. `shellBar.extra` may supply `{ node, sheet }` (or a node), and remains ahead of the two destination controls. `shellBar.onReset` owns Start over in the Console header, as in the existing shell. `run` and `composer` are the same objects for both destinations: do not clear or reconstruct state on a view change.
+
+`ConsoleViews` currently renders plain prompt buttons with only `id`, `text`, `category`; prompt `info`/`shows`/`talk` fields are app data, not rendered props. It hard-codes Token chain/Active Tokens and supports `emptyTokens` only for the empty body; it has no returned-record title/body slot, no dedicated prompt-information slot and no result-card slot. Do not pretend those features come from existing props. Obtain reviewed canonical support or stop `BLOCKED: kit`; do not patch supplier bytes or merely hide content with CSS.
 
 **Preset behavior (owner correction 2026-12-09):** `ConsoleViews` publishes the requested text through `AgentPresetContext` to the mounted `AgentColumn`. Its real composer replaces any earlier draft with the exact text, focuses the visible field, waits the standard 600 ms fill interval and calls `requestSubmit()` once. There is no `onFill` / `onAsk` preset API and no direct engine bypass: typed Send and preset Send use the same lab-controlled `composer.onSubmit`. Used presets stay highlighted and can run again after the current request. Editing the filled text cancels automatic Send without erasing the edit. Reset, unmount, Show details or a busy update cancels a pending request; busy/held presses and repeated pending presses dispatch nothing. `AgentHoldContext` publishes an outstanding run-evidence approval into the mounted composer: a new hold cancels the pending preset and blocks ordinary Send without erasing the draft or disguising send-busy as an approval; clearing it does not re-arm. Failed requests keep their failed draft; Retry restores it for editing, never resends. A supplied graph retains its actor identities and descriptions, but if its edges cannot carry every recorded hop, all route evidence is derived from the hops (with evidence-step numbers); an empty run retains the neutral supplied graph. See `docs/specs/2026-12-08-console-then-details.md` and `docs/specs/2026-12-09-console-diagram-lane-colors.md`.
 
@@ -136,7 +139,7 @@ Every Console has a title, explanation, four numbered steps and a collapsed **Un
 
 **Optional Poppy request flow:** the default `poppyFlow={false}` keeps generic actor labels, balanced four-actor placement, generic two-actor corridors and measured caption collision avoidance. A Poppy lab passes `poppyFlow` on its existing `<ConsoleViews>` (spread with its other props): `<ConsoleViews {...consoleProps} poppyFlow />`. This enables the You / Personal agent / Company API names and roles, Poppy's four-actor placements for the canonical browser–agent–idp–api cast, unique-known-operation reserved phone caption centres, its named compact routes, and phone reply/sign-in detours. Supplied-graph labels and sublabels always win; repeated operations and unknown routes retain measured placement. Before/reset/mode-empty graphs still show only the supplied topology, with no fabricated run evidence.
 
-At desktop widths the teaching intro uses a compact two-row grid: its title and four numbered steps on the left, summary and API guide on the right. On a phone the four explanations stay visible in two columns, without a disclosure click. The diagram initially uses **160px on desktop or 200px when first mounted at 1100px and below**; it remains resizable from 160–720px, with a visitor's saved size retained. Evidence initially uses 560px on desktop or 600px when first mounted on narrower layouts. Live breakpoint crossings preserve the current heights; saved sizes remain independent and the Chat workspace grows to fit a larger saved value. On narrow screens Chat comes before Preset prompts and secondary evidence, and reserves its composer rather than a tall empty transcript. The required prompt and Send must be wholly inside the initial viewport at **1600×1000 and 375×812, light and dark, before a run and after Reset**. Compact supplied graphs use 240px desktop and 170px compact column spacing, 60px compact row spacing, and actor text no smaller than 10px after fitting; the diagram's reserved overlay controls may not cover actors. Verify actual Chromium bounds, font sizes and screenshots, not merely stylesheet assertions. Other natural scrolling below the first viewport remains intact.
+At desktop widths the teaching intro keeps the title, summary, four numbered steps and API guide in that order; the four steps occupy one full-width row. On a phone the four explanations stay visible in two columns, without a disclosure click. The diagram initially uses **240px on desktop or 200px when first mounted at 1100px and below**, or 60px for an unconfigured empty/Reset row; supplied graphs and active runs remain resizable from 160–720px, with a visitor's saved size retained. Evidence initially uses 420px on desktop or 600px when first mounted on narrower layouts. Live breakpoint crossings preserve the current heights; saved sizes remain independent and the Chat workspace grows to fit a larger saved value. On narrow screens Chat comes before Preset prompts and secondary evidence, and reserves its composer rather than a tall empty transcript. Prompt/input/Send first-viewport containment is verified on the target desktop sizes, including 1440×900. **Resolved consumer-shell limitation:** an older CIMD build had a 425px page width in a 375px viewport and below-fold teaching controls; the integrated current bytes retain 375px document width and contain the teaching preset (bottom 733.71875px), Send (529.765625px) and input (527.765625px) at 375×812 in both themes. Compact supplied graphs use 240px desktop and 170px compact column spacing, 88px compact row spacing, and ordinary actor/subtitle text no smaller than 13px after fitting (10px is only the Poppy actor opt-in). The diagram's reserved overlay controls may not cover actors. Sequence uses its intrinsic SVG and horizontal scrolling on narrow panels; it does not claim full initial panel visibility. Verify actual Chromium bounds, font sizes and screenshots, not merely stylesheet assertions. Other natural scrolling below the first viewport remains intact.
 
 **Poppy PR #95 (head `53de9fd68056c7d1477768d44ea4563fa0965bee`) disposition:**
 
@@ -149,7 +152,7 @@ At desktop widths the teaching intro uses a compact two-row grid: its title and 
 | Phone Answer and Sign-in detours that clear the actors | Carried over behind `poppyFlow`; unchanged generic routes use the established corridors or measured avoidance. |
 | `EdgeLabels item.at` exact graph-space centres | Already canonical; no diagram-kit change needed. |
 | `FitOpen.fitView` passport-close fitting | Already canonical; no diagram-kit change needed. |
-| Diagram height 480px | Excluded: conflicts with this PR's no-scroll acceptance; desktop starts at 160px and narrower views at 200px, all resizable. |
+| Diagram height 480px | Excluded: conflicts with this PR's no-scroll acceptance; ordinary supplied graphs use 240px desktop/200px phone defaults with a 160px minimum and measured growth, all resizable. |
 | Semantic actor-anchor/presentation restyle | Excluded: unrelated to the compact-flow correction and not required by the activation API. |
 | `AgentColumn.jsx` listed in the upstream change set | Excluded: its diff contains no compact-flow correction; this PR does not change that file. |
 

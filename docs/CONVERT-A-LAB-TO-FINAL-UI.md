@@ -1,8 +1,10 @@
 # Convert a lab to the final UI standard: one app, or a sweep
 
-**Status:** agreed process (owner, 2026-11-30). **Owner:** curtismu7.
+**Status:** historical background; use the complete canonical handoff for new work. **Owner:** curtismu7.
 
-**Start pages for the building agent:** [build the components](NEW-UI-0-BUILD-COMPONENTS.md), then [one app](NEW-UI-1-ONE-APP.md) or [a sweep](NEW-UI-2-SWEEP.md). This runbook is the detail behind both. Where it says the component PRs are separate, or that nothing is built in single mode without the owner's words, the start page's instructions apply.
+> **Updated handoff ready:** start with `docs/HANDOFF-2026-12-12-complete-agent-app-ui.md`. This runbook predates the complete Console/Story/Diagram/evidence contract and is not an alternative start path. The old A2A-specific reusable migration and its halt are superseded. Preserve the useful inventory, collision-check, evidence and browser lessons below only as background; the complete handoff and current specifications govern implementation and acceptance.
+
+**Historical start pages (background only):** [build the components](NEW-UI-0-BUILD-COMPONENTS.md), then [one app](NEW-UI-1-ONE-APP.md) or [a sweep](NEW-UI-2-SWEEP.md). This runbook is the detail behind both. Where it says the component PRs are separate, or that nothing is built in single mode without the owner's words, the start page's instructions apply.
 
 Written for: an implementing agent (GLM 5.3, or any other) that does the conversion alone and **cannot ask the author questions**. Read sections 1 to 3 before you touch a lab. Everything you need is in this repo; where something is missing, section 5 says what to do, and section 3 says what to do when you would normally "ask".
 
@@ -24,7 +26,7 @@ If the owner's kickoff prompt tells you to read this file from `main` and it is 
 ## 2. Read first, in this order
 
 1. `docs/specs/2026-11-29-final-ui-standard.md`: the contract (§1 acceptance criteria and "Takes keep working", §2 tokens, §3 components including 3.8 Story and video, 3.9 picker headings and 3.10 class names, §4 the Flow view, §5 header, §6 and 6b rollout, §9 the Ping names glossary).
-2. `docs/final-ui-standard/`: the mock pack. `assets/final-ui.css` holds the normative values; the `after-*.html` pages show every component in light and dark (`after-story.html` shows the Story and video effects).
+2. `docs/complete-agent-ui-reference/README.md`: actual reference-mock images of the full Console/Details/Diagram/workflow/Talk content inventory, plus the explicit target exceptions. This is not per-lab acceptance. Then `docs/final-ui-standard/`: the earlier mock pack. `assets/final-ui.css` holds the normative values; the `after-*.html` pages show every component in light and dark (`after-story.html` shows the Story and video effects).
 3. `docs/final-ui-standard/BUILD-MAP.md`: for every component, whether it exists, what to reuse, what to build, and the binding owner decisions D1 to D7.
 4. `docs/AGENT-RUN-ADOPTION-GUIDE.md`: the agent-run tab (sections 2 to 15).
 5. `shared/story/ADDING-TO-A-LAB.md`, `shared/story/VIDEO-ROLLOUT.md` and `shared/story/tools/` (`walk.py`, `play.py`): Story mode and the video recorder.
@@ -177,6 +179,8 @@ Read the baseline from step 0 only to learn where to look: it reads `origin/main
 
 ### Step 10. Docs and registry
 - README, CLAUDE.md, `content-pack.json` (rebuilt, not hand-edited) and the shelf entry say the same thing the page does.
+- Inventory the shelf entry and existing tags as part of the release plan. Once the new UI is implemented, verified, independently accepted and authorized for release, follow criterion 32 of `docs/specs/2026-11-29-final-ui-standard.md`: retain all applicable existing tags and add the shelf tag id `new-ui`, displayed **New UI**. A documented, partial, blocked or unreviewed candidate does not get it.
+- The lab's `docs/shelf-entry.json` and the Demo Shelf's `data/demos.json` registration are separate changes. Prepare the former in the lab; update the latter and the shelf taxonomy in an isolated Demo Shelf worktree only with the owner's separate release authorization. Run the shelf registry/tag tests and inspect the resulting entry; do not change the shared proxy, container or running registry data without authorization.
 - Add or update the conversion record (section 8).
 
 ### Step 11. Verify
@@ -281,6 +285,7 @@ State at the end: <complete | NOT COMPLETE: parked items below>
 - [ ] 8 Airline default (AirGuard Airlines)                                       evidence:   (or N/A: reason)
 - [ ] 9 Take and e2e updated, rehearsal ok on my own Mock server                  evidence:   (or N/A: reason)
 - [ ] 10 README, CLAUDE.md, content-pack, shelf entry match                       evidence:
+- [ ] Shelf entry/tag inventory complete; New UI prepared only if eligible, published only with owner release approval   evidence:
 - [ ] 11 Tests, css, pins, ui-patterns and ui-standard results pasted
 - [ ] Browser: 1600 and 375, light and dark, empty and long name, screenshots read (or "visual check NOT DONE")
 - [ ] Independent review: PENDING (diff saved at <path>)
