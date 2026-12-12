@@ -1,6 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import ConsoleMock from "./ConsoleMock.jsx";
+import ConsoleMock, { INITIAL_GRAPH, initialGraph } from "./ConsoleMock.jsx";
+import { groupConsoleRoutes, graphWithRunHops } from "../agent-run/TopologyView.jsx";
+import { UC1_RUN } from "../evidence/fixtures.js";
 
 // A deterministic recording adapter at useRun's public boundary: the shared reveal controller's
 // timing is covered by its own tests. These cases exercise the complete ConsoleMock composer and
@@ -19,7 +21,7 @@ vi.mock("./useRun.js", async () => {
         return () => clearTimeout(timer);
       }, [run]);
       return {
-        hops: run.hops, shown, runKey: run.key, started: shown.length > 0,
+        hops: run.hops, shown, runKey: run.key, started: run.key > 0,
         running: run.hops.length > 0 && shown.length < run.hops.length,
         done: run.hops.length > 0 && shown.length === run.hops.length,
         held: false, selected, setSelected, last: shown.at(-1) || null,
@@ -41,7 +43,7 @@ describe("recorded Console request wiring", () => {
 
   test.each(["mock", "real"])("%s: one visible preset fill precedes each available send, including busy bursts, switching and remount", async (mode) => {
     vi.useFakeTimers();
-    const first = render(<ConsoleMock />);
+    const first = render(<ConsoleMock stress />);
     fireEvent.click(screen.getByTestId("beat-approve")); // this test covers composed requests, not the recorded approval
     if (mode === "real") fireEvent.click(screen.getByTestId("mode-real"));
     // A repeated press cannot manufacture a second pick or engine request.
@@ -88,7 +90,7 @@ describe("recorded Console request wiring", () => {
     fireEvent.click(screen.getByTestId("reset"));
     expect(sent()).toHaveLength(0);
     first.unmount();
-    render(<ConsoleMock />);
+    render(<ConsoleMock stress />);
     fireEvent.click(screen.getByTestId("beat-approve"));
     expect(sent()).toHaveLength(0);
     expect(screen.getByTestId("composer-input")).toHaveValue("");
@@ -100,7 +102,7 @@ describe("recorded Console request wiring", () => {
   });
 
   test("preset requests wait for the pending recorded approval", async () => {
-    render(<ConsoleMock />);
+    render(<ConsoleMock stress />);
     expect(preset()).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(preset());
     expect(sent()).toHaveLength(0);
@@ -113,7 +115,7 @@ describe("recorded Console request wiring", () => {
 
   test("editing a visible preset preserves the edited draft and cancels automatic Send", async () => {
     vi.useFakeTimers();
-    render(<ConsoleMock />);
+    render(<ConsoleMock stress />);
     fireEvent.click(screen.getByTestId("beat-approve"));
     fireEvent.click(preset());
     fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "Show Alex's edited balance request" } });
@@ -126,7 +128,7 @@ describe("recorded Console request wiring", () => {
 
   test.each(["Reset", "Show details", "unmount"])("%s cancels a visible preset before its automatic Send", async (action) => {
     vi.useFakeTimers();
-    const page = render(<ConsoleMock />);
+    const page = render(<ConsoleMock stress />);
     fireEvent.click(screen.getByTestId("beat-approve"));
     fireEvent.click(preset());
     expect(screen.getByTestId("composer-input")).toHaveValue("Show Alex's account balance");
@@ -147,7 +149,7 @@ describe("recorded Console request wiring", () => {
   });
 
   test.each(["approve", "deny"])("a recorded %s releases the hold, keeps its receipt and restores Send", async (decision) => {
-    render(<ConsoleMock />);
+    render(<ConsoleMock stress />);
     fireEvent.click(screen.getByTestId(`beat-${decision}`));
     expect(screen.getByTestId("mock-beat-receipt")).toHaveTextContent(decision === "deny" ? "denied" : "approved");
     expect(screen.queryByTestId("beat")).toBeNull();
@@ -165,20 +167,76 @@ describe("recorded Console request wiring", () => {
     expect(preset()).not.toHaveAttribute("aria-disabled", "true");
   });
 
-  test("Chapter controls use the supported panel without dispatching a chat turn", () => {
+  test("the presenter starts with a connected six-actor diagram and no fabricated run", async () => {
     render(<ConsoleMock />);
-    fireEvent.click(screen.getByTestId("chapter-next"));
-    expect(screen.getByTestId("chapter-receipt")).toHaveTextContent("Next selected chapter 7.");
-    fireEvent.click(screen.getByTestId("chapter-previous"));
-    expect(screen.getByTestId("chapter-receipt")).toHaveTextContent("Previous selected chapter 6.");
-    expect(sent()).toHaveLength(0);
-    expect(screen.getByTestId("composer-send")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /: show details$/ })).toHaveLength(6);
+    expect(screen.getByTestId("console-diagram-canvas")).not.toHaveAttribute("data-compact-idle");
+    expect(INITIAL_GRAPH.edges.map((edge) => [edge.source, edge.target])).toEqual(groupConsoleRoutes(UC1_RUN).map(({ h }) => [h.from, h.to]));
+    expect(graphWithRunHops(INITIAL_GRAPH, []).edges.every((edge) => edge.pending)).toBe(true);
+    expect(document.querySelectorAll(".tp-edge--now, .tp-edge--deny")).toHaveLength(0);
+    // The supplied graph's measured route bounds are 260px, not the unconfigured 240px default.
+    expect(screen.getByTestId("console-diagram-canvas")).toHaveStyle({ height: "260px" });
+    expect(screen.queryByTestId("console-progress-status")).toBeNull();
+    expect(screen.queryByTestId("console-refusal")).toBeNull();
+    expect(screen.getByTestId("tokens-empty")).toHaveTextContent("No token has been carried yet");
+    expect(screen.getByText("No trace entries yet. The run’s own requests and responses appear here.")).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-testid^="dk-label-"][data-state="complete"]')).toHaveLength(0);
+  });
+
+  test("a started run keeps the supplied actors while its first evidence entry is pending", async () => {
+    vi.useFakeTimers();
+    render(<ConsoleMock />);
+    expect(screen.getAllByRole("button", { name: /: show details$/ })).toHaveLength(6);
+    fireEvent.click(preset());
+    await act(() => { vi.advanceTimersByTime(600); });
+    expect(sent()).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /: show details$/ })).toHaveLength(6);
+    expect(screen.getByTestId("console-diagram-canvas")).not.toHaveAttribute("data-compact-idle");
+    expect(screen.getByTestId("console-progress-status")).toHaveTextContent("Step 1 of 7");
+    await act(() => { vi.advanceTimersByTime(50); });
+    expect(screen.getByTestId("console-progress-status")).toHaveTextContent("Run complete");
+    expect(screen.getAllByRole("button", { name: /: show details$/ })).toHaveLength(6);
+  });
+
+  test("the phone's supplied long route keeps its operation on a bounded outward corridor", () => {
+    const route = initialGraph(true).edges.find((edge) => edge.id === "h7");
+    // Desktop's 68px detour is preserved by INITIAL_GRAPH; b→l/sag 68 on the
+    // phone crossed the MCP actor and painted beyond the entire actor grid.
+    expect(route).toEqual({ id: "h7", source: "gateway", target: "mcp", sourceHandle: "s-t", targetHandle: "t-t", sag: 28 });
+    expect(initialGraph().edges.find((edge) => edge.id === "h7")?.sag).toBe(68);
+  });
+
+  test("the presenter starts with six supported prompts and no artificial stress fixtures", async () => {
+    render(<ConsoleMock />);
+    const expected = [
+      ["Permitted requests", ["bal", "delegation", "least-privilege"]],
+      ["Refusals and controls", ["deny", "scope-refusal", "no-tool"]],
+    ];
+    for (const [category, ids] of expected) {
+      fireEvent.change(screen.getByLabelText("Category"), { target: { value: category } });
+      expect(ids.map((id) => screen.getByTestId(`console-prompt-${id}`))).toHaveLength(3);
+    }
+    expect(screen.queryByText("Chapter-control fixture")).toBeNull();
+    expect(screen.queryByText(/Earlier question/)).toBeNull();
+    expect(screen.queryByTestId("beat")).toBeNull();
+    fireEvent.click(screen.getByTestId("console-prompt-no-tool"));
+    await waitFor(() => expect(screen.getByText("Show that a refused request never reaches the banking tool", { selector: ".turn__said" })).toBeInTheDocument());
+  });
+
+  test("the scope-refusal preset describes the balance read in its recorded transcript", async () => {
+    render(<ConsoleMock />);
+    fireEvent.change(screen.getByLabelText("Category"), { target: { value: "Refusals and controls" } });
+    expect(screen.getByTestId("console-prompt-deny")).toHaveTextContent("Try a balance read that the token's scope refuses");
+    fireEvent.click(screen.getByTestId("console-prompt-deny"));
+    await waitFor(() => expect(screen.getByText("The gateway refused this balance read. Nothing reached the banking tool.")).toBeInTheDocument());
+    expect(screen.getByTestId("console-trace-5")).toHaveTextContent("Gateway");
+    expect(screen.queryByText(/refused this transfer/)).toBeNull();
   });
 
   test("the recorded later arrival supplies an agent-only turn through the real composer", () => {
-    render(<ConsoleMock />);
+    render(<ConsoleMock stress />);
     fireEvent.click(screen.getByTestId("beat-approve"));
-    expect(screen.getAllByText(/Recorded answer 1\./)).toHaveLength(1);
+    expect(screen.queryByText(/Earlier question/)).toBeNull();
     fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "A " } });
     fireEvent.click(screen.getByTestId("composer-send"));
     fireEvent.change(screen.getByTestId("composer-input"), { target: { value: "Simulate a later reply" } });

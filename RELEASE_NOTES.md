@@ -20,6 +20,12 @@ whenever you bump VERSION; never edit an old entry.
 
 <!-- SHELF RELEASES BELOW — newest first, one "## version" heading per release -->
 
+## 3.41 (2026-12-11)
+
+**New labs**
+
+- ping-claude-code-LAB (D159): approve a device, exercise cached/refreshed synthetic tokens with the actual pinned Go helper, inspect refusals and the simulated AI gateway / Bedrock-shaped response boundary. Claude Code, live IdP, Privilege, AWS and Bedrock are not executed. Real is limited to typed fixtures and a production adapter remains UNVERIFIED. Canonical numbered diagram captions / final-UI conversion remain blocked. Proxy: `/ping-claude-code/`.
+
 ## 3.39 (2026-12-10)
 
 **New labs**
