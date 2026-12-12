@@ -1,0 +1,29 @@
+{
+  "floors": {
+    "agent-run": "d4931250",
+    "evidence": "d4931250",
+    "hop-detail": "d4931250",
+    "recordings": "d4931250",
+    "brand": "1f764b44"
+  },
+  "parked": ["story"],
+  "protected": [
+    "\\bairguard-[a-z][a-z0-9-]*",
+    "\\bairguard-LAB\\b",
+    "\\bmeridian-air-LAB\\b",
+    "Meridian Air LAB (?:Sign-in|Agent)",
+    "\\blab-meridian-llm-[a-z0-9-]+"
+  ],
+  "retiredExtra": ["\\bAG ?\\d{2,4}\\b"],
+  "historyPaths": ["**/CHANGELOG.md", "docs/specs/**", "docs/HANDOFF-*", "video/SCRIPT.md", "releases/**"],
+  "allowDeps": {
+    "elkjs": "0.12.2",
+    "motion": "14.14.0",
+    "@xyflow/react": "^12.12"
+  },
+  "ownerEmails": [
+    "curtismu7@users.noreply.github.com",
+    "cmuir@pingidentity.com",
+    "curtis@coachcurtis.org"
+  ]
+}
