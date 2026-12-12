@@ -4,18 +4,20 @@
 
 This replaces every earlier layout statement, including "Agent + Evidence only" (a misreading, #1181), Agent + Decision (#1172) and the consumer view.
 
+> **Updated handoff ready (owner, 2026-12-12).** Use `docs/HANDOFF-2026-12-12-complete-agent-app-ui.md` from `AI-DEMO-Standalone` `main`. It supersedes the old A2A-specific reusable migration and the earlier halt. Per-lab Tier 2 spec, tests, production-browser evidence, independent exact-diff review and explicit publication/merge/deployment authorization still apply. Never use the retained historical Agent-run/Consumer/fixed-dialog examples as an alternative migration path.
+
 ## The two UIs
 
 | UI | When | What |
 |---|---|---|
-| **Console** | the first thing every user sees | Request-flow diagram on top; below it Preset prompts, Chat (Send, Step), Agent activity, Active tokens |
+| **Console** | the first thing every user sees | Request-flow diagram on top; below it Preset prompts, Chat (multiline composer, Send), Agent activity, Active tokens or the app's accurate returned-record heading |
 | **Agent + Evidence** | **Show details** | `AgentColumn` left, `EvidenceColumn` right with all five views (Sequence, Movie reel, Topology, Tokens, Flow) and the Decision |
 
-One agent, conversation and run across both: switching never re-runs or loses it.
+One agent, conversation and run across both: switching never re-runs or loses it. The same mounted controller also serves the app's Story and full Diagram destinations; navigation, inspection, information and resizing never submit a run.
 
 ## Console
 
-- Look and behaviour reference: `docs/console-view-mock/index.html` (open in a browser; `?run=bob`). It is based on the AI Gateway demo the owner chose, as built in Poppy and A2A.
+- Look and behaviour reference: `docs/console-view-mock/index.html` (open in a browser; `?run=bob`). It is based on the AI Gateway demo the owner chose, as built in Poppy and A2A. Actual complete-agent mock screenshots are indexed at `docs/complete-agent-ui-reference/README.md`; read their target exceptions. These references never substitute for current production-app acceptance.
 - Title, then the one-line explanation **directly under it, above the four numbered steps**, then the steps, then a collapsed "Understand the APIs" with `.example` hosts (owner, 2026-12-09).
 - A preset fills the visible, focused prompt box with its exact text, waits the standard 600 ms fill interval, then uses the existing composer Send once (owner, 2026-12-08: "We want filled in prompt field and auto submit"; corrected 2026-12-09: "it is not filling in the prompt like a user would type it, and then autosubmitting"). Selected and used presets use the owner-approved blue highlight: the light-blue/lavender `--selected-prompt-bg`, stronger `--selected-prompt-border` with a 4px left indicator, bold type and existing dark selection/focus cues. Used presets also display **↻ Run again** outside their accessible name and remain rerunnable. This is the explicit exception to the generic neutral tab/toggle selection, not a red action or denial. Busy selections retain the style. Contract: `docs/specs/2026-12-10-selected-preset-highlight.md`; the kit owns the aliases in `console.css`, so re-vendor the kit without changing the global palette version. Typing your own prompt still needs Send; editing a filled preset cancels its automatic Send.
 - **Default diagram before the first run** (owner, 2026-12-08: "We have to have a default Diagram so we do not show large blank space on demos"). On load, after Start over and after a mode change, the diagram area draws the lab's own actors and the path between them, never an empty box or a line of text alone. It is visibly "not run yet": no verdicts, tokens, hop numbers or lit edges, and the run's reported steps replace or light it. Chat and presets stay on screen without scrolling at 1600×1000. The same applies to any large diagram area in a demo.
@@ -26,14 +28,25 @@ One agent, conversation and run across both: switching never re-runs or loses it
   - The diagram is on screen from load and lights up step by step during a run, not only after it finishes.
   - **Boxes, line labels and the steps toggle** (owner, 2026-12-10: "this is the new standard for all console Diagrams"): white actor boxes with lane-coloured borders, a short what-happens label on every line with room around it, and a "Show steps and API calls" toggle (off by default) for one compact row of step chips with their API calls. Contract: `docs/specs/2026-12-10-console-diagram-standard.md`.
   - **Presenter guidance** (owner, 2026-12-10, "all 3"): each preset shows a title (`C1 · feature`) and a Shows line above its prompt; a Talk track toggle in the header shows the say-lines for the preset picked; the run's result card (outcome word, feature, reason) appears on the Console under the diagram header. Contract: `docs/specs/2026-12-10-console-presenter-guidance.md`.
-- Only hops, tokens and refusals the run reported. Tokens a lab does not have are stated, never faked.
+- Only hops, tokens and refusals the run reported. Tokens a lab does not have are stated, never faked. Every app supplies a truthful returned-record/token meaning from its own domain rather than copying A2A claim names or creating an issuer/token chain.
 - Active tokens use the shared token viewer (`TokensView` / `RawToken` from `shared/agent-run`), the same one Details uses (owner, 2026-12-08: "use standard standalone Token viewer"). A lab never ships its own token viewer.
-- Activity rows have separate Request and Response disclosures and a pop-out. Columns and diagram resize; activity and tokens collapse; stacked at narrow widths. Start over in the header.
+- Activity rows have separate Request and Response disclosures and a pop-out. A concise app-specific technical explanation belongs only to the expanded returned hop that supplies its facts: a two-state transition has **Before / After** from that hop alone; a refusal, one-state response or absent request says so. Other hops do not inherit it and it does not duplicate a token-role summary. Complete exact, safely redacted request/response objects retain missing-versus-`null`, errors and refusal meaning.
+- Columns and diagram resize; activity and tokens collapse; stacked at narrow widths. Start over in the header.
 - The agent dock never sets `overflow` or a fixed `max-height` on `.agentcol__dock`: that hides the "Jump to latest" pill (fixed in #1143). Tall content scrolls inside the beat or panel.
 - Colours: `2026-12-07-console-first-standard.md` section 2a. Light and dark.
 - Real mode is mandatory and stub-tested.
 
 Owner check, 2026-12-08: the title and one-line explanation, the four steps, the API guide, separate Request and Response, and collapsible, resizable activity and token panels are all required; a Console that lacks one is not done. A Console without a default diagram is not done either. Nor is one whose prompt box and Send need scrolling on first load or after Reset.
+
+## Complete Console, Story, Diagram and evidence features (owner, 2026-12-12)
+
+`docs/specs/2026-12-12-complete-console-evidence-standard.md` is the complete binding contract. Every agent app implements all its surfaces, not an A2A-feature subset:
+
+- Grouped presets retain a separate **i** that explains without submitting. The native multiline textarea uses light-grey `--surface-2` and `--text`; responses use a light tint of `--lane-agent` over `--surface`, with deliberate readable dark-theme values. Enter submits once; Shift+Enter inserts a newline. A small Step beside Send is obsolete; reveal/step controls are separate and never dispatch another operation.
+- Shared Story consumes the app's prompt data and current run, follows the existing hold/Play contract, and restores the actual rendered entry destination on Exit.
+- The full Diagram reuses only returned hops matched by graph source/target and returned-hop identity. Equivalent re-renders retain evidence selection; a new run invalidates it. A reference-only box opens no evidence dialog and states exactly **No returned calls for this box in the current run.** Every prompt in its **Prompt to simulate** catalog runs exactly once through the same mounted controller while staying on Diagram; **Simulate** walks arrows only.
+- Console, Details, Story, Diagram, Activity, Tokens and Talk share one run controller. Actor/request filters, All requests and selected evidence retain exact complete records through shared components and floating/pop-out dialogs, including title-bar Close. No navigation, informational action, view change or resize creates a run.
+- All returned-record explanations preserve application-specific truth. No fabricated comparison, token, issuer call, dispatch, product log or Real compatibility. Static-only tools with no agent/run do not grow a simulated chat.
 
 ### First-viewport standard
 

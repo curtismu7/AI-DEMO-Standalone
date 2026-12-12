@@ -4176,7 +4176,8 @@ const canonicalCopy = existsSync(join(canonicalRoot, "ConsoleViews.jsx"))
   expect(mock).toContain("flowControls={liveControl}");
   expect(mock).not.toContain("verdict: \"held\"");
   const readme = readFileSync(source("README.md"), "utf8");
-  expect(readme).toContain('import ConsoleViews, { nextConsoleStep } from "./agent-run/ConsoleViews.jsx"');
+  expect(readme).toContain('import ConsoleViews from "./agent-run/ConsoleViews.jsx"');
+  expect(readme).toContain('do not use `nextConsoleStep` or `composer.step` in a converted agent');
   expect(readme).toContain("waits the standard 600 ms fill interval and calls `requestSubmit()` once");
   expect(readme).not.toContain("onFill={setDraft} onAsk={ask}");
   expect(readme).not.toContain("then calls `onAsk(text)` at once");

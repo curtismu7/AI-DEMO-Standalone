@@ -1,10 +1,8 @@
 # agent-run: the standard agent-run page, as components
 
-**How to adopt it in a lab: `docs/AGENT-RUN-ADOPTION-GUIDE.md`** (steps, engine contract, code examples, tests, checklist).
+**How to adopt it in a lab: `docs/HANDOFF-2026-12-12-complete-agent-app-ui.md`** (current self-contained procedure), with `docs/AGENT-RUN-ADOPTION-GUIDE.md` for the actual component API and truthful missing-capability stop conditions.
 
-The page every standalone `-LAB` with a run engine uses: an agent column (left) and an evidence column (right) in the Ping shell.
-Owner decisions 2026-11-28: **"Agent run" is the first and default tab**; the lab's existing tabs stay after it, unchanged;
-the evidence column has five views by default since criterion 26 (2026-12-06): Sequence, Movie reel, Topology, Tokens and Flow, with Sequence still the default view. Spec and decisions: `docs/ui-audit-2026-11-27/UI-STANDARD.md` and criterion 26 of `docs/specs/2026-11-29-final-ui-standard.md`.
+Every standalone `-LAB` with an agent opens on the four-column shared **Console**; Show details keeps one agent beside one evidence column. The evidence column has five views: Sequence, Movie reel, Topology, Tokens and Flow, in that order. Console, Story and full Diagram share one run controller. The retained historical Agent-run/Consumer/chip APIs below are background only, not a route to restore those layouts. Contracts: `docs/specs/2026-12-08-console-then-details.md`, `docs/specs/2026-12-12-complete-console-evidence-standard.md` and `docs/specs/2026-11-29-final-ui-standard.md`.
 
 ## Startup greeting
 
@@ -56,7 +54,7 @@ Never edit a lab's copy: change it here, regenerate the whole package manifest w
 10. **An accessible disabled Send / Run** (give the Run button a `disabledReason`; two columns on one page pass different `composer.inputId`s): `aria-disabled` plus `aria-describedby` giving the reason ("Type a message to send.", "The agent is working...", `composer.disabledReason`); it stays focusable. The Run button no longer uses native `disabled`; `aria-disabled` buttons get the same inactive look (`agent-run.css`).
 
 ## One interface everywhere (owner 2026-11-28)
-Going from one agent demo to another, the agent interface is the same: same columns, same chips, same composer, same four views, same colours. A lab supplies data and its own panels through the slots; it does not restyle or rebuild the page. A fleet check enforces it (rule AR1 in `scripts/check-ui-patterns.mjs`, planned): a lab with an agent-run view vendors `agent-run/` with a matching pin and defines no `.agentcol` / `.evcol` rules of its own.
+Going from one agent demo to another, the agent interface is the same: the four-column Console, grouped prompt picker, shared three-row composer, the same five Details views and the same semantic colours. A lab supplies data and its own panels through the slots; it does not restyle or rebuild the page. A fleet check enforces it (rule AR1 in `scripts/check-ui-patterns.mjs`, planned): a lab with an agent-run view vendors `agent-run/` with a matching pin and defines no `.agentcol` / `.evcol` rules of its own. Legacy chips and four-view APIs below are retained component history, not the converted-lab contract.
 
 ## Needs from the canonical `shared/evidence`
 `SequenceView` `castHops` and `actorStrip={false}` (added with this folder). A lab re-vendors `evidence/` first.
@@ -88,23 +86,21 @@ Going from one agent demo to another, the agent interface is the same: same colu
 
 `ConsoleViews` opens the four-panel Console first: request-flow diagram, Preset prompts, the lab's Chat, Agent activity and Active tokens. **Show details** opens the unchanged `AgentColumn` + `EvidenceColumn` UI, including all five evidence views and its Decision. `AgentSlot.jsx` and one persistent host preserve the same mounted agent, conversation, draft and run; this is a separate two-destination shell, not a new routing mode in `ConsumerViews`.
 
-Re-vendor `agent-run/` (with `checkPin.mjs` also copied to `scripts/agent-run-checkPin.mjs`), `evidence/` and `top-menu/`, apply each manifest's re-pin command, and copy `web/public/branding/ping-identity.svg` from the mock harness. Keep `shared/story` beside `agent-run` only when the lab already uses `ConsumerViews`; Console itself does not import Story or the consumer routing.
+Re-vendor `agent-run/` (with `checkPin.mjs` also copied to `scripts/agent-run-checkPin.mjs`), `evidence/` and `top-menu/`, apply each manifest's re-pin command, and copy `web/public/branding/ping-identity.svg` from the mock harness. When the lab offers auto Story, also keep the matching `shared/story` beside `agent-run` and wire the `story` data interface documented in `ConsoleViews.jsx`; Console itself does not import that package or the consumer routing.
 
 ```jsx
-import ConsoleViews, { nextConsoleStep } from "./agent-run/ConsoleViews.jsx";
+import ConsoleViews from "./agent-run/ConsoleViews.jsx";
 import AgentColumn from "./agent-run/AgentColumn.jsx";
 import EvidenceColumn from "./agent-run/EvidenceColumn.jsx";
 
 const live = useRevealedHops({ hops, runKey });
-const ask = (text) => send(text); // the lab's existing Mock or Real engine
 const agent = <AgentColumn agent={agentInfo} turns={turns} live={live}
-  composer={{ kind: "chat", value: draft, onChange: setDraft,
-    onSubmit: () => ask(draft), running: busy, history,
-    step: {
-      disabled: !nextConsoleStep({ hops, live }),
-      onStep: () => live.stepForward(),
-      title: "Reveal one entry from the current run; sends nothing",
-    } }} />;
+  picker={{ heading: "All prompts", label: "All prompts", fillInput: true, groups: promptGroups }}
+  composer={{ kind: "chat", multiLine: true, value: draft, onChange: setDraft,
+    onSubmit: () => send(draft), running: busy, history,
+    maxLength: 400, placeholder: appSpecificPlaceholder,
+    // Reveal belongs in Activity/Flow, never a Step beside Send.
+  }} />;
 return <ConsoleViews labId={LAB_ID} busy={busy}
   prompts={prompts} usedPrompts={history}
   agent={agent} /* the mounted composer owns preset visible-fill, timing and Send */
@@ -115,7 +111,10 @@ return <ConsoleViews labId={LAB_ID} busy={busy}
      defers prepared evidence; error names a failed evidence request and retry re-requests it. */
   layoutProps={{ labId: LAB_ID, onStartOver, denyHeld, heldAt,
     evidence: <EvidenceColumn hops={hops} shown={live.shown} flowControls={live}
-      selected={selected} onSelect={setSelected} JsonView={Json} /* all five views, Decision */ /> }}
+      started={runStarted} selected={selected} onSelect={setSelected}
+      onCloseDetail={() => setSelected(null)} runKey={runKey}
+      decision={decision} working={busy}
+      JsonView={Json} /* all five views, Decision */ /> }}
   details={(slot) => <>{/* existing page tabs / panels */}{slot}</>}
   overlays={overlays}
   intro={{ title, summary, steps: fourSteps, apis }} />; // lab teaching; neutral defaults fill missing pieces
@@ -126,7 +125,9 @@ return <ConsoleViews labId={LAB_ID} busy={busy}
 
 A controlled Chat's `composer.onSubmit()` receives no argument, so wire it to `() => ask(draft)` as above. Every submission invokes that existing engine once, whether the visitor typed or chose a Console preset; do not add a separate preset engine or dedupe a second dispatch. Keep `busy` true from dispatch until the run is ready for another request. Mock and recorded-Real harnesses exercise visible preset fill, one Send after 600 ms, busy presses, typed Send, a view switch, refill/Send and remount.
 
-`nextConsoleStep({ hops, live })` from `ConsoleViews.jsx` gates Step to a paused existing run with another ordinary entry to reveal (not a trailing skipped entry); the shared Step control suppresses its callback while disabled. Do not add a separate reveal controller or a second Step button: `composer.step` renders Step beside Send. The optional details element form is `<main><AgentSlot /></main>`, not a second `AgentRunLayout`; `details` must not own a layout. `shellBar.extra` may supply `{ node, sheet }` (or a node), and remains ahead of the two destination controls. `shellBar.onReset` owns Start over in the Console header, as in the existing shell. `run` and `composer` are the same objects for both destinations: do not clear or reconstruct state on a view change.
+**Retired required-path API:** do not use `nextConsoleStep` or `composer.step` in a converted agent; that API draws Step beside Send. Reveal controls belong in Activity/Flow and never send. The current multiline composer and complete handoff govern. The optional details element form is `<main><AgentSlot /></main>`, not a second `AgentRunLayout`; `details` must not own a layout. `shellBar.extra` may supply `{ node, sheet }` (or a node), and remains ahead of the two destination controls. `shellBar.onReset` owns Start over in the Console header, as in the existing shell. `run` and `composer` are the same objects for both destinations: do not clear or reconstruct state on a view change.
+
+`ConsoleViews` currently renders plain prompt buttons with only `id`, `text`, `category`; prompt `info`/`shows`/`talk` fields are app data, not rendered props. It hard-codes Token chain/Active Tokens and supports `emptyTokens` only for the empty body; it has no returned-record title/body slot, no dedicated prompt-information slot and no result-card slot. Do not pretend those features come from existing props. Obtain reviewed canonical support or stop `BLOCKED: kit`; do not patch supplier bytes or merely hide content with CSS.
 
 **Preset behavior (owner correction 2026-12-09):** `ConsoleViews` publishes the requested text through `AgentPresetContext` to the mounted `AgentColumn`. Its real composer replaces any earlier draft with the exact text, focuses the visible field, waits the standard 600 ms fill interval and calls `requestSubmit()` once. There is no `onFill` / `onAsk` preset API and no direct engine bypass: typed Send and preset Send use the same lab-controlled `composer.onSubmit`. Used presets stay highlighted and can run again after the current request. Editing the filled text cancels automatic Send without erasing the edit. Reset, unmount, Show details or a busy update cancels a pending request; busy/held presses and repeated pending presses dispatch nothing. `AgentHoldContext` publishes an outstanding run-evidence approval into the mounted composer: a new hold cancels the pending preset and blocks ordinary Send without erasing the draft or disguising send-busy as an approval; clearing it does not re-arm. Failed requests keep their failed draft; Retry restores it for editing, never resends. A supplied graph retains its actor identities and descriptions, but if its edges cannot carry every recorded hop, all route evidence is derived from the hops (with evidence-step numbers); an empty run retains the neutral supplied graph. See `docs/specs/2026-12-08-console-then-details.md` and `docs/specs/2026-12-09-console-diagram-lane-colors.md`.
 
