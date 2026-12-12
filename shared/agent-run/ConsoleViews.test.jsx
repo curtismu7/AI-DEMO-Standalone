@@ -91,11 +91,11 @@ const prompts = [
   { id: "refused", text: "Try the refusal", category: "Stopping cases", outcome: "DENY" },
 ];
 const Json = ({ value, label }) => <pre aria-label={label}>{JSON.stringify(value)}</pre>;
-function MountedComposer({ onAsk, running = false, fillOnly = false, pickerRef = null }) {
+function MountedComposer({ onAsk, running = false, fillOnly = false, picker, pickerRef = null }) {
   const [draft, setDraft] = useState("");
   const latest = useRef(draft);
   latest.current = draft;
-  return <AgentColumn agent={{ name: "Preset agent" }} composer={{ kind: "chat", running, value: draft, pickerRef, preset: { fillOnly }, onChange: setDraft, onSubmit: () => { onAsk(latest.current); setDraft(""); } }} />;
+  return <AgentColumn agent={{ name: "Preset agent" }} picker={picker} composer={{ kind: "chat", running, value: draft, pickerRef, preset: { fillOnly }, onChange: setDraft, onSubmit: () => { onAsk(latest.current); setDraft(""); } }} />;
 }
 function Agent({ turns, surface = "" }) {
   // The real AgentColumn is tested elsewhere. This stable sentinel proves ConsoleViews never moves it between React trees.
@@ -3340,6 +3340,105 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(dispatch).toHaveBeenCalledTimes(4); // not a blank or stale-DOM second send
   });
 
+  test("Escape cancels a typing Console preset and preserves its partial controlled draft", () => {
+    vi.useFakeTimers();
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} });
+    const dispatch = vi.fn();
+    function Host() {
+      const [draft, setDraft] = useState("");
+      return <ConsoleViews labId="/cancel-typing-preset/" prompts={prompts} run={fixtureRun()}
+        agent={<AgentColumn agent={{ name: "Peer" }} composer={{ kind: "chat", value: draft, onChange: setDraft, onSubmit: () => { dispatch(draft); setDraft(""); } }} />} />;
+    }
+    try {
+      render(<Host />);
+      fireEvent.click(screen.getByTestId("console-prompt-order"));
+      act(() => { vi.advanceTimersByTime(50); });
+      const input = screen.getByRole("textbox");
+      const partial = input.value;
+      expect(partial.length).toBeGreaterThan(0);
+      expect(partial.length).toBeLessThan(prompts[0].text.length);
+      fireEvent.keyDown(input, { key: "Escape" });
+      expect(input).toHaveValue(partial);
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(input).toHaveValue(partial);
+      expect(dispatch).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
+  test("a pointer press during the Console preset hold preserves the completed draft", () => {
+    vi.useFakeTimers();
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} });
+    const dispatch = vi.fn();
+    function Host() {
+      const [draft, setDraft] = useState("");
+      return <ConsoleViews labId="/cancel-held-preset/" prompts={prompts} run={fixtureRun()}
+        agent={<AgentColumn agent={{ name: "Peer" }} composer={{ kind: "chat", value: draft, onChange: setDraft, onSubmit: () => { dispatch(draft); setDraft(""); } }} />} />;
+    }
+    try {
+      render(<Host />);
+      fireEvent.click(screen.getByTestId("console-prompt-order"));
+      act(() => { vi.advanceTimersByTime(1300); });
+      const input = screen.getByRole("textbox");
+      expect(input).toHaveValue(prompts[0].text);
+      expect(dispatch).not.toHaveBeenCalled();
+      fireEvent.pointerDown(screen.getByRole("button", { name: "Show details" }));
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(input).toHaveValue(prompts[0].text);
+      expect(dispatch).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
+  test("a chooser replaces a pending Console preset and sends only the replacement", async () => {
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} });
+    try {
+      const asked = vi.fn();
+      fixture({ agent: <MountedComposer onAsk={asked} picker={{ label: "Other prompts", fillInput: true, groups: [{ label: "Other prompts", items: [{ id: "replacement", text: "Chooser replacement" }] }] }} /> });
+      fireEvent.click(screen.getByTestId("console-prompt-order"));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      fireEvent.change(screen.getByLabelText("Other prompts"), { target: { value: "replacement" } });
+      await waitFor(() => expect(screen.getByRole("textbox")).toHaveValue("Chooser replacement"));
+      await waitFor(() => expect(asked).toHaveBeenCalledExactlyOnceWith("Chooser replacement"));
+    } finally { window.matchMedia = before; }
+  });
+
+  test("a repeated identical Console preset auto-sends after a view-switch interruption", async () => {
+    const dispatch = vi.fn();
+    function Host() {
+      const [draft, setDraft] = useState("");
+      return <ConsoleViews labId="/repeat-preset/" prompts={prompts} run={fixtureRun()}
+        agent={<AgentColumn agent={{ name: "Peer" }} composer={{ kind: "chat", value: draft, onChange: setDraft, onSubmit: () => { dispatch(draft); setDraft(""); } }} />} />;
+    }
+    render(<Host />);
+    const fillPreset = () => fireEvent.click(screen.getByTestId("console-prompt-order"));
+    fillPreset();
+    await waitFor(() => expect(dispatch).toHaveBeenCalledExactlyOnceWith(prompts[0].text));
+    fireEvent.click(screen.getByRole("button", { name: "Show details" }));
+    fireEvent.click(screen.getByRole("button", { name: "Console view" }));
+    fillPreset();
+    expect(screen.getByRole("textbox")).toHaveValue(prompts[0].text);
+    await waitFor(() => expect(dispatch).toHaveBeenCalledTimes(2));
+    expect(dispatch).toHaveBeenLastCalledWith(prompts[0].text);
+  });
+
+  test("a second identical Console preset auto-sends after its hold is cancelled without changing the draft", async () => {
+    const dispatch = vi.fn();
+    function Host() {
+      const [draft, setDraft] = useState("");
+      return <ConsoleViews labId="/repeat-held-preset/" prompts={prompts} run={fixtureRun()}
+        agent={<AgentColumn agent={{ name: "Peer" }} composer={{ kind: "chat", value: draft, onChange: setDraft, onSubmit: () => { dispatch(draft); setDraft(""); } }} />} />;
+    }
+    render(<Host />);
+    fireEvent.click(screen.getByTestId("console-prompt-order"));
+    expect(screen.getByRole("textbox")).toHaveValue(prompts[0].text);
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Escape" });
+    fireEvent.click(screen.getByTestId("console-prompt-order"));
+    expect(screen.getByRole("textbox")).toHaveValue(prompts[0].text);
+    await waitFor(() => expect(dispatch).toHaveBeenCalledExactlyOnceWith(prompts[0].text));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(dispatch).toHaveBeenCalledOnce();
+  });
+
   test("a Console preset auto-sends after a fill-only picker selection", async () => {
     const dispatch = vi.fn();
     function Host() {
@@ -3813,6 +3912,33 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     expect(asked).not.toHaveBeenCalled();
     await waitFor(() => expect(asked).toHaveBeenCalledExactlyOnceWith(prompts[0].text));
     expect(started).toHaveBeenCalledOnce();
+  });
+
+
+  test("cancelling a filled retained preset during Reset preserves its draft without refilling or sending", async () => {
+    const asked = vi.fn();
+    let release;
+    const started = vi.fn(() => new Promise((resolve) => { release = resolve; }));
+    function Host() {
+      const [draft, setDraft] = useState("unsent");
+      return <ConsoleViews labId="/preset-cancelled-during-reset/" prompts={prompts}
+        layoutProps={{ onStartOver: () => started().then(() => { setDraft(""); }) }}
+        run={fixtureRun()}
+        agent={<AgentColumn agent={{ name: "Agent" }}
+          composer={{ kind: "chat", value: draft, onChange: setDraft, onSubmit: () => asked(draft) }} />} />;
+    }
+    render(<Host />);
+    fireEvent.click(screen.getByTestId("reset"));
+    expect(started).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByTestId("console-prompt-order"));
+    await waitFor(() => expect(screen.getByTestId("composer-input")).toHaveValue(prompts[0].text));
+    fireEvent.keyDown(screen.getByTestId("composer-input"), { key: "Escape" });
+    await act(async () => { release(true); });
+    await waitFor(() => expect(started).toHaveBeenCalledOnce());
+    expect(screen.getByTestId("composer-input")).toHaveValue(prompts[0].text);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 700)));
+    expect(asked).not.toHaveBeenCalled();
+    expect(screen.getByTestId("composer-input")).toHaveValue(prompts[0].text);
   });
 
 
