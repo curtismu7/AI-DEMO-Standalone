@@ -299,6 +299,33 @@ describe("EdgeLabels", () => {
     expect(label("e0").className).toContain("dk-label--click");
     fireEvent.click(label("e1")); expect(onSelect).toHaveBeenCalledTimes(1); expect(onSelect.mock.calls[0][0].id).toBe("e1");
   });
+  it("lets keyboard visitors focus a revealed caption and select its arrow with Enter or Space", () => {
+    const onSelect = vi.fn();
+    mount({ onSelect });
+    expect(label("e0")).toHaveAttribute("role", "button");
+    expect(label("e0")).toHaveAttribute("tabindex", "0");
+    expect(label("e0")).toHaveAccessibleName("Select diagram connection: first");
+    expect(screen.getByRole("button", { name: "Select diagram connection: first" })).toBe(label("e0"));
+    cleanup();
+    mount({ onSelect, items: [{ ...items[0], text: "Request · step 7" }] });
+    expect(label("e0")).toHaveAccessibleName("Select step 7: Request · step 7");
+    cleanup();
+    mount({ onSelect, items: [{ ...items[0], text: "3 requests · steps 4, 5" }] });
+    expect(label("e0")).toHaveAccessibleName("Select steps 4, 5: 3 requests · steps 4, 5");
+    cleanup();
+    mount({ onSelect });
+    label("e0").focus();
+    expect(label("e0")).toHaveFocus();
+    fireEvent.keyDown(label("e0"), { key: "Enter" });
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenLastCalledWith(items[0]);
+    fireEvent.keyDown(label("e0"), { key: " " });
+    expect(onSelect).toHaveBeenCalledTimes(2);
+    expect(onSelect).toHaveBeenLastCalledWith(items[0]);
+    fireEvent.keyDown(label("e0"), { key: "Tab" });
+    fireEvent.keyUp(label("e0"), { key: "Enter" });
+    expect(onSelect).toHaveBeenCalledTimes(2);
+  });
   it("keeps a pending route's placement without revealing its future caption or selecting it", () => {
     const onSelect = vi.fn();
     const future = { ...items[2], text: "Future operation" };

@@ -115,9 +115,10 @@ export function EdgeLabels({ items, pointFor, present = false, onSelect, onMeasu
       {items.filter((e) => placed.has(e.id)).map((e) => {
         const at = placed.get(e.id);
         const cls = `dk-label${e.active ? " dk-label--on" : ""}${e.dim ? " dk-label--dim" : ""}${e.selected ? " dk-label--sel" : ""}${onSelect && !e.pendingPlaceholder ? " dk-label--click" : ""}`;
+        const select = onSelect && !e.pendingPlaceholder ? () => onSelect(e) : undefined;
         return (
           <div key={e.id} ref={(el) => { if (el) { els.current.set(e.id, el); observer.current?.observe(el); } else els.current.delete(e.id); }} data-label-id={e.id} data-testid={`dk-label-${e.id}`} data-label-placeholder={e.pendingPlaceholder ? "true" : undefined} data-state={e.dim ? "pending" : e.state} hidden={e.pendingPlaceholder || undefined}
-            className={cls} title={e.fullText || undefined} style={{ ...e.style, transform: `translate(-50%, -50%) translate(${at.x}px, ${at.y}px)`, zIndex: e.active ? 3 : 1 }} onClick={onSelect && !e.pendingPlaceholder ? () => onSelect(e) : undefined}>{e.number != null && <span className="dk-label__number" aria-hidden="true">{e.number}</span>}<span className="dk-label__caption">{e.text}</span></div>
+            className={cls} title={e.fullText || undefined} role={select ? "button" : undefined} tabIndex={select ? 0 : undefined} aria-label={select ? `Select ${e.number == null ? (/(?:steps? \d[\d, ]*)$/.exec(e.text)?.[0] || "diagram connection") : `step ${e.number}`}: ${e.text}` : undefined} style={{ ...e.style, transform: `translate(-50%, -50%) translate(${at.x}px, ${at.y}px)`, zIndex: e.active ? 3 : 1 }} onClick={select} onKeyDown={select ? (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); select(); } } : undefined}>{e.number != null && <span className="dk-label__number" aria-hidden="true">{e.number}</span>}<span className="dk-label__caption">{e.text}</span></div>
         );
       })}
     </ViewportPortal>
