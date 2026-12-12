@@ -63,6 +63,27 @@ describe("EdgeLabels", () => {
     expect(automatic).toContain("translate");
     expect(automatic).not.toBe(supplied.style.transform);
   });
+  it("moves a supplied phone center that an unrelated operation crosses", () => {
+    mount({ items: [
+      { id: "crossing", text: "Push", source: "a", target: "b", sourceHandle: "t", targetHandle: "t", straight: true },
+      { id: "reply", text: "Answer", source: "a", target: "b", sourceHandle: "r", targetHandle: "l", at: { x: 190, y: 0 } },
+    ] });
+    // The requested center covers the straight top-to-top operation from x=90
+    // to x=490 at y=0. It must yield, not bypass the scorer through `at`.
+    expect(label("reply").style.transform).not.toContain("translate(190px, 0px)");
+    expect(label("reply").style.transform).toContain("translate");
+  });
+  it("moves a supplied phone center that an unlabeled painted route crosses", () => {
+    mount({ items: [
+      { id: "painted", text: "", source: "a", target: "b", sourceHandle: "r", targetHandle: "l", straight: true },
+      { id: "reply", text: "Answer", source: "b", target: "a", sourceHandle: "l", targetHandle: "r", at: { x: 200, y: 30 } },
+    ] });
+    // Absence of a caption does not remove the painted segment. The reserved
+    // center covers that segment, which must participate in collision scoring.
+    expect(label("reply").style.transform).not.toContain("translate(200px, 30px)");
+    expect(label("reply").style.transform).toContain("translate");
+    expect(screen.queryByTestId("dk-label-painted")).toBeNull();
+  });
   it("passes an item's style through (the sender's lane colour, kit round 3) and keeps its own placement and stacking", () => {
     cleanup();
     render(
@@ -221,6 +242,11 @@ describe("ArrowNoLabel", () => {
     expect(path.getAttribute("marker-end")).toBe("url(#m)");
     expect(path.style.stroke).toBe("red");
   });
+  it("renders a supplied straight descriptor with React Flow's actual straight geometry", () => {
+    const { container } = render(<svg><ArrowNoLabel id="h2" sourceX={100} sourceY={40} targetX={200} targetY={70} sourcePosition="right" targetPosition="left" data={{ straight: true }} /></svg>);
+    expect(container.querySelector("path.react-flow__edge-path").getAttribute("d")).toBe("M 100,40L 200,70");
+  });
+
   it("draws a same-side detour with the edge's own sag (data.sag)", () => {
     const { container } = render(<svg><ArrowNoLabel id="h2" sourceX={0} sourceY={100} targetX={600} targetY={100} sourcePosition="top" targetPosition="top" data={{ sag: 90 }} /></svg>);
     const d = container.querySelector("path.react-flow__edge-path").getAttribute("d");

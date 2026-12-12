@@ -331,6 +331,33 @@ describe("own window", () => {
     fireEvent.submit(inWin.getByTestId("composer-input").closest("form"));
     expect(sent).toHaveBeenCalledWith("kept");
   });
+  test.each(["pointer", "key"])("the agent's own document cancels a pick during typing and its hold: %s", async (kind) => {
+    vi.useFakeTimers();
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: /prefers-reduced-motion|min-width/.test(query) ? !/prefers-reduced-motion/.test(query) : wideMedia(query).matches, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+    try {
+      const fw = fakeWindow();
+      vi.spyOn(window, "open").mockImplementation(() => fw);
+      render(<Lab extra={{ picker: { label: "Prompts", fillInput: true, groups: [{ label: "Prompts", items: [{ id: "first", text: "Pop-out pick" }] }] } }} />);
+      fireEvent.click(screen.getByRole("button", { name: "Open the agent in its own window" }));
+      const input = within(fw.document.body).getByTestId("composer-input");
+      fireEvent.change(within(fw.document.body).getByTestId("wtt-select"), { target: { value: "first" } });
+      act(() => { vi.advanceTimersByTime(50); });
+      fireEvent.pointerDown(input);
+      const partial = input.value;
+      act(() => { vi.advanceTimersByTime(2200); });
+      expect(input.value).toBe(partial);
+      fireEvent.change(within(fw.document.body).getByTestId("wtt-select"), { target: { value: "first" } });
+      act(() => { vi.advanceTimersByTime(1300); });
+      if (kind === "key") fireEvent.keyDown(input, { key: "ArrowRight" });
+      else fireEvent.pointerDown(within(fw.document.body).getByTestId("composer-send"));
+      const held = input.value;
+      act(() => { vi.advanceTimersByTime(2200); });
+      expect(input.value).toBe(held);
+      expect(within(fw.document.body).queryByTestId("turn")).toBeNull();
+    } finally { window.matchMedia = before; vi.useRealTimers(); }
+  });
+
   test("closing the window brings the agent back docked, with the conversation; Put back in the window closes it", async () => {
     const fw = fakeWindow();
     vi.spyOn(window, "open").mockImplementation(() => fw);

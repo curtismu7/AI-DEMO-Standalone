@@ -7,8 +7,8 @@ const consoleViews = readFileSync(new URL("../shared/agent-run/ConsoleViews.jsx"
 
 test("a picked prompt waits for its exact visible fill and cannot requestSubmit while busy", () => {
   assert.match(composer, /const PICK_SEND_MS = 600;/);
-  assert.match(composer, /const timer = setTimeout\(\(\) => \{[\s\S]*?if \(!fillOnly\.current && !busy\) form\.current\?\.requestSubmit\(\);[\s\S]*?\}, PICK_SEND_MS\);/);
-  assert.match(composer, /if \(shown !== picked\) \{ pickerCancel\.current\?\.\(\); setPicked\(null\);/);
+  assert.match(composer, /const timer = setTimeout\(\(\) => \{[\s\S]*?if \(!fillOnly\.current && !composer\.preset\?\.fillOnly && !busy && !resetPendingRef\.current && !retainedSendCancelled\.current && !preset\?\.cancelled\) form\.current\?\.requestSubmit\(\);[\s\S]*?\}, PICK_SEND_MS\);/);
+  assert.match(composer, /if \(shown !== picked\.text\) \{ pickActive\.current = false; pickerCancel\.current\?\.\(\); setPicked\(null\);/);
   assert.match(composer, /\}, \[picked, shown, busy\]\);/);
 });
 

@@ -33,7 +33,11 @@ import FloatingDialog from "./floating-dialog/FloatingDialog";
 - Keyboard: the title bar is focusable. Arrow keys move the dialog 10px (Shift: 50px); Alt + arrow keys resize it
   from the bottom-right corner. A keyboard move is kept inside the window.
 - Pop out: opens a same-origin blank window (`window.open('', name, 'popup,width=…,height=…')`, never a URL), copies
-  this page's `<link rel="stylesheet">` and `<style>` nodes and the root `data-theme`, and renders the content there
+  this page's stylesheet rules and `<style>` nodes and the root `data-theme`, and renders the content there.
+  A readable, loaded `<link>` is copied as a `<style>`: cloning its link in Chromium can leave the popup's `sheet`
+  pending. Relative `url()` tokens are anchored to their owning linked stylesheet's absolute URL, or to the
+  opener's `document.baseURI` for a `<style>`; `about:blank` cannot resolve them.
+  An unreadable cross-origin sheet remains an absolute-URL link, without its serialized CSS being rewritten. Content renders
   through its own React root. State stays in this page, so the popped-out copy is live. The page shows a placeholder
   with Focus and Close window; closing the window (either way) brings the dialog back into the page. If the browser
   blocks the popup, the dialog stays in the page and says so (no `alert()`). The popped-out dialog takes focus, and
