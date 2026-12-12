@@ -190,12 +190,15 @@ describe("recorded Console request wiring", () => {
     fireEvent.click(preset());
     await act(() => { vi.advanceTimersByTime(600); });
     expect(sent()).toHaveLength(1);
+    expect(screen.getByTestId("console-progress-status")).toHaveTextContent("Step 1 of 7");
     expect(screen.getAllByRole("button", { name: /: show details$/ })).toHaveLength(6);
     expect(screen.getByTestId("console-diagram-canvas")).not.toHaveAttribute("data-compact-idle");
     expect(screen.getByTestId("console-progress-status")).toHaveTextContent("Step 1 of 7");
     await act(() => { vi.advanceTimersByTime(50); });
     expect(screen.getByTestId("console-progress-status")).toHaveTextContent("Run complete");
-    expect(screen.getAllByRole("button", { name: /: show details$/ })).toHaveLength(6);
+    // A revealed self-reply adds its own loop and actor, not duplicate routes.
+    expect(screen.getAllByRole("button", { name: /: show details$/ })).toHaveLength(7);
+    expect(screen.getByTestId("dk-label-h8")).toHaveTextContent("8");
   });
 
   test("the phone's supplied long route keeps its operation on a bounded outward corridor", () => {

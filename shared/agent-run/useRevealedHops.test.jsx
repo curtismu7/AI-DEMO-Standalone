@@ -316,6 +316,15 @@ describe("automatic reveal", () => {
     expect(result.current.revealed).toBe(0);
   });
 
+  it("clears an outstanding approval when its evidence disappears under the same run key", () => {
+    const { result, rerender } = renderHook((props) => useRevealedHops(props), { initialProps: { hops: [{ n: 1, verdict: "held" }], runKey: "held-cleared", animate: false } });
+    expect(result.current.unresolvedHeld).toBe(true);
+    rerender({ hops: [], runKey: "held-cleared", animate: false });
+    expect(result.current.unresolvedHeld).toBe(false);
+    expect(result.current.held).toBe(false);
+    expect(result.current.shown).toEqual([]);
+  });
+
 
 describe("manual stepping", () => {
   it("steps onto an approval, then resumes only when its verdict changes", () => {

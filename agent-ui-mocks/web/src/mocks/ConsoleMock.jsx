@@ -56,10 +56,10 @@ const INTRO = {
   title: "Agent Console",
   summary: "Ask about an account. The agent calls the banking tools through a gateway on your behalf.",
   steps: [
-    { label: "You ask", text: "Pick a preset to fill Chat, watch it, then let it send; or type your own message and press Send." },
-    { label: "The agent gets authority", text: "The run signs in and records the delegated token exchange." },
-    { label: "Gateways check", text: "The request and its policy decision happen before the tool." },
-    { label: "You see the evidence", text: "Only the requests, responses and tokens this run reported appear." },
+    { label: "You ask", text: "Pick a preset, or type and Send." },
+    { label: "The agent gets authority", text: "Sign in and exchange a delegated token." },
+    { label: "Gateways check", text: "The policy checks before the tool." },
+    { label: "You see the evidence", text: "Only recorded calls and tokens appear." },
   ],
   apis: [
     { term: "tools/call", description: "The agent's tool request, after the gateway's check.", example: "POST https://mcp.fabrikam.example/mcp" },

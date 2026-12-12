@@ -19,6 +19,9 @@
   --console-muted: #5a6b7d;
   --console-card: #ffffff;
   --console-page: #f3f5f6;
+  --console-actor-white: #ffffff;
+  --console-actor-ink: #14202c;
+  --console-actor-sub-ink: #5b6876;
   --console-head: #f6f8fa;
   --console-border: #cbd4d9;
   --console-primary: #1d4ed8;
@@ -156,6 +159,23 @@
 .console-flow-guide .tp-reset-panel { display: flex; flex: none; align-items: center; gap: 4px; margin-left: auto; pointer-events: auto; }
 .console-flow-guide .react-flow__controls-button { flex: none; width: 32px; height: 28px; padding: 6px; }
 .console-flow-guide .react-flow__controls-button > svg { width: 16px; height: 16px; }
+.console-diagram__header { display: flex; align-items: center; justify-content: flex-end; gap: 12px; min-height: 28px; margin-bottom: 6px; }
+.console-diagram__header > .console-label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+.console-steps__toggle { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.8125rem; line-height: 1.3; }
+.console-steps__toggle input { width: 30px; height: 18px; margin: 0; accent-color: var(--console-link); cursor: pointer; }
+.console-step-strip { width: 100%; max-width: 100%; min-width: 0; height: 56px; margin-top: 6px; overflow-x: auto; overflow-y: hidden; }
+.console-step-strip > ol { display: flex; width: max-content; min-width: max-content; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.console-step-strip > ol > li { flex: 0 0 220px; width: 220px; min-width: 180px; max-width: 220px; }
+.console-step-chip { display: block; width: 100%; height: 54px; padding: 4px 8px; overflow: hidden; border: 1px solid var(--console-border); border-left: 4px solid var(--step-lane, var(--console-border)); border-radius: 6px; background: var(--console-card); color: var(--console-text); text-align: left; cursor: pointer; }
+.console-step-chip:hover { background: var(--console-page); }
+.console-step-chip__title { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 0.8125rem; line-height: 20px; }
+.console-step-chip__title > span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.console-step-chip__number { display: inline-grid; flex: none; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--step-lane, var(--console-border)); color: var(--console-actor-white); font-size: 0.8125rem; }
+.console-step-chip__status { flex: none; margin-left: auto; font-size: 0.8125rem; }
+.console-step-chip__status[data-verdict="deny"], .console-step-chip__status[data-verdict="error"] { color: var(--console-guard); }
+.console-step-chip__status[data-verdict="held"], .console-step-chip__status[data-verdict="obligation"] { color: var(--lane-idp); }
+.console-step-chip__api { display: block; margin: 3px 0 0 23px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--console-muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8125rem; line-height: 16px; }
+.console-steps__empty { margin: 6px 0 0; color: var(--console-muted); font-size: 0.8125rem; }
 .console-flow-legend { position: absolute; flex: 1 1 auto; min-width: 0; margin: 0; color: var(--console-muted); font-size: 0.8125rem; }
 /* A collapsed details is full-width for fitting measurements, but its transparent area must not cover Reset positions. */
 .console-flow-legend:not([open]) { pointer-events: none; }
@@ -171,17 +191,17 @@
 .console-diagram .tp-canvas { display: flex; flex-direction: column; height: 100%; border: 0; border-radius: 4px; background: var(--console-card); }
 .console-diagram .tp-canvas > .react-flow { flex: 1; min-height: 0; }
 .console-diagram .tp-canvas .react-flow { --xy-background-color-default: var(--console-card); --xy-background-pattern-dots-color-default: var(--console-border); --xy-controls-button-background-color-default: var(--console-card); --xy-controls-button-color-default: var(--console-text); --xy-controls-button-border-color-default: var(--console-border); --xy-controls-button-background-color-hover-default: var(--console-page); }
-.console-diagram .tp-node[data-console="true"] { --console-actor-border: var(--lane, var(--console-border)); --console-actor-fill: #ffffff; --console-actor-text: #14202c; min-width: 150px; max-width: 190px; min-height: 40px; padding: 6px 10px; border: 3px solid var(--console-actor-border); border-radius: 8px; background: var(--console-actor-fill); color: var(--console-actor-text); box-shadow: none; }
+.console-diagram .tp-node[data-console="true"] { --console-actor-border: var(--lane, var(--console-border)); --console-actor-fill: var(--console-actor-white); --console-actor-text: var(--console-actor-ink); --console-actor-sub: var(--console-actor-sub-ink); --console-label-fill: var(--console-card); min-width: 190px; max-width: 190px; min-height: 70px; padding: 6px 10px; border: 2.5px solid var(--console-actor-border); border-radius: 9px; background: var(--console-actor-fill); color: var(--console-actor-text); box-shadow: 0 1px 2px #0000001f; }
 .console-diagram .tp-node[data-console="true"].dk-open { width: 300px; max-width: 300px; }
-.console-diagram .tp-node[data-console="true"] { width: var(--console-actor-width, 240px) !important; min-width: var(--console-actor-width, 240px) !important; max-width: var(--console-actor-width, 240px) !important; height: 70px; flex-direction: column; justify-content: center; }
+.console-diagram .tp-node[data-console="true"] { width: 190px !important; min-width: 190px !important; max-width: 190px !important; height: 70px; flex-direction: column; justify-content: center; }
 .console-diagram .tp-node[data-console="true"].dk-open { width: 300px !important; max-width: 300px !important; height: auto; }
 .console-diagram .tp-node[data-console="true"] .tp-node__name { min-height: 0; padding: 0; color: var(--console-actor-text); font-size: 14px; line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; }
 .console-diagram .tp-node[data-console="true"] .tp-node__sub { display: -webkit-box; margin-top: 3px; color: var(--console-muted); font-size: 0.8125rem; line-height: 1.25; text-align: center; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .console-diagram .tp-node[data-console="true"][data-state="idle"] { opacity: 1; }
 .console-diagram .tp-node[data-console="true"][data-state="idle"] .tp-node__name { color: var(--console-actor-text); }
-.console-diagram .tp-node[data-console="true"][data-lane="agent"] { border-width: 4px; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .console-diagram .tp-node[data-console="true"][data-lane="agent"] { border-width: 3px; } }
-:root[data-theme="dark"] .console-diagram .tp-node[data-console="true"][data-lane="agent"] { border-width: 3px; }
+.console-diagram .tp-node[data-console="true"][data-lane="agent"] { border-width: 2.5px; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .console-diagram .tp-node[data-console="true"][data-lane="agent"] { border-width: 2.5px; } }
+:root[data-theme="dark"] .console-diagram .tp-node[data-console="true"][data-lane="agent"] { border-width: 2.5px; }
 .console-diagram .tp-node[data-console="true"][data-on="true"] { outline: 2px solid var(--console-link); outline-offset: 2px; }
 .console-diagram .tp-node[data-console="true"][data-state="idle"] { border-style: dashed; }
 .console-diagram .tp-node[data-console="true"][data-state="deny"],
@@ -221,8 +241,11 @@
 .console-refusal { background: var(--console-guard-soft); color: var(--console-guard); padding: 7px 10px; margin: 8px 0 0; border: 1px solid var(--console-guard); border-radius: 6px; line-height: 1.5; overflow-wrap: anywhere; }
 /* Run progress remains derived and announced, without a second visual completion strip. */
 /* Request-flow progress stays neutral. Actor and route colours are drawn by React Flow. */
-.console-diagram .dk-label { max-width: 190px; padding: 2px 6px; border-color: var(--console-border); background: var(--console-card); color: var(--console-text); font-size: 0.8125rem; line-height: 1.25; }
-.console-diagram .dk-label--on { border-color: var(--console-link); color: var(--console-text); box-shadow: 0 1px 4px #0000001a; }
+.console-diagram .dk-label { display: inline-flex; align-items: center; gap: 5px; max-width: 246px; padding: 3px 7px; border: 1.2px solid var(--lane, var(--console-border)); background: var(--console-label-fill, var(--console-card)); color: var(--console-text); font-size: 0.8125rem; line-height: 1.25; white-space: nowrap; }
+.console-diagram .dk-label__number { display: inline-grid; flex: none; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--lane, var(--console-border)); color: var(--console-actor-white); font-size: 0.8125rem; line-height: 1; font-weight: 700; }
+.console-diagram .dk-label[data-label-placeholder="true"] { display: none; }
+.console-diagram .dk-label__caption { max-width: 28ch; overflow: hidden; text-overflow: ellipsis; }
+.console-diagram .dk-label--on { border-color: var(--lane, var(--console-link)); color: var(--console-text); box-shadow: 0 1px 4px #0000001a; }
 .console-chat { display: flex; flex-direction: column; min-height: 0; background: var(--console-card); }
 .console-chat__head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--console-border); background: var(--console-head); }
 .console-chat__head .console-label { flex: 1; border: 0; }
@@ -572,8 +595,12 @@
   .shell-bar--console .top-menu, .console-host--console > .shell-bar .top-menu { flex: 0 0 auto; margin-left: auto; }
   .shell-bar--console .top-menu__row, .console-host--console > .shell-bar .top-menu__row { justify-content: flex-end; }
   .console-view { padding: 6px 10px; }
-  .console-diagram .tp-node[data-console="true"] { min-width: 124px; max-width: 128px; padding: 4px 6px; }
-  .console-diagram .tp-node[data-console="true"] { width: 128px; padding-left: 6px; padding-right: 6px; }
+  .console-step-strip { height: auto; max-height: 220px; overflow-y: auto; }
+  .console-step-strip > ol { display: block; min-width: 0; }
+  .console-step-strip > ol > li { min-width: 0; width: 100%; margin-bottom: 6px; }
+  .console-diagram__header { min-height: 24px; margin-bottom: 3px; }
+  .console-steps__toggle { font-size: 0.8125rem; }
+  .console-diagram .tp-node[data-console="true"] { width: 190px !important; min-width: 190px !important; max-width: 190px !important; padding: 4px 6px; }
   /* Compact geometry applies only to the automatic grid. Supplied coordinates
      retain their full-size actors and scroll when they cannot fit readably. */
   .console-diagram .tp-canvas[data-supplied-graph="true"] .tp-node[data-console="true"] { width: 190px; min-width: 190px; max-width: 190px; }
@@ -595,7 +622,7 @@
   .console-diagram .react-flow__panel.react-flow__controls { margin-top: auto; margin-bottom: 4px; }
   /* The idle explanation overlays the empty canvas, not the phone actors or a new layout row. */
   .console-diagram__canvas > .console-empty { bottom: auto; top: calc(50% - 8px); padding: 2px 5px; font-size: 0.8125rem; line-height: 1.3; }
-  .console-diagram .tp-canvas[data-phone-grid="3"] .tp-node[data-console="true"] { width: 100px; min-width: 100px; }
+  .console-diagram .tp-canvas[data-phone-grid="3"] .tp-node[data-console="true"] { width: 190px !important; min-width: 190px !important; }
   /* The three-actor grid takes 300px; a small wrap allowance keeps its measured
      caption cast inside the same narrow pane without reducing 13px text. */
   .console-diagram .tp-canvas[data-phone-grid="3"] .dk-label { max-width: 186px; }

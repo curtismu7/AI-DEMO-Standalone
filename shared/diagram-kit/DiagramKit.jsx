@@ -25,11 +25,15 @@ export function ArrowNoLabel({ id, sourceX, sourceY, targetX, targetY, sourcePos
 /* ---------------------------------------------------------------- the labels */
 
 // The boxes as React Flow measured them. (A lab's nodes are controlled, so the sizes are not on them: they are read from the store.)
+// React Flow can publish one measured dimension before the other; never put NaN into a handle point.
+export const boxGraphSize = (measured = {}, fallback) => ({ w: measured.width ?? fallback.w, h: measured.height ?? fallback.h });
 const boxesOf = (fallback) => (s) => {
   s.updateNodePositions; // subscribe to in-place XYDrag mutations (adoptUserNodes retains equal user nodes)
-  return [...s.nodeLookup.values()].map((n) => ({ id: n.id, x: n.internals.positionAbsolute.x, y: n.internals.positionAbsolute.y, w: n.measured?.width ?? fallback.w, h: n.measured?.height ?? fallback.h }));
+  return [...s.nodeLookup.values()].map((n) => ({ id: n.id, x: n.internals.positionAbsolute.x, y: n.internals.positionAbsolute.y, ...boxGraphSize(n.measured, fallback) }));
 };
 const sameBoxes = (a, b) => a.length === b.length && a.every((n, i) => n.id === b[i].id && n.x === b[i].x && n.y === b[i].y && n.w === b[i].w && n.h === b[i].h);
+// Collision calculations use graph-space dimensions, never a zoom-scaled rect.
+export const labelGraphSize = ({ offsetWidth: w, offsetHeight: h }) => ({ w, h });
 
 /**
  * Render inside <ReactFlow>.
@@ -51,7 +55,7 @@ export function EdgeLabels({ items, pointFor, present = false, onSelect, onPlace
     observer.current = new ResizeObserver((entries) => setSizes((prev) => {
       let next = null;
       for (const { target: el } of entries) {
-        const w = el.offsetWidth; const h = el.offsetHeight; const old = prev.get(el.dataset.labelId);
+        const { w, h } = labelGraphSize(el); const old = prev.get(el.dataset.labelId);
         if (w > 0 && h > 0 && (!old || old.w !== w || old.h !== h)) { next ||= new Map(prev); next.set(el.dataset.labelId, { w, h }); }
       }
       return next || prev;
@@ -68,13 +72,13 @@ export function EdgeLabels({ items, pointFor, present = false, onSelect, onPlace
       const a = by.get(e.source); const b = by.get(e.target);
       const from = a && endpoint.current(a, e.sourceHandle); const to = b && endpoint.current(b, e.targetHandle);
       const preferredAt = e.id && items.find((item) => item.id === e.id)?.at;
-      return from && to ? [{ id: e.id, text: e.text, from, to, at: preferredAt, prefer: e.prefer ?? 0, sag: e.sag, straight: e.straight, size: sizes.get(e.id) }] : [];
+      return from && to ? [{ id: e.id, text: e.text, from, to, at: preferredAt, prefer: e.prefer ?? 0, sag: e.sag, straight: e.straight, size: sizes.get(e.id), minSize: e.minSize }] : [];
     });
     if (items.some((item) => item.at)) {
       // Keep caller-supplied clear centers, but route-crossing captions must
       // yield through the same scorer. Never feed a generated placement back as
       // a supplied preference: that would oscillate two measured candidates.
-      const corrected = placeLabels({ edges: geometry, boxes, fontPx: present ? 14 : 11, compactGrid });
+      const corrected = placeLabels({ edges: geometry, boxes, fontPx: present ? 14 : 11, clearance: items.find((item) => item.clearance != null)?.clearance });
       for (const item of items) {
         if (!item.text || !item.at || !corrected.has(item.id)) continue;
         const current = corrected.get(item.id);
@@ -94,7 +98,7 @@ export function EdgeLabels({ items, pointFor, present = false, onSelect, onPlace
       }
       return [corrected, geometry];
     }
-    return [placeLabels({ edges: geometry, boxes, fontPx: present ? 14 : 11, compactGrid }), geometry];
+    return [placeLabels({ edges: geometry, boxes, fontPx: present ? 14 : 11, clearance: items.find((item) => item.clearance != null)?.clearance }), geometry];
   }, [boxes, items, present, sizes, compactGrid]);
   // Height measurement observes the same final rectangles as the painted labels,
   // including safe supplied centers and unrelated-route relocation. The consumer
@@ -105,10 +109,10 @@ export function EdgeLabels({ items, pointFor, present = false, onSelect, onPlace
     <ViewportPortal>
       {items.filter((e) => placed.has(e.id)).map((e) => {
         const at = placed.get(e.id);
-        const cls = `dk-label${e.active ? " dk-label--on" : ""}${e.dim ? " dk-label--dim" : ""}${e.selected ? " dk-label--sel" : ""}${onSelect ? " dk-label--click" : ""}`;
+        const cls = `dk-label${e.active ? " dk-label--on" : ""}${e.dim ? " dk-label--dim" : ""}${e.selected ? " dk-label--sel" : ""}${onSelect && e.interactive !== false && !e.pendingPlaceholder ? " dk-label--click" : ""}`;
         return (
-          <div key={e.id} ref={(el) => { if (el) { els.current.set(e.id, el); observer.current?.observe(el); } else { observer.current?.unobserve(els.current.get(e.id)); els.current.delete(e.id); } }} data-label-id={e.id} data-testid={`dk-label-${e.id}`}
-            className={cls} title={e.title} data-graph-x={at.x} data-graph-y={at.y} style={{ ...e.style, transform: `translate(-50%, -50%) translate(${at.x}px, ${at.y}px)`, zIndex: e.active ? 3 : 1 }} onClick={onSelect ? () => onSelect(e) : undefined}>{e.text}</div>
+          <div key={e.id} ref={(el) => { if (el) { els.current.set(e.id, el); observer.current?.observe(el); } else { observer.current?.unobserve(els.current.get(e.id)); els.current.delete(e.id); } }} data-label-id={e.id} data-testid={`dk-label-${e.id}`} data-label-placeholder={e.pendingPlaceholder ? "true" : undefined} data-label-number={e.number ?? undefined} data-state={e.dim ? "pending" : e.state} data-lane={e.style?.["--lane"]} hidden={e.pendingPlaceholder || undefined}
+            className={cls} title={e.fullText || e.title || undefined} data-graph-x={at.x} data-graph-y={at.y} style={{ ...e.style, transform: `translate(-50%, -50%) translate(${at.x}px, ${at.y}px)`, zIndex: e.active ? 3 : 1 }} onClick={onSelect && e.interactive !== false && !e.pendingPlaceholder ? () => onSelect(e) : undefined}>{e.number != null && <span className="dk-label__number" aria-hidden="true">{e.number}</span>}<span className="dk-label__caption">{e.text}</span></div>
         );
       })}
     </ViewportPortal>

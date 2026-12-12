@@ -3,8 +3,9 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ReactFlow, ReactFlowProvider, useReactFlow } from "@xyflow/react";
+import * as Kit from "./DiagramKit.jsx";
 import { ArrowNoLabel, EdgeLabels, FitOpen, Passport, PassportActions } from "./DiagramKit.jsx";
-import { boxPassport, sidePoint } from "./diagramKit.js";
+import { boxPassport, labelHasBoxClearance, sidePoint } from "./diagramKit.js";
 
 // React Flow fits the view on a short timer; let it finish before the page is torn down, or it fires into a closed window.
 afterEach(async () => { await act(async () => { await new Promise((r) => setTimeout(r, 120)); }); cleanup(); vi.restoreAllMocks(); });
@@ -43,6 +44,28 @@ describe("FitOpen", () => {
 });
 
 describe("EdgeLabels", () => {
+  it("keeps width and height independently fallback-safe until React Flow measures both", () => {
+    expect(Kit.boxGraphSize({ width: 200 }, { w: 190, h: 70 })).toEqual({ w: 200, h: 70 });
+    expect(Kit.boxGraphSize({ height: 80 }, { w: 190, h: 70 })).toEqual({ w: 190, h: 80 });
+    expect(Kit.labelGraphSize({ offsetWidth: 100, offsetHeight: 25 })).toEqual({ w: 100, h: 25 });
+  });
+  it("renders a separate step number and keeps an inert label inert", () => {
+    const onSelect = vi.fn();
+    mount({ items: [{ ...items[0], number: 3, interactive: false, fullText: "A complete operation caption" }], onSelect });
+    expect(label("e0").querySelector(".dk-label__number")).toHaveTextContent("3");
+    expect(label("e0")).toHaveAttribute("title", "A complete operation caption");
+    fireEvent.click(label("e0"));
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+  it("reserves the exact capsule for a following automatic capsule", () => {
+    const exact = { ...items[0], id: "prompt", text: "1", at: { x: 300, y: 66 }, clearance: 12, minSize: { w: 61, h: 40 } };
+    const later = { id: "later", text: "Other hop", source: "a", target: "b", sourceHandle: "r", targetHandle: "l", clearance: 12, minSize: { w: 61, h: 40 } };
+    mount({ items: [exact, later] });
+    const position = (el) => el.style.transform.match(/translate\((-?[\d.]+)px, (-?[\d.]+)px\)/)?.slice(1).map(Number);
+    const [px, py] = position(label("prompt")); const [lx, ly] = position(label("later"));
+    expect([px, py]).toEqual([300, 66]);
+    expect(Math.abs(lx - px) >= 61 + 12 || Math.abs(ly - py) >= 40 + 12).toBe(true);
+  });
   it("draws one label per arrow that has text, in a layer above the boxes", () => {
     mount();
     for (const [id, text] of [["e0", "first"], ["e1", "second"], ["e2", "third"]]) { expect(label(id)).toHaveTextContent(text); expect(document.querySelector(".react-flow__viewport-portal").contains(label(id))).toBe(true); }

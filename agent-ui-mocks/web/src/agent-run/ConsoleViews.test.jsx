@@ -3,6 +3,7 @@
 import { StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import ConsoleStepStrip, { ConsoleStepChips, stepApiOf } from "./ConsoleStepStrip";
 import ConsoleViews, { nextConsoleStep, refusalOf, startConsoleViewOf, stackedContentHeight } from "./ConsoleViews";
 import { runProgress } from "./ConsoleFlow";
 import { AgentSlot } from "./AgentSlot";
@@ -63,7 +64,7 @@ vi.mock("@xyflow/react", async (importOriginal) => {
   };
 });
 vi.mock("../diagram-kit/DiagramKit.jsx", () => ({
-  ArrowNoLabel: () => null, EdgeLabels: ({ items, onSelect, onPlacementChange }) => { const publish = onPlacementChange; captionMeasure.current = publish; return <><button type="button" data-testid="diagram-publish-labels" onClick={() => publish?.(new Map([["h1", { x: 95, y: 102, w: 190, h: 34 }], ["h2", { x: 95, y: -40, w: 190, h: 34 }]]))}>measurement fixture</button><button type="button" data-testid="diagram-clear-labels" onClick={() => publish?.(new Map())}>empty measurement fixture</button><button type="button" data-testid="diagram-publish-short-labels" onClick={() => publish?.(new Map([["h1", { x: 95, y: 30, w: 190, h: 34 }], ["h2", { x: 95, y: 80, w: 190, h: 34 }]]))}>later measurement fixture</button><span data-testid="label-endpoints">{items.map((item) => `${item.id}:${item.source}>${item.target}`).join(",")}</span>{items.map((item) => <div key={item.id} data-testid={`dk-label-${item.id}`} data-lane={item.style?.["--lane"]} data-state={item.dim ? "pending" : "complete"} title={item.title} onClick={() => onSelect(item)}>{item.text}</div>)}</>; }, FitOpen: ({ fitView }) => <button type="button" data-testid="passport-close-fit" onClick={() => fitView({ padding: 0.12, maxZoom: 1 })}>Close passport fit</button>,
+  ArrowNoLabel: () => null, EdgeLabels: ({ items, onSelect, onPlacementChange }) => { const publish = onPlacementChange; captionMeasure.current = publish; return <><button type="button" data-testid="diagram-publish-labels" onClick={() => publish?.(new Map([["h1", { x: 95, y: 102, w: 190, h: 34 }], ["h2", { x: 95, y: -40, w: 190, h: 34 }]]))}>measurement fixture</button><button type="button" data-testid="diagram-clear-labels" onClick={() => publish?.(new Map())}>empty measurement fixture</button><button type="button" data-testid="diagram-publish-short-labels" onClick={() => publish?.(new Map([["h1", { x: 95, y: 30, w: 190, h: 34 }], ["h2", { x: 95, y: 80, w: 190, h: 34 }]]))}>later measurement fixture</button><span data-testid="label-endpoints">{items.map((item) => `${item.id}:${item.source}>${item.target}`).join(",")}</span>{items.map((item) => <div key={item.id} data-testid={`dk-label-${item.id}`} data-lane={item.style?.["--lane"]} data-state={item.dim ? "pending" : "complete"} data-label-number={item.number} data-label-placeholder={item.pendingPlaceholder ? "true" : undefined} data-at={item.at ? `${item.at.x},${item.at.y}` : undefined} title={item.fullText || item.title} onClick={() => onSelect(item)}>{item.text}</div>)}</>; }, FitOpen: ({ fitView }) => <button type="button" data-testid="passport-close-fit" onClick={() => fitView({ padding: 0.12, maxZoom: 1 })}>Close passport fit</button>,
   Passport: ({ p }) => <pre data-testid="node-passport">{JSON.stringify(p)}</pre>, PassportActions: { Provider: ({ children }) => children },
 }));
 vi.mock("../diagram-kit/diagramKit.js", async (importOriginal) => ({ ...await importOriginal(), DETOUR_SAG: 44, sidePoint: () => ({ x: 0, y: 0 }) }));
@@ -456,7 +457,7 @@ describe("29.1-29.3: one persistent agent, Console default, one shell", () => {
     expect(declarations(':root:not\\(\\[data-theme="light"\\]\\) \\.console-view')).toBe(declarations(':root\\[data-theme="dark"\\] \\.console-view'));
     // Actor cards remain white with fixed dark text; only their lanes follow the theme.
     expect(declarations('.console-diagram \\.tp-node\\[data-console="true"\\]'))
-      .toContain("--console-actor-fill: #ffffff");
+      .toContain("--console-actor-fill: var(--console-actor-white)");
     expect(css).not.toMatch(/:root:not\(\[data-theme="light"\]\) \.console-view \.console-diagram \.tp-node\[data-console="true"\]/);
     expect(css).not.toMatch(/:root\[data-theme="dark"\] \.console-view \.console-diagram \.tp-node\[data-console="true"\]/);
     // Pop-outs live beside the Console so they must read the shell palette, not inherit .console-view aliases.
@@ -537,6 +538,19 @@ describe("Console optional props, held runs and neutral actors", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reset the lab" }));
     await waitFor(() => expect(screen.getByTestId("console-prompt-order")).not.toHaveAttribute("aria-disabled", "true"));
   });
+  test("removing an interrupted agent releases its coordinated Reset without clearing its draft", async () => {
+    let release;
+    const started = vi.fn(() => new Promise((resolve) => { release = resolve; }));
+    const f = fixture({ shellBar: { resetStartOver: true }, layoutProps: { onStartOver: started }, agent: <AgentColumn agent={{ name: "Waiter" }} composer={{ kind: "chat", value: "draft", onChange: vi.fn(), onSubmit: vi.fn() }} /> });
+    fireEvent.click(screen.getByTestId("reset"));
+    expect(started).toHaveBeenCalledOnce();
+    f.result.rerender(<ConsoleViews {...f} agent={null} />);
+    await waitFor(() => expect(screen.getByTestId("console-prompt-order")).not.toHaveAttribute("aria-disabled", "true"));
+    f.result.rerender(<ConsoleViews {...f} agent={<AgentColumn agent={{ name: "Waiter replaced" }} composer={{ kind: "chat", value: "draft", onChange: vi.fn(), onSubmit: vi.fn() }} />} />);
+    fireEvent.click(screen.getByTestId("reset"));
+    expect(started).toHaveBeenCalledTimes(2);
+    await act(async () => { release(true); });
+  });
   test("an edited composer keeps its Prompt selected", () => {
     function SelectedDraft() {
       const [draft, setDraft] = useState("");
@@ -578,7 +592,9 @@ describe("Console optional props, held runs and neutral actors", () => {
   });
 
   test("the ordinary transition keeps the existing balanced phone arrangement", () => {
-    expect(compactConsoleLayout(["app", "as1", "as2", "mcp"], true, true, false, 313)).toEqual({ app: { x: 0, y: 0 }, as1: { x: 163, y: 0 }, as2: { x: 163, y: 96 }, mcp: { x: 0, y: 96 } });
+    const layout = compactConsoleLayout(["app", "as1", "as2", "mcp"], true, true, false, 313);
+    expect(new Set(Object.values(layout).map((point) => point.x))).toEqual(new Set([0, 240]));
+    expect(new Set(Object.values(layout).map((point) => point.y))).toEqual(new Set([0, 158]));
   });
 
   test("the diagram retains its supplied actors in the resizable canvas before a run", () => {
@@ -642,12 +658,12 @@ describe("Console optional props, held runs and neutral actors", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
     const actor = css.match(/\.console-diagram \.tp-node\[data-console="true"\] \{([^}]+)\}/)?.[1] || "";
     expect(actor).toContain("--console-actor-border: var(--lane");
-    expect(actor).toContain("--console-actor-fill: #ffffff");
-    expect(actor).toContain("--console-actor-text: #14202c");
-    expect(actor).toContain("border: 3px solid var(--console-actor-border)");
-    expect(css).toMatch(/\.console-diagram \.tp-node\[data-console="true"\]\[data-lane="agent"\] \{ border-width: 4px; \}/);
-    expect(css).toMatch(/@media \(prefers-color-scheme: dark\) \{ :root:not\(\[data-theme="light"\]\) \.console-diagram \.tp-node\[data-console="true"\]\[data-lane="agent"\] \{ border-width: 3px; \} \}/);
-    expect(css).toMatch(/:root\[data-theme="dark"\] \.console-diagram \.tp-node\[data-console="true"\]\[data-lane="agent"\] \{ border-width: 3px; \}/);
+    expect(actor).toContain("--console-actor-fill: var(--console-actor-white)");
+    expect(actor).toContain("--console-actor-text: var(--console-actor-ink)");
+    expect(actor).toContain("border: 2.5px solid var(--console-actor-border)");
+    expect(css).toMatch(/\.console-diagram \.tp-node\[data-console="true"\]\[data-lane="agent"\] \{ border-width: 2.5px; \}/);
+    expect(css).toMatch(/@media \(prefers-color-scheme: dark\) \{ :root:not\(\[data-theme="light"\]\) \.console-diagram \.tp-node\[data-console="true"\]\[data-lane="agent"\] \{ border-width: 2.5px; \} \}/);
+    expect(css).toMatch(/:root\[data-theme="dark"\] \.console-diagram \.tp-node\[data-console="true"\]\[data-lane="agent"\] \{ border-width: 2.5px; \}/);
     expect(css).not.toMatch(/\[data-lane="agent"\] \{ --console-actor-fill/);
     expect(css).not.toMatch(/\.console-diagram \.tp-edge--future[^}]*--lane:\s*var\(--console-unused-edge\)/);
     expect(css).toMatch(/\.console-diagram \.tp-edge--future path, \.console-diagram \.tp-edge--future \.react-flow__edge-path \{ stroke: var\(--lane\); stroke-dasharray: 4 4; \}/);
@@ -922,8 +938,9 @@ describe("Console flow, details and adjustable working widths", () => {
     const cast = ["browser", "bff", "idp", "gateway", "authorize", "mcp"];
     expect(Object.values(compactConsoleLayout(cast)).map((p) => p.y)).toEqual([0, 0, 0, 0, 0, 0]);
     expect(Object.values(compactConsoleLayout(cast)).map((p) => p.x)).toEqual([0, 240, 480, 720, 960, 1200]);
-    expect(Object.values(compactConsoleLayout(cast, true, true)).map((p) => p.y)).toEqual([0, 0, 0, 96, 96, 96]);
-    expect(Object.values(compactConsoleLayout(cast, true, true)).map((p) => p.x)).toEqual([0, 100, 200, 200, 100, 0]);
+    const phone = compactConsoleLayout(cast, true, true);
+    expect(new Set(Object.values(phone).map((p) => p.x))).toEqual(new Set([0, 240]));
+    expect(new Set(Object.values(phone).map((p) => p.y))).toEqual(new Set([0, 158, 316]));
     expect(Object.values(compactConsoleLayout(cast, true)).some((p) => p.y > 0)).toBe(true);
     // Four or fewer non-no-pop-up actors already sit in one row.
     expect(compactConsoleLayout(["browser", "agent", "idp", "api"])).toEqual({
@@ -938,7 +955,7 @@ describe("Console flow, details and adjustable working widths", () => {
     const css = readFileSync(join(process.cwd(), "src/agent-run/console.css"), "utf8");
     const src = readFileSync(join(process.cwd(), "src/agent-run/TopologyView.jsx"), "utf8");
     expect(css).toContain('--console-actor-border: var(--lane, var(--console-border))');
-    expect(css).toContain('--console-actor-fill: #ffffff');
+    expect(css).toContain('--console-actor-fill: var(--console-actor-white)');
     expect(css).toMatch(/\.console-diagram \.tp-edge--future path, \.console-diagram \.tp-edge--future \.react-flow__edge-path \{ stroke: var\(--lane\); stroke-dasharray: 4 4; \}/);
     expect(src).toContain('style: { "--lane": stroke }');
     expect(src).not.toContain('"--lane": revealed ? stroke');
@@ -1029,7 +1046,7 @@ describe("Console flow, details and adjustable working widths", () => {
       nodes: [{ id: "agent", label: "Acme agent" }, { id: "mcp", label: "Domain server" }],
       edges: [{ source: "agent", target: "mcp", id: "initialize", label: "MCP client sends MCP server an MCP message" }],
     }, run: fixtureRun({ hops: [steps[0]], shown: [steps[0]] }) });
-    expect(screen.getByTestId("dk-label-initialize")).toHaveTextContent("MCP client sends MCP server an MCP message");
+    expect(screen.getByTestId("dk-label-initialize")).toHaveAttribute("title", "MCP client sends MCP server an MCP message");
     expect(screen.getByTestId("dk-label-initialize")).not.toHaveTextContent("initialize");
   });
 
@@ -1045,10 +1062,9 @@ describe("Console flow, details and adjustable working widths", () => {
     }));
     fixture({ run: fixtureRun({ hops: repeated, shown: repeated }) });
     const renderedEdges = screen.getByTestId("console-edges").textContent.split(",").filter(Boolean);
-    expect(renderedEdges).toHaveLength(2);
-    expect(screen.getAllByTestId(/^dk-label-/)).toHaveLength(2);
-    expect(screen.getByTestId("dk-label-h1")).toHaveTextContent("9 calls · steps 1, 3, 5, 7, 9, 11, 13, 15, 17");
-    expect(screen.getByTestId("dk-label-h2")).toHaveTextContent("9 responses · steps 2, 4, 6, 8, 10, 12, 14, 16, 18");
+    expect(renderedEdges).toHaveLength(18);
+    expect(screen.getAllByTestId(/^dk-label-/)).toHaveLength(18);
+    for (const step of repeated) expect(screen.getByTestId(`dk-label-h${step.n}`)).toHaveTextContent(step.title).toHaveAttribute("data-label-number", String(step.n));
     expect(screen.getByTestId("console-trace-18")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show details" }));
   });
@@ -1064,15 +1080,19 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(screen.getAllByTestId(/^dk-label-/)).toHaveLength(1);
     expect(screen.getByTestId("dk-label-h4")).toHaveTextContent("List tools");
     expect(screen.getByTestId("dk-label-h4")).toHaveAttribute("data-state", "complete");
+    cleanup();
     fixture({ run: fixtureRun({ hops: flow, shown: flow }) });
-    const labels = screen.getAllByTestId(/^dk-label-h4/);
-    expect(labels.at(-1)).toHaveTextContent("List tools / Call a tool / Check another tool · steps 4, 7, 9");
+    const labels = [screen.getByTestId("dk-label-h4"), screen.getByTestId("dk-label-h7"), screen.getByTestId("dk-label-h9")];
+    expect(screen.getByTestId("dk-label-h4")).toHaveTextContent("List tools");
+    expect(screen.getByTestId("dk-label-h7")).toHaveTextContent("Call a tool");
+    expect(screen.getByTestId("dk-label-h9")).toHaveTextContent("Check another tool");
+    for (const n of [4, 7, 9]) expect(screen.getByTestId(`dk-label-h${n}`)).toHaveAttribute("data-label-number", String(n));
     fireEvent.click(labels.at(-1));
     expect(screen.queryAllByTestId("unchanged-details")).toHaveLength(0);
     expect(screen.getByTestId("console-trace-9")).toBeInTheDocument();
     expect(screen.getAllByTestId("console-edge-classes").at(-1)).toHaveTextContent("h4:");
     expect(screen.getAllByTestId("console-edge-classes").at(-1)).toHaveTextContent("tp-edge--deny");
-    expect(labels.at(-1)).toHaveAttribute("data-lane", "var(--console-guard)");
+    expect(screen.getByTestId("dk-label-h9")).toHaveAttribute("data-lane", "var(--console-guard)");
   });
 
   test.each(["deny", "held"])("grouped routes and labels do not leak an unrevealed first %s verdict", (verdict) => {
@@ -1084,10 +1104,8 @@ describe("Console flow, details and adjustable working widths", () => {
     ];
     fixture({ run: fixtureRun({ hops: flow, shown: flow.slice(1, 2) }) });
     expect(screen.getByTestId("console-edge-classes").textContent).not.toMatch(/tp-edge--(deny|warn)/);
-    expect(screen.getByTestId("console-edge-styles").textContent).toBe("h1:var(--sq-stroke-agent, var(--lane-agent)):var(--sq-stroke-agent, var(--lane-agent))");
-    expect(screen.getByTestId("dk-label-h1")).toHaveAttribute("data-lane", "var(--sq-stroke-agent, var(--lane-agent))");
-    expect(screen.getByTestId("dk-label-h1")).toHaveTextContent("Reserve");
-    expect(screen.getByTestId("dk-label-h1")).not.toHaveTextContent("steps 1");
+    expect(screen.getByTestId("console-edge-styles")).toHaveTextContent("h2:var(--sq-stroke-agent, var(--lane-agent)):var(--sq-stroke-agent, var(--lane-agent))");
+    expect(screen.getByTestId("dk-label-h2")).toHaveTextContent("Reserve").toHaveAttribute("data-label-number", "2").not.toHaveTextContent("steps 1");
   });
 
   test("a supplied graph that cannot carry an unrelated returned actor falls back to all evidence routes and keeps its actor descriptions", () => {
@@ -1101,8 +1119,8 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(screen.getByTestId("console-edge-classes")).toHaveTextContent("tp-edge--deny");
     expect(screen.getByTestId("dk-label-hdefault-0")).toHaveTextContent("The nominal flow");
     expect(screen.getByTestId("dk-label-hdefault-0")).toHaveAttribute("data-state", "pending");
-    expect(screen.getByTestId("dk-label-h1")).toHaveTextContent("Recorded protocol call 1 / Recorded protocol call 2 / Recorded protocol call 3 / Refusal returned · steps 1, 2, 3, 4");
-    expect(screen.getByTestId("dk-label-h1")).toHaveAttribute("data-lane", "var(--console-guard)");
+    for (const call of calls) expect(screen.getByTestId(`dk-label-h${call.n}`)).toHaveTextContent(call.title);
+    expect(screen.getByTestId(`dk-label-h${calls.at(-1).n}`)).toHaveAttribute("data-lane", "var(--console-guard)");
     expect(screen.getByTestId("console-nodes")).toHaveTextContent("as1:");
     expect(screen.getByTestId("tp-node-app").getAttribute("data-lane")).toBe("neutral");
     expect(screen.getByTestId("tp-node-bff").getAttribute("data-lane")).toBe("bff");
@@ -1231,7 +1249,7 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(screen.queryByText("Unrevealed protected operation")).toBeNull();
     expect(screen.getByTestId("console-progress-status")).toHaveTextContent("Step 1 of 2");
     f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, shown: [returned], live: { shown: [returned], done: true, playing: false } }} />);
-    expect(screen.getByTestId("dk-label-hdefault-0")).toHaveAttribute("data-state", "complete").toHaveTextContent("Unrevealed protected operation");
+    expect(screen.getByTestId("dk-label-hdefault-0")).toHaveAttribute("data-state", "complete").toHaveAttribute("title", "Unrevealed protected operation").toHaveAttribute("data-label-number", "7");
   });
 
 
@@ -1245,7 +1263,7 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(screen.getByTestId("console-edge-endpoints")).toHaveTextContent("h1:mockapi>as");
     expect(screen.getByTestId("console-edges")).toHaveTextContent("h1:s-r>t-l:0");
     expect(screen.getByTestId("label-endpoints")).toHaveTextContent("h1:mockapi>as");
-    expect(screen.getByTestId("dk-label-h1")).toHaveTextContent("List tools / Call a tool / Check another tool · steps 1, 2, 3");
+    for (const [n, title] of ["List tools", "Call a tool", "Check another tool"].entries()) expect(screen.getByTestId(`dk-label-h${n + 1}`)).toHaveTextContent(title).toHaveAttribute("data-label-number", String(n + 1));
     expect(screen.getByTestId("console-edge-styles")).toHaveTextContent("h1:var(--sq-stroke-bff, var(--lane-bff)):var(--sq-stroke-bff, var(--lane-bff))");
     expect(screen.getByTestId("dk-label-h1")).toHaveAttribute("data-lane", "var(--sq-stroke-bff, var(--lane-bff))");
   });
@@ -1303,22 +1321,22 @@ describe("Console flow, details and adjustable working widths", () => {
     const calls = [1, 2, 3].map((n) => ({ n, from: "app", to: "as1", title: `Matching record ${n}`, verdict: "ok" }));
     const graph = { nodes: [{ id: "app", label: "The protocol app" }, { id: "as1", label: "Enterprise issuer" }], edges: calls.map((hop) => ({ id: `request-${hop.n}`, source: "app", target: "as1", label: `Static ${hop.n}`, sourceHandle: "s-l", targetHandle: "t-r", sag: 70 + hop.n })) };
     const f = fixture({ graph, run: fixtureRun({ hops: calls, shown: calls }) });
-    expect(screen.getByTestId("console-edge-classes").textContent.split(",").filter(Boolean)).toHaveLength(1);
-    expect(screen.getAllByTestId(/^dk-label-/)).toHaveLength(1);
+    expect(screen.getByTestId("console-edge-classes").textContent.split(",").filter(Boolean)).toHaveLength(3);
+    expect(screen.getAllByTestId(/^dk-label-/)).toHaveLength(3);
     expect(screen.getByTestId("console-edge-classes").textContent).toContain("request-1:");
     expect(screen.getByTestId("console-edges").textContent).toContain("request-1:s-l>t-r:71");
-    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("Static 1 / Static 2 / Static 3 · steps 1, 2, 3");
+    for (const hop of calls) expect(screen.getByTestId(`dk-label-request-${hop.n}`)).toHaveTextContent(`Static ${hop.n}`).toHaveAttribute("data-label-number", String(hop.n));
     for (const call of calls) expect(screen.getByTestId(`console-trace-${call.n}`)).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("dk-label-request-1"));
     expect(f.run.onSelect).toHaveBeenCalledWith(1);
     f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, selected: 2 }} />);
     fireEvent.click(screen.getByRole("button", { name: "The protocol app: show details" }));
     fireEvent.click(screen.getByTestId("passport-close-fit"));
-    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("Static 1 / Static 2 / Static 3 · steps 1, 2, 3");
+    for (const hop of calls) expect(screen.getByTestId(`dk-label-request-${hop.n}`)).toHaveTextContent(`Static ${hop.n}`).toHaveAttribute("data-label-number", String(hop.n));
     expect(screen.getByTestId("console-edges").textContent).toContain("request-1:s-l>t-r:71");
     media.compact = true; media.phone = true;
     f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, selected: null }} />);
-    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("Static 1 / Static 2 / Static 3 · steps 1, 2, 3");
+    for (const hop of calls) expect(screen.getByTestId(`dk-label-request-${hop.n}`)).toHaveTextContent(`Static ${hop.n}`).toHaveAttribute("data-label-number", String(hop.n));
   });
 
   test("an appended aliased evidence route preserves its original sender in both arrow and caption", () => {
@@ -1361,6 +1379,14 @@ describe("Console flow, details and adjustable working widths", () => {
     expect(f.run.onSelect).toHaveBeenCalledWith(1);
   });
 
+  test("a moved caption update grows the measured canvas, not its actors or their zoom", () => {
+    const f = fixture({ labId: "caption-height", graph: { nodes: ["agent", "idp"].map((id) => ({ id })), edges: [{ id: "h2", source: "agent", target: "idp" }] } });
+    const first = Number(screen.getByTestId("console-diagram-canvas").style.height.replace("px", ""));
+    act(() => captionMeasure.current(new Map([["h1", { x: 95, y: -400, w: 190, h: 34 }]])));
+    expect(Number(screen.getByTestId("console-diagram-canvas").style.height.replace("px", ""))).toBeGreaterThan(first + 100);
+    expect(screen.getByTestId("console-nodes")).toHaveTextContent("agent:0,0");
+  });
+
   test("a phone reflows Poppy's four actors into two aligned rows with bounded call corridors", () => {
     media.compact = true;
     media.phone = true;
@@ -1375,12 +1401,12 @@ describe("Console flow, details and adjustable working widths", () => {
     ];
     fixture({ poppyFlow: true, run: { hops: steps, shown: steps, live: { shown: steps, done: true, playing: false }, selected: null, onSelect: vi.fn(), JsonView: Json, mode: "mock" } });
     expect(compactConsoleLayout(["browser", "agent", "idp", "api"], true, true, true)).toEqual({
-      browser: { x: 0, y: 0 }, agent: { x: 140, y: 0 }, idp: { x: 0, y: 150 }, api: { x: 140, y: 150 },
+      browser: { x: 0, y: 0 }, agent: { x: 240, y: 0 }, idp: { x: 0, y: 150 }, api: { x: 240, y: 150 },
     });
     expect(screen.getByTestId("console-nodes")).toHaveTextContent("browser:0,0");
-    expect(screen.getByTestId("console-nodes")).toHaveTextContent("agent:140,0");
+    expect(screen.getByTestId("console-nodes")).toHaveTextContent("agent:240,0");
     expect(screen.getByTestId("console-nodes")).toHaveTextContent("idp:0,150");
-    expect(screen.getByTestId("console-nodes")).toHaveTextContent("api:140,150");
+    expect(screen.getByTestId("console-nodes")).toHaveTextContent("api:240,150");
     expect(screen.getByTestId("console-edges")).toHaveTextContent("h2:s-r>t-r:10");
     expect(screen.getByTestId("console-edges")).toHaveTextContent("h6:s-r>t-r:16");
     expect(screen.getByTestId("console-edges")).toHaveTextContent("h7:s-l>t-r");
@@ -1395,9 +1421,9 @@ describe("Console flow, details and adjustable working widths", () => {
     for (const stepsToCheck of [steps, steps.map((step) => ({ ...step, n: step.n + 7 }))]) {
       for (const hop of stepsToCheck) {
         const route = consoleRoute(hop, true, stepsToCheck, true, true) || { s: "r", t: "l" };
-        const actors = Object.values(geometry).map((point) => ({ ...point, width: 140, height: 58.25 }));
-        const at = (name) => ({ ...geometry[name], width: 140, height: 58.25 });
-        expect(compactRouteClear(route, at(hop.from), at(hop.to), { width: 140, height: 58.25 }, actors), `${hop.kind} must miss every phone actor`).toBe(true);
+        const actors = Object.values(geometry).map((point) => ({ ...point, width: 190, height: 70 }));
+        const at = (name) => ({ ...geometry[name], width: 190, height: 70 });
+        expect(compactRouteClear(route, at(hop.from), at(hop.to), { width: 190, height: 70 }, actors), `${hop.kind} must miss every phone actor`).toBe(true);
       }
     }
     expect(phoneLabelAt(steps[2], steps, false, true)).toEqual({ x: 124, y: 116 });
@@ -1895,13 +1921,15 @@ describe("Console flow, details and adjustable working widths", () => {
   });
   test("React Flow hop labels and states come from the run, and only a revealed card selects its evidence", () => {
     const f = fixture({ run: { hops, shown: [hops[0]], live: { shown: [hops[0]], done: false, playing: false }, selected: 1, onSelect: vi.fn(), JsonView: Json, mode: "mock" } });
-    expect(screen.getAllByTestId(/dk-label-h/)).toHaveLength(2);
+    expect(screen.getAllByTestId(/dk-label-h/)).toHaveLength(1);
     expect(screen.getByTestId("dk-label-h1")).toHaveAttribute("data-state", "complete");
-    expect(screen.getByTestId("dk-label-h2")).toHaveAttribute("data-state", "pending");
+    expect(screen.queryByTestId("dk-label-h2")).toBeNull(); // No pending evidence pill; its dashed geometry is asserted below.
     expect(screen.queryByRole("progressbar", { name: "Request progress" })).toBeNull();
     expect(screen.getByTestId("console-progress-status")).toHaveTextContent("Step 1 of 2 · Up next: Sign-in refused");
     expect(screen.getByTestId("topology-canvas")).toBeInTheDocument();
-    expect(within(screen.getByTestId("dk-label-h2")).queryByRole("button")).toBeNull(); // An unrevealed route has no actionable label.
+    const graph = topologyForConsole(hops, [hops[0]]);
+    expect(graph.edges.find((edge) => edge.id === "h2")).toMatchObject({ revealed: false }); // A future route exists only as neutral geometry.
+    expect(within(screen.getByTestId("dk-label-h1")).queryByRole("button")).toBeNull();
     expect(f.onSelect?.mock?.calls || []).toHaveLength(0);
     expect(f.run.onSelect).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId("dk-label-h1"));
@@ -3043,7 +3071,7 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     const setViewport = vi.fn((next) => { Object.assign(current, next); return Promise.resolve(true); });
     const fitted = await fitConsoleRoutes({ getViewport: () => current, setViewport,
       getNodes: () => [0, 1, 2, 3].map((x) => ({ position: { x: x * 240, y: 103 }, measured: { width: 150, height: 44 } })),
-    }, root, { expectedPaths: 1 });
+    }, root, { expectedPaths: 1, minZoom: 0.2 });
     expect(fitted).toBe(true);
     await waitFor(() => expect(setViewport).toHaveBeenCalledOnce());
     const viewport = setViewport.mock.calls[0][0];
@@ -3104,7 +3132,7 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
     const route = document.createElementNS("http://www.w3.org/2000/svg", "path"); route.classList.add("react-flow__edge-path");
     route.getBBox = vi.fn(() => ({ x: 0, y: 0, width: 340, height: 255 })); root.append(route);
     const flow = { ...rf, getViewport: () => current, setViewport: vi.fn((next) => { Object.assign(current, next); return Promise.resolve(true); }) };
-    expect(await fitConsoleRoutes(flow, root, { expectedPaths: 1 })).toBe(true);
+    expect(await fitConsoleRoutes(flow, root, { expectedPaths: 1, minZoom: 0.2 })).toBe(true);
     const viewport = flow.setViewport.mock.calls.at(-1)[0];
     for (const [x, y, width, height] of nodes) {
       const box = { left: x * viewport.zoom + viewport.x, top: y * viewport.zoom + viewport.y, right: (x + width) * viewport.zoom + viewport.x, bottom: (y + height) * viewport.zoom + viewport.y };
@@ -3117,7 +3145,7 @@ describe("29.4-29.7: run-backed diagram, prompts, trace, tokens and Step", () =>
       expect(box.bottom).toBeLessThanOrEqual(160);
     }
     control.remove();
-    expect(await fitConsoleRoutes(flow, root, { expectedPaths: 1 })).toBe(true);
+    expect(await fitConsoleRoutes(flow, root, { expectedPaths: 1, minZoom: 0.2 })).toBe(true);
     root.remove();
   });
 
@@ -4753,12 +4781,12 @@ describe("Console audit fixes", () => {
     expect(sheet).not.toMatch(/\.evcol \{ order: -1;/);
   });
 
-  test("a phone lays five or six actors in three columns, and its cards are narrower than the column pitch", () => {
+  test("a dense supplied phone keeps full-size actors apart in two columns with readable row corridors", () => {
     const five = compactConsoleLayout(["a", "b", "c", "d", "e"], true, true, false, 289);
-    expect(new Set(Object.values(five).map((p) => p.x))).toEqual(new Set([0, 100, 200]));
-    expect(new Set(Object.values(five).map((p) => p.y))).toEqual(new Set([0, 96]));
-    const card = Number(phoneCss().match(/\.tp-node\[data-console="true"\] \{ width: (\d+)px;/)[1]);
-    expect(card).toBeLessThanOrEqual(133); // the smallest two-column pitch compactConsoleLayout uses
+    expect(new Set(Object.values(five).map((p) => p.x))).toEqual(new Set([0, 240]));
+    expect(new Set(Object.values(five).map((p) => p.y))).toEqual(new Set([0, 158, 316]));
+    const card = Number(phoneCss().match(/\.tp-node\[data-console="true"\] \{ width: (\d+)px !important;/)[1]);
+    expect(card).toBe(190);
   });
 
   test("an ordinary empty phone chat still greets; a pre-message approval yields only its empty transcript region", () => {
@@ -4795,7 +4823,7 @@ describe("Console audit fixes", () => {
 describe("Console audit fixes: review follow-up", () => {
   test("phone rows are far enough apart for a card with a two-line subtitle", () => {
     const four = compactConsoleLayout(["a", "b", "c", "d"], true, true, false, 289);
-    expect(new Set(Object.values(four).map((p) => p.y))).toEqual(new Set([0, 96]));
+    expect(new Set(Object.values(four).map((p) => p.y))).toEqual(new Set([0, 158]));
     expect(compactConsoleLayout(["a", "b", "c", "d"], true, false, false, 700).c.y).toBe(88);
     const tablet = compactConsoleLayout(["a", "b", "c", "d"], true, false, false, 700);
     expect(new Set(Object.values(tablet).map((position) => position.x))).toEqual(new Set([0, 320]));
@@ -5454,7 +5482,7 @@ test("the desktop guide stays painted out of flow with fixed actor boxes", () =>
     assertRule(".console-diagram .tp-canvas > .react-flow", "flex: 1");
     expect(sheet).toContain(".console-diagram .tp-node[data-console=\"true\"] { --console-actor-border:");
     const desktop = sheet.slice(0, sheet.indexOf("@media (max-width: 600px)"));
-    expect(desktop).toContain(".console-diagram .tp-node[data-console=\"true\"] { width: var(--console-actor-width, 240px) !important; min-width: var(--console-actor-width, 240px) !important; max-width: var(--console-actor-width, 240px) !important; height: 70px; flex-direction: column; justify-content: center; }");
+    expect(desktop).toContain(".console-diagram .tp-node[data-console=\"true\"] { width: 190px !important; min-width: 190px !important; max-width: 190px !important; height: 70px; flex-direction: column; justify-content: center; }");
     expect(desktop).toContain(".console-diagram .tp-node[data-console=\"true\"].dk-open { width: 300px !important; max-width: 300px !important; height: auto; }");
     assertRule(".console-flow-guide .tp-reset-panel", "display: flex", "margin-left: auto");
   });
@@ -5616,10 +5644,9 @@ test("18 intact supplied hop edges group their repeated directed routes without 
       edges: repeated.map((hop) => ({ source: hop.from, target: hop.to, label: hop.title })),
     };
     fixture({ graph, run: fixtureRun({ hops: repeated, shown: repeated }) });
-    expect(screen.getByTestId("console-edges").textContent.split(",").filter(Boolean)).toHaveLength(2);
-    expect(screen.getAllByTestId(/^dk-label-/)).toHaveLength(2);
-    expect(screen.getByTestId("dk-label-hdefault-0")).toHaveTextContent("Tool call · 9 calls · steps 1, 3, 5, 7, 9, 11, 13, 15, 17");
-    expect(screen.getByTestId("dk-label-hdefault-1")).toHaveTextContent("Tool result · 9 responses · steps 2, 4, 6, 8, 10, 12, 14, 16, 18");
+    expect(screen.getByTestId("console-edges").textContent.split(",").filter(Boolean)).toHaveLength(18);
+    expect(screen.getAllByTestId(/^dk-label-/)).toHaveLength(18);
+    for (const hop of repeated) expect(screen.getByTestId(`dk-label-hdefault-${hop.n - 1}`)).toHaveTextContent(hop.title).toHaveAttribute("data-label-number", String(hop.n));
     for (const hop of repeated) expect(screen.getByTestId(`console-trace-${hop.n}`)).toHaveTextContent(hop.title);
     expect(screen.getByRole("button", { name: "Teaching server: show details" })).toBeInTheDocument();
   });
@@ -5628,16 +5655,16 @@ test("a partially revealed intact supplied group captions only its revealed oper
     const calls = [1, 2, 3].map((n) => ({ n, from: "app", to: "as1", title: `Matching record ${n}`, verdict: "ok" }));
     const graph = { nodes: [{ id: "app", label: "The protocol app" }, { id: "as1", label: "Enterprise issuer" }], edges: calls.map((hop) => ({ id: `request-${hop.n}`, source: "app", target: "as1", label: `Static ${hop.n}`, sourceHandle: "s-l", targetHandle: "t-r", sag: 70 + hop.n })) };
     const f = fixture({ graph, run: fixtureRun({ hops: calls, shown: calls.slice(0, 2) }) });
-    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("Static 1 / Static 2 · steps 1, 2");
-    expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("Static 3");
+    for (const hop of calls.slice(0, 2)) expect(screen.getByTestId(`dk-label-request-${hop.n}`)).toHaveTextContent(`Static ${hop.n}`).toHaveAttribute("data-label-number", String(hop.n));
+    expect(screen.queryByTestId("dk-label-request-3")).toHaveAttribute("data-state", "pending").not.toHaveAttribute("data-label-number");
     expect(screen.getByTestId("console-edges").textContent).toContain("request-1:s-l>t-r:71");
     f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, shown: calls.slice(0, 1), live: { ...f.run.live, shown: calls.slice(0, 1) } }} />);
-    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("Static 1 · step 1");
-    expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("Static 2");
+    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("Static 1").toHaveAttribute("data-label-number", "1");
+    for (const n of [2, 3]) expect(screen.getByTestId(`dk-label-request-${n}`)).toHaveAttribute("data-state", "pending").not.toHaveAttribute("data-label-number");
     expect(screen.getByTestId("console-edges").textContent).toContain("request-1:s-l>t-r:71");
     f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, shown: calls.slice(0, 2), live: { ...f.run.live, shown: calls.slice(0, 2) } }} />);
-    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("Static 1 / Static 2 · steps 1, 2");
-    expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("Static 3");
+    for (const hop of calls.slice(0, 2)) expect(screen.getByTestId(`dk-label-request-${hop.n}`)).toHaveTextContent(`Static ${hop.n}`).toHaveAttribute("data-label-number", String(hop.n));
+    expect(screen.queryByTestId("dk-label-request-3")).toHaveAttribute("data-state", "pending").not.toHaveAttribute("data-label-number");
     expect(screen.getByTestId("console-edges").textContent).toContain("request-1:s-l>t-r:71");
   });
 
@@ -5645,13 +5672,13 @@ test("an out-of-order partial reveal retains the first matched supplied route id
     const calls = [1, 2, 3].map((n) => ({ n, from: "app", to: "as1", title: `Matching record ${n}`, verdict: "ok" }));
     const graph = { nodes: [{ id: "app", label: "The protocol app" }, { id: "as1", label: "Enterprise issuer" }], edges: calls.map((hop) => ({ id: `h${hop.n}`, source: "app", target: "as1", label: `Static ${hop.n}`, sourceHandle: "s-l", targetHandle: "t-r", sag: 70 + hop.n })) };
     const f = fixture({ graph, run: fixtureRun({ hops: calls, shown: [calls[1]] }) });
-    expect(screen.getByTestId("dk-label-h1")).toHaveTextContent("Static 2 · step 2");
+    expect(screen.getByTestId("dk-label-h2")).toHaveTextContent("Static 2").toHaveAttribute("data-label-number", "2");
     expect(screen.getByTestId("console-edges").textContent).toContain("h1:s-l>t-r:71");
-    fireEvent.click(screen.getByTestId("dk-label-h1"));
+    fireEvent.click(screen.getByTestId("dk-label-h2"));
     expect(f.run.onSelect).toHaveBeenCalledWith(2);
     f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, shown: calls.slice(0, 2), live: { ...f.run.live, shown: calls.slice(0, 2) } }} />);
-    expect(screen.getByTestId("dk-label-h1")).toHaveTextContent("Static 1 / Static 2 · steps 1, 2");
-    expect(screen.getByTestId("dk-label-h1")).not.toHaveTextContent("Static 3");
+    for (const hop of calls.slice(0, 2)) expect(screen.getByTestId(`dk-label-h${hop.n}`)).toHaveTextContent(`Static ${hop.n}`).toHaveAttribute("data-label-number", String(hop.n));
+    expect(screen.getByTestId("dk-label-h3")).toHaveAttribute("data-state", "pending").not.toHaveAttribute("data-label-number");
     expect(screen.getByTestId("console-edges").textContent).toContain("h1:s-l>t-r:71");
   });
 
@@ -5659,28 +5686,26 @@ test("an unlabeled supplied request group falls back to its revealed operation c
     const calls = [1, 2, 3].map((n) => ({ n, kind: "request", from: "app", to: "as1", title: `Recorded operation ${n}`, verdict: "ok" }));
     const graph = { nodes: [{ id: "app" }, { id: "as1" }], edges: calls.map((hop) => ({ id: `request-${hop.n}`, source: "app", target: "as1" })) };
     const f = fixture({ graph, run: fixtureRun({ hops: calls, shown: calls.slice(0, 2) }) });
-    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("Recorded operation 1 / Recorded operation 2 · steps 1, 2");
-    expect(screen.getByTestId("dk-label-request-1").textContent.trim()).toBe("Recorded operation 1 / Recorded operation 2 · steps 1, 2");
+    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("Recorded operation 1");
+    expect(screen.getByTestId("dk-label-request-2")).toHaveTextContent("Recorded operation 2");
     f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, shown: calls, live: { ...f.run.live, shown: calls } }} />);
-    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("Recorded operation 1 / Recorded operation 2 / Recorded operation 3 · steps 1, 2, 3");
+    for (const hop of calls) expect(screen.getByTestId(`dk-label-request-${hop.n}`)).toHaveTextContent(`Recorded operation ${hop.n}`);
   });
 
-test("a large narrative supplied group summarizes revealed operations instead of growing a clipped caption", () => {
+test("a large narrative supplied group retains one authored caption and number per hop", () => {
     const calls = Array.from({ length: 18 }, (_, i) => ({ n: i + 1, from: "client", to: "authorization-server", title: `Narrative operation ${i + 1}`, verdict: i === 2 ? "deny" : "ok" }));
     const graph = {
       nodes: [{ id: "client", label: "CIMD client" }, { id: "authorization-server", label: "Teaching authorization server" }],
       edges: calls.map((hop) => ({ id: `request-${hop.n}`, source: "client", target: "authorization-server", label: `Static operation ${hop.n}` })),
     };
     const f = fixture({ graph, run: fixtureRun({ hops: calls, shown: calls.slice(0, 2) }) });
-    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("2 operations · steps 1, 2");
-    expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("Static operation");
-    expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("18 operations");
+    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("Static operation 1");
+    expect(screen.getByTestId("dk-label-request-2")).toHaveTextContent("Static operation 2");
+    expect(screen.queryByTestId("dk-label-request-3")).toHaveAttribute("data-state", "pending").not.toHaveAttribute("data-label-number");
     for (const hop of calls.slice(0, 2)) expect(screen.getByTestId(`console-trace-${hop.n}`)).toBeInTheDocument();
     f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, shown: calls, live: { ...f.run.live, shown: calls } }} />);
-    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("18 operations");
-    expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("steps 1, 2, 3, 4");
-    expect(screen.getByTestId("dk-label-request-1")).toHaveAttribute("title", calls.map((call) => `${call.n}. ${call.title}`).join(" · "));
-    expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("Static operation");
+    for (const hop of calls) expect(screen.getByTestId(`dk-label-request-${hop.n}`)).toHaveTextContent(`Static operation ${hop.n}`).toHaveAttribute("data-label-number", String(hop.n));
+    expect(screen.getByTestId("dk-label-request-1")).toHaveAttribute("title", "Static operation 1");
     for (const hop of calls) expect(screen.getByTestId(`console-trace-${hop.n}`)).toBeInTheDocument();
   });
 
@@ -5694,20 +5719,17 @@ test("a revealed supplied group after an unmatched pending edge preserves its ow
     const calls = [1, 2, 3].map((n, i) => ({ n, from: "app", to: "as1", title: `Recorded call ${n}`, verdict: i === 2 ? "deny" : "ok" }));
     const graph = { nodes: [{ id: "app", label: "The protocol app" }, { id: "as1", label: "Enterprise issuer" }], edges: [{ id: "request-pending", source: "app", target: "as1", label: "Static pending" }, ...calls.map((hop) => ({ id: `h${hop.n}`, source: hop.from, target: hop.to, label: `Static ${hop.n}`, sourceHandle: "s-l", targetHandle: "t-r", sag: 70 + hop.n }))] };
     const f = fixture({ graph, run: fixtureRun({ hops: calls, shown: calls.slice(0, 2) }) });
-    // The two recorded members group with the remaining future edge; that keeps one bounded route.
-    expect(screen.getAllByTestId(/^dk-label-/)).toHaveLength(1);
-    expect(screen.getByTestId("dk-label-h1")).toHaveTextContent("2 operations · steps 1, 2");
-    expect(screen.getByTestId("dk-label-h1")).toHaveAttribute("data-state", "complete");
-    expect(screen.getByTestId("dk-label-h1")).not.toHaveTextContent(/Static pending|Static 3/);
-    expect(screen.queryByTestId("dk-label-request-pending")).toBeNull();
+    expect(screen.getAllByTestId(/^dk-label-/)).toHaveLength(4);
+    for (const hop of calls.slice(0, 2)) expect(screen.getByTestId(`dk-label-h${hop.n}`)).toHaveTextContent(`Static ${hop.n}`).toHaveAttribute("data-label-number", String(hop.n));
+    expect(screen.getByTestId("dk-label-request-pending")).toHaveTextContent("Static pending");
     expect(screen.getByTestId("console-edges").textContent).toContain("h1:s-l>t-r:71");
     expect(screen.getByTestId("console-edge-classes").textContent).not.toContain("h1:tp-edge tp-edge--console tp-edge--future");
     for (const call of calls.slice(0, 2)) expect(screen.getByTestId(`console-trace-${call.n}`)).toBeInTheDocument();
     expect(screen.queryByTestId("console-trace-3")).not.toBeInTheDocument();
     f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, shown: calls, live: { ...f.run.live, shown: calls } }} />);
-    expect(screen.getAllByTestId(/^dk-label-/)).toHaveLength(1);
-    expect(screen.getByTestId("dk-label-h1")).toHaveTextContent("3 operations · steps 1, 2, 3");
-    expect(screen.getByTestId("dk-label-h1")).toHaveAttribute("data-lane", "var(--console-guard)");
+    expect(screen.getAllByTestId(/^dk-label-/)).toHaveLength(4);
+    for (const hop of calls) expect(screen.getByTestId(`dk-label-h${hop.n}`)).toHaveTextContent(`Static ${hop.n}`).toHaveAttribute("data-label-number", String(hop.n));
+    expect(screen.getByTestId(`dk-label-h${calls.at(-1).n}`)).toHaveAttribute("data-lane", "var(--console-guard)");
     for (const call of calls) expect(screen.getByTestId(`console-trace-${call.n}`)).toBeInTheDocument();
   });
 
@@ -5715,13 +5737,11 @@ test("four distinct narrative captions use a bounded summary even with the same 
     const calls = [1, 2, 3, 4].map((n) => ({ n, kind: n === 1 ? "request" : undefined, from: "app", to: "as1", title: `Recorded narrative ${n}`, verdict: "ok" }));
     const graph = { nodes: [{ id: "app" }, { id: "as1" }], edges: calls.map((hop) => ({ id: `request-${hop.n}`, source: "app", target: "as1", label: `Long narrative caption ${hop.n}` })) };
     const f = fixture({ graph, run: fixtureRun({ hops: calls, shown: calls.slice(0, 2) }) });
-    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("2 operations · steps 1, 2");
-    expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("Long narrative caption");
+    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("Long narrative caption 1");
+    expect(screen.getByTestId("dk-label-request-2")).toHaveTextContent("Long narrative caption 2");
     f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, shown: calls, live: { ...f.run.live, shown: calls } }} />);
-    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("4 operations");
-    expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("steps 1, 2, 3, 4");
-    expect(screen.getByTestId("dk-label-request-1")).toHaveAttribute("title", calls.map((call) => `${call.n}. ${call.title}`).join(" · "));
-    expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("Long narrative caption");
+    for (const hop of calls) expect(screen.getByTestId(`dk-label-request-${hop.n}`)).toHaveTextContent(`Long narrative caption ${hop.n}`).toHaveAttribute("data-label-number", String(hop.n));
+    expect(screen.getByTestId("dk-label-request-1")).toHaveAttribute("title", "Long narrative caption 1");
     for (const call of calls) expect(screen.getByTestId(`console-trace-${call.n}`)).toHaveTextContent(call.title);
   });
 
@@ -5729,19 +5749,23 @@ test("one or two revealed same-kind supplied operations retain their accurate ca
     const calls = [1, 2, 3].map((n) => ({ n, kind: "request", from: "agent", to: "mcp", title: `Matching record ${n}`, verdict: "ok" }));
     const graph = { nodes: [{ id: "agent", label: "Agent" }, { id: "mcp", label: "Server" }], edges: calls.map((hop) => ({ id: `request-${hop.n}`, source: "agent", target: "mcp", label: "tools/list" })) };
     fixture({ graph, run: fixtureRun({ hops: calls, shown: calls.slice(0, 1) }) });
-    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("tools/list · 1 call · step 1");
+    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("tools/list").toHaveAttribute("data-label-number", "1");
     expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent(/3 calls|steps 1, 2, 3/);
   });
 
-test("three distinct narrative captions use a bounded summary while Activity retains their wording", async () => {
+test("three distinct narrative captions use a bounded visual while Activity retains their wording", async () => {
     media.phone = true; media.compact = true;
     const calls = ["Full door permits book-trip", "Limited door refuses book-trip", "Blocked door has no permit policy"].map((title, i) => ({ n: i + 1, from: "gateway", to: "mcp", title, verdict: i === 1 ? "deny" : "ok" }));
     const graph = { nodes: ["agent", "privilege", "gateway", "mcp", "llm", "hitl"].map((id) => ({ id })), edges: calls.map((hop) => ({ id: `request-${hop.n}`, source: "gateway", target: "mcp", label: hop.title })) };
     fixture({ graph, run: fixtureRun({ hops: calls, shown: calls }) });
     await waitFor(() => expect(screen.getByTestId("topology-canvas")).toHaveAttribute("data-phone", "true"));
-    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("3 operations");
-    expect(screen.getByTestId("dk-label-request-1")).toHaveAttribute("title", calls.map((call) => `${call.n}. ${call.title}`).join(" · "));
-    expect(screen.getByTestId("dk-label-request-1")).not.toHaveTextContent("permits book-trip");
+    for (const hop of calls) {
+      const label = screen.getByTestId(`dk-label-request-${hop.n}`);
+      expect(label).toHaveAttribute("title", hop.title);
+      expect(label.textContent.length).toBeLessThanOrEqual(28);
+      expect(label.textContent.length).toBeGreaterThan(10);
+    }
+    expect(screen.getByTestId("dk-label-request-1")).toHaveAttribute("title", calls[0].title);
     for (const call of calls) expect(screen.getByTestId(`console-trace-${call.n}`)).toHaveTextContent(call.title);
   });
 
@@ -5752,10 +5776,12 @@ test("a measured supplied-phone caption contributes its full room to the unsaved
     fixture({ labId: "supplied-phone-caption-height", graph, run: fixtureRun({ hops: [hop], shown: [hop] }) });
     await waitFor(() => expect(screen.getByTestId("topology-canvas")).toHaveAttribute("data-phone", "true"));
     const before = Number(screen.getByTestId("console-diagram-canvas").style.height.replace("px", ""));
+    const actors = screen.getByTestId("console-nodes").textContent;
     expect(before).toBeGreaterThan(200);
     expect(captionMeasure.current).toBeTypeOf("function");
     act(() => captionMeasure.current(new Map([["request", { x: 100, y: -200, w: 190, h: 22 }]])));
     await waitFor(() => expect(Number(screen.getByTestId("console-diagram-canvas").style.height.replace("px", ""))).toBeGreaterThan(before + 100));
+    expect(screen.getByTestId("console-nodes")).toHaveTextContent(actors);
   });
 
 test("six readable actors and a bounded supplied caption fit the 1440px supporting canvas", async () => {
@@ -5877,22 +5903,36 @@ test("a programmatic phone fit does not masquerade as a visitor's pan and block 
     const graph = { nodes: [{ id: "browser" }, { id: "agent" }], edges: [{ id: "ask", source: "browser", target: "agent" }] };
     const f = fixture({ graph, run: { hops: [], shown: [], live: { shown: [], done: false, playing: false }, runKey: "programmatic-phone-fit" } });
     const root = screen.getByTestId("topology-canvas");
-    for (const [id, x] of [["browser", 0], ["agent", 300]]) {
+    for (let n = 0; n < 1; n += 1) {
+      const route = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      route.classList.add("react-flow__edge-path");
+      route.getBBox = () => ({ x: 0, y: 0, width: 240, height: 70 });
+      root.append(route);
+    }
+    for (const [id, x] of [["browser", 0], ["agent", 240]]) {
       const node = document.createElement("div"); node.className = "react-flow__node";
-      node.getBoundingClientRect = () => ({ left: x + viewport.x, top: viewport.y, width: 140, height: 70 }); node.title = id; root.append(node);
+      node.getBoundingClientRect = () => ({ left: x + viewport.x, top: viewport.y, width: 190, height: 70 }); node.title = id; root.append(node);
     }
     const pane = document.createElement("div"); pane.className = "react-flow";
-    Object.defineProperties(pane, { clientWidth: { value: 305 }, clientHeight: { value: 284 } }); pane.getBoundingClientRect = () => ({ left: 0, top: 0 }); root.append(pane);
-    Object.defineProperties(root, { clientWidth: { value: 305 }, clientHeight: { value: 296 } }); root.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    Object.defineProperties(pane, { clientWidth: { value: 500 }, clientHeight: { value: 284 } }); pane.getBoundingClientRect = () => ({ left: 0, top: 0 }); root.append(pane);
+    Object.defineProperties(root, { clientWidth: { value: 500 }, clientHeight: { value: 296 } }); root.getBoundingClientRect = () => ({ left: 0, top: 0 });
     await waitFor(() => expect(rf.setViewport).toHaveBeenCalledOnce());
+    await act(async () => { await new Promise(requestAnimationFrame); });
+    f.result.rerender(<ConsoleViews {...f} />);
     expect(flowMoveStart.current).toBeTypeOf("function");
     act(() => { flowMoveStart.current(undefined, viewport); });
     // Clear calls, not this fixture's stateful viewport implementation.
     rf.setViewport.mockImplementation((next) => { Object.assign(viewport, next); return Promise.resolve(true); });
     rf.setViewport.mockClear();
     await act(async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); });
-    // This is the new graph's automatic supplied fit, disabled by the old pan latch.
-    expect(rf.setViewport).toHaveBeenCalled();
+    // A real new supplied route triggers another fit. The callback without a
+    // genuine browser event must not latch it as a visitor-driven pan.
+    const nextRoute = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    nextRoute.classList.add("react-flow__edge-path");
+    nextRoute.getBBox = () => ({ x: 0, y: 0, width: 240, height: 70 });
+    root.append(nextRoute);
+    f.result.rerender(<ConsoleViews {...f} graph={{ nodes: graph.nodes, edges: [...graph.edges, { id: "future", source: "agent", target: "browser" }] }} />);
+    await waitFor(() => expect(rf.setViewport).toHaveBeenCalled());
     rf.setViewport.mockClear();
     fireEvent.pointerDown(screen.getByTestId("console-topology-mock"));
     Object.assign(viewport, { x: 39, y: 17, zoom: 1 });
@@ -6111,13 +6151,14 @@ test("a pannable supplied canvas applies the same overlay reservations before an
   });
 
 test("Poppy's neutral parallel routes stay inside the phone's 280px cast", () => {
-    const positions = { browser: { x: 0, y: 0 }, agent: { x: 140, y: 0 }, idp: { x: 0, y: 150 }, api: { x: 140, y: 150 } };
+    const positions = { browser: { x: 0, y: 0 }, agent: { x: 240, y: 0 }, idp: { x: 0, y: 150 }, api: { x: 240, y: 150 } };
+    expect(positions.agent.x - positions.browser.x).toBeGreaterThanOrEqual(190);
     const steps = [
       { n: "default-0", from: "browser", to: "agent" }, { n: "default-1", from: "agent", to: "browser" },
       { n: "default-2", from: "agent", to: "idp" }, { n: "default-5", from: "idp", to: "agent" },
       { n: "default-6", from: "agent", to: "api" },
     ];
-    const options = { phone: true, poppyFlow: true, size: { width: 140, height: 70 } };
+    const options = { phone: true, poppyFlow: true, size: { width: 190, height: 70 } };
     const routes = routeArrows(steps, positions, options.size, options);
     expect(routes).toEqual([
       { s: "r", t: "l" }, { s: "b", t: "b", sag: 44 },
@@ -6131,21 +6172,22 @@ test("Poppy's neutral parallel routes stay inside the phone's 280px cast", () =>
     }
   });
 
-test("Poppy's neutral phone content measures the drawn 140px corridors, including a left-hand Company", () => {
+test("Poppy's neutral phone content measures full-size actors and corridors, including a left-hand Company", () => {
     const hops = [
       { n: "default-2", from: "agent", to: "idp" }, { n: "default-3", from: "browser", to: "idp" },
       { n: "default-4", from: "idp", to: "browser" }, { n: "default-5", from: "agent", to: "idp" }, { n: "default-6", from: "agent", to: "api" },
     ];
-    const positions = { browser: { x: 0, y: 0 }, agent: { x: 140, y: 0 }, idp: { x: 0, y: 150 }, api: { x: 140, y: 150 } };
-    const height = diagramContentHeight(positions, hops, [], false, true, true, { width: 140, height: 70 });
+    const positions = { browser: { x: 0, y: 0 }, agent: { x: 240, y: 0 }, idp: { x: 0, y: 150 }, api: { x: 240, y: 150 } };
+    const height = diagramContentHeight(positions, hops, [], false, true, true, { width: 190, height: 70 });
     expect(height).toBeGreaterThan(220); // two 70px/150px rows, corridors and canvas padding
-    expect(height).toBeLessThanOrEqual(314);
+    expect(height).toBeLessThanOrEqual(420);
     // Reflow retains Poppy's lower-row layout; an alternate lower-left Company
     // swaps its outward Company corridor, not the measured cast extent.
-    for (const arrangement of [positions, { ...positions, idp: { x: 140, y: 150 }, api: { x: 0, y: 150 } }]) {
-      expect(diagramContentHeight(arrangement, hops, [], false, true, true, { width: 140, height: 70 })).toBe(height);
+    const layouts = [positions, { ...positions, idp: { x: 240, y: 150 }, api: { x: 0, y: 150 } }];
+    expect(layouts.map((arrangement) => diagramContentHeight(arrangement, hops, [], false, true, true, { width: 190, height: 70 }))).toEqual([296, 293]);
+    for (const arrangement of layouts) {
       for (const [index, hop] of hops.entries()) {
-        const route = routeArrows(hops.slice(0, index + 1), arrangement, { width: 140, height: 70 }, { phone: true, poppyFlow: true, size: { width: 140, height: 70 } }).at(-1);
+        const route = routeArrows(hops.slice(0, index + 1), arrangement, { width: 190, height: 70 }, { phone: true, poppyFlow: true, size: { width: 190, height: 70 } }).at(-1);
         expect(Number.isFinite(route.sag) || route.s !== route.t, hop.n).toBe(true);
       }
     }
@@ -6222,7 +6264,7 @@ test("a supplied six-actor desktop contains its readable cast before captions ex
   });
 
 test("Poppy's phone content reserves its same-row reply and all three corridors", () => {
-    const positions = { browser: { x: 0, y: 0 }, agent: { x: 140, y: 0 }, idp: { x: 0, y: 150 }, api: { x: 140, y: 150 } };
+    const positions = { browser: { x: 0, y: 0 }, agent: { x: 240, y: 0 }, idp: { x: 0, y: 150 }, api: { x: 240, y: 150 } };
     const hops = [
       { n: "default-0", from: "browser", to: "agent" }, { n: "default-1", from: "agent", to: "browser" },
       { n: "default-2", from: "agent", to: "idp" }, { n: "default-5", from: "idp", to: "agent" },
@@ -6232,7 +6274,7 @@ test("Poppy's phone content reserves its same-row reply and all three corridors"
     // same-side corridor reaches 35 + 40 * 0.75 = 65 into the 150px gap;
     // neither exceeds the 220px cast. Horizontal corridor containment is
     // covered separately by the shared route fitter.
-    expect(diagramContentHeight(positions, hops, [], false, true, true, { width: 140, height: 70 })).toBe(293);
+    expect(diagramContentHeight(positions, hops, [], false, true, true, { width: 190, height: 70 })).toBe(293);
   });
 
 test("diagramContentHeight reserves a measured multi-line grouped caption on either side of its cast", () => {
@@ -6415,4 +6457,176 @@ test("typing with no picked request preserves the controlled draft", async () =>
   const input = await screen.findByTestId("composer-input");
   fireEvent.input(input, { target: { value: "Write this request" } });
   await vi.waitFor(() => expect(input.value).toBe("Write this request"));
+});
+
+describe("Diagram standard per-step evidence", () => {
+  test("an 18-hop Console request flow keeps each repeated directed route and number", () => {
+    media.compact = true;
+    const repeated = Array.from({ length: 18 }, (_, i) => ({
+      n: i + 1, kind: i % 2 ? "response" : "request", from: i % 2 ? "mcp" : "agent", to: i % 2 ? "agent" : "mcp", verdict: "ok", title: i % 2 ? "Tool result" : "Tool call",
+    }));
+    fixture({ run: fixtureRun({ hops: repeated, shown: repeated }) });
+    expect(screen.getByTestId("console-edges").textContent.split(",").filter(Boolean)).toHaveLength(18);
+    expect(screen.getAllByTestId(/^dk-label-/)).toHaveLength(18);
+    for (const hop of repeated) expect(screen.getByTestId(`dk-label-h${hop.n}`)).toHaveTextContent(hop.title).toHaveAttribute("data-label-number", String(hop.n));
+    expect(screen.getByTestId("console-trace-18")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show details" }));
+    expect(screen.getByTestId("unchanged-details")).toBeInTheDocument();
+  });
+
+  test("18 intact supplied hop edges retain their separate per-step numbers and captions", () => {
+    const repeated = Array.from({ length: 18 }, (_, i) => ({ n: i + 1, kind: i % 2 ? "response" : "request", from: i % 2 ? "mcp" : "agent", to: i % 2 ? "agent" : "mcp", verdict: "ok", title: i % 2 ? "Tool result" : "Tool call" }));
+    const graph = { nodes: [{ id: "agent", label: "Teaching agent" }, { id: "mcp", label: "Teaching server" }], edges: repeated.map((hop) => ({ source: hop.from, target: hop.to, label: hop.title })) };
+    fixture({ graph, run: fixtureRun({ hops: repeated, shown: repeated }) });
+    expect(screen.getByTestId("console-edges").textContent.split(",").filter(Boolean)).toHaveLength(18);
+    expect(screen.getAllByTestId(/^dk-label-/)).toHaveLength(18);
+    for (const hop of repeated) {
+      expect(screen.getByTestId(`dk-label-hdefault-${hop.n-1}`)).toHaveTextContent(hop.title).toHaveAttribute("data-label-number", String(hop.n));
+      expect(screen.getByTestId(`console-trace-${hop.n}`)).toHaveTextContent(hop.title);
+    }
+    expect(screen.getByRole("button", { name: "Teaching server: show details" })).toBeInTheDocument();
+  });
+
+
+  test("step chips use only revealed hops and their redacted recorded requests", () => {
+    const visibleCall = { n: 1, kind: "api-call", from: "agent", to: "api", verdict: "deny", title: "Readable call", request: { method: "POST", path: "/resource?q=secret-value", headers: { Authorization: "Bearer secret-value", "X-Recorded": "yes" }, body: { access_token: TOKEN, client_secret: "body-secret-value", note: "ordinary-message" } }, response: { status: 403 } };
+    const plainMessage = { n: 2, kind: "prompt", from: "browser", to: "agent", verdict: "ok", title: "A message only", request: { body: { text: "hello" } } };
+      const pending = { n: 3, kind: "api-call", from: "agent", to: "api", verdict: "held", title: "Still waiting", request: { method: "GET", path: "/future" } };
+    const skipped = { n: 4, kind: "api-call", from: "agent", to: "api", verdict: "skip", title: "Skipped, not done", request: { method: "POST", path: "/skipped" } };
+    const onSelect = vi.fn();
+    const { rerender } = render(<ConsoleStepChips shown={[visibleCall, plainMessage, skipped]} hops={[visibleCall, plainMessage, pending, skipped]} live={{ done: false }} onSelect={onSelect} />);
+    expect(screen.queryByTestId("console-step-chip-4")).not.toBeInTheDocument();
+    rerender(<ConsoleStepChips shown={[skipped]} hops={[skipped]} live={{ done: true }} onSelect={onSelect} />);
+    expect(screen.queryByTestId("console-step-strip")).not.toBeInTheDocument();
+    expect(screen.getByText("Steps appear here when the run reports them.")).toBeInTheDocument();
+    rerender(<ConsoleStepChips shown={[visibleCall, plainMessage]} hops={[visibleCall, plainMessage, pending, skipped]} live={{ done: false }} onSelect={onSelect} />);
+    expect(screen.getAllByTestId(/^console-step-chip-\d+$/)).toHaveLength(2);
+    const first = screen.getByTestId("console-step-chip-1");
+    expect(first).toHaveTextContent("✕ refused");
+    expect(first).toHaveAttribute("title", expect.stringContaining("X-Recorded: yes"));
+    expect(first).not.toHaveAttribute("title", expect.stringContaining("secret-value"));
+    expect(first).toHaveAttribute("title", expect.stringContaining(TOKEN));
+    expect(first).toHaveAttribute("title", expect.stringContaining('"client_secret":"<hidden>"'));
+    expect(first).toHaveAttribute("title", expect.stringContaining("ordinary-message"));
+    expect(within(first).getByText(/POST/)).toBeInTheDocument();
+    expect(screen.getByTestId("console-step-chip-2").querySelector(".console-step-chip__api")).toBeNull();
+    expect(screen.queryByTestId("console-step-chip-3")).toBeNull();
+    expect(stepApiOf(plainMessage, [plainMessage])).toBeNull();
+    fireEvent.click(first);
+    expect(onSelect).toHaveBeenCalledWith(1);
+    rerender(<ConsoleStepChips shown={[visibleCall, plainMessage, pending]} hops={[visibleCall, plainMessage, pending]} live={{ done: false }} onSelect={onSelect} />);
+    expect(screen.getByTestId("console-step-chip-3")).toHaveTextContent("◷ held");
+    expect(screen.getByTestId("console-step-chip-3").querySelector(".console-step-chip__api")).toHaveTextContent(/GET/);
+    for (const verdict of ["pending", "running"]) {
+      const finalWorking = { ...pending, verdict, title: `Final ${verdict} operation` };
+      rerender(<ConsoleStepChips shown={[finalWorking]} hops={[finalWorking]} live={{ done: false }} onSelect={onSelect} />);
+      expect(screen.getByTestId("console-step-chip-3")).toHaveTextContent("… working").not.toHaveTextContent("✓ done");
+      const firstMessage = { ...plainMessage, n: 1 };
+      const followingWorking = { ...pending, n: 2, verdict, title: `Last ${verdict} operation` };
+      rerender(<ConsoleStepChips shown={[firstMessage, followingWorking]} hops={[firstMessage, followingWorking]} live={{ done: false }} onSelect={onSelect} />);
+      expect(screen.getByTestId("console-step-chip-1")).toHaveTextContent("✓ done");
+      expect(screen.getByTestId("console-step-chip-2")).toHaveTextContent("… working").not.toHaveTextContent("✓ done");
+    }
+  });
+
+  test("a lab switch restores only that lab's saved steps preference; reset and mode changes preserve it", async () => {
+    localStorage.setItem("console-steps:lab-b", "true");
+    const result = render(<ConsoleStepStrip labId="lab-a" runKey="run-one" mode="mock" />);
+    const toggle = () => screen.getByRole("switch", { name: "Show steps and API calls" });
+    expect(toggle()).not.toBeChecked();
+    fireEvent.click(toggle());
+    expect(localStorage.getItem("console-steps:lab-a")).toBe("true");
+    result.rerender(<ConsoleStepStrip labId="lab-b" runKey="run-one" mode="mock" />);
+    await waitFor(() => expect(toggle()).toBeChecked());
+    result.rerender(<ConsoleStepStrip labId="lab-a" runKey="run-one" mode="mock" />);
+    await waitFor(() => expect(toggle()).toBeChecked());
+    fireEvent(window, new Event("lab:top-menu-reset"));
+    await waitFor(() => expect(toggle()).not.toBeChecked());
+    expect(localStorage.getItem("console-steps:lab-a")).toBe("true");
+    result.rerender(<ConsoleStepStrip labId="lab-a" runKey="run-two" mode="real" />);
+    await waitFor(() => expect(toggle()).not.toBeChecked());
+    expect(localStorage.getItem("console-steps:lab-a")).toBe("true");
+    localStorage.setItem("console-steps:lab-a", "false");
+    result.rerender(<ConsoleStepStrip labId="lab-b" runKey="run-two" mode="mock" />);
+    await waitFor(() => expect(toggle()).toBeChecked());
+    result.rerender(<ConsoleStepStrip labId="lab-a" runKey="run-two" mode="real" />);
+    await waitFor(() => expect(toggle()).not.toBeChecked());
+    result.rerender(<ConsoleStepStrip labId="lab-b" runKey="run-two" mode="real" />);
+    await waitFor(() => expect(toggle()).toBeChecked());
+  });
+
+
+  test("supplied self-checks remain separately numbered evidence and do not overlap their loops", () => {
+    const checks = [{ n: 1, from: "control", to: "control", verdict: "deny", kind: "policy-check", title: "First self check" }, { n: 2, from: "control", to: "control", verdict: "ok", kind: "policy-check", title: "Second self check" }];
+    for (const futureEdges of [false, true]) {
+      const graph = { nodes: [{ id: "agent" }, { id: "control" }], edges: [{ source: "agent", target: "control", title: "Unrevealed static route" }] };
+      fixture({ graph, futureEdges, run: fixtureRun({ hops: checks, shown: checks }) });
+      expect(screen.getByTestId("console-edges")).toHaveTextContent("h1:s-t-loop>t-t-loop:68");
+      expect(screen.getByTestId("console-edges")).toHaveTextContent("h2:s-t-loop>t-t-loop:108");
+      const edges = screen.getByTestId("console-edges").textContent.split(",").filter(Boolean);
+      expect(edges.map((edge) => edge.split(":", 1)[0]).sort()).toEqual(["h1", "h2", "hdefault-0"]);
+      expect(new Set(edges).size).toBe(3);
+      expect(edges.filter((edge) => edge.includes("s-t-loop>t-t-loop"))).toHaveLength(2);
+      expect(screen.getByTestId("dk-label-h1")).toHaveTextContent("First self check");
+      expect(screen.getByTestId("dk-label-h1")).toHaveAttribute("data-label-number", "1");
+      expect(screen.getByTestId("dk-label-h2")).toHaveAttribute("data-label-number", "2");
+      expect(screen.getByTestId("dk-label-hdefault-0")).not.toHaveAttribute("data-label-placeholder");
+      expect(screen.getByTestId("dk-label-h1").dataset.at).not.toBe(screen.getByTestId("dk-label-h2").dataset.at);
+      fireEvent.click(screen.getByTestId("dk-label-h2"));
+      expect(screen.getByTestId("console-trace-2")).toBeInTheDocument();
+      cleanup();
+    }
+  });
+
+
+  test("a skipped supplied or generated self-hop never becomes a line or label", () => {
+    const skipped = { n: 1, from: "control", to: "control", verdict: "skip", kind: "policy-check", title: "Skipped self check" };
+    const graph = { nodes: [{ id: "control" }], edges: [] };
+    fixture({ graph, run: fixtureRun({ hops: [skipped], shown: [skipped] }) });
+    expect(screen.queryByTestId("dk-label-h1")).not.toBeInTheDocument();
+    expect(screen.getByTestId("console-edges")).toBeEmptyDOMElement();
+    cleanup();
+    fixture({ run: fixtureRun({ hops: [skipped], shown: [skipped] }) });
+    expect(screen.queryByTestId("dk-label-h1")).not.toBeInTheDocument();
+    expect(screen.getByTestId("console-edges")).toBeEmptyDOMElement();
+  });
+
+
+  test("a fully matching supplied graph retains three independently numbered lines and captions", () => {
+    const calls = [1, 2, 3].map((n) => ({ n, from: "app", to: "as1", title: `Matching record ${n}`, verdict: "ok" }));
+    const graph = { nodes: [{ id: "app", label: "The protocol app" }, { id: "as1", label: "Enterprise issuer" }], edges: calls.map((hop) => ({ id: `request-${hop.n}`, source: "app", target: "as1", label: `Static ${hop.n}`, sourceHandle: "s-l", targetHandle: "t-r", sag: 70 + hop.n })) };
+    const f=fixture({ graph, run: fixtureRun({ hops: calls, shown: calls }) });
+    expect(screen.getByTestId("console-edge-classes").textContent.split(",").filter(Boolean)).toHaveLength(3);
+    expect(screen.getAllByTestId(/^dk-label-/)).toHaveLength(3);
+    for(const hop of calls) {
+      expect(screen.getByTestId(`dk-label-request-${hop.n}`)).toHaveTextContent(`Static ${hop.n}`).toHaveAttribute("data-label-number",String(hop.n));
+      expect(screen.getByTestId("console-edges").textContent).toContain(`request-${hop.n}:s-l>t-r:${70+hop.n}`);
+      fireEvent.click(screen.getByTestId(`dk-label-request-${hop.n}`));
+      expect(f.run.onSelect).toHaveBeenCalledWith(hop.n);
+    }
+    fireEvent.click(screen.getByRole("button", { name: "The protocol app: show details" }));
+    fireEvent.click(screen.getByTestId("passport-close-fit"));
+    expect(screen.getAllByTestId(/^dk-label-/)).toHaveLength(3);
+  });
+
+
+  test("each partially revealed supplied route keeps its identity and reveals only its own caption", () => {
+    const calls = [1, 2, 3].map((n) => ({ n, from: "app", to: "as1", title: `Matching record ${n}`, verdict: "ok" }));
+    const graph = { nodes: [{ id: "app", label: "The protocol app" }, { id: "as1", label: "Enterprise issuer" }], edges: calls.map((hop) => ({ id: `request-${hop.n}`, source: "app", target: "as1", label: `Static ${hop.n}`, sourceHandle: "s-l", targetHandle: "t-r", sag: 70 + hop.n })) };
+    const f = fixture({ graph, run: fixtureRun({ hops: calls, shown: calls.slice(0, 2) }) });
+    for (const n of [1,2]) expect(screen.getByTestId(`dk-label-request-${n}`)).toHaveTextContent(`Static ${n}`).toHaveAttribute("data-label-number",String(n));
+    expect(screen.getByTestId("dk-label-request-3")).toHaveTextContent("Static 3").not.toHaveAttribute("data-label-number");
+    expect(screen.getByTestId("dk-label-request-3")).toHaveAttribute("title", "Static 3");
+    expect(screen.getByTestId("dk-label-request-3")).not.toHaveAttribute("data-label-placeholder");
+    fireEvent.click(screen.getByTestId("dk-label-request-3"));
+    expect(f.run.onSelect).not.toHaveBeenCalled();
+    f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, shown: [calls[1]], live: { ...f.run.live, shown: [calls[1]] } }} />);
+    expect(screen.getByTestId("dk-label-request-2")).toHaveTextContent("Static 2").toHaveAttribute("data-label-number","2");
+    expect(screen.getByTestId("dk-label-request-1")).toHaveTextContent("Static 1").not.toHaveAttribute("data-label-number");
+    f.result.rerender(<ConsoleViews {...f} run={{ ...f.run, shown:calls, live: { ...f.run.live, shown:calls } }} />);
+    expect(screen.getByTestId("dk-label-request-3")).toHaveTextContent("Static 3").toHaveAttribute("data-label-number","3");
+  });
+
+
+
 });

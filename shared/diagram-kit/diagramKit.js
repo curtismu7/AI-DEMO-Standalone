@@ -168,7 +168,7 @@ export function labelSize(text, fontPx) {
 
 const hits = (a, b, m) => a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m;
 const area = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
-const CLEAR = 4;                                           // px of air kept between a label and a box
+// Generic diagrams retain 4px of air; Console requests 12px per pill.
 
 // A caption must not be placed over another operation's painted curve. Sample
 // the same cubic used for its own placement; its own caption is naturally on it.
@@ -195,11 +195,30 @@ export function captionRouteCrossings(rect, id, edges) {
  * @param fontPx the label font size (bigger in presenter mode)
  * @returns Map id -> { x, y, w, h } centre and size; an arrow with no text gets no label
  */
-export function placeLabels({ edges, boxes, fontPx = 11 }) {
+const CLEAR = 4;
+
+export const labelHasBoxClearance = (placed, boxes, clearance = CLEAR) => [...placed.values()].every((at) => {
+  const r = { x: at.x - at.w / 2 - clearance, y: at.y - at.h / 2 - clearance, w: at.w + 2 * clearance, h: at.h + 2 * clearance };
+  return boxes.every((box) => !area(r, box));
+});
+
+export function placeLabels({ edges, boxes, fontPx = 11, clearance = CLEAR }) {
   const placed = []; const out = new Map();
   for (const e of edges) {
     if (!e.text) continue;
-    const { w, h } = e.size?.w > 0 && e.size?.h > 0 ? e.size : labelSize(e.text, fontPx);
+    const estimated = labelSize(e.text, fontPx);
+    const { w, h } = e.size?.w > 0 && e.size?.h > 0 ? e.size : { w: Math.max(e.minSize?.w ?? 0, estimated.w), h: Math.max(e.minSize?.h ?? 0, estimated.h) };
+    // A supplied centre is reserved before subsequent capsules, and its own
+    // collision needs no second placement override in EdgeLabels.
+    if (Number.isFinite(e.at?.x) && Number.isFinite(e.at?.y)) {
+      const reserved = { id: e.id, x: e.at.x - w / 2, y: e.at.y - h / 2, w, h };
+      const onRoute = captionRouteCrossings(reserved, e.id, edges);
+      if (!onRoute) {
+        placed.push(reserved);
+        out.set(e.id, { id: e.id, x: e.at.x, y: e.at.y, w, h });
+        continue;
+      }
+    }
     const curve = curveOf(e.from, e.to, e.sag, e.straight);
     const step = h + 4;
     const prefer = e.at ? e.at.y - pointAt(curve, 0.5)[1] + h / 2 : e.prefer;
@@ -209,9 +228,9 @@ export function placeLabels({ edges, boxes, fontPx = 11 }) {
       for (const t of T) {
         const [px, py] = pointAt(curve, t);
         const r = { x: px - w / 2, y: py + side - h / 2, w, h };
-        const padded = { x: r.x - CLEAR, y: r.y - CLEAR, w: w + 2 * CLEAR, h: h + 2 * CLEAR };
+        const padded = { x: r.x - clearance, y: r.y - clearance, w: w + 2 * clearance, h: h + 2 * clearance };
         const onBox = boxes.reduce((sum, b) => sum + area(padded, b), 0) / (padded.w * padded.h);   // share of the label (with its air) on a box
-        const onLabel = placed.filter((q) => hits(r, q, 3)).length;
+        const onLabel = placed.filter((q) => hits(r, q, clearance)).length;
         const onRoute = captionRouteCrossings(r, e.id, edges);
         const score = onBox * 8 + onLabel * 5 + onRoute * 3 + Math.abs(side) / step * 0.3 + Math.abs(t - 0.5);
         if (score < bestScore) { best = r; bestScore = score; }

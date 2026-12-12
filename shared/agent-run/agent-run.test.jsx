@@ -611,11 +611,23 @@ describe("Topology calls", () => {
     expect(await screen.findByTestId("json-request")).toHaveTextContent("limited");
   });
 
-  test("a within-agent reply note does not add a network actor to the native Console", () => {
+  test("a within-agent reply note keeps its actor and numbered self-loop in the native Console", () => {
     const external = UC1_RUN.filter((hop) => hop.from !== hop.to);
-    render(<TopologyView hops={UC1_RUN} shown={UC1_RUN} fitRoutes futureEdges JsonView={JsonView} />);
-    expect(screen.getAllByTestId(/^tp-node-/)).toHaveLength(6);
-    expect(screen.queryByTestId("tp-node-agent")).toBeNull();
+    const partial = render(<TopologyView graph={{ nodes: [{ id: "browser" }], edges: [] }} hops={external} shown={external} fitRoutes futureEdges JsonView={JsonView} />);
+    expect(screen.getByTestId("dk-label-h7")).toHaveTextContent("7");
+    expect(screen.queryByTestId("dk-label-h8")).not.toBeInTheDocument();
+    const suppliedSelf = { nodes: [{ id: "browser" }, { id: "mcp" }], edges: [{ id: "self", source: "mcp", target: "mcp" }] };
+    partial.rerender(<TopologyView graph={suppliedSelf} hops={UC1_RUN} shown={external} fitRoutes futureEdges JsonView={JsonView} />);
+    expect(screen.getByTestId("tp-node-mcp")).toBeInTheDocument();
+    expect(screen.queryByTestId("dk-label-h8")).not.toBeInTheDocument();
+    partial.rerender(<TopologyView graph={{ nodes: [{ id: "browser" }], edges: [] }} hops={UC1_RUN} shown={external} fitRoutes futureEdges JsonView={JsonView} />);
+    expect(screen.queryByTestId("dk-label-h8")).not.toBeInTheDocument();
+    partial.rerender(<TopologyView graph={{ nodes: [{ id: "browser" }], edges: [] }} hops={UC1_RUN} shown={UC1_RUN} fitRoutes futureEdges JsonView={JsonView} />);
+    expect(screen.getByTestId("dk-label-h8")).toHaveTextContent("8");
+    partial.rerender(<TopologyView graph={{ nodes: [{ id: "browser" }], edges: [] }} hops={UC1_RUN} shown={UC1_RUN} fitRoutes futureEdges JsonView={JsonView} />);
+    expect(screen.getAllByTestId(/^tp-node-/)).toHaveLength(7);
+    expect(screen.getByTestId("tp-node-agent")).toBeInTheDocument();
+    expect(screen.getByTestId("dk-label-h8")).toHaveTextContent("8");
     // Ordinary Details retains its actor and its within-agent passport evidence.
     cleanup();
     render(<TopologyView hops={UC1_RUN} shown={UC1_RUN} JsonView={JsonView} />);
@@ -624,7 +636,8 @@ describe("Topology calls", () => {
     // An externally connected actor is never filtered away with the self-note.
     cleanup();
     render(<TopologyView hops={[...external, { ...UC1_RUN.at(-1), from: "agent", to: "mcp" }]} shown={UC1_RUN} fitRoutes futureEdges JsonView={JsonView} />);
-    expect(screen.getByTestId("tp-node-agent")).toBeInTheDocument();
+    expect(screen.getByTestId("tp-node-mcp")).toBeInTheDocument();
+    expect(screen.getByTestId("tp-node-mcp")).toBeInTheDocument();
   });
 
   test("an explicit graph keeps the run hop evidence attached to its edges", async () => {
@@ -737,6 +750,7 @@ describe("Topology calls", () => {
     rendered.rerender(view(calls));
     expect(await screen.findByTestId("dk-label-second")).toHaveTextContent("Second protocol route");
     expect(screen.getByTestId("dk-label-h3")).toHaveTextContent("3. Additional recorded reply");
+    expect(screen.getByTestId("dk-label-h3")).not.toHaveAttribute("data-label-number");
     expect(screen.queryByTestId("dk-label-placeholder")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "other: show details" }));
     expect(screen.getByTestId("dk-passport-sent")).toHaveTextContent("Sent · 0");

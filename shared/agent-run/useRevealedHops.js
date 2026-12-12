@@ -62,6 +62,14 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
   if (held) heldRun.current = { key: runKey, at: revealed - 1 };
   useEffect(() => { setUnresolvedHeld(heldRun.current !== null); });
   // A new run (or the first) plays from the first hop; a cleared run shows nothing.
+  // A different recorded run/hold does not retain an approval that no longer
+  // has any evidence. Answer-based clearing above remains the usual path.
+  useEffect(() => {
+    if (hops.length) return;
+    heldRun.current = null; holdAwaitingAnswer.current = null; paused.current = false; inspecting.current = false;
+    setUnresolvedHeld(false); setRevealed(0); setPlaying(false);
+  }, [hops.length]);
+
   useEffect(() => {
     stop(); paused.current = false; inspecting.current = false; stoppedByVisitor.current = false; justReset.current = true; previousLength.current = hops.length; holdAwaitingAnswer.current = null; initializedHold.current = null; heldRun.current = null;
     setSettled(runKey);

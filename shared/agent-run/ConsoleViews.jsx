@@ -10,6 +10,7 @@ import FullScreen from "./FullScreen";
 import ViewSwitch from "./ViewSwitch";
 import { outcomeRefusal, explicitRunError, explicitRunPass, runProgress } from "./ConsoleFlow";
 import TopologyView from "./TopologyView";
+import ConsoleStepStrip from "./ConsoleStepStrip.jsx";
 import useConsoleWidths, { useDiagramHeight, useEvidenceHeight, useFillHeight, useShortScreen } from "./useConsoleWidths";
 import { useMediaQuery } from "./FlowControls";
 import useAutoStory from "../story/useAutoStory.js";
@@ -288,14 +289,18 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
   const bothCollapsed = traceCollapsed && tokensCollapsed;
   const workspaceHeight = sizing.wide ? (bothCollapsed ? 44 : (automaticFill ? Math.max(fill, savedHeight) : Math.max(rowHeight, chatFloor))) : Math.max(stackedFloor, stackedChatHeight);
   // Unsaved Poppy phone canvases and genuinely routed supplied graphs use their
-  // measured content, including after Reset. Actor-only canvases keep the
-  // responsive baseline; every saved height remains authoritative.
+  // measured content. Actor-only supplied canvases keep the responsive baseline;
+  // every saved height remains authoritative. Height controls content only,
+  // never a derived viewport zoom allowed by this diagram.
   const diagram = useDiagramHeight(labId, {
-    fitContent: (poppyFlow && hops.length > 0) || Boolean(graph?.edges?.length),
-    fitPhoneContent: poppyFlow || Boolean(graph?.edges?.length >= 3),
+    fitContent: (poppyFlow && hops.length > 0) || Boolean(graph?.edges?.length) || hops.length > 0 && !graph && !phone,
+    fitPhoneContent: poppyFlow || Boolean(graph?.edges?.length >= 3) || !graph,
     empty: !hasDiagram,
     compact: placeholder,
     resizeOnReset: true,
+    runContent: !graph && hops.length > 0,
+    measuredRun: !graph && hops.some((hop) => hop.from === hop.to),
+    contentKey: `${run?.runKey ?? "idle"}:${labId}:${graph?.nodes?.map((node) => `${node.id}:${node.x}:${node.y}`).join(",") ?? ""}`,
   });
   const compactIdle = phone && !runStarted && !graph && !evidenceUnavailable;
   const diagramHeight = compactIdle ? 60 : diagram.height;
@@ -365,17 +370,19 @@ function Console({ prompts = [], busy = false, resetPending = false, presetPendi
     <main className="console-view" id="main" data-testid="console-view">
       <ConsoleIntro intro={intro} />
       <section className="console-diagram console-card" aria-label="Request flow">
+        <ConsoleStepStrip shown={evidenceUnavailable ? [] : shown.filter(Boolean)} hops={evidenceHops} live={run?.live} labId={labId} runKey={run?.runKey} mode={run?.mode} onSelect={select}>
         <h2 className="console-label">How your agent works</h2>
         {run?.retainedError && <p className="console-refusal" role="alert" data-testid="console-retained-error"><strong>Request not completed.</strong> {run.retainedError}</p>}
         {refusal && <p className="console-refusal" role={!informationalPass && (run?.stop || explicitRunError(run?.decision)) ? "alert" : "status"} data-testid="console-refusal" data-state={run?.stop && !informationalPass ? "error" : "refused"}><strong>{run?.stop && !informationalPass ? "Stopped at" : "Refused at"} {refusal.hop.to}</strong>: {refusal.reason}</p>}
         {!!hops.length && !evidenceUnavailable && (() => { const p = runProgress({ hops, shown, decision: run?.decision }); const stopped = run?.stop?.message; return <p className="sr-only" role={run?.retainedError ? "presentation" : "status"} data-testid="console-progress-status" data-state={run?.retainedError ? p.state : stopped ? "error" : p.state}>{run?.retainedError ? `Preceding run: ${p.accessible}` : stopped ? `Run stopped with an error. ${stopped}` : p.accessible}</p>; })()}
-        <div className="console-diagram__canvas" data-testid="console-diagram-canvas" data-empty={!hops.length ? "true" : undefined} data-compact-idle={compactIdle ? "true" : undefined} data-max-zoom={diagram.maxZoom} style={{ height: diagramHeight }}>
+        <div className="console-diagram__canvas" data-testid="console-diagram-canvas" data-empty={!hops.length ? "true" : undefined} data-compact-idle={compactIdle ? "true" : undefined} data-height-mode={diagram.measuredRun ? "measured" : undefined} style={{ height: diagramHeight }}>
           {hasDiagram && !evidenceUnavailable ? <TopologyView hops={hops} shown={shown} decision={run?.decision} selected={run?.selected} onSelect={select} graph={graph} actorAliases={actorAliases} JsonView={run?.JsonView} runKey={run?.runKey} futureEdges fitRoutes poppyFlow={poppyFlow} explain={intro?.node} onGeometryChange={compactIdle ? undefined : diagram.onMeasure} /> : evidenceUnavailable ? evidenceState("Reading the run’s evidence. The request flow will appear when it is ready.") : null}
           {!hops.length && !evidenceUnavailable && <p className="console-empty" data-testid="console-empty-run">Ask the agent a question. Only the steps the run actually reports will appear here.</p>}
         </div>
         {compactIdle
           ? <div className="console-diagram__resize" aria-hidden="true"><span aria-hidden="true" /></div>
           : <div className="console-diagram__resize" role="separator" tabIndex={0} aria-label="Diagram height" aria-orientation="horizontal" aria-valuemin={Math.min(160, diagram.height)} aria-valuemax={720} aria-valuenow={diagram.height} aria-valuetext={`${diagram.height} pixel diagram height`} title="Drag or use arrow keys to resize; double-click for fitted height" onKeyDown={diagram.onKeyDown} onDoubleClick={diagram.onDoubleClick} onPointerDown={diagram.onPointerDown}><span aria-hidden="true" /></div>}
+        </ConsoleStepStrip>
       </section>
       <section className="console-grid console-card" ref={(node) => { sizing.grid.current = node; chat.current = node; }} style={sizing.wide ? { gridTemplateColumns: sizing.template, "--console-columns": sizing.template, "--console-trace-column": sizing.evidenceColumn, "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px`, "--console-fill-height": `${fill}px` } : { "--console-row-height": `${rowHeight}px`, "--console-workspace-height": `${workspaceHeight}px`, "--console-chat-height": `${stackedChatHeight}px`, "--console-chat-floor": `${chatFloor}px` }} data-seven-tracks={sizing.wide ? "" : undefined} data-use-fill={sizing.wide && automaticFill ? "" : undefined} data-stacked={!sizing.wide ? "true" : undefined} aria-label="Agent run console">
         <section className="console-prompts console-side" aria-label="Preset prompts">
@@ -485,6 +492,15 @@ function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, a
   resetOptions.current = { beforeReset: layoutProps.beforeReset || shellBar.beforeReset, shellReset: shellBar.onReset };
   const agentPresent = useRef(Boolean(agent));
   agentPresent.current = Boolean(agent);
+  useEffect(() => {
+    // Console/Details moves retain the mounted AgentColumn. If it is really
+    // removed, no terminal event can ever complete this interaction.
+    if (!agent && resetOwner.current !== null) {
+      resetOwner.current = null;
+      resetInteraction.current += 1;
+      finishReset(true);
+    }
+  }, [agent, finishReset]);
   const layoutSuccess = useCallback(() => window.dispatchEvent(new CustomEvent("lab:top-menu-reset-succeeded")), []);
   const resetOwner = useRef(null);
   const resetInteraction = useRef(0);
@@ -526,6 +542,11 @@ function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, a
     return undefined;
   }, [lockReset]);
   const onReset = useCallback(() => {
+    if (!agentPresent.current && resetOwner.current !== null) {
+      resetOwner.current = null;
+      resetInteraction.current += 1;
+      finishReset(true);
+    }
     // A prerequisite alone may be superseded by a newer header request. Once
     // AgentColumn owns the terminal host operation, every click waits for it.
     if (resetRef.current && (!sharedStartOver || !prerequisitePending.current)) return false;
@@ -591,17 +612,7 @@ function ConsoleFrame({ labId, prompts = [], usedPrompts, busy, shellBar = {}, a
   }, [preset]);
   presetRequestRef.current = presetRequest;
   useEffect(() => {
-    if (!preset) return;
-    const cancel = () => finishPreset(preset.id);
-    if (!resetRef.current && (busy || held)) cancel(); // an active Reset retains its next pick
-    // A prerequisite can dispatch this event after the pick was selected. That
-    // event starts the coordinated deny/Reset phase, not a request to discard
-    // the words which its successful completion must refill.
-    // The Reset lock is already held when this listener runs. Its request
-    // belongs to the mounted composer until that Reset succeeds or fails.
-    // The mounted composer owns this request during Reset. There is no competing
-    // listener here to cancel or release it at the coordinated event boundary.
-    return undefined;
+    if (preset && !resetRef.current && (busy || held)) finishPreset(preset.id);
   }, [busy, held, preset]);
   const [host] = useState(() => {
     if (typeof document === "undefined") return null;

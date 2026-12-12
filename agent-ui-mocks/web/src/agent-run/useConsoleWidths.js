@@ -340,7 +340,7 @@ export function useEvidenceHeight(labId, panel, collapsed, fill = 0, minimum = 2
   return { height, saved: saved != null, handle };
 }
 
-export function useDiagramHeight(labId, { fitContent = false, fitPhoneContent = false, empty = false, compact: compactPlaceholder = false, resizeOnReset = false } = {}) {
+export function useDiagramHeight(labId, { fitContent = false, fitPhoneContent = false, empty = false, compact: compactPlaceholder = false, resizeOnReset = false, runContent = false, measuredRun = false } = {}) {
   // Compact cards keep their established reading height through the tablet range.
   const phone = useMediaQuery("(max-width: 600px)");
   const compact = useMediaQuery("(max-width: 1100px)");
@@ -437,8 +437,7 @@ export function useDiagramHeight(labId, { fitContent = false, fitPhoneContent = 
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
   };
-  const maxZoom = Math.min(2, Math.max(1, currentHeight / initial));
-  return { height: currentHeight, maxZoom, onMeasure, onKeyDown, onPointerDown, onDoubleClick: () => { setCanonical(false); resize(null); } };
+  return { height: currentHeight, max: 720, measuredRun, onMeasure, onKeyDown, onPointerDown, onDoubleClick: () => { setCanonical(false); resize(null); } };
 }
 
 // The room between the top of the Console grid and the bottom of the page (44px: the padding below the grid).

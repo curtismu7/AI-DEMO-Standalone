@@ -159,6 +159,7 @@ function Composer({ composer, turns, inputRef, promptRevision, resetRevisionRef,
     preset?.cancel?.();
   };
   const [picked, setPicked] = useState(null); // text plus a fresh attempt identity, so an identical refill sends too
+  // A picked prompt retains its full words through its pending send.
   const shown = composer.value !== undefined ? composer.value : own;
   useEffect(() => { onDraftChange?.(shown); }, [onDraftChange, shown]);
   const previousPreset = useRef(null);
@@ -171,8 +172,9 @@ function Composer({ composer, turns, inputRef, promptRevision, resetRevisionRef,
   const presetRef = useRef(preset);
   presetRef.current = preset;
   const typing = useRef(null);
+  const typingAttempt = useRef(0);
   const typingText = useRef(null);
-  const stopTyping = () => { clearTimeout(typing.current); typing.current = null; };
+  const stopTyping = () => { typingAttempt.current += 1; clearTimeout(typing.current); typing.current = null; };
   const pickActive = useRef(false);
   const pointerCancel = useRef(null);
   const pointerTarget = useRef(null);
@@ -232,6 +234,7 @@ function Composer({ composer, turns, inputRef, promptRevision, resetRevisionRef,
       const activation = event.key === " " || event.key === "Enter";
       if (activation && send && form.current?.contains(send)) event.preventDefault(); // no native button click
       if (event.key === "Enter" && /^(INPUT|TEXTAREA)$/.test(event.target.tagName) && form.current?.contains(event.target) && (!event.shiftKey || !composer.multiLine)) event.preventDefault();
+      if (event.key === "Enter" && event.shiftKey && !composer.multiLine) event.preventDefault();
     };
     doc.addEventListener("pointerdown", pointer, true);
     doc.addEventListener("keydown", key, true);
@@ -290,6 +293,7 @@ function Composer({ composer, turns, inputRef, promptRevision, resetRevisionRef,
   // Unlock does not mean failure: successful Reset deliberately releases the
   // same retained request. Failed paths dispose of it explicitly before unlock.
   useEffect(() => {
+  // Any editing path cancels automatic Send and can complete the requested words without leaving a half-typed draft.
     if (picked === null) return undefined;
     // Reset pauses a retained pick, rather than consuming the request it must
     // visibly refill after the lab clears its draft. Ordinary busy/run behaviour
@@ -298,6 +302,7 @@ function Composer({ composer, turns, inputRef, promptRevision, resetRevisionRef,
     // clear is not a visitor edit: retain the request for the refill below.
     pickerCancel.current?.();
     if (resetPendingRef.current && retainResetPreset.current) return undefined;
+    // Any change to this pick cancels its existing timer before arming a new one.
     // A visible edit always cancels the picked request, including while Reset is holding it.
     // Otherwise successful Reset would refill the stale preset over the visitor's newer words.
     if (shown !== picked.text) { pickActive.current = false; pickerCancel.current?.(); setPicked(null); preset?.cancel?.(); return undefined; }
@@ -335,9 +340,14 @@ function Composer({ composer, turns, inputRef, promptRevision, resetRevisionRef,
         if (keepDraft || !typesPicks()) { setText(value); setPicked({ text: value, attempt: Symbol() }); return; }
         const step = Math.max(1, Math.ceil(value.length / TYPE_TICKS));
         let typed = 0;
+        const attempt = ++typingAttempt.current;
         const tick = () => {
+          // React may synchronously commit a newer draft in onChange. Stop this
+          // particular fill's later ticks, not somebody else's current timer.
+          if (!pickActive.current || attempt !== typingAttempt.current) return;
           typed = Math.min(value.length, typed + step);
           setText(value.slice(0, typed));
+          if (!pickActive.current || attempt !== typingAttempt.current) return;
           if (typed < value.length) typing.current = setTimeout(tick, TYPE_TICK_MS);
           else { typing.current = null; typingText.current = null; setPicked({ text: value, attempt: Symbol() }); }
         };
